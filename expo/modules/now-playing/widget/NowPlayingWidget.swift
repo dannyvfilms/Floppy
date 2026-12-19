@@ -20,31 +20,33 @@ struct NowPlayingWidget: Widget {
     } dynamicIsland: { context in
       let current = SurfaceStore.visible(context.attributes.deviceId, session: context.state.sessionId)
       return DynamicIsland {
-        DynamicIslandExpandedRegion(.leading) {
+        DynamicIslandExpandedRegion(.leading, priority: 1) {
           if current {
-            SurfaceLogo().frame(width: 28, height: 28)
+            SurfaceHeader(state: context.state, stale: context.isStale)
+              .frame(width: 180, alignment: .leading)
+              .dynamicIsland(verticalPlacement: .belowIfTooWide)
           }
-        }
-        DynamicIslandExpandedRegion(.center) {
-          Text(current ? (context.state.episode.isEmpty ? context.state.title : "\(context.state.title) · \(context.state.episode)") : "Now Playing").lineLimit(1)
         }
         DynamicIslandExpandedRegion(.bottom) {
           if current {
             VStack(alignment: .leading, spacing: 8) {
-              SurfaceTimeLabel(state: context.state, stale: context.isStale)
               if context.state.durationSeconds > 0 && !context.isStale {
                 SurfaceProgress(state: context.state)
               }
-              if !context.isStale {
-                SurfaceActions(state: context.state, deviceId: context.attributes.deviceId)
-              }
+              if !context.isStale { SurfaceActions(state: context.state, deviceId: context.attributes.deviceId) }
             }
           }
         }
       } compactLeading: {
           SurfaceLogo().frame(width: 20, height: 20)
       } compactTrailing: {
-        if current { SurfaceTime(state: context.state, stale: context.isStale).font(.caption2) }
+          if current {
+            // Narrow Island presentations can wrap a long timer onto a second line.
+            SurfaceTime(state: context.state, stale: context.isStale)
+              .font(.system(size: 11, weight: .medium, design: .monospaced))
+              .lineLimit(1)
+              .minimumScaleFactor(0.55)
+          }
       } minimal: {
         SurfaceLogo().frame(width: 18, height: 18)
       }
@@ -66,22 +68,23 @@ private struct SurfaceLockScreen: View {
   var deviceId: String
   var stale: Bool
   var body: some View {
+    SurfaceCardContents(state: state, deviceId: deviceId, stale: stale)
+      .frame(maxWidth: 430)
+      .frame(height: 140)
+      .activityBackgroundTint(Color(red: 0.09, green: 0.09, blue: 0.11))
+      .activitySystemActionForegroundColor(.white)
+  }
+}
+
+private struct SurfaceCardContents: View {
+  var state: PlaybackSurfaceAttributes.ContentState
+  var deviceId: String
+  var stale: Bool
+  var body: some View {
     ZStack {
-      SurfaceThumbnail(state: state, capAtActions: !stale && !state.actions.isEmpty).accessibilityHidden(true)
-      LinearGradient(stops: [
-        .init(color: .black.opacity(0.85), location: 0),
-        .init(color: .black.opacity(0.50), location: 0.40),
-        .init(color: .black.opacity(0.08), location: 1),
-      ], startPoint: .leading, endPoint: .trailing)
+      SurfaceBackdrop(state: state, capAtActions: !stale && !state.actions.isEmpty)
       VStack(alignment: .leading, spacing: 8) {
-        HStack(alignment: .center, spacing: 8) {
-          SurfaceLogo().frame(width: 28, height: 28).accessibilityHidden(true)
-          VStack(alignment: .leading, spacing: 3) {
-            Text(state.episode.isEmpty ? state.title : "\(state.title) · \(state.episode)")
-              .font(.headline).lineLimit(1)
-            SurfaceTimeLabel(state: state, stale: stale).foregroundStyle(.white.opacity(0.85))
-          }.frame(maxWidth: .infinity, alignment: .leading)
-        }
+        SurfaceHeader(state: state, stale: stale)
         if state.durationSeconds > 0 && !stale {
           SurfaceProgress(state: state)
         } else {
@@ -93,11 +96,39 @@ private struct SurfaceLockScreen: View {
       .padding(.vertical, 16)
       .frame(maxHeight: .infinity, alignment: .bottom)
     }
-    .frame(maxWidth: 430)
-    .frame(height: 140)
-    .activityBackgroundTint(Color(red: 0.09, green: 0.09, blue: 0.11))
-    .activitySystemActionForegroundColor(.white)
+    .frame(maxWidth: .infinity)
     .foregroundStyle(.white)
+  }
+}
+
+private struct SurfaceHeader: View {
+  var state: PlaybackSurfaceAttributes.ContentState
+  var stale: Bool
+  var body: some View {
+    HStack(alignment: .center, spacing: 8) {
+      SurfaceLogo().frame(width: 28, height: 28).accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 3) {
+        Text(state.episode.isEmpty ? state.title : "\(state.title) · \(state.episode)")
+          .font(.headline).lineLimit(1)
+        SurfaceTimeLabel(state: state, stale: stale).foregroundStyle(.white.opacity(0.85))
+      }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .foregroundStyle(.white)
+  }
+}
+
+private struct SurfaceBackdrop: View {
+  var state: PlaybackSurfaceAttributes.ContentState
+  var capAtActions: Bool
+  var body: some View {
+    ZStack {
+      SurfaceThumbnail(state: state, capAtActions: capAtActions).accessibilityHidden(true)
+      LinearGradient(stops: [
+        .init(color: .black.opacity(0.85), location: 0),
+        .init(color: .black.opacity(0.50), location: 0.40),
+        .init(color: .black.opacity(0.08), location: 1),
+      ], startPoint: .leading, endPoint: .trailing)
+    }
   }
 }
 
@@ -235,7 +266,13 @@ private struct SurfaceActions: View {
               .font(.subheadline.weight(.semibold))
               .frame(maxWidth: .infinity, minHeight: 44)
               .foregroundStyle(color(action))
-              .background(background(action), in: Capsule())
+              .background {
+                // Match the detail score chips' translucent fill and border. The
+                // dark backing keeps the labels readable over bright artwork.
+                Capsule().fill(.black.opacity(0.78))
+                  .overlay { Capsule().fill(tint(action).opacity(0.10)) }
+                  .overlay { Capsule().strokeBorder(tint(action).opacity(0.26), lineWidth: 1) }
+              }
               .contentShape(Rectangle())
           }
           .buttonStyle(.plain)
@@ -258,11 +295,11 @@ private struct SurfaceActions: View {
     }
   }
 
-  private func background(_ action: String) -> Color {
+  private func tint(_ action: String) -> Color {
     switch action {
-    case "pause": return Color(red: 0.21, green: 0.23, blue: 0.40).opacity(0.9)
-    case "finish", "stop": return Color(red: 0.13, green: 0.34, blue: 0.23).opacity(0.9)
-    default: return Color(red: 0.40, green: 0.18, blue: 0.21).opacity(0.9)
+    case "pause": return Color(red: 129 / 255.0, green: 140 / 255.0, blue: 248 / 255.0)
+    case "finish", "stop": return Color(red: 74 / 255.0, green: 222 / 255.0, blue: 128 / 255.0)
+    default: return Color(red: 248 / 255.0, green: 113 / 255.0, blue: 113 / 255.0)
     }
   }
 

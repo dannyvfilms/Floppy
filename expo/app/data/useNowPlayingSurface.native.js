@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppState, PermissionsAndroid, Platform } from 'react-native';
-import { surfaceBridge, surfaceIsSigningOut } from './surfaceBridge';
+import { clearSurface, prepareSurface, surfaceBridge, surfaceIsSigningOut } from './surfaceBridge';
+import { notifyPlaybackChanged, subscribePlaybackChanges } from './playbackTransport';
 
 const registrationPath = '/api/v1/playback/surfaces/devices/';
 
@@ -16,7 +17,7 @@ export function useNowPlayingSurface(session, restoring) {
   useEffect(() => {
     if (restoring || !surfaceBridge) return undefined;
     if (!sessionRef.current) {
-      surfaceBridge.clear();
+      clearSurface().catch(() => {});
       setState(null);
       return undefined;
     }
@@ -24,7 +25,9 @@ export function useNowPlayingSurface(session, restoring) {
     let registered = false;
     let localStart = false;
     let busy = false;
+    let refreshPending = false;
     let permissionAsked = false;
+    let lastFailure = '';
     // Token-only sessions may lack a user identity. Give each session a native
     // random key so it cannot reuse another account's surface credentials.
     const accountKey = user == null ? `${identity}|${surfaceBridge.createAccountNonce()}` : identity;
@@ -45,12 +48,18 @@ export function useNowPlayingSurface(session, restoring) {
     }
 
     async function refresh() {
-      if (busy || cancelled || surfaceIsSigningOut() || AppState.currentState !== 'active') return;
+      if (cancelled || surfaceIsSigningOut() || AppState.currentState !== 'active') return;
+      if (busy) {
+        refreshPending = true;
+        return;
+      }
       busy = true;
+      let step = 'prepare';
       try {
         if (!registered) {
-          const device = await surfaceBridge.prepare(accountKey);
+          const device = await prepareSurface(accountKey);
           if (cancelled || surfaceIsSigningOut()) return;
+          step = 'register';
           const snapshot = await sessionRef.current.request(registrationPath, {
             method: 'POST',
             json: {
@@ -60,6 +69,7 @@ export function useNowPlayingSurface(session, restoring) {
             },
           });
           if (cancelled || surfaceIsSigningOut()) return;
+          step = 'configure';
           await surfaceBridge.configure(JSON.stringify({
             accountKey, deviceId: snapshot.deviceId, credential: snapshot.credential,
             serverUrl: sessionRef.current.serverUrl, pushEnabled: snapshot.pushEnabled,
@@ -68,35 +78,55 @@ export function useNowPlayingSurface(session, restoring) {
           registered = true;
           // iOS 17.2 can start remotely. Older versions start while foregrounded.
           localStart = Platform.OS === 'android' || !snapshot.pushEnabled || !device.remoteStart || !device.startToken;
+          step = 'sync';
           await accept(snapshot);
         } else {
+          step = 'refresh';
           const snapshot = JSON.parse(await surfaceBridge.state());
           if (!snapshot.deviceId) {
             // Keep the last state until it goes stale and retry registration on recovery.
             registered = false;
             return;
           }
+          step = 'sync';
           await accept(snapshot);
         }
+        lastFailure = '';
       } catch (error) {
+        const status = Number.isInteger(error?.status) ? error.status : 0;
+        const failure = step + ':' + status;
+        if (Platform.OS === 'ios' && failure !== lastFailure) {
+          surfaceBridge.reportFailure?.(step, status);
+          lastFailure = failure;
+        }
         if (error?.status === 404 || error?.status === 409) {
-          surfaceBridge.clear();
+          await clearSurface();
           registered = false;
           setState(null);
         }
         // A disconnected server leaves the last surface to become stale.
-      } finally { busy = false; }
+      } finally {
+        busy = false;
+        if (refreshPending) {
+          refreshPending = false;
+          refresh();
+        }
+      }
     }
 
     setState(null);
     refresh();
     const listener = AppState.addEventListener('change', value => { if (value === 'active') refresh(); });
+    const unsubscribe = subscribePlaybackChanges(refresh);
+    const nativeChanges = surfaceBridge.addListener('onCheckInChanged', notifyPlaybackChanged);
     const timer = setInterval(refresh, 30000);
     return () => {
       cancelled = true;
       listener.remove();
+      unsubscribe();
+      nativeChanges.remove();
       clearInterval(timer);
-      surfaceBridge.clear();
+      // Account replacement is handled by prepare, and sign-out waits for clear.
     };
     // A refreshed auth facade for the same account keeps the installation.
     // eslint-disable-next-line react-hooks/exhaustive-deps

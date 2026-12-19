@@ -14,11 +14,21 @@ from cryptography.fernet import InvalidToken
 from django.conf import settings
 from django.core.cache import cache
 from django.db import transaction
+from django.urls import Resolver404, resolve
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
-from app import checkin, checkin_session, image_cache, live_playback, local_covers
+from app import (
+    carousel,
+    checkin,
+    checkin_session,
+    image_cache,
+    live_playback,
+    local_covers,
+)
 from app.models import PlaybackSurfaceDevice, Sources
+from app.services import metadata_fields
+from app.services.floppy_identity import identity_for_item
 from integrations import safe_fetch
 from integrations.imports.helpers import decrypt, encrypt
 
@@ -66,6 +76,7 @@ def selected_surface(user, *, with_artwork_source=False):
     control = card.get("checkin_control")
     actions = (
         ["cancel", "pause", "finish"] if control and control["action"] == "pause"
+        else ["cancel", "pause", "stop"] if control and control["action"] == "stop" and control["media_type"] == "game"
         else ["cancel", "stop"] if control and control["action"] == "stop" else []
     )
     updated = int(state.get("updated_at_ts") or started)
@@ -79,11 +90,14 @@ def selected_surface(user, *, with_artwork_source=False):
     duration, offset = int(card["duration_seconds"] or 0), int(card["offset_seconds"] or 0)
     if duration and state.get("event_type") == "media.play" and not state.get("checkin_token"):
         expiry.append(updated + max(0, duration - offset) + live_playback.PLAYBACK_END_BUFFER_SECONDS)
-    image = card.get("image") or ""
+    image = _surface_image_source(_detail_backdrop(user, state) or "")
     if not isinstance(image, str) or not _is_surface_image(image):
         image = ""
     surface = {
         "sessionId": session_id,
+        # The token stays on the server. Only explicit Floppy check-ins qualify
+        # for Android Live Updates, including when started on another device.
+        "isManualCheckIn": bool(state.get("checkin_token")),
         "title": card["title"],
         "episode": card["episode_title"] or card["episode_code"] or "",
         "offsetSeconds": max(0, offset),
@@ -104,6 +118,47 @@ def selected_surface(user, *, with_artwork_source=False):
     if with_artwork_source:
         surface["_artworkSource"] = image
     return surface
+
+
+def _detail_backdrop(user, state):
+    """Use the detail page's selected, logo-free backdrop, never its poster."""
+    item = live_playback._resolve_state_item(state)
+    selection = metadata_fields.select_metadata_fields(item, user) if item and identity_for_item(item) else None
+    if selection and "backdrop" in selection["active_fields"]:
+        return image_cache.rewrite_image_url(selection["field_selection"]["backdrop"]["value"] or "")
+
+    source = item.source if item else state.get("source") or Sources.TMDB.value
+    media_type = item.media_type if item else state.get("media_type")
+    media_id = item.media_id if item else state.get("media_id")
+    try:
+        gallery = carousel.resolve_carousel_media(
+            media_type, source, media_id, season_number=state.get("season_number"), cached_only=True,
+        )
+        if gallery:
+            return (gallery.get("hero") or {}).get("url") or (gallery.get("overview") or {}).get("url")
+        if source == Sources.IGDB.value and media_type == "game":
+            # The detail carousel can be cold while its resolved game artwork is already stored.
+            from app.game_artwork import peek
+
+            artwork = peek(media_id)
+            if artwork and artwork["backdrop"]:
+                return image_cache.rewrite_image_url(artwork["backdrop"].url)
+    except Exception:
+        logger.exception("Unable to resolve Now Playing backdrop for %s/%s", source, media_id)
+    return None
+
+
+def _surface_image_source(image):
+    """Unwrap the signed image-cache URL used by the detail gallery."""
+    if isinstance(image, str) and image.startswith("/") and not local_covers.is_local(image):
+        try:
+            match = resolve(image)
+        except Resolver404:
+            return ""
+        if match.url_name == "image_cache":
+            return image_cache._url_for_token(match.kwargs["token"]) or ""
+        return ""
+    return image
 
 
 def _is_surface_image(image):
@@ -233,12 +288,16 @@ def perform_action(device, action_ref, action):
             return False
         target = surface["actionTarget"]
         source, media_type, media_id = target["source"], target["media_type"], target["media_id"]
-        if action == "pause":
+        if action == "pause" and media_type == "game":
+            checkin_session.pause(device.user, source, media_type, media_id)
+        elif action == "pause":
             checkin.pause(device.user, media_type, media_id, source=source)
         elif action == "finish":
             checkin.finish(device.user, media_type, media_id, source=source)
         elif action == "stop":
             checkin_session.stop(device.user, source, media_type, media_id)
+        elif action == "cancel" and checkin_session.supports(media_type):
+            checkin_session.cancel(device.user, source, media_type, media_id)
         elif action == "cancel" and "pause" in surface["actions"]:
             checkin.cancel(device.user, media_type, media_id, source=source)
         else:

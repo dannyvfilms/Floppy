@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import org.json.JSONObject
 
+internal const val CHECKIN_CHANGED = "app.floppy.nowplaying.CHECKIN_CHANGED"
+
 class SurfaceReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val session = intent.getStringExtra("session") ?: return
@@ -34,6 +36,7 @@ class SurfaceReceiver : BroadcastReceiver() {
               val state = response.optJSONObject("state")
               SurfaceNotification.apply(context, state)
               SurfaceNotification.ensureArtwork(context, state)
+              context.sendBroadcast(Intent(CHECKIN_CHANGED).setPackage(context.packageName))
             }
           } finally { pending.finish() }
         }.start()

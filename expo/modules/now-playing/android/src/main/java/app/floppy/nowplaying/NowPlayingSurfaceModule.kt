@@ -1,6 +1,11 @@
 package app.floppy.nowplaying
 
 import android.os.Build
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
@@ -12,6 +17,7 @@ import java.util.concurrent.TimeUnit
 
 class NowPlayingSurfaceModule : Module() {
   private val context get() = appContext.reactContext ?: throw IllegalStateException("No React context")
+  private var checkInReceiver: BroadcastReceiver? = null
 
   private fun clear() {
     val previous = SurfaceStore.load(context)
@@ -21,6 +27,18 @@ class NowPlayingSurfaceModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("NowPlayingSurface")
+    Events("onCheckInChanged")
+    OnStartObserving("onCheckInChanged") {
+      val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) { sendEvent("onCheckInChanged") }
+      }
+      checkInReceiver = receiver
+      ContextCompat.registerReceiver(context, receiver, IntentFilter(CHECKIN_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+    OnStopObserving("onCheckInChanged") {
+      checkInReceiver?.let { context.unregisterReceiver(it) }
+      checkInReceiver = null
+    }
     Function("createAccountNonce") { UUID.randomUUID().toString() }
     AsyncFunction("prepare") { accountKey: String ->
       var config = SurfaceStore.load(context)
