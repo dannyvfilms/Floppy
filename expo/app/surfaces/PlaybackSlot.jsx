@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { PlaybackCard } from '../../../frontend/ui/PlaybackCard';
 import { getActiveAuthSession, subscribeAuthSession } from '../data/authSession';
-import { createPlaybackTransport } from '../data/playbackTransport';
+import { createPlaybackTransport, subscribePlaybackChanges } from '../data/playbackTransport';
 import { palette, playbackPalette, spacing } from '../theme';
 import { playbackCardWidth } from '../../../frontend/ui/mediaCardSizing';
 import { createSettingsTransport } from '../data/settingsTransport';
@@ -87,11 +87,13 @@ export default function PlaybackSlot({ onOpenDetail }) {
       });
     };
     load();
+    const unsubscribe = subscribePlaybackChanges(load);
     const timer = setInterval(load, POLL_MS);
     return () => {
       cancelled = true;
       mounted.current = false;
       clearInterval(timer);
+      unsubscribe();
     };
   }, [session]);
 

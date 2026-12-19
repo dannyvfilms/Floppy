@@ -26,6 +26,8 @@ ACTIONS = {
 
 SESSION_ACTIONS = {
     "start": checkin_session.start,
+    "pause": checkin_session.pause,
+    "resume": checkin_session.resume,
     "stop": checkin_session.stop,
     "cancel": checkin_session.cancel,
     "log_play": lambda user, source, media_type, media_id: checkin_session.log_play(
