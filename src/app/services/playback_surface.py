@@ -95,6 +95,9 @@ def selected_surface(user, *, with_artwork_source=False):
         image = ""
     surface = {
         "sessionId": session_id,
+        # The token stays on the server. Only explicit Floppy check-ins qualify
+        # for Android Live Updates, including when started on another device.
+        "isManualCheckIn": bool(state.get("checkin_token")),
         "title": card["title"],
         "episode": card["episode_title"] or card["episode_code"] or "",
         "offsetSeconds": max(0, offset),

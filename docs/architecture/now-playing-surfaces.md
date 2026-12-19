@@ -2,7 +2,7 @@
 
 The Home card remains the shared MediaCard. Installed iOS and Android apps also
 show the newest playing session on the Lock Screen and Dynamic Island or in an
-ongoing notification. The system owns display permission and dismissal. Paused
+Android Live Update. The system owns display permission and dismissal. Paused
 and stopped sessions are ineligible, and the next playing session takes over.
 
 ## State and delivery
@@ -69,7 +69,12 @@ suspended. Locally initiated actions still contact the server directly.
 ActivityKit push-to-start requires iOS 17.2 or later. Older supported iOS
 versions start the activity while the app is foregrounded. Interactive actions
 require iOS 17 or later. SwiftUI renders the timer using system dates. Android
-uses the notification chronometer and a data-only FCM message. Android may
+uses the notification chronometer and a data-only FCM message. On Android 16
+and later, manual check-ins request promotion using the system ProgressStyle
+template. Android decides whether to promote the notification and how to arrange
+its content and actions. Older versions, stale sessions and provider playback
+use a standard notification. The server marks manual check-ins without exposing
+their check-in tokens. Android may
 delay background messages under power restrictions. The native surfaces retain
 the last state until it becomes stale. Without server push configuration,
 foreground polling supplies updates and the same stale behavior. Older servers
@@ -80,11 +85,16 @@ and total time. A 16:9 image sits above the action row's midpoint, using up to
 the right two-thirds of the card. A blurred extension fills the surrounding
 space, following the media backdrop treatment. The system-driven progress
 line separates the text from colored pill actions. Cancel is on the left, with
-Pause and Done on the right, each with an equal share of the action row. Done completes a manual check-in, and Cancel
-restores its prior state. The expanded Dynamic Island uses the same action order.
-Android uses a decorated notification with artwork, 48 dp pill targets, a live
-chronometer and a progress line refreshed with state updates. Compact system
-presentations remain subject to OS layout limits.
+Pause and Done on the right, each with an equal share of the action row. The
+buttons use the detail score chips' 10% accent fill and 26% accent border over
+a dark backing for contrast. Done completes a manual check-in, and Cancel
+restores its prior state. The compact Dynamic Island shows the Floppy mark and
+system-driven elapsed time. The expanded Island uses WidgetKit's leading
+header and bottom regions for the card details, progress and actions on the
+system background. Artwork remains on the Lock Screen.
+Android uses a system template with
+artwork as a large icon, direct actions, a live chronometer and progress refreshed
+with state updates. System presentations remain subject to OS layout limits.
 
 The server produces a metadata-free JPEG thumbnail capped at 2,100 bytes so it
 can travel with ActivityKit and FCM updates while the app is suspended. Native

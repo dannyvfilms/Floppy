@@ -555,7 +555,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     };
     const unsubscribe = subscribePlaybackChanges(refresh);
     const appState = AppState.addEventListener('change', value => { if (value === 'active') refresh(); });
-    return () => { cancelled = true; unsubscribe(); appState.remove(); };
+    return () => { cancelled = true; unsubscribe(); appState?.remove(); };
   }, [enabled, identity]);
 
   // Older servers lack the capability flag; keep their existing discovery path

@@ -20,6 +20,7 @@ from app.models import (
     GameArtwork,
     Item,
     MetadataFieldOverride,
+    Movie,
     PlaybackSurfaceDevice,
     Status,
 )
@@ -79,10 +80,14 @@ class PlaybackSurfaceTests(TestCase):
         ):
             surface = playback_surface.selected_surface(self.user)
             self.assertEqual(surface["mediaId"], "3")
+            self.assertTrue(surface["isManualCheckIn"])
+            self.assertNotIn("checkin_token", surface)
             self.assertEqual(surface["actions"], ["cancel", "stop"])
             build.assert_called_once_with(self.user, slot="tv")
             states["tv"]["status"] = "paused"
-            self.assertEqual(playback_surface.selected_surface(self.user)["mediaId"], "1")
+            next_surface = playback_surface.selected_surface(self.user)
+            self.assertEqual(next_surface["mediaId"], "1")
+            self.assertFalse(next_surface["isManualCheckIn"])
             states[None]["status"] = "stopped"
             self.assertIsNone(playback_surface.selected_surface(self.user))
 
@@ -236,6 +241,32 @@ class PlaybackSurfaceTests(TestCase):
             self.assertEqual(client.post(url, payload, format="json").status_code, 200)
             self.assertEqual(client.post(url, payload, format="json").status_code, 409)
             self.assertIsNone(playback_surface.selected_surface(self.user))
+
+    def test_movie_finish_and_cancel_update_the_tracker(self):
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION="PlaybackSurface credential")
+        url = f"{BASE}{self.device.pk}/actions/"
+        with (
+            no_provider_calls(),
+            patch("app.tasks.settle_checkin.apply_async"),
+            patch("integrations.webhooks.anime_mappings.fetch_mapping_data", return_value={}),
+        ):
+            for media_id, action, expected in (
+                ("603", "finish", Status.COMPLETED.value),
+                ("604", "cancel", Status.PLANNING.value),
+            ):
+                with self.subTest(action=action):
+                    item = Item.objects.create(media_id=media_id, source="tmdb", media_type="movie",
+                                               title=f"Movie {media_id}", runtime_minutes=100)
+                    movie = Movie.objects.create(item=item, user=self.user, status=Status.PLANNING.value)
+                    checkin.start(self.user, "movie", media_id)
+                    surface = playback_surface.selected_surface(self.user)
+                    payload = {"action": action, "actionRef": surface["actionRef"]}
+                    self.assertEqual(client.post(url, payload, format="json").status_code, 200)
+                    self.assertEqual(client.post(url, payload, format="json").status_code, 409)
+                    movie.refresh_from_db()
+                    self.assertEqual(movie.status, expected)
+                    self.assertIsNone(playback_surface.selected_surface(self.user))
 
     def test_cancel_undoes_only_the_current_manual_checkin(self):
         state = sample_state()
