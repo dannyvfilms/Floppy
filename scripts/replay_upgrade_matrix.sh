@@ -44,6 +44,7 @@ cleanup() {
 
   if [[ -n "$WORKTREE_DIR" && -n "$REPO_ROOT" ]]; then
     git -C "$REPO_ROOT" worktree remove --force "$WORKTREE_DIR" >/dev/null 2>&1 || true
+    rmdir "$WORKTREE_DIR" 2>/dev/null || true
   fi
 }
 
@@ -122,7 +123,10 @@ if [[ "$RUN_SQLITE" -eq 0 && "$RUN_POSTGRES" -eq 0 ]]; then
   die "No valid --db targets provided."
 fi
 
-WORKTREE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/yamtrack-replay-XXXXXX")"
+GIT_COMMON_DIR="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir)"
+TREES_ROOT="$(dirname "$(dirname "$GIT_COMMON_DIR")")/trees"
+mkdir -p "$TREES_ROOT"
+WORKTREE_DIR="$(mktemp -d "$TREES_ROOT/upgrade-replay-XXXXXX")"
 git -C "$REPO_ROOT" worktree add --detach "$WORKTREE_DIR" "$FROM_TAG" >/dev/null
 
 checkout_ref() {

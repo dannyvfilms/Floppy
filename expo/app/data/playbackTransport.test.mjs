@@ -5,6 +5,7 @@ import {
   playbackCardFromPayload,
   playbackCardsFromPayload,
   playbackDetailItem,
+  subscribePlaybackChanges,
 } from './playbackTransport.js';
 import { detailEndpoint, identityFromDetailItem } from '../surfaces/detailIdentity.mjs';
 
@@ -23,6 +24,25 @@ const cardPayload = (overrides = {}) => ({
   updated_at: '2026-11-07T10:00:00Z',
   actions: ['pause', 'finish'],
   ...overrides,
+});
+
+test('successful check-in actions immediately notify surface listeners', async () => {
+  let notifications = 0;
+  const unsubscribe = subscribePlaybackChanges(() => { notifications += 1; });
+  const auth = { request: async () => ({ ok: true }) };
+  const transport = createPlaybackTransport({ auth });
+  try {
+    assert.deepEqual(await transport.act(playbackCardFromPayload(cardPayload()), 'pause'), { ok: true });
+    assert.equal(notifications, 1);
+    auth.request = async () => { throw new Error('Rejected'); };
+    await assert.rejects(transport.act(playbackCardFromPayload(cardPayload()), 'pause'), /Rejected/);
+    assert.equal(notifications, 1);
+  } finally {
+    unsubscribe();
+  }
+  auth.request = async () => ({});
+  await transport.act(playbackCardFromPayload(cardPayload()), 'pause');
+  assert.equal(notifications, 1);
 });
 
 test('opens the same season destination as the web playback card', () => {
