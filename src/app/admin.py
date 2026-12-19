@@ -158,6 +158,7 @@ SpecialModels = [
     "DeletedYouTubePlay",
     "ConsumptionBatchItem",
     "PlaybackProgress",
+    "PlaybackSurfaceDevice",
     "ApplicationSettings",
     "InstanceProviderCredential",
     "UserProviderCredential",

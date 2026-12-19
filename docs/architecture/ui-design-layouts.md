@@ -307,6 +307,20 @@ sections.
   line. Never shrink the title to fit.
 - Platform: iOS opens a native menu; Android a dropdown menu; web a popover. The
   trigger looks the same quiet way on all three.
+- **Trailing accessory slot** (proposed): the heading owns one trailing slot, and the
+  section's primary selector goes there. A page never places a standalone selector
+  above or beside a section instead of in its heading. Give the heading an explicit
+  title even when the section is the only thing on the page.
+- **Second selector** (proposed): a section with two selectors (for example Rank by and
+  Group by) keeps the primary one in the trailing slot and puts the other on a
+  secondary line directly under the heading, right-aligned to the primary trigger and
+  introduced by a short secondary label ("Group by"). Both lines stay inside the
+  heading block so the list below starts after one gap. Do not add a third selector;
+  past two, the choices belong in a filter sheet (C-TOOLBAR).
+- **Responsive** (proposed): the secondary line is the same on every width. On
+  `compact` the primary trigger also drops to its own line when it does not fit
+  beside the title, and the title is never shrunk or truncated to make room.
+- Build it with the shared heading's accessory props, not with a local row.
 
 ## S-SHELF — Media shelves and related content
 
@@ -380,6 +394,40 @@ One-sentence explanation (secondary)
   An odd tile out on `compact` spans full width rather than leaving a hole.
 - One chart per card. Two charts belong together only when they share an axis or
   answer the same question (e.g. hours by type donut + its legend table).
+
+## S-METRIC-DETAIL — One headline metric with supporting facts and ranked content
+
+> Status: proposed, awaiting maintainer approval.
+
+#### Card
+
+- Use: the drill-down for a single metric (a streak, a total, a score): one primary figure, supporting facts, then the ranked content behind it.
+- Default: primary metric, then a hairline, then supporting metrics, then a breakdown or ranked list under its own S-HEAD-SELECT heading.
+- Must: one primary metric per view; every figure has a label above it (C-STATS) and tabular figures (F-TYPE.6); a fact with a date range shows the range as its own line, not joined to the figure.
+- Review: facts strung together with middle dots, the same count shown in a heading and its rows, two figures competing for the hero size.
+
+```
+Current streak                       ← label (meta)
+4 days                               ← hero figure + unit (display / cardTitle)
+Dec 10 – Dec 13, 2026                ← date range (secondary)
+────────────────────────────
+Longest streak                       ← supporting metric, same label/value/range shape, one step down
+9 days
+Dec 1 – Dec 9, 2026
+Active days     Latest activity      ← metadata pairs, label above value, wrap on narrow widths
+14              Dec 13, 2026
+[ Ranked Streaks      Rank by ▾ ]    ← S-HEAD-SELECT heading, second selector on its own line
+rows…
+```
+
+- The primary metric is the only text at `display` size. Its unit sits beside it at
+  `cardTitle`. Supporting metrics use `cardTitle` values; metadata pairs use `body`.
+- Label, value and range always stack in that order and share a left edge. Pairs wrap
+  to one column on narrow widths instead of shrinking.
+- Ranked content states what it is ranked by in its heading subtitle, and rows do not
+  repeat the sort value beside the count they already show.
+- A sheet titled "Music Streaks" does not open with a second "Music Streaks" heading;
+  the first element under the header is the primary metric.
 
 ## S-ROWS — Grouped settings and management rows
 
