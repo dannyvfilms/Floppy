@@ -29,6 +29,8 @@ metadata.
   viewer's linked source media, reverse-queried with video rows prefetched
   in one query (`personal_media_payloads`). Manual titles are visible as
   candidates only to viewers who track them.
+- Public detail views and tokens without `watchlist:write` omit personal
+  association controls and reverse listings from the detail projection.
 
 ## Surfaces
 
