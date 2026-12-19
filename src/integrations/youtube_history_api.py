@@ -93,9 +93,8 @@ MONTHS = (
     "dec",
 )
 PICK_REQUEST = (
-    "With the Network tab open, reload youtube.com/feed/history signed in. Copy "
-    "as cURL the Document request named history, or any XHR/Fetch request with "
-    "youtubei in its address."
+    "With Network open, reload youtube.com/feed/history signed in. Use Copy as "
+    "cURL on the successful youtubei/v1/guide XHR/Fetch request."
 )
 DATE_LABEL = re.compile(r"^([A-Za-z]{3,9})\.? (\d{1,2})(?:, (\d{4}))?$")
 
@@ -149,24 +148,60 @@ class HistoryPage:
     unreadable: int = 0
 
 
+_CURL_QUOTED = re.compile(
+    r"""(?P<ansi>\$'(?P<value>(?:\\.|[^'\\])*)')|'[^']*'|"(?:\\.|[^"\\])*"
+        |(?P<continuation>\\\r?\n)
+        |(?P<flattened>\\[ \t]+(?=-{1,2}[A-Za-z]))
+        |\\.""",
+    re.DOTALL | re.VERBOSE,
+)
+_CURL_ESCAPE = re.compile(
+    r"""\\(\\|'|[nrt]|[0-7]{1,3}|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})""",
+)
+
+
+def _curl_words(command):
+    """Read WebKit's ANSI-C quoted words without executing the command."""
+    def decode_escape(match):
+        escape = match.group(1)
+        if escape[0] in "01234567":
+            return chr(int(escape, 8))
+        if escape[0] in "xu" and len(escape) > 1:
+            return chr(int(escape[1:], 16))
+        return {"\\": "\\", "'": "'", "n": "\n", "r": "\r", "t": "\t"}[escape]
+
+    def normalize(match):
+        if match.group("ansi") is not None:
+            value = _CURL_ESCAPE.sub(decode_escape, match.group("value"))
+            return shlex.quote(value)
+        if match.group("continuation") is not None:
+            return ""
+        if match.group("flattened") is not None and (
+            match.start() == 0 or command[match.start() - 1].isspace()
+        ):
+            # Single-line password fields can replace a pasted newline with
+            # a space, leaving a standalone backslash before the next flag.
+            return match.group(0)[1:]
+        return match.group(0)
+
+    return shlex.split(_CURL_QUOTED.sub(normalize, command))
+
+
 def _curl_cookie(command):
     """Return the cookie a "Copy as cURL" command sends, or None.
 
     Split into words as a shell would, which stays quick on any paste.
     """
-    # A one-line input drops newlines, leaving bare continuation backslashes.
-    command = command.replace("\\\r\n", " ").replace("\\\n", " ")
     try:
-        words = shlex.split(command)
+        words = _curl_words(command)
     except ValueError:
-        return None
+        msg = f"Floppy couldn't read that cURL command. {PICK_REQUEST}"
+        raise MediaImportError(msg) from None
     for flag, word in pairwise(words):
-        # ``$'...'`` quoting leaves its dollar sign on the word.
-        value = word.removeprefix("$")
         if flag in ("-b", "--cookie"):
-            return value
-        if flag in ("-H", "--header") and value.lower().startswith("cookie:"):
-            return value[len("cookie:") :]
+            return word
+        if flag in ("-H", "--header") and word.lower().startswith("cookie:"):
+            return word[len("cookie:") :]
     return None
 
 
@@ -180,7 +215,7 @@ def _cookie_text(text):
     if text.lower().startswith("curl"):
         found = _curl_cookie(text)
         if found is None:
-            msg = f"That request carried no cookies. {PICK_REQUEST}"
+            msg = f"That cURL copy contains no Cookie header. {PICK_REQUEST}"
             raise MediaImportError(msg)
         return found
     for line in text.splitlines():

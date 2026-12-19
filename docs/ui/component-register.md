@@ -1315,6 +1315,8 @@ templates are compatibility/composition sources, not equally active parallel pag
 
 ### SET-PROVIDERS — Catalog and capability tabs
 
+- The YouTube connection guide uses the existing shared `SetupGuide` on web, iOS and Android. `provider_guides._youtube_guide` supplies the steps and the Django template remains the pre-mount fallback. The connection form remains the primary action. Web and native review frames cover the guide text and its password warning. Retire the fallback when browser pages no longer support use without JavaScript.
+
 - `SetupGuide` owns the step lists on browser provider pages and in the shared provider detail and onboarding views. The Django guide is the pre-mount fallback. Retain it while browser pages support use without JavaScript. Chrome exposed the expanded Jellyfin steps as list items. Both the iOS simulator and Android emulator displayed the three Navidrome Tracking steps and the copy action. The iOS simulator and Android emulator each rendered the session-authorized Jellyfin template with server ID, profile ID and optional media source ID. Token-only clients continue to show the session sign-in guidance for webhook setup.
 
 - Shared ProviderSettingsView and ProviderDetailView receive guidesSessionRequired from the provider adapter. Bearer responses omit credential-bearing webhook/install/configure guides and show password sign-in guidance; other connection forms, settings and browser/session defaults remain. Existing partial/coexisting ownership and full-parity retirement conditions remain. Transport/server regressions cover redaction; browser appearance and actual iOS/Android runtime for this state are not verified.
