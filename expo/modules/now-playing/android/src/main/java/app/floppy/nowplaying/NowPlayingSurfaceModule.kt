@@ -21,6 +21,7 @@ class NowPlayingSurfaceModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("NowPlayingSurface")
+    Function("createAccountNonce") { UUID.randomUUID().toString() }
     AsyncFunction("prepare") { accountKey: String ->
       var config = SurfaceStore.load(context)
       if (config != null && config.optString("accountKey") != accountKey) {

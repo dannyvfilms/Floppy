@@ -25,7 +25,9 @@ export function useNowPlayingSurface(session, restoring) {
     let localStart = false;
     let busy = false;
     let permissionAsked = false;
-    const accountKey = user == null ? `${identity}|${Date.now()}-${Math.random()}` : identity;
+    // Token-only sessions may lack a user identity. Give each session a native
+    // random key so it cannot reuse another account's surface credentials.
+    const accountKey = user == null ? `${identity}|${surfaceBridge.createAccountNonce()}` : identity;
 
     async function accept(snapshot) {
       if (cancelled || surfaceIsSigningOut()) return;

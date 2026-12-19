@@ -165,6 +165,7 @@ public final class NowPlayingSurfaceModule: Module {
   public func definition() -> ModuleDefinition {
     Name("NowPlayingSurface")
     OnCreate { SurfaceRuntime.shared.observe() }
+    Function("createAccountNonce") { UUID().uuidString }
     Function("prepare") { (accountKey: String) -> [String: Any] in
       SurfaceRuntime.shared.prepare(accountKey)
     }
