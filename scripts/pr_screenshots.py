@@ -19,6 +19,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -60,6 +61,14 @@ def run(cmd, cwd=ROOT, env=None, check=True):
         check=check,
     )
     return result.stdout.strip()
+
+
+def shared_trees_root(cwd=ROOT):
+    """Find the workspace's shared trees folder from any linked checkout."""
+    common = Path(
+        run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=cwd)
+    )
+    return common.parent.parent / "trees"
 
 
 def gh_json(*args):
@@ -319,6 +328,8 @@ def main():
     parser.add_argument("--port", type=int, default=8299)
     args = parser.parse_args()
 
+    trees_root = shared_trees_root()
+    trees_root.mkdir(parents=True, exist_ok=True)
     started_redis = redis_up()
     root_out = ROOT / ".floppy" / "pr-shots"
     try:
@@ -338,21 +349,22 @@ def main():
                     out_dir = root_out / str(number) / label
                     shutil.rmtree(out_dir, ignore_errors=True)
                     out_dir.mkdir(parents=True)
-                    server = Server(
-                        sha, root_out / "work" / f"{number}-{label}", args.port
-                    )
-                    try:
-                        paths = server.start()
-                        files = capture(
-                            browser,
-                            f"http://localhost:{args.port}",
-                            paths,
-                            pages,
-                            out_dir,
-                        )
-                        print(f"#{number} {label}: {len(files)} shots in {out_dir}")
-                    finally:
-                        server.stop()
+                    with tempfile.TemporaryDirectory(
+                        prefix=f"pr-shots-{number}-{label}-", dir=trees_root
+                    ) as workdir:
+                        server = Server(sha, Path(workdir), args.port)
+                        try:
+                            paths = server.start()
+                            files = capture(
+                                browser,
+                                f"http://localhost:{args.port}",
+                                paths,
+                                pages,
+                                out_dir,
+                            )
+                            print(f"#{number} {label}: {len(files)} shots in {out_dir}")
+                        finally:
+                            server.stop()
                 if args.post:
                     post(args.repo, number, root_out / str(number), pages)
                     print(f"#{number}: description updated")
