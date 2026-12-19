@@ -8,7 +8,7 @@
   hx-swap="innerHTML"
   @click.stop="trackMenuOpen = false; createTrackOpen = true"
 {% elif action.key == "edit" %}
-  hx-get="{% media_view_url 'track_modal' media %}"
+  hx-get="{% media_view_url 'track_modal' media current_instance %}"
   hx-vals='{"return_url": "{% if return_url %}{{ return_url }}{% else %}{{ detail_return_url|default:request.get_full_path|urlencode }}{% endif %}", "instance_id": "{{ current_instance.id }}"}'
   hx-target="#{% component_id 'track' media current_instance.id %}"
   hx-trigger="click"
