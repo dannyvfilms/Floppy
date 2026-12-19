@@ -10,7 +10,17 @@ from django.test import tag
 from django.utils import timezone
 from playwright.sync_api import expect, sync_playwright
 
-from app.models import Game, Item, MediaTypes, Movie, Sources, Status
+from app.models import (
+    Album,
+    Artist,
+    Game,
+    Item,
+    MediaTypes,
+    Movie,
+    Music,
+    Sources,
+    Status,
+)
 from app.tests.live_server import SerialStaticLiveServerTestCase
 
 # Widths where the five summary cards are narrowest: a phone, and a laptop with the
@@ -198,6 +208,120 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                 )
                 sheet.get_by_role("button", name="Close").click()
                 expect(page.get_by_role("dialog")).to_have_count(0)
+
+    def test_streak_sheet_opens_overview_and_drills_down_in_the_same_sheet(self):
+        page = self.open_statistics(390)
+        page.get_by_role(
+            "button", name=re.compile(r"^Streak.*Show details$")
+        ).click()
+        sheet = page.get_by_role("dialog")
+        expect(sheet.get_by_test_id("stats-insight-value")).to_be_visible()
+        expect(sheet.get_by_test_id("stats-insight-streak-longest")).to_contain_text(
+            "Longest streak"
+        )
+        expect(sheet.get_by_test_id("stats-streak-headline")).to_be_visible()
+        # At the root the header offers Close only; Back appears once a type is open.
+        expect(sheet.get_by_role("button", name=re.compile(r"^Back to"))).to_have_count(0)
+        type_row = sheet.get_by_test_id("stats-streak-type-movie")
+        expect(type_row).to_be_visible()
+        type_row.click()
+        # The presenter's title follows the drill-down; the body repeats no heading.
+        expect(sheet.get_by_role("heading", name="Movie Streaks")).to_have_count(1)
+        expect(sheet.get_by_test_id("stats-streak-rankings")).to_be_visible()
+        back = sheet.get_by_role("button", name="Back to Streaks")
+        close = sheet.get_by_role("button", name="Close")
+        expect(back).to_be_visible()
+        expect(close).to_be_visible()
+        # Back leads and Close trails, both above the content they navigate.
+        back_box, close_box = back.bounding_box(), close.bounding_box()
+        headline_box = sheet.get_by_test_id("stats-streak-headline").bounding_box()
+        self.assertLess(back_box["x"], close_box["x"])
+        self.assertLess(back_box["y"] + back_box["height"], headline_box["y"])
+        self.assertLess(close_box["y"] + close_box["height"], headline_box["y"])
+        # Rank by lives in the ranked section's heading, trailing the title.
+        heading = sheet.get_by_test_id("stats-streak-ranking-heading")
+        rank = heading.get_by_role("button", name="Rank by: Longest")
+        rank.click()
+        page.get_by_role("menuitem", name=re.compile(r"^(Current|At period end)")).first.click()
+        expect(heading.get_by_role("button", name=re.compile(r"^Rank by: (Current|At period end)"))).to_be_visible()
+        back.click()
+        expect(sheet.get_by_test_id("stats-streak-headline")).to_be_visible()
+        expect(sheet.get_by_role("heading", name="Streaks", exact=True)).to_have_count(1)
+        self.assertLessEqual(
+            page.evaluate("document.documentElement.scrollWidth"), 390
+        )
+        sheet.get_by_role("button", name="Close").click()
+        expect(page.get_by_role("dialog")).to_have_count(0)
+
+    def seed_music(self):
+        user = get_user_model().objects.get(username=self.credentials["username"])
+        artist = Artist.objects.create(name="Streak Artist")
+        album = Album.objects.create(title="Streak Album", artist=artist)
+        today = timezone.localdate()
+        for index in range(2):
+            item = Item.objects.create(
+                media_id=f"track-{index}",
+                source=Sources.MUSICBRAINZ.value,
+                media_type=MediaTypes.MUSIC.value,
+                title=f"Track {index}",
+            )
+            Music.objects.create(
+                user=user,
+                item=item,
+                artist=artist,
+                album=album,
+                status=Status.COMPLETED.value,
+                progress=1,
+                end_date=timezone.make_aware(
+                    datetime.datetime.combine(
+                        today - datetime.timedelta(days=index + 1),
+                        datetime.time(12),
+                    )
+                ),
+            )
+        cache.clear()
+
+    def test_streak_drilldown_with_two_selectors_keeps_each_in_its_slot(self):
+        self.seed_music()
+        for width in (320, 390, 1280):
+            with self.subTest(width=width):
+                page = self.open_statistics(width, titles=6)
+                page.get_by_role(
+                    "button", name=re.compile(r"^Streak.*Show details$")
+                ).click()
+                sheet = page.get_by_role("dialog")
+                sheet.get_by_test_id("stats-streak-type-music").click()
+                expect(sheet.get_by_role("heading", name="Music Streaks")).to_be_visible()
+                heading = sheet.get_by_test_id("stats-streak-ranking-heading")
+                title = heading.get_by_role("heading", name="Ranked Streaks")
+                rank = heading.get_by_role("button", name="Rank by: Longest")
+                group = heading.get_by_role("button", name=re.compile(r"^Group by: "))
+                secondary = heading.get_by_test_id("stats-streak-ranking-heading-secondary")
+                expect(rank).to_be_visible()
+                expect(group).to_be_visible()
+                title_box, rank_box = title.bounding_box(), rank.bounding_box()
+                group_box = group.bounding_box()
+                # Primary selector trails the title on the heading line (vertical centres align).
+                self.assertGreater(rank_box["x"], title_box["x"])
+                self.assertLess(
+                    abs((rank_box["y"] + rank_box["height"] / 2) - (title_box["y"] + title_box["height"] / 2)),
+                    title_box["height"],
+                )
+                # The grouping selector sits on its own line below, ending where the first ends.
+                self.assertGreater(group_box["y"], rank_box["y"] + rank_box["height"] - 1)
+                self.assertAlmostEqual(
+                    group_box["x"] + group_box["width"],
+                    rank_box["x"] + rank_box["width"],
+                    delta=1,
+                )
+                self.assertTrue(secondary.is_visible())
+                group.click()
+                page.get_by_role("menuitem", name="Albums").click()
+                expect(heading.get_by_role("button", name="Group by: Albums")).to_be_visible()
+                expect(sheet.get_by_text("Streak Album").first).to_be_visible()
+                self.assertLessEqual(
+                    page.evaluate("document.documentElement.scrollWidth"), width
+                )
 
     def test_refresh_spinner_tracks_a_background_sweep(self):
         with patch(

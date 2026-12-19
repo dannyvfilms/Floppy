@@ -103,6 +103,7 @@ build artifacts. The Python composition tag is documented in the register.
 - `frontend/ui/Modal.jsx`, `frontend/ui/Modal.native.jsx`, `frontend/ui/Modal.web.jsx` (shared modal boundary and header close controls; Duo canvas host and topmost rail dismissal; existing dialog consumers retain their mapped surface ownership)
 - `frontend/ui/DropdownMenu.jsx` (`FORM-CONTROLS` shared anchored presentation, consumed by Sidebar and the opt-in SelectField popover; web and Android runtime regression unverified)
 - The web mount root in `frontend/settings/` gives `DropdownMenu` the web's safe area from the `--safe-*` variables, so menus stay out of the iPhone Duo rail (see `docs/architecture/device-poses.md`).
+- `frontend/ui/SheetBackButton.jsx` and `frontend/ui/SheetCard.jsx` (`FORM-CONTROLS`; the read-only sheet header's Back action and the browser sheet card behind `ModalSheet` in `Modal.jsx`/`Modal.web.jsx`/`Modal.native.jsx`; consumers: `RatingSheet` and, through its `back` prop, `AdaptivePresentationSheet`; the Statistics streak sheet navigates with them).
 - `frontend/ui/Title.jsx` (`FORM-CONTROLS` shared title for sheets, dialogs, form bars and pages: 16, 18, 20 and 24 pt at 600, and 24 and 28 pt at 700; consumers: `AdaptivePresentationSheet`, `Screen`, `BarcodeScannerModal`, `ListDetailScreen`, `MusicParts`, `controls/Dialog`, `SelectField`, `MediaCardFormControls`, `HistoryFeed`, `PeopleToolbar`, `BulkActions`, `TagManagement`, `TrackForm`, `SmartRules`, `StatisticsSections`, `ListHeader`, `ListRecommendationsView`, `DeviceConnect`; universal react-native, web and native; `DeviceApproval`, hero and detail headings and Home row titles keep their own)
 - `expo/app/components/AdaptivePresentationSheet.jsx`, `expo/app/components/SheetCloseButton.jsx`, `expo/app/components/SheetCloseButton.ios.jsx`, `expo/app/components/SheetHost.jsx`, `expo/app/components/SheetHost.ios.jsx`, `expo/app/components/useSheetInsets.js`, `expo/app/components/useSheetInsets.ios.js` (Expo UI sheet adapter and platform close controls; iOS applies a reduced horizontal safe-area inset to content while the close control can occupy the Duo rail; Detail actions consume it, while other modal surfaces remain on `Modal` until individually migrated). The preview rendered on a physical Duo; browser and Android rendering remain unverified.
 - Detail and Collection use the embedded `CollectionCopyDialog` inside `AdaptivePresentationSheet`. Web retains its dialog host. `DropdownMenu` supplies the sidebar and optional `SelectField` popover; multi-select is opt-in. The native modal host isolates registration from active-entry updates and sheets host nested dialogs locally. These remain partial/coexisting until remaining consumers migrate; Duo opened the Collection sheet and selected Format, while browser, Android and multi-select runtime remain unverified.
@@ -120,6 +121,7 @@ Status: `Partial / coexisting`
 The shared React Native `TextField` keeps its large fixed-height input vertically centered without imposing a line-height; legacy browser fields remain owned by `controls.jsx` and CSS.
 
 PR #1878: `Modal.web.jsx` closes open dialogs on Escape while the native implementation remains platform-owned. Universal tooltips provide the tooltip role, and provider credential dialogs expose their accessible name. Shared catalog pin state uses `aria-pressed`; `FeatureList` distinguishes its text body for stable geometry checks.
+Issue #2477: `Modal.web.jsx` renders the react-native-web Modal only once it has been opened, so body portals stack in open order; covered by `scripts/modalPortalOrder.test.mjs`.
 
 - `frontend/ui/controls`
 - `frontend/ui/controls.css`
@@ -533,6 +535,11 @@ Status: `Partial / coexisting`
 - `frontend/ui/PlaybackCard.jsx`, `frontend/ui/PlaybackTheme.web.jsx`, `frontend/ui/mountPlaybackCard.jsx` (shared presentation, browser adapter and server-fragment fallback; Now Playing renders a 16:9 MediaCard with its section heading and controls above it, using the standard MediaCard indigo for both playing and paused/stale progress fills)
 - `expo/app/surfaces/PlaybackSlot.jsx`, `expo/app/data/playbackTransport.js`, `expo/app/data/settingsTransport.js`, `frontend/ui/mediaCardSizing.js` (native Now Playing follows the server's web detail destination; cards span up to three 110 pt cards plus two 16 pt gaps on compact mobile, two 168 pt cards plus a 12 pt gap on comfortable mobile, and two on desktop; narrow layouts shrink to fit)
 - `src/api/fork_views_playback.py` (`/api/v1/playback/home-cards/`, session-only cards and server-resolved Pause/Stop or Stop/Cancel actions)
+- `expo/modules/now-playing/widget/NowPlayingWidget.swift`, `expo/modules/now-playing/ios/PlaybackSurfaceIntent.swift` (iOS Lock Screen artwork, system-background Dynamic Island and direct actions)
+- `expo/modules/now-playing/ios/PlaybackSurfaceState.swift`, `NowPlayingSurfaceModule.swift`, `expo/plugins/iosSigning.js` (iOS signing, local activity lifecycle and artwork storage)
+- `expo/modules/now-playing/android/src/main/java/app/floppy/nowplaying/SurfaceNotification.kt`, `SurfaceReceiver.kt` (Android system Live Update and standard notification fallback, with direct actions)
+- `expo/app/surfaces/DetailFeatures.jsx` and `PlaybackSlot.jsx` refresh their check-in state after system actions. The native module forwards successful actions on iOS and Android. Detail also refreshes on foreground return. Shared presentation stays unchanged.
+- `expo/app/data/useNowPlayingSurface.native.js`, `src/app/services/playback_surface.py` (native registration and current-card projection). Web keeps its existing Home card.
 - `src/templates/app/components/_scrollable_row_js.html` (browser playback width measures an ordinary Home media-grid card and spans three on compact mobile, two on comfortable mobile, or two on desktop)
 - `src/templates/app/components/active_playback_card.html`
 - `src/templates/app/components/detail_checkin_state.html`
@@ -964,7 +971,7 @@ The shared `StatisticsToolbar` renders a busy indicator from adapter-supplied re
 
 - `StatisticsMediaTypeOverview` is shared by web overview islands and the native Statistics screen; its stacked list panels constrain their width and truncate long titles. Server overview fragments remain fallbacks. Browser phone and desktop layouts and an iOS Expo Go preview were inspected; Android capture did not respond.
 - `frontend/ui/InsightFrame.jsx`, `frontend/ui/InsightFrame.native.jsx` and `frontend/ui/InsightFrame.web.jsx` frame a summary card that opens a sheet; only the web file draws the hover outline.
-- `frontend/ui/StatisticsInsights.jsx` (summary card detail sheets, each section a `BreakdownCard` from `GroupedRows.jsx`; consumer: `StatisticsSummary.jsx` on the web summary island and Expo `StatisticsView`), `frontend/ui/statisticsInsights.mjs` (their view models), `frontend/ui/statisticsSummaryMerge.mjs` (media-type selection for the summary). Server data: `src/app/statistics_insights.py`. Overview islands now serve video games only.
+- `frontend/ui/StatisticsInsights.jsx` (summary card detail sheets, each section a `BreakdownCard` from `GroupedRows.jsx`; the Streak sheet adds the shared `StreakHeadline`, By Media Type `BreakdownCard` rows and a media-type drill-down with back navigation, Longest/Current selection (`SelectField`), music track/album/artist and video/channel groupings and load-more; consumer: `StatisticsSummary.jsx` on the web summary island and Expo `StatisticsView`), `frontend/ui/statisticsInsights.mjs` (their view models, including `streakInsight`), `frontend/ui/statisticsSummaryMerge.mjs` (media-type selection and shared calendar-day/live-range streak merge for the summary card and opened sheet). Server data: `src/app/statistics_insights.py` and `src/app/statistics_streaks.py` (per-day `streak_activity` attribution and cached range `streaks`, also projected by the API `media_type` filter). Overview islands now serve video games only. Streak rows reuse `StatisticsRankings.jsx`'s exported `RankedRows`/`Metric` and `GroupedRows.jsx`'s `BreakdownRow` on web and Expo. Verification: Chromium desktop/phone against a seeded server (overview, drill-down, rank menu, back, close); Expo Go iOS 18.6 Simulator (overview sheet via `expo/app/routes/statistics-preview.jsx` review route) and Expo Go Android API 35 emulator (overview and drill-down); shared component logic also covered by `scripts/statisticsInsights.test.mjs`.
 
 Status: `Partial / coexisting` — shared React islands and native presentation coexist with the server sources below.
 
@@ -1162,6 +1169,7 @@ Status: `Partial / coexisting`
 - `frontend/providers/mountImportPreferences.jsx`
 - `frontend/providers/ProviderMetadataView.jsx`
 - `frontend/providers/ProviderPageView.jsx`
+- `frontend/providers/ProviderSendView.jsx` (the Sync tab send-watched flow for every provider that declares it; web and native)
 - `frontend/providers/mediaTagFit.js`
 - `frontend/providers/mount.jsx`
 - `frontend/providers/provider-page.css`
@@ -1947,3 +1955,10 @@ Status: `Partial / coexisting`
 - `frontend/ui/systemConfirm.web.js`
 - `src/app/review_views.py`
 - `src/app/services/reviews.py`
+- PR #1725 provider surfaces: `frontend/providers/ProviderPageView.jsx` and `frontend/providers/provider-page.css` are layout only; section components under `frontend/providers/` and `frontend/ui/SetupGuide.jsx` own their surfaces; `frontend/ui/controls/Navigation.jsx` centres the current tab by index. Page colour for edge fades comes from `frontend/providers/mount.jsx` and `expo/app/screens/integrationPalette.js`.
+- Providers grouped rows (2026-12-16): `frontend/providers/*View.jsx`, `AccountSettings.jsx`, `ConnectionSettings.jsx`, `ImportSettings.jsx`, `ProviderImportPanel.jsx`, `ProviderLinkCard.jsx`, `MetadataFields.jsx` and `frontend/pages/ProviderDetailView.jsx` draw their sections with `frontend/ui/GroupedRows.jsx`; the directory pin is `frontend/ui/IconButton.jsx`. `frontend/ui/SetupGuide.jsx` takes `grouped` from provider pages only. `src/templates/users/providers/overview_fallback.html` and `frontend/providers/provider-page.css` mirror the Overview list. Entry: component register, provider section.
+- Providers review changes (2026-12-16): `frontend/providers/ProviderDirectoryView.jsx`,
+  `ConnectionSettings.jsx`, `ProviderSettingsView.jsx`, `ProviderMetadataView.jsx`, `ProviderFileImportView.jsx`,
+  `frontend/ui/GroupedRows.jsx` (`Explanation`), `frontend/ui/controls/Tooltip.jsx`,
+  `frontend/pages/SettingsActivityView.jsx` and `expo/app/surfaces/ActivitySettingsSlot.jsx` (native rows for
+  Connections and Matching review), `src/templates/users/providers.html` (matching fallback).

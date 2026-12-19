@@ -221,6 +221,10 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
         "GET": NEVER,
         "POST": NEVER,
     },
+    "api.fork_views_playback_surface.SurfaceRegistrationView": {"POST": NEVER},
+    "api.fork_views_playback_surface.SurfaceDeviceView": {"GET": NEVER, "POST": NEVER, "PATCH": NEVER, "DELETE": NEVER},
+    "api.fork_views_playback_surface.SurfaceActionView": {"POST": NEVER},
+    "api.fork_views_playback_surface.SurfaceArtworkView": {"GET": NEVER},
     "api.fork_views_podcast.PodcastShowsView": {
         "GET": "podcasts:read",
         "POST": "podcasts:write",
@@ -428,6 +432,7 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_providers.ProviderCredentialsView": {"PUT": NEVER, "DELETE": NEVER},
     "api.fork_views_providers.ProviderTestView": {"POST": NEVER},
     "api.fork_views_providers.ProviderSyncView": {"POST": NEVER},
+    "api.fork_views_providers.ProviderSendStepView": {"GET": NEVER, "POST": NEVER},
     "api.fork_views_providers.ProviderImportView": {"POST": NEVER},
     "api.fork_views_providers.ProviderSchedulesView": {"GET": NEVER, "DELETE": NEVER},
     "api.fork_views_providers.ConnectionsView": {"GET": NEVER},

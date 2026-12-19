@@ -1343,3 +1343,7 @@ The image lives at `ghcr.io/dannyvfilms/floppy`:
 - `:latest` - the latest commit on the `latest` branch
 - `:release` - the latest commit on the `release` branch, or the stable alias for a GitHub release tag
 - `:X.Y.Z` - versioned release builds from GitHub `vX.Y.Z` tags (the image tag omits `v`)
+## Now Playing system surfaces
+
+Optional native push delivery and matching app build configuration are described
+in [Now Playing system surfaces](architecture/now-playing-surfaces.md).

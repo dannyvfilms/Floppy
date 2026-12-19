@@ -26,6 +26,10 @@ from app.models import (
 from app.providers.services import ProviderNotConfiguredError
 from app.services import game_lengths as game_length_services
 from app.services import trakt_popularity as trakt_popularity_service
+from app.tasks_playback_surface import (  # noqa: F401
+    reconcile_playback_surfaces,
+    refresh_playback_surfaces,
+)
 
 logger = logging.getLogger(__name__)
 

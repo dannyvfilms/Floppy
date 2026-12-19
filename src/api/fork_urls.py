@@ -23,6 +23,7 @@ from . import (
     fork_views_onboarding,
     fork_views_people,
     fork_views_playback,
+    fork_views_playback_surface,
     fork_views_podcast,
     fork_views_progress_changes,
     fork_views_progress_page,
@@ -1144,6 +1145,26 @@ urlpatterns = [
         name="api_playback_home_cards",
     ),
     re_path(
+        r"^playback/surfaces/devices/?$",
+        fork_views_playback_surface.SurfaceRegistrationView.as_view(),
+        name="api_playback_surface_registration",
+    ),
+    path(
+        "playback/surfaces/devices/<uuid:device_id>/",
+        fork_views_playback_surface.SurfaceDeviceView.as_view(),
+        name="api_playback_surface_device",
+    ),
+    path(
+        "playback/surfaces/devices/<uuid:device_id>/actions/",
+        fork_views_playback_surface.SurfaceActionView.as_view(),
+        name="api_playback_surface_action",
+    ),
+    path(
+        "playback/surfaces/devices/<uuid:device_id>/artwork/",
+        fork_views_playback_surface.SurfaceArtworkView.as_view(),
+        name="api_playback_surface_artwork",
+    ),
+    re_path(
         r"^scrobble/?$",
         fork_views_scrobble.ScrobbleView.as_view(),
         name="api_scrobble",
@@ -1293,6 +1314,11 @@ urlpatterns = [
         r"^providers/(?P<slug>[a-z0-9_-]+)/sync/?$",
         fork_views_providers.ProviderSyncView.as_view(),
         name="api_provider_sync",
+    ),
+    re_path(
+        r"^providers/(?P<slug>[a-z0-9_-]+)/send/(?P<step>[a-z]+)/?$",
+        fork_views_providers.ProviderSendStepView.as_view(),
+        name="api_provider_send_step",
     ),
     re_path(
         r"^providers/(?P<slug>[a-z0-9_-]+)/import/?$",

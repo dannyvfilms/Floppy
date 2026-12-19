@@ -10,6 +10,7 @@ import {
   safeRedirectPath,
 } from './authTransportCore';
 import { setActiveAuthSession } from './authSession';
+import { clearSurfaceForSignOut, finishSurfaceSignOut } from './surfaceBridge';
 
 export const authTransport = createAuthTransport({
   storage: secureStorage,
@@ -28,7 +29,13 @@ export const pollDeviceSignIn = options => authTransport.pollDeviceSignIn(option
 export const isBrowserAuth = false;
 // Native providers sign in through the device flow so the session returns to the app.
 export const beginProviderSignIn = null;
-export const signOut = () => authTransport.signOut();
+export const signOut = async () => {
+  try {
+    try { await clearSurfaceForSignOut(); } catch { /* Continue signing out. */ }
+    return await authTransport.signOut();
+  }
+  finally { finishSurfaceSignOut(); }
+};
 export const testAuthConnection = options => authTransport.testConnection(options);
 export const verifyAuthSession = () => authTransport.verify();
 export const fetchAuthConfig = options => authTransport.fetchAuthConfig(options);

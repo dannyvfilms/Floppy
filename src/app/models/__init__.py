@@ -88,6 +88,7 @@ from app.models.music import (
     Track,
 )
 from app.models.playback import PlaybackProgress
+from app.models.playback_surface import PlaybackSurfaceDevice
 from app.models.podcast import (
     Podcast,
     PodcastEpisode,
@@ -204,6 +205,7 @@ __all__ = [
     "PersonGender",
     "PersonTag",
     "PlaybackProgress",
+    "PlaybackSurfaceDevice",
     "Podcast",
     "PodcastEpisode",
     "PodcastPlay",

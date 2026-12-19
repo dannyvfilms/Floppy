@@ -23,7 +23,12 @@ from app.services.metadata_fields import CATALOG_PROVIDERS
 from app.templatetags.app_tags import media_type_readable, media_type_readable_plural
 from integrations.models import ImportRun
 from users import helpers, views
-from users.provider_catalog import FILE_ONLY_IMPORTS, ONE_TIME_IMPORTS, activity_sources
+from users.provider_catalog import (
+    FILE_ONLY_IMPORTS,
+    ONE_TIME_IMPORTS,
+    SEND_WATCHED,
+    activity_sources,
+)
 from users.templatetags.user_tags import (
     SOURCES_CONFIG,
     translate_import_summary,
@@ -487,7 +492,7 @@ def directory_page(context, request):
             "openLabel": _("Open %(name)s") % {"name": item["label"]},
         } for item in context["providers"]],
         "labels": {text: _(text) for text in (
-            "Providers", "Run guided setup", "Find services and their available settings.",
+            "Run guided setup", "Capabilities", "Media types",
             "Search providers", "Search providers...", "Filter by capability", "Filter by media type",
             "No providers match these filters.", "Could not load providers. Try again.", "Retry",
             "Could not update the pinned provider. Try again.",
@@ -825,9 +830,9 @@ def anilist_activity(user, page=1, *, all_sources=False, activity=None):
 
 CREDENTIAL_LABELS = (
     "Provider credentials", "Get a key from {name}", "Get a key", "Instance credentials", "Public API", "Editable", "Read-only",
-    "Read-only: explain instance credential access", "These credentials are shared across the instance.", "(optional)",
+    "Read-only: explain instance credential access", "Shared by everyone. Blank keeps the fallback.", "(optional)",
     "Environment", "Bundled default", "Stored", "Not set", "Leave a field blank to keep the current fallback.", "Save",
-    "Remove stored credentials", "Personal credentials", "Your key may avoid shared instance or bundled rate limits.", "Your",
+    "Remove stored credentials", "Personal credentials", "Only for you. Avoids shared rate limits.", "Your",
     "Save personal key", "Make this the default provider for", "Close", "Instance credential access",
 )
 CREDENTIAL_ACCESS_LABELS = (
@@ -880,12 +885,72 @@ def provider_credentials(request, context):
     return model
 
 
+def send_watched(provider):
+    """Describe the review-then-send flow; the same model for every provider."""
+    prefix = SEND_WATCHED[provider["slug"]]
+    name = provider["label"]
+    values = {"name": name}
+    return {
+        "name": name,
+        "urls": {
+            step: reverse(f"{prefix}_{step}")
+            for step in ("targets", "preview", "send", "status")
+        },
+        "labels": {
+            "title": _("Send watched to %(name)s") % values,
+            "footer": _(
+                "Marks what you watched in Floppy as watched in %(name)s. "
+                "Nothing is ever marked unwatched.",
+            ) % values,
+            "loading": _("Contacting %(name)s") % values,
+            "user": _("User"),
+            "server": _("Server"),
+            "pin": _("PIN"),
+            "pinHelp": _("Needed for a Home user who has one."),
+            "you": _("you"),
+            "review": _("Review changes"),
+            "checking": _("Reading %(name)s. A large library can take a minute.") % values,
+            "noTargets": _("No users or servers owned by this account were found."),
+            "toMark": _("To mark watched"),
+            "already": _("Already watched"),
+            "ignored": _("Ignored by you"),
+            "items": _("Items"),
+            "selectAll": _("Select all"),
+            "selectNone": _("Select none"),
+            "showMore": _("Show more"),
+            "floppyTitle": _("In Floppy"),
+            "watchDate": _("%(name)s records today as the watch date.") % values,
+            "unread": _("Could not read"),
+            "leftAlone": _("Left alone"),
+            "nothing": _("%(name)s already agrees with Floppy.") % values,
+            "send": _("Mark {count} as watched"),
+            "confirmTitle": _("Mark as watched?"),
+            "confirm": _(
+                "Mark {count} items as watched in %(name)s for {user}. "
+                "Floppy cannot undo this.",
+            ) % values,
+            "confirmAction": _("Mark watched"),
+            "cancel": _("Cancel"),
+            "back": _("Change user or server"),
+            "sending": _("Sending {current} of {total}"),
+            "leaveHelp": _("You can leave this page. The send carries on."),
+            "marked": _("Marked watched"),
+            "notSent": _("Not sent"),
+            "stale": _("Changed since the check"),
+            "again": _("Check again"),
+            "retry": _("Try again"),
+            "failed": _("Something went wrong. Try again."),
+        },
+    }
+
+
 def provider_page(request, provider, tab, credential_context=None):
     """Build safe browser props. Saved credential values/previews are never serialized."""
     user = request.user
     base = reverse("provider_detail", args=[provider["slug"]])
     anilist_page = provider["slug"] == "anilist" and tab != "import"
-    react_content = tab in {"overview", "metadata"} or anilist_page
+    sends_watched = tab == "sync" and provider["slug"] in SEND_WATCHED
+    react_content = tab in {"overview", "metadata"} or anilist_page or sends_watched
     page = {
         "provider": {"label": provider["label"], "description": provider["description"],
                      "logo": SOURCES_CONFIG.get(provider.get("logo_slug") or provider["slug"], {}).get("logo"), "media": provider["media_labels"]},
@@ -900,6 +965,8 @@ def provider_page(request, provider, tab, credential_context=None):
             "Continue Guided Setup": _("Continue Guided Setup"),
         },
     }
+    if sends_watched:
+        page["send"] = send_watched(provider)
     if request.GET.get("onboarding"):
         page["onboardingUrl"] = reverse("onboarding_service_setup" if request.GET.get("setup_flow") == "import" else "onboarding_integration_setup")
     if tab == "overview":
@@ -921,7 +988,7 @@ def provider_page(request, provider, tab, credential_context=None):
             "The default cannot be changed. Imported titles keep their original source.",
             "This provider supplies metadata for its imported items; library defaults apply to new searches.",
             "This provider adds metadata alongside the primary source; it does not replace it.",
-            "This provider has no additional settings.", "Inactive",
+            "No additional settings", "Inactive",
             "Existing entries on another provider or format", "Moving preserves history when supported; entries that cannot be moved safely are left unchanged.",
             "Converting rebuilds entries. Moving to MyAnimeList drops per-episode history; unsafe conversions are left unchanged.",
             "Move existing shows", "Convert existing anime", "Route TMDB requests through an HTTP or SOCKS5 proxy. Leave blank and save to remove it.",
@@ -961,7 +1028,7 @@ def _labels():
         "Read-only: explain instance credential access": _("Read-only: explain instance credential access"),
         "Instance credential access": _("Instance credential access"),
         "Close": _("Close"),
-        "These credentials are shared across the instance.": _("These credentials are shared across the instance."),
+        "Shared by everyone. Blank keeps the fallback.": _("Shared by everyone. Blank keeps the fallback."),
         "Environment": _("Environment"),
         "Stored": _("Stored"),
         "Not set": _("Not set"),
@@ -969,7 +1036,7 @@ def _labels():
         "Remove stored credentials": _("Remove stored credentials"),
         "Your": _("Your"),
         "Save personal key": _("Save personal key"),
-        "Your key may avoid shared instance or bundled rate limits.": _("Your key may avoid shared instance or bundled rate limits."),
+        "Only for you. Avoids shared rate limits.": _("Only for you. Avoids shared rate limits."),
         "Leave a field blank to keep the current fallback.": _("Leave a field blank to keep the current fallback."),
         "Saved: enter a new value to replace": _("Saved: enter a new value to replace"),
         "Only superusers can change instance-wide credentials. Values set in the environment are read-only here and take precedence over stored credentials.": _("Only superusers can change instance-wide credentials. Values set in the environment are read-only here and take precedence over stored credentials."),

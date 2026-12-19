@@ -40,7 +40,7 @@ function statusColor(tone, palette) {
   return palette.statusNeutral;
 }
 
-function StatusMark({ status, attention, palette }) {
+export function StatusMark({ status, attention, palette }) {
   if (status) {
     const info = typeof status === 'string' ? { label: status } : status;
     const tone = info.tone || 'neutral';

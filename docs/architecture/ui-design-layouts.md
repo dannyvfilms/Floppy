@@ -115,6 +115,72 @@ with its own title needs no section heading above it.
 backgrounds rather than content, or if three or more adjacent boxes each contain one
 or two facts, merge them into one section with rows or a fact grid (S-FACTS).
 
+## L-SURFACE — Who paints the surface
+
+#### Card
+
+- Use: composing a page, section or sheet out of shared components.
+- Choose: the component that owns one set of related content paints its background, border, radius and inset; a page or layout wrapper paints none (L-SURFACE.1).
+- Must: a wrapper that only arranges children adds no background, border, radius or padding of its own.
+- Must: never recolour a component from its parent to make it show up; remove the extra surface or tell the component it is embedded (L-SURFACE.2).
+- Default: a section needs a heading and spacing, not another card.
+- Review: two rounded boxes around the same content, a `surfaceStrong` or `surfaceDim` palette override in a page file, or a frame showing only one empty border between page and content.
+
+**L-SURFACE.1 One owner per region.**
+
+| Part of the screen | Owns | Paints |
+| --- | --- | --- |
+| Page (screen, provider page, settings column) | identity, navigation, order, gaps, outer inset | nothing |
+| Section (SettingsCard, RowGroup, chart card) | one set of related content | one surface at layer 1 (F-SURFACE.1) |
+| Control inside a section | its own hit area | layer 2 fill |
+| Sheet or dialog | the floating layer | layer 3; its sections follow L-SURFACE.2 |
+
+A heading outside a surface belongs to the section, not to a card of its own.
+
+**L-SURFACE.2 The same component in another place.** Use the component's own switch,
+never a parent palette override.
+
+| Where it sits | SettingsCard | RowGroup / GroupSurface | SetupGuide |
+| --- | --- | --- | --- |
+| Directly on a page | framed (default) | default | default |
+| Inside another section | `framed={false}` | not allowed; use rows of the outer group | `guide.bare` |
+| Inside a sheet or dialog | framed, on the sheet canvas | default | default |
+| Server-owned body mounted beside it | `framed={false}` | not applicable | not applicable |
+
+**L-SURFACE.3 Allowed nesting.** Only when the inner box is a different kind of thing
+from the outer one: a metric or artwork tile inside a statistics section
+(F-SURFACE.2); a value to copy or a code block inside its instructions; a text
+input or toggle row drawn as a control. Anything else needs a sentence at the code
+saying why, and a before/after frame in the PR.
+
+Good: provider page (no surface), then tabs, then one card per section.
+Bad: provider page card, holding tabs and section cards.
+
+## L-NAV — Secondary navigation
+
+#### Card
+
+- Use: moving between related views below a page title.
+- Choose: by what it controls and how many there are: destinations with their own URL, tabs; 2 to 4 short options that redraw one section, a segmented control inside that section (C-SELECT); actions on the current view, a toolbar or buttons, never tabs (L-NAV.1).
+- Must: navigation sits at the scope it controls and outside every surface whose content it replaces.
+- Must: the selected item is visible without scrolling by hand, has a non-colour indicator and is announced as selected.
+- Must: every destination keeps its URL, deep link and back behaviour.
+- Default: a row that does not fit scrolls sideways and fades at the clipped edge; nothing is hidden behind "More".
+- Review: tabs inside the card they switch, a segmented control with five or more segments or unequal long labels, the current tab off screen.
+
+**L-NAV.1 Choosing.**
+
+| Situation | Control | Where |
+| --- | --- | --- |
+| Views of one object, each with a URL (provider tabs) | `Tabs` | page level, under the identity, on the page background |
+| 2 to 4 short views of one section | segmented control | inside that section |
+| Destinations of the app | Sidebar or platform tab bar | chrome |
+| Commands | toolbar, buttons, menu | beside what they change |
+
+Provider pages have up to six destinations with long labels, so they use `Tabs` at
+every width, including providers with fewer, so that all providers behave alike.
+Floppy has no shared segmented navigation control; do not build a local one.
+
 ## L-SPACE — Spatial rhythm
 
 #### Card
@@ -140,6 +206,7 @@ Builds on F-SPACE (`inner < between < section`).
 #### Card
 
 - Use: any responsive decision.
+- Must: a desktop page is not the phone list stretched. A list of short rows (a directory or collection) becomes a grid of wide items, two across and read left to right, from 600 of content width (never two separate lists with half the items each); a form stays one column, or two related groups side by side.
 - Must: classify by measured content width (after sidebar, safe areas and hinge), never by device name.
 - Default: compact below 600, medium 600–839, expanded 840–1199, wide from 1200; sheets and narrow panes are compact.
 - Default: maximums 680 reading, 720 forms, 1440 dashboards, 1280 detail.
@@ -240,6 +307,20 @@ sections.
   line. Never shrink the title to fit.
 - Platform: iOS opens a native menu; Android a dropdown menu; web a popover. The
   trigger looks the same quiet way on all three.
+- **Trailing accessory slot** (proposed): the heading owns one trailing slot, and the
+  section's primary selector goes there. A page never places a standalone selector
+  above or beside a section instead of in its heading. Give the heading an explicit
+  title even when the section is the only thing on the page.
+- **Second selector** (proposed): a section with two selectors (for example Rank by and
+  Group by) keeps the primary one in the trailing slot and puts the other on a
+  secondary line directly under the heading, right-aligned to the primary trigger and
+  introduced by a short secondary label ("Group by"). Both lines stay inside the
+  heading block so the list below starts after one gap. Do not add a third selector;
+  past two, the choices belong in a filter sheet (C-TOOLBAR).
+- **Responsive** (proposed): the secondary line is the same on every width. On
+  `compact` the primary trigger also drops to its own line when it does not fit
+  beside the title, and the title is never shrunk or truncated to make room.
+- Build it with the shared heading's accessory props, not with a local row.
 
 ## S-SHELF — Media shelves and related content
 
@@ -313,6 +394,40 @@ One-sentence explanation (secondary)
   An odd tile out on `compact` spans full width rather than leaving a hole.
 - One chart per card. Two charts belong together only when they share an axis or
   answer the same question (e.g. hours by type donut + its legend table).
+
+## S-METRIC-DETAIL — One headline metric with supporting facts and ranked content
+
+> Status: proposed, awaiting maintainer approval.
+
+#### Card
+
+- Use: the drill-down for a single metric (a streak, a total, a score): one primary figure, supporting facts, then the ranked content behind it.
+- Default: primary metric, then a hairline, then supporting metrics, then a breakdown or ranked list under its own S-HEAD-SELECT heading.
+- Must: one primary metric per view; every figure has a label above it (C-STATS) and tabular figures (F-TYPE.6); a fact with a date range shows the range as its own line, not joined to the figure.
+- Review: facts strung together with middle dots, the same count shown in a heading and its rows, two figures competing for the hero size.
+
+```
+Current streak                       ← label (meta)
+4 days                               ← hero figure + unit (display / cardTitle)
+Dec 10 – Dec 13, 2026                ← date range (secondary)
+────────────────────────────
+Longest streak                       ← supporting metric, same label/value/range shape, one step down
+9 days
+Dec 1 – Dec 9, 2026
+Active days     Latest activity      ← metadata pairs, label above value, wrap on narrow widths
+14              Dec 13, 2026
+[ Ranked Streaks      Rank by ▾ ]    ← S-HEAD-SELECT heading, second selector on its own line
+rows…
+```
+
+- The primary metric is the only text at `display` size. Its unit sits beside it at
+  `cardTitle`. Supporting metrics use `cardTitle` values; metadata pairs use `body`.
+- Label, value and range always stack in that order and share a left edge. Pairs wrap
+  to one column on narrow widths instead of shrinking.
+- Ranked content states what it is ranked by in its heading subtitle, and rows do not
+  repeat the sort value beside the count they already show.
+- A sheet titled "Music Streaks" does not open with a second "Music Streaks" heading;
+  the first element under the header is the primary metric.
 
 ## S-ROWS — Grouped settings and management rows
 
@@ -630,6 +745,7 @@ reflows the column; no aside (it becomes sections).
 - Zones: one column of groups on compact; sidebar plus a column capped at 720 from expanded on web and tablets.
 - Adapt: destinations push on phones and replace the content pane on wide layouts.
 - Must: every setting shows its current value without opening it.
+- Must: the page paints no surface around its sections (L-SURFACE) and secondary navigation sits above them (L-NAV).
 - Default: destructive actions in a final, separated group that opens a confirmation.
 - Review: a card per setting, paragraphs above controls, one long phone list on desktop, nested grouped surfaces.
 

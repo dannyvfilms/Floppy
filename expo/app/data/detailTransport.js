@@ -3,6 +3,7 @@
 // detailTransportCore.js.
 import { metadataFieldRequest, resolveFloppyActionPath } from '../../../frontend/ui/floppyIdentity.js';
 import { getActiveAuthSession } from './authSession';
+import { notifyPlaybackChanged } from './playbackTransport';
 import { formatUserDate, loadDatePreferences } from './userDate.js';
 import {
   activitySessionQuery,
@@ -228,8 +229,10 @@ export async function loadCheckIn(identity) {
 }
 
 /** Run one Check-in action (start, resume, pause, finish, stop, cancel, log_play); returns the new actions. */
-export function runCheckIn(identity, action) {
-  return call(`${mediaPath(identity)}/checkin/`, { method: 'POST', body: { action } });
+export async function runCheckIn(identity, action) {
+  const result = await call(`${mediaPath(identity)}/checkin/`, { method: 'POST', body: { action } });
+  notifyPlaybackChanged();
+  return result;
 }
 
 const NO_SCORES = { chips: [], graphs: {}, gameLengths: null };

@@ -23,7 +23,7 @@ Output lands in `.floppy/pr-shots/<pr>/before/` and `.../after/` (gitignored). O
 ## What it does
 
 1. Asks `gh` for the PR head commit and the merge-base with its base branch.
-2. Creates a throwaway git worktree per commit under `.floppy/pr-shots/work/`. Your checkout is never touched.
+2. Creates a throwaway Git worktree per commit directly under the shared `trees/` folder. The worktrees are removed after capture. Your checkout is never touched.
 3. In each worktree: migrate a fresh SQLite database, seed it with `scripts/pr_screenshots_seed.py`, collect static files, and start gunicorn. Redis runs privately on port 6391 and is stopped afterwards.
 4. Logs in with headless Chromium and screenshots every page at desktop (1280px) and phone (390px) widths, in light and dark.
 5. With `--post`, uploads the images and writes them into the PR description between `<!-- pr-screenshots:start -->` and `<!-- pr-screenshots:end -->`. Re-running replaces that block and leaves the rest of the description alone.

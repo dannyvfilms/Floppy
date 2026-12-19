@@ -13,10 +13,10 @@
     "history": { "contracts": ["C-CONTENT-ROW"], "foundations": ["F-TYPE", "F-SPACE"] },
     "markdown": { "contracts": ["A-READ"], "foundations": ["F-TYPE", "F-PLAT.4"] },
     "media": { "contracts": ["C-MEDIA-CARD", "C-ARTWORK"], "foundations": ["F-TYPE", "F-SPACE", "F-MOTION"] },
-    "navigation": { "contracts": ["C-HEADING"], "foundations": ["F-PLAT.4", "F-PLAT.7", "F-TYPE"] },
+    "navigation": { "contracts": ["C-HEADING", "L-NAV"], "foundations": ["F-PLAT.4", "F-PLAT.7", "F-TYPE"] },
     "rating": { "contracts": ["F-ICON"], "foundations": ["F-TYPE", "F-COLOR"] },
     "selection": { "contracts": ["C-SELECT"], "foundations": ["F-PLAT.4", "F-COLOR", "F-SHAPE", "F-ICON"] },
-    "sheet": { "contracts": ["A-EDITOR"], "foundations": ["F-PLAT.4", "F-SURFACE", "F-SHAPE"] },
+    "sheet": { "contracts": ["A-EDITOR", "C-SHEET-NAV"], "foundations": ["F-PLAT.4", "F-SURFACE", "F-SHAPE"] },
     "tracking": { "contracts": ["A-EDITOR", "C-ROW"], "foundations": ["F-PLAT", "F-SPACE"] }
   },
   "records": {
@@ -24,7 +24,7 @@
       "use": "Titles, body, labels and metadata: ask for a semantic role, not a size.",
       "contracts": ["F-TYPE"],
       "foundations": ["F-COLOR", "F-PLAT"],
-      "terms": ["type", "text", "font", "title", "body", "label", "meta", "ramp", "truncation", "weight"],
+      "terms": ["type", "text", "font", "title", "body", "label", "meta", "ramp", "truncation", "weight", "metric", "figure", "tabular"],
       "owners": {
         "frontend/ui/Title.jsx": ["Title"],
         "frontend/ui/textRoles.js": ["textRoles", "textRoleTable"],
@@ -137,9 +137,9 @@
     },
     "surface": {
       "use": "Cards, grouped containers and floating layers. Android uses an opaque layer colour, never blur.",
-      "contracts": ["F-SURFACE"],
+      "contracts": ["F-SURFACE", "L-SURFACE"],
       "foundations": ["F-SHAPE", "F-PLAT.4"],
-      "terms": ["surfaces", "card", "elevation", "shadow", "blur", "frosted", "material", "container"],
+      "terms": ["surfaces", "card", "nesting", "embedded", "elevation", "shadow", "blur", "frosted", "material", "container"],
       "owners": {
         "frontend/ui/FrostedSurface.jsx": ["FrostedSurface"],
         "frontend/ui/ScrollEdgeBlur.jsx": ["ScrollEdgeBlur"],
@@ -212,7 +212,7 @@
     "settings": {
       "archetype": "A-SETTINGS",
       "families": ["group", "selection", "action", "confirmation", "feedback"],
-      "contracts": ["C-ROW", "C-SELECT", "C-ACTION", "C-FEEDBACK"],
+      "contracts": ["C-ROW", "C-SELECT", "C-ACTION", "C-FEEDBACK", "L-SURFACE", "L-NAV"],
       "sections": ["S-ROWS", "S-HEAD", "S-OPTIONAL"],
       "files": [
         "frontend/ui/GroupedRows.jsx",
@@ -221,7 +221,9 @@
         "frontend/ui/Sidebar.jsx",
         "frontend/ui/mountSidebar.jsx",
         "expo/app/screens/SettingsScreen.jsx",
-        "expo/app/surfaces/ShellSlot.jsx"
+        "expo/app/surfaces/ShellSlot.jsx",
+        "frontend/providers/ProviderPageView.jsx",
+        "frontend/pages/ProviderDetailView.jsx"
       ]
     },
     "editor": {
@@ -241,13 +243,14 @@
       ]
     }
   },
-  "composition": ["L-HIER", "L-GROUP", "L-SPACE", "L-WIDTH", "L-DENSITY"],
+  "composition": ["L-HIER", "L-GROUP", "L-SURFACE", "L-NAV", "L-SPACE", "L-WIDTH", "L-DENSITY"],
   "sections": {
     "S-HEAD": ["C-HEADING"],
-    "S-HEAD-SELECT": ["C-HEADING", "C-SELECT"],
+    "S-HEAD-SELECT": ["C-HEADING", "C-SELECT", "C-TOOLBAR"],
     "S-SHELF": ["C-MEDIA-CARD", "C-HEADING", "C-ARTWORK"],
     "S-IDENTITY": ["C-ARTWORK", "C-ACTION", "F-TYPE"],
     "S-INSIGHT": ["C-STATS", "C-HEADING", "F-TYPE"],
+    "S-METRIC-DETAIL": ["C-STATS", "S-HEAD-SELECT", "F-TYPE"],
     "S-ROWS": ["C-ROW", "C-ACTION"],
     "S-FACTS": ["F-TYPE", "F-SPACE"],
     "S-OPTIONAL": ["C-FEEDBACK"]

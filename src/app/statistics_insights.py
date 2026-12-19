@@ -137,4 +137,5 @@ def build_insights(data, user):
         "rates": _rates(consumption.get("all")),
         "readingLength": _reading_length(consumption.get("all")),
         "durationFormat": user.duration_format,
+        "streaks": data.get("streaks") or {},
     }

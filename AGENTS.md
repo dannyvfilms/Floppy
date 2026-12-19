@@ -483,7 +483,8 @@ Floppy is a Django 5.2 app for self-hosted media tracking with Celery workers an
 ## Branch Policy
 - `upstream` (formerly named `dev` in this fork) must be an exact mirror of `FuzzyGrim/Yamtrack:dev`. Never commit to it, target it with a PR, or add fork-only edits. Refresh it only by exact fast-forward/reset to the upstream remote.
 - `latest` is the fork integration branch for day-to-day work and semantic upstream ports. Do not merge or rebase `upstream` into `latest`.
-- Keep the main `app` workspace checked out on `latest`; use separate worktrees for other branches, always in the shared `trees/` folder beside this checkout (`../trees/<name>` from `app/`; e.g. `git worktree add ../trees/<name> <branch>`). Never create new worktrees as `wt-*` or other directories in the parent folder, or inside this checkout, and do not move or remove existing worktrees unless the user asks. Preserve uncommitted work before switching branches.
+- Keep the main `app` workspace checked out on `latest`; use separate worktrees for other branches in the shared `trees/` folder beside this checkout. From `app/`, use `git worktree add ../trees/<name> <branch>`. This also applies to detached, temporary and agent-created worktrees. Preserve uncommitted work before switching branches.
+- Before using an agent's managed worktree mode, check its destination. If it cannot create the worktree under the shared `trees/` folder, create it with Git and open a regular session in that checkout. Do not let tools create worktrees under `.claude/worktrees/`, inside `app/`, in the workspace root or in a temporary directory. Verify the path with `git worktree list` after creation.
 - Serve `latest` on Django `0.0.0.0:8000` and Expo/Metro port `8081` for local development. Ensure both services use the `latest` checkout and the intended local database.
 - `release` is for versioned release/container publication flow, not the primary integration branch.
 

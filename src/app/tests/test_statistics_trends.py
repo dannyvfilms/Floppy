@@ -2131,4 +2131,3 @@ class PlaybackConfirmedShareTests(SimpleTestCase):
 
     def test_no_video_plays_means_no_claim(self):
         self.assertIsNone(playback_confirmed_share([("c", 30.0)], {"c": {}}))
-
