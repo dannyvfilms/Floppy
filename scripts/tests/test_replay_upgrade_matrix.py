@@ -12,7 +12,8 @@ SCRIPT = Path(__file__).resolve().parents[1] / "replay_upgrade_matrix.sh"
 class UpgradeReplayTests(unittest.TestCase):
     def test_head_upgrades_to_the_callers_commit_and_propagates_failure(self):
         with tempfile.TemporaryDirectory() as directory:
-            repo = Path(directory)
+            repo = Path(directory).resolve() / "app"
+            repo.mkdir()
 
             def git(*args):
                 return subprocess.check_output(  # noqa: S603 -- fixed test arguments
@@ -63,14 +64,17 @@ class UpgradeReplayTests(unittest.TestCase):
             uv.write_text(
                 "#!/bin/sh\n"
                 'git rev-parse HEAD >> "$REPLAY_CALLS"\n'
+                'git rev-parse --show-toplevel >> "$REPLAY_WORKTREES"\n'
                 '[ "$(git rev-parse HEAD)" != "$FAIL_REF" ]\n'
             )
             uv.chmod(0o755)
             calls = repo / "calls"
+            worktrees = repo / "worktree-paths"
             environment = {
                 **os.environ,
                 "PATH": f"{bin_dir}:{os.environ['PATH']}",
                 "REPLAY_CALLS": str(calls),
+                "REPLAY_WORKTREES": str(worktrees),
                 "FAIL_REF": "",
             }
             arguments = [
@@ -97,6 +101,10 @@ class UpgradeReplayTests(unittest.TestCase):
             self.assertEqual(refs[:2], [old, old])
             self.assertTrue(refs[2:])
             self.assertEqual(set(refs[2:]), {candidate})
+            paths = [Path(p) for p in worktrees.read_text().splitlines()]
+            self.assertTrue(paths)
+            self.assertTrue(all(p.parent == repo.parent / "trees" for p in paths))
+            self.assertEqual(list((repo.parent / "trees").iterdir()), [])
 
             environment["FAIL_REF"] = candidate
             result = subprocess.run(  # noqa: S603 -- local fixture and script
