@@ -2,6 +2,10 @@ import ActivityKit
 import Foundation
 import Security
 
+extension Notification.Name {
+  static let floppyCheckInChanged = Notification.Name("app.floppy.checkin.changed")
+}
+
 struct PlaybackSurfaceAttributes: ActivityAttributes {
   struct ContentState: Codable, Hashable {
     var sessionId: String
@@ -32,6 +36,7 @@ struct SurfaceConfiguration: Codable {
   var credential: String
   var serverUrl: String
   var pushEnabled: Bool
+  var allowsPush: Bool?
 }
 
 private final class SurfaceRedirectGuard: NSObject, URLSessionTaskDelegate {
@@ -42,18 +47,26 @@ private final class SurfaceRedirectGuard: NSObject, URLSessionTaskDelegate {
   }
 }
 
-// The widget sees only the active installation ID. Credentials remain in the app keychain.
+// The widget sees only the active installation ID when an App Group is available.
+// Credentials always remain in the app keychain.
 enum SurfaceStore {
   private static let service = "app.floppy.now-playing"
   private static let account = "device"
   private static let session = URLSession(configuration: .ephemeral, delegate: SurfaceRedirectGuard(), delegateQueue: nil)
-  static var shared: UserDefaults? {
-    guard let group = Bundle.main.object(forInfoDictionaryKey: "FLOPPY_APP_GROUP") as? String else { return nil }
-    return UserDefaults(suiteName: group)
+  private static var appGroup: String? {
+    guard let group = Bundle.main.object(forInfoDictionaryKey: "FLOPPY_APP_GROUP") as? String,
+          !group.isEmpty else { return nil }
+    return group
+  }
+
+  static var shared: UserDefaults? { appGroup.flatMap { UserDefaults(suiteName: $0) } }
+  static var local: UserDefaults { shared ?? .standard }
+  static var pushAllowed: Bool {
+    Bundle.main.object(forInfoDictionaryKey: "FLOPPY_SURFACE_PUSH") as? String == "YES"
   }
 
   private static var artworkDirectory: URL? {
-    guard let group = Bundle.main.object(forInfoDictionaryKey: "FLOPPY_APP_GROUP") as? String else { return nil }
+    guard let group = appGroup else { return nil }
     return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?
       .appendingPathComponent("NowPlayingArtwork", isDirectory: true)
   }
@@ -96,35 +109,65 @@ enum SurfaceStore {
     return try? JSONDecoder().decode(SurfaceConfiguration.self, from: data)
   }
 
-  static func save(_ config: SurfaceConfiguration) {
-    guard let data = try? JSONEncoder().encode(config) else { return }
+  static func save(_ config: SurfaceConfiguration) throws {
+    let data = try JSONEncoder().encode(config)
     let query: [String: Any] = [
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: service, kSecAttrAccount as String: account
     ]
-    SecItemDelete(query as CFDictionary)
-    var item = query
-    item[kSecValueData as String] = data
-    item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-    if SecItemAdd(item as CFDictionary, nil) == errSecSuccess {
-      shared?.set(config.deviceId, forKey: "deviceId")
+    let changes = [kSecValueData as String: data]
+    var status = SecItemUpdate(query as CFDictionary, changes as CFDictionary)
+    if status == errSecItemNotFound {
+      var item = query
+      item[kSecValueData as String] = data
+      item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+      status = SecItemAdd(item as CFDictionary, nil)
     }
+    guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+    if local.string(forKey: "deviceId") != config.deviceId {
+      local.removeObject(forKey: "dismissed")
+      local.removeObject(forKey: "lastStartedSession")
+    }
+    local.set(config.deviceId, forKey: "deviceId")
+    local.removeObject(forKey: "pendingDeviceId")
   }
 
-  static func clear() {
-    shared?.removeObject(forKey: "deviceId")
-    shared?.removeObject(forKey: "dismissed")
+  static func invalidate(_ id: String) {
+    guard current(id) else { return }
+    local.removeObject(forKey: "deviceId")
+    local.removeObject(forKey: "dismissed")
+    local.removeObject(forKey: "lastStartedSession")
     if let directory = artworkDirectory { try? FileManager.default.removeItem(at: directory) }
+  }
+
+  static func deleteCredential(_ id: String) {
+    guard load()?.deviceId == id else { return }
     SecItemDelete([
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: service, kSecAttrAccount as String: account
     ] as CFDictionary)
   }
 
-  static func current(_ id: String) -> Bool { shared?.string(forKey: "deviceId") == id }
+  static func current(_ id: String) -> Bool { local.string(forKey: "deviceId") == id }
+
+  static func prepareActivityBuild() {
+    // Installing an updated app removes its activities while preserving defaults.
+    // Keep explicit dismissals, but discard the previous binary's start marker.
+    guard let executable = Bundle.main.executableURL,
+          let attributes = try? FileManager.default.attributesOfItem(atPath: executable.path),
+          let modified = attributes[.modificationDate] as? Date else { return }
+    let build = String(modified.timeIntervalSince1970)
+    if local.string(forKey: "activityBuild") != build {
+      local.removeObject(forKey: "lastStartedSession")
+      local.set(build, forKey: "activityBuild")
+    }
+  }
 
   static func visible(_ id: String, session: String) -> Bool {
-    current(id) && shared?.string(forKey: "dismissed") != session
+    // Without an App Group the extension cannot read host defaults. The host
+    // ends the activity before sign-out or account replacement completes.
+    guard appGroup != nil else { return true }
+    return shared?.string(forKey: "deviceId") == id && shared?.string(forKey: "dismissed") != session
   }
 
   static func withArtwork(_ config: SurfaceConfiguration, state: PlaybackSurfaceAttributes.ContentState)

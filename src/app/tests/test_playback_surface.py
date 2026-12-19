@@ -8,12 +8,21 @@ from uuid import uuid4
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase, override_settings
+from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 from rest_framework.test import APIClient
 
-from app import checkin
-from app.models import Item, PlaybackSurfaceDevice
+from app import checkin, checkin_session
+from app.models import (
+    FloppyIdentity,
+    Game,
+    GameArtwork,
+    Item,
+    MetadataFieldOverride,
+    PlaybackSurfaceDevice,
+    Status,
+)
 from app.services import playback_push, playback_surface
 from app.tests.test_checkin import no_provider_calls
 
@@ -76,6 +85,55 @@ class PlaybackSurfaceTests(TestCase):
             self.assertEqual(playback_surface.selected_surface(self.user)["mediaId"], "1")
             states[None]["status"] = "stopped"
             self.assertIsNone(playback_surface.selected_surface(self.user))
+
+    def test_surface_uses_detail_backdrop_and_never_the_home_poster(self):
+        poster = "https://image.tmdb.org/poster.jpg"
+        backdrop = "https://image.tmdb.org/backdrop.jpg"
+        logo = "https://image.tmdb.org/logo.png"
+        state = {"status": "playing", "started_at_ts": 10, "media_id": "42",
+                 "media_type": "movie", "source": "tmdb"}
+        card = {"title": "Movie", "episode_title": "", "episode_code": "", "image": poster,
+                "duration_seconds": 600, "offset_seconds": 30, "details_url": "/details/"}
+        cached_url = reverse("image_cache", kwargs={"token": playback_surface.image_cache._token_for_url(backdrop)})
+        with (
+            patch("app.services.playback_surface.live_playback.active_slots", return_value=[None]),
+            patch("app.services.playback_surface.live_playback.get_user_playback_state", return_value=state),
+            patch("app.services.playback_surface.live_playback.build_home_playback_card", return_value=card),
+            patch("app.services.playback_surface.live_playback._resolve_state_item", return_value=None),
+            patch("app.services.playback_surface.carousel.resolve_carousel_media",
+                  return_value={"hero": {"url": cached_url, "logo_url": logo}}) as gallery,
+        ):
+            surface = playback_surface.selected_surface(self.user, with_artwork_source=True)
+            self.assertEqual(surface["_artworkSource"], backdrop)
+            gallery.assert_called_once_with("movie", "tmdb", "42", season_number=None, cached_only=True)
+            gallery.return_value = None
+            surface = playback_surface.selected_surface(self.user, with_artwork_source=True)
+            self.assertEqual(surface["_artworkSource"], "")
+            self.assertEqual(surface["artworkKey"], "")
+
+    def test_detail_backdrop_respects_the_viewers_selection(self):
+        item = Item.objects.create(media_id="42", source="tmdb", media_type="movie", title="Movie",
+                                   image="https://image.tmdb.org/poster.jpg")
+        identity, _ = FloppyIdentity.objects.get_or_create(item=item, defaults={
+            "kind": "movie", "original_item_id": item.pk, "original_title": item.title,
+            "source": "tmdb", "media_id": "42", "media_type": "movie", "library_media_type": "movie",
+        })
+        backdrop = "https://image.tmdb.org/personal-backdrop.jpg"
+        MetadataFieldOverride.objects.create(user=self.user, identity=identity, field="backdrop", value=backdrop)
+        state = {"media_id": "42", "source": "tmdb", "media_type": "movie"}
+        self.assertEqual(playback_surface._surface_image_source(
+            playback_surface._detail_backdrop(self.user, state)), backdrop)
+        with patch("app.services.playback_surface.carousel.resolve_carousel_media", return_value=None):
+            self.assertIsNone(playback_surface._detail_backdrop(self.other, state))
+
+    def test_game_uses_resolved_backdrop_when_gallery_is_cold(self):
+        backdrop = "https://cdn2.steamgriddb.com/hero.jpg"
+        GameArtwork.objects.create(source="igdb", media_id="123", backdrop_url=backdrop,
+                                   backdrop_provider="steamgriddb")
+        state = {"media_id": "123", "source": "igdb", "media_type": "game"}
+        with patch("app.services.playback_surface.carousel.resolve_carousel_media", return_value=None):
+            self.assertEqual(playback_surface._surface_image_source(
+                playback_surface._detail_backdrop(self.user, state)), backdrop)
 
     def test_device_registration_rotation_and_revocation(self):
         client = APIClient()
@@ -145,6 +203,39 @@ class PlaybackSurfaceTests(TestCase):
         self.assertEqual(client.post(url, payload, format="json").status_code, 200)
         self.assertEqual(client.post(url, payload, format="json").status_code, 409)
         self.assertIsNone(playback_surface.selected_surface(self.user))
+
+    def test_game_session_actions_from_surface(self):
+        item = Item.objects.create(media_id="1942", source="igdb", media_type="game", title="A game")
+        with (
+            patch("app.providers.services.get_media_metadata", return_value={"max_progress": None}),
+            patch("app.tasks.settle_checkin_session.apply_async"),
+        ):
+            Game.objects.create(item=item, user=self.user, status=Status.PLANNING.value)
+            checkin_session.start(self.user, "igdb", "game", "1942")
+            state = playback_surface.selected_surface(self.user)
+            self.assertEqual(state["actions"], ["cancel", "pause", "stop"])
+            self.assertEqual(state["mediaId"], "1942")
+            client = APIClient()
+            client.credentials(HTTP_AUTHORIZATION="PlaybackSurface credential")
+            url = f"{BASE}{self.device.pk}/actions/"
+            payload = {"action": "pause", "actionRef": state["actionRef"]}
+            self.assertEqual(client.post(url, payload, format="json").status_code, 200)
+            self.assertEqual(client.post(url, payload, format="json").status_code, 409)
+            self.assertIsNone(playback_surface.selected_surface(self.user))
+            checkin_session.resume(self.user, "igdb", "game", "1942")
+            resumed = playback_surface.selected_surface(self.user)
+            self.assertNotEqual(resumed["actionRef"], state["actionRef"])
+            self.assertEqual(client.post(url, payload, format="json").status_code, 409)
+            payload = {"action": "stop", "actionRef": resumed["actionRef"]}
+            self.assertEqual(client.post(url, payload, format="json").status_code, 200)
+            self.assertIsNone(playback_surface.selected_surface(self.user))
+
+            checkin_session.start(self.user, "igdb", "game", "1942")
+            state = playback_surface.selected_surface(self.user)
+            payload = {"action": "cancel", "actionRef": state["actionRef"]}
+            self.assertEqual(client.post(url, payload, format="json").status_code, 200)
+            self.assertEqual(client.post(url, payload, format="json").status_code, 409)
+            self.assertIsNone(playback_surface.selected_surface(self.user))
 
     def test_cancel_undoes_only_the_current_manual_checkin(self):
         state = sample_state()

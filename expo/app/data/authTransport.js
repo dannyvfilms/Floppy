@@ -30,8 +30,10 @@ export const isBrowserAuth = false;
 // Native providers sign in through the device flow so the session returns to the app.
 export const beginProviderSignIn = null;
 export const signOut = async () => {
-  clearSurfaceForSignOut();
-  try { return await authTransport.signOut(); }
+  try {
+    try { await clearSurfaceForSignOut(); } catch { /* Continue signing out. */ }
+    return await authTransport.signOut();
+  }
   finally { finishSurfaceSignOut(); }
 };
 export const testAuthConnection = options => authTransport.testConnection(options);

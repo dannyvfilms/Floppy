@@ -25,6 +25,47 @@ or obsolete actions are rejected. Sign-out clears local credentials and hides
 the surface immediately, then attempts server revocation. Abandoned credentials
 expire after 30 days.
 
+Games support Cancel, Pause and Done. Pause saves measured minutes and removes
+the playing card. Resume continues the same entry without counting paused time.
+Cancel restores the entry's prior state, and Done saves the final elapsed time.
+The app refreshes its detail and Home state after a system action and on return
+to the foreground. Other session types retain their existing Stop and Cancel
+actions unless the server offers additional actions.
+
+The system surface uses the viewer's selected media-details backdrop or the
+detail gallery's hero image. The separate title logo and the Home card's poster
+are excluded. A missing backdrop leaves the system placeholder visible.
+
+## iOS signing configurations
+
+The Expo config plugin generates both the app and WidgetKit extension settings.
+`FLOPPY_IOS_SIGNING=developer` is the default. It retains APNs registration,
+push-to-start and updates, and the shared App Group. Set
+`FLOPPY_IOS_SIGNING=personal` for a Personal Team build. It omits the
+`aps-environment` entitlement, skips all ActivityKit push tokens and starts
+activities locally with `pushType: nil`, even if the server has APNs configured.
+The Android notification and FCM configuration are unaffected.
+
+For a Personal Team device build, run `scripts/build-ios-personal.sh` with the
+usual Expo `run:ios` arguments. It first attempts App Groups for both targets.
+If provisioning explicitly rejects the group, it regenerates the project with
+`FLOPPY_IOS_APP_GROUP=disabled` and retries once. Other build errors are returned
+unchanged. The setting can also be supplied directly for a known unsupported
+team. Expo prebuild reads these environment variables on every generation.
+For full delivery, regenerate with `FLOPPY_IOS_SIGNING=developer` and provision
+the app and extension as described below.
+
+Without an App Group, the host keeps the device ID and dismissal state in its
+private defaults, and the credential remains in the host keychain. The widget
+uses the bounded artwork embedded in the activity state. Sign-out and account
+replacement invalidate the host state and await activity dismissal before
+removing the credential. System actions run in the app process and use the
+same restricted device credential. The extension cannot read the host's private
+defaults or full-resolution artwork. The intent is allowed while locked, and
+the keychain credential is available after the first device unlock.
+Without APNs, changes from another device may remain stale while Floppy is
+suspended. Locally initiated actions still contact the server directly.
+
 ActivityKit push-to-start requires iOS 17.2 or later. Older supported iOS
 versions start the activity while the app is foregrounded. Interactive actions
 require iOS 17 or later. SwiftUI renders the timer using system dates. Android
@@ -49,7 +90,7 @@ The server produces a metadata-free JPEG thumbnail capped at 2,100 bytes so it
 can travel with ActivityKit and FCM updates while the app is suspended. Native
 clients also request a display image up to 800 by 450 pixels and 160 KiB through
 the device endpoint. The iOS app caches it in the shared app group for the
-widget, and Android retains it with the notification state. The original
+widget when an App Group is provisioned, and Android retains it with the notification state. The original
 resolution is preserved for smaller sources. iOS wakes the app after a
 push-to-start so it can download display assets. Until that download succeeds,
 the widget uses the bounded push thumbnail.
