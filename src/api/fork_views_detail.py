@@ -655,8 +655,6 @@ class DetailPageView(drf_views.APIView):
                 can_show_youtube_watch and youtube_game_watch.request_game_backfill(viewer, item)
             )
             watch = youtube_game_watch.cached_watched_for_game(viewer, item) if can_show_youtube_watch else None
-            if watch:
-                watch = {**watch, "items": youtube_game_watch.watched_video_rows(viewer, item)}
             response = Response({
                 "youtube_watch": watch,
                 "youtube_watch_pending": youtube_watch_pending,
@@ -963,8 +961,6 @@ class DetailPageView(drf_views.APIView):
         if can_show_youtube_watch and watch_mode != "deferred":
             try:
                 youtube_watch = youtube_game_watch.watched_for_game(viewer, item)
-                if youtube_watch:
-                    youtube_watch["items"] = youtube_game_watch.watched_video_rows(viewer, item)
             except Exception:
                 logger.exception("Unable to build game YouTube activity for %s/%s", source, media_id)
         book_formats = [] if public_view else build_book_formats(viewer, item)

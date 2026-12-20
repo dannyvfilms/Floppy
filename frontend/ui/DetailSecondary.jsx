@@ -9,7 +9,6 @@ import { MediumExtras } from './People';
 import { detailSecondaryOrder } from './detailSecondaryModel';
 import { BulkGameDialog } from './BulkActions';
 import { Dialog } from './controls/Dialog';
-import { IconButton } from './IconButton';
 
 function Value({ value, palette, onOpenLink, onOpenPerson }) {
   const text = <Text style={[styles.factValue, styles.endText, { color: palette.textSecondary }]}>{value.text}</Text>;
@@ -111,13 +110,14 @@ function VideoGameRow({ initial, palette, onSearch, onChange, onOpenGame }) {
     }
   }
   const open = game.game && onOpenGame ? () => onOpenGame(game.game.href, game.game) : undefined;
-  const edit = onChange && onSearch ? <IconButton icon={actionIcons.edit} label="Manage game association"
-    palette={palette} onPress={() => { setError(''); setDialog('manage'); }} /> : null;
+  const manage = onChange && onSearch ? () => { setError(''); setDialog('manage'); } : undefined;
   return <>
-    <GroupedRow icon={actionIcons.info} label="Game" detail={detail} value={game.game?.title || 'Not linked'}
-      palette={palette} wrap onPress={open || (edit ? () => setDialog('manage') : undefined)} accessory={edit} />
+    <GroupedRow icon={actionIcons.info} iconHint={detail} label="Game" value={game.game?.title || 'Not linked'}
+      palette={palette} onPress={manage || open} accessibilityLabel={['Game', game.game?.title || 'Not linked', detail].filter(Boolean).join(', ')} />
     {dialog === 'manage' ? <Dialog open title="Game" palette={palette} onClose={busy ? undefined : () => setDialog('')}>
       <RowGroup palette={palette}>
+        {open ? <GroupedRow label="View game" palette={palette} disabled={busy} chevron
+          onPress={() => { setDialog(''); open(); }} /> : null}
         <GroupedRow label={game.game ? 'Change game' : 'Link game'} palette={palette} disabled={busy}
           onPress={() => { setError(''); setDialog('pick'); }} chevron />
         {game.operations?.reject ? <GroupedRow label="Not about a game" palette={palette} disabled={busy}
@@ -188,9 +188,9 @@ export function DetailPromotedFacts({ facts = [], palette }) {
   </View>;
 }
 
-export function DetailMediumExtras({ gameLengths, youtubeWatch, playedLabel, labels, palette, onOpenLink, onOpenItem, onRejectVideo, variant }) {
+export function DetailMediumExtras({ gameLengths, youtubeWatch, playedLabel, labels, palette, onOpenLink, onOpenItem, variant }) {
   return <MediumExtras gameLengths={gameLengths} youtubeWatch={youtubeWatch} playedLabel={playedLabel}
-    labels={labels} palette={palette} onOpenSource={onOpenLink} onOpenItem={onOpenItem} onRejectVideo={onRejectVideo} variant={variant} />;
+    labels={labels} palette={palette} onOpenSource={onOpenLink} onOpenItem={onOpenItem} variant={variant} />;
 }
 
 // Genre opens the Summary-style breakdown: each genre with how many of the viewer's other items carry it.
@@ -255,7 +255,7 @@ export function DetailSecondary({ model = {}, sections = {}, layout = model.layo
     game_lengths: model.gameLengths || model.youtubeWatch || model.playedLabel
       ? <DetailMediumExtras gameLengths={model.gameLengths} youtubeWatch={model.youtubeWatch} playedLabel={model.playedLabel}
         palette={palette} onOpenLink={onOpenLink} onOpenItem={onOpenItem ? item => onOpenItem({ ...item, href: item.href }) : undefined}
-        onRejectVideo={onVideoGameChange} variant={variant} /> : null,
+        variant={variant} /> : null,
     ...sections,
   };
   const available = Object.keys(slots).filter(key => slots[key]);

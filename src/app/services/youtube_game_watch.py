@@ -10,9 +10,7 @@ from uuid import uuid4
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
-from django.urls import reverse
 from django.utils import timezone
-from django.utils.text import slugify
 
 from app.cache_safety import cache_add
 from app.helpers import minutes_to_hm
@@ -92,7 +90,7 @@ def _watch_cache_keys(user, games):
     ]
     for game in games:
         identity = sha256(f"{game.title}\n{game.release_datetime}".encode()).hexdigest()
-        yield game.pk, f"youtube-game-watch:v3:{user.pk}:{game.pk}:{identity}:{viewer_generation}:{tag_generation}"
+        yield game.pk, f"youtube-game-watch:v4:{user.pk}:{game.pk}:{identity}:{viewer_generation}:{tag_generation}"
 
 
 def cached_watched_for_game(user, game_item):
@@ -225,31 +223,6 @@ def watched_for_game(user, game_item):
     return _watched_for_games(user, [game_item])[game_item.pk]
 
 
-def watched_video_rows(user, game_item, limit=50):
-    """Return the viewer's most recent videos contributing to this game's time."""
-    tagged = _tagged_item_ids(game_item, user)
-    videos = list(Video.objects.filter(user=user).filter(
-        Q(game_link__game_item=game_item) | Q(item_id__in=tagged, game_link__isnull=True),
-    ).select_related("item", "item__video_game_tag", "game_link").order_by("-end_date", "-pk")[:limit])
-    seconds = defaultdict(int)
-    lengths = {video.pk: video.length_seconds or getattr(getattr(video.item, "video_game_tag", None), "runtime_seconds", 0) or 0
-               for video in videos}
-    for video_id, position, observed, estimated, evidence in VideoPlay.objects.filter(video_id__in=lengths).values_list(
-        "video_id", "progress", "observed_seconds", "estimated_seconds", "duration_evidence",
-    ):
-        seconds[video_id] += video_play_seconds(position, lengths[video_id], observed=observed,
-                                               estimated=estimated, evidence=evidence) or 0
-    return [{
-        "source": video.item.source, "media_id": video.item.media_id, "title": video.item.title,
-        "href": reverse("media_details", kwargs={"source": video.item.source, "media_type": "video",
-                        "media_id": video.item.media_id, "title": slugify(video.item.title)}),
-        "channel": video.channel, "when": video.end_date.date().isoformat() if video.end_date else None,
-        "seconds": seconds[video.pk],
-        "label": minutes_to_hm(seconds[video.pk] // SECONDS_PER_MINUTE) if seconds[video.pk] >= SECONDS_PER_MINUTE
-        else f"{seconds[video.pk]}s" if seconds[video.pk] else "",
-    } for video in videos]
-
-
 def _watched_for_games(user, games):
     rows_by_game = {game.pk: [] for game in games}
     videos = Video.objects.filter(user=user)
@@ -299,6 +272,8 @@ def _summarize_watches(rows, reported, runtime_estimates, untimed_plays):
     if not rows:
         return None
     by_channel = {}
+    channel_counts = defaultdict(int)
+    channel_untimed = defaultdict(int)
     reported_position_seconds = 0
     runtime_estimate_seconds = 0
     videos_without_time = 0
@@ -308,6 +283,8 @@ def _summarize_watches(rows, reported, runtime_estimates, untimed_plays):
         watched = position_seconds + estimate_seconds
         name = (channel or "").strip()
         by_channel[name] = by_channel.get(name, 0) + watched
+        channel_counts[name] += 1
+        channel_untimed[name] += int(pk in untimed_plays)
         reported_position_seconds += position_seconds
         runtime_estimate_seconds += estimate_seconds
         videos_without_time += int(pk in untimed_plays)
@@ -317,6 +294,8 @@ def _summarize_watches(rows, reported, runtime_estimates, untimed_plays):
             "name": name,
             "seconds": watched,
             "percent": round(watched * 100 / seconds) if seconds else 0,
+            "video_count": channel_counts[name],
+            "videos_without_time": channel_untimed[name],
         }
         for name, watched in sorted(by_channel.items(), key=lambda entry: (-entry[1], entry[0]))
         if name

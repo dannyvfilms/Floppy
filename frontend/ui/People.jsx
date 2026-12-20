@@ -363,33 +363,6 @@ export function LightboxDialog({
   </Modal>;
 }
 
-function WatchedVideos({ items, total, palette, variant, onOpen, onReject, refresh }) {
-  const [busy, setBusy] = useState('');
-  const [error, setError] = useState('');
-  async function reject(item) {
-    setBusy(item.media_id);
-    setError('');
-    try {
-      await onReject(item, 'reject');
-      refresh?.();
-    } catch (cause) {
-      setError(cause?.message || 'Could not update the game.');
-    } finally {
-      setBusy('');
-    }
-  }
-  if (!items.length) return null;
-  return <RowGroup title="Videos about this game" palette={palette} variant={variant}>
-    {items.map(item => <GroupedRow key={`${item.source}-${item.media_id}`} label={item.title}
-      detail={[item.channel, item.when].filter(Boolean).join(' · ')} value={item.label ? `~${item.label}` : ''}
-      palette={palette} wrap onPress={onOpen ? () => onOpen(item) : undefined}
-      accessory={onReject ? <Button label="Not this game" tone="surface" palette={palette}
-        disabled={Boolean(busy)} onPress={() => reject(item)} /> : null} />)}
-    {total > items.length ? <Text style={[styles.cardCopy, { color: palette.textMuted }]}>Showing the {items.length} most recent videos.</Text> : null}
-    {error ? <Text accessibilityRole="alert" style={{ color: palette.danger }}>{error}</Text> : null}
-  </RowGroup>;
-}
-
 export function MediumExtras({
   gameLengths,
   youtubeWatch,
@@ -398,7 +371,6 @@ export function MediumExtras({
   palette,
   onOpenSource,
   onOpenItem,
-  onRejectVideo,
   playedLabel,
   variant,
 }) {
@@ -417,14 +389,17 @@ export function MediumExtras({
       const { pending } = youtubeWatch;
       const watched = youtubeWatch.seconds ? youtubeWatch.hoursLabel
         : pending ? copy.youtubeCalculating : copy.youtubeTimeUnavailable;
-      const channels = (youtubeWatch.channels || []).filter(channel => channel.seconds > 0)
+      const channels = (youtubeWatch.channels || []).filter(channel => channel.name)
         .map(channel => {
           const minutes = Math.floor(channel.seconds / 60);
           const hours = Math.floor(minutes / 60);
           const duration = minutes
             ? `${hours ? `${hours}h ` : ''}${minutes % 60}m`
             : `${channel.seconds}s`;
-          return { key: channel.name, label: channel.name, value: `${duration} · ${channel.percent}%` };
+          const time = !channel.seconds && channel.videos_without_time ? copy.youtubeTimeUnavailable : duration;
+          const count = channel.video_count;
+          return { key: channel.name, label: channel.name, swatch: false,
+            value: [count != null ? `${count} ${count === 1 ? 'video' : 'videos'}` : '', time].filter(Boolean).join(' · ') };
         });
       // The Collection Summary's disclosure: the total stays visible, the channel split opens inline.
       if (channels.length) {
@@ -458,10 +433,6 @@ export function MediumExtras({
       {youtubeWatch?.seconds ? note('watch-basis', copy.youtubeWatchBasis) : null}
       {youtubeWatch?.seconds && youtubeWatch.videosWithoutTime ? note('missing-time', copy.youtubeMissingTime) : null}
     </View>);
-  }
-  if (youtubeWatch?.items?.length) {
-    sections.push(<WatchedVideos key="videos" items={youtubeWatch.items} total={youtubeWatch.videos}
-      palette={colors} variant={variant} onOpen={onOpenItem} onReject={onRejectVideo} refresh={youtubeWatch.refresh} />);
   }
 
   if (reading) {
