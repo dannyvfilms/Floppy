@@ -149,7 +149,7 @@ export function detailYoutubeWatchModel(youtube) {
   return youtube ? {
     seconds: youtube.seconds, hoursLabel: youtube.hours_label || '', videos: youtube.videos || 0,
     videosWithoutTime: youtube.videos_without_time ?? 0, channels: youtube.channels || [],
-    items: youtube.items || [],
+    ...(youtube.items ? { items: youtube.items } : {}),
   } : null;
 }
 
