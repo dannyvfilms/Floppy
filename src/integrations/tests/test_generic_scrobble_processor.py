@@ -277,6 +277,85 @@ class GenericScrobbleHeuristicTests(TestCase):
         """No position data at all means not played."""
         self.assertFalse(self.processor._is_played({}))
 
+    def test_is_played_uses_a_supplied_threshold_for_percent(self):
+        """An explicit threshold replaces the 90% default for percentage-only clients."""
+        self.assertTrue(
+            self.processor._is_played(
+                {"progress_percent": 85, "min_progress": 80},
+            ),
+        )
+        self.assertFalse(
+            self.processor._is_played(
+                {"progress_percent": 92, "min_progress": 95},
+            ),
+        )
+        self.assertTrue(
+            self.processor._is_played(
+                {"progress_percent": 95, "min_progress": 95},
+            ),
+        )
+
+    def test_is_played_uses_a_supplied_threshold_for_position_and_duration(self):
+        """Absolute progress is compared against the supplied threshold."""
+        self.assertFalse(
+            self.processor._is_played(
+                {
+                    "position_seconds": 920,
+                    "duration_seconds": 1000,
+                    "min_progress": 95,
+                },
+            ),
+        )
+        self.assertTrue(
+            self.processor._is_played(
+                {
+                    "position_seconds": 950,
+                    "duration_seconds": 1000,
+                    "min_progress": 95,
+                },
+            ),
+        )
+
+    def test_is_played_explicit_threshold_skips_elapsed_fallback(self):
+        """Without a duration, a supplied threshold never guesses from elapsed time."""
+        self.assertFalse(
+            self.processor._is_played(
+                {"position_seconds": 3600, "min_progress": 95},
+            ),
+        )
+        self.assertTrue(
+            self.processor._is_played(
+                {"position_seconds": 3600},
+            ),
+        )
+
+    def test_is_played_explicit_completed_overrides_threshold(self):
+        """The client's own completed decision still wins over min_progress."""
+        self.assertFalse(
+            self.processor._is_played(
+                {
+                    "completed": False,
+                    "progress_percent": 100,
+                    "min_progress": 50,
+                },
+            ),
+        )
+        self.assertTrue(
+            self.processor._is_played(
+                {
+                    "completed": True,
+                    "progress_percent": 10,
+                    "min_progress": 100,
+                },
+            ),
+        )
+
+    def test_is_played_explicit_threshold_without_progress_is_false(self):
+        """No progress cannot satisfy a threshold."""
+        self.assertFalse(
+            self.processor._is_played({"min_progress": 95}),
+        )
+
 
 class GenericScrobbleProcessPayloadTests(TestCase):
     """process_payload() end-to-end for movie and episode paths."""

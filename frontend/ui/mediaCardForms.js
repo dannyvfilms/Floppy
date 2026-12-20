@@ -112,6 +112,11 @@ export function normalizeTrackForm(payload) {
     deleteAction: source.deleteAction || '',
     csrfToken: source.csrfToken || '',
     fields,
+    review: source.review ? {
+      visibility: source.review.visibility || 'private',
+      spoilers: Boolean(source.review.spoilers),
+      url: source.review.url || '',
+    } : null,
     hidden: source.hidden || {},
     submitLabel: source.submitLabel || 'Save',
     secondaryActions: (source.secondaryActions || []).map(action => ({
@@ -135,6 +140,10 @@ export function normalizeTrackForm(payload) {
 export function initialTrackValues(model) {
   const values = Object.fromEntries((model?.fields || []).map(field => [field.name, field.value ?? '']));
   const scored = (model?.fields || []).find(field => field.ratingScale);
+  if (model?.review) {
+    values.review_visibility = model.review.visibility;
+    values.review_contains_spoilers = model.review.spoilers;
+  }
   return scored ? { ...values, ...ratingFormValues(scored.ratingScale) } : values;
 }
 

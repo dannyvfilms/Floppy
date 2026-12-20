@@ -28,6 +28,7 @@ from app.collection_fields import (
     save_collection_field_schema,
     serialize_collection_field_schema,
 )
+from app.collection_helpers import known_game_platform_options
 from app.forms import CollectionEntryForm
 from app.log_safety import exception_summary
 from app.media_list_filters import media_list_entries_for_items
@@ -1863,7 +1864,7 @@ def _edit_form_for(
     )
 
 
-def _attach_entry_edit_forms(user, entries, platform_choices=None):
+def _attach_entry_edit_forms(user, entries, platform_choices=None, game_platform_options=None):
     """Give each real CollectionEntry what its inline edit form needs."""
     for entry in entries:
         entry.edit_form = _edit_form_for(
@@ -1873,6 +1874,7 @@ def _attach_entry_edit_forms(user, entries, platform_choices=None):
             instance=entry,
             choices_override=platform_choices,
         )
+        entry.edit_form.game_platform_options = game_platform_options
         entry.edit_form_id = f"collection-edit-form-{entry.id}"
         entry.edit_id_prefix = f"edit_{entry.id}_"
         entry.edit_update_url = reverse("collection_update", args=[entry.id])
@@ -1935,8 +1937,16 @@ def build_collection_modal_context(
     existing_entry = existing_entries.first()
     season_audit_entries = _build_collection_season_audit_entries(request.user, item)
     episode_audit_entries = _build_collection_episode_audit_entries(request.user, item)
+    game_platform_options = (
+        known_game_platform_options(request.user)
+        if media_type == MediaTypes.GAME.value
+        else None
+    )
+
     visible_existing_entries = list(existing_entries)
-    _attach_entry_edit_forms(request.user, visible_existing_entries, platform_choices)
+    _attach_entry_edit_forms(
+        request.user, visible_existing_entries, platform_choices, game_platform_options
+    )
     _attach_entry_edit_forms(
         request.user, [row["entry"] for row in episode_audit_entries]
     )
@@ -1953,6 +1963,7 @@ def build_collection_modal_context(
         if platform_choices
         else None,
     )
+    form.game_platform_options = game_platform_options
     form.fields["item"].initial = item.id
 
     return_url = (

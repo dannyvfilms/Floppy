@@ -64,6 +64,15 @@ def _read_metadata(user, item_ids):
             "country",
             "languages",
             "provider_external_ids",
+            # Your Media Story subjects (statistics_trends) read these from
+            # the same batched metadata pass instead of a second query.
+            "provider_keywords",
+            "provider_franchise_name",
+            "provider_franchise_ids",
+            "provider_collection_name",
+            "provider_collection_ids",
+            "themes",
+            "platforms",
         )
         items.update((row["id"], row) for row in rows)
         for item_id, name in ItemTag.objects.filter(
@@ -136,12 +145,20 @@ def _decade(year):
     return f"{year // 10 * 10}s"
 
 
+INCIDENTAL_STUDIO_ROLES = ("porting", "supporting")
+
+
 def _read_studios(item_ids):
-    """Studio names per item in credit order, one batched query."""
+    """Studio names per item in credit order, one batched query.
+
+    A porting or supporting company is incidental, not a creative interest,
+    so it is left out. An unknown role (older rows, other providers) stays.
+    """
     studios = defaultdict(list)
     for batch in _batches(item_ids):
         rows = (
             ItemStudioCredit.objects.filter(item_id__in=batch)
+            .exclude(role__in=INCIDENTAL_STUDIO_ROLES)
             .order_by(
                 "item_id",
                 F("sort_order").asc(nulls_last=True),

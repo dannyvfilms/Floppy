@@ -55,6 +55,9 @@ class HomeScreenMenuTests(SerialStaticLiveServerTestCase):
             viewport={"width": 1280, "height": 900}, service_workers="block"
         )
         self.addCleanup(self.page.close)
+        # A request the page made on reload can still be inside a route handler.
+        # Let it go before closing, or its error surfaces in a later test.
+        self.addCleanup(self.page.unroute_all, behavior="ignoreErrors")
         self.errors = []
         self.page.on("pageerror", lambda error: self.errors.append(str(error)))
         self.page.context.add_cookies(
@@ -354,6 +357,9 @@ class HomeScreenMenuTests(SerialStaticLiveServerTestCase):
         self.chip(self.rows().first, "Sort: Title").click()
         expect(suggestion).to_have_count(0)
         self.page.keyboard.press("Escape")
+        # The closing menu hands focus back to its chip after it has gone. Typing
+        # before that lets the late hand-back blur the search and close the list.
+        expect(self.chip(self.rows().first, "Sort: Title")).to_be_focused()
 
         search.fill("favo")
         expect(suggestion).to_be_visible()

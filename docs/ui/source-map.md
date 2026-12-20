@@ -1,5 +1,10 @@
 # UI source ownership map
 
+For interaction ownership run `npm run ui:find`. The [registry](architecture-registry.json)
+maps each family to the implementation and a live consumer. Follow the
+[selection workflow](../architecture/ui-modernization.md#interaction-contract-required-before-ui-edits)
+before tracing a route below.
+
 [Component contracts and statuses](component-register.md) explain each stable ID.
 Each path has one primary owner; cross-family consumption is described in the
 register. Ownership does not mean every member can share one native renderer.
@@ -44,6 +49,17 @@ The saved-view/sidebar fallback adapter loads before Alpine and also registers i
 
 Sidebar account destinations are supplied by the web adapter as links; unmodified Logout submits a CSRF-protected POST, and the server fallback links to confirmation. Native uses its navigation and session adapters instead of browser links. The shared Sidebar remains React-owned with the same fallback retirement conditions. Web interaction was tested in Chromium; iOS and Android exports passed, but sidebar runtime was not verified on either platform.
 
+`frontend/ui/Sidebar.jsx` renders the local Logout row without a model for
+`expo/app/surfaces/ShellSlot.jsx`. The native adapter owns retry and sign-out;
+`expo/app/data/authTransport.js` and `authTransportCore.js` own local credential
+removal. The browser adapter still supplies the full model. The existing web
+fallback remains until complete parity and the no-JavaScript policy permit retirement.
+
+For this recovery change, web rendering was not rechecked. On the iOS simulator
+and Android emulator, Expo Go showed the offline drawer before and after the
+change. Logout returned to the saved address screen on both. The native
+transport regression tests passed.
+
 The Django head conditionally initializes the development toolbar when its root exists. Provider browser coverage exercises responses without that root. Shell ownership and existing fallback retirement conditions are unchanged; iOS and Android do not consume this browser adapter and were not verified for it.
 
 Native screen adapters omit empty headers and read heading/section colors at render time. Settings pages share `SettingsSurface`, and changing its active page resets the scroll container. Setup renders outside the signed-in header. Browser file pickers keep a hidden file input attached until selection, cancellation or failure, then remove it; file access stays in the web adapter. Browser verification is recorded per surface; iOS is not verified, and Android is not verified. Native readiness remains `Primitives`.
@@ -57,7 +73,7 @@ Status: `Partial / coexisting`
 - `src/templates/app/components/sidebar_pin_menu.html`
 - `src/templates/base.html`
 - `frontend/ui/GlobalSearch.jsx`, `frontend/ui/mountGlobalSearch.jsx`, `frontend/ui/global-search.css` (header search form inside `base.html`; suggestions stay a server fragment)
-- `frontend/ui/Sidebar.jsx`, `frontend/ui/mountSidebar.jsx`, `frontend/ui/sidebar.css`, `frontend/ui/dropdownMetrics.js`, `src/app/sidebar_model.py` (signed-in sidebar inside `base.html` and Expo; Explore overlays the media-type rows at its content height, capped to the sidebar viewport, scrolls its options when needed and closes when the last option is pinned; native adapter supplies 44-point rows, a 25-point top inset on iOS side-rail layouts, margins accounting for each safe-area inset, and hides Appearance; the onboarding banner stays a server slot)
+- `frontend/ui/Sidebar.jsx`, `frontend/ui/mountSidebar.jsx`, `frontend/ui/savedViewHref.mjs`, `frontend/ui/sidebar.css`, `frontend/ui/dropdownMetrics.js`, `src/app/sidebar_model.py` (signed-in sidebar inside `base.html` and Expo; saved-view rows follow the current address after in-place navigation; Explore overlays the media-type rows at its content height, capped to the sidebar viewport, scrolls its options when needed and closes when the last option is pinned; native adapter supplies 44-point rows, a 25-point top inset on iOS side-rail layouts, margins accounting for each safe-area inset, and hides Appearance; the onboarding banner stays a server slot)
 - `expo/app/surfaces/ShellSlot.jsx`, `expo/app/surfaces/NativeShell.ios.jsx`, `expo/app/surfaces/NativeShell.jsx`, `expo/app/surfaces/NativeRoot.ios.jsx`, `expo/app/surfaces/NativeRoot.jsx`, `expo/app/safeAreaSpacing.mjs`, `expo/app/surfaces/menuGeometry.mjs`, `expo/app/routes/_layout.jsx`, `expo/app/routes/index.jsx`, `expo/App.js` (Expo navigation model, native toolbar and drawer/canvas transition; on a phone (no rail) the shared `TopBar` (menu button, then search) sits in flow above the page and a left-edge drag goes back, while a rail device keeps the floating search and toolbar buttons; iOS animates drawer geometry in both fold directions unless Reduce Motion is enabled; an iOS screen-scoped safe-area provider supplies live horizontal insets while the navigator supplies vertical insets; the foreground shell reserves those insets and shared spacing subtracts them from the usual Search and sidebar margins; `useVerticalBarEdgeIOS` supplies the rail trait and reserved regions remain for fold layout; Android and web retain the shared modal path)
 - `frontend/ui/Icon.jsx`, `src/app/icon_specs.py` (shared icon shapes for React; used by the sidebar and the card hover buttons)
 - `src/app/card_events.py` (the floppyCardUpdate event sent by `media_save` and the score views so React cards refresh their status chip and rating)
@@ -98,9 +114,11 @@ build artifacts. The Python composition tag is documented in the register.
 - `frontend/ui/Modal.jsx`, `frontend/ui/Modal.native.jsx`, `frontend/ui/Modal.web.jsx` (shared modal boundary and header close controls; Duo canvas host and topmost rail dismissal; existing dialog consumers retain their mapped surface ownership)
 - `frontend/ui/DropdownMenu.jsx` (`FORM-CONTROLS` shared anchored presentation, consumed by Sidebar and the opt-in SelectField popover; web and Android runtime regression unverified)
 - The web mount root in `frontend/settings/` gives `DropdownMenu` the web's safe area from the `--safe-*` variables, so menus stay out of the iPhone Duo rail (see `docs/architecture/device-poses.md`).
+- `frontend/ui/SheetBackButton.jsx` and `frontend/ui/SheetCard.jsx` (`FORM-CONTROLS`; the read-only sheet header's Back action and the browser sheet card behind `ModalSheet` in `Modal.jsx`/`Modal.web.jsx`/`Modal.native.jsx`; consumers: `RatingSheet` and, through its `back` prop, `AdaptivePresentationSheet`; the Statistics streak sheet navigates with them).
 - `frontend/ui/Title.jsx` (`FORM-CONTROLS` shared title for sheets, dialogs, form bars and pages: 16, 18, 20 and 24 pt at 600, and 24 and 28 pt at 700; consumers: `AdaptivePresentationSheet`, `Screen`, `BarcodeScannerModal`, `ListDetailScreen`, `MusicParts`, `controls/Dialog`, `SelectField`, `MediaCardFormControls`, `HistoryFeed`, `PeopleToolbar`, `BulkActions`, `TagManagement`, `TrackForm`, `SmartRules`, `StatisticsSections`, `ListHeader`, `ListRecommendationsView`, `DeviceConnect`; universal react-native, web and native; `DeviceApproval`, hero and detail headings and Home row titles keep their own)
 - `expo/app/components/AdaptivePresentationSheet.jsx`, `expo/app/components/SheetCloseButton.jsx`, `expo/app/components/SheetCloseButton.ios.jsx`, `expo/app/components/SheetHost.jsx`, `expo/app/components/SheetHost.ios.jsx`, `expo/app/components/useSheetInsets.js`, `expo/app/components/useSheetInsets.ios.js` (Expo UI sheet adapter and platform close controls; iOS applies a reduced horizontal safe-area inset to content while the close control can occupy the Duo rail; Detail actions consume it, while other modal surfaces remain on `Modal` until individually migrated). The preview rendered on a physical Duo; browser and Android rendering remain unverified.
-- Detail Collection uses the shared embedded `CollectionCopyDialog` inside `AdaptivePresentationSheet`; Collection screen and web dialog consumers remain. `DropdownMenu` supplies the sidebar and optional `SelectField` popover; multi-select is opt-in. The native modal host isolates registration from active-entry updates and sheets host nested dialogs locally. These remain partial/coexisting until remaining consumers migrate; Duo opened the Collection sheet and selected Format, while browser, Android and multi-select runtime remain unverified.
+- Detail and Collection use the embedded `CollectionCopyDialog` inside `AdaptivePresentationSheet`. Web retains its dialog host. `DropdownMenu` supplies the sidebar and optional `SelectField` popover; multi-select is opt-in. The native modal host isolates registration from active-entry updates and sheets host nested dialogs locally. These remain partial/coexisting until remaining consumers migrate; Duo opened the Collection sheet and selected Format, while browser, Android and multi-select runtime remain unverified.
+- Game Platform choices (#2337): first level is the title's platforms (web) or the default platforms (native); "Other Platforms…" opens the full searchable list, fed by `known_game_platform_options` (`src/app/collection_helpers.py`: configured defaults, catalog `Item.platforms`, the viewer's saved platforms) through `collection_copy_form_props` and `game_platforms` on `GET /api/v1/collection/fields/`. Web and Android render it with `SelectField`; iOS with `SelectRowPicker.ios` (native searchable sheet). Layout rules: "Menu and selection layout contract" in `docs/architecture/ui-modernization.md`; platform evidence in the component register.
 - `SheetCloseButton.ios.jsx` sizes the glass control to the Duo rail; the Android and web control retains its existing size. The revised iOS alignment was inspected on a physical Duo; Android and web appearance is unchanged.
 - `AdaptivePresentationSheet.jsx` supplies the shared header and delegates rail close placement to its iOS host. The Duo sheet was inspected on device; Android and web rendering remain unverified.
 - On an iOS vertical rail, `SheetHost.ios.jsx` uses a native navigation toolbar cancellation action to place the shared sheet's close button below system status controls; the body retains its prior edge spacing. Duo runtime inspection covered the Lists sheet at half and full height and dismissal. Expo web and Android keep their existing presentation and were not runtime inspected for this change.
@@ -114,6 +132,7 @@ Status: `Partial / coexisting`
 The shared React Native `TextField` keeps its large fixed-height input vertically centered without imposing a line-height; legacy browser fields remain owned by `controls.jsx` and CSS.
 
 PR #1878: `Modal.web.jsx` closes open dialogs on Escape while the native implementation remains platform-owned. Universal tooltips provide the tooltip role, and provider credential dialogs expose their accessible name. Shared catalog pin state uses `aria-pressed`; `FeatureList` distinguishes its text body for stable geometry checks.
+Issue #2477: `Modal.web.jsx` renders the react-native-web Modal only once it has been opened, so body portals stack in open order; covered by `scripts/modalPortalOrder.test.mjs`.
 
 - `frontend/ui/controls`
 - `frontend/ui/controls.css`
@@ -182,13 +201,16 @@ Shared `Badge` lives in `frontend/ui/controls` and `controls.css` (FORM-CONTROLS
 
 Status: `Partial / coexisting`
 
-Shared `Button` lives in `frontend/ui/controls` and `controls.css` (FORM-CONTROLS); its consumer templates are mapped under their own families.
+Shared React Button owns disabled and busy semantics in the universal implementation and browser adapter. Native Button delegates to the universal implementation. The browser maps pending commands to disabled buttons or inert links, preserving submit behavior when ready. See BUTTON in the register for consumers and remaining server fallbacks.
 
 Portable Button presentation also supports opt-in palette sizing for native provider/setup consumers; explicit size wins and the web small default stays unchanged. Browser size/radius fixes await final comparison; current iOS/Android interaction verification is open. Existing adapter/legacy consumers retire with their owning forms.
 
 - `frontend/ui/Button.jsx`
+- `frontend/ui/Button.native.jsx`
+- `frontend/ui/Button.web.jsx`
 
 - `frontend/ui/mountButton.jsx`
+  - 2026-12-15 (#2495): takes optional `icon` and `alpine` props for the episode row eye and cube buttons (`src/app/templatetags/app_tags.py` `episode_track_button`, `episode_collection_button`; `ui_tags.icon_button`).
 - `src/templates/users/components/button.html`
 - `src/users/templatetags/ui_tags.py` (`{% button %}`)
 - Consumers (22 templates, 65 sites): `users/account.html`, `users/cards.html`, `users/_reading_server_modal.html`, `users/components/provider_import.html`, `provider_instance_credentials.html`, `provider_personal_credentials.html`, `tmdb_proxy.html`, `media_type_provider_modal.html`, `users/providers/integrations/jellyfin.html`, `users/providers/mal_sync.html`, `users/onboarding/media_types.html`, `metadata.html`, `import_status.html`, `components/connect_trakt.html`, `lists/custom_lists.html`, `integrations/oauth_device.html`, `integrations/match_fix.html`, `app/components/collection_modal.html`, `collection_entry_summary.html`, `music_track_notes.html`, `history_day.html`, `fill_track_song.html`.
@@ -307,7 +329,7 @@ Status: `Partial / coexisting`
 - Native windowing: `expo/app/surfaces/LibraryGrid.jsx` and `MediaCardSlot.jsx` render the grid as a `FlatList` with the page as header/footer from `frontend/pages/LibraryPageView.jsx` (`renderScroll`); web paging unchanged.
 - Quick progress (#1601): with Preferences → Library Buttons on, TV and Season library cards carry the shared `ProgressChanger` under the card on web (`media_grid_items.html`, hidden while bulk-selecting) and native (`LibraryGrid` items through `MediaCardSlot` and `HomeProgress`, hidden while selecting; grouped rows keep the plain card). Web writes go through `progress_edit`, whose `floppyCardUpdate` refreshes the card's status chip, progress bar and lines in place and drops the card when its new status leaves the active status filter; native writes go through `/progress/`, and `LibraryScreen` folds the returned row back into the loaded rows (removing it past the filter) without resetting paging. The preference is separate from Home Buttons and defaults off on every surface.
 
-- `expo/app/screens/LibraryScreen.jsx`; its three toolbar filter dropdowns are the `FilterBar` toolbar variant on `DropdownMenu`/`DropdownItem`)
+- `expo/app/screens/LibraryScreen.jsx`, `expo/app/data/libraryFilterQuery.js`; its three toolbar filter dropdowns are the `FilterBar` toolbar variant on `DropdownMenu`/`DropdownItem`)
 - `expo/app/surfaces/LibrarySettings.jsx`, `expo/app/surfaces/LibrarySettings.ios.jsx`, `expo/app/surfaces/LibrarySettingsGear.jsx` (the media list settings menu: header gear everywhere, a system Liquid Glass bottom-toolbar menu on the iOS side rail. The shared entry preference switches between a title representative and individually addressable tracker rows)
 - `expo/app/surfaces/LibraryGrid.jsx`
 - `expo/app/surfaces/LibraryBulkActions.jsx`
@@ -351,9 +373,10 @@ Status: `Partial / coexisting`
 - Activity & Releases sort (#1261): `frontend/ui/FilterBar.jsx` groups the `activity_or_release` sort under the Date level (`isDateSort`) for web and Expo; `expo/app/screens/LibraryScreen.jsx` supplies the label in its `SORTS` list. The web entry comes from `MediaSortChoices` via the server-rendered sort choices. Consumers: web media lists and the native Library. `Partial / coexisting`; browser verified, iOS/Android rendering of the menu not verified (see the component register entry).
 - Videos' Format section (canonical `video_format`: Short-form, Regular video, Livestream, Livestream replay, Unknown) is data-driven on both consumers: the native `FilterBar` section comes from `libraryFilterSections`/`show_video_formats` in `libraryTransportCore.js`, and the web Alpine menu (`filter_menu.html`, `libraryFilterState.js`) renders the same server options. The web menu remains `Partial / coexisting` legacy (its full migration is the existing page-migration condition, not this change); no new legacy component was created.
 - `frontend/ui/FilterBar.jsx`
+- `frontend/ui/mountFilterBar.jsx` — its `sortDefault` intent posts list-page saved-sort saves (**#1761**) to `list_sort_default` and refreshes the menu state in place; `expo/app/screens/ListDetailScreen.jsx` does the same through `listTransportCore`'s `loadSortDefault`/`saveSortDefault` (`GET`/`PUT`/`DELETE /api/v1/lists/{id}/sort-default/`), hydrating the effective sort before items load. Server state comes from `lists.sort_preferences` via `app.filter_bar` props.
 - `frontend/ui/SettingsMenu.jsx`
 - `frontend/ui/keyboardOverlapContext.js`
-- `frontend/ui/devicePose.js`, `frontend/settings/pose.web.js` (settled-pose re-apply and reflow after rotation, #2354), `expo/app/data/useDevicePose.js`, `expo/app/components/PoseBadge.jsx` (device poses; see `docs/architecture/device-poses.md`)
+- `frontend/ui/devicePose.js`, `frontend/settings/pose.web.js` (settled-pose re-apply and reflow after rotation, viewport-inset detection from `--viewport-lvh`, #2354), `expo/app/data/useDevicePose.js`, `expo/app/components/PoseBadge.jsx` (device poses; see `docs/architecture/device-poses.md`)
 - `expo/app/screens/LibraryScreen.jsx`
 - `expo/app/data/libraryTransportCore.js`
 
@@ -428,6 +451,7 @@ Status: `Partial / coexisting`
 
 - Videos exposes Title in `frontend/ui/FilterBar.jsx` through its text, operator and Apply controls. `mountFilterBar.jsx` commits both values to the web filter form. `expo/app/screens/LibraryScreen.jsx` commits both to native filter state. The shared library query uses Title and Channel for results and matching bulk IDs.
 - Videos selection exposes Assign game through `mountBulkToolbar.jsx` and `LibraryBulkActions.jsx`. Both mount the React-owned `BulkGameDialog` in `BulkActions.jsx`; the browser selection bridge and native query adapters retain their existing owners.
+- The same dialog serves the Game row in Media Details through `DetailSecondary.jsx`, the web sidebar adapter and Expo's detail transport.
 - `src/api/fork_views_library.py` owns the shared search/write route at `/api/v1/library/bulk/video-game/`. Search supplies `BulkGameDialog` with a watch-time label for each edition from the viewer's cached game summaries. Assignment validates the caller's video selection, upserts the per-user game links and invalidates the viewer's watch totals and channel breakdowns.
 
 - `frontend/ui/BulkActions.jsx`
@@ -440,6 +464,7 @@ Status: `Partial / coexisting`
 - `frontend/ui/mountBulkToolbar.jsx`
 - `frontend/ui/mountBulkActions.jsx` (mounted once from `base.html` for signed-in users; the job dock)
 - `src/app/bulk_action_views.py`, `src/app/services/bulk_show_plays.py` (endpoints and the Add Plays job; the shared `ActionMenu` lives in `frontend/ui/controls`)
+- Delete selected (#2295): library-only. Web: trash action in `mountBulkToolbar.jsx`/`BulkActionBar.web.jsx` opens the `ConfirmDialog` delete dialog in `mountBulkActions.jsx`, posting to `bulk_delete` (`src/app/bulk_actions.py` `apply_bulk_delete`, grouped by tracking model through `bulk_media_delete`). Native: danger-solid delete button on `BulkToolbar` (`BulkActions.jsx`) opens the same `ConfirmDialog` in `LibraryBulkActions.jsx`, posting via `bulkDelete` (`libraryTransportCore.js`) to `api_library_bulk_delete` (`fork_views_library.LibraryBulkDeleteView`, scope `watchlist:write`). List pages pass no `deleteUrl`, so the web action is hidden there; native ListDetail keeps remove-from-list. Verification: browser (Chromium, signed-in library); iOS Simulator and Android emulator (Expo Go, real `BulkToolbar`/`ConfirmDialog` via a no-auth preview route).
 
 ## SEARCH
 
@@ -524,6 +549,11 @@ Status: `Partial / coexisting`
 - `frontend/ui/PlaybackCard.jsx`, `frontend/ui/PlaybackTheme.web.jsx`, `frontend/ui/mountPlaybackCard.jsx` (shared presentation, browser adapter and server-fragment fallback; Now Playing renders a 16:9 MediaCard with its section heading and controls above it, using the standard MediaCard indigo for both playing and paused/stale progress fills)
 - `expo/app/surfaces/PlaybackSlot.jsx`, `expo/app/data/playbackTransport.js`, `expo/app/data/settingsTransport.js`, `frontend/ui/mediaCardSizing.js` (native Now Playing follows the server's web detail destination; cards span up to three 110 pt cards plus two 16 pt gaps on compact mobile, two 168 pt cards plus a 12 pt gap on comfortable mobile, and two on desktop; narrow layouts shrink to fit)
 - `src/api/fork_views_playback.py` (`/api/v1/playback/home-cards/`, session-only cards and server-resolved Pause/Stop or Stop/Cancel actions)
+- `expo/modules/now-playing/widget/NowPlayingWidget.swift`, `expo/modules/now-playing/ios/PlaybackSurfaceIntent.swift` (iOS Lock Screen artwork, system-background Dynamic Island and direct actions)
+- `expo/modules/now-playing/ios/PlaybackSurfaceState.swift`, `NowPlayingSurfaceModule.swift`, `expo/plugins/iosSigning.js` (iOS signing, local activity lifecycle and artwork storage)
+- `expo/modules/now-playing/android/src/main/java/app/floppy/nowplaying/SurfaceNotification.kt`, `SurfaceReceiver.kt` (Android system Live Update and standard notification fallback, with direct actions)
+- `expo/app/surfaces/DetailFeatures.jsx` and `PlaybackSlot.jsx` refresh their check-in state after system actions. The native module forwards successful actions on iOS and Android. Detail also refreshes on foreground return. Shared presentation stays unchanged.
+- `expo/app/data/useNowPlayingSurface.native.js`, `src/app/services/playback_surface.py` (native registration and current-card projection). Web keeps its existing Home card.
 - `src/templates/app/components/_scrollable_row_js.html` (browser playback width measures an ordinary Home media-grid card and spans three on compact mobile, two on comfortable mobile, or two on desktop)
 - `src/templates/app/components/active_playback_card.html`
 - `src/templates/app/components/detail_checkin_state.html`
@@ -561,7 +591,9 @@ On an episode with a permanent address, both Expo platforms take the watch count
 For season episode rows, `expo/app/data/detailTransportCore.js` honors the server's explicit watched or unwatched state. It keeps the catalog air date separate from the viewer's watch date and uses physical tracker data only with an older response. `DetailEpisodeCards` in `frontend/ui/DetailPage.jsx` shows the latest watch and repeat count. Django’s `detail_episode_history_line.html` and the native card share the count text through `DetailActivitySubtitle`. The signed row history link and native activity query pass the individual episode’s permanent ID.
 
 The game Time card is shared through `frontend/ui/People.jsx` (`MediumExtras`).
-The expandable breakdown shows each channel's duration, a middle dot and its share.
+Web uses `mountPeople.jsx`; Expo uses the shared detail view. Time Watched
+expands to show each channel's video count and watched duration. Videos are
+managed from their own Game row.
 Web uses `src/users/templatetags/ui_tags.py` and `frontend/ui/mountPeople.jsx`,
 with `game_lengths_section.html` as the Time to Beat server fallback.
 iOS and Android use `DetailMediumExtras` with the same data via
@@ -570,7 +602,7 @@ iOS and Android use `DetailMediumExtras` with the same data via
 after either surface displays its detail, independently of the rest of the card.
 The loader retains the pending flag with any partial duration. `MediumExtras`
 places the spinner before the Calculating label when there's no duration and
-uses the shared `CollectionExpandRow` to put it before the interim total while
+uses the shared `ExpandableRow` to put it before the interim total while
 the channel disclosure remains usable.
 Each poll has its own timeout so an active backfill can keep updating the card.
 It checks for updated totals while `src/app/tasks_youtube_game.py` processes
@@ -583,6 +615,13 @@ time even without a recorded playback position. Ownership
 coexists until the PWA detail shell can retire the server-rendered Time content.
 
 Media Details uses shared `DetailSecondary`, `DetailMetadata`, `DetailWatchProviders`,
+The tracked YouTube Game row is owned by `DetailMetadata` on web, iOS and
+Android. Its label and game name share a row. The icon exposes provenance on
+web hover and the row announces it to assistive technology. Selecting the row
+opens game management and navigation. `mountDetailSidebarCard.jsx` and `expo/app/data/detailTransport.js`
+provide transport; `detailSecondaryModel.js` maps the stored association. Public
+views omit it. The row and picker are React owned; the surrounding web detail
+shell remains coexisting until it adopts the shared detail layout.
 `DetailStudios`, `DetailPromotedFacts` and `DetailMediumExtras` for Expo's saved
 sidebar/content layout. `DetailView` reuses `Rail`, `PersonCard`, `MediaCard` and
 `DetailRelated` for people, recommendations and related grids. Expo detail cast,
@@ -636,7 +675,7 @@ pending. These checks do not establish complete page parity.
 - `frontend/ui/DetailActivitySubtitle.jsx`, `frontend/ui/mountDetailActivitySubtitle.jsx`, `src/templates/app/components/detail_activity_subtitle.html` (shared activity subtitle, browser history-button adapter and server fallback); Expo receives formatted text from `expo/app/data/detailTransportCore.js`. The subtitle is shared React-owned; the surrounding detail page remains partial/coexisting.
 - `frontend/ui/mountDetailBackdrop.jsx` mounts the shared mobile backdrop in the PWA; the server image remains its loading and no-JavaScript fallback. The surrounding hero and desktop carousel remain server-owned, so ownership is partial/coexisting.
 - `frontend/ui/ProviderLogo.jsx`, `frontend/ui/ProviderLogo.native.jsx`, `frontend/ui/ProviderLogo.web.jsx` (provider logo presentation).
-- `frontend/ui/DetailSecondary.jsx`, `frontend/ui/detailSecondaryModel.js` (ordered metadata and secondary-section composition; no Time to Beat row for VNDB games, matching `src/templates/app/components/detail_secondary_content.html`).
+- `frontend/ui/DetailSecondary.jsx`, `frontend/ui/detailSecondaryModel.js` (ordered metadata and secondary-section composition; no Time to Beat row for VNDB games, matching `src/templates/app/components/detail_secondary_content.html`; the `game_groups` sidebar slot renders IGDB franchise/series refs from `franchises_linked`/`collections_linked` via `DetailGameGroups`, web-mounted by `mountDetailSidebarCard.jsx` and Expo-intercepted through `onOpenGameGroup`).
 - `scripts/detailHeroLayout.test.mjs`, `scripts/detailSecondaryModel.test.mjs` (geometry and safe projection regression checks).
 
 Status: `Partial / coexisting` — Expo uses the shared detail composition; the browser page remains server-owned.
@@ -667,7 +706,10 @@ Status: `Partial / coexisting` — Expo uses the shared detail composition; the 
 - `frontend/pages/DetailView.jsx`
 - `frontend/ui/DetailComposition.jsx`
 - `frontend/ui/DetailPage.jsx` (action bar, score row with named Tomatometer and Popcornmeter cards, collection, notes, related grid, issue and episode cards; mounted by `expo/app/surfaces/DetailFeatures.jsx`)
+- 2026-12-15 (#2495): `frontend/ui/DetailPage.jsx` `EpisodeCard` collection control is `IconButton` (cube) instead of a text pill; consumed by `expo/app/surfaces/DetailFeatures.jsx`, which still supplies the `collection` action. No new owner or consumer.
 - `frontend/ui/DetailEpisode.jsx` (episode title line and picker; mounted by `expo/app/surfaces/DetailFeatures.jsx`)
+- 2026-11-23 `absoluteFillObject` removal for React Native 0.88: `frontend/ui/SelectField.jsx`, `frontend/ui/BulkActionBar.native.jsx`, `frontend/ui/People.jsx`, `frontend/ui/PeopleToolbar.jsx`, `frontend/ui/PreferencesForm.jsx`, `frontend/ui/DetailPage.jsx`, `frontend/settings/AppearanceEditor.jsx`, `frontend/users/UsersManagement.jsx`, `expo/app/components/BarcodeScannerModal.jsx`; guard `expo/app/styleSheetCompat.test.mjs`.
+- 2026-11-23 Android accessibility roles: `role` instead of `accessibilityRole` for web-only ARIA roles in `frontend/ui/MediaTable.jsx`, `frontend/ui/SetupGuide.jsx`, `frontend/ui/controls/FeatureList.jsx`, `frontend/ui/AlphabetBar.jsx`, `frontend/ui/BulkActions.jsx`, `frontend/providers/ProviderPageView.jsx`, `frontend/pages/SettingsSidebarView.jsx`, `frontend/errors/ErrorRecovery.jsx`, `frontend/ui/mountCollectionBrowser.jsx`, `expo/app/surfaces/TableSlot.jsx`, `expo/app/surfaces/MediaCardSlot.jsx`; guard in `expo/app/styleSheetCompat.test.mjs`.
 - 2026-11-23 native Track sheet progress cap: `expo/app/surfaces/mediaCardTransport.js` (`progressMax`).
 
 ## CHILDREN
@@ -758,6 +800,8 @@ Status: `Legacy`
 - `src/static/js/libraries/marked-12.0.2.min.js`
 - `src/templates/app/components/detail_notes_block.html`
 - `src/templates/app/components/markdown_notes.html`
+- `src/templates/app/review_detail.html`
+- `src/templates/app/reviews_list.html`
 - `src/templates/app/components/music_track_notes.html`
 - `src/templates/app/components/music_track_notes_button.html`
 
@@ -839,9 +883,9 @@ The artist relation and album grids are React islands over server-rendered fallb
 - `src/templates/app/components/detail_music_track_history_line.html`
 - `src/templates/app/components/podcast_episode_list.html` (optional episode description and empty state)
 - `src/templates/app/music_album_detail.html`
-- `frontend/pages/MusicView.jsx`
+- `frontend/pages/MusicView.jsx` (React page states and tabs for MusicScreen, album and relation grid slots for both browser islands)
 - `frontend/ui/MusicAlbumCard.jsx`
-- `frontend/ui/MusicParts.jsx`
+- `frontend/ui/MusicParts.jsx` (ArtistPage, AlbumPage, TrackPage and ShowPage for MusicScreen)
 - `frontend/ui/MusicRelationCard.jsx`
 - `frontend/ui/mountMusicAlbums.jsx`
 - `frontend/ui/mountMusicRelations.jsx`
@@ -852,13 +896,14 @@ Status: `Partial / coexisting`
 
 - `frontend/ui/PodcastEpisodeManager.jsx`
 - `frontend/ui/mountPodcastEpisodeManager.jsx`
+- `expo/app/components/MusicParts.jsx` (`ManageEpisodesModal`)
 - `src/templates/app/podcast_episodes_manage.html`
 
 ## PEOPLE
 
 Status: `Legacy`
 
-PeopleView's native full-page grid uses canonical MediaCard models and a render-grid slot; web filmography stays server-owned until shared adoption. Pre-fix browser comparison captured person and credits; post-fix verification pending. iOS and Android not verified.
+PeopleView's native full-page grid uses canonical MediaCard models and a render-grid slot; web filmography stays server-owned until shared adoption. Game-group catalogue pages share the same `PeopleView` hero, optional `RefreshNotice`, `FilterBar` toolbar and `StudioHero` without artwork; `frontend/ui/gameGroupFilters.js` maps the toolbar state to the server query. Pre-fix browser comparison captured person and credits; post-fix verification pending. iOS and Android not verified.
 
 The `people_cast` web adapter supplies the episode route's provider to its legacy cast fallback when no media source is present; the shared React rail and fallback continue to coexist. Browser rendering is regression-tested; runtime verification is pending. Expo uses its native detail model and does not render the Django fallback; iOS and Android runtime verification is pending.
 
@@ -880,6 +925,8 @@ The `people_cast` web adapter supplies the episode route's provider to its legac
 - `src/templates/app/components/youtube_player.html`
 - `src/templates/app/person_detail.html`
 - `src/templates/app/studio_detail.html`
+- `src/templates/app/game_group_detail.html`, `src/templates/app/components/game_group_cards.html`, `src/app/game_group_views.py` (IGDB franchise/series catalogue page; the hero/toolbar/notice island uses `{% people_hero "game_group" %}` and the last card loads the next page; Expo reaches the same loader through `PeopleScreen` franchise/collection identities and `src/api/fork_views_game_groups.py`)
+- `frontend/ui/gameGroupFilters.js` (shared FilterBar-to-query mapping for the game-group catalogue on web and Expo)
 - `frontend/ui/PeopleToolbar.jsx`
 
 ## TAGS
@@ -896,7 +943,7 @@ Status: `Legacy`
 
 Status: `Partial / coexisting`. Web mounts `TvProviderSwitch` over the server form. The form remains the no-JavaScript fallback. Expo submits bulk moves from provider settings.
 
-- `frontend/ui/MetadataReview.jsx` owns `TvProviderSwitch` and `FloppyIdentityControls` (the Floppy ID and Metadata fields disclosures are the shared `CollectionDisclosureRow` card rows from `frontend/ui/CollectionCopies.jsx`). The identity disclosure presents a permanent link, authorized record corrections, personal integration source records, retained relationships and edition-specific watches. Ambiguous provider bookmarks list the visible original records. A removed movie or episode shows the original title and the viewing account’s retained watches, with dates from the shared watch summary.
+- `frontend/ui/MetadataReview.jsx` owns `TvProviderSwitch` and `FloppyIdentityControls` (the Floppy ID and Metadata fields disclosures are the shared `DisclosureRow` card rows from `frontend/ui/GroupedRows.jsx`). The identity disclosure presents a permanent link, authorized record corrections, personal integration source records, retained relationships and edition-specific watches. Ambiguous provider bookmarks list the visible original records. A removed movie or episode shows the original title and the viewing account’s retained watches, with dates from the shared watch summary.
 - `frontend/ui/floppyIdentity.js` owns pure permanent-address parsing, Floppy action-path validation, metadata-field request building, edition choice formatting, and metadata field/provider label constants shared across `MetadataReview.jsx`, `TrackForm.jsx`, `MetadataFields.jsx`, `mountMetadataReview.jsx`, and Expo transports.
 - `frontend/ui/mountMetadataReview.jsx` posts Django's signed CSRF-protected forms (reusing `submitNativeForm` and `readThemePalette` from `frontend/providers/transport.web.js`), observes `document.documentElement` theme attribute changes via `MutationObserver` so live theme switches repaint mounted islands without reload, and opens provider-bookmark choices. The web provider-switch confirmation uses the resolved theme palette (`--color-accent`, `--color-warning-text`, `--color-error-text`, `--color-status-clean`) and shared `Button`, and submits the signed `switch_revision` from the Django view.
 - `expo/app/screens/DetailScreen.jsx` mounts the same identity controls only for archived records, which have no Track sheet; Expo Track sheets add them in the Metadata tab through `TrackIdentityFooter.jsx`. Actions dispatch through `expo/app/data/detailTransport.js`. `src/app/services/floppy_identity.py` supplies the server-authorized capabilities to both transports.
@@ -911,6 +958,8 @@ Status: `Partial / coexisting`. Web mounts `TvProviderSwitch` over the server fo
 - `src/templates/app/episode_ordering.html`
 - `src/templates/app/floppy_identity_records.html` (archived permanent address and ambiguous source bookmark)
 - `src/templates/app/tv_provider_switch.html`
+- Related Media associations (issue #1978): `MetadataPanel.jsx` serves the web Track window; `DetailSecondary.jsx` serves the shared detail editor on web and Expo through `mountDetailSidebarCard.jsx` and `DetailScreen.jsx`. `PersonalMediaList` in `People.jsx` serves the sidebar on target details and person pages. Data comes from `src/app/services/media_associations.py`. The server fallback for the target list remains in `personal_media_section.html`. Status: coexisting; retire the fallback when web island coverage is complete. Browser and native runtime evidence is recorded in the change review.
+- `src/templates/app/components/personal_media_section.html` (the viewer's Personal Media links, included from media secondary content and the person detail page)
 
 ## DETAIL-RELATED
 
@@ -939,7 +988,7 @@ Status: `Legacy`
 - `frontend/ui/historyFirstView.js` (shared first-view rule: about two screens of entries, whole days; `scripts/historyFirstView.test.mjs`). The server mirrors it in `src/app/history_views.py` (`HISTORY_FIRST_VIEW_ENTRIES`, `_first_view_day_count`). Waiting days load as they come near the screen through `HistoryFeed.web.jsx`'s own observer (1.5-screen look-ahead from `homeRowLoading.js`) on web and the Home watcher `expo/app/data/homeRowWatcherCore.js` in `HistoryScreen.jsx` on Expo. `frontend/ui/historyScrollAnchor.web.js` (browser only) returns Back to the day the reader left.
 - `frontend/ui/HistoryRow.jsx` (History's list layout row, used by `frontend/ui/HistoryFeed.jsx`). Wide artwork comes from `src/app/history_artwork.py`.
 - Missing artwork: native draws it in `frontend/ui/ArtworkImage.jsx` (used by `MediaCard.jsx`, `HistoryRow.jsx`, `People.jsx`, `ListPeople.jsx`, `ProgressShowCard.jsx`); the browser swaps in `IMG_NONE` through `src/static/js/image-fallback.js`.
-- Expo `HistoryScreen.jsx` supplies the same compact month-bar inset to both layouts. The shared `HistoryFilterPanel` composes `CollectionGroup`, `CollectionSelectRow`, `CollectionRow`, `CollectionTextRow`, `TrackDateRow` and the shared checked dropdown rows. The iOS `SelectRowPicker.ios.jsx` provides stay-open Liquid Glass toggles and genre submenus anchored by a fixed-width row control. Android presents the shared checked options over the Compose sheet. Expo web hosts the choices in the existing History dialog. `AdaptivePresentationSheet.jsx` lets the native host finish dismissal, then `HistoryScreen.jsx` refreshes while retaining the previous result snapshot. Layout is in the iOS rail menu when present and in the Filter sheet elsewhere. Django mounts shared month, Filter and List presentation through `mountHistoryFeed.jsx` and retains its responsive Grid through `HistoryFeed.web.jsx`. `history_views.py` supplies the same bounded model for initial HTML and in-place JSON requests. The browser uses its opaque sticky search bar. Expo’s floating search layouts own the scroll edge through their shell. `CollectionRow` groups the Genres value and disclosure together, with the same indicator size and gap used by the shared History select rows. The server template remains the fallback for the full page until an equivalent no-script path is approved.
+- Expo `HistoryScreen.jsx` supplies the same compact month-bar inset to both layouts. The shared `HistoryFilterPanel` composes `RowGroup`, `GroupedSelectRow`, `GroupedRow`, `GroupedTextRow`, `TrackDateRow` and the shared checked dropdown rows. The iOS `SelectRowPicker.ios.jsx` provides stay-open Liquid Glass toggles and genre submenus anchored by a fixed-width row control. Android presents the shared checked options over the Compose sheet. Expo web hosts the choices in the existing History dialog. `AdaptivePresentationSheet.jsx` lets the native host finish dismissal, then `HistoryScreen.jsx` refreshes while retaining the previous result snapshot. Layout is in the iOS rail menu when present and in the Filter sheet elsewhere. Django mounts shared month, Filter and List presentation through `mountHistoryFeed.jsx` and retains its responsive Grid through `HistoryFeed.web.jsx`. `history_views.py` supplies the same bounded model for initial HTML and in-place JSON requests. The browser uses its opaque sticky search bar. Expo’s floating search layouts own the scroll edge through their shell. `GroupedRow` groups the Genres value and disclosure together, with the same indicator size and gap used by the shared History select rows. The server template remains the fallback for the full page until an equivalent no-script path is approved.
 
 ## STATISTICS
 
@@ -947,7 +996,7 @@ The shared `StatisticsToolbar` renders a busy indicator from adapter-supplied re
 
 - `StatisticsMediaTypeOverview` is shared by web overview islands and the native Statistics screen; its stacked list panels constrain their width and truncate long titles. Server overview fragments remain fallbacks. Browser phone and desktop layouts and an iOS Expo Go preview were inspected; Android capture did not respond.
 - `frontend/ui/InsightFrame.jsx`, `frontend/ui/InsightFrame.native.jsx` and `frontend/ui/InsightFrame.web.jsx` frame a summary card that opens a sheet; only the web file draws the hover outline.
-- `frontend/ui/StatisticsInsights.jsx` (summary card detail sheets, each section a `CollectionSummaryCard` from `CollectionCopies.jsx`; consumer: `StatisticsSummary.jsx` on the web summary island and Expo `StatisticsView`), `frontend/ui/statisticsInsights.mjs` (their view models), `frontend/ui/statisticsSummaryMerge.mjs` (media-type selection for the summary). Server data: `src/app/statistics_insights.py`. Overview islands now serve video games only.
+- `frontend/ui/StatisticsInsights.jsx` (summary card detail sheets, each section a `BreakdownCard` from `GroupedRows.jsx`; the Streak sheet adds the shared `StreakHeadline`, By Media Type `BreakdownCard` rows and a media-type drill-down with back navigation, Longest/Current selection (`SelectField`), music track/album/artist and video/channel groupings and load-more; consumer: `StatisticsSummary.jsx` on the web summary island and Expo `StatisticsView`), `frontend/ui/statisticsInsights.mjs` (their view models, including `streakInsight`), `frontend/ui/statisticsSummaryMerge.mjs` (media-type selection and shared calendar-day/live-range streak merge for the summary card and opened sheet). Server data: `src/app/statistics_insights.py` and `src/app/statistics_streaks.py` (per-day `streak_activity` attribution and cached range `streaks`, also projected by the API `media_type` filter). Overview islands now serve video games only. Streak rows reuse `StatisticsRankings.jsx`'s exported `RankedRows`/`Metric` and `GroupedRows.jsx`'s `BreakdownRow` on web and Expo. Verification: Chromium desktop/phone against a seeded server (overview, drill-down, rank menu, back, close); Expo Go iOS 18.6 Simulator (overview sheet via `expo/app/routes/statistics-preview.jsx` review route) and Expo Go Android API 35 emulator (overview and drill-down); shared component logic also covered by `scripts/statisticsInsights.test.mjs`.
 
 Status: `Partial / coexisting` — shared React islands and native presentation coexist with the server sources below.
 
@@ -972,11 +1021,15 @@ Status: `Partial / coexisting` — shared React islands and native presentation 
 
 - `frontend/ui/StatisticsPreferences.jsx` supplies the floating trigger and the Collection group and picker rows. `src/templates/app/statistics.html` exposes the initial values and save route to `mountStatisticsSummary.jsx`. `frontend/ui/statistics-fallback.css` owns the PWA button positioning and standalone side-inset placement. `StatisticsRailControls` supplies the separate Preferences item on the native rail. `expo/app/surfaces/StatisticsPreferencesTrigger.ios.jsx` owns the floating GlassView outside the rail. `expo/app/surfaces/StatisticsPreferencesTrigger.jsx` supplies ordinary Expo placement. `StatisticsScreen` uses the shared half-height and full-height detents in `AdaptivePresentationSheet` and bounds the scrollable settings above the actions. The PWA uses the content-fitting mode of `RatingSheet`. The legacy Statistics preferences form has been removed. Chromium evidence covers ordinary and modeled rail geometry and persistence. Duo Safari hit testing confirmed that the decorative outer rail cannot host a webpage control. iOS evidence covers iPhone Duo Expo Go. Android evidence covers API 35 Expo Go.
 
+- `frontend/ui/StatisticsMediaStory.jsx` (Your Media Story: section header over a `StoryBackdrop` artwork stage (exported by `frontend/ui/DetailBackdrop.jsx`, `.web.jsx` and `.native.jsx`) — landscape backdrop only, never the portrait poster — with hero headline/subtitle on the left, alpha masks dissolving all edges, and a horizontally scrolling row of `HighlightCard` posters (also exported there and used by Your Highlights in `frontend/ui/StatisticsSummary.jsx`) layered over the backdrop's lower fade, one per stacked-chart period) is consumed by `StatisticsActivityOverview` in `frontend/ui/StatisticsSummary.jsx` on the PWA summary island (`mountStatisticsSummary.jsx`) and by Expo through `StatisticsView` (model via `expo/app/data/statisticsTransportCore.js` `mediaStory`, screen wiring in `expo/app/screens/StatisticsScreen.jsx`). Mask stops shared by web and native: `frontend/ui/storyBackdropStops.js`. Server data: `media_story` built by `src/app/statistics_trends.py` during the range aggregate in `src/app/statistics_aggregator.py` (snapshot schema 35; observation card title/subtitle fields separate from representative identity and headline/subtitle; representative and contributor backdrops resolved through the same bounded `attach_list_art` pass as Top Content), re-localized per read by `refresh_media_story` from `src/app/statistics_cache.py`; diagnostics through the `simulate_media_story` and `diagnose_media_story` commands. No server-template fallback: before hydration the section is absent, and the legacy chart/heatmap markup below it is unchanged. Verification: web Runtime (Chromium desktop, tablet and phone, 2026-12-13; light theme not rechecked), iOS Runtime (Expo Go, iPhone Duo open and folded, 2026-12-13; card tap earlier on iPhone 16), Android Structural (export bundles, JS tests; no emulator frame). For the 2026-12-14 card-field change: web Runtime (Chromium desktop and phone, light and dark), iOS Runtime (Expo Go on iPhone 16 Pro through the no-auth `EXPO_PUBLIC_MEDIA_STORY_PREVIEW=1` route in `expo/app/routes/media-story-preview.jsx`, rendering the real shared component and its card fields), Android Structural only (JS tests and bundle checks; no valid emulator frame for this route).
+- `frontend/ui/storyBackdropStops.js` — alpha stops for the story artwork, shared by the web and native `StoryBackdrop` in the `DetailBackdrop` files.
+
 ## RELEASE-CALENDAR
 
 - `frontend/ui/calendarFilterState.js`: normalizes legacy per-media statuses and applies one status selection across applicable types for web and Expo. Browser: latest mobile layout inspected with an empty calendar. iOS and Android: latest layout not yet inspected.
 - `ReleaseCalendar` uses equal mobile gaps from the grid to its divider and from the divider to filter chips, matching weekday-to-grid spacing; web and `CalendarSlot` share this presentation. The web server grid remains the no-JavaScript fallback. Browser: synthetic before/after inspected and all three gaps measured at 12 pixels. iOS and Android: native bundles built; runtime verification of this spacing is pending.
-- `frontend/ui/cardTypography.js`: shared card title, secondary and item text sizes used by `ReleaseCalendar` and `CollectionCopies` on web and Expo. Browser: synthetic card comparisons inspected. iOS: earlier styling inspected on Duo; final inset unverified. Android: bundle built, runtime unverified. Existing Collection and calendar server fallbacks remain.
+- Text roles (`textRoles.js` holds the table, `.web`/`.ios`/`.android` pick a column): per-platform semantic sizes (F-TYPE) used by `Title`, `ReleaseCalendar`, `CollectionCopies` and `GroupedRows` on web and Expo. Replaces the former shared card sizes. Web, iOS and Android calendar and detail surfaces compared before and after. Existing Collection and calendar server fallbacks remain.
+- Grouped row platform look (`groupedVariant.js` resolves, `.web`/`.ios`/`.android` pick the platform): consumed by `GroupedRows.jsx`, `CollectionCopies.jsx`, `IntegrationPanels.jsx` and `TagManagement.jsx`.
 - `frontend/ui/CardRow.jsx`: props-only shared row layout for calendar releases and Collection copies, including compact spacing, alignment and an optional first-row top inset. Calendar uses 2:3 artwork and a single metadata line; native calendar mapping limits page counts to books. Browser: synthetic before/after inspected for both cards. iOS: earlier row styling and page-label fix inspected on Duo; latest compact spacing and first-row inset need runtime verification. Android: bundle built, runtime not verified. Existing server fallbacks remain.
 - Month navigation retains the visible shared `ReleaseCalendar` while `mountReleaseCalendar` fetches server props or `CalendarScreen` fetches Expo data, then swaps the month; the compact agenda divider uses the surface-border theme token. Expo omits the page heading and reduces top spacing, while web keeps its heading. The server-rendered calendar remains the no-JavaScript fallback. Browser: light and dark month swaps inspected; iOS: isolated Expo preview inspected; Android: native bundle built, latest runtime unavailable.
 - Expo `CalendarScreen` presents an empty shared grid while its initial data loads, and `calendarTransportCore` overlaps event and status requests with calendar preferences. `accountDisplay` exposes the session-cached week start to avoid rearranging the grid when available. Web keeps its server-rendered first load. iOS: isolated loading and loaded previews inspected; Android: latest runtime unavailable.
@@ -987,9 +1040,9 @@ CalendarLinks renders grouped Collection cards (Calendar Links, Media Types, Sta
 
 Shared CalendarLinks accepts a session-required state from CalendarScreen. Calendar subscription URLs contain the permanent account token and require password-session sign-in; bearer calendar browsing remains. Defaults preserve browser/session links. Existing ownership and fallback retirement conditions remain; transport checks cover denial handling, while browser appearance and actual iOS/Android runtime for this state are not verified.
 
-Add Copy fields (`CollectionCopyEditor`, mounted on web by `mountCollectionCopyFields.jsx` and on Expo by `CollectionCopyDialog`) render through the grouped rows extracted from CalendarLinks (`CollectionGroup`, `CollectionRow`, `CollectionSwitchRow`, `CollectionSelectRow`, `CollectionTextRow` in `CollectionCopies.jsx`).
+Add Copy fields (`CollectionCopyEditor`, mounted on web by `mountCollectionCopyFields.jsx` and on Expo by `CollectionCopyDialog`) render through the grouped rows extracted from CalendarLinks (`RowGroup`, `GroupedRow`, `GroupedSwitchRow`, `GroupedSelectRow`, `GroupedTextRow` in `GroupedRows.jsx`).
 
-The Media Details sidebar cards render through the grouped rows (see the component register): web mounts `frontend/ui/mountDetailSidebarCard.jsx` over the Django cards in `src/templates/app/components/detail_secondary_content.html`, using `{% detail_sidebar_props %}` from `src/app/detail_secondary_props.py`; Expo reaches the same `DetailSecondary` and `MediumExtras` through `DetailView`. Platforms and Genres share `CollectionExpandRow` and `CollectionBreakdownRow` (`CollectionCopies.jsx`, the latter also drawn by the Collection Summary; counts include the viewer's current item and zeros are hidden; Time Watched and Time to Beat open into it too, and `CollectionExpandRow` takes an `info` link, drawn right after the row label via `CollectionRow after`, for the Time to Beat source); the Time card (played, watched, time to beat) is `MediumExtras` in `People.jsx`, mounted on web by `people_extras "time"` in `src/users/templatetags/ui_tags.py`; Studio and author rows deep-link through `DetailView` `onOpenStudio`/`onOpenPerson` set in `expo/app/screens/DetailScreen.jsx`; the iOS Collection add row is `DetailCollectionBlock actionRow` in `DetailPage.jsx`, set from `expo/app/surfaces/DetailFeatures.jsx`.
+The Media Details sidebar cards render through the grouped rows (see the component register): web mounts `frontend/ui/mountDetailSidebarCard.jsx` over the Django cards in `src/templates/app/components/detail_secondary_content.html`, using `{% detail_sidebar_props %}` from `src/app/detail_secondary_props.py`; Expo reaches the same `DetailSecondary` and `MediumExtras` through `DetailView`. Platforms and Genres share `ExpandableRow` and `BreakdownRow` (`GroupedRows.jsx`, the latter also drawn by the Collection Summary; counts include the viewer's current item and zeros are hidden; Time Watched and Time to Beat open into it too, and `ExpandableRow` takes an `info` link, drawn right after the row label via `GroupedRow after`, for the Time to Beat source); the Time card (played, watched, time to beat) is `MediumExtras` in `People.jsx`, mounted on web by `people_extras "time"` in `src/users/templatetags/ui_tags.py`; Studio, author and game-group (franchise/series) rows deep-link through `DetailView` `onOpenStudio`/`onOpenPerson`/`onOpenGameGroup` set in `expo/app/screens/DetailScreen.jsx`; the iOS Collection add row is `DetailCollectionBlock actionRow` in `DetailPage.jsx`, set from `expo/app/surfaces/DetailFeatures.jsx`.
 
 - `expo/app/surfaces/CalendarSlot.jsx`: passes `surfaceMutedSoft` to shared `ReleaseCalendar`; current 375x812 browser pair verifies blank-day fill, with subtitle wrapping still Partial. iOS/Android not verified, Primitives; browser ownership unchanged.
 
@@ -1142,6 +1195,7 @@ Status: `Partial / coexisting`
 - `frontend/providers/mountImportPreferences.jsx`
 - `frontend/providers/ProviderMetadataView.jsx`
 - `frontend/providers/ProviderPageView.jsx`
+- `frontend/providers/ProviderSendView.jsx` (the Sync tab send-watched flow for every provider that declares it; web and native)
 - `frontend/providers/mediaTagFit.js`
 - `frontend/providers/mount.jsx`
 - `frontend/providers/provider-page.css`
@@ -1250,6 +1304,8 @@ PR #1878: The browser file-import mount now supplies a DOM chooser to the univer
 - `src/templates/users/components/settings_form_island.html`
 
 YouTube Takeout accepts `.tgz`/`.tar.gz` in the shared `ProviderFileImportView.jsx` upload model and the retained Django fallback. A focused Chromium browser check verifies the React-mounted provider picker accept list and description; React owns the provider-page import card, while the server fallback serves legacy import surfaces. Retire the fallback when those surfaces are removed. iOS/Android remain unverified.
+
+Floppy/Yamtrack backup import advertises `.csv.gz`/`.gz` in the same shared model and Django fallback; the importer detects gzip by signature, and older plain `.csv` uploads are unchanged. Targeted server-render and importer tests cover the accept list and compact round trip; Chromium on macOS inspected the mounted import modal's copy and `.csv.gz` accept value. iOS/Android runtime remains unverified.
 
 ## SET-ACTIVITY
 
@@ -1390,7 +1446,7 @@ Native device sign-in uses the first-party Floppy app client and a full-access t
 - `frontend/auth/AuthEntrance.jsx`
 - `expo/App.js` (the signed-out Expo entrance centers the shared auth form and logo with the same animated keyboard overlap as the search media-type dropdown in `expo/app/data/useKeyboardOverlap.js`, through opening and dismissal; Django sign-in uses the hosting server).
 - `expo/app/screens/ListDetailScreen.jsx` (native list detail with the shared List Information panel and floating information button; consumers of `FilterBar`, `ListResults`, `BulkActionBar`, `ListMembership`)
-- `frontend/ui/ListInformation.jsx` (shared List Information panel/modal; its completion and media-type bars reuse `CollectionSummaryCard` from `CollectionCopies.jsx`, the Collection Summary card's expandable stacked-bar shape, mirrored in the web Alpine adapter)
+- `frontend/ui/ListInformation.jsx` (shared List Information panel/modal; its completion and media-type bars reuse `BreakdownCard` from `GroupedRows.jsx`, the Collection Summary card's expandable stacked-bar shape, mirrored in the web Alpine adapter)
 - `expo/app/routes/list-preview.jsx` (review-only fixture route for list detail captures)
 - `frontend/ui/FloatingActionButton.jsx` (shared floating action button disc)
 - `expo/app/surfaces/FloatingActionTrigger.jsx` and `FloatingActionTrigger.ios.jsx` (safe-area/Liquid Glass placement for the floating button; Statistics triggers delegate here)
@@ -1557,8 +1613,6 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/BulkEpisodeForm.jsx`
 - `frontend/ui/BulkJobDock.native.jsx`
 - `frontend/ui/BulkJobDock.web.jsx`
-- `frontend/ui/Button.native.jsx`
-- `frontend/ui/Button.web.jsx`
 - `frontend/ui/CacheStatusCard.jsx`
 - `frontend/ui/CalendarLinks.jsx`
 - `frontend/ui/CollectionBrowser.jsx`
@@ -1620,7 +1674,12 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/ProgressShowCard.jsx`
 - `frontend/ui/Rail.jsx` (shared horizontal rail; Statistics uses zero end padding to align two cards with its content edges)
 - `frontend/ui/Rail.web.jsx` (also warms posters ahead of the scroll once the screen's own have loaded)
-- `frontend/ui/RatingChip.jsx`
+- `frontend/ui/FavoriteButton.jsx` (the labelled Favorite row in the rating popup, plus `favoriteAction()` and `favoriteColor()` used by the person page quick row and the native media quick row)
+- `frontend/ui/personTagsCore.js` (person tag store)
+- `frontend/ui/usePersonTags.js` (its hook)
+- `expo/app/screens/TagPeopleScreen.jsx` (people for a tag)
+- `src/templates/app/tag_people.html` (web fallback)
+- `frontend/ui/RatingChip.jsx` (shared score chip and popup; the popup is a `DropdownMenu` with the stars and a labelled Favorite row through `favorited`/`onFavoriteToggle`)
 - `frontend/ui/NumberPickerRow.jsx`
 - `frontend/ui/inlineNumbers.js`
 - `frontend/ui/inlineNumbers.native.js`
@@ -1658,6 +1717,8 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/statisticsHighlightScope.js`
 - `frontend/ui/Spinner.jsx`
 - `frontend/ui/SpinnerTheme.web.jsx`
+- `frontend/ui/StatisticsActivity.jsx` (the activity row below Your Media Story on web and Expo: Activity Trends and Activity Overview, using the shared section heading and dropdown)
+- `frontend/ui/statisticsActivityData.js` (its data shaping: media-type combining, trend takeaways, daily-hour grouping, calendar captions)
 - `frontend/ui/StatisticsCharts.jsx`
   - Shared Statistics bar charts size their vertical axis to its labels and bound the number of scale ticks for large totals; bars narrow with their slot so neighbours never overlap. Web islands and Expo `StatisticsView` consume the same presentation; the web Chart.js fallback remains until the fallback retirement conditions in the component register are met.
 - `frontend/ui/StatisticsSections.jsx`
@@ -1676,6 +1737,14 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/TrackDateRow.jsx`
 - `frontend/ui/TrackCalendar.jsx`
 - `frontend/ui/trackDatePanels.jsx`
+- `frontend/ui/groupedVariant.android.js`
+- `frontend/ui/groupedVariant.ios.js`
+- `frontend/ui/groupedVariant.js`
+- `frontend/ui/groupedVariant.web.js`
+- `frontend/ui/textRoles.android.js`
+- `frontend/ui/textRoles.ios.js`
+- `frontend/ui/textRoles.js`
+- `frontend/ui/textRoles.web.js`
 - `frontend/ui/separatorColor.js`
 - `frontend/ui/separatorColor.web.js`
 - `frontend/ui/separatorColor.native.js`
@@ -1715,7 +1784,6 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/mountDetailRelated.jsx`
 - `frontend/ui/mountDeviceApproval.jsx`
 - `frontend/ui/mountDeviceConnect.jsx`
-- `frontend/ui/mountFilterBar.jsx`
 - `src/templates/app/components/filter_bar.html` (island host for the toolbar's Filters, Status and Sort dropdowns; props from `src/app/filter_bar.py`)
 - `frontend/ui/mountSettingsMenu.jsx`
 - `frontend/ui/mountHistoryFeed.jsx`
@@ -1737,7 +1805,6 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/mountReleaseCalendar.jsx`
 - `frontend/ui/mountSearchResults.jsx`
 - `frontend/ui/mountShell.jsx`
-- `frontend/ui/mountStatisticsCharts.jsx`
 - `frontend/ui/mountStatisticsSections.jsx`
 - `frontend/ui/mountStatisticsSummary.jsx`
 - `frontend/ui/mountStremioConfig.jsx`
@@ -1784,7 +1851,7 @@ Status: `Partial / coexisting`
 
 Status: `Partial / coexisting`
 
-- Collection detail Summary, CollectionEntryGroup, CollectionEpisodeList, CollectionEpisodeToggle, CollectionShowMore and CollectionSectionHeading: shared props-only `CollectionContextCard` in `CollectionCopyDialog`, used by the Expo detail sheet and the web Collection dialog through a browser adapter. Status: partial/coexisting; web retains its server-owned editing controls inside the shared group; the native Collection screen and detail sheet use the same group for copies; detail shows season audit rows and read-only episode disclosures including missing locally known episodes; web and Expo initially show five collection rows with the shared show-more control; the web footer compensates for its server-rendered final row’s different margin and keeps the collapsed and expanded spacing consistent, with a consistent divider position and season edits and removal through the collection API. Resolution breakdown, completion and the Missing row use episode coverage; the latest copy determines each episode’s resolution, and specials are excluded from show totals. A secondary disclosure groups copies by season and episode with titles and comma-separated resolutions, initially limiting the list to five rows when an item has multiple copies. PWA: earlier Summary inspected on a physical Duo; grouped entry card and edit interactions not runtime verified. Desktop browser: not verified. iOS: grouped entries, expanded episodes including a Missing row, and 68-of-69 summary inspected on a physical Duo; save and remove not runtime verified. Android: not verified.
+- Collection detail Summary, GroupSurface, CollectionEpisodeList, CollectionEpisodeToggle, CollectionShowMore and GroupHeading: shared props-only `CollectionContextCard` in `CollectionCopyDialog`, used by the Expo detail sheet and the web Collection dialog through a browser adapter. Status: partial/coexisting; web retains its server-owned editing controls inside the shared group; the native Collection screen and detail sheet use the same group for copies; detail shows season audit rows and read-only episode disclosures including missing locally known episodes; web and Expo initially show five collection rows with the shared show-more control; the web footer compensates for its server-rendered final row’s different margin and keeps the collapsed and expanded spacing consistent, with a consistent divider position and season edits and removal through the collection API. Resolution breakdown, completion and the Missing row use episode coverage; the latest copy determines each episode’s resolution, and specials are excluded from show totals. A secondary disclosure groups copies by season and episode with titles and comma-separated resolutions, initially limiting the list to five rows when an item has multiple copies. PWA: earlier Summary inspected on a physical Duo; grouped entry card and edit interactions not runtime verified. Desktop browser: not verified. iOS: grouped entries, expanded episodes including a Missing row, and 68-of-69 summary inspected on a physical Duo; save and remove not runtime verified. Android: not verified.
 
 - `frontend/ui/sectionSpacing.js`: `sectionSpacing` shares Home shelf and Collection section gaps across viewport sizes. Web, iOS and Android: pure shared layout rule; runtime verification follows its consumers.
 
@@ -1823,6 +1890,16 @@ ListenBrainz import: `src/users/provider_ui.py` (`FILE_IMPORTS["listenbrainz"]`)
 `ProviderFileImportView` on web and Expo; `src/integrations/imports/listenbrainz.py` reads the upload
 and records plays through `src/integrations/webhooks/listenbrainz.py`.
 
+Letterboxd import (#2448): `src/users/provider_ui.py` (`FILE_IMPORTS["letterboxd"]`) feeds the shared
+`ProviderFileImportView` on web and Expo with no new component; the server fallback is the
+`letterboxd` block in `provider_import.html` (provider Import tab island, plus the legacy modal).
+The upload (export `.zip` or loose CSVs) posts to `integrations.views.import_letterboxd`; Expo posts
+one file to `api_provider_file_import`. Verification: web Runtime (Chromium, desktop/phone,
+light/dark); Android Runtime (Expo Go on the API 35 emulator driven to Providers → Letterboxd →
+Import, frame inspected); iOS Unverified (the app launched on an iPhone 16 Pro simulator to the
+login screen, but Maestro needs Java 17+ and only Java 8 is installed here, and idb is absent, so
+the login could not be driven; the same shared component and API served Android).
+
 Tautulli (issue #1449, 2026-11-30): `src/users/provider_forms.tautulli_forms`, `provider_guides._tautulli_guide`
 and `provider_views.ACCOUNT_CONNECTIONS["tautulli"]` feed the shared settings components on web and Expo;
 `src/integrations/tautulli_views.py` handles the posts and `src/static/img/tautulli-logo.svg` is its icon.
@@ -1836,6 +1913,10 @@ connection and import cards; `src/integrations/imports/bookorbit.py` runs the re
 YouTube history sync (issue #1553, 2026-11-30): `src/users/provider_forms.youtube_forms`,
 `provider_ui._youtube_sources` and `provider_views.ACCOUNT_CONNECTIONS["youtube"]` feed the shared
 settings components on web and Expo; `src/integrations/youtube_views.py` handles the posts.
+`provider_guides._youtube_guide` supplies the signed-in guide-request steps to `SetupGuide`
+through `frontend/providers/mountSetupGuide.jsx` and `ProviderSettingsView`. The Django
+`setup_guide.html` remains the web fallback until JavaScript mounts. Web, iOS and Android
+review frames cover the updated shared guide.
 MangaBaka scheduled imports (issue #1635, 2026-12-01): `provider_views.ACCOUNT_CONNECTIONS["mangabaka"]`
 feeds the shared connection card; `provider_ui._mangabaka_sources` and `provider_forms` (`mangabaka_import`)
 feed the shared `ProviderFileImportView` on web and Expo; `integrations.views` (`mangabaka_connect`,
@@ -1846,4 +1927,69 @@ List order editing (issue #2280, 2026-12-07): `src/templates/lists/list_detail.h
 draws the actions. Sortable and the reorder endpoints stay in the list templates and `src/lists/views_add_reorder.py`.
 
 - Record identity placement (2026-12-06): `floppy_identity_controls.html` and `media_metadata_panel.html` (web), `expo/app/surfaces/TrackIdentityFooter.jsx` (consumers `DetailFeatures.jsx` and `MediaCardSlot.jsx`), `floppyModel` in `expo/app/data/detailTransportCore.js` (consumers `DetailSlot.jsx` and `mediaCardTransport.js`), and the tab `footer` in `frontend/ui/TrackFormTabs.jsx` put `FloppyIdentityControls` in the Track dialog's Metadata tab. `DetailScreen.jsx` renders them on the page only for archived records.
-- `frontend/ui/MetadataPanel.jsx` (Metadata tab cards, 2026-12-06; web adapter `mountMetadataSection` in `frontend/ui/mountMetadataReview.jsx`, props from `src/app/metadata_panel.py`, fallback `media_metadata_panel.html`). `CollectionDisclosureRow` in `CollectionCopies.jsx` is used by `FloppyIdentityControls` and `providers/MetadataFields.jsx`.
+- `frontend/ui/MetadataPanel.jsx` (Metadata tab cards, 2026-12-06; web adapter `mountMetadataSection` in `frontend/ui/mountMetadataReview.jsx`, props from `src/app/metadata_panel.py`, fallback `media_metadata_panel.html`). `DisclosureRow` in `GroupedRows.jsx` is used by `FloppyIdentityControls` and `providers/MetadataFields.jsx`.
+
+## GROUPED-ROWS
+
+Status: `Web Migrated`
+
+- `frontend/ui/GroupedRows.jsx` owns the fully shared React rows and breakdown cards.
+  The Game row uses its single-line value and icon hint for video attribution.
+Consumers include CollectionCopies and mountCollectionCopyFields, CalendarLinks,
+DetailPage, DetailSecondary, mountDetailSidebarCard, People, IntegrationPanels,
+HistoryFeed, ListInformation, ListsFormView, MarkdownNotes, MetadataPanel,
+MetadataReview, provider MetadataFields, NumberPickerRow, RatingCriteriaSheet,
+RatingScaleEditor, StatisticsInsights, StatisticsPreferences, TrackDateRow,
+TrackForm and TrackTabsGrouped. No transitional exports or legacy row consumers remain.
+Copy-specific editing, season selection and ownership stay in CollectionCopies.
+The Expo index routes the grouped fixture to `expo/app/routes/sheet-preview.jsx`.
+
+Browser checks cover the Calendar page and grouped fixtures. iOS Duo and 16 Pro
+and Android API 35 each rendered the Expo sheet previews. Other consumers retain
+their own verification records.
+
+### Discover list destinations (MEDIA-CARD)
+
+`expo/app/screens/DiscoverScreen.jsx` uses `expo/app/surfaces/DiscoverSlot.jsx`
+for editable-list loading, selection and saving. `expo/app/surfaces/DiscoverListPicker.jsx`
+hosts `ListDestinationRows` from `frontend/ui/ListsFormView.jsx` in the adaptive
+sheet. The old native modal is retired. The web `frontend/ui/ModalHost.web.jsx`
+keeps the React membership editor. See the register for platform evidence.
+
+## Native review frames
+
+`expo/App.js` provides AppFrame to `expo/app/components/PreviewFrame.jsx` and the signed-in app. Library, list and sheet previews under `expo/app/routes/` reuse this React shell. Screen.ios owns scrolling gutters. Floating controls stay in the shell pane. See [shell previews](component-register.md#shell-previews) for scope and remaining standalone cases.
+
+## Browse presentation
+
+<`expo/app/components/AdaptivePresentationSheet.jsx` exports `renderBrowseSheet` and owns the editor toolbar contract: `cancelLabel`/`primaryAction` render as Cancel-leading/primary-trailing header actions (or Duo rail buttons via `SheetHost.ios`), `onRequestClose` is the single guarded dismissal path behind Cancel, close, rail close and host dismissal, and `dismissGuarded` gates native dismissal per platform host (`SheetHost.ios` interactive-dismissal disabled for the toolbar presentation, `SheetHost.android` gesture/Back/backdrop gating, `SheetHost.web` community-sheet pan-down gating). Lists and ListDetail screens pass it to ListFormView and ListInformation as applicable; ProgressScreen passes it through ProgressPageView and DetailFeatures supplies it to ProgressDialog; CollectionScreen supplies it to CollectionCopies, which adopts the same toolbar and dirty guard in its sheet path. GroupedRows owns grouped rows and switch help; `frontend/settings/Chip.jsx` supplies suggestion chips; `frontend/settings/ConfirmDialog.jsx` is the one confirmation presenter and renders through the platform `Modal` (`frontend/ui/Modal.jsx` variants), registering with `RailModalHost` inside sheets so it paints in the sheet canvas on Expo Web, iOS and Android. The fallback hosts are the shared `Dialog` for ListForm and ProgressDialog and `RatingSheet` for ListInformation; server list forms coexist as described in the [register](component-register.md#browse-dialogs-and-editors). `expo/app/routes/browse-preview.jsx` renders these states in PreviewFrame with public-URL, tags, members, rewatch and existing-copies fixtures. List Details places FloatingActionTrigger in the safe pane outside the scrolling body.
+
+**Custom ratings** · DetailFeatures and MediaCardSlot pass `renderBrowseSheet` as `renderSheet` through TrackDialog and TrackForm; DetailFeatures also opens RatingCriteriaSheet directly, and PreferencesSlot uses the same presenter for RatingScaleEditor with distinct save/delete `pendingAction`. `RatingSheet` turns that presenter call into the canonical editor toolbar and owns the bounded nested scroll; without a presenter (browser `mountRatingChip`/`mountRatingScaleEditor`) the editors fall back to the shared `Dialog`. Read-only panels (Statistics preferences/insights, List Information) keep the `RatingSheet` card host. Use `EXPO_PUBLIC_RATING_PREVIEW=criteria` or `scale` to inspect both editors in the shell.
+
+## Mobile Grid consumers
+
+`frontend/ui/shelfWidth.web.js` observes the body preference for mountCollectionBrowser and mountDiscover. Expo CollectionScreen, ListDetailScreen, DiscoverSlot and LibraryGrid read useMobileGridLayout from the account adapter. Pass it through CollectionView, ListResults and DiscoverView to React card layouts. `frontend/ui/mediaCardSizing.js` owns grid sizing. HomeShelves supplies shelf width and `frontend/ui/media-card.css` sizes desktop Collection columns. Browser Library and List Details retain the server wrappers described in the [register](component-register.md#choosing-a-card-layout).
+
+**Browse grids** · LibraryGrid and MediaCardSlot (Expo Library), ListResults (Expo List Details) and CollectionBrowser (Collection and Discover) → mediaCardSizing.js. React owns the measured layout. Retain server grid CSS for Library and List Details until the server results are replaced. Chromium desktop and mobile fixtures checked separately from Expo Go shell captures on iPhone 16 Pro, Duo cover and Android API 35. Unfolded native rendering remains unverified.
+
+## REVIEWS
+
+Status: `Partial / coexisting`
+
+- `frontend/ui/ReviewShareFields.jsx`
+- `frontend/ui/Reviews.jsx`
+- `frontend/ui/mountReviews.js`
+- `frontend/ui/shareLink.native.js`
+- `frontend/ui/shareLink.web.js`
+- `frontend/ui/systemConfirm.js`
+- `frontend/ui/systemConfirm.native.js`
+- `frontend/ui/systemConfirm.web.js`
+- `src/app/review_views.py`
+- `src/app/services/reviews.py`
+- PR #1725 provider surfaces: `frontend/providers/ProviderPageView.jsx` and `frontend/providers/provider-page.css` are layout only; section components under `frontend/providers/` and `frontend/ui/SetupGuide.jsx` own their surfaces; `frontend/ui/controls/Navigation.jsx` centres the current tab by index. Page colour for edge fades comes from `frontend/providers/mount.jsx` and `expo/app/screens/integrationPalette.js`.
+- Providers grouped rows (2026-12-16): `frontend/providers/*View.jsx`, `AccountSettings.jsx`, `ConnectionSettings.jsx`, `ImportSettings.jsx`, `ProviderImportPanel.jsx`, `ProviderLinkCard.jsx`, `MetadataFields.jsx` and `frontend/pages/ProviderDetailView.jsx` draw their sections with `frontend/ui/GroupedRows.jsx`; the directory pin is `frontend/ui/IconButton.jsx`. `frontend/ui/SetupGuide.jsx` takes `grouped` from provider pages only. `src/templates/users/providers/overview_fallback.html` and `frontend/providers/provider-page.css` mirror the Overview list. Entry: component register, provider section.
+- Providers review changes (2026-12-16): `frontend/providers/ProviderDirectoryView.jsx`,
+  `ConnectionSettings.jsx`, `ProviderSettingsView.jsx`, `ProviderMetadataView.jsx`, `ProviderFileImportView.jsx`,
+  `frontend/ui/GroupedRows.jsx` (`Explanation`), `frontend/ui/controls/Tooltip.jsx`,
+  `frontend/pages/SettingsActivityView.jsx` and `expo/app/surfaces/ActivitySettingsSlot.jsx` (native rows for
+  Connections and Matching review), `src/templates/users/providers.html` (matching fallback).

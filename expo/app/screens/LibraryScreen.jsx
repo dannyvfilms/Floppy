@@ -9,6 +9,7 @@ import { Button } from '../../../frontend/ui/Button';
 import { Screen } from '../components/Screen';
 import { createLibraryTransport, mediaRowsFromPayload } from '../data/libraryTransport';
 import { FILTER_MODES, libraryFilterSections, libraryQuery } from '../data/libraryTransportCore';
+import { filtersFromQuery, isExplicitResetQuery, QUERY_STATUS, STORED_STATUS } from '../data/libraryFilterQuery';
 import { actionIcons } from '../../../frontend/ui/actionIcons';
 import { palette, radius, spacing } from '../theme';
 import LibraryGrid from '../surfaces/LibraryGrid';
@@ -95,9 +96,6 @@ const MUSIC_SUBVIEWS = [['artists', 'Artists'], ['albums', 'Albums'], ['items', 
 const ENTITY_SUBVIEWS = ['artists', 'albums', 'shows'];
 const ALL_MATCHING_LIMIT = 200;
 
-// The server stores the status filter by status name; the query names them in lower case.
-const STORED_STATUS = { planning: 'Planning', in_progress: 'In progress', paused: 'Paused', completed: 'Completed', dropped: 'Dropped' };
-const QUERY_STATUS = Object.fromEntries(Object.entries(STORED_STATUS).map(([query, stored]) => [stored, query]));
 
 function defaultSubview(mediaType) {
   if (mediaType === 'comic') return 'comics';
@@ -134,50 +132,11 @@ const BASE_FILTERS = mediaType => ({
   initial: '',
 });
 
-// One query-string-to-filters mapping for saved views and for rows that open
-// Library from Home, so both land on the same filters the web media list shows.
-export function filtersFromQuery(params, current) {
-  return {
-    ...current,
-    statuses: params.getAll('status'),
-    sort: params.get('sort') || 'date_added',
-    direction: params.get('direction') || 'desc',
-    view: params.get('layout') || current.view,
-    separateEntries: params.get('separate_entries') === '1',
-    rating: params.get('rating') || 'all',
-    collection: params.get('collection') || 'all',
-    progress: params.get('progress') || 'all',
-    initial: params.get('initial') || '',
-    fields: { ...current.fields, genre: params.get('genre') || '', year: params.get('year') || '',
-      rating: params.get('rating') || 'all', collection: params.get('collection') || 'all',
-      progress: params.get('progress') || 'all', release: params.get('release') || 'all',
-      ...Object.fromEntries(['implied_genre', 'source', 'media_status', 'language', 'country', 'format', 'video_format', 'author', 'provider', 'title']
-        .map(key => [key, params.get(key) || ''])),
-      platform: params.getAll('platform'),
-      tags: [...params.getAll('tag'), ...params.getAll('tags')] },
-    modes: { ...current.modes, tags: params.get('tag_mode') || 'or', platform: params.get('platform_mode') || 'or',
-      title: params.get('title_mode') || 'contains' },
-    ranges: {
-      ...current.ranges,
-      rating: { ...current.ranges.rating, from: params.get('rating_min') || '', to: params.get('rating_max') || '' },
-      dateAdded: { ...current.ranges.dateAdded, from: params.get('date_added_from') || '',
-        to: params.get('date_added_to') || '', within: params.get('date_added_within') || '',
-        unit: params.get('date_added_within_unit') || 'days' },
-      releaseDate: { ...current.ranges.releaseDate, from: params.get('release_date_from') || '',
-        to: params.get('release_date_to') || '', within: params.get('release_date_within') || '',
-        unit: params.get('release_date_within_unit') || 'days' },
-      completedDate: { ...current.ranges.completedDate, from: params.get('completed_date_from') || '',
-        to: params.get('completed_date_to') || '', within: params.get('completed_date_within') || '',
-        unit: params.get('completed_date_within_unit') || 'days' },
-    },
-  };
-}
-
 // One page instance per library, so the filters, rows and selection of one
 // media type never carry into the next one the drawer opens.
 export default function LibraryScreen(props) {
-  const { mediaType, query, tag } = props.params || {};
-  return <LibraryPage key={`${mediaType || ''}|${query || ''}|${tag || ''}`} {...props} />;
+  const { mediaType, query, tag, nonce } = props.params || {};
+  return <LibraryPage key={`${mediaType || ''}|${query || ''}|${tag || ''}|${nonce || ''}`} {...props} />;
 }
 
 function LibraryPage({ params, navigate }) {
@@ -196,7 +155,13 @@ function LibraryPage({ params, navigate }) {
   const hasPreferences = isServer && Boolean(mediaType) && mediaType !== 'all';
   // A library that arrives with its own filters (a Home row, a tag) keeps them.
   const usesSavedPreferences = hasPreferences && !params?.query && !params?.tag;
-  const [prefs, setPrefs] = useState({ loaded: !usesSavedPreferences, columns: [] });
+  // The explicit-reset parent query clears restrictions but keeps the
+  // ordinary presentation preferences, so the page waits for those too.
+  const explicitReset = Boolean(
+    hasPreferences && params?.query && isExplicitResetQuery(new URLSearchParams(params.query)),
+  );
+  const waitsForPreferences = usesSavedPreferences || explicitReset;
+  const [prefs, setPrefs] = useState({ loaded: !waitsForPreferences, columns: [] });
   const savedPrefs = useRef(null);
   const [filterData, setFilterData] = useState(null);
   const [notice, setNotice] = useState('');
@@ -216,6 +181,9 @@ function LibraryPage({ params, navigate }) {
   const [savedViewName, setSavedViewName] = useState('');
   // The name field only shows after Save View is chosen from the gear menu.
   const [namingView, setNamingView] = useState(false);
+  // A saved view applied from the gear menu governs this visit only; its
+  // presentation must not overwrite the ordinary saved preferences (#2294).
+  const [viewFromSavedView, setViewFromSavedView] = useState(false);
   const [tagOptions, setTagOptions] = useState([]);
   const [subview, setSubview] = useState(params?.subview || defaultSubview(mediaType));
   const [groupBy, setGroupBy] = useState(params?.groupBy || 'item');
@@ -292,13 +260,14 @@ function LibraryPage({ params, navigate }) {
     let active = true;
     transport.loadPreferences(mediaType).then(payload => {
       if (!active) return;
-      if (usesSavedPreferences && payload && !payload.local) {
+      if (waitsForPreferences && payload && !payload.local) {
         const next = {
           view: payload.layout === 'table' ? 'table' : 'grid',
           sort: payload.sort || 'date_added',
           separateEntries: Boolean(payload.separateEntries),
           direction: payload.direction || 'desc',
-          statuses: (Array.isArray(payload.statuses) ? payload.statuses : [])
+          // A reset keeps presentation only; the persisted status stays behind.
+          statuses: explicitReset ? [] : (Array.isArray(payload.statuses) ? payload.statuses : [])
             .map(value => QUERY_STATUS[value]).filter(Boolean),
         };
         savedPrefs.current = { ...next, statuses: next.statuses.join(',') };
@@ -307,12 +276,12 @@ function LibraryPage({ params, navigate }) {
       setPrefs({ loaded: true, columns: payload?.columns || [], canSeparateEntries: Boolean(payload?.canSeparateEntries) });
     }).catch(() => { if (active) setPrefs({ loaded: true, columns: [] }); });
     return () => { active = false; };
-  }, [transport, hasPreferences, usesSavedPreferences, mediaType]);
+  }, [transport, hasPreferences, usesSavedPreferences, explicitReset, waitsForPreferences, mediaType]);
 
   // Changing layout, sort, direction or status stores it for the next visit,
   // as the web media list does with its URL parameters.
   useEffect(() => {
-    if (!usesSavedPreferences || !prefs.loaded) return;
+    if (!usesSavedPreferences || viewFromSavedView || !prefs.loaded) return;
     const current = { view: filters.view, sort: filters.sort, direction: filters.direction, statuses: (filters.statuses || []).join(',') };
     const last = savedPrefs.current;
     savedPrefs.current = current;
@@ -324,7 +293,7 @@ function LibraryPage({ params, navigate }) {
     // "No Status" is not a stored status: it applies to this visit only.
     if (current.statuses !== last.statuses) patch.statuses = (filters.statuses || []).map(value => STORED_STATUS[value]).filter(Boolean);
     if (Object.keys(patch).length) transport.savePreferences(mediaType, patch).catch(() => {});
-  }, [transport, usesSavedPreferences, mediaType, prefs.loaded, filters.view, filters.sort, filters.direction, filters.statuses]);
+  }, [transport, usesSavedPreferences, viewFromSavedView, mediaType, prefs.loaded, filters.view, filters.sort, filters.direction, filters.statuses]);
 
   // The filter menu's option lists come from the server, like the web menu. A failed
   // load leaves the sections that need no list; nothing is made up in their place.
@@ -393,7 +362,16 @@ function LibraryPage({ params, navigate }) {
       transport.applySavedView?.({ id: intent.value }).then(saved => {
         const params = new URLSearchParams(saved?.query || '');
         setSearch(params.get('search') || '');
-        setFilters(current => filtersFromQuery(params, current));
+        setViewFromSavedView(true);
+        setFilters(current => {
+          const next = filtersFromQuery(params, current);
+          // A view that does not name a sort keeps the ordinary one, as on web.
+          if (!params.has('sort')) {
+            next.sort = current.sort;
+            next.direction = current.direction;
+          }
+          return next;
+        });
       }).catch(cause => setError(cause?.message || 'Saved view could not be loaded.'));
     }
   }

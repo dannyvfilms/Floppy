@@ -40,7 +40,7 @@ export function createWebRequest({ csrfToken = '', fetchImpl, onTiming, basePath
       try { error.detail = JSON.parse(text).detail; } catch { /* not JSON */ }
       throw error;
     }
-    return JSON.parse(text);
+    return text ? JSON.parse(text) : null;
   }
 
   return function request(path, options = {}) {

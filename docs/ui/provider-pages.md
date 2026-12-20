@@ -159,6 +159,23 @@ and copy feedback are disposed on unmount. Loading, failure/retry, empty, progre
 success and cancellation states remain visible. Provider-specific match review and
 watched-state sync are not AniList capabilities.
 
+## Surfaces and navigation
+
+The provider page holds identity and tabs and paints no card of its own. Each
+section (`SettingsCard`, grouped rows, setup guide) paints its own surface, on
+web, iOS and Android. The tabs sit on the page, above the content they switch,
+and scroll sideways to show the current one. Rules and review criteria:
+`L-SURFACE` and `L-NAV` in
+[ui-design-layouts.md](../architecture/ui-design-layouts.md); checks:
+`scripts/providerComposition.test.mjs`.
+
+Server-rendered tab bodies keep their own existing blocks; only the wrapper card
+around the page was removed.
+
+## Sending watched history
+
+A provider listed in `SEND_WATCHED` (`src/users/provider_catalog.py`) gets the shared send flow in its Sync tab, on the web and in the app, from `frontend/providers/ProviderSendView.jsx`. A new provider adds its entry there and serves the same `targets`, `preview`, `send` and `status` replies; it does not add a template or a popup.
+
 ## Build and verification
 
 Use the [shared build and lifecycle commands](settings-cards.md). There is one

@@ -284,6 +284,18 @@ class TimeSpentFieldTests(SimpleTestCase):
         )
         self.assertEqual(_progress(item, media, None), "2h 30min")
 
+    def test_tv_progress_counts_watched_episodes(self):
+        from users.card_metadata import _progress
+
+        item = SimpleNamespace(media_type="tv")
+        media = SimpleNamespace(
+            progress=179,
+            completed_episode_count=117,
+            max_progress=148,
+            formatted_progress="179",
+        )
+        self.assertEqual(_progress(item, media, None), "117 / 148")
+
     def test_time_spent_by_type_and_never_zero(self):
         from users.card_metadata import _time_spent, field_types
 

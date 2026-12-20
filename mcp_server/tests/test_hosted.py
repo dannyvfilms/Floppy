@@ -105,3 +105,69 @@ async def test_token_context_is_cleared_after_the_request():
         await client.post("/mcp", headers={"Authorization": "Bearer alice"})
 
     assert client_module.current_request_token() is None
+
+
+async def test_skills_extension_is_served_over_streamable_http():
+    from hashlib import sha256
+
+    import httpx2
+    import uvicorn
+    from mcp import Client
+    from mcp.client.streamable_http import streamable_http_client
+
+    from floppy_mcp.hosted import create_app
+    from floppy_mcp.skill import (
+        EXTENSION_ID,
+        SKILL_URI,
+        GetSkillParams,
+        GetSkillRequest,
+        GetSkillResult,
+        ListSkillsRequest,
+        ListSkillsResult,
+    )
+
+    server = uvicorn.Server(
+        uvicorn.Config(
+            create_app(validator=_always_valid),
+            host="127.0.0.1",
+            port=0,
+            log_level="warning",
+        )
+    )
+    task = asyncio.create_task(server.serve())
+    try:
+        while not server.started:  # noqa: ASYNC110 - uvicorn has no readiness event.
+            await asyncio.sleep(0.01)
+        port = server.servers[0].sockets[0].getsockname()[1]
+        url = f"http://127.0.0.1:{port}/mcp"
+
+        async with httpx2.AsyncClient(
+            headers={"Authorization": "Bearer test"}
+        ) as http:
+            transport = streamable_http_client(url, http_client=http)
+            async with Client(transport) as client:
+                capabilities = client.server_capabilities
+                assert capabilities.extensions is not None
+                assert EXTENSION_ID in capabilities.extensions
+
+                listing = await client.session.send_request(
+                    ListSkillsRequest(), ListSkillsResult
+                )
+                [entry] = listing.skills
+                assert entry.uri == SKILL_URI
+                [resource] = entry.resources
+                assert resource.uri == SKILL_URI
+
+                fetched = await client.session.send_request(
+                    GetSkillRequest(params=GetSkillParams(uri=SKILL_URI)),
+                    GetSkillResult,
+                )
+                assert fetched.skill.uri == SKILL_URI
+
+                read = await client.read_resource(SKILL_URI)
+                raw = read.contents[0].text.encode("utf-8")
+                assert len(raw) == resource.size
+                assert f"sha256:{sha256(raw).hexdigest()}" == resource.digest
+    finally:
+        server.should_exit = True
+        await task

@@ -14,6 +14,7 @@ from app.collection_fields import (
     save_collection_field_schema,
     serialize_collection_field_schema,
 )
+from app.collection_helpers import known_game_platform_options
 from app.collection_views import (
     _apply_custom_field_values,
     _custom_field_input_name,
@@ -64,6 +65,7 @@ class CollectionFieldsView(drf_views.APIView):
                 "groups": serialize_collection_field_schema(request.user),
                 "field_types": [{"value": value, "label": gettext(label)} for value, label in CollectionFieldType.choices],
                 "media_types": [{"value": value, "label": gettext(label)} for value, label in MediaTypes.choices],
+                "game_platforms": known_game_platform_options(request.user),
             },
             status=HTTP.OK,
         )

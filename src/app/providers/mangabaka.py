@@ -141,6 +141,9 @@ def manga(media_id):
             "synopsis": series.get("description") or "No synopsis available.",
             "max_progress": get_max_progress(series),
             "genres": get_genres(series),
+            # The same themes shown as tags, kept as provider keywords so
+            # Statistics can group by them. Never the viewer's own Tags.
+            "provider_keywords": (get_tags(series) or [])[:MAX_KEYWORDS],
             "score": get_score(series),
             "score_count": None,
             "details": {
@@ -223,6 +226,9 @@ def get_genres(series):
     """Return the readable genres for the series."""
     genres = [genre.replace("_", " ").title() for genre in series.get("genres") or []]
     return genres or None
+
+
+MAX_KEYWORDS = 30
 
 
 def get_tags(series):

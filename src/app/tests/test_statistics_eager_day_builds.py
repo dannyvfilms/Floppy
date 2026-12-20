@@ -202,9 +202,12 @@ class EagerDayBuildEquivalenceTests(TestCase):
         # Entries that span days: nothing starts on the middle days, which
         # must still carry them.
         cls.spanned_days = [date(2023, 12, 29), date(2023, 12, 30)]
+        # A game with no recorded progress is an exact interval, so it carries
+        # the middle days; one with recorded progress lands on its completion
+        # day (see "Game time allocation" in docs/architecture/statistics-sync.md).
         Game.objects.create(
             item=_item(MediaTypes.GAME.value, "g1"),
-            user=user, status=done, progress=300,
+            user=user, status=done, progress=0,
             start_date=_local(date(2023, 12, 28), 22), end_date=_local(nye, 23, 30),
         )
         BoardGame.objects.create(

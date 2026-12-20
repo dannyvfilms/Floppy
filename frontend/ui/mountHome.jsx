@@ -178,7 +178,7 @@ function Adapter({ host, props }) {
     onOpenCard={item => assign(item.card.href)}
     onOpenLink={href => assign(href)}
     onOpenRowTitle={href => assign(href)}
-    onLoadRow={id => loadRow(id)}
+    onLoadRow={loadRow}
     watchRow={watchRow}
     rowHeights={rowHeightMemory}
     progressHeight={progressHeight}

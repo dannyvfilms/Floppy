@@ -10,7 +10,17 @@ from django.test import tag
 from django.utils import timezone
 from playwright.sync_api import expect, sync_playwright
 
-from app.models import Game, Item, MediaTypes, Movie, Sources, Status
+from app.models import (
+    Album,
+    Artist,
+    Game,
+    Item,
+    MediaTypes,
+    Movie,
+    Music,
+    Sources,
+    Status,
+)
 from app.tests.live_server import SerialStaticLiveServerTestCase
 
 # Widths where the five summary cards are narrowest: a phone, and a laptop with the
@@ -199,6 +209,120 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                 sheet.get_by_role("button", name="Close").click()
                 expect(page.get_by_role("dialog")).to_have_count(0)
 
+    def test_streak_sheet_opens_overview_and_drills_down_in_the_same_sheet(self):
+        page = self.open_statistics(390)
+        page.get_by_role(
+            "button", name=re.compile(r"^Streak.*Show details$")
+        ).click()
+        sheet = page.get_by_role("dialog")
+        expect(sheet.get_by_test_id("stats-insight-value")).to_be_visible()
+        expect(sheet.get_by_test_id("stats-insight-streak-longest")).to_contain_text(
+            "Longest streak"
+        )
+        expect(sheet.get_by_test_id("stats-streak-headline")).to_be_visible()
+        # At the root the header offers Close only; Back appears once a type is open.
+        expect(sheet.get_by_role("button", name=re.compile(r"^Back to"))).to_have_count(0)
+        type_row = sheet.get_by_test_id("stats-streak-type-movie")
+        expect(type_row).to_be_visible()
+        type_row.click()
+        # The presenter's title follows the drill-down; the body repeats no heading.
+        expect(sheet.get_by_role("heading", name="Movie Streaks")).to_have_count(1)
+        expect(sheet.get_by_test_id("stats-streak-rankings")).to_be_visible()
+        back = sheet.get_by_role("button", name="Back to Streaks")
+        close = sheet.get_by_role("button", name="Close")
+        expect(back).to_be_visible()
+        expect(close).to_be_visible()
+        # Back leads and Close trails, both above the content they navigate.
+        back_box, close_box = back.bounding_box(), close.bounding_box()
+        headline_box = sheet.get_by_test_id("stats-streak-headline").bounding_box()
+        self.assertLess(back_box["x"], close_box["x"])
+        self.assertLess(back_box["y"] + back_box["height"], headline_box["y"])
+        self.assertLess(close_box["y"] + close_box["height"], headline_box["y"])
+        # Rank by lives in the ranked section's heading, trailing the title.
+        heading = sheet.get_by_test_id("stats-streak-ranking-heading")
+        rank = heading.get_by_role("button", name="Rank by: Longest")
+        rank.click()
+        page.get_by_role("menuitem", name=re.compile(r"^(Current|At period end)")).first.click()
+        expect(heading.get_by_role("button", name=re.compile(r"^Rank by: (Current|At period end)"))).to_be_visible()
+        back.click()
+        expect(sheet.get_by_test_id("stats-streak-headline")).to_be_visible()
+        expect(sheet.get_by_role("heading", name="Streaks", exact=True)).to_have_count(1)
+        self.assertLessEqual(
+            page.evaluate("document.documentElement.scrollWidth"), 390
+        )
+        sheet.get_by_role("button", name="Close").click()
+        expect(page.get_by_role("dialog")).to_have_count(0)
+
+    def seed_music(self):
+        user = get_user_model().objects.get(username=self.credentials["username"])
+        artist = Artist.objects.create(name="Streak Artist")
+        album = Album.objects.create(title="Streak Album", artist=artist)
+        today = timezone.localdate()
+        for index in range(2):
+            item = Item.objects.create(
+                media_id=f"track-{index}",
+                source=Sources.MUSICBRAINZ.value,
+                media_type=MediaTypes.MUSIC.value,
+                title=f"Track {index}",
+            )
+            Music.objects.create(
+                user=user,
+                item=item,
+                artist=artist,
+                album=album,
+                status=Status.COMPLETED.value,
+                progress=1,
+                end_date=timezone.make_aware(
+                    datetime.datetime.combine(
+                        today - datetime.timedelta(days=index + 1),
+                        datetime.time(12),
+                    )
+                ),
+            )
+        cache.clear()
+
+    def test_streak_drilldown_with_two_selectors_keeps_each_in_its_slot(self):
+        self.seed_music()
+        for width in (320, 390, 1280):
+            with self.subTest(width=width):
+                page = self.open_statistics(width, titles=6)
+                page.get_by_role(
+                    "button", name=re.compile(r"^Streak.*Show details$")
+                ).click()
+                sheet = page.get_by_role("dialog")
+                sheet.get_by_test_id("stats-streak-type-music").click()
+                expect(sheet.get_by_role("heading", name="Music Streaks")).to_be_visible()
+                heading = sheet.get_by_test_id("stats-streak-ranking-heading")
+                title = heading.get_by_role("heading", name="Ranked Streaks")
+                rank = heading.get_by_role("button", name="Rank by: Longest")
+                group = heading.get_by_role("button", name=re.compile(r"^Group by: "))
+                secondary = heading.get_by_test_id("stats-streak-ranking-heading-secondary")
+                expect(rank).to_be_visible()
+                expect(group).to_be_visible()
+                title_box, rank_box = title.bounding_box(), rank.bounding_box()
+                group_box = group.bounding_box()
+                # Primary selector trails the title on the heading line (vertical centres align).
+                self.assertGreater(rank_box["x"], title_box["x"])
+                self.assertLess(
+                    abs((rank_box["y"] + rank_box["height"] / 2) - (title_box["y"] + title_box["height"] / 2)),
+                    title_box["height"],
+                )
+                # The grouping selector sits on its own line below, ending where the first ends.
+                self.assertGreater(group_box["y"], rank_box["y"] + rank_box["height"] - 1)
+                self.assertAlmostEqual(
+                    group_box["x"] + group_box["width"],
+                    rank_box["x"] + rank_box["width"],
+                    delta=1,
+                )
+                self.assertTrue(secondary.is_visible())
+                group.click()
+                page.get_by_role("menuitem", name="Albums").click()
+                expect(heading.get_by_role("button", name="Group by: Albums")).to_be_visible()
+                expect(sheet.get_by_text("Streak Album").first).to_be_visible()
+                self.assertLessEqual(
+                    page.evaluate("document.documentElement.scrollWidth"), width
+                )
+
     def test_refresh_spinner_tracks_a_background_sweep(self):
         with patch(
             "app.statistics_sync.background_refreshing", return_value=False
@@ -328,7 +452,9 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                 ).to_have_count(0)
                 subtitles = cards.first.locator(".media-card-year")
                 expect(subtitles).to_have_count(1)
-                expect(subtitles).to_contain_text(" · ")
+                # One short detail on the card; the full text stays on hover.
+                expect(subtitles).not_to_contain_text(" · ")
+                expect(subtitles).to_have_attribute("title", re.compile(" · "))
                 self.assertEqual(
                     subtitles.evaluate("e => getComputedStyle(e).webkitLineClamp"), "1"
                 )
@@ -356,12 +482,15 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                     )
                 titles = cards.locator(".media-card-title")
                 expect(titles.first).to_contain_text("history of everything")
+                # The standard card title: one line at rest, so the artwork
+                # stays in view, with the full text on hover.
+                page.mouse.move(0, 0)
+                rows = cards.locator(".media-card-title-row")
                 self.assertTrue(
-                    titles.evaluate_all("""titles => titles.every(title => {
-                    const box = title.getBoundingClientRect();
-                    const card = title.closest('[data-testid="stats-highlight-card"]').getBoundingClientRect();
-                    return title.scrollWidth <= title.clientWidth && title.scrollHeight <= title.clientHeight
-                        && box.bottom <= card.bottom && box.top >= card.top;
+                    rows.evaluate_all("""rows => rows.every(row => {
+                    const box = row.getBoundingClientRect();
+                    const card = row.closest('[data-testid="stats-highlight-card"]').getBoundingClientRect();
+                    return box.height <= 24 && box.bottom <= card.bottom && box.top >= card.top;
                 })""")
                 )
 
@@ -394,53 +523,40 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
             page.get_by_test_id("stats-highlights-rail").get_by_text("Top Medium")
         ).to_have_count(0)
 
-    def test_large_bar_chart_values_keep_axis_labels_inside_the_plot(self):
-        # Synthetic runtimes give the four existing movies thousands of hours
-        # of activity, without creating thousands of database fixtures.
+    def pick(self, page, menu, option):
+        page.get_by_test_id(f"stats-{menu}-trigger").click()
+        page.get_by_role("menuitem", name=option).click()
+
+    def test_activity_row_splits_wide_and_stacks_narrow(self):
+        for width in (360, 820, 1280):
+            with self.subTest(width=width):
+                page = self.open_statistics(width)
+                row = page.get_by_test_id("stats-activity")
+                expect(row).to_be_visible()
+                trends = page.get_by_test_id("stats-activity-trends").bounding_box()
+                overview = page.get_by_test_id("stats-activity-overview").bounding_box()
+                story = page.get_by_test_id("stats-media-story").bounding_box()
+                self.assertGreaterEqual(trends["y"], story["y"] + story["height"] - 1)
+                if width >= 1280:
+                    self.assertAlmostEqual(trends["y"], overview["y"], delta=1)
+                    self.assertAlmostEqual(
+                        overview["width"] / trends["width"], 2, delta=0.02
+                    )
+                else:
+                    self.assertGreater(
+                        overview["y"], trends["y"] + trends["height"] - 1
+                    )
+                for view in ("Activity Rhythm", "Hours by Media Type"):
+                    self.pick(page, "activity-view", view)
+                    box = page.get_by_test_id("stats-activity-overview").bounding_box()
+                    self.assertLessEqual(box["x"] + box["width"], width + 1)
+
+    def test_activity_trends_stay_readable_and_are_remembered(self):
+        # A play in every hour fills all 24 slots, and huge runtimes make long
+        # figures for the headline.
         Item.objects.filter(media_id__startswith="movie-").update(
             runtime_minutes=60_000
         )
-        cache.clear()
-        for width in (360, 1280):
-            with self.subTest(width=width):
-                page = self.open_statistics(width)
-                hours = page.locator('[data-props-id="statistics-charts-hours"]')
-                axes = hours.get_by_test_id("statistics-bar-axis")
-                expect(axes).to_have_count(3)
-                for axis in axes.all():
-                    result = axis.evaluate(
-                        """axis => {
-                          const bounds = axis.getBoundingClientRect();
-                          const ticks = [...axis.querySelectorAll('[data-testid="statistics-bar-tick"]')];
-                          const boxes = ticks.map(tick => tick.getBoundingClientRect());
-                          return {
-                            values: ticks.map(tick => Number(tick.textContent)),
-                            inside: boxes.every(box => {
-                              const centre = (box.top + box.bottom) / 2;
-                              return centre >= bounds.top - 1 && centre <= bounds.bottom + 1;
-                            }),
-                            overlap: boxes.some((box, index) =>
-                              index > 0 && box.top < boxes[index - 1].bottom - 1),
-                            aligned: boxes.every((box, index) => Math.abs(
-                              (box.top + box.bottom) / 2 - bounds.top
-                              - index * bounds.height / (boxes.length - 1)
-                            ) <= 1),
-                          };
-                        }""",
-                    )
-                    values = result["values"]
-                    self.assertGreaterEqual(len(values), 2)
-                    self.assertLessEqual(len(values), 6)
-                    self.assertGreaterEqual(values[0], 1000)
-                    self.assertEqual(values[-1], 0)
-                    self.assertEqual(len(set(values)), len(values))
-                    self.assertEqual(values, sorted(values, reverse=True))
-                    self.assertTrue(result["inside"], result)
-                    self.assertFalse(result["overlap"], result)
-                    self.assertTrue(result["aligned"], result)
-
-    def test_crowded_bar_charts_keep_bars_apart(self):
-        # A play in every hour fills all 24 slots of Hours by Time of Day.
         user = get_user_model().objects.get(username=self.credentials["username"])
         item = Item.objects.get(media_id="movie-0")
         day = timezone.now() - datetime.timedelta(days=60)
@@ -455,31 +571,27 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                 end_date=played,
             )
         cache.clear()
-        for width in (360, 1024, 1280):
-            with self.subTest(width=width):
-                page = self.open_statistics(width)
-                hours = page.locator('[data-props-id="statistics-charts-hours"]')
-                chart = hours.get_by_role(
-                    "img", name=re.compile("^Hours by Time of Day")
-                )
-                bars = chart.get_by_test_id("statistics-bar")
-                expect(bars).to_have_count(24)
-                boxes = [bar.bounding_box() for bar in bars.all()]
-                gaps = [
-                    right["x"] - (left["x"] + left["width"])
-                    for left, right in pairwise(boxes)
-                ]
-                self.assertGreaterEqual(min(gaps), 1, boxes)
-                for label in hours.get_by_role("img").all():
-                    shown = label.get_by_test_id("statistics-bar-label").evaluate_all(
-                        """els => els.map(el => ({
-                          centre: (el.getBoundingClientRect().left + el.getBoundingClientRect().right) / 2,
-                          cut: el.scrollWidth > el.clientWidth,
-                        }))""",
-                    )
-                    self.assertFalse(any(entry["cut"] for entry in shown), shown)
-                    spacing = [b["centre"] - a["centre"] for a, b in pairwise(shown)]
-                    self.assertGreaterEqual(min(spacing), 17, shown)
+        page = self.open_statistics(360)
+        trends = page.get_by_test_id("stats-activity-trends")
+        with page.expect_response(re.compile("update-preferences|preferences")):
+            self.pick(page, "activity-trend", "Most Active Time")
+        expect(trends).to_contain_text("Your most active hour of the day with")
+        bars = trends.get_by_test_id("stats-activity-bar-fill")
+        expect(bars).to_have_count(24)
+        boxes = [bar.bounding_box() for bar in bars.all()]
+        gaps = [
+            right["x"] - (left["x"] + left["width"])
+            for left, right in pairwise(boxes)
+        ]
+        self.assertGreaterEqual(min(gaps), 1, boxes)
+        cut = trends.get_by_test_id("stats-activity-bar-label").evaluate_all(
+            "els => els.some(el => el.scrollWidth > el.clientWidth)"
+        )
+        self.assertFalse(cut)
+        page.reload()
+        expect(page.get_by_test_id("stats-activity-trend-trigger")).to_have_accessible_name(
+            "Activity Trends: Most Active Time"
+        )
 
     def test_video_game_charts_stay_inside_the_page(self):
         user = get_user_model().objects.get(username=self.credentials["username"])

@@ -1,9 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { SettingsCard } from '../settings/SettingsCard';
+import { StyleSheet, View } from 'react-native';
 import { Button } from '../ui/Button';
 import { DeviceConnectCard } from '../ui/DeviceConnect';
-import { TextField } from '../ui/TextField';
+import { GroupNote, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
 
 export const providerLinkCopy = {
   title: 'Connect your account',
@@ -100,7 +99,6 @@ export function ProviderLinkCard({
     setDevice(null);
   }
 
-  const card = { ...palette, background: palette.surface ?? palette.background };
   if (phase === 'device' && device) {
     return <DeviceConnectCard code={device.userCode} state={wait.state} error={wait.error}
       title={label ? `Connect ${label}` : copy.title} description={copy.deviceCopy}
@@ -108,28 +106,27 @@ export function ProviderLinkCard({
       onCancel={cancel} onRetry={start} />;
   }
   if (phase === 'redirect') {
-    return <SettingsCard title={copy.title} palette={card}>
-      <Text style={[styles.copy, { color: palette.textMuted }]}>{copy.redirectWaiting}</Text>
+    return <View style={styles.section}>
+      <RowGroup title={copy.title} palette={palette} note={copy.redirectWaiting} />
       <View style={styles.row}>
         <Button label={copy.redirectDone} onPress={() => onConnected?.()} palette={buttonPalette} />
         <Button label="Cancel" tone="surface" onPress={() => setPhase('idle')} palette={buttonPalette} />
       </View>
-    </SettingsCard>;
+    </View>;
   }
   if (renderIdle) return renderIdle({ onConnect: start, busy: phase === 'starting', error });
-  return <SettingsCard title={copy.title} palette={card}>
-    <Text style={[styles.copy, { color: palette.textMuted }]}>{copy.copy}</Text>
-    {needsServerUrl ? <TextField id="link-server-url" name="server_url" label={copy.serverUrl} type="url"
-      value={serverUrl} onChangeText={setServerUrl} palette={palette} /> : null}
-    {error ? <Text accessibilityRole="alert" style={[styles.copy, { color: palette.danger }]}>{error}</Text> : null}
-    <View style={styles.row}>
-      <Button label={phase === 'starting' ? copy.starting : copy.action} busy={phase === 'starting'}
-        disabled={phase === 'starting' || (needsServerUrl && !serverUrl.trim())} onPress={start} palette={buttonPalette} />
-    </View>
-  </SettingsCard>;
+  return <View style={styles.section}>
+    <RowGroup title={copy.title} palette={palette} note={copy.copy}>
+      {needsServerUrl ? <GroupedTextRow id="link-server-url" label={copy.serverUrl} keyboardType="url"
+        autoComplete="off" autoCapitalize="none" value={serverUrl} onChangeText={setServerUrl} palette={palette} /> : null}
+    </RowGroup>
+    {error ? <GroupNote tone="danger" palette={palette}>{error}</GroupNote> : null}
+    <Button label={phase === 'starting' ? copy.starting : copy.action} busy={phase === 'starting'} width="full"
+      disabled={phase === 'starting' || (needsServerUrl && !serverUrl.trim())} onPress={start} palette={buttonPalette} />
+  </View>;
 }
 
 const styles = StyleSheet.create({
+  section: { gap: 10 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  copy: { fontSize: 13, lineHeight: 19 },
 });

@@ -449,6 +449,8 @@ def start(user, media_type, media_id, *, source=Sources.TMDB.value):
         **subject.card,
     )
     _save_record(user.id, record)
+    # The playback writer runs before the check-in record exists.
+    live_playback._queue_system_surfaces(user.id)
 
     from app.tasks import settle_checkin
 

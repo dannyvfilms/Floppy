@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 
 from django.core.cache import cache
 from django.db import transaction
-from django.db.models import Count, Exists, OuterRef, Q
+from django.db.models import Count, Q
 from django.http import Http404, HttpRequest, QueryDict
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -45,19 +45,14 @@ from app.media_list_views import (
 from app.models import (
     BasicMedia,
     CollectionEntry,
-    Game,
     Item,
     ItemTag,
     MediaTypes,
-    Sources,
     Tag,
     Video,
-    VideoGameLink,
 )
-from app.services.youtube_game_watch import (
-    cached_watched_for_games,
-    invalidate_watch_summaries,
-)
+from app.services import video_game_associations
+from app.services.youtube_game_watch import cached_watched_for_games
 from lists import views_list_actions
 from users.models import SavedView
 
@@ -147,6 +142,7 @@ class BulkVideoGameOptionSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     title = serializers.CharField()
     source = serializers.CharField()
+    media_id = serializers.CharField()
     year = serializers.IntegerField(allow_null=True)
     watch_time_label = serializers.CharField(help_text="The caller's currently recorded video watch time.")
 
@@ -157,6 +153,7 @@ class BulkResultSerializer(serializers.Serializer):
     success = serializers.BooleanField()
     message = serializers.CharField(required=False)
     updated = serializers.IntegerField(required=False)
+    deleted = serializers.IntegerField(required=False)
     created = serializers.IntegerField(required=False)
     added = serializers.IntegerField(required=False)
     already_present = serializers.IntegerField(required=False)
@@ -405,16 +402,30 @@ class LibraryBulkStatusView(_BulkView):
         )
 
 
+class LibraryBulkDeleteView(_BulkView):
+    """Delete the caller's trackers for the selected items."""
+
+    @extend_schema(
+        operation_id="bulkLibraryDelete",
+        request=BulkItemsSerializer,
+        responses={200: BulkResultSerializer},
+    )
+    def post(self, request):
+        """Remove the selected items from the caller's library."""
+        data = self.validated(request)
+        form = {"item_ids": _ids_field(data)}
+        return _bulk_response(
+            *_call_web_view(bulk_action_views.bulk_delete, request, form),
+        )
+
+
 class LibraryBulkVideoGameView(_BulkView):
     """Search known games or assign one to the caller's selected videos."""
 
     request_serializer = BulkVideoGameRequestSerializer
 
     def _games(self, user):
-        tracked = Game.objects.filter(user=user, item_id=OuterRef("pk"))
-        return Item.objects.filter(media_type=MediaTypes.GAME.value).filter(
-            ~Q(source=Sources.MANUAL.value) | Q(Exists(tracked)),
-        )
+        return video_game_associations.visible_games(user)
 
     @extend_schema(
         operation_id="searchBulkVideoGames",
@@ -439,6 +450,7 @@ class LibraryBulkVideoGameView(_BulkView):
                     "id": game.pk,
                     "title": game.title,
                     "source": game.source,
+                    "media_id": game.media_id,
                     "year": game.release_datetime.year if game.release_datetime else None,
                     "watch_time_label": watch[game.pk]["hours_label"] if watch[game.pk] else "0m",
                 }
@@ -462,17 +474,12 @@ class LibraryBulkVideoGameView(_BulkView):
                 return Response({"detail": "Game not found."}, status=HTTP.NOT_FOUND)
             videos = list(Video.objects.select_for_update().filter(
                 user=request.user, item_id__in=item_ids,
-            ).order_by("pk").values_list("pk", flat=True))
+            ).order_by("pk"))
             if len(videos) != len(item_ids):
                 return Response(
                     {"detail": "Select only videos in your library."}, status=HTTP.BAD_REQUEST,
                 )
-            VideoGameLink.objects.bulk_create(
-                [VideoGameLink(video_id=video_id, game_item=game) for video_id in videos],
-                update_conflicts=True, update_fields=["game_item"], unique_fields=["video"],
-            )
-            # Bulk upserts skip the single-link cache invalidation signal.
-            invalidate_watch_summaries(request.user.pk)
+            video_game_associations.set_video_games(videos, game)
         return Response({"success": True, "updated": len(videos)})
 
 
