@@ -3097,7 +3097,8 @@
     },
     "frontend/ui/MediaCard.jsx": {
       "components": [
-        "MediaCard"
+        "MediaCard",
+        "CornerChip"
       ],
       "register": "MEDIA-CARD",
       "verification": {
@@ -4795,16 +4796,16 @@
       "register": "HISTORY",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Chromium reviewed the ranking variant with uncropped artwork; a History list runtime pass remains pending."
+          "status": "verified",
+          "evidence": "Chromium rendered the History list at 1280x900 and 390x844 in light and dark with measured, estimated and unknown video durations."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "The ranking variant rendered in an iOS Expo preview; a History list runtime pass remains pending."
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16 Pro rendered the shared History video row preview with measured, estimated and unknown durations."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "The ranking variant rendered in an Android Expo preview; a History list runtime pass remains pending."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 rendered the shared History video row preview with measured, estimated and unknown durations."
         }
       }
     }

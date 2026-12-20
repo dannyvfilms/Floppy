@@ -249,16 +249,24 @@ def _watched_for_games(user, games):
     reported = defaultdict(int)
     runtime_estimates = defaultdict(int)
     untimed_plays = set()
+    youtube_formats = {
+        pk: kind or tag_kind or "" for pk, kind, tag_kind in Video.objects.filter(
+        pk__in=lengths, item__source="youtube",
+        ).values_list("pk", "item__video_format", "item__video_game_tag__content_format")
+    }
     plays = VideoPlay.objects.filter(video_id__in=lengths).values_list(
         "video_id", "progress", "observed_seconds", "estimated_seconds", "duration_evidence",
+        "window_start", "window_end",
     )
-    for video_id, position, observed, estimated, evidence in plays.iterator():
+    for video_id, position, observed, estimated, evidence, start, end in plays.iterator():
         seconds = video_play_seconds(
             position, lengths[video_id], observed=observed, estimated=estimated, evidence=evidence,
+            youtube=video_id in youtube_formats, youtube_format=youtube_formats.get(video_id, ""),
+            window_start=start, window_end=end,
         )
         if seconds is None:
             untimed_plays.add(video_id)
-        elif position and observed is None and (not evidence or "position" in evidence):
+        elif observed is not None or (video_id not in youtube_formats and position and not evidence):
             reported[video_id] += seconds
         else:
             runtime_estimates[video_id] += seconds
