@@ -143,10 +143,10 @@ to supply its model. React ownership and the web fallback retirement condition
 remain unchanged.
 
 For local logout recovery, web retains its existing model and link behavior.
-Web rendering was not rechecked. iOS and Android runtime recovery remain
-unverified. The iOS simulator reached the Expo Go link prompt but the sign-in
-automation did not reach the app. Android Expo Go failed to load the local
-Metro project. Transport tests cover the logout and outage behavior.
+Web rendering was not rechecked. iOS and Android runtime checks each showed
+the offline drawer without Logout on the baseline, then with Logout on the
+updated build. Logout returned to the saved address screen on both platforms.
+Transport tests cover the logout and outage behavior.
 
 - The saved-view group keeps its rows in sync after an in-place navigation or model refresh, so the open view's highlight follows the address instead of freezing at mount; a reorder in progress keeps its own order until saved. Shared `Sidebar` presentation and the coexisting server fallback are unchanged; fallback retirement conditions are unchanged. Web: Chromium ran the saved-view open, reload and parent-clear flow with the highlight following each step. iOS: iPhone 16 simulator, iOS 18.0, Expo Go — the drawer marked the open Finished view after applying it from the same drawer. Android: Not verified.
 - The saved-view/sidebar fallback adapter loads before Alpine and also registers against an already-running Alpine instance; its global guard prevents duplicate registration. This preserves the shared React-owned Sidebar and its existing coexisting server fallback. Browser regressions verify script order, late fallback insertion and Explore toggling without JavaScript errors. Fallback retirement remains dependent on complete parity and the no-JavaScript policy; iOS/Android runtime is not established by this browser bootstrap check.
