@@ -171,8 +171,10 @@ export function defaultFilters(section, rowType) {
 
 export function newRow(section, requestedType, clientId, copy) {
   const lastWatched = requestedType === 'last_watched';
-  const rowType = lastWatched ? 'library_query' : requestedType;
-  const sort = lastWatched ? 'end_date' : defaultSort(section, rowType);
+  const notYetRated = requestedType === 'not_yet_rated';
+  const preset = lastWatched || notYetRated;
+  const rowType = preset ? 'library_query' : requestedType;
+  const sort = preset ? 'end_date' : defaultSort(section, rowType);
   const row = {
     id: null,
     client_id: clientId,
@@ -195,6 +197,16 @@ export function newRow(section, requestedType, clientId, copy) {
     row.filters.progress = 'all';
     // Each watched episode is its own card; a show-level row would collapse a binge into one.
     if (row.filters.media_types.includes('tv')) row.filters.media_subviews = { tv: 'episodes' };
+  }
+  if (notYetRated) {
+    row.custom_title = copy.notYetRated;
+    row.filters.media_types = (section.available_media_types || []).filter(type => ['movie', 'tv'].includes(type));
+    row.filters.status = ['Completed'];
+    row.filters.rating = 'not_rated';
+    row.filters.progress = 'all';
+    // Seasons are the rating level to prompt for first; the display-level
+    // selector can switch this row to shows or episodes.
+    if (row.filters.media_types.includes('tv')) row.filters.media_subviews = { tv: 'seasons' };
   }
   return row;
 }
