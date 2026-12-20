@@ -237,7 +237,11 @@
       </div>
       </div>
 
-      {% include "app/components/personal_media_section.html" with in_sidebar=True %}
+      {% if personal_media %}
+        <div {% detail_section_attrs user detail_family "sidebar" "personal_media" %}>
+          {% include "app/components/personal_media_section.html" with in_sidebar=True %}
+        </div>
+      {% endif %}
 
       {% if media.genres %}
         <div {% detail_section_attrs user detail_family "sidebar" "genres" %}
