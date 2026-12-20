@@ -603,6 +603,9 @@ def _build_prefetch_for_range(user, day_list):
                     "progress",
                     "video__id",
                     "video__item_id",
+                    "video__item__source",
+                    "video__item__video_format",
+                    "video__item__video_game_tag__content_format",
                     "video__status",
                     "video__score",
                     "video__length_seconds",
@@ -610,6 +613,8 @@ def _build_prefetch_for_range(user, day_list):
                     "observed_seconds",
                     "estimated_seconds",
                     "duration_evidence",
+                    "window_start",
+                    "window_end",
                     "video__channel",
                 )
                 .iterator(chunk_size=2000),
@@ -1979,6 +1984,9 @@ def build_stats_for_day(
                     "progress",
                     "video__id",
                     "video__item_id",
+                    "video__item__source",
+                    "video__item__video_format",
+                    "video__item__video_game_tag__content_format",
                     "video__status",
                     "video__score",
                     "video__length_seconds",
@@ -1986,6 +1994,8 @@ def build_stats_for_day(
                     "observed_seconds",
                     "estimated_seconds",
                     "duration_evidence",
+                    "window_start",
+                    "window_end",
                     "video__channel",
                 )
                 .iterator(chunk_size=1000)
@@ -2002,6 +2012,9 @@ def build_stats_for_day(
                 play["video__length_seconds"] or play["video__item__video_game_tag__runtime_seconds"],
                 observed=play["observed_seconds"], estimated=play["estimated_seconds"],
                 evidence=play["duration_evidence"],
+                youtube=play["video__item__source"] == "youtube",
+                youtube_format=play["video__item__video_format"] or play["video__item__video_game_tag__content_format"],
+                window_start=play["window_start"], window_end=play["window_end"],
             ) or 0
             # Fractional minutes, so a 45 second video still counts and long
             # ones do not lose up to a minute per play.
