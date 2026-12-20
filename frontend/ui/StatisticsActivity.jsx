@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { FormStatus } from './MediaCardFormControls';
 import { StatisticsSectionHeading } from './StatisticsRankings';
 import { ToolbarMenu } from './StatisticsToolbar';
@@ -83,8 +83,8 @@ export function TrendBars({ bars, leader, active, onPick, color, palette, paired
           {height > 0 && bars.map((bar, index) => <Pressable key={bar.name} testID={testID}
           accessibilityRole="button" accessibilityLabel={bar.accessibilityLabel || `${bar.name}, ${hoursText(bar.value)}`}
           onPress={() => onPick(current => (current === index ? null : index))}
-          onHoverIn={hoverOnMove && Platform.OS === 'web' ? undefined : () => onPick(index)}
-          onPointerMove={hoverOnMove && Platform.OS === 'web' ? () => onPick(index) : undefined}
+          onHoverIn={hoverOnMove ? undefined : () => onPick(index)}
+          onPointerMove={hoverOnMove ? event => { if (event.nativeEvent.pointerType === 'mouse') onPick(index); } : undefined}
           onHoverOut={() => onPick(null)} style={styles.trendSlot}>
           <View testID={`${testID}-fill`} style={[styles.trendBar, {
             height: bar.value > 0 ? Math.max(3, Math.round((bar.value / peak) * height)) : 3,
