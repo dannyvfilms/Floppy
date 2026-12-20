@@ -354,6 +354,13 @@ System theme resolution uses the React Native-supported `auto` override on iOS a
 
 ### MEDIA-CARD — Canonical card and metadata lines
 
+The shared `CornerChip` also serves the video History list runtime badge. Its
+optional artwork overlay uses the passive black and white treatment.
+Existing
+MediaCard consumers retain their styling. The shared React Native component is
+the owner on web, iOS and Android. No legacy badge remains for the History row.
+Runtime verification for this change is recorded under HISTORY.
+
 Statistics Highlights uses the shared React Native `MediaCard` and its browser implementation with opt-in title wrapping and always-visible metric lines. Home and other consumers retain their existing card presentation. Statistics server markup remains a first-paint fallback until the summary island can own first paint.
 
 Podcast poster-shaped `MediaCard` artwork uses a blurred copy behind the uncropped square cover in both the shared native card and its web adapter. Other card shapes retain their existing treatment. These consumers remain React-owned; server fallbacks retire with their host pages. The poster was reviewed in Chromium and in iOS and Android Expo previews.
@@ -1098,6 +1105,15 @@ The video detail's Game row manages individual associations.
 - Native presentation: `HistoryFeed.native.jsx` passes `filterVariant="select"` and `webActions` to the shared feed: the filter sheet uses `SelectField` dropdowns (Media type, View mode, Genre, Implied Genre) and card overlay actions are the web's Edit tracking, Add to custom lists, View your activity history (new `onAddToList`). Web (chips, Activity/Edit/Delete) unchanged. Native `HistoryScreen` also honours `params.filters` and opens music and podcast entries on the Music screen. Verification: browser (Expo web) only; iOS and Android not verified.
 
 ### HISTORY — Feed, edits and activity dialog
+
+Video list entries use the shared React Native `HistoryRow` on web, iOS and
+Android. The row owns the channel, date and watch labels and reuses
+`MediaCard`'s `CornerChip` for reliable runtime. The web and Expo transports
+pass separate duration evidence. Grids, other media and ranking rows retain
+their existing presentation. The broader page still has legacy web ownership
+and its existing retirement conditions. Chromium verified the video list at
+desktop and phone widths in light and dark. The video row preview was verified
+in Expo Go on iPhone 16 Pro and Android API 35.
 
 - The shared History card and edit dialog address each movie rewatch separately. The web Track form and both native transports apply date changes and deletion to that play. A movie with no recorded plays retains its original tracker action. Unlinked plays remain editable through History. Episode activity opens the signed-in viewer’s current linked plays while keeping the original change timeline. Chromium verified the calendar, date edits and deletion. The real iOS and Android clients each displayed the restored rewatch days.
 - Native presentation: the native screen loads real data through its transport; all demo fixtures removed; loading/empty/error and signed-out states verified in the Expo web build. iOS/Android not run. Details: docs/ui/expo-parity-audit.md.

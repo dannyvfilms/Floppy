@@ -245,6 +245,10 @@ Interactive/native recovery uses shared ErrorRecovery and ErrorReportPanel. The 
 
 ## MEDIA-CARD
 
+The shared `frontend/ui/MediaCard.jsx` supplies `CornerChip` for the
+History video row's passive runtime overlay.
+Existing card consumers keep their current appearance.
+
 Top Content and Top Interests in `frontend/ui/StatisticsRankings.jsx` are fully React-owned in the PWA summary island and the Expo Statistics screen. The heading is shared with Highlights in `StatisticsSummary.jsx`, and `StatisticsView.jsx` passes the native sheet adapter through. Ranked lists and drill-down extend the same `HistoryRow` used by History List on web and Expo. The compact rank menu uses `StatisticsToolbar.jsx` on web and Android and `StatisticsMenu.ios.jsx` on iOS for the platform Liquid Glass surface. The drill-down renders in the web `RatingSheet` and Expo `AdaptivePresentationSheet`. The Expo adapter keeps the header above the list, with SwiftUI scrolling on iOS and nested React Native scrolling on Android. Closing waits for the presentation host to finish. Ranking rows share the History entry's larger landscape thumbnail and the card's single-line title. Type icons and text share one theme-aware tint. Server fallback panels support older snapshots and web before hydration. Chromium, iPhone Duo Expo Go and Android API 35 Expo Go each have runtime review evidence.
 
 The shared rankings component labels these interest modes Countries and Languages. Snapshot reads refresh ranking artwork through the History backdrop cache for both PWA and Expo. Interest merging and studio consolidation live in `frontend/ui/statisticsInterestRows.js`, shared by the PWA island and the Expo Statistics screen.
@@ -969,6 +973,18 @@ Status: `Partial / coexisting` — Expo uses shared related cards; browser secti
 - `frontend/ui/DetailRelated.jsx`
 
 ## HISTORY
+
+- `expo/app/routes/history-preview.jsx` renders the shared History row with
+  measured, estimated and unknown video fixtures for native review.
+
+The shared `frontend/ui/HistoryRow.jsx` renders video list duration and
+runtime from `video_history` in `src/app/history_entry_builders.py`.
+`src/app/history_views.py` and `expo/app/data/historyTransportCore.js` map
+the same fields for web and native. The shared row also serves reviews and
+rankings, which retain their existing presentation. Chromium verified the
+History list at desktop and phone widths in light and dark. Expo Go row previews
+were verified on iPhone 16 Pro and Android API 35. The legacy page and its
+fallback retirement conditions are unchanged.
 
 The shared History card reads dated movie plays and legacy childless trackers from the same day builder. The web Track modal passes the concrete play and tracker IDs. Both native clients send the row’s record type to the History entry endpoint. A corrected card keeps the physical editing address separately from its displayed title. Episode activity opens the exact permanent address on both clients when available. The activity endpoint also resolves an unambiguous legacy source coordinate.
 

@@ -1677,6 +1677,7 @@ def _history_feed_entry(entry, history_mode, user, request, index=0):
         "status": entry.get("status") or None,
         "date": played_at.date().isoformat() if hasattr(played_at, "date") else None,
         "runtimeMinutes": entry.get("runtime_minutes") or 0,
+        "videoHistory": entry.get("video_history"),
         "canEdit": bool(track),
         "canDelete": False,
         "canViewActivity": history_mode != "release" and not detached,

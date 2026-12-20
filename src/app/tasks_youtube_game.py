@@ -146,7 +146,7 @@ def reconcile_youtube_watch_durations():
     from app.services.youtube_duration import _youtube_plays, reconcile_days
 
     key = "youtube-watch-duration"
-    state = reconcile_state.should_run(key, 2)
+    state = reconcile_state.should_run(key, 3)
     if state is None:
         return
     try:
@@ -163,8 +163,12 @@ def reconcile_youtube_watch_durations():
         arrivals = _youtube_plays().filter(
             duration_evidence=[], created_at__gte=timezone.now() - timedelta(days=1),
         ).order_by("-end_date", "-pk").values_list(*fields)[:100]
+        # Drain legacy position estimates promptly while the date sweep continues.
+        positions = _youtube_plays().filter(
+            duration_evidence=["position"],
+        ).order_by("-end_date", "-pk").values_list(*fields)[:100]
         days = defaultdict(set)
-        for user_id, when, original_day in [*rows, *arrivals]:
+        for user_id, when, original_day in [*rows, *arrivals, *positions]:
             days[user_id].add(original_day or timezone.localtime(when).date())
         metrics = Counter()
         changed = sum(
