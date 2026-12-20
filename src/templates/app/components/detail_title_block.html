@@ -84,16 +84,15 @@
             </button>
           {% endif %}
           </div>
-          <div class="hidden flex-wrap items-center justify-start gap-y-1 text-center text-sm font-medium text-[var(--color-text-muted)] md:flex md:text-start">
+          <div class="hidden min-w-0 flex-nowrap items-center justify-start whitespace-nowrap text-center text-sm font-medium text-[var(--color-text-muted)] md:flex md:text-start">
             <button type="button"
                     aria-haspopup="listbox"
                     aria-label="{% translate "Select season" %}"
                     :aria-expanded="open.toString()"
                     @click="open = !open"
-                    class="inline-flex items-center gap-1 text-sm font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer">
+                    class="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer">
               <span>{{ media.season_header_title|default:media.title }}</span>
               <span class="h-4 w-4" :class="{ 'rotate-180': open }">{% include "app/icons/chevron-down.svg" with classes="w-full h-full" %}</span>
-              <span class="ms-1.5 inline-flex shrink-0 opacity-70 group-hover:opacity-100" aria-hidden="true">{% include "app/icons/history.svg" with classes="w-3.5 h-3.5" %}</span>
             </button>
             {% if not public_view|default:False and current_instance %}
                 <span class="detail-season-progress-leading-separator mx-2 text-gray-600">•</span>
@@ -101,7 +100,7 @@
                         aria-haspopup="dialog"
                         title="{% translate "View play history" %}"
                     aria-label="{% translate "View play history" %}"
-                        class="detail-season-progress-history {% if not current_instance.start_date and not current_instance.end_date %}detail-season-progress-history--no-dates{% endif %} flex flex-wrap items-center justify-start gap-y-1 text-center text-sm font-medium text-[var(--color-text-muted)] group hover:text-[var(--color-text)] hover:underline cursor-pointer md:text-start"
+                        class="detail-season-progress-history {% if not current_instance.start_date and not current_instance.end_date %}detail-season-progress-history--no-dates{% endif %} flex min-w-0 flex-nowrap items-center justify-start text-center text-sm font-medium text-[var(--color-text-muted)] group hover:text-[var(--color-text)] hover:underline cursor-pointer md:text-start"
                         hx-get="{% url 'activity_sessions_modal' %}?media_type={{ MediaTypes.TV.value }}&media_id={{ media.media_id|urlencode }}&source={{ media.source|urlencode }}&season_number={{ season_number }}"
                         hx-target="#session-history-modal-host"
                         hx-swap="innerHTML"
