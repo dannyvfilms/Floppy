@@ -195,6 +195,7 @@ class MangaBakaProviderTests(TestCase):
         # Spoiler, genre, sexual-content, victim, rare and work-info tags stay
         # out, and the most widely shared theme comes first.
         self.assertEqual(data["details"]["tags"], ["Demons", "Dark Fantasy"])
+        self.assertEqual(data["provider_keywords"], ["Demons", "Dark Fantasy"])
         self.assertEqual(
             data["authors_full"],
             [

@@ -120,17 +120,20 @@ def _tautulli_guide(request, account):
 def _youtube_guide(account):
     guide, copy = _guide(
         _("Get your sign-in"),
-        _("Floppy needs one copied request from YouTube."), [
-            [_t("In a private window, sign in to"), _b("youtube.com"), _t(".")],
-            [_t("Right-click the page, choose"), _b("Inspect"), _t("and open"), _b("Network"), _t(".")],
-            [_t("With it open, type"), _code("youtube.com/feed/history"), _t("in the address bar.")],
-            [_t("Find the"), _b("Document"), _t("request called"), _b("history"), _t(".")],
-            [_t("Right-click it, choose"), _b("Copy as cURL"), _t("and paste it below.")],
-            [_t("Close the private window.")],
+        _("Copy a successful signed-in YouTube guide request. Treat the copy like a password."), [
+            [_t("Open a private window and sign in to"), _b("youtube.com"), _t("with the channel you want to sync.")],
+            [_t("In Safari, enable Settings > Advanced > Show features for web developers if needed, then choose Develop > Show Web Inspector. In Chrome, choose More Tools > Developer Tools. Open Network.")],
+            [_t("With Network open, navigate to"), _code("youtube.com/feed/history"), _t("or reload the page.")],
+            [_t("Filter for"), _code("youtubei"), _t("and select a successful"), _b("XHR/Fetch"),
+             _t("request to"), _code("youtubei/v1/guide"), _t(". Check that its request headers include Cookie.")],
+            [_t("Right-click the request and choose"), _b("Copy as cURL"),
+             _t(". In Chrome, open Copy first. Paste the full copy into the cURL field below and select"),
+             _b("Connect YouTube"), _t(".")],
+            [_t("Close the private window without signing out.")],
         ], {},
         notes=[
-            _("No history request? Under XHR/Fetch, search youtubei and copy any request."),
-            _("In Safari, first turn on Settings > Advanced > Show features for web developers."),
+            _("If no guide request appears, reload with Network open."),
+            _("The history Document can be served by a service worker without cookies. Keep the copy private and never share it."),
         ],
     )
     guide["collapsed"] = bool(account and account.is_connected)

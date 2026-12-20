@@ -44,6 +44,14 @@ MOVED = {
         match_corrections._move_relations,
         "ListRecommendation",
     ),
+    "app.MediaAssociation.source_item": (
+        match_corrections._move_media_associations,
+        "MediaAssociation",
+    ),
+    "app.MediaAssociation.target_item": (
+        match_corrections._move_media_associations,
+        "MediaAssociation",
+    ),
     "integrations.ExternalReference.corrected_item": (
         external_references.save_correction,
         "corrected_item",

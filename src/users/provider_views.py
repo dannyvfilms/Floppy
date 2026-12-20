@@ -172,7 +172,7 @@ ACCOUNT_CONNECTIONS = {
                                               ("password", "Password", "password", "Your Pocket Casts password", True))),
     "tautulli": ("Connect Tautulli", (("base_url", "Tautulli URL", "url", "http://tautulli:8181", True),
                                       ("api_key", "API Key", "password", "Tautulli API key", True))),
-    "youtube": ("Connect YouTube", (("cookie", "cURL", "password", "curl 'https://www.youtube.com/feed/history' ...", True),)),
+    "youtube": ("Connect YouTube", (("cookie", "cURL", "password", "Paste the copied cURL command", True),)),
     "koito": ("Connect Koito", (("base_url", "Koito Server URL", "url", "https://koito.example.com", True),
                                 ("api_key", "API Key", "password", "Koito API key", True))),
     "lastfm": ("Connect Last.fm", (("lastfm_username", "Last.fm Username", "text", "Your Last.fm username", True),)),

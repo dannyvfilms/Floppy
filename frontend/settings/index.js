@@ -19,6 +19,13 @@ import { Icon as WebIcon } from '../ui/IconRenderer.web.jsx';
 setIconRenderer((spec, options) => React.createElement(WebIcon, { spec, ...options }));
 watchDevicePose();
 
+// The manual entry form submits a native number input even before the island loads.
+const createEntryScore = document.querySelector('[data-create-entry-score-root]');
+if (createEntryScore) {
+  import('../ui/mountCreateEntryScore').then(({ mountCreateEntryScore }) => mountCreateEntryScore(createEntryScore))
+    .catch(error => console.error('Could not mount the score field', error));
+}
+
 // Share an in-flight request between the detail page and any dialog opened on it.
 const episodeRuntimeRequests = new Map();
 window.floppyEpisodeRuntime = (url, libraryType = '') => {

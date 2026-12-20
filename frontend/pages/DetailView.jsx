@@ -124,6 +124,9 @@ export function DetailView({
   onOpenPerson,
   onOpenStudio,
   onOpenGameGroup,
+  onVideoGameSearch,
+  onVideoGameChange,
+  onPersonalAction,
   onOpenMetadata,
   children,
   heroViewport,
@@ -221,6 +224,9 @@ export function DetailView({
         {noticeSlot}
         <DetailSecondary model={model.secondary} sections={secondarySections} palette={palette} collectedPlatforms={collectedPlatforms}
           onOpenPerson={onOpenPerson} onOpenStudio={onOpenStudio} onOpenGameGroup={onOpenGameGroup}
+          onOpenGame={(href, game) => onOpenItem?.({ ...game, mediaType: 'game', mediaId: game.media_id, href })}
+          onOpenItem={onOpenItem}
+          onVideoGameSearch={onVideoGameSearch} onVideoGameChange={onVideoGameChange} onPersonalAction={onPersonalAction}
           onOpenLink={onOpenMetadata || onOpenExternal} promote={Boolean(model.artwork?.backdrop || model.artwork?.gallery?.photos?.length)} />
       </> : <>
       {hasSections ? sections.map(section => {
