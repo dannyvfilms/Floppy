@@ -256,8 +256,10 @@ The shared rankings component labels these interest modes Countries and Language
 Average Rating uses the same React owned `InterestSection` and `RankedRows` as
 Top Interests, and `TrendBars` from `StatisticsActivity.jsx` for the exact
 distribution. Consumers are the PWA Statistics summary island and Expo Statistics
-on iOS and Android. `NavigableSheetScrollView` in `SheetCard.jsx` restores the
-ranking position on Back; the Expo sheet hosts use it for this navigation. The
+on iOS and Android. The distribution keeps the leading rating selected until the
+pointer moves over a bar or the user taps one. `NavigableSheetScrollView` in
+`SheetCard.jsx` restores the ranking position on Back. The Expo sheet hosts use
+it for this navigation. The
 iOS navigation path uses React Native scrolling because SwiftUI does not expose
 the offset. The server summary remains a first paint fallback until hydration.
 Chromium desktop and phone verified the selector, drill-down and scroll position.
