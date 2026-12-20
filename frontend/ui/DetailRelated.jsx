@@ -158,6 +158,8 @@ export function DetailRelated({
   onModeChange,
   // iOS passes the Liquid Glass menu; web and Android keep the shared anchored dropdown.
   Menu = ToolbarMenu,
+  // The surface palette Statistics hands the same menu; each surface supplies its own theme.
+  menuPalette: suppliedMenuPalette,
   onOpen,
   onOpenLink,
   onOpenExternal,
@@ -193,9 +195,8 @@ export function DetailRelated({
   };
   const visibleSections = selectRelatedSections(sections, activeMode, mediaType);
   const visibleSteamDlcs = selectSteamDlcs(steamDlcs, activeMode);
-  // ToolbarMenu expects the full surface palette; the card palette this
-  // component receives is mapped onto it so one picker serves both surfaces.
-  const menuPalette = {
+  // Standalone callers without a theme get the card palette mapped onto the surface one.
+  const menuPalette = suppliedMenuPalette || {
     ...colors,
     surface: colors.card,
     surfaceStrong: colors.placeholder,

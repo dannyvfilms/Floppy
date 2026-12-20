@@ -178,7 +178,7 @@ export function DetailView({
       labels={model.relatedLabels || labels}
       palette={palette.mediaCard || palette} onOpen={onOpenItem} onOpenLink={onOpenExternal}
       onOpenExternal={onOpenExternal} onRate={onRate}
-      mode={relatedMode} onModeChange={onRelatedModeChange} Menu={relatedMenu} /> : null,
+      mode={relatedMode} onModeChange={onRelatedModeChange} Menu={relatedMenu} menuPalette={palette.surface ? palette : undefined} /> : null,
     recommendations: recommendations?.items?.length ? <RailComponent title={recommendations.label || 'Recommendations'}
       items={recommendations.items} itemWidth={shelfCardWidth || 144} itemGap={16} windowCards palette={palette}
       renderItem={item => <MediaCard model={{ ...(item.model || item), altTitle: null }} width={shelfCardWidth || 144} palette={palette.mediaCard || palette}
@@ -273,7 +273,7 @@ export function DetailView({
         onRate={onRate}
         mode={relatedMode}
         onModeChange={onRelatedModeChange}
-        Menu={relatedMenu}
+        Menu={relatedMenu} menuPalette={palette.surface ? palette : undefined}
         web={false}
       /> : null}
       {shelfCardWidth ? secondarySections.recommendations : null}

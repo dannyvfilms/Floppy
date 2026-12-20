@@ -44,6 +44,24 @@ function readPalette() {
       muted: color('--color-text-muted', '#a1a1aa'),
       focusStyle: {},
     },
+    // The surface palette the shared picker menu takes on Statistics.
+    menu: {
+      surface: color('--color-surface', '#27272a'),
+      surfaceStrong: color('--color-surface-strong', '#3f3f46'),
+      surfaceMuted: color('--color-surface-muted', '#52525b'),
+      background: color('--color-background', '#18181b'),
+      border: color('--color-surface-border', '#3f3f46'),
+      text: color('--color-text', '#fafafa'),
+      textMuted: color('--color-text-muted', '#a1a1aa'),
+      accent: color('--color-accent', '#6366f1'),
+      accentStrong: color('--color-accent-strong', '#4f46e5'),
+      accentContrast: '#ffffff',
+      link: color('--color-link', '#818cf8'),
+      danger: color('--color-danger', '#f87171'),
+      overlay: 'rgba(0, 0, 0, 0.5)',
+      radius: 12,
+      radiusSmall: 8,
+    },
   };
 }
 
@@ -172,6 +190,7 @@ function Adapter({ props }) {
       model={props.model}
       labels={props.labels}
       palette={palette}
+        menuPalette={palette.menu}
       web
       onOpen={model => { if (model?.href) window.location.assign(model.href); }}
       onOpenLink={href => { if (href) window.location.assign(href); }}
