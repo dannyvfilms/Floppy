@@ -256,6 +256,17 @@ colour (text → textSecondary → textMuted). Not from boxes, borders, backgrou
 underline or extra icons. If two adjacent texts differ only in colour, they are the
 same level; merge them or step one of them.
 
+### F-TYPE.6 Metrics and supporting facts (proposed, awaiting maintainer approval)
+
+- A metric is **label, then value, then range or note**, stacked and left-aligned, in
+  that order, wherever it appears (tiles, headlines, detail views).
+- The unit belongs to the figure: it sits on the figure's baseline one role down
+  ("4" at `display`, "days" at `cardTitle`), never in a separate string.
+- Figures use tabular numbers so columns and repeated values line up.
+- Facts that are different things are different elements. Do not join unrelated facts
+  with " · " (F-TYPE.5 reserves the middle dot for two facts about one thing).
+- Exactly one figure per view is at `display` size.
+
 ### F-TYPE.5 Truncation, wrapping, scaling
 
 - Titles of media: 2 lines then ellipsis on cards; 1 line in rows with meta beneath;
@@ -330,6 +341,7 @@ Theme states are in [theming.md](theming.md). No new token architecture: this as
 - Use: cards, groups, controls, menus, sheets, dialogs.
 - Must: four layers only (page, resting card or group, control on a card, floating).
 - Must: no card inside a card; metric and artwork tiles inside a statistics section are the one layer-2 case.
+- Must: which component paints each surface follows L-SURFACE.
 - Must: shadows mean floating; Android has no blur and uses the opaque layer colour.
 - Default: selection is a tint plus an indicator, not a thicker border.
 
@@ -427,6 +439,7 @@ current 24-radius native grouped container is the iOS 26 large-inset look; keep 
 #### Card
 
 - Use: any glyph, icon button or icon slot.
+- Must: a help or info trigger is clearly visible on light and dark surfaces (circle and letter in `textSecondary`).
 - Must: platform chrome glyphs (back, share, overflow, close, disclosure) follow F-PLAT.4; content icons are shared.
 - Must: an actionable icon has an accessible label; a status icon is paired with text or a label.
 - Default: icons take the colour of their text; sizes per F-ICON.2.
@@ -558,6 +571,7 @@ item's main purpose.
 
 - Use: choosing a value or filtering.
 - Choose: 2–4 short exclusive options that change the view, segmented control; 5 or more or long labels, select trigger with menu or picker; independent combining filters, filter chips; a filter with its own value, toolbar select; commands, overflow menu without checks.
+- Must: an empty filter shows what it filters ("Capabilities", "Media types"), never a truncated "All ...", and takes the same outline as the search field beside it.
 - Must: every selected state has a non-colour indicator and every trigger shows the current value.
 - Must: a trigger never looks like a primary button.
 - Default: segmented controls stop at 4 segments; menu destructive items last, after a divider.
@@ -602,8 +616,12 @@ between every item. Width: max(trigger width, 200), max 320.
 
 - Use: settings, forms and detail facts as short label and value pairs. Not media (C-CONTENT-ROW, C-MEDIA-CARD) and not one standalone fact.
 - Choose: info, navigation, value, switch, editable, management or expandable row (C-ROW.4).
+- Must: one heading per group. No section title sits over a group label; explanation is a footer under the group.
+- Must: rows are separated by dividers, and a group with nothing in it says so in a row ("No additional settings"), not in a subtitle.
+- Must: explanatory text is at most two lines on a phone (about 100 characters); longer text is cut to two lines with "More".
 - Must: all labels in a group start on the same x; the whole row is the target of a switch or navigation row.
 - Must: no card inside a group.
+- Default: groups that sit side by side have the same structure and footers of the same length, so their rows and buttons line up.
 - Default: Android shows values as supporting text and no chevrons; web labels sit above inputs; iOS keeps inset grouped rows.
 - Default: labels wrap and the value drops below the label when the label needs more than 60 % of the width.
 - Review: chevrons on Android, right-aligned inline inputs on web or Android, group headers at title size.
@@ -685,6 +703,7 @@ disclosure); reserve space so success or error does not push content.
 
 - Use: badges (read-only metadata) and chips (interactive filters and toggles).
 - Choose: badge when nothing happens on press; chip when it filters or toggles.
+- Must: never two chips stacked one above the other on adjacent lines. Keep the status chip on the heading and make the link or action a row.
 - Must: a badge has no press state unless it is a link; status never relies on colour alone.
 - Default: at most 3 badges on a card, then "+N"; one badge size per surface.
 - Review: accent-filled badges for neutral facts, badges that look pressable.
@@ -716,6 +735,7 @@ Sizes: `xs` 20 tall (11 label) for dense cards only; `sm` 22–24 (12) default; 
 
 - Use: page, section, rail, group and list headings.
 - Choose: the level first (C-HEADING table); it decides role, trailing action and spacing.
+- Must: a settings page does not repeat the selected menu destination as a second title and subtitle.
 - Must: one page title per page.
 - Default: sections at the same level use the same role, spacing and trailing treatment; a heading never sits in its own box.
 - Review: a subtitle acting as a second title.
@@ -741,6 +761,34 @@ Rules: a heading never sits in its own box; the leading decorative icon (e.g. th
 sparkle circle before "Your Highlights") is optional and only at section level, 32
 circle max; the subtitle is a sentence, not a second title. Android top-level titles
 left-aligned, iOS per system nav bar, web left in content.
+
+## C-SHEET-NAV — Navigable read-only sheets
+
+> Status: proposed, awaiting maintainer approval. Extends A-EDITOR, which covers editing sheets.
+
+#### Card
+
+- Use: a read-only sheet that opens a second level of content (a drill-down) without leaving the sheet.
+- Must: the presenter owns the header. Content never renders its own Back button; it hands the presenter a title and an optional `back` action.
+- Must: Back pops one level and keeps the parent's selection and scroll position; Close dismisses the whole sheet. They are separate controls and never swap roles.
+- Default: Back sits in the leading header slot with the parent's title as its label, the sheet title names the current level, and Close stays in its platform position.
+- Review: a Back button below the header, two headings that say the same thing, Close that only goes back one level.
+
+- **Root:** title, optional subtitle, Close. No Back.
+- **Second level:** Back (label = the parent's title, accessible name "Back to <parent>"),
+  the child title ("Music Streaks"), Close. One level only; deeper navigation belongs to
+  a page, not a sheet.
+- **Alignment:** web and Android keep the title where the root had it (A-EDITOR placement).
+  iOS centres the title between Back and Close, as in a navigation bar. A platform keeps one
+  rule in both states.
+- **Dismissal:** the system Back key, scrim tap and swipe dismiss the sheet (Close
+  semantics) on Android and iOS. Only the header Back button pops a level. This keeps the
+  platform meaning of the system gesture.
+- **State:** the parent's scroll offset is restored where the presenter can address its
+  scroll view (web). Where it cannot (iOS native sheet), say so in the PR.
+- **Size:** header height is a `minHeight`, never fixed, so large text grows it (F-TYPE.5).
+- Build it with the shared sheet presenters (`RatingSheet`, `AdaptivePresentationSheet`)
+  and `SheetBackButton`; a feature passes `title` and `back` and draws no chrome.
 
 ## C-TOOLBAR — Filter, contextual, bulk and statistics toolbars
 

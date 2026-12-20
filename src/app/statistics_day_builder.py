@@ -29,6 +29,7 @@ from app.statistics_day_cache import (
     _get_history_version,
     _normalize_day_value,
 )
+from app.statistics_streaks import progress_streak_days
 from app.statistics_talent import (
     _resolve_missing_credit_item_ids,
     _safe_runtime_minutes,
@@ -362,6 +363,18 @@ def _prefetch_runs(day_list, max_gap_days=PREFETCH_MAX_GAP_DAYS):
     return runs
 
 
+def _any_progress_rows(user):
+    """Whether the user has any reading or flat-anime rows to attribute."""
+    models = [
+        apps.get_model("app", name)
+        for name in ("Anime", "Book", "Comic", "Manga")
+    ]
+    query = models[0].objects.filter(user=user).values("id")
+    for model in models[1:]:
+        query = query.union(model.objects.filter(user=user).values("id"))
+    return query[:1].exists()
+
+
 class SpanPrefetches:
     """Prefetches for a list of days, one per run of nearby days, built on first use.
 
@@ -461,6 +474,7 @@ def _build_prefetch_for_range(user, day_list):
                 "status",
                 "score",
                 "progress",
+                "entry_source",
                 "item__genres",
                 "item__release_datetime",
             )
@@ -548,7 +562,9 @@ def _build_prefetch_for_range(user, day_list):
                 end_date__gte=range_start,
                 end_date__lt=range_end,
             )
-            .values("podcast_id", "end_date", "progress")
+            .values(
+                "podcast_id", "end_date", "progress", "is_end_date_inferred"
+            )
             .iterator(chunk_size=2000),
         )
         prefetch["podcast_history"] = _bucket_single_field_rows(
@@ -636,15 +652,42 @@ def _build_prefetch_for_range(user, day_list):
         # Same window and local-day bucketing as the per-day SUM below.
         BookListeningSession = apps.get_model("app", "BookListeningSession")
         listening_minutes = defaultdict(int)
+        listening_sessions = defaultdict(list)
         for row in BookListeningSession.objects.filter(
             book__user=user,
             started_at__gte=range_start,
             started_at__lt=range_end,
-        ).values("started_at", "minutes"):
+        ).values("book_id", "book__item_id", "started_at", "minutes"):
             day = _normalize_day_value(row["started_at"])
             if day in day_list_set:
                 listening_minutes[day] += row["minutes"] or 0
+                listening_sessions[day].append(row)
         prefetch["listening_minutes"] = listening_minutes
+        prefetch["listening_sessions"] = listening_sessions
+
+    # Positive reading/flat-anime progress is dated by the history change log.
+    streak_progress = {}
+    progress_models = [
+        (media_type, model_name)
+        for media_type, model_name in (
+            (MediaTypes.ANIME.value, "Anime"),
+            (MediaTypes.BOOK.value, "Book"),
+            (MediaTypes.COMIC.value, "Comic"),
+            (MediaTypes.MANGA.value, "Manga"),
+        )
+        if media_type in active_media_types
+    ]
+    if progress_models and _any_progress_rows(user):
+        for media_type, model_name in progress_models:
+            streak_progress[media_type] = progress_streak_days(
+                user,
+                model_name,
+                media_type,
+                range_start,
+                range_end,
+                list(day_list_set),
+            )
+    prefetch["streak_progress"] = streak_progress
 
     # Resolve which TMDB candidates still need credits backfill once for the
     # whole range; per-day builds intersect against this instead of issuing
@@ -668,6 +711,7 @@ def _add_boardgame_rows(
     hour_minutes,
     update_item_meta,
     update_top_played,
+    mark_streak=None,
 ):
     """Add one day's board game rows to the day builder's accumulators.
 
@@ -700,6 +744,8 @@ def _add_boardgame_rows(
                 episode_count=0,
                 activity_dt=play_dt,
             )
+            if plays and row.get("item_id") and mark_streak:
+                mark_streak(key, f"item:{row['item_id']}")
 
         recorded_minutes = boardgame_recorded_minutes(
             row.get("item__runtime_minutes"), plays
@@ -740,6 +786,7 @@ def _add_music_plays(
     add_hour,
     update_item_meta,
     update_top_played,
+    mark_streak=None,
 ):
     """Add one day's music plays to the day builder's accumulators.
 
@@ -832,6 +879,21 @@ def _add_music_plays(
             missing_runtime += 1
             runtime_minutes = 0
         localized = _localize_datetime(play_end)
+        if mark_streak:
+            album = getattr(music, "album", None)
+            artist = getattr(music, "artist", None) or getattr(
+                album, "artist", None
+            )
+            meta = {}
+            if album:
+                meta["album"] = album.id
+            if artist:
+                meta["artist"] = artist.id
+            mark_streak(
+                MediaTypes.MUSIC.value,
+                f"music:{music_id}",
+                meta,
+            )
         plays_by_type[MediaTypes.MUSIC.value] += 1
         plays += 1
         add_hour(MediaTypes.MUSIC.value, localized, runtime_minutes)
@@ -946,6 +1008,7 @@ def _add_podcast_plays(
     podcast_rollups,
     add_hour,
     update_item_meta,
+    mark_streak=None,
 ):
     """Add one day's podcast plays to the day builder's accumulators.
 
@@ -966,15 +1029,15 @@ def _add_podcast_plays(
                 end_date__gte=day_start,
                 end_date__lt=day_end,
             )
-            .values("podcast_id", "end_date", "progress")
+            .values(
+                "podcast_id", "end_date", "progress", "is_end_date_inferred"
+            )
             .iterator(chunk_size=1000)
         )
     podcast_plays = defaultdict(list)
     for record in podcast_history:
         if record.get("end_date"):
-            podcast_plays[record["podcast_id"]].append(
-                (record["end_date"], record.get("progress")),
-            )
+            podcast_plays[record["podcast_id"]].append(record)
 
     if prefetch is not None:
         podcast_map = prefetch.get("podcast_map", {})
@@ -995,7 +1058,22 @@ def _add_podcast_plays(
         podcast = podcast_map.get(podcast_id)
         if not podcast:
             continue
-        for play_end, history_progress in plays_for_podcast:
+        show_for_streak = getattr(podcast, "show", None)
+        if show_for_streak is None and getattr(podcast, "episode", None):
+            show_for_streak = getattr(podcast.episode, "show", None)
+        for record in plays_for_podcast:
+            play_end = record["end_date"]
+            history_progress = record.get("progress")
+            if (
+                mark_streak
+                and not record.get("is_end_date_inferred")
+            ):
+                mark_streak(
+                    MediaTypes.PODCAST.value,
+                    f"show:{show_for_streak.id}"
+                    if show_for_streak
+                    else f"podcast:{podcast.id}",
+                )
             runtime_minutes = _get_podcast_runtime_minutes(podcast)
             if runtime_minutes <= 0 and history_progress and history_progress > 0:
                 runtime_minutes = history_progress
@@ -1237,6 +1315,41 @@ def build_stats_for_day(
         ),
     }
     game_rollups: dict[int, dict] = {}
+    streak_activity: dict[str, dict[str, dict]] = defaultdict(dict)
+
+    def _mark_streak(media_type, key, meta=None):
+        if not key:
+            return
+        entries = streak_activity[media_type]
+        if meta:
+            entries[key] = {**(entries.get(key) or {}), **meta}
+        else:
+            entries.setdefault(key, {})
+
+    # Reading and flat-anime progress events are dated by the history change
+    # log, not by an interval distributed over many days.
+    progress_days = {}
+    for kind, model_name in (
+        (MediaTypes.ANIME.value, "Anime"),
+        (MediaTypes.BOOK.value, "Book"),
+        (MediaTypes.COMIC.value, "Comic"),
+        (MediaTypes.MANGA.value, "Manga"),
+    ):
+        if kind not in active_media_types:
+            continue
+        if prefetch is not None:
+            keys = (prefetch.get("streak_progress") or {}).get(kind, {}).get(day, set())
+        else:
+            keys = (
+                progress_streak_days(
+                    user, model_name, kind, day_start, day_end, [day]
+                )
+                .get(day, set())
+            )
+        progress_days[kind] = keys
+        for key in keys:
+            _mark_streak(kind, key)
+
     missing_runtime = 0
     missing_genres = 0
     play_count = 0
@@ -1413,6 +1526,8 @@ def build_stats_for_day(
             tv_activity = play_dt or row.get("related_season__related_tv__created_at")
             genre_map = anime_genres if ep_type == MediaTypes.ANIME.value else tv_genres
             if tv_item_id:
+                if play_dt:
+                    _mark_streak(ep_type, f"item:{tv_item_id}")
                 _update_item_meta(
                     ep_type,
                     tv_item_id,
@@ -1495,6 +1610,10 @@ def build_stats_for_day(
             if activity_dt and day_start <= activity_dt < day_end:
                 plays_by_type[MediaTypes.MOVIE.value] += 1
                 play_count += 1
+                if row.get("item_id"):
+                    _mark_streak(
+                        MediaTypes.MOVIE.value, f"item:{row['item_id']}"
+                    )
                 runtime_minutes = _safe_runtime_minutes(
                     row.get("item__runtime_minutes")
                 )
@@ -1623,6 +1742,7 @@ def build_stats_for_day(
                 "status",
                 "score",
                 "progress",
+                "entry_source",
                 "item__genres",
                 "item__release_datetime",
             ),
@@ -1644,9 +1764,34 @@ def build_stats_for_day(
             )
 
             recorded_minutes = row.get("progress") or 0
-            total_minutes = play_minutes(
-                row.get("start_date"), row.get("end_date"), recorded_minutes
-            )
+            start_dt = row.get("start_date")
+            end_dt = row.get("end_date")
+            entry_source = row.get("entry_source") or ""
+            game_id = row.get("item_id")
+            if game_id and (
+                recorded_minutes > 0
+                or (entry_source == "check-in" and (start_dt or end_dt))
+            ):
+                start_local_day = (
+                    _localize_datetime(start_dt).date() if start_dt else None
+                )
+                end_local_day = (
+                    _localize_datetime(end_dt).date() if end_dt else None
+                )
+                if entry_source == "check-in":
+                    first_day = start_local_day or end_local_day
+                    last_day = end_local_day or start_local_day
+                    if first_day and first_day <= day <= last_day:
+                        _mark_streak(
+                            MediaTypes.GAME.value, f"item:{game_id}"
+                        )
+                else:
+                    anchor = end_local_day or start_local_day
+                    if anchor == day:
+                        _mark_streak(
+                            MediaTypes.GAME.value, f"item:{game_id}"
+                        )
+            total_minutes = play_minutes(start_dt, end_dt, recorded_minutes)
             if total_minutes <= 0:
                 continue
 
@@ -1666,9 +1811,20 @@ def build_stats_for_day(
             elif end_dt and day_start <= end_dt < day_end:
                 minutes_by_type[MediaTypes.GAME.value] += total_minutes
 
+            # One allocation per row and day feeds the headline total, the
+            # per-title ranking, the daily activity and the genre/decade
+            # splits, so none of them can disagree (see
+            # docs/architecture/statistics-sync.md, "Game time allocation").
+            # Exact interval (no recorded progress): the part of start..end
+            # inside this day. Recorded cumulative progress: attributed whole
+            # to the completion date, since it is not a session log and
+            # spreading it would invent history.
+            day_minutes = (
+                inferred_day_minutes
+                if inferred_day_minutes is not None
+                else total_minutes if end_dt and day_start <= end_dt < day_end else 0
+            )
             start_dt = row.get("start_date")
-            start_local = _localize_datetime(start_dt).date() if start_dt else None
-            end_local = _localize_datetime(end_dt).date() if end_dt else None
             entry_days = _get_entry_play_dates(
                 SimpleNamespace(
                     start_date=start_dt,
@@ -1676,11 +1832,10 @@ def build_stats_for_day(
                     created_at=row.get("created_at"),
                 )
             )
-            if (row.get("item_id") and day in entry_days) and row.get(
-                "item_id"
-            ) not in game_rollup_days_counted:
+            item_id = row.get("item_id")
+            if (item_id and day in entry_days) and item_id not in game_rollup_days_counted:
                 rollup = game_rollups.setdefault(
-                    row.get("item_id"),
+                    item_id,
                     {
                         "minutes_total": 0,
                         "days": 0,
@@ -1689,96 +1844,47 @@ def build_stats_for_day(
                     },
                 )
                 rollup["days"] += 1
-                game_rollup_days_counted.add(row.get("item_id"))
-            if (start_local and end_local) and start_local <= day <= end_local:
-                total_days = (end_local - start_local).days + 1
-                per_day = (inferred_day_minutes if inferred_day_minutes is not None
-                           else total_minutes / total_days if total_days else total_minutes)
-                daily_minutes_by_type[MediaTypes.GAME.value] += per_day
-                _update_top_played(
-                    MediaTypes.GAME.value,
-                    row.get("item_id"),
-                    row.get("id"),
-                    minutes=per_day,
-                    plays=1
-                    if activity_dt and _localize_datetime(activity_dt).date() == day
-                    else 0,
-                    episode_count=0,
-                    activity_dt=activity_dt,
-                )
-                if activity_dt and _localize_datetime(activity_dt).date() == day:
-                    rollup = game_rollups.setdefault(
-                        row.get("item_id"),
-                        {
-                            "minutes_total": 0,
-                            "days": 0,
-                            "activity_dt": None,
-                            "media_id": row.get("id"),
-                        },
-                    )
-                    rollup["minutes_total"] += total_minutes
-                    rollup["activity_dt"] = activity_dt
-                    rollup["media_id"] = row.get("id")
-                    if not _add_genres(
-                        game_genres, row.get("item__genres"), total_minutes
-                    ):
-                        missing_genres += 1
-                        item_id = row.get("item_id")
-                        if item_id:
-                            missing_genre_item_ids.add(item_id)
-                    game_id = row.get("item_id")
-                    if game_id:
-                        for genre in _coerce_genre_list(row.get("item__genres")):
-                            key = str(genre).title()
-                            game_genres[key]["game_ids"].add(game_id)
-                    _add_game_decade(
-                        game_decades,
-                        row.get("item__release_datetime"),
-                        total_minutes,
-                        game_id,
-                    )
+                game_rollup_days_counted.add(item_id)
+            if day_minutes <= 0:
                 continue
 
-            activity_local = _localize_datetime(activity_dt)
-            if activity_local and activity_local.date() == day:
-                daily_minutes_by_type[MediaTypes.GAME.value] += total_minutes
-                _update_top_played(
-                    MediaTypes.GAME.value,
-                    row.get("item_id"),
-                    row.get("id"),
-                    minutes=total_minutes,
-                    plays=1,
-                    episode_count=0,
-                    activity_dt=activity_dt,
-                )
-                rollup = game_rollups.setdefault(
-                    row.get("item_id"),
-                    {
-                        "minutes_total": 0,
-                        "days": 0,
-                        "activity_dt": None,
-                        "media_id": row.get("id"),
-                    },
-                )
-                rollup["minutes_total"] += total_minutes
-                rollup["activity_dt"] = activity_dt
-                rollup["media_id"] = row.get("id")
-                if not _add_genres(game_genres, row.get("item__genres"), total_minutes):
-                    missing_genres += 1
-                    item_id = row.get("item_id")
-                    if item_id:
-                        missing_genre_item_ids.add(item_id)
-                game_id = row.get("item_id")
-                if game_id:
-                    for genre in _coerce_genre_list(row.get("item__genres")):
-                        key = str(genre).title()
-                        game_genres[key]["game_ids"].add(game_id)
-                _add_game_decade(
-                    game_decades,
-                    row.get("item__release_datetime"),
-                    total_minutes,
-                    game_id,
-                )
+            daily_minutes_by_type[MediaTypes.GAME.value] += day_minutes
+            _update_top_played(
+                MediaTypes.GAME.value,
+                item_id,
+                row.get("id"),
+                minutes=day_minutes,
+                plays=1
+                if activity_dt and _localize_datetime(activity_dt).date() == day
+                else 0,
+                episode_count=0,
+                activity_dt=activity_dt,
+            )
+            rollup = game_rollups.setdefault(
+                item_id,
+                {
+                    "minutes_total": 0,
+                    "days": 0,
+                    "activity_dt": None,
+                    "media_id": row.get("id"),
+                },
+            )
+            rollup["minutes_total"] += day_minutes
+            rollup["activity_dt"] = activity_dt
+            rollup["media_id"] = row.get("id")
+            if not _add_genres(game_genres, row.get("item__genres"), day_minutes):
+                missing_genres += 1
+                if item_id:
+                    missing_genre_item_ids.add(item_id)
+            if item_id:
+                for genre in _coerce_genre_list(row.get("item__genres")):
+                    game_genres[str(genre).title()]["game_ids"].add(item_id)
+            _add_game_decade(
+                game_decades,
+                row.get("item__release_datetime"),
+                day_minutes,
+                item_id,
+            )
 
     if MediaTypes.BOARDGAME.value in active_media_types:
         BoardGame = apps.get_model("app", "BoardGame")
@@ -1814,6 +1920,7 @@ def build_stats_for_day(
             hour_minutes=hour_minutes,
             update_item_meta=_update_item_meta,
             update_top_played=_update_top_played,
+            mark_streak=_mark_streak,
         )
 
     if MediaTypes.MUSIC.value in active_media_types:
@@ -1830,6 +1937,7 @@ def build_stats_for_day(
             add_hour=_add_hour,
             update_item_meta=_update_item_meta,
             update_top_played=_update_top_played,
+            mark_streak=_mark_streak,
         )
         play_count += music_plays
         missing_runtime += music_missing_runtime
@@ -1848,6 +1956,7 @@ def build_stats_for_day(
             podcast_rollups=podcast_rollups,
             add_hour=_add_hour,
             update_item_meta=_update_item_meta,
+            mark_streak=_mark_streak,
         )
         play_count += podcast_plays
         missing_runtime += podcast_missing_runtime
@@ -1882,6 +1991,12 @@ def build_stats_for_day(
                 .iterator(chunk_size=1000)
             )
         for play in video_plays:
+            if play.get("video__item_id"):
+                _mark_streak(
+                    MediaTypes.VIDEO.value,
+                    f"item:{play['video__item_id']}",
+                    {"channel": (play.get("video__channel") or "").strip()},
+                )
             seconds = video_play_seconds(
                 play["progress"],
                 play["video__length_seconds"] or play["video__item__video_game_tag__runtime_seconds"],
@@ -2053,22 +2168,30 @@ def build_stats_for_day(
                             )
 
     listening_minutes = 0
-    if (
-        MediaTypes.BOOK.value in active_media_types
-        and prefetch is not None
-        and "listening_minutes" in prefetch
-    ):
-        listening_minutes = prefetch["listening_minutes"].get(day, 0)
-    elif MediaTypes.BOOK.value in active_media_types:
-        BookListeningSession = apps.get_model("app", "BookListeningSession")
-        listening_minutes = (
-            BookListeningSession.objects.filter(
-                book__user=user,
-                started_at__gte=day_start,
-                started_at__lt=day_end,
-            ).aggregate(total=models.Sum("minutes"))["total"]
-            or 0
-        )
+    if MediaTypes.BOOK.value in active_media_types:
+        if prefetch is not None and "listening_minutes" in prefetch:
+            listening_minutes = prefetch["listening_minutes"].get(day, 0)
+            listening_sessions = (prefetch.get("listening_sessions") or {}).get(
+                day, []
+            )
+        else:
+            BookListeningSession = apps.get_model("app", "BookListeningSession")
+            listening_sessions = list(
+                BookListeningSession.objects.filter(
+                    book__user=user,
+                    started_at__gte=day_start,
+                    started_at__lt=day_end,
+                ).values("book_id", "book__item_id", "minutes")
+            )
+            listening_minutes = sum(
+                session.get("minutes") or 0 for session in listening_sessions
+            )
+        for session in listening_sessions:
+            if (session.get("minutes") or 0) > 0 and session.get("book__item_id"):
+                _mark_streak(
+                    MediaTypes.BOOK.value,
+                    f"item:{session['book__item_id']}",
+                )
 
     activity_count = play_count + plays_by_type.get(MediaTypes.BOARDGAME.value, 0)
     if listening_minutes > 0:
@@ -2126,6 +2249,11 @@ def build_stats_for_day(
         "game": {},
         "daily_minutes_by_type": dict(daily_minutes_by_type),
         "daily_reading_units": dict(daily_reading_units),
+        "streak_activity": {
+            media_type: dict(entries)
+            for media_type, entries in streak_activity.items()
+            if entries
+        },
         "activity": {"count": activity_count},
     }
 

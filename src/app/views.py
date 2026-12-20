@@ -1531,12 +1531,23 @@ def create_entry(request):
     """Return the form for manually adding media items."""
     if request.method == "GET":
         media_types = MediaTypes.values
+        score_field = None
+        if request.user.ratings_enabled:
+            score_form = get_form_class(MediaTypes.MOVIE.value)(user=request.user)
+            score_form.fields["score"].widget.attrs.update(
+                {
+                    "inputmode": "decimal",
+                    "class": "w-full p-2 pr-12 bg-[var(--color-surface-strong)] rounded-md text-[var(--color-text)] border border-gray-600 focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] appearance-none [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
+                },
+            )
+            score_field = score_form["score"]
         return render(
             request,
             "app/create_entry.html",
             {
                 "media_types": media_types,
                 "default_status": helpers.default_status_for_new_entry(),
+                "score_field": score_field,
             },
         )
 

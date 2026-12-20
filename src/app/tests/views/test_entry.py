@@ -80,6 +80,9 @@ class CreateEntryViewTests(TestCase):
         score_input = soup.find("input", attrs={"name": "score"})
         self.assertEqual(score_input.get("step"), "0.1")
         self.assertEqual(score_input.get("inputmode"), "decimal")
+        score_transport = soup.select_one("[data-create-entry-score-value]")
+        self.assertEqual(score_transport.get("type"), "hidden")
+        self.assertTrue(score_transport.has_attr("disabled"))
 
         response = self.client.post(
             reverse("create_entry"),

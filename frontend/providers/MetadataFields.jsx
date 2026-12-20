@@ -69,7 +69,9 @@ export function MetadataFieldPreferences({ colors, buttons, load, save }) {
     fields: RATING_PROVIDERS.map(name => ({ name, label: PROVIDERS[name], type: 'toggle', value: preferences?.rating_visibility?.[name] !== false })),
   };
   return <View style={styles.section}>
-    <Disclosure label="Metadata field preferences" open={open} onPress={toggle} colors={colors} />
+    <RowGroup palette={colors}>
+      <DisclosureRow label="Metadata field preferences" open={open} onPress={toggle} palette={colors} />
+    </RowGroup>
     {open ? <View style={styles.section}>
       {!preferences && !error ? <Text style={{ color: colors.textSecondary }}>Loading preferences…</Text> : null}
       {preferences ? <>

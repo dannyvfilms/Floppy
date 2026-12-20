@@ -525,3 +525,21 @@ class TVCrewSortingTests(TestCase):
                 f"'{c['role']}' ({c['name']}) at pos {i + 1} appears before last Creator at {last_creator_idx + 1}. "
                 f"Full order: {list(zip(names, roles))}",
             )
+
+
+class TVKeywordTests(TestCase):
+    """A show's TMDB keywords arrive under "results" and are stored like a movie's."""
+
+    def test_show_keywords_are_read_and_requested(self):
+        response = _minimal_tv_response("Heist Show", [], [])
+        response["keywords"] = {"results": [{"id": 1, "name": "heist"}, {"id": 2, "name": " "}]}
+
+        result = tmdb.process_tv(response, media_id="999")
+
+        self.assertEqual(result["provider_keywords"], ["heist"])
+        self.assertIn("keywords", tmdb.TV_DETAIL_APPEND_RESPONSES.split(","))
+
+    def test_show_without_keywords_has_an_empty_list(self):
+        response = _minimal_tv_response("Plain Show", [], [])
+
+        self.assertEqual(tmdb.process_tv(response, media_id="999")["provider_keywords"], [])

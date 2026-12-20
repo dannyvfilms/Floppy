@@ -415,6 +415,60 @@
         }
       }
     },
+    "frontend/ui/SheetCard.jsx": {
+      "components": [
+        "SheetCard"
+      ],
+      "register": "FORM-CONTROLS",
+      "design": {
+        "families": [
+          "navigation"
+        ],
+        "kind": "composition",
+        "reuse": "Title in the header beside SheetBackButton and the close button, one ScrollView body, presented by ModalSheet in the platform Modal"
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 320, 390 and 1280 px: the Statistics Streaks sheet opens as a bottom sheet on a phone and a 560 card on desktop; Back, Close, scroll restore and backdrop dismissal were exercised."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Browser presentation only; Expo presents sheets through AdaptivePresentationSheet."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Browser presentation only; Expo presents sheets through AdaptivePresentationSheet."
+        }
+      }
+    },
+    "frontend/ui/SheetBackButton.jsx": {
+      "components": [
+        "SheetBackButton"
+      ],
+      "register": "FORM-CONTROLS",
+      "design": {
+        "families": [
+          "action"
+        ],
+        "kind": "composition",
+        "reuse": "Button in the ghost tone with a chevronLeft icon, named after the screen it returns to, in the sheet header's leading slot"
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 320, 390 and 1280 px: Back leads the sheet header and Close trails it in the Statistics streak sheet; Back returns to the overview."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator: Back in the header's leading slot, centred title, system close in the rail, through the Statistics preview route."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Compiled by the Expo export; no runtime pass yet."
+        }
+      }
+    },
     "frontend/ui/ScrollEdgeBlur.jsx": {
       "components": [
         "ScrollEdgeBlur"
@@ -3282,6 +3336,26 @@
         "android": {
           "status": "unverified",
           "evidence": "Compiled by the Expo export through the native shell drawer; no Android emulator run was performed. Expo mounts Sidebar directly in the drawer, with no extra layout wrapper or setup banner; browser adapters and fallback ownership are unchanged. Final restoration runtime verification is recorded separately in the component register. Restored Search preview rendered in Android Expo Go and its screenshot was inspected. Full Home, Sidebar and Search Results were not rendered in this restoration pass; their platform bundles and transport logic passed."
+        }
+      }
+    },
+    "frontend/providers/ProviderSendView.jsx": {
+      "components": [
+        "ProviderSendView"
+      ],
+      "register": "SET-PROVIDERS",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Chromium, 1280 and 390 px, dark: setup, review, confirm and result against a fake Plex; no console errors or sideways scroll."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "iPhone 16 simulator, Expo Go, light: setup, review, system confirm alert and result against a fake Plex."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not verified."
         }
       }
     },
@@ -7555,6 +7629,15 @@
     }
   },
   "web_adapters": {
+    "frontend/ui/mountCreateEntryScore.jsx": {
+      "register": "RATING",
+      "purpose": "Mount the shared numeric stepper for the manual entry form and retain native number validation and form submission.",
+      "design": {
+        "families": ["rating"],
+        "kind": "composition",
+        "reuse": "NumberPickerRow renders the editable score and its step controls"
+      }
+    },
     "frontend/ui/mountReviews.js": {
       "register": "REVIEWS",
       "purpose": "Django/browser integration for the review list and review page controls: theme tokens, sharing and in-place saving."

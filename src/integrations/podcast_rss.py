@@ -109,6 +109,16 @@ def _extract_show_metadata(root: Element) -> dict:
         if author_elem is not None and author_elem.text:
             metadata["author"] = author_elem.text.strip()
 
+        # Apple categories, top level and nested ("Leisure" > "Video Games").
+        genres = []
+        for category in channel.findall("itunes:category", namespaces):
+            for element in (category, *category.findall("itunes:category", namespaces)):
+                name = (element.get("text") or "").strip()
+                if name and name.casefold() not in {g.casefold() for g in genres}:
+                    genres.append(name)
+        if genres:
+            metadata["genres"] = genres[:10]
+
         # Artwork, preferring the iTunes namespace image, falling back to
         # the plain RSS <image><url> element.
         itunes_image_elem = channel.find("itunes:image", namespaces)

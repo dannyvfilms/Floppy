@@ -88,6 +88,23 @@ const noEnd = M.mergeSummary({
 assert.equal(noEnd.current_streak, 0);
 assert.equal(noEnd.longest_streak, 2);
 
+// A live range ending today keeps a run through yesterday active.
+const liveGrace = M.mergeSummary({
+  a: { active_runs: [[D, 2]], streak_end_day: D + 2, streak_range_end_day: D + 2, streak_live: true },
+  b: {},
+}, ['a', 'b']);
+assert.equal(liveGrace.current_streak, 2, 'yesterday grace stays active');
+const liveToday = M.mergeSummary({
+  a: { active_runs: [[D, 3]], streak_end_day: D + 2, streak_range_end_day: D + 2, streak_live: true },
+  b: {},
+}, ['a', 'b']);
+assert.equal(liveToday.current_streak, 3, 'today activity extends the run');
+const historical = M.mergeSummary({
+  a: { active_runs: [[D, 2]], streak_end_day: D + 2, streak_range_end_day: D + 2, streak_live: false },
+  b: {},
+}, ['a', 'b']);
+assert.equal(historical.current_streak, 0, 'historical range needs its end day');
+
 // Types with no activity are skipped instead of breaking the merge.
 assert.equal(M.mergeSummary(byType, ['tv', 'music']).total, 5);
 assert.deepEqual(M.mergeSummary(byType, ['music', 'book']), {});

@@ -15,6 +15,7 @@ from django.core.cache import cache
 from django.db.models import Q
 
 from app import backfill_queue, metadata_utils
+from app import credits as item_credits
 from app.log_safety import exception_summary
 from app.models import Game, Item, MediaTypes, MetadataBackfillField, Sources
 from app.providers import credentials, services
@@ -31,14 +32,15 @@ logger = logging.getLogger(__name__)
 
 BACKGROUND_TASK_PRIORITY = getattr(settings, "CELERY_TASK_PRIORITY_BACKGROUND", 9)
 
-GAME_GROUPS_BACKFILL_VERSION = 2
+# 3: also fetch IGDB keywords and company roles.
+GAME_GROUPS_BACKFILL_VERSION = 3
 GAME_GROUPS_BACKFILL_QUEUE_TTL = 60 * 60  # 1 hour
 GAME_GROUPS_BACKFILL_ITEMS_QUEUE_KEY = "game_groups_backfill_items_queue"
 GAME_GROUPS_BACKFILL_ITEMS_SCHEDULED_KEY = "game_groups_backfill_items_scheduled"
 
 
 def _game_group_items_queryset():
-    """Return IGDB games missing a provider franchise or collection name."""
+    """Return IGDB games missing franchise, collection, keywords or company roles."""
     from app.models import MetadataBackfillState
 
     queryset = Item.objects.filter(
@@ -48,7 +50,8 @@ def _game_group_items_queryset():
         Q(provider_franchise_name="")
         | Q(provider_collection_name="")
         | Q(provider_franchise_ids=[])
-        | Q(provider_collection_ids=[]),
+        | Q(provider_collection_ids=[])
+        | Q(provider_keywords=[]),
     )
     queryset = _apply_backfill_state_filters(
         queryset, MetadataBackfillField.GAME_GROUPS
@@ -130,6 +133,11 @@ def _populate_game_groups_for_items(items):
             )
             if update_fields:
                 item.save(update_fields=update_fields)
+            if metadata.get("studios_full"):
+                # Company roles arrive with the same answer; store them now.
+                item_credits.sync_item_credits_from_metadata(
+                    item, {"studios_full": metadata["studios_full"]}
+                )
 
             # A provider answer with no franchise/collection is still a
             # completed backfill, otherwise the sweep never converges.

@@ -616,6 +616,7 @@ up if you rely on the generated one.
 - `BGG_API_TOKEN` - board game metadata from [BoardGameGeek](https://boardgamegeek.com/using_the_xml_api)
 - `HARDCOVER_API` - Hardcover book metadata/imports. **Required to use Hardcover** ([generate a token](https://hardcover.app/account/api)); Hardcover meters its free tier per account (5000 requests/day), so Floppy ships no shared default and book search falls back to Open Library without one. Individual users can also set a personal token in their own settings.
 - `GOOGLE_BOOKS_API_KEY` - optional Google Books book metadata ([Google Books API](https://developers.google.com/books/docs/v1/using)); supports `GOOGLE_BOOKS_API_KEY_FILE` for Docker secrets
+- `YOUTUBE_API_KEY` - optional [YouTube Data API](https://developers.google.com/youtube/v3/getting-started) key. Without it Floppy reads a video's category and keywords from the watch page. With it, Floppy also looks up the topics and languages of the videos you watch, 50 per request (1 of 10,000 free daily quota units). Stored API data is refreshed every 20 days and deleted after 30, as YouTube's developer policies require. Supports `YOUTUBE_API_KEY_FILE`; can also be set in Settings > Metadata
 - `OPENCRITIC_API_KEY` - optional OpenCritic critic scores for games, from a [RapidAPI key](https://rapidapi.com/opencritic-opencritic-default/api/opencritic-api). The free plan (25 searches and 200 requests a day) is enough: a score is fetched when a game page is opened, and quota left over in the hour before the daily reset fills in tracked games. Supports `OPENCRITIC_API_KEY_FILE`; can also be set in Settings > Metadata
 - `PODCASTINDEX_API_KEY` and `PODCASTINDEX_API_SECRET` - optional [Podcast Index](https://api.podcastindex.org/signup) podcast search (free, both are needed). Supports `_FILE` variants; can also be set in Settings > Metadata
 - `COMICVINE_API` - comic metadata
@@ -666,6 +667,7 @@ STEAM_API_KEY=STEAM_API_SECRET
 BGG_API_TOKEN=BGG_API_TOKEN
 HARDCOVER_API=HARDCOVER_API
 GOOGLE_BOOKS_API_KEY=GOOGLE_BOOKS_API_KEY
+YOUTUBE_API_KEY=YOUTUBE_API_KEY
 COMICVINE_API=COMICVINE_API
 LASTFM_API_KEY=LASTFM_API_KEY
 SECRET=SECRET
@@ -1295,9 +1297,37 @@ integrations with an identity provider such as Authelia:
   /api/  /webhook/  /health/  /static/  /accounts/oidc/  /serviceworker.js
   ```
 
-  Also exempt any public list, RSS or share paths you rely on. If everyone who
+  Also exempt the paths shared lists need (next section). If everyone who
   reaches Floppy is already trusted, turning registration off after creating
   the accounts is often enough without forward auth.
+
+### Sharing lists through an access gateway
+
+If you put Cloudflare Zero Trust (Access), Authelia forward auth or similar in
+front of Floppy and want only shared lists to be public, allow these paths
+without sign-in. Allowing only `/list/` serves the page without its CSS,
+scripts or cover art:
+
+| Path | What it serves |
+|---|---|
+| `/list/` | The list page and its `/rss` and `/json` feeds |
+| `/static/` | CSS, JavaScript, icons and the logo |
+| `/jsi18n/` | Translation script loaded in the page head |
+| `/image-cache/` | Cached cover art |
+| `/covers/` | Covers uploaded to this server |
+| `/serviceworker.js` | Service worker |
+
+Print the current list from your own install, so it matches the version you run:
+
+```bash
+docker exec floppy python manage.py floppy_public_paths
+```
+
+In Cloudflare, add one Access application per path (or a single application
+with several paths) with a **Bypass** policy for **Everyone**, and keep your
+sign-in policy on the rest of the hostname. Only lists whose visibility is
+public or link-shared are readable this way; Floppy still checks that on every
+request.
 
 ## Troubleshooting: I updated and my login is gone
 
@@ -1313,3 +1343,7 @@ The image lives at `ghcr.io/dannyvfilms/floppy`:
 - `:latest` - the latest commit on the `latest` branch
 - `:release` - the latest commit on the `release` branch, or the stable alias for a GitHub release tag
 - `:X.Y.Z` - versioned release builds from GitHub `vX.Y.Z` tags (the image tag omits `v`)
+## Now Playing system surfaces
+
+Optional native push delivery and matching app build configuration are described
+in [Now Playing system surfaces](architecture/now-playing-surfaces.md).

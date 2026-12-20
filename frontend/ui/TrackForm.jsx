@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Button } from './Button';
 import { Icon } from './Icon';
 import { Title } from './Title';
@@ -16,6 +16,7 @@ import {
 import { MarkdownNotes } from './MarkdownNotes';
 import { ReviewShareFields } from './ReviewShareFields';
 import { RatingStars } from './RatingStars';
+import { NumberPickerRow } from './NumberPickerRow';
 import { SelectField } from './SelectField';
 import { TrackTabs, trackTabItems } from './TrackFormTabs';
 import { RowGroup, GroupedRow, GroupedSelectRow, GroupedTextRow } from './GroupedRows';
@@ -79,49 +80,6 @@ const X_ICON = {
     { tag: 'path', attrs: { d: 'm6 6 12 12' }, children: [] },
   ],
 };
-
-const chevron = d => ({
-  viewBox: '0 0 24 24',
-  root: { fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
-  children: [{ tag: 'path', attrs: { d }, children: [] }],
-});
-const CHEVRON_UP = chevron('m18 15-6-6-6 6');
-const CHEVRON_DOWN = chevron('m6 9 6 6 6-6');
-
-function stepValue(value, field, direction) {
-  const step = Number(field.step) || 1;
-  const current = value === '' || value == null ? null : Number(value);
-  let next = (Number.isFinite(current) ? current : (direction > 0 ? (field.min ?? 0) - step : (field.max ?? 0) + step))
-    + direction * step;
-  if (field.min != null) next = Math.max(Number(field.min), next);
-  if (field.max != null) next = Math.min(Number(field.max), next);
-  const decimals = (String(step).split('.')[1] || '').length;
-  return next.toFixed(decimals);
-}
-
-function NumberStepper({ field, value, onChange, error, palette, labels }) {
-  const colors = { color: palette.textSecondary };
-  const button = (direction, icon, name) => <Pressable accessibilityRole="button"
-    accessibilityLabel={`${name} ${field.label}`} onPress={() => onChange(stepValue(value, field, direction))}
-    style={({ hovered }) => [styles.stepButton, { borderColor: palette.inputBorder || palette.border,
-      backgroundColor: hovered ? palette.surfaceMuted : 'transparent' }]}>
-    <Icon spec={icon} color={colors.color} size={14} />
-  </Pressable>;
-  // A fractional step (score tenths, percent) needs the decimal pad: the numeric pad has no
-  // decimal point on native, and React Native Web maps decimal-pad to inputmode="decimal".
-  const keyboardType = Number(field.step) % 1 ? 'decimal-pad' : 'numeric';
-  return <View>
-    <TextInput accessibilityLabel={field.label} keyboardType={keyboardType} value={String(value)}
-      placeholder={field.placeholder} placeholderTextColor={palette.textMuted}
-      onChangeText={onChange} selectionColor={palette.accent}
-      style={[styles.numberInput, { backgroundColor: palette.surfaceStrong,
-        borderColor: error ? palette.danger : (palette.inputBorder || palette.border), color: palette.text }]} />
-    <View style={styles.stepper}>
-      {button(1, CHEVRON_UP, labels.increase || 'Increase')}
-      {button(-1, CHEVRON_DOWN, labels.decrease || 'Decrease')}
-    </View>
-  </View>;
-}
 
 function fieldType(field) {
   if (field.options?.length) return 'select';
@@ -515,7 +473,7 @@ export function TrackForm({
     } else if (type === 'number') {
       control = <FormField label={field.label} required={field.required}
         help={field.help} error={fieldErrors[field.name]} palette={palette}>
-        <NumberStepper field={field} value={value} onChange={next => change(field.name, next)}
+        <NumberPickerRow variant="field" field={field} value={value} onChange={next => change(field.name, next)}
           error={fieldErrors[field.name]} palette={palette} labels={labels} />
       </FormField>;
     } else {
@@ -672,9 +630,6 @@ const styles = StyleSheet.create({
   cell: { flexBasis: '48.5%', maxWidth: '48.5%', flexGrow: 1, minWidth: 0 },
   fullCell: { width: '100%' },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginTop: 4 },
-  numberInput: { minHeight: 46, borderWidth: 1, borderRadius: 6, paddingLeft: 10, paddingRight: 44, fontSize: 14 },
-  stepper: { position: 'absolute', top: 0, right: 0, bottom: 0, width: 34 },
-  stepButton: { flex: 1, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   secondary: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   since: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   sinceLabel: { fontSize: 12 },

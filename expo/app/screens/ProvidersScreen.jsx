@@ -38,21 +38,16 @@ export default function ProvidersScreen({ onBack, navigate }) {
 
   let body = null;
   if (state === 'ready') {
-    body = <View style={{ gap: 12 }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        <Button label="Connections" tone="surface" palette={buttons} onPress={() => navigate?.('Connections')} />
-        <Button label="Matching review" tone="surface" palette={buttons} onPress={() => navigate?.('MetadataReview')} />
-      </View>
-      <ProvidersView heading={false} palette={colors} buttonPalette={buttons}
-      directory={{
-        model: { ...model, setupUrl: '/setup/restart/' },
-        onNavigate: url => { if (url === '/setup/restart/') navigate?.('Onboarding', { restart: true }); },
-        skipInitialLoad: true,
-        onFetch: fetchItems,
-        onPin: async (item, { pinned }) => transport.pin(item.slug, pinned),
-        onOpenProvider: item => navigate?.('ProviderDetail', { slug: item.slug, label: item.title }),
-      }} />
-    </View>;
+    // Connections and Matching review open from Settings > Activity, not from this list.
+    body = <ProvidersView heading={false} palette={colors} buttonPalette={buttons}
+    directory={{
+      model: { ...model, setupUrl: '/setup/restart/' },
+      onNavigate: url => { if (url === '/setup/restart/') navigate?.('Onboarding', { restart: true }); },
+      skipInitialLoad: true,
+      onFetch: fetchItems,
+      onPin: async (item, { pinned }) => transport.pin(item.slug, pinned),
+      onOpenProvider: item => navigate?.('ProviderDetail', { slug: item.slug, label: item.title }),
+    }} />;
   } else if (state === 'loading') {
     body = <Text style={{ color: palette.textMuted }}>Loading providers…</Text>;
   } else {
