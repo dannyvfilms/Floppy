@@ -3,7 +3,7 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
@@ -778,6 +778,38 @@ class EventManagerCrossBucketAnimeDedupTests(TestCase):
         )
         return season_item
 
+    @override_settings(TESTING=False)
+    def test_does_not_download_the_anime_mapping_when_unavailable(self):
+        """A cold mapping must not be fetched inside a calendar request."""
+        from django.core.cache import cache
+
+        from integrations import anime_mapping
+
+        cache.clear()
+        anime_mapping._IN_MEMORY_SNAPSHOT = None
+        self.addCleanup(cache.clear)
+        anime_item = self._anime_item()
+        season_item = self._tv_show(media_id="1396")
+        when = timezone.now() + datetime.timedelta(days=1)
+        anime_event = Event.objects.create(
+            item=anime_item,
+            content_number=1,
+            datetime=when,
+        )
+        season_event = Event.objects.create(
+            item=season_item,
+            content_number=1,
+            datetime=when,
+        )
+
+        with mock.patch(
+            "integrations.anime_mapping.services.api_request",
+            side_effect=AssertionError("must not download the mapping"),
+        ):
+            events = Event.objects.get_user_events(self.user, when.date(), when.date())
+
+        self.assertCountEqual(list(events), [anime_event, season_event])
+
     def test_hides_anime_duplicate_with_matching_tmdb_show(self):
         anime_item = self._anime_item()
         season_item = self._tv_show(media_id="1396", source=Sources.TMDB.value)
@@ -795,7 +827,7 @@ class EventManagerCrossBucketAnimeDedupTests(TestCase):
 
         with mock.patch(
             "events.models.resolve_provider_series_id",
-            side_effect=lambda mal_id, provider: "1396" if provider == "tmdb" else None,
+            side_effect=lambda mal_id, provider, **_: "1396" if provider == "tmdb" else None,
         ):
             events = Event.objects.get_user_events(self.user, when.date(), when.date())
 
@@ -819,7 +851,7 @@ class EventManagerCrossBucketAnimeDedupTests(TestCase):
 
         with mock.patch(
             "events.models.resolve_provider_series_id",
-            side_effect=lambda mal_id, provider: (
+            side_effect=lambda mal_id, provider, **_: (
                 "81189" if provider == "tvdb" else None
             ),
         ):
@@ -1172,7 +1204,7 @@ class CalendarOtherUserStatusIsolationTests(TestCase):
 
         with mock.patch(
             "events.models.resolve_provider_series_id",
-            side_effect=lambda mal_id, provider: (
+            side_effect=lambda mal_id, provider, **_: (
                 "1396" if provider == "tmdb" else None
             ),
         ):

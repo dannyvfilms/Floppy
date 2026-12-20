@@ -3,15 +3,20 @@
 // detailTransportCore.js.
 import { metadataFieldRequest, resolveFloppyActionPath } from '../../../frontend/ui/floppyIdentity.js';
 import { getActiveAuthSession } from './authSession';
+import { notifyPlaybackChanged } from './playbackTransport';
+import { personalMediaRequest, videoGamePath, videoGameRequest } from '../../../frontend/ui/detailSecondaryModel';
 import { formatUserDate, loadDatePreferences } from './userDate.js';
 import {
   activitySessionQuery,
+  childSortFromPayload,
+  childSortParams,
   collectionCopySummary,
   detailScopeParams,
   episodeActionPath,
   episodesFromPayload,
   issuesFromPayload,
   mediaPath,
+  rewatchActionPath,
   seasonEpisodesPath,
   trackingFromPayloads,
 } from './detailTransportCore';
@@ -22,6 +27,19 @@ function call(path, options) {
     return Promise.reject(new Error('Sign in to your Floppy server to load this page.'));
   }
   return session.request(path, options);
+}
+
+export function searchVideoGames(query) {
+  return call(`/api/v1/library/bulk/video-game/?q=${encodeURIComponent(query)}`);
+}
+
+export function changeVideoGame(video, mode, choice) {
+  return call(videoGamePath(video), videoGameRequest(mode, choice));
+}
+
+export function personalAction(action, source, data) {
+  const { path, options } = personalMediaRequest(action, source, data);
+  return call(path, options);
 }
 
 export function submitFloppyAction(path, payload) {
@@ -69,26 +87,32 @@ export async function loadDetailTracking(identity) {
 }
 
 /** One page of a comic volume's issues (the web "Issues" list). */
-export async function loadIssues(identity, offset = 0, limit = 20) {
-  const payload = await call(`${mediaPath(identity)}/issues/?limit=${limit}&offset=${offset}`);
-  return issuesFromPayload(payload, identity);
+export async function loadIssues(identity, offset = 0, limit = 20, { sort, direction } = {}) {
+  const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  for (const [key, value] of childSortParams(sort, direction)) query.set(key, value);
+  const payload = await call(`${mediaPath(identity)}/issues/?${query}`);
+  return { ...issuesFromPayload(payload, identity), ...childSortFromPayload(payload) };
 }
 
-export async function loadSeasonEpisodes(identity, seasonNumber, { offset = 0, withPage = false } = {}) {
+export async function loadSeasonEpisodes(identity, seasonNumber, { offset = 0, withPage = false, sort, direction } = {}) {
   const query = new URLSearchParams();
   if (withPage) { query.set('limit', '20'); query.set('offset', String(offset)); }
+  for (const [key, value] of childSortParams(sort, direction)) query.set(key, value);
   if (identity.libraryMediaType === 'anime' || identity.mediaType === 'anime') query.set('library_media_type', 'anime');
   const payload = await call(`${seasonEpisodesPath(identity, seasonNumber)}${query.size ? `?${query}` : ''}`);
   const rows = episodesFromPayload(payload, identity, seasonNumber);
   if (!withPage) return rows;
   const total = Number(payload?.pagination?.total) || rows.length;
   const nextOffset = offset + rows.length;
-  return { rows, total, loadMore: nextOffset < total ? { offset: nextOffset, label: `${Math.min(20, total - nextOffset)} more episodes` } : null };
+  return { rows, total, ...childSortFromPayload(payload), loadMore: nextOffset < total ? { offset: nextOffset, label: `${Math.min(20, total - nextOffset)} more episodes` } : null };
 }
 
-export async function loadAnimeEpisodes(identity, queryString = '') {
-  const payload = await call(`${mediaPath(identity)}/episode-preview/${queryString ? `?${queryString}` : ''}`);
-  return { rows: episodesFromPayload(payload, identity, null), loadMore: payload.load_more || null, related: payload.related || {} };
+export async function loadAnimeEpisodes(identity, queryString = '', { sort, direction } = {}) {
+  const params = new URLSearchParams(queryString || '');
+  if (!queryString) for (const [key, value] of childSortParams(sort, direction)) params.set(key, value);
+  const suffix = params.size ? `?${params}` : '';
+  const payload = await call(`${mediaPath(identity)}/episode-preview/${suffix}`);
+  return { rows: episodesFromPayload(payload, identity, null), loadMore: payload.load_more || null, related: payload.related || {}, ...childSortFromPayload(payload) };
 }
 
 export function watchEpisode(identity) {
@@ -108,10 +132,16 @@ export function deleteHistoryEntry(identity, consumptionId) {
   });
 }
 
-export function saveEntryNotes(identity, consumptionId, notes) {
+export function saveEntryNotes(identity, consumptionId, notes, review) {
   return call(`${mediaPath(identity)}/history/${encodeURIComponent(consumptionId)}/`, {
     method: 'PATCH',
-    body: { notes },
+    body: {
+      notes,
+      ...(review ? {
+        review_visibility: review.review_visibility,
+        review_contains_spoilers: review.review_contains_spoilers,
+      } : {}),
+    },
   });
 }
 
@@ -163,6 +193,14 @@ export async function loadProgressCard(identity) {
   }
 }
 
+/** Cancel the displayed rewatch run; a stale key rejects with status 409. */
+export function cancelRewatch(identity, runKey) {
+  return call(rewatchActionPath(identity), {
+    method: 'POST',
+    body: { action: 'cancel', run_key: runKey },
+  });
+}
+
 // A season keeps its own media type here (the server acts on its show).
 const plexWatchlistPath = identity => `/api/v1/media/${encodeURIComponent(identity.mediaType)}`
   + `/${encodeURIComponent(identity.source)}/${encodeURIComponent(identity.mediaId)}/plex-watchlist/`;
@@ -205,8 +243,10 @@ export async function loadCheckIn(identity) {
 }
 
 /** Run one Check-in action (start, resume, pause, finish, stop, cancel, log_play); returns the new actions. */
-export function runCheckIn(identity, action) {
-  return call(`${mediaPath(identity)}/checkin/`, { method: 'POST', body: { action } });
+export async function runCheckIn(identity, action) {
+  const result = await call(`${mediaPath(identity)}/checkin/`, { method: 'POST', body: { action } });
+  notifyPlaybackChanged();
+  return result;
 }
 
 const NO_SCORES = { chips: [], graphs: {}, gameLengths: null };

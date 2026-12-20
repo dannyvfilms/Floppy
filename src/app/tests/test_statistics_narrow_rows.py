@@ -49,8 +49,9 @@ WIDE_PROVIDERS = {
     }
 }
 # Whole rows put WIDE_MOVIES x 50 KiB in the range several times over; narrow
-# rows leave a few KiB per card.
-PAYLOAD_CEILING = 256 * 1024
+# rows leave a few KiB per card. The streak section adds about 7 KiB in this
+# fixture, so the bound sits just above that; whole rows stay far over it.
+PAYLOAD_CEILING = 288 * 1024
 WIDE_COLUMN_SELECT = re.compile(
     r'"app_item"\."(' + "|".join(HISTORY_UNREAD_ITEM_FIELDS) + r')"'
 )

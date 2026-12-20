@@ -16,7 +16,7 @@ import { useDetailFeatures } from '../surfaces/DetailFeatures';
 import { setShellPageType, ShellLayoutContext } from '../surfaces/shellContext';
 import { horizontalContentPadding } from '../safeAreaSpacing.mjs';
 import { getActiveAuthSession } from '../data/authSession';
-import { saveMetadataField, submitFloppyAction } from '../data/detailTransport';
+import { changeVideoGame, personalAction, saveMetadataField, searchVideoGames, submitFloppyAction } from '../data/detailTransport';
 import { episodeActionPath, mediaPath, resolveServerUrl } from '../data/detailTransportCore';
 import { floppyActionKey } from '../../../frontend/ui/floppyIdentity';
 import { FloppyIdentityControls } from '../../../frontend/ui/MetadataReview';
@@ -188,6 +188,19 @@ export default function DetailScreen({ params, onBack, navigate }) {
     }
   }
 
+  async function changeChildSort(sort, direction) {
+    setActionBusy(true);
+    setError('');
+    try {
+      const next = await loadDetailModel(item, { publicView: params?.publicView, childSort: { sort, direction } });
+      setModel(next);
+    } catch (cause) {
+      setError(cause?.message || 'The episodes could not be reordered.');
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
   function openDetail(identity) {
     const target = identity?.identity || identity;
     if (target?.href) navigate?.('Detail', { href: target.href });
@@ -348,6 +361,12 @@ export default function DetailScreen({ params, onBack, navigate }) {
     });
   }
 
+  function openGameGroup(group) {
+    navigate?.('People', {
+      identity: { kind: group.kind, source: group.source, groupId: group.id },
+    });
+  }
+
   const canonicalUrl = model?.floppy?.canonical_url;
   const serverUrl = getActiveAuthSession()?.serverUrl;
   return <Screen onBack={onBack} chrome={false} artworkBleed
@@ -365,16 +384,21 @@ export default function DetailScreen({ params, onBack, navigate }) {
       hideContent={loadFailed}
       onRetry={item ? () => setAttempt(value => value + 1) : undefined}
       onOpenItem={openDetail}
+      onVideoGameSearch={searchVideoGames}
+      onVideoGameChange={changeVideoGame}
+      onPersonalAction={personalAction}
       onOpenTitle={showIdentity ? () => openDetail(showIdentity) : undefined}
       onOpenExternal={openExternal}
       onOpenVideo={openVideo}
       onLoadMore={loadMoreEpisodes}
+      onChildSortChange={changeChildSort}
       onChildAction={runChildAction}
       onRate={rateRelatedItem}
       onRateChild={rateChild}
       onRateMain={rateMain}
       onOpenPerson={model?.identity?.source ? openPerson : undefined}
       onOpenStudio={openStudio}
+      onOpenGameGroup={openGameGroup}
       actionsSlot={features.actionsSlot}
       scoreSlot={features.headerSlot || features.scoreSlot || model?.floppy?.metadata_archived
         ? <>{features.headerSlot}{features.scoreSlot}{model?.floppy?.metadata_archived ? <FloppyIdentityControls

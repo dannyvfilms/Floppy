@@ -55,6 +55,9 @@ class HomeScreenMenuTests(SerialStaticLiveServerTestCase):
             viewport={"width": 1280, "height": 900}, service_workers="block"
         )
         self.addCleanup(self.page.close)
+        # A request the page made on reload can still be inside a route handler.
+        # Let it go before closing, or its error surfaces in a later test.
+        self.addCleanup(self.page.unroute_all, behavior="ignoreErrors")
         self.errors = []
         self.page.on("pageerror", lambda error: self.errors.append(str(error)))
         self.page.context.add_cookies(
@@ -70,13 +73,12 @@ class HomeScreenMenuTests(SerialStaticLiveServerTestCase):
         self.section = self.expand("movie")
 
     def expand(self, media_type):
-        section = self.page.get_by_test_id(f"home-section-{media_type}")
-        with self.page.expect_response(lambda response: "filter-fields" in response.url):
-            section.get_by_role("heading", level=3).click()
-        return section
+        # Rows are one flat list now (#2356): there is no section to expand,
+        # and a media type's filter fields load when a row menu opens.
+        return self.page
 
     def rows(self, section=None):
-        return (section or self.section).get_by_test_id("home-row")
+        return self.page.get_by_test_id("home-row")
 
     def chip(self, row, name):
         return row.get_by_role("button", name=name, exact=True)
@@ -99,17 +101,17 @@ class HomeScreenMenuTests(SerialStaticLiveServerTestCase):
         )
 
     def add_all_row(self, name):
-        section = self.expand("all")
-        section.get_by_role("button", name="Add Row", exact=True).click()
+        self.page.get_by_role("button", name="Add Row", exact=True).click()
+        self.option("All media").click()
         self.option(name).click()
-        return self.rows(section).last
+        return self.rows().last
 
     def test_row_title_headers_and_label_colour_are_saved(self):
         title = self.rows().first.get_by_label("Row name")
         title.click()
         expect(title).to_be_focused()
         title.fill("My movies")
-        self.section.get_by_label("Movies label color").fill("#123abc")
+        self.page.get_by_label("Movies label color").fill("#123abc")
         headers = self.page.get_by_role("switch", name="Media Type Headers")
         was_checked = headers.get_attribute("aria-checked")
         headers.click()
@@ -137,6 +139,26 @@ class HomeScreenMenuTests(SerialStaticLiveServerTestCase):
         self.save()
         self.assertEqual(saved_order(), ["Completed", "In progress", "Planning"])
 
+    def test_rows_reorder_from_the_keyboard_and_save(self):
+        # The drag handle is the keyboard control too: no pointer gesture needed.
+        handle = self.section.get_by_role("button", name="Reorder row: Completed")
+        handle.focus()
+        self.page.keyboard.press("ArrowUp")
+        expect(self.rows().nth(1)).to_contain_text("Completed")
+        self.page.keyboard.press("ArrowUp")
+        expect(self.rows().first).to_contain_text("Completed")
+        self.save()
+        self.assertEqual(
+            [
+                row.filters["status"][0]
+                for row in HomeScreenRow.objects.filter(
+                    user=self.user, media_type="movie"
+                ).order_by("position")
+            ],
+            ["Completed", "In progress", "Planning"],
+        )
+        self.assertEqual(self.errors, [])
+
     def test_last_watched_preset_saves_a_mixed_library_row(self):
         row = self.add_all_row("Last Watched")
         expect(row.get_by_label("Row name")).to_have_value("Last Watched")
@@ -151,6 +173,19 @@ class HomeScreenMenuTests(SerialStaticLiveServerTestCase):
             {"In progress", "Completed", "Paused", "Dropped"},
         )
         self.assertEqual(saved.filters["media_subviews"]["tv"], "episodes")
+
+    def test_not_yet_rated_preset_saves_a_mixed_library_row(self):
+        row = self.add_all_row("Not Yet Rated")
+        expect(row.get_by_label("Row name")).to_have_value("Not Yet Rated")
+        self.save()
+        saved = HomeScreenRow.objects.get(user=self.user, title="Not Yet Rated")
+        self.assertEqual(saved.row_type, "library_query")
+        self.assertEqual((saved.sort_by, saved.direction), ("end_date", "desc"))
+        self.assertEqual(set(saved.filters["media_types"]), {"movie", "tv"})
+        self.assertEqual(saved.filters["media_subviews"]["tv"], "seasons")
+        self.assertEqual(saved.filters["status"], ["Completed"])
+        self.assertEqual(saved.filters["rating"], "not_rated")
+        self.assertEqual(saved.filters["progress"], "all")
 
     def test_all_media_nested_levels_save_and_keyboard_backtracks(self):
         row = self.add_all_row("Library Row")
@@ -206,7 +241,7 @@ class HomeScreenMenuTests(SerialStaticLiveServerTestCase):
                 self.section = self.expand("movie")
                 first, second = self.rows().nth(0), self.rows().nth(1)
 
-                sort = self.chip(first, "Title")
+                sort = self.chip(first, "Sort: Title")
                 sort.focus()
                 self.page.keyboard.press("Enter")
                 expect(self.menu()).to_have_count(1)
@@ -217,27 +252,102 @@ class HomeScreenMenuTests(SerialStaticLiveServerTestCase):
                 sort.click()
                 self.option("Date Added").click()
                 expect(self.menu()).to_have_count(0)
-                expect(self.chip(first, "Date Added")).to_be_visible()
+                expect(self.chip(first, "Sort: Date Added")).to_be_visible()
 
                 # A press outside closes the menu; the next row's menu then opens alone.
+                # Status now lives in the same Filter menu as every other field.
                 self.chip(second, "Filter").click()
                 expect(self.menu()).to_have_count(1)
                 self.page.mouse.click(5, 5)
                 expect(self.menu()).to_have_count(0)
-                self.chip(second, "Status").click()
+                self.chip(second, "Filter").click()
                 expect(self.menu()).to_have_count(1)
+                self.menu().get_by_role("button", name="Status", exact=True).click()
                 self.option("Completed").click()
                 expect(self.option("Completed")).to_have_attribute("aria-pressed", "true")
                 self.assert_fits()
                 self.page.keyboard.press("Escape")
+                expect(self.menu()).to_have_count(1)
+                self.page.keyboard.press("Escape")
                 expect(self.menu()).to_have_count(0)
 
+    def test_unified_filter_editor_edits_conditions_without_losing_others(self):
+        # The first row starts as Status In progress only; broaden it in one menu.
+        row = self.rows().first
+        self.chip(row, "Filter").click()
+        status_field = self.menu().get_by_role("button", name="Status", exact=True)
+        expect(status_field).to_contain_text("In Progress")
+        # Progress is a TV/Anime condition, so a Movies row never offers it.
+        expect(self.menu().get_by_role("button", name="Progress", exact=True)).to_have_count(0)
+
+        status_field.click()
+        self.option("Completed").click()
+        expect(self.option("Completed")).to_have_attribute("aria-pressed", "true")
+        self.page.keyboard.press("Escape")
+        expect(self.menu().get_by_role("button", name="Status", exact=True)).to_contain_text(
+            "2 Statuses"
+        )
+
+        # A single-value choice returns to the field list with every other
+        # condition still showing as active.
+        self.menu().get_by_role("button", name="Rating", exact=True).click()
+        self.option("Not Rated").click()
+        expect(self.menu()).to_have_count(1)
+        expect(self.menu().get_by_role("button", name="Rating", exact=True)).to_contain_text(
+            "Not Rated"
+        )
+        expect(self.menu().get_by_role("button", name="Status", exact=True)).to_contain_text(
+            "2 Statuses"
+        )
+        self.page.keyboard.press("Escape")
+        expect(self.menu()).to_have_count(0)
+        expect(row).to_contain_text("Status: In Progress, Completed")
+        expect(row).to_contain_text("Rating: Not Rated")
+
+        self.save()
+        saved = HomeScreenRow.objects.filter(
+            user=self.user, media_type="movie"
+        ).order_by("position")[0]
+        self.assertEqual(set(saved.filters["status"]), {"In progress", "Completed"})
+        self.assertEqual(saved.filters["rating"], "not_rated")
+
+        # Reopening after saving shows the same conditions, and clearing just
+        # Rating leaves the statuses untouched.
+        self.section = self.expand("movie")
+        row = self.rows().first
+        self.chip(row, "Filter").click()
+        expect(self.menu().get_by_role("button", name="Status", exact=True)).to_contain_text(
+            "2 Statuses"
+        )
+        expect(self.menu().get_by_role("button", name="Rating", exact=True)).to_contain_text(
+            "Not Rated"
+        )
+        self.menu().get_by_role("button", name="Rating", exact=True).click()
+        self.option("All").click()
+        expect(self.menu().get_by_role("button", name="Rating", exact=True)).to_contain_text("All")
+        expect(self.menu().get_by_role("button", name="Status", exact=True)).to_contain_text(
+            "2 Statuses"
+        )
+        self.page.keyboard.press("Escape")
+
+        # The root All item now clears Status too, in the same menu.
+        self.chip(row, "Filter").click()
+        self.option("All").click()
+        expect(self.menu()).to_have_count(0)
+        self.save()
+        # Saving recreates the rows, so fetch the first one afresh.
+        saved = HomeScreenRow.objects.filter(
+            user=self.user, media_type="movie"
+        ).order_by("position")[0]
+        self.assertEqual(saved.filters["status"], [])
+        self.assertEqual(self.errors, [])
+
     def test_add_row_menu_can_be_closed_from_a_keyboard_focused_option(self):
-        trigger = self.section.get_by_role("button", name="Add Row", exact=True)
+        trigger = self.page.get_by_role("button", name="Add Row", exact=True)
         trigger.focus()
         self.page.keyboard.press("Enter")
         expect(trigger).to_have_attribute("aria-expanded", "true")
-        self.option("Library Row").focus()
+        self.option("All media").focus()
         self.page.keyboard.press("Escape")
         expect(trigger).to_have_attribute("aria-expanded", "false")
         expect(trigger).to_be_focused()
@@ -249,16 +359,20 @@ class HomeScreenMenuTests(SerialStaticLiveServerTestCase):
                 json={"results": [{"id": 1, "name": "Favorites", "is_smart": False}]}
             ),
         )
-        self.section.get_by_role("button", name="Add List", exact=True).click()
+        self.page.get_by_role("button", name="Add List", exact=True).click()
+        self.option("Movies").click()
         list_row = self.rows().last
         search = list_row.get_by_placeholder("Search lists and smart lists")
         suggestion = list_row.get_by_role("button", name="Favorites")
 
         search.fill("fav")
         expect(suggestion).to_be_visible()
-        self.chip(self.rows().first, "Title").click()
+        self.chip(self.rows().first, "Sort: Title").click()
         expect(suggestion).to_have_count(0)
         self.page.keyboard.press("Escape")
+        # The closing menu hands focus back to its chip after it has gone. Typing
+        # before that lets the late hand-back blur the search and close the list.
+        expect(self.chip(self.rows().first, "Sort: Title")).to_be_focused()
 
         search.fill("favo")
         expect(suggestion).to_be_visible()

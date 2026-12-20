@@ -44,7 +44,8 @@ _ABSENT_SEASON = {"_tmdb_absent_season": True}
 WATCH_PROVIDER_CATALOG_FAILURE_CACHE_TIMEOUT = 60 * 5
 TMDB_APPEND_TO_RESPONSE_MAX_REMOTE_CALLS = 20
 TV_DETAIL_APPEND_RESPONSES = (
-    "recommendations,external_ids,aggregate_credits,alternative_titles,watch/providers"
+    "recommendations,external_ids,aggregate_credits,alternative_titles,"
+    "watch/providers,keywords"
 )
 TV_DETAIL_SEASON_APPEND_RESPONSES = (
     "season/{season}",
@@ -1397,7 +1398,7 @@ def tv(media_id, language=None):
         first_season = next(
             iter((data.get("related") or {}).get("seasons") or []), None
         )
-        if first_season is not None and "score" not in first_season:
+        if (first_season is not None and "score" not in first_season) or "provider_keywords" not in data:
             cache.delete(cache_key)
             data = None
 
@@ -1598,6 +1599,9 @@ def process_tv(response, media_id=None):
         "image": get_image_url(response["poster_path"]),
         "synopsis": get_synopsis(response["overview"]),
         "genres": get_genres(response["genres"]),
+        # TMDB returns a show's keywords under "results" (a movie's under
+        # "keywords"); get_keyword_names reads either.
+        "provider_keywords": get_keyword_names(response.get("keywords", {})),
         "score": get_score(response["vote_average"]),
         "score_count": response["vote_count"],
         "details": {
@@ -2934,12 +2938,17 @@ def global_watch_provider_catalog():
             params = {**base_params()}
 
             try:
-                response = services.api_request(
-                    Sources.TMDB.value,
-                    "GET",
-                    url,
-                    params=params,
-                )
+                # This catalog is read while a media list renders, so cap the
+                # wait and let a failed provider trip the shared circuit
+                # breaker instead of holding the page for the background
+                # timeout budget (#2273).
+                with services.interactive_request_scope():
+                    response = services.api_request(
+                        Sources.TMDB.value,
+                        "GET",
+                        url,
+                        params=params,
+                    )
             except (requests.exceptions.RequestException, services.ProviderAPIError):
                 logger.warning(
                     "Skipping %s watch-provider catalog fetch due to TMDB API error",

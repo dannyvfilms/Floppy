@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   libraryPath,
+  libraryProgressFromRow,
   libraryQuery,
   mediaCardModelFromRow,
   mediaRowsFromPayload,
@@ -65,6 +66,37 @@ test('payload rows retain real tracker identity and map to card shapes', () => {
   assert.equal(card.rating.value, 8);
 });
 
+test('library progress changer reads episode counts from the loaded row', () => {
+  const seasonRow = {
+    progress: 1, episodes_left: 1, progress_unit: 'episodes',
+    item: { media_type: 'season', season_number: 2 },
+  };
+  assert.deepEqual(libraryProgressFromRow(seasonRow), {
+    value: '1', max: '2', unit: 'Episodes', showMax: true,
+    canDecrease: true, canIncrease: true,
+    decreaseLabel: 'Decrease progress', increaseLabel: 'Increase progress',
+  });
+  const completeRow = { ...seasonRow, progress: 2, episodes_left: 0 };
+  assert.equal(libraryProgressFromRow(completeRow).canIncrease, false);
+  assert.equal(libraryProgressFromRow({ ...seasonRow, progress: 0 }).canDecrease, false);
+  assert.equal(libraryProgressFromRow({ ...seasonRow, progress: 1 }).unit, 'Episodes');
+  assert.equal(libraryProgressFromRow({
+    progress: 1, episodes_left: 0, item: { media_type: 'tv' },
+  }).unit, 'Episode');
+  assert.equal(libraryProgressFromRow({ progress: 1, item: { media_type: 'anime' } }), null);
+  assert.equal(libraryProgressFromRow({ progress: null, item: { media_type: 'tv' } }), null);
+});
+
+test('season rows carry their season number in the library identity', () => {
+  const [row] = mediaRowsFromPayload({ results: [{
+    id: 7, status: 'In progress', progress: 1, episodes_left: 2,
+    item: { media_type: 'season', library_media_type: 'season', source: 'tmdb',
+      media_id: '99', season_number: 3, title: 'Show · Season 3' },
+  }] });
+  assert.equal(row.identity.seasonNumber, 3);
+  assert.equal(row.identity.mediaType, 'season');
+});
+
 test('card projection keeps missing artwork, score and progress nullable', () => {
   const card = mediaCardModelFromRow({ item: { media_type: 'music', title: 'Untitled' }, tracked: false });
   assert.equal(card.shape, 'square');
@@ -83,10 +115,12 @@ test('native library writes use scoped bulk endpoints and preserve item identity
   await transport.bulkCollection({ rows });
   await transport.bulkAddToList({ listId: 12, rows });
   await transport.startBulkPlays({ rows, options: { scope: 'aired' }, dryRun: true });
+  await transport.bulkDelete({ rows: [...rows, { identity: {} }] });
   assert.deepEqual(calls.map(call => [call.path, call.options.json]), [
     ['/api/v1/library/bulk/collection/', { item_ids: [7, 9] }],
     ['/api/v1/lists/12/items/bulk/', { item_ids: [7, 9] }],
     ['/api/v1/library/bulk/plays/', { item_ids: [7, 9], options: { scope: 'aired' }, dry_run: true }],
+    ['/api/v1/library/bulk/delete/', { item_ids: [7, 9] }],
   ]);
 });
 

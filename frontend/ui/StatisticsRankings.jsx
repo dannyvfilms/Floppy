@@ -4,7 +4,7 @@ import { actionIcons } from './actionIcons';
 import { HistoryRow } from './HistoryRow';
 import { Icon } from './Icon';
 import { RatingSheet } from './RatingSheet';
-import { distinctArtwork } from './statisticsHighlightScope';
+import { interestRows, timeOrder } from './statisticsInterestRows';
 import { ToolbarMenu } from './StatisticsToolbar';
 
 const ROW_HEIGHT = 76;
@@ -19,7 +19,7 @@ const LIGHT_TYPE_COLORS = {
   podcast: '#6341ab', music: '#a52a5a', book: '#087253', manga: '#a52a5a',
 };
 const INTEREST_COLORS = ['game', 'podcast', 'tv', 'movie', 'music', 'anime'];
-const TYPE_ICONS = {
+export const TYPE_ICONS = {
   movie: 'monitor', tv: 'monitor', anime: 'monitor', video: 'play', game: 'gamepad', boardgame: 'cube',
   podcast: 'audioLines', music: 'disc', book: 'book', manga: 'book', comic: 'book',
 };
@@ -34,7 +34,6 @@ const duration = minutes => {
   const rest = total % 60;
   return hours ? `${hours}h ${String(rest).padStart(2, '0')}min` : `${rest}min`;
 };
-const timeOrder = (a, b) => b.minutes - a.minutes || b.count - a.count || a.title.localeCompare(b.title);
 const platformFamily = title => {
   if (/playstation|\bps[1-5pv]\b/i.test(title)) return 'PlayStation';
   if (/nintendo|\bwii\b|\bgame\s?boy\b|\b(?:snes|nes|3ds|ds)\b/i.test(title)) return 'Nintendo';
@@ -43,42 +42,29 @@ const platformFamily = title => {
   return 'Platform';
 };
 
-export function StatisticsSectionHeading({ title, subtitle, icon, tint, palette, menu, testID, singleLine }) {
-  return <View testID={testID} style={styles.heading}>
-    <View style={[styles.badge, { backgroundColor: palette.surface }]}>
-      {icon ? <Icon spec={actionIcons[icon]} size={15} color={tint} />
-        : <Text style={{ color: palette.link, fontSize: 13 }}>{'\u2726'}</Text>}
+// S-HEAD-SELECT: the heading line is [badge] title + subtitle, with the section's one primary
+// selector in the trailing slot (`menu`). A section that needs a second selector passes it as
+// `secondaryMenu` with the `secondaryLabel` that names it: it sits on its own line under the
+// heading, trailing-aligned, so no page lays out a second control beside the first on its own.
+export function StatisticsSectionHeading({ title, subtitle, icon, tint, palette, menu, secondaryMenu, secondaryLabel, testID, singleLine }) {
+  return <View testID={testID} style={styles.headingBlock}>
+    <View style={styles.heading}>
+      <View style={[styles.badge, { backgroundColor: palette.surface }]}>
+        {icon ? <Icon spec={actionIcons[icon]} size={15} color={tint} />
+          : <Text style={{ color: palette.link, fontSize: 13 }}>{'\u2726'}</Text>}
+      </View>
+      <View style={styles.headingCopy}>
+        <Text accessibilityRole="header" style={[styles.headingTitle, { color: palette.text }]}>{title}</Text>
+        {subtitle ? <Text numberOfLines={singleLine ? 1 : undefined}
+          style={[styles.headingSubtitle, { color: palette.textMuted }]}>{subtitle}</Text> : null}
+      </View>
+      {menu}
     </View>
-    <View style={styles.headingCopy}>
-      <Text accessibilityRole="header" style={[styles.headingTitle, { color: palette.text }]}>{title}</Text>
-      <Text numberOfLines={singleLine ? 1 : undefined}
-        style={[styles.headingSubtitle, { color: palette.textMuted }]}>{subtitle}</Text>
-    </View>
-    {menu}
+    {secondaryMenu ? <View testID={testID ? `${testID}-secondary` : undefined} style={styles.headingSecondary}>
+      {secondaryLabel ? <Text style={[styles.headingSubtitle, { color: palette.textMuted }]}>{secondaryLabel}</Text> : null}
+      {secondaryMenu}
+    </View> : null}
   </View>;
-}
-
-function interestRows(groups, kinds, contributors) {
-  const merged = new Map();
-  for (const kind of kinds) {
-    for (const row of groups?.[kind] || []) {
-      if (!merged.has(row.group)) merged.set(row.group, { ...row, key: row.group, minutes: 0, count: 0, rows: [] });
-      const match = merged.get(row.group);
-      match.minutes += row.minutes;
-      match.count += row.count;
-      match.rows.push(...row.rows.map(key => contributors[key]).filter(Boolean));
-    }
-  }
-  const ranked = [...merged.values()].sort(timeOrder).slice(0, 20).map(row => {
-    const rows = row.rows.sort(timeOrder).slice(0, 20);
-    const artworkChoices = rows.filter(entry => entry.image);
-    return { ...row, rows, artworkChoices, image: artworkChoices[0]?.image, href: artworkChoices[0]?.href };
-  });
-  return distinctArtwork(ranked).map(row => {
-    const selected = row.artworkChoices.find(choice => choice.image === row.image && choice.href === row.href);
-    return { ...row, landscape: selected?.landscape, artworkTypeLabel: selected?.typeLabel,
-      artworkKind: selected?.kind };
-  });
 }
 
 // One row per media type, from complete totals rather than the ranked titles.
@@ -111,23 +97,27 @@ function supportingText(row) {
 
 function Metric({ row, denominator, color, palette }) {
   const share = denominator > 0 && row.minutes > 0 ? Math.min(1, row.minutes / denominator) : null;
-  if (row.scoreLabel == null && share == null) return null;
+  if (row.scoreLabel == null && share == null && row.metricLabel == null) return null;
   const percent = share == null ? null : Math.round(share * 100);
+  const bar = row.barValue == null ? null : Math.max(0, Math.min(1, Number(row.barValue) || 0));
+  const value = row.metricLabel ?? row.scoreLabel ?? (percent === 0 ? '<1%' : `${percent}%`);
   return <View style={styles.metric}>
-    <Text accessibilityLabel={percent == null ? undefined : `${percent === 0 ? 'Less than one' : percent} percent of tracked time`}
+    <Text accessibilityLabel={row.metricAccessibilityLabel ?? (percent == null ? undefined
+      : `${percent === 0 ? 'Less than one' : percent} percent of tracked time`)}
       style={[styles.metricValue, { color: palette.text }]}>
-      {row.scoreLabel ?? (percent === 0 ? '<1%' : `${percent}%`)}
+      {value}
     </Text>
-    {share == null ? null : <View style={[styles.track, { backgroundColor: palette.border }]}>
-      <View style={[styles.track, { backgroundColor: color, width: `${share * 100}%` }]} />
+    {(bar ?? share) == null ? null : <View style={[styles.track, { backgroundColor: palette.border }]}>
+      <View style={[styles.track, { backgroundColor: color, width: `${(bar ?? share) * 100}%` }]} />
     </View>}
   </View>;
 }
 
-function RankedRows({ rows, palette, onSelect, denominator, narrow, testID, limit = true }) {
+export function RankedRows({ rows, palette, onSelect, denominator, narrow, testID, limit = true, supportingText: rowText, canOpen }) {
   const items = rows.map((row, index) => {
     const colorKind = row.group ? INTEREST_COLORS[index % INTEREST_COLORS.length] : row.kind;
     const color = (palette.light && LIGHT_TYPE_COLORS[colorKind]) || palette[TYPE_COLORS[colorKind]] || palette.link;
+    const openable = onSelect && (canOpen ? canOpen(row) : (limit || row.href));
     return <HistoryRow key={row.key} entry={{
       ...row,
       image: { src: row.image },
@@ -136,8 +126,8 @@ function RankedRows({ rows, palette, onSelect, denominator, narrow, testID, limi
       testID: `${testID}-row-${index}`,
       typeColor: color,
       typeIcon: row.group ? 'tag' : TYPE_ICONS[row.kind],
-      subtitle: supportingText(row),
-    }} palette={palette} onOpen={onSelect && (limit || row.href) ? () => onSelect(row) : undefined}
+      subtitle: rowText ? rowText(row) : row.subtitle || supportingText(row),
+    }} palette={palette} onOpen={openable ? () => onSelect(row) : undefined}
       ranking={{
         narrow,
         style: [styles.row, { borderBottomColor: palette.border }, index === rows.length - 1 && styles.lastRow],
@@ -148,6 +138,8 @@ function RankedRows({ rows, palette, onSelect, denominator, narrow, testID, limi
     ? <ScrollView testID={testID} nestedScrollEnabled style={styles.visibleRows}>{items}</ScrollView>
     : <View testID={testID}>{items}</View>;
 }
+
+const SECTION_GAP = 22;
 
 export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenItem, renderSheet }) {
   const [contentMode, setContentMode] = useState('overall');
@@ -180,7 +172,7 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
     kinds.some(kind => data.interests?.[key]?.[kind]?.length));
   const activeContent = contentKeys.includes(contentMode) ? contentMode : contentKeys[0];
   const activeInterest = interestKeys.includes(interestMode) ? interestMode : interestKeys[0];
-  const interests = activeInterest ? interestRows(data.interests[activeInterest], kinds, data.contributorRows || {}) : [];
+  const interests = activeInterest ? interestRows(data.interests[activeInterest], kinds, data.contributorRows || {}, activeInterest) : [];
   const total = kinds.reduce((sum, kind) => sum + (data.totals?.[kind] || 0), 0);
   const narrow = width < 370;
   const modeMenu = (id, title, modes, keys, active, change) => <Menu id={id}
@@ -204,6 +196,11 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
         onPress={() => { setDetailOpen(false); onOpenItem({ person: detail.person, href: detail.person.href }); }}>
         <Text style={[styles.profileLink, { color: palette.link }]}>View author {'\u2192'}</Text>
       </Pressable> : null}
+      {detail.studios?.length > 1 ? <>
+        <Text accessibilityRole="header"
+          style={[styles.headingTitle, { color: palette.text }]}>Studios</Text>
+        <Text style={{ color: palette.textSecondary }}>{detail.studios.join(' · ')}</Text>
+      </> : null}
       {detail.rows.length ? <Text accessibilityRole="header"
         style={[styles.headingTitle, { color: palette.text }]}>{detail.heading}</Text> : null}
       <RankedRows rows={detail.rows} palette={palette} narrow testID="stats-ranking-detail" limit={false}
@@ -213,9 +210,14 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
       </Text> : null}
     </>,
   };
+  // Columns get an explicit half: left to `flex`, iOS sizes them by their text,
+  // and the longer genre names push Top Interests under the side rail.
+  const paired = width >= 840 && activeContent && activeInterest;
+  const column = width >= 840
+    ? [styles.column, { width: paired ? (width - SECTION_GAP) / 2 : width }] : styles.section;
   return <View testID="stats-rankings" onLayout={event => setWidth(event.nativeEvent.layout.width)}
     style={[styles.sections, width >= 840 && styles.sideBySide]}>
-    {activeContent ? <View style={styles.section}>
+    {activeContent ? <View style={column}>
       <StatisticsSectionHeading title={contentTitle} subtitle="Leaders for this period." singleLine
         icon="trophy" tint={palette.ratingStar} palette={palette}
         menu={modeMenu('top-content', contentTitle, CONTENT_MODES, contentKeys, activeContent, setContentMode)} />
@@ -235,13 +237,14 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
           denominator: activeContent === 'rated' ? null : total,
         })} />
     </View> : null}
-    {activeInterest ? <View style={styles.section}>
+    {activeInterest ? <View style={column}>
       <StatisticsSectionHeading title={interestsTitle} subtitle="What held your attention this period."
         icon="pulse" tint={palette.link} palette={palette}
         menu={modeMenu('top-interests', interestsTitle, data.interestModes, interestKeys, activeInterest, setInterestMode)} />
       <RankedRows rows={interests.map(row => ({
         ...row,
-        typeLabel: activeInterest === 'genres' ? (row.artworkTypeLabel || INTEREST_LABELS.genres)
+        typeLabel: activeInterest === 'studios' && row.studioCount > 1 ? `${row.studioCount} Studios`
+          : activeInterest === 'genres' ? (row.artworkTypeLabel || INTEREST_LABELS.genres)
           : activeInterest === 'platforms' ? platformFamily(row.title) : INTEREST_LABELS[activeInterest],
         unit: (INTEREST_UNITS[activeInterest] || 'title') + (row.count === 1 ? '' : 's'),
       }))}
@@ -253,6 +256,7 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
           count: row.count,
           rows: row.rows,
           person: row.person,
+          studios: row.studios,
         })} />
     </View> : null}
     {sheet ? (renderSheet ? renderSheet(sheet) : <RatingSheet open={sheet.open} title={sheet.title} subtitle={sheet.subtitle}
@@ -261,10 +265,13 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
 }
 
 const styles = StyleSheet.create({
-  sections: { gap: 22, width: '100%' },
+  sections: { gap: SECTION_GAP, width: '100%' },
   sideBySide: { flexDirection: 'row' },
-  section: { flex: 1, minWidth: 0 },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  section: { minWidth: 0 },
+  column: { minWidth: 0, flexGrow: 0, flexShrink: 0 },
+  headingBlock: { marginBottom: 12, gap: 8 },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headingSecondary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
   badge: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   headingCopy: { flex: 1, minWidth: 0 },
   headingTitle: { fontSize: 15, lineHeight: 19, fontWeight: '700' },

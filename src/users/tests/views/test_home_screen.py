@@ -70,6 +70,17 @@ class HomeScreenViewTests(TestCase):
             update_fields.append(field_name)
         self.user.save(update_fields=update_fields)
 
+    def _props_sections(self, props):
+        """Group the row-centric editor props back into per-media-type sections."""
+        rows = props["rows"]
+        return [
+            {
+                **entry,
+                "rows": [row for row in rows if row["media_type"] == entry["media_type"]],
+            }
+            for entry in props["mediaTypes"]
+        ]
+
     def test_all_media_settings_selection_round_trips_and_rejects_disabled_family(self):
         self._set_enabled_media_types(MediaTypes.MOVIE.value, MediaTypes.GAME.value)
         payload = [
@@ -158,6 +169,149 @@ class HomeScreenViewTests(TestCase):
                 home_screen.save_home_screen_configuration(
                     self.user, json.dumps(payload)
                 )
+
+    def _flat_library_row(self, media_type, title):
+        return {
+            "media_type": media_type,
+            "row_type": HomeScreenRowTypeChoices.LIBRARY_QUERY,
+            "custom_title": title,
+            "sort_by": MediaSortChoices.TITLE,
+            "direction": DirectionChoices.ASC,
+            "filters": {},
+        }
+
+    def test_flat_rows_payload_saves_one_global_interleaved_order(self):
+        self._set_enabled_media_types(MediaTypes.MOVIE.value, MediaTypes.TV.value)
+        home_screen.save_home_screen_configuration(
+            self.user,
+            json.dumps(
+                {
+                    "rows": [
+                        self._flat_library_row(MediaTypes.MOVIE.value, "First movie"),
+                        self._flat_library_row(MediaTypes.TV.value, "TV row"),
+                        self._flat_library_row(MediaTypes.MOVIE.value, "Second movie"),
+                    ]
+                }
+            ),
+        )
+
+        saved = list(
+            HomeScreenRow.objects.filter(user=self.user).order_by("position", "id")
+        )
+        self.assertEqual(
+            [row.title for row in saved],
+            ["First movie", "TV row", "Second movie"],
+        )
+        self.assertEqual([row.position for row in saved], [0, 1, 2])
+
+        editor = home_screen.serialize_settings_editor(self.user)
+        self.assertEqual(
+            [row["media_type"] for row in editor["rows"]],
+            [MediaTypes.MOVIE.value, MediaTypes.TV.value, MediaTypes.MOVIE.value],
+        )
+
+        # The Home manifest keeps the interleaving as consecutive runs, each
+        # with its own key so the same media type can appear twice.
+        manifest = home_screen.build_home_page_manifest(self.user)
+        self.assertEqual(
+            [(group["media_type"], len(group["rows"])) for group in manifest],
+            [
+                (MediaTypes.MOVIE.value, 1),
+                (MediaTypes.TV.value, 1),
+                (MediaTypes.MOVIE.value, 1),
+            ],
+        )
+        self.assertEqual(len({group["key"] for group in manifest}), len(manifest))
+
+    def test_removing_every_row_for_a_type_does_not_recreate_its_defaults(self):
+        self._set_enabled_media_types(MediaTypes.MOVIE.value, MediaTypes.TV.value)
+        home_screen.ensure_home_screen_rows(self.user)
+        self.assertTrue(
+            HomeScreenRow.objects.filter(
+                user=self.user, media_type=MediaTypes.TV.value
+            ).exists()
+        )
+
+        home_screen.save_home_screen_configuration(
+            self.user,
+            json.dumps(
+                {"rows": [self._flat_library_row(MediaTypes.MOVIE.value, "Only movie")]}
+            ),
+        )
+
+        self.assertFalse(
+            HomeScreenRow.objects.filter(
+                user=self.user, media_type=MediaTypes.TV.value
+            ).exists()
+        )
+        home_screen.ensure_home_screen_rows(self.user)
+        self.assertFalse(
+            HomeScreenRow.objects.filter(
+                user=self.user, media_type=MediaTypes.TV.value
+            ).exists()
+        )
+
+    def test_legacy_sections_payload_flattens_into_the_global_order(self):
+        self._set_enabled_media_types(MediaTypes.MOVIE.value, MediaTypes.TV.value)
+        home_screen.save_home_screen_configuration(
+            self.user,
+            json.dumps(
+                [
+                    {
+                        "media_type": MediaTypes.TV.value,
+                        "rows": [
+                            {
+                                **self._flat_library_row(MediaTypes.TV.value, "TV first"),
+                                "media_type": MediaTypes.TV.value,
+                            }
+                        ],
+                    },
+                    {
+                        "media_type": MediaTypes.MOVIE.value,
+                        "rows": [
+                            {
+                                **self._flat_library_row(
+                                    MediaTypes.MOVIE.value, "Movie second"
+                                ),
+                                "media_type": MediaTypes.MOVIE.value,
+                            }
+                        ],
+                    },
+                ]
+            ),
+        )
+
+        saved = list(
+            HomeScreenRow.objects.filter(user=self.user).order_by("position", "id")
+        )
+        self.assertEqual([row.title for row in saved], ["TV first", "Movie second"])
+        self.assertEqual([row.position for row in saved], [0, 1])
+
+    def test_interleaved_rows_keep_the_media_type_headers_preference(self):
+        """Headers stay on and repeat per run when types interleave (#2356)."""
+        self._set_enabled_media_types(MediaTypes.MOVIE.value, MediaTypes.TV.value)
+        self.user.home_show_media_type_headers = True
+        self.user.save(update_fields=["home_show_media_type_headers"])
+        home_screen.save_home_screen_configuration(
+            self.user,
+            json.dumps(
+                {
+                    "rows": [
+                        self._flat_library_row(MediaTypes.MOVIE.value, "Movie"),
+                        self._flat_library_row(MediaTypes.TV.value, "TV"),
+                        self._flat_library_row(MediaTypes.MOVIE.value, "Movie again"),
+                    ]
+                }
+            ),
+        )
+
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.home_show_media_type_headers)
+        manifest = home_screen.build_home_page_manifest(self.user)
+        self.assertEqual(
+            [group["label"] for group in manifest],
+            ["Movies", "TV Shows", "Movies"],
+        )
 
     def test_all_media_not_caught_up_requires_released_regular_episodes(self):
         def entry(title, media_type, *, progress=0, max_progress=None, breakdown=None):
@@ -444,7 +598,7 @@ class HomeScreenViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "users/home_screen.html")
 
-        sections = response.context["home_screen_props"]["sections"]
+        sections = self._props_sections(response.context["home_screen_props"])
         # A disabled Season isn't offered as a configurable section here.
         self.assertEqual(
             [section["media_type"] for section in sections],
@@ -477,7 +631,7 @@ class HomeScreenViewTests(TestCase):
 
         response = self.client.get(reverse("home_screen"))
 
-        sections = response.context["home_screen_props"]["sections"]
+        sections = self._props_sections(response.context["home_screen_props"])
         movie_section = next(
             section
             for section in sections
@@ -1346,7 +1500,7 @@ class HomeScreenViewTests(TestCase):
 
         response = self.client.get(reverse("home_screen"))
 
-        sections = response.context["home_screen_props"]["sections"]
+        sections = self._props_sections(response.context["home_screen_props"])
         movie_section = next(
             section
             for section in sections
@@ -1478,7 +1632,7 @@ class HomeScreenViewTests(TestCase):
 
         sections = {
             section["media_type"]: section
-            for section in response.context["home_screen_props"]["sections"]
+            for section in self._props_sections(response.context["home_screen_props"])
         }
         self.assertEqual(len(sections[MediaTypes.TV.value]["rows"]), 1)
         self.assertEqual(len(sections[MediaTypes.ANIME.value]["rows"]), 1)
@@ -1551,7 +1705,7 @@ class HomeScreenViewTests(TestCase):
 
         sections = {
             section["media_type"]: section
-            for section in response.context["home_screen_props"]["sections"]
+            for section in self._props_sections(response.context["home_screen_props"])
         }
         tv_filters = sections[MediaTypes.TV.value]["rows"][0]["filters"]
         for key in (
@@ -1576,7 +1730,7 @@ class HomeScreenViewTests(TestCase):
         get_response = self.client.get(reverse("home_screen"))
         sections = {
             section["media_type"]: section
-            for section in get_response.context["home_screen_props"]["sections"]
+            for section in self._props_sections(get_response.context["home_screen_props"])
         }
         tv_row = sections[MediaTypes.TV.value]["rows"][0]
 
@@ -1615,7 +1769,7 @@ class HomeScreenViewTests(TestCase):
     def test_video_rows_round_trip_when_saving_home_settings(self):
         self._set_enabled_media_types(MediaTypes.VIDEO.value, MediaTypes.TV.value)
         response = self.client.get(reverse("home_screen"))
-        sections = response.context["home_screen_props"]["sections"]
+        sections = self._props_sections(response.context["home_screen_props"])
         video_section = next(section for section in sections if section["media_type"] == "video")
         self.assertTrue(video_section["rows"])
         self.assertIn("status", video_section["rows"][0]["filters"])
@@ -1633,14 +1787,14 @@ class HomeScreenViewTests(TestCase):
     def test_up_next_hide_caught_up_round_trips(self):
         self._set_enabled_media_types(MediaTypes.TV.value)
         response = self.client.get(reverse("home_screen"))
-        sections = response.context["home_screen_props"]["sections"]
+        sections = self._props_sections(response.context["home_screen_props"])
         all_section = next(section for section in sections if section["media_type"] == "all")
         all_section["rows"].append({"row_type": "up_next", "hide_caught_up": True})
         self.client.post(reverse("home_screen"), {"home_screen_sections": json.dumps(sections)})
         row = HomeScreenRow.objects.get(user=self.user, row_type="up_next")
         self.assertEqual(row.filters, {"hide_caught_up": True})
         response = self.client.get(reverse("home_screen"))
-        sections = response.context["home_screen_props"]["sections"]
+        sections = self._props_sections(response.context["home_screen_props"])
         saved = next(
             row
             for section in sections
@@ -2158,7 +2312,7 @@ class HomeScreenViewTests(TestCase):
         )
         sections = {
             section["media_type"]: section
-            for section in response.context["home_screen_props"]["sections"]
+            for section in self._props_sections(response.context["home_screen_props"])
         }
         self.assertEqual(sections[MediaTypes.TV.value]["rows"], [])
 
@@ -2176,7 +2330,7 @@ class HomeScreenViewTests(TestCase):
         )
 
         response = self.client.get(reverse("home_screen"))
-        sections = response.context["home_screen_props"]["sections"]
+        sections = self._props_sections(response.context["home_screen_props"])
         movie_section = next(
             section
             for section in sections
@@ -2209,7 +2363,7 @@ class HomeScreenViewTests(TestCase):
         settings_response = self.client.get(reverse("home_screen"))
         sections = {
             section["media_type"]: section
-            for section in settings_response.context["home_screen_props"]["sections"]
+            for section in self._props_sections(settings_response.context["home_screen_props"])
         }
         self.assertEqual(
             sections[MediaTypes.SEASON.value]["rows"][0]["direction"],

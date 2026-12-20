@@ -259,6 +259,29 @@ For legacy feeds only, start from `cursor=0`. Read `oldest_sequence` and
 Progress does not create history. Completion applies to the identified movie or
 episode only, and a retry never becomes a rewatch.
 
+### Choosing when playback completes
+
+A stop can carry the client's completion threshold as the optional
+`min_progress` query parameter, from 50 to 100 (inclusive):
+
+```http
+POST /api/v1/scrobble/?min_progress=95
+
+{"action": "stop", "media_type": "movie", "ids": {"tmdb": "603"},
+ "progress_percent": 92}
+```
+
+With `min_progress=95`, the stop above stays In Progress and keeps its resume
+position; a stop at 95 or higher completes the title. When the parameter is
+omitted, Floppy keeps its 90% default and its elapsed-seconds fallback for
+clients that send a position without a duration. An explicit `completed`
+flag still overrides the threshold. When a threshold is supplied but progress
+cannot be calculated (for example a position with no duration), Floppy does
+not guess completion from elapsed seconds. A malformed value or one outside
+50–100 returns `400`. The threshold is part of the request's idempotency
+fingerprint: the same `Idempotency-Key` with a different `min_progress`
+returns `409` instead of replaying a different decision.
+
 ### When the user marks something watched by hand
 
 Send the same `stop` you send for a finished title, with `"manual": true`
@@ -352,6 +375,52 @@ IMDb alone. With TMDB as the sole catalog, Floppy uses its series numbering.
 With TheTVDB enabled, both verified default orders must identify the same
 episode at the submitted coordinates. An active episode in the now-playing
 response and webhook uses the same separate series and episode ID objects.
+
+### Retry-safe completion for tracked TMDB movies and TV episodes
+
+Use the same authenticated account and `scrobble:write` token to check
+`GET /api/v1/scrobble/completions/v1/` and submit the viewing. The movie
+query `?tmdb=603` retains the v1 response `{"version":1,"media_type":"movie"}`.
+
+For television, send the series TMDB ID and both coordinates. For example,
+`?media_type=episode&tmdb=701&season_number=1&episode_number=2` must return
+HTTP 200 with this exact identity:
+
+```json
+{"version":1,"media_type":"episode","tmdb":"701","season_number":1,"episode_number":2}
+```
+
+The episode must already have a local canonical item in the authenticated
+user's tracked season. An older movie-only server can answer a query for a
+series with a movie response when their numeric TMDB IDs coincide. Use the
+episode endpoint only after the returned type, series, season and episode all
+match. SQLite and unknown or alternate episode orders cannot advertise this
+capability.
+
+Generate one UUID per viewing and keep its original playback instant with an
+explicit UTC offset. Send a different UUID for a genuine rewatch, even when it
+follows immediately. Preserve the original account, UUID and complete payload
+across retries.
+
+```http
+POST /api/v1/scrobble/completions/v1/
+Idempotency-Key: <viewing UUID>
+Content-Type: application/json
+
+{"media_type":"episode","tmdb":"701","season_number":1,"episode_number":2,
+ "played_at":"2026-01-01T20:30:00Z","position_seconds":2400,"duration_seconds":2400}
+```
+
+An HTTP 200 acknowledgement contains the UUID, positive play ID, and the
+committed instant in UTC. Episode acknowledgements also echo the full episode
+identity. Validate the acknowledgement. Within receipt retention, resubmitting
+the exact event replays that acknowledgement. Changing the payload under the
+same UUID returns HTTP 409. The play and its receipt commit together in
+PostgreSQL. A renewed token for the same user can replay that user's receipt.
+If a response is lost after a guarded submission, keep retrying within the
+receipt horizon using the same guarded event. An account change or an
+unverified response requires reconciliation. A subsequent legacy scrobble
+could otherwise record the same viewing a second time.
 
 ## 4. Offline retries
 
@@ -495,9 +564,12 @@ mirrors watched and resume state through the reliable-sync feeds for Sources,
 Watch Progress. It checks a connection with `GET /api/v1/sync/connections/`.
 
 NuvioTV only knows how far through a title it is, as a percentage, never in
-seconds. So every event carries `progress_percent` (0 to 100), and a stop also
-sends an explicit `completed` flag. Floppy multiplies the percentage by the
-title's length (the event's `duration_seconds` if sent, else the runtime it
+seconds. So every event carries `progress_percent` (0 to 100). A stop also
+carries `min_progress` in the query string for the completion threshold chosen
+by the app's watched-threshold setting, with the player's credits marker taking
+priority when one is known, plus an explicit `completed` flag computed from the
+same threshold for older Floppy servers. Floppy multiplies the percentage by
+the title's length (the event's `duration_seconds` if sent, else the runtime it
 holds) to get the position, so a seek shows on the Now Playing card at the next
 event and a stop leaves a resume point. If it does not know the length, the card
 shows the percentage itself. `position_seconds`, when a client has it, always
@@ -507,8 +579,8 @@ wins over `progress_percent`.
 |---|---|---|
 | Playback starts | `start`, `progress_percent` | Now Playing card at that position |
 | Playback pauses at 1% or more | `pause`, `progress_percent` | Now Playing card, plus resume point stored and In Progress, never Completed |
-| Stop at 90% or more | `stop`, `progress_percent`, `completed: true` | Completed, one play, resume point stored |
-| Stop from 1% to 90% | `stop`, `progress_percent`, `completed: false` | In Progress, never Completed, resume point stored |
+| Stop at or above the threshold | `stop?min_progress=N`, `progress_percent`, `completed: true` | Completed, one play, resume point stored |
+| Stop from 1% to below the threshold | `stop?min_progress=N`, `progress_percent`, `completed: false` | In Progress, never Completed, resume point stored |
 | Stop under 1% | `pause` | Nothing durable (a skim); the Now Playing card expires with the pause timeout |
 
 A `pause` is persisted because a player can exit while paused and never send a
@@ -525,11 +597,9 @@ anime. An event with none of them, an episode with no season and episode number,
 or an episode numbered by TVDB order is not sent, because Floppy never matches by
 title.
 
-The proposed tracker does not send a manual **Mark Watched** yet. It is not
-playback, so the table above does not cover it. A client that adds it sends the
-manual stop described in step 3, and reverses it with the `unwatch` action in
-the same step. The exact bodies are in
-`src/api/tests/test_nuviotv_manual_mark.py` and
+The tracker also sends manual **Mark Watched** as the manual stop described in
+step 3 and reverses it with the `unwatch` action in the same step. The exact
+bodies are in `src/api/tests/test_nuviotv_manual_mark.py` and
 `src/api/tests/test_nuviotv_unwatch.py`.
 
 What it does not do: send seconds (it has none), read history or lists back, or send ratings. The Nuvio and Floppy sides of those

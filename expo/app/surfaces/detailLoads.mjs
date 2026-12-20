@@ -19,10 +19,13 @@ export function loadAlbumWithTracks(request, albumId) {
 }
 
 /** A podcast show and its first page of episodes, requested at the same time. */
-export function loadShowWithEpisodes(request, showId) {
+export function loadShowWithEpisodes(request, showId, childSort) {
   const id = encodeURIComponent(showId);
+  const sort = childSort?.sort
+    ? `&sort=${encodeURIComponent(childSort.sort)}${childSort.direction === 'asc' || childSort.direction === 'desc' ? `&direction=${childSort.direction}` : ''}`
+    : '';
   return both(
     request(`/api/v1/podcasts/shows/${id}/`),
-    request(`/api/v1/podcasts/shows/${id}/episodes/?limit=30&offset=0`),
+    request(`/api/v1/podcasts/shows/${id}/episodes/?limit=30&offset=0${sort}`),
   );
 }

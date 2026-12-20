@@ -389,7 +389,7 @@ class MediaCardTemplateUsageTest(TestCase):
     def template_sources(self):
         """Yield ``(relative path, source)`` for every project template."""
         for path in TEMPLATES_DIR.rglob("*.html"):
-            yield path.relative_to(TEMPLATES_DIR).as_posix(), path.read_text()
+            yield path.relative_to(TEMPLATES_DIR).as_posix(), path.read_text(encoding="utf-8")
 
     def test_no_template_includes_the_card_directly(self):
         """A direct include bypasses the surface table, which is how drift starts."""
@@ -446,7 +446,7 @@ class MediaCardInventoryTest(TestCase):
 
     def sources(self):
         for path in TEMPLATES_DIR.rglob("*.html"):
-            yield path.relative_to(TEMPLATES_DIR).as_posix(), path.read_text()
+            yield path.relative_to(TEMPLATES_DIR).as_posix(), path.read_text(encoding="utf-8")
 
     def test_every_surface_renders_through_react(self):
         """A surface that opts out of React is a new legacy card."""
@@ -456,7 +456,7 @@ class MediaCardInventoryTest(TestCase):
 
     def test_card_template_is_a_shell_without_a_legacy_body(self):
         """React owns the card; the template keeps only the wrapper and first paint."""
-        source = (TEMPLATES_DIR / CARD_TEMPLATE).read_text()
+        source = (TEMPLATES_DIR / CARD_TEMPLATE).read_text(encoding="utf-8")
         for legacy in ("trackOpen", "listsOpen", "x-data", "tapToReveal", "x-show"):
             self.assertNotIn(legacy, source)
         self.assertLess(len(source.splitlines()), 80)
@@ -466,7 +466,7 @@ class MediaCardInventoryTest(TestCase):
             "app/components/history_card.html",
             "app/components/media_card_list.html",
         ):
-            self.assertRegex((TEMPLATES_DIR / name).read_text(), REACT_ENTRY)
+            self.assertRegex((TEMPLATES_DIR / name).read_text(encoding="utf-8"), REACT_ENTRY)
 
     def test_no_template_draws_an_undocumented_card(self):
         """New `media-card` markup must use the tag or be listed as an exception."""
@@ -485,7 +485,7 @@ class MediaCardInventoryTest(TestCase):
         stale = [
             name
             for name in DOCUMENTED_EXCEPTIONS
-            if "media-card" not in (TEMPLATES_DIR / name).read_text()
+            if "media-card" not in (TEMPLATES_DIR / name).read_text(encoding="utf-8")
         ]
         self.assertEqual(stale, [])
 
@@ -557,7 +557,7 @@ class CardProfileContractTest(TestCase):
         missing = [
             name
             for name in PROFILE_CARDS
-            if "card_lines" not in (TEMPLATES_DIR / name).read_text()
+            if "card_lines" not in (TEMPLATES_DIR / name).read_text(encoding="utf-8")
         ]
         self.assertEqual(missing, [])
 

@@ -19,6 +19,7 @@ from app.activity_builders import (
     _normalize_detail_episode_actions,
     _paginate_detail_episodes,
     attach_unwatched_ratings,
+    sort_detail_episodes,
 )
 from app.detail_builders import (
     _build_detail_person_rows,
@@ -1052,6 +1053,7 @@ def season_details(
         MediaTypes.SEASON.value,
     )
     episode_load_more = None
+    episode_sort_context = {}
     if render_secondary_only and season_metadata.get("episodes"):
         season_metadata["episodes"] = _normalize_detail_episode_actions(
             season_metadata["episodes"],
@@ -1060,6 +1062,11 @@ def season_details(
             season_metadata["episodes"],
             request.user,
             season_metadata,
+        )
+        season_metadata["episodes"], episode_sort_context = sort_detail_episodes(
+            request,
+            season_metadata["episodes"],
+            media_type=MediaTypes.SEASON.value,
         )
         season_metadata["episodes"], episode_load_more = _paginate_detail_episodes(
             request,
@@ -1182,6 +1189,7 @@ def season_details(
         "display_provider": source,
         "identity_provider": source,
         "episode_load_more": episode_load_more,
+        **episode_sort_context,
         "provider_series_graph_data": _build_series_graph_from_raw(
             season_number, _raw_graph_episodes, source
         ),
@@ -1206,15 +1214,7 @@ def season_details(
         ),
         **_build_detail_person_rows(season_metadata),
     }
-    logger.info(
-        "detail_render_complete path=%s phase=%s media_type=%s source=%s duration_ms=%.2f",
-        request.path,
-        "secondary" if render_secondary_only else "shell",
-        MediaTypes.SEASON.value,
-        source,
-        (time.perf_counter() - detail_view_started_at) * 1000,
-    )
-    return render(
+    response = render(
         request,
         (
             "app/components/detail_secondary_content.html"
@@ -1223,3 +1223,14 @@ def season_details(
         ),
         context,
     )
+    # Log after render(): template tags (the sidebar props) run inside it, so
+    # logging first reported a fast "complete" while the request still blocked.
+    logger.info(
+        "detail_render_complete path=%s phase=%s media_type=%s source=%s duration_ms=%.2f",
+        request.path,
+        "secondary" if render_secondary_only else "shell",
+        MediaTypes.SEASON.value,
+        source,
+        (time.perf_counter() - detail_view_started_at) * 1000,
+    )
+    return response

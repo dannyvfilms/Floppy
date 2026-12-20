@@ -136,6 +136,11 @@ test('an inset viewport after rotation does not un-open the device', () => {
   stepFrames(20);
   assert.equal(root.dataset.pose, 'open-horizontal');
 
+  // A later resize at the same size is not a fold either.
+  listeners.get('resize')();
+  stepFrames(20);
+  assert.equal(root.dataset.pose, 'open-horizontal');
+
   // Folding while staying in landscape is a real fold, not a rotation:
   // the closed size wins immediately.
   setSize(678, 445);
@@ -166,4 +171,21 @@ test('folding while rotating does not retain the open fold', () => {
   listeners.get('resize')();
   stepFrames(20);
   assert.equal(root.dataset.pose, 'open-horizontal');
+});
+
+test('a window shorter than the large viewport is marked, and the mark clears when it recovers', () => {
+  setEnv({});
+  envValues['--viewport-lvh'] = '669px';
+  try {
+    setSize(951, 587);
+    watchDevicePose();
+    stepFrames(10);
+    assert.equal(root.dataset.viewportInset, '82');
+    setSize(951, 669);
+    listeners.get('resize')();
+    stepFrames(10);
+    assert.equal(root.dataset.viewportInset, undefined);
+  } finally {
+    delete envValues['--viewport-lvh'];
+  }
 });

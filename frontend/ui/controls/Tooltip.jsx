@@ -54,6 +54,9 @@ export function Tooltip({
   const isControlled = open !== undefined;
   const visible = isControlled ? Boolean(open) : internalOpen;
   const colors = { ...FALLBACK_PALETTE, ...(palette || {}) };
+  // The circle and letter follow the theme's text colour: the fixed gray vanished on light.
+  if (palette?.textSecondary && !palette.triggerText) colors.triggerText = palette.textSecondary;
+  if (palette?.textSecondary && !palette.triggerBorder) colors.triggerBorder = palette.textSecondary;
   const fontSize = colors.fontSize ?? 12;
   const side = PLACEMENTS.has(placement) ? placement : 'top';
   const content = text ?? label ?? '';

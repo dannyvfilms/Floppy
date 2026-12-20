@@ -30,7 +30,8 @@ _CHOICE_PREFERENCE_FIELDS = (
     "time_format",
     "currency",
     "week_start_day",
-    "activity_history_view",
+    "statistics_activity_trend",
+    "statistics_activity_view",
     "duration_format",
     "game_logging_style",
     "mobile_grid_layout",
@@ -48,6 +49,7 @@ _CHOICE_PREFERENCE_FIELDS = (
 )
 
 _BOOLEAN_PREFERENCE_FIELDS = (
+    "show_library_progress_controls",
     "show_recommendations",
     "hide_completed_recommendations",
     "hide_zero_rating",

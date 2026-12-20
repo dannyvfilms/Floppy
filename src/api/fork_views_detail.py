@@ -15,7 +15,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
-from app import carousel
+from app import carousel, favorites
 from app import models as app_models
 from app.activity_builders import (
     _build_detail_activity_state,
@@ -36,6 +36,7 @@ from app.detail_builders import (
 )
 from app.detail_related import enrich_detail_related_cards, enrich_detail_seasons
 from app.detail_secondary_props import (
+    game_group_links,
     genre_library_counts,
     nonempty_list,
     platform_collection_counts,
@@ -48,6 +49,7 @@ from app.models import CollectionEntry, Episode, Item, MediaTypes
 from app.providers import manual, rottentomatoes, services, tmdb
 from app.services import metadata_fields, metadata_resolution, youtube_game_watch
 from app.services.metadata_fallback import stored_metadata_fallback
+from app.services.rewatch_progress import rewatch_state_payload
 from app.tag_views import build_detail_tag_sections
 from app.templatetags.app_tags import (
     media_url,
@@ -232,6 +234,10 @@ def _tracking_entries(viewer, item, *, public_view, can_write, media_type, track
             "reading_time": getattr(entry, "reading_time", None),
             "start_date": _primitive(entry.start_date), "end_date": _primitive(entry.end_date),
             "notes": entry.notes,
+            "review_visibility": getattr(entry, "review_visibility", "private"),
+            "review_contains_spoilers": bool(
+                getattr(entry, "review_contains_spoilers", False)
+            ),
             "can_edit": can_write,
         })
     return results, count
@@ -241,7 +247,7 @@ _primitive = primitive
 
 
 def _secondary_detail(
-    metadata, item, source, media_type, route_media_type, viewer, book_formats, *, language,
+    metadata, item, source, media_type, route_media_type, viewer, book_formats, *, language, can_write,
 ):
     """Project the web detail sidebar without rendering HTML or doing writes."""
     authors = []
@@ -328,12 +334,29 @@ def _secondary_detail(
             watch_providers = sorted(merged.values(), key=lambda provider: provider.get("display_priority", 999))
 
     details, display_details, promotion = project_details(metadata.get("details"), media_type, viewer)
+    groups = (
+        game_group_links(item, metadata, source=source)
+        if media_type == "game"
+        else {"franchise": [], "collection": []}
+    )
+    from app.services.media_associations import (
+        personal_media_for_item,
+        related_media_detail,
+    )
+    from app.services.video_game_associations import video_game_detail
+
     return {
+        "related_media": related_media_detail(viewer, item) if can_write else None,
+        "personal_media": personal_media_for_item(viewer, item)
+        if can_write and not getattr(viewer, "is_demo", False) else [],
+        "video_game": video_game_detail(viewer, item) if can_write else None,
         "details": _primitive(details),
         "display_details": display_details,
         "labels": sidebar_labels(),
         "authors_linked": authors,
         "studios_linked": studios,
+        "franchises_linked": groups["franchise"],
+        "collections_linked": groups["collection"],
         "author_detail_keys": ["author", "authors", "people"],
         "studio_detail_keys": ["studios", "companies"],
         "book_formats_replaces": "format" if book_formats else "",
@@ -638,9 +661,9 @@ class DetailPageView(drf_views.APIView):
             youtube_watch_pending = (
                 can_show_youtube_watch and youtube_game_watch.request_game_backfill(viewer, item)
             )
+            watch = youtube_game_watch.cached_watched_for_game(viewer, item) if can_show_youtube_watch else None
             response = Response({
-                "youtube_watch": youtube_game_watch.cached_watched_for_game(viewer, item)
-                if can_show_youtube_watch else None,
+                "youtube_watch": watch,
                 "youtube_watch_pending": youtube_watch_pending,
             })
             response["Cache-Control"] = "private, no-store"
@@ -1004,6 +1027,10 @@ class DetailPageView(drf_views.APIView):
             "progress": progress,
             "max_progress": metadata.get("max_progress"),
             "notes": getattr(tracked, "notes", ""),
+            "review_visibility": getattr(tracked, "review_visibility", "private"),
+            "review_contains_spoilers": bool(
+                getattr(tracked, "review_contains_spoilers", False)
+            ),
         }
         history = []
         if tracked is not None and not public_view:
@@ -1100,7 +1127,7 @@ class DetailPageView(drf_views.APIView):
             },
             "secondary": _secondary_detail(
                 metadata, item, source, detail_type, media_type,
-                scope_viewer, book_formats, language=preference_language,
+                scope_viewer, book_formats, language=preference_language, can_write=can_write,
             ),
             "sections": sections,
             "score_chips": _primitive(score_chips),
@@ -1128,6 +1155,16 @@ class DetailPageView(drf_views.APIView):
                     rating_scales.entry_payload(viewer, tracked)
                     if tracked is not None and viewer and not public_view else None
                 ),
+            },
+            # Favorites are tag membership, independent of the score. The item id
+            # lets the app write the same reserved tag the web heart uses.
+            "favorite": {
+                "enabled": bool(viewer and not public_view and item is not None),
+                "value": (
+                    favorites.is_favorite(viewer, item)
+                    if viewer and not public_view and item is not None else False
+                ),
+                "item_id": item.id if item is not None else None,
             },
             "tracking": tracking,
             "tracking_entries": tracking_entries,
@@ -1703,6 +1740,10 @@ class MediaProgressCardView(drf_views.APIView):
         if breakdown.percent is None:
             return Response({"detail": "Progress is not tracked."}, status=HTTP.NOT_FOUND)
         payload = _progress_payload(_presentation(breakdown))
+        payload["rewatch_state"] = rewatch_state_payload(
+            breakdown,
+            season=instance if isinstance(instance, Season) else None,
+        )
         payload["watched_text"] = _watched_text(instance)
         return Response(payload)
 
@@ -1719,6 +1760,195 @@ class MediaSeasonProgressCardView(MediaProgressCardView):
     def get(self, request, media_type, source, media_id, season_number):
         """Return the season's progress card and breakdown model."""
         return super().get(request, media_type, source, media_id, season_number)
+
+
+_REWATCH_MEDIA_TYPES = (MediaTypes.TV.value, MediaTypes.ANIME.value)
+
+
+# /api/v1/media/tv/[source]/[id]/rewatch/
+# /api/v1/media/tv/[source]/[id]/[season]/rewatch/
+class MediaRewatchView(MediaProgressCardView):
+    """Read and manage a show's or season's rewatch pass.
+
+    GET returns the current run — explicit pass or inferred replay, never
+    both conflated — with lifetime progress kept separate. POST runs
+    ``start``, ``stop`` or ``cancel`` (the last needs the displayed
+    ``run_key``) and returns the fresh state; a stale cancel is a 409
+    carrying that fresh state so a client can adopt it without a re-read.
+    """
+
+    def _resolve(self, request, media_type, source, media_id, season_number):
+        """Return the caller's tracker for the address, or None."""
+        tracked_type = (
+            MediaTypes.SEASON.value if season_number is not None else media_type
+        )
+        filters = app_models.BasicMedia.objects.filter_media(
+            request.user,
+            media_id,
+            tracked_type,
+            source,
+            season_number=season_number,
+            library_media_type=request.query_params.get("library_media_type"),
+        )
+        select = ["item"]
+        if season_number is not None:
+            select.append("related_tv__item")
+        return filters.select_related(*select).first()
+
+    def _payload(self, media_type, source, media_id, season_number, breakdown, season=None):
+        media = {
+            "media_type": media_type,
+            "source": source,
+            "media_id": str(media_id),
+        }
+        if season_number is not None:
+            media["season_number"] = int(season_number)
+        return {
+            "media": media,
+            "scope": "season" if season_number is not None else "show",
+            **rewatch_state_payload(breakdown, season=season),
+        }
+
+    def _unsupported(self):
+        return Response(
+            {"detail": "Rewatches are supported only for tv and anime shows."},
+            status=HTTP.BAD_REQUEST,
+        )
+
+    def _missing(self):
+        return Response(
+            {"detail": "Rewatch is only available for tracked shows and seasons."},
+            status=HTTP.NOT_FOUND,
+        )
+
+    @extend_schema(
+        operation_id="retrieveMediaRewatch",
+        responses={
+            200: OpenApiTypes.OBJECT,
+            400: DetailErrorSerializer,
+            404: DetailErrorSerializer,
+        },
+    )
+    def get(self, request, media_type, source, media_id, season_number=None):
+        """Return the current rewatch state for a tracked show or season."""
+        from app.services.progress_breakdown import build_progress_breakdown
+
+        if media_type not in _REWATCH_MEDIA_TYPES:
+            return self._unsupported()
+        instance = self._resolve(request, media_type, source, media_id, season_number)
+        if instance is None:
+            return self._missing()
+        season = instance if season_number is not None else None
+        breakdown = build_progress_breakdown(
+            **({"season": season} if season is not None else {"tv": instance}),
+        )
+        return Response(self._payload(media_type, source, media_id, season_number, breakdown, season))
+
+    @extend_schema(
+        operation_id="createMediaRewatchAction",
+        request=OpenApiTypes.OBJECT,
+        responses={200: OpenApiTypes.OBJECT, 400: DetailErrorSerializer, 404: DetailErrorSerializer, 409: OpenApiTypes.OBJECT},
+    )
+    def post(self, request, media_type, source, media_id, season_number=None):
+        """Start, stop or cancel a rewatch pass; returns the fresh state."""
+        from app.models import RewatchAlreadyCompleteError
+        from app.services import rewatch_actions
+        from app.services.rewatch_actions import StaleRewatchRunError
+
+        if media_type not in _REWATCH_MEDIA_TYPES:
+            return self._unsupported()
+        if getattr(request.user, "is_demo", False):
+            return Response(
+                {"detail": "This section is view-only for demo accounts."},
+                status=HTTP.FORBIDDEN,
+            )
+        data = request.data
+        action = data.get("action")
+        if action not in ("start", "stop", "cancel"):
+            return Response(
+                {"detail": "action must be 'start', 'stop', or 'cancel'.", "code": "invalid_rewatch_action"},
+                status=HTTP.BAD_REQUEST,
+            )
+        instance = self._resolve(request, media_type, source, media_id, season_number)
+        if instance is None:
+            return self._missing()
+        season = instance if season_number is not None else None
+        tv = season.related_tv if season is not None else instance
+        try:
+            if action == "start":
+                result = rewatch_actions.start_rewatch(
+                    tv, season=season, started_at_raw=data.get("rewatch_started_at"),
+                )
+            elif action == "stop":
+                result = rewatch_actions.stop_rewatch(tv, season=season)
+            else:
+                if not data.get("run_key"):
+                    return Response(
+                        {"detail": "run_key is required to cancel a rewatch run.", "code": "rewatch_run_key_required"},
+                        status=HTTP.BAD_REQUEST,
+                    )
+                result = rewatch_actions.cancel_rewatch_run(
+                    tv, season=season, run_key=data.get("run_key"),
+                )
+        except ValueError:
+            return Response(
+                {"detail": "Enter a rewatch start date in the past.", "code": "invalid_rewatch_start"},
+                status=HTTP.BAD_REQUEST,
+            )
+        except RewatchAlreadyCompleteError as error:
+            return Response(
+                {"detail": error.message, "code": "rewatch_already_complete"},
+                status=HTTP.BAD_REQUEST,
+            )
+        except StaleRewatchRunError as stale:
+            payload = self._payload(
+                media_type, source, media_id, season_number, stale.breakdown, season,
+            )
+            return Response(
+                {
+                    **payload,
+                    "detail": "Rewatch progress changed. Review the current run.",
+                    "code": "rewatch_run_changed",
+                },
+                status=HTTP.CONFLICT,
+            )
+        payload = self._payload(
+            media_type, source, media_id, season_number, result.breakdown, season,
+        )
+        if action == "start":
+            payload["skipped_season_numbers"] = sorted(
+                skipped.item.season_number for skipped in result.skipped_seasons
+            )
+            payload["already_active"] = result.already_active
+        return Response(payload)
+
+
+# /api/v1/media/tv/[source]/[id]/[season]/rewatch/
+class MediaSeasonRewatchView(MediaRewatchView):
+    """Season variant of MediaRewatchView."""
+
+    @extend_schema(
+        operation_id="retrieveMediaSeasonRewatch",
+        parameters=[MEDIA_TYPE_TV_ONLY_PARAM],
+        responses={
+            200: OpenApiTypes.OBJECT,
+            400: DetailErrorSerializer,
+            404: DetailErrorSerializer,
+        },
+    )
+    def get(self, request, media_type, source, media_id, season_number):
+        """Return the season's current rewatch state."""
+        return super().get(request, media_type, source, media_id, season_number)
+
+    @extend_schema(
+        operation_id="createMediaSeasonRewatchAction",
+        parameters=[MEDIA_TYPE_TV_ONLY_PARAM],
+        request=OpenApiTypes.OBJECT,
+        responses={200: OpenApiTypes.OBJECT, 400: DetailErrorSerializer, 404: DetailErrorSerializer, 409: OpenApiTypes.OBJECT},
+    )
+    def post(self, request, media_type, source, media_id, season_number):
+        """Start, stop or cancel the season's rewatch pass."""
+        return super().post(request, media_type, source, media_id, season_number)
 
 
 # /api/v1/media/[type]/[source]/[id]/checkin/
@@ -1909,7 +2139,39 @@ class MediaIssuesView(drf_views.APIView):
             return Response({"detail": "limit and offset must be integers."}, status=HTTP.BAD_REQUEST)
         metadata = services.get_media_metadata(media_type, media_id, source)
         issues = _enrich_comic_issues(metadata.get("issues") or [], request.user, source)
+        # Child sort (issue #1958): catalog sorts over the full issue
+        # list before slicing; limit/offset URLs keep the sort params.
+        from django.utils.translation import gettext_lazy
+
+        from app.library_query.sorts import (
+            CHILD_CATALOG_SORT_KEYS,
+            child_sort_options,
+            resolve_child_sort,
+            sort_child_dicts,
+        )
+
+        issue_sort_keys = CHILD_CATALOG_SORT_KEYS - {"runtime"}
+        sort_param = request.query_params.get("sort") or request.query_params.get("episode_sort")
+        resolved_sort = None
+        resolved_direction = None
+        if sort_param:
+            resolved_sort, resolved_direction = resolve_child_sort(
+                sort_param,
+                request.query_params.get("direction") or request.query_params.get("episode_direction"),
+                issue_sort_keys,
+                default_key="number",
+                default_direction="asc",
+            )
+            issues = sort_child_dicts(issues, resolved_sort, resolved_direction)
         return Response({
+            "sorts": child_sort_options(
+                issue_sort_keys,
+                media_type=MediaTypes.COMIC.value,
+                number_label=gettext_lazy("Issue Number"),
+                release_label=gettext_lazy("Release Date"),
+            ),
+            "sort": resolved_sort,
+            "direction": resolved_direction,
             "pagination": {"total": len(issues), "limit": limit, "offset": offset},
             "results": [
                 {
@@ -1935,6 +2197,12 @@ class MediaAnimeEpisodesView(drf_views.APIView):
         from django.db.models import OuterRef, Q, Subquery
 
         from app.activity_builders import _paginate_detail_episodes
+        from app.library_query.sorts import (
+            CHILD_CATALOG_SORT_KEYS,
+            child_sort_options,
+            resolve_child_sort,
+            sort_child_dicts,
+        )
         from app.metadata_sync_views import _build_flat_anime_episode_preview
         from app.models import BasicMedia, Episode
         from app.providers import services
@@ -1958,6 +2226,23 @@ class MediaAnimeEpisodesView(drf_views.APIView):
                 media_id=media_id, base_metadata=metadata, metadata_resolution_result=resolved,
             ) or []
         total = len(rows)
+        # Child sort (issue #1958): catalog sorts over the full preview
+        # list before batching; the load-more querystring carries the
+        # sort params to the next batch.
+        from django.utils.translation import gettext_lazy
+
+        sort_param = request.query_params.get("sort") or request.query_params.get("episode_sort")
+        resolved_sort = None
+        resolved_direction = None
+        if sort_param:
+            resolved_sort, resolved_direction = resolve_child_sort(
+                sort_param,
+                request.query_params.get("direction") or request.query_params.get("episode_direction"),
+                CHILD_CATALOG_SORT_KEYS,
+                default_key="number",
+                default_direction="asc",
+            )
+            rows = sort_child_dicts(rows, resolved_sort, resolved_direction)
         rows, load_more = _paginate_detail_episodes(request, rows)
         # A rating without a watch is deliberately absent from Episode.objects
         # and the web preview's history. Resolve only this page's identities,
@@ -1989,6 +2274,13 @@ class MediaAnimeEpisodesView(drf_views.APIView):
         token = request.auth
         can_write = not hasattr(token, "has_scope") or token.has_scope("watchlist:write")
         return Response({"pagination": {"total": total}, "load_more": load_more,
+                         "sorts": child_sort_options(
+                             CHILD_CATALOG_SORT_KEYS,
+                             media_type=MediaTypes.ANIME.value,
+                             number_label=gettext_lazy("Episode Number"),
+                             release_label=gettext_lazy("Air Date"),
+                         ),
+                         "sort": resolved_sort, "direction": resolved_direction,
                          "related": related, "results": [
             {
                 "item": {

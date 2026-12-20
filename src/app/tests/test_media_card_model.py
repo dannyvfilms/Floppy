@@ -7,7 +7,13 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 
 from app.card_surfaces import card_context
-from app.media_card_model import _corner_chips, _progress_bar, card_model, card_shape
+from app.media_card_model import (
+    _corner_chips,
+    _progress_bar,
+    _progress_text,
+    card_model,
+    card_shape,
+)
 from app.models import Item, MediaTypes, Movie, Sources, Status
 
 
@@ -260,3 +266,25 @@ class UpNextEpisodeActionsTest(TestCase):
         self.assertNotIn("/season/", home["href"])
         public = card_model(card_context({"user": self.user, "public_view": True}, "up_next", {"item": self.item, "media": self.tv}))
         self.assertNotIn("/season/", public["href"])
+
+
+class TvProgressTextTest(TestCase):
+    """A show's card counts distinct watched episodes, not furthest positions."""
+
+    def test_continuous_numbering_counts_watched_episodes(self):
+        """Seasons numbered 1-62 and 63-117 read as 117 watched, not 62 + 117."""
+        media = SimpleNamespace(progress=179, completed_episode_count=117, max_progress=148)
+        self.assertEqual(
+            _progress_text({"media": media, "user": None}, MediaTypes.TV.value),
+            "• 117 / 148 episodes",
+        )
+
+    def test_aggregated_progress_is_unchanged(self):
+        """Duplicate entries keep their summed value."""
+        media = SimpleNamespace(
+            progress=5, completed_episode_count=5, aggregated_progress=12, max_progress=20,
+        )
+        self.assertEqual(
+            _progress_text({"media": media, "user": None}, MediaTypes.TV.value),
+            "• 12 / 20 episodes",
+        )

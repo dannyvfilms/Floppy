@@ -6089,7 +6089,7 @@ msgstr ""
 "этот раздел."
 
 #: templates/app/home.html:122
-msgid "Open Home Screen Settings"
+msgid "Configure Home Screen"
 msgstr "Открыть настройки главного экрана"
 
 #: templates/app/media_details.html:11

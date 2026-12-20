@@ -15,7 +15,7 @@ import { DropdownBackItem, DropdownItem, DropdownMenu } from './DropdownMenu';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
 import { normalizeCalendarStatuses, toggleCalendarStatus } from './calendarFilterState';
-import { cardTypography } from './cardTypography';
+import { denseItemSize, textRoles } from './textRoles';
 import { CardRow } from './CardRow';
 
 const DEFAULT_PALETTE = {
@@ -1119,8 +1119,8 @@ function createStyles(colors, compact) {
       backgroundColor: colors.surfaceMutedSoft,
     },
     agendaHeading: { flexShrink: 1, gap: 2 },
-    agendaTitle: { color: colors.text, ...cardTypography.title },
-    agendaCount: { color: colors.textMuted, ...cardTypography.secondary },
+    agendaTitle: { color: colors.text, fontSize: textRoles.cardTitle.fontSize },
+    agendaCount: { color: colors.textMuted, fontSize: textRoles.meta.fontSize },
     agendaClose: {
       width: 32,
       height: 32,
@@ -1164,7 +1164,7 @@ function createStyles(colors, compact) {
     },
     agendaSectionTitle: {
       color: colors.textSecondary,
-      ...cardTypography.item,
+      fontSize: denseItemSize,
       paddingHorizontal: 16,
       paddingVertical: 2,
     },
@@ -1180,8 +1180,8 @@ function createStyles(colors, compact) {
       borderRadius: 6,
       backgroundColor: colors.surfaceStrong,
     },
-    releaseTitle: { color: colors.text, ...cardTypography.rowTitle },
-    releaseSubtitle: { flexShrink: 1, ...cardTypography.rowMeta },
+    releaseTitle: { color: colors.text, fontSize: textRoles.cardTitle.fontSize, fontWeight: textRoles.cardTitle.fontWeight },
+    releaseSubtitle: { flexShrink: 1, fontSize: textRoles.caption.fontSize, lineHeight: textRoles.caption.lineHeight },
     listStack: { gap: 24 },
     // Day cards match the release list: muted card, gray-600 header (indigo-600
     // for today), roomy body.

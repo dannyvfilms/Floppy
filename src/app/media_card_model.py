@@ -228,6 +228,11 @@ def _progress_text(ctx, media_type):
         return f"• {fmt_max_}{tail}"
     if _safe(media, "max_progress") and media_type != MediaTypes.MOVIE.value:
         value = aggregated if aggregated is not None else _safe(media, "progress")
+        if media_type == MediaTypes.TV.value and aggregated is None:
+            # TV.progress sums each season's furthest episode number, which
+            # overcounts shows numbered continuously across seasons. Count
+            # distinct watched episodes, like Season cards and the progress bar.
+            value = _safe(media, "completed_episode_count")
         if not (value or media_type == MediaTypes.SEASON.value):
             return ""
         count = app_tags.safe_count(_safe(media, "max_progress"))
@@ -1136,7 +1141,7 @@ def rating_model(ctx, media_type):
     }
 
 
-def progress_changer_model(media, csrf_token=""):
+def progress_changer_model(media, csrf_token="", library_card=False):
     """Return the shared quick-progress control's props for one tracked row."""
     media_type = media.item.media_type
     percentage = bool(getattr(media, "progress_is_percentage", False))
@@ -1173,6 +1178,10 @@ def progress_changer_model(media, csrf_token=""):
         "increaseLabel": str(_("Increase progress")),
         "url": reverse("progress_edit", args=[media_type, media.id]),
         "target": f"progress-{media_type}-{media.id}",
+        "status": str(
+            getattr(media, "aggregated_status", None) or getattr(media, "status", None) or ""
+        ),
+        "libraryCard": bool(library_card),
         "csrfToken": str(csrf_token or ""),
         "watchOperationId": (
             app_tags.watch_operation_id()

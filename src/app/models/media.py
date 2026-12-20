@@ -1,4 +1,5 @@
 import logging
+import uuid
 
 from django.apps import apps
 from django.conf import settings
@@ -16,7 +17,7 @@ from simple_history.models import HistoricalRecords
 
 import app
 from app import providers
-from app.models.choices import MediaTypes, Sources, Status
+from app.models.choices import MediaTypes, ReviewVisibility, Sources, Status
 from app.models.item import Item
 from app.models.manager import MediaManager
 from app.services.sync_lock import serialized_state_write
@@ -96,6 +97,9 @@ class Media(models.Model):
             "progressed_at",
             "scored_at",
             "user",
+            "review_visibility",
+            "review_contains_spoilers",
+            "review_uuid",
             "related_tv",
             "created_at",
             "updated_at",
@@ -145,6 +149,20 @@ class Media(models.Model):
     start_date = models.DateTimeField(null=True, blank=True)
     end_date = models.DateTimeField(null=True, blank=True)
     notes = models.TextField(blank=True, default="")
+    # Review publication for this note (issue #2449). The note text stays
+    # the single source; these fields only say whether/how it is shared.
+    review_visibility = models.CharField(
+        max_length=10,
+        choices=ReviewVisibility.choices,
+        default=ReviewVisibility.PRIVATE,
+    )
+    review_contains_spoilers = models.BooleanField(default=False)
+    # Nullable so adding the column on SQLite never remakes the table (a
+    # remake would drop the raw-SQL guard triggers other migrations made);
+    # the Python default and migration backfill assign every row a uuid.
+    review_uuid = models.UUIDField(
+        null=True, blank=True, default=uuid.uuid4, editable=False, db_index=True
+    )
     # How this row was created: a short free-text label. Built-in writers use
     # conventional values ("plex", "jellyfin", "trakt", "manual", …); the user
     # can override it with any text (e.g. "Theatre") from the edit UI. Named
@@ -388,6 +406,10 @@ class Media(models.Model):
 
     def process_status(self):
         """Update fields depending on the status of the media."""
+        tmdb_movie = (
+            self.item.media_type == MediaTypes.MOVIE.value
+            and self.item.source == Sources.TMDB.value
+        )
         if self.status == Status.COMPLETED.value:
             # Music and board game progress are play-count based; don't overwrite on status changes.
             if self.item.media_type in (
@@ -395,6 +417,9 @@ class Media(models.Model):
                 MediaTypes.BOARDGAME.value,
             ):
                 max_progress = None
+            # A TMDB movie's units are completed views, independent of metadata.
+            elif tmdb_movie:
+                max_progress = 1
             # Podcasts and videos already know their length. Don't ask a provider.
             elif self.item.media_type in (
                 MediaTypes.PODCAST.value,
@@ -429,7 +454,12 @@ class Media(models.Model):
             MediaTypes.PODCAST.value,
             MediaTypes.VIDEO.value,
         ):
-            self.item.fetch_releases(delay=True)
+            if tmdb_movie:
+                transaction.on_commit(
+                    lambda: self.item.fetch_releases(delay=True), robust=True
+                )
+            else:
+                self.item.fetch_releases(delay=True)
 
     @property
     def formatted_score(self):
@@ -1107,7 +1137,7 @@ class Movie(Media):
         if self.end_date is None or end_date > self.end_date:
             self.end_date = end_date
             self.status = Status.COMPLETED.value
-            update_fields += ["end_date", "status"]
+            update_fields += ["end_date", "status", "progress"]
 
         if entry_source and self.entry_source != entry_source:
             self.entry_source = entry_source

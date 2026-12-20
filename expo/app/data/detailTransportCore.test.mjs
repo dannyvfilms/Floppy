@@ -5,6 +5,8 @@ import {
   activitySessionQuery,
   activityLine,
   activityLineWithWatched,
+  childSortFromPayload,
+  childSortParams,
   detailHeaderText,
   detailModelFromPayloads,
   detailRows,
@@ -15,6 +17,7 @@ import {
   identityKey,
   mediaPath,
   notesFromConsumptions,
+  rewatchActionPath,
   statusLabel,
   detailArtworkUri,
   detailSynopsisFromPayload,
@@ -263,6 +266,21 @@ test('mediaPath builds tv routes for seasons and episodes', () => {
   );
 });
 
+test('rewatchActionPath mirrors the progress-card routes', () => {
+  assert.equal(
+    rewatchActionPath({ mediaType: 'tv', source: 'tmdb', mediaId: '7' }),
+    '/api/v1/media/tv/tmdb/7/rewatch/',
+  );
+  assert.equal(
+    rewatchActionPath({ mediaType: 'season', source: 'tmdb', mediaId: '7', seasonNumber: 2 }),
+    '/api/v1/media/tv/tmdb/7/2/rewatch/',
+  );
+  assert.equal(
+    rewatchActionPath({ mediaType: 'season', libraryMediaType: 'anime', source: 'tmdb', mediaId: '7', seasonNumber: 2 }),
+    '/api/v1/media/tv/tmdb/7/2/rewatch/?library_media_type=anime',
+  );
+});
+
 test('identityKey separates episodes of one show', () => {
   const base = { mediaType: 'episode', source: 'tmdb', mediaId: '7', seasonNumber: 1 };
   assert.notEqual(identityKey({ ...base, episodeNumber: 1 }), identityKey({ ...base, episodeNumber: 2 }));
@@ -377,11 +395,13 @@ test('activityLine matches the web subtitle', () => {
 
 test('notes and history rows come from the consumptions', () => {
   const rows = [
-    { consumption_id: 4, status: 3, notes: 'great', end_date: '2026-03-01T00:00:00Z', score: 9 },
+    { consumption_id: 4, status: 3, notes: 'great', end_date: '2026-03-01T00:00:00Z', score: 9, review_visibility: 'public', review_contains_spoilers: true },
     { consumption_id: 3, status: 3, notes: '  ', end_date: '2026-01-01T00:00:00Z' },
   ];
   assert.equal(notesFromConsumptions(rows).length, 1);
   assert.equal(notesFromConsumptions(rows)[0].id, '4');
+  assert.equal(notesFromConsumptions(rows)[0].reviewVisibility, 'public');
+  assert.equal(notesFromConsumptions(rows)[0].reviewContainsSpoilers, true);
   const history = historyFromConsumptions(rows);
   assert.equal(history.length, 2);
   assert.equal(history[0].title, 'Completed');

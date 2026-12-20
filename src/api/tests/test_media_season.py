@@ -1271,6 +1271,61 @@ class MediaSeasonTests(FloppyApiTestCase):
             check_media_structure(self, episode)
 
     @patch("api.views.services.get_media_metadata")
+    def test_season_episodes_sort_globally_before_pagination(self, mock_metadata):
+        """A requested sort orders the whole season, then pages slice it."""
+        tracked_item = self.items_by_type[MediaTypes.EPISODE.value][0]
+        mock_metadata.return_value = {
+            "episodes": [
+                {
+                    "episode_number": number,
+                    "season_number": 1,
+                    "show_id": tracked_item.media_id,
+                    "title": title,
+                    "air_date": air_date,
+                }
+                for number, title, air_date in (
+                    (2, "Beta", "2024-01-02"),
+                    (1, "Alpha", "2024-01-01"),
+                    (3, "Gamma", None),
+                )
+            ],
+        }
+
+        def numbers(params):
+            response = self.call_api(
+                "get",
+                "api_media_season_episodes",
+                args=("tv", tracked_item.source, tracked_item.media_id, 1),
+                params=params,
+                headers=self.auth_headers,
+            )
+            self.assertEqual(response.status_code, 200)
+            payload = response.json()
+            return payload, [row["item"]["episode_number"] for row in payload["results"]]
+
+        # No sort requested: the provider's canonical order stands.
+        payload, got = numbers({})
+        self.assertEqual(got, [2, 1, 3])
+        self.assertIsNone(payload["sort"])
+        self.assertIn("title", [option["value"] for option in payload["sorts"]])
+
+        # Title descending, paged through the global order.
+        payload, got = numbers({"sort": "title", "direction": "desc", "limit": 2, "offset": 0})
+        self.assertEqual((payload["sort"], payload["direction"]), ("title", "desc"))
+        self.assertEqual(got, [3, 2])
+        _, got = numbers({"sort": "title", "direction": "desc", "limit": 2, "offset": 2})
+        self.assertEqual(got, [1])
+
+        # Oldest first: the undated episode stays last.
+        _, got = numbers({"sort": "release_date", "direction": "asc"})
+        self.assertEqual(got, [1, 2, 3])
+
+        # An unsupported sort falls back to episode number, never errors.
+        payload, got = numbers({"sort": "score", "direction": "desc"})
+        self.assertEqual((payload["sort"], payload["direction"]), ("number", "asc"))
+        self.assertEqual(got, [1, 2, 3])
+
+    @patch("api.views.services.get_media_metadata")
     def test_season_episodes_memberships_include_untracked_and_visible_lists(
         self,
         mock_metadata,

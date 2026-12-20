@@ -604,7 +604,7 @@ Custom admin classes for music models:
 ## Statistics
 
 - Music is included in the global statistics rollups (`src/app/statistics.py`).
-- `get_music_consumption_stats` computes minutes played (not hours), chart data, and top tracks/albums/artists from play history.
+- `statistics_day_builder` records minutes played (not hours) per day, and `statistics_aggregator` builds the chart data and top tracks/albums/artists from those days.
 - Genre/decade/country rollups come from album → artist metadata (track genres used as fallback); country codes are expanded to full country names for display.
 - Durations use track runtime minutes when available; otherwise fall back to album track matches or Item runtime. Minutes are multiplied by play count for aggregate time.
 - Statistics cache (`statistics_cache`) and history cache include music so stats/history pages stay fast.

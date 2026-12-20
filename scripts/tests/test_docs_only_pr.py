@@ -27,7 +27,6 @@ SUITE_JOBS = (
     "test_db_template",
     "discover",
     "test_shards",
-    "browser_regressions",
     "oauth_postgres",
     "migration_checks",
     "upgrade",

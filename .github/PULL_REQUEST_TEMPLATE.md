@@ -14,6 +14,17 @@ For a bug: what someone saw, why it happened, and how this stops it.
 
 <!-- Fixes #123 / Refs #456 -->
 
+<!-- For UI changes, run npm run ui:plan and npm run ui:find. Add a standalone line outside this
+comment like "UI families: tracking, date", and one like
+"Design contracts: C-ROW, A-SETTINGS" from ui:find, ui:plan or ui:review.
+Name the owner and example you inspected, any missing capability and why reuse or extension fits.
+For layout or retirement without a changed direct control, explain the
+existing composition on a standalone UI composition: line instead.
+Run npm run ui:review -- origin/latest. For a protected change, show the
+unmet need, alternatives tried, affected callers, smallest and widest examples,
+keyboard and failure behavior, platform comparisons and the rollback plan.
+Link real evidence. Leave design acceptance to the maintainer: an approving review on contributor PRs, and marking a maintainer PR ready only after reading its reported scopes. -->
+
 ## Before and after
 
 <!--
