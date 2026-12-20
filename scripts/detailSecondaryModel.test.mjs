@@ -68,6 +68,8 @@ test('game and YouTube data retain the existing shared MediumExtras contract', (
     sourceUrl: 'https://howlongtobeat.com/game/1', cards: [{ label: 'Main Story', value: '12h', count: 6, glyph: '◷' }] });
   assert.deepEqual(model.youtubeWatch, { seconds: 3600, hoursLabel: '1h', videos: 2, videosWithoutTime: 1,
     channels: [{ name: 'Archive', seconds: 0, percent: 0 }] });
+  const items = [{ source: 'youtube', media_id: 'video-1', title: 'A video' }];
+  assert.deepEqual(detailSecondaryModel({ youtube_watch: { items } }).youtubeWatch.items, items);
   assert.deepEqual(detailSecondaryModel({ identity: { media_type: 'game' } }).gameLengths,
     { available: false, pending: false, sourceLabel: '', sourceUrl: '', cards: [] });
   assert.equal(detailSecondaryModel({ identity: { media_type: 'movie' } }).gameLengths, null);
