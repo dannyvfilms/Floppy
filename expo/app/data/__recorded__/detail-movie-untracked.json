@@ -285,6 +285,7 @@
       "streaming": "STREAMING",
       "unknown": "Unknown"
     },
+    "personal_media": [],
     "platform_counts": {},
     "promotion": {
       "fields": [
@@ -306,6 +307,7 @@
         "release_date"
       ]
     },
+    "related_media": null,
     "studio_detail_keys": [
       "studios",
       "companies"

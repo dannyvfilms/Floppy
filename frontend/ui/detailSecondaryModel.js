@@ -16,6 +16,19 @@ export function videoGameRequest(mode, choice) {
   return { method: 'DELETE' };
 }
 
+export function personalMediaRequest(action, source, data = {}) {
+  if (action === 'search') return {
+    path: `/api/v1/associations/candidates/?target_type=${encodeURIComponent(data.type)}&q=${encodeURIComponent(data.query)}`,
+  };
+  const path = `/api/v1/associations/media/${encodeURIComponent(source.media_type)}/${encodeURIComponent(source.source)}/${encodeURIComponent(source.media_id)}/`;
+  if (action === 'remove') return { path: `${path}${encodeURIComponent(data.id)}/`, options: { method: 'DELETE' } };
+  const target = data.target_type === 'item' ? data.target_item : data.target_person;
+  return { path, options: { method: 'POST', body: {
+    target_type: data.target_type, target_source: target.source,
+    target_media_id: target.media_id || target.source_person_id, target_media_type: target.media_type,
+  } } };
+}
+
 function display(value, unknown = 'Unknown') {
   if (value === null || value === undefined || value === '') return unknown;
   if (Array.isArray(value)) return value.map(item => display(item, unknown)).join(', ');
@@ -118,6 +131,8 @@ export function detailSecondaryModel(payload = {}, { formatDate = value => Strin
       || (payload.sections || []).find(section => section.id === 'genres')?.items?.map(label => ({ label: String(label), href: '' })) || [],
     facts,
     videoGame: secondary.video_game || null,
+    relatedMedia: secondary.related_media || null,
+    personalMedia: secondary.personal_media || [],
     promoted,
     studios,
     franchises: (secondary.franchises_linked || []).map(group => ({
@@ -159,10 +174,15 @@ export function detailSecondaryOrder(layout, available, zone) {
   const order = zones?.[zone] ?? DEFAULT_ZONES[zone] ?? [];
   const seen = new Set();
   const rows = order.flatMap((key, index) => {
-    if (!available.includes(key) || seen.has(key)) return [];
+    if (!available.includes(key) || seen.has(key) || (key === 'personal_media' && zone !== 'sidebar')) return [];
     seen.add(key);
     return [{ key, order: index }];
   });
+  // Personal links belong to the supporting column, even on older saved layouts.
+  if (zone === 'sidebar' && available.includes('personal_media') && !seen.has('personal_media')) {
+    const details = rows.find(row => row.key === 'details');
+    rows.push({ key: 'personal_media', order: details ? details.order + 0.5 : -1 });
+  }
   // The PWA's YouTube estimate is an unconfigured game summary with order zero.
   // It follows the first configured order-zero section and precedes later orders.
   if (zone === 'content' && available.includes('youtube_watch') && !seen.has('youtube_watch')) rows.push({ key: 'youtube_watch', order: 0 });

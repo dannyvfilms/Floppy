@@ -14,6 +14,7 @@ import { applyGameGroupFilterIntent, gameGroupHref } from './gameGroupFilters';
 import { createPersonTagActions, createPersonTagStore } from './personTagsCore';
 import { usePersonTags } from './usePersonTags';
 import { videoGamePath, videoGameRequest } from './detailSecondaryModel';
+import { PersonalMediaList } from './People';
 
 const request = createWebRequest();
 
@@ -307,5 +308,7 @@ const tagPalette = {
 };
 
 export function mountPeople(host, props) {
+  if (Array.isArray(props)) return mountRoot(host, <PersonalMediaList items={props} palette={readPalette()}
+    variant="web" onOpen={item => window.location.assign(item.href)} />);
   return mountRoot(host, <Adapter props={props} />);
 }

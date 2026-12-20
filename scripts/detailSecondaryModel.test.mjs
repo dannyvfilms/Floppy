@@ -89,6 +89,14 @@ test('the unconfigured YouTube estimate retains its PWA order-zero placement', (
     ['game_lengths', 'youtube_watch'], 'content'), ['youtube_watch', 'game_lengths']);
 });
 
+test('personal media stays in the sidebar after details on existing layouts', () => {
+  const layout = { zones: { sidebar: ['details', 'genres'], content: ['personal_media', 'notes'] } };
+  const available = ['details', 'genres', 'personal_media', 'notes'];
+  assert.deepEqual(detailSecondaryOrder(layout, available, 'sidebar'), ['details', 'personal_media', 'genres']);
+  assert.deepEqual(detailSecondaryOrder(layout, available, 'content'), ['notes']);
+  assert.deepEqual(detailSecondaryOrder({ zones: { sidebar: [] } }, available, 'sidebar'), ['personal_media']);
+});
+
 
 test('server-formatted detail values are not formatted a second time', () => {
   const model = detailSecondaryModel({ secondary: {
