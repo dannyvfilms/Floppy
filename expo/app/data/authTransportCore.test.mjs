@@ -730,9 +730,11 @@ test('logout aborts old requests and prevents stale responses from affecting a n
   } });
   await auth.signInWithToken({ serverUrl: 'https://one.example', token: 'old-token' });
   const oldSession = auth.getSession();
-  const pending = oldSession.request('/slow/');
+  const caller = new AbortController();
+  const pending = oldSession.request('/slow/', { signal: caller.signal });
   await auth.signOut();
   assert.equal(oldSignal.aborted, true);
+  assert.equal(caller.signal.aborted, false);
   await auth.signInWithToken({ serverUrl: 'https://two.example', token: 'new-token' });
   finishRequest(response({ body: { private: 'old account' } }));
   await assert.rejects(pending, error => error.name === 'AbortError');
