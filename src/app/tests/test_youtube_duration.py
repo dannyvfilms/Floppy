@@ -268,13 +268,14 @@ class YouTubeDurationTests(TestCase):
                            estimated_seconds=59566, duration_evidence=["position"])
         self.play("measured", 600, observed_seconds=720)
         self.play("zero", 600, observed_seconds=0)
-        self.play("regular", 600, progress=120)
+        self.play("regular", 600, window_start=self.start,
+                  window_end=self.start + timedelta(seconds=100))
         metrics = Counter()
         reconcile_days(self.user.pk, {_day(stream)}, metrics=metrics)
         self.assertEqual(metrics["plays_examined"], 4)
         self.assertEqual(metrics["effective_changed"], 1)
-        self.assertEqual(metrics["to_unknown"], 1)
-        self.assertEqual(metrics["seconds_removed"], 59566)
+        self.assertEqual(metrics["to_unknown"], 0)
+        self.assertEqual(metrics["seconds_added"], 500)
         self.assertEqual(metrics["evidence_only"], 3)
         self.assertEqual(metrics["dates_invalidated"], 1)
 
