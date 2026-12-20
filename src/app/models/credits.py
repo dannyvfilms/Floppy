@@ -431,6 +431,9 @@ class ItemStudioCredit(models.Model):
         related_name="item_credits",
     )
     sort_order = models.PositiveIntegerField(null=True, blank=True)
+    # What the company did, when the provider says (IGDB: developer, publisher,
+    # porting, supporting). Empty means unknown, as for every older row.
+    role = models.CharField(max_length=16, blank=True, default="")
 
     class Meta:
         """Meta options for the model."""
