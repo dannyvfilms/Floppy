@@ -14,6 +14,7 @@ import {
 } from '../data/homeTransport';
 import { createMeasuredRowWatcher, measureInWindow } from '../data/homeRowWatcherCore';
 import { routeCardHref, withActionIdentity } from '../data/serverCardCore';
+import { subscribeMediaCardChange } from '../surfaces/mediaCardEvents';
 import { getActiveAuthSession, subscribeAuthSession } from '../data/authSession';
 import { useMobileGridLayout } from '../data/useMobileGridLayout';
 import { palette, radius, spacing } from '../theme';
@@ -66,6 +67,19 @@ export default function HomeScreen({ navigate }) {
   const [loading, setLoading] = useState(serverMode);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  // A saved episode advances its Up Next card, so those rows are read again.
+  // Changes replayed on subscribe happened before this screen and are skipped.
+  const [refreshSignal, setRefreshSignal] = useState(0);
+  useEffect(() => {
+    let live = false;
+    const stop = subscribeMediaCardChange(change => {
+      if (live && change?.source === 'track' && change.identity?.mediaType === 'episode') {
+        setRefreshSignal(n => n + 1);
+      }
+    });
+    live = true;
+    return stop;
+  }, []);
 
   useEffect(() => {
     if (!serverMode) {
@@ -168,6 +182,7 @@ export default function HomeScreen({ navigate }) {
         if (target) navigate?.('Library', target);
       }}
       onLoadRow={loadRow}
+      refreshSignal={refreshSignal}
       watchRow={rowWatcher.watchRow}
       rowHeights={rowHeightMemory}
       onLoadMore={loadMore}
