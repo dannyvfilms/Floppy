@@ -8121,6 +8121,19 @@ html.light .theme-toggle-icon-moon {
     min-width: 0;
     overflow: hidden;
   }
+
+  /* Over the artwork the dot and dates need the same white, heavy-shadow text
+     as the picker; gray on gray was unreadable on bright backdrops. */
+  .detail-carousel-grid:has(.detail-carousel-preview--overview) .detail-season-switcher [aria-haspopup="listbox"],
+  .detail-carousel-grid:has(.detail-carousel-preview--overview) .detail-season-switcher .detail-season-progress-leading-separator,
+  .detail-carousel-grid:has(.detail-carousel-preview--overview) .detail-season-switcher .detail-season-progress-history span {
+    color: white;
+    text-shadow: 0 1px 3px rgb(0 0 0 / 90%), 0 0 8px rgb(0 0 0 / 70%);
+  }
+
+  .detail-carousel-grid:has(.detail-carousel-preview--overview) .detail-season-switcher .detail-season-progress-leading-separator {
+    margin-inline: 0.5rem 0.375rem;
+  }
   .detail-carousel-grid:has(.detail-carousel-overview-logo):has(.detail-carousel-preview--overview) #detail-carousel-logo-slot {
     display: block;
     margin-bottom: 0.75rem;
