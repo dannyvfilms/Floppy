@@ -29,6 +29,8 @@ from app.models import (
     PodcastShow,
     Sources,
     Status,
+    Video,
+    VideoPlay,
 )
 
 USERNAME = "shots"
@@ -94,6 +96,29 @@ podcast_kwargs = {
 # separate card title/subtitle fields to compare in screenshots.
 today = datetime.now(UTC).date()
 
+# Use the same video plays in both commits so History comparisons show the
+# measured, estimated and unknown states without contacting YouTube.
+for index, (video_id, title, channel, runtime, watch, evidence, kind) in enumerate((
+    ("M7lc1UVf-VE", "A video with measured playback", "Example channel", 480, 520, [], "regular"),
+    ("aqz-KE-bpKQ", "A video with an estimated watch time", "Example channel", 300, 82, ["profile_duration"], "regular"),
+    ("bKLK_cpRXA0", "A live broadcast", "Live channel", 59566, 59566, ["position"], "live"),
+)):
+    item, _ = Item.objects.get_or_create(
+        source=Sources.YOUTUBE.value, media_id=video_id, media_type=MediaTypes.VIDEO.value,
+        defaults={"title": title, "video_format": kind,
+                  "image": f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"},
+    )
+    video, _ = Video.objects.get_or_create(
+        user=user, item=item, defaults={"channel": channel, "length_seconds": runtime},
+    )
+    VideoPlay.objects.get_or_create(
+        video=video, external_id=f"shots-youtube-{index}",
+        defaults={"end_date": datetime.now(UTC) - timedelta(minutes=index),
+                  "observed_seconds": watch if not evidence else None,
+                  "estimated_seconds": watch if evidence else None,
+                  "duration_evidence": evidence, "progress": runtime if kind == "live" else 0},
+    )
+
 
 def story_month_start(offset):
     """Return the first day of the month ``offset`` months before today."""
@@ -153,7 +178,7 @@ paths = {
     "library": resolve("medialist", media_type="movie"),
     "tv-library": resolve("medialist", media_type="tv"),
     "season-library": resolve("medialist", media_type="season"),
-    "history": resolve("history"),
+    "history": f'{resolve("history")}?layout=list',
     "podcast-list": resolve("list_detail", list_reference=library.podcast_list.pk),
     "every-type-list": resolve("list_detail", list_reference=library.custom_list.pk),
     "appearance": resolve("appearance"),

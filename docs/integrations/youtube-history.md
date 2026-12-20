@@ -174,11 +174,11 @@ The Activity tab lists every run. No browser and no new dependency is involved.
   credentials, manual.
 - **A client on each device:** `POST /api/v1/videos/youtube/<video id>/plays/`.
 
-Statistics uses a known video length, then the published runtime found by the
-background YouTube metadata lookup, then a reported position. Takeout does not
-include watch duration, so a published runtime is an estimate per play rather
-than proof of time watched. Videos without any timing add plays but no minutes;
-rankings and percentages become more complete as metadata is found. The lookup
+Statistics uses measured playback when available. Takeout does not include watch
+duration, so the shared estimator uses published runtime and surrounding
+evidence to estimate each play. A reported position can bound an estimate.
+Videos without sufficient evidence add plays but no minutes. Rankings and
+percentages become more complete as metadata is found. The lookup
 continues in a single chain of bounded batches across all watched videos and
 pauses when YouTube rate-limits requests or repeated lookups fail. The scheduler
 recovers a lost chain after a pause or worker restart. Videos are processed by

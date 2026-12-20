@@ -444,7 +444,7 @@ class WatchedForGameTests(TestCase):
             watch.watched_for_game(self.user, self.game),
             {
                 "videos": 2, "videos_without_time": 0, "seconds": 1600,
-                "reported_position_seconds": 1600, "runtime_estimate_seconds": 0,
+                "reported_position_seconds": 0, "runtime_estimate_seconds": 1600,
                 "hours_label": "26m", "channels": [], "estimated": True,
             },
         )
@@ -489,14 +489,13 @@ class WatchedForGameTests(TestCase):
         tracked.channel = "Tracked"
         tracked.save(update_fields=["channel"])
         summary = watch.watched_for_game(self.user, self.game)
-        self.assertEqual(summary["seconds"], 30)
-        self.assertEqual(summary["hours_label"], "30s")
-        self.assertEqual(summary["videos_without_time"], 1)
+        self.assertEqual(summary["seconds"], 0)
+        self.assertEqual(summary["videos_without_time"], 2)
         self.assertEqual(
             summary["channels"],
             [
-                {"name": "Tracked", "seconds": 30, "percent": 100, "video_count": 1, "videos_without_time": 0},
                 {"name": "History", "seconds": 0, "percent": 0, "video_count": 1, "videos_without_time": 1},
+                {"name": "Tracked", "seconds": 0, "percent": 0, "video_count": 1, "videos_without_time": 1},
             ],
         )
 
@@ -518,7 +517,7 @@ class WatchedForGameTests(TestCase):
         self.assertTrue(summary["estimated"])
 
     @override_settings(CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "game-watch-plays"}})
-    def test_recorded_plays_use_their_position_or_full_runtime_and_refresh_the_cache(self):
+    def test_uncertain_plays_use_bounded_estimates_and_refresh_the_cache(self):
         from app.services import youtube_game_watch as watch
 
         video = self._video(self.user, "repeat", self.game.title, "2023", 900, 0)
@@ -534,13 +533,13 @@ class WatchedForGameTests(TestCase):
         summary = watch.cached_watched_for_game(self.user, self.game)
         self.assertEqual(summary["videos"], 1)
         self.assertEqual(summary["seconds"], 4900)
-        self.assertEqual(summary["reported_position_seconds"], 1900)
-        self.assertEqual(summary["runtime_estimate_seconds"], 3000)
+        self.assertEqual(summary["reported_position_seconds"], 0)
+        self.assertEqual(summary["runtime_estimate_seconds"], 4900)
         self.assertEqual(summary["videos_without_time"], 0)
 
         VideoGameTag.objects.filter(item=video.item).update(runtime_seconds=None)
         summary = watch.watched_for_game(self.user, self.game)
-        self.assertEqual(summary["seconds"], 2600)
+        self.assertEqual(summary["seconds"], 0)
         self.assertEqual(summary["videos_without_time"], 1)
 
     def test_minecraft_youtube_identity_maps_to_java_edition_once(self):
