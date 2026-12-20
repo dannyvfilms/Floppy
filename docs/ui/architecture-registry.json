@@ -7630,6 +7630,15 @@
     }
   },
   "web_adapters": {
+    "frontend/ui/mountCreateEntryScore.jsx": {
+      "register": "RATING",
+      "purpose": "Mount the shared numeric stepper for the manual entry form and retain native number validation and form submission.",
+      "design": {
+        "families": ["rating"],
+        "kind": "composition",
+        "reuse": "NumberPickerRow renders the editable score and its step controls"
+      }
+    },
     "frontend/ui/mountReviews.js": {
       "register": "REVIEWS",
       "purpose": "Django/browser integration for the review list and review page controls: theme tokens, sharing and in-place saving."

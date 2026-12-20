@@ -31,6 +31,10 @@ manual episodes with the sheet editor toolbar (`frontend/ui/RatingSheet.jsx` ove
 `renderBrowseSheet`), confirm loss with `frontend/settings/ConfirmDialog.jsx` and
 build their rows from `frontend/ui/GroupedRows.jsx`.
 
+Tracking numeric fields and manual entry scores share
+`frontend/ui/NumberPickerRow.jsx`. The manual entry browser form binds its
+native input through `frontend/ui/mountCreateEntryScore.jsx`.
+
 ## Where things live
 
 Django apps live under `src/`. Paths below are repository-relative.

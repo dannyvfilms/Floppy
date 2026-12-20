@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GroupedRow, separatorStyle } from './GroupedRows';
 import { Icon } from './Icon';
+import { IconButton } from './IconButton';
 import { actionIcons } from './actionIcons';
 import { systemFillColor } from './separatorColor';
 import { clampValue, formatScore, isFilled } from './ratingScaleModel';
@@ -27,7 +28,51 @@ export function NumberInput({ value, min, max, decimal = false, label, onChange,
       backgroundColor: systemFillColor() || palette.surfaceStrong || palette.surface }]} />;
 }
 
-export function NumberStepper({ value, min, max, step, label, onChange, palette }) {
+const chevronUp = {
+  viewBox: '0 0 24 24',
+  root: { fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
+  children: [{ tag: 'path', attrs: { d: 'm18 15-6-6-6 6' }, children: [] }],
+};
+
+function stepValue(value, field, direction) {
+  const step = Number(field.step) || 1;
+  const current = value === '' || value == null ? null : Number(String(value).replace(',', '.'));
+  let next = (Number.isFinite(current) ? current : (direction > 0 ? (field.min ?? 0) - step : (field.max ?? 0) + step))
+    + direction * step;
+  if (field.min != null) next = Math.max(Number(field.min), next);
+  if (field.max != null) next = Math.min(Number(field.max), next);
+  const decimals = (String(step).split('.')[1] || '').length;
+  return next.toFixed(decimals);
+}
+
+// The field variant keeps a directly editable value and vertical steppers.
+export function NumberStepper({ value, min, max, step, label, onChange, palette, variant, field,
+  error, labels = {}, inputRef, inputStyle }) {
+  if (variant === 'field') {
+    const button = (direction, icon, name) => <IconButton icon={icon} label={`${name} ${field.label}`}
+      onPress={() => onChange(stepValue(value, field, direction))} shape="square" size={34} iconSize={14} hitSlop={0}
+      palette={{ ...palette, text: palette.textSecondary, surface: 'transparent', surfaceHover: palette.surfaceMuted }}
+      style={[styles.fieldButton, { borderColor: palette.inputBorder || palette.border }]} />;
+    const keyboardType = Number(field.step) % 1 ? 'decimal-pad' : 'numeric';
+    return <View>
+      <TextInput ref={inputRef} accessibilityLabel={field.label} keyboardType={keyboardType} value={String(value ?? '')}
+        placeholder={field.placeholder} placeholderTextColor={palette.textMuted}
+        onChangeText={next => onChange(Number(field.step) % 1 ? next.replace(',', '.') : next)} selectionColor={palette.accent}
+        onKeyPress={event => {
+          const key = event.nativeEvent.key;
+          if (key === 'ArrowUp' || key === 'ArrowDown') {
+            event.preventDefault?.();
+            onChange(stepValue(value, field, key === 'ArrowUp' ? 1 : -1));
+          }
+        }}
+        style={[styles.fieldInput, { backgroundColor: palette.surfaceStrong,
+          borderColor: error ? palette.danger : (palette.inputBorder || palette.border), color: palette.text }, inputStyle]} />
+      <View style={styles.fieldStepper}>
+        {button(1, chevronUp, labels.increase || 'Increase')}
+        {button(-1, actionIcons.chevronDown, labels.decrease || 'Decrease')}
+      </View>
+    </View>;
+  }
   const number = isFilled(value) ? Number(value) : null;
   const move = direction => {
     const base = number ?? (direction > 0 ? Number(min) - step : Number(min));
@@ -50,7 +95,10 @@ export function NumberStepper({ value, min, max, step, label, onChange, palette 
 export function NumberPickerRow({
   label, icon, value, min, max, step = 1, open = false, onOpenChange, onChange, onClear,
   placeholder = 'Not set', error, palette, renderWheel, startAt, inline = false, decimal = false, display,
+  variant, field, labels, inputRef, inputStyle,
 }) {
+  if (variant === 'field') return <NumberStepper variant="field" field={field} value={value}
+    onChange={onChange} error={error} palette={palette} labels={labels} inputRef={inputRef} inputStyle={inputStyle} />;
   const filled = isFilled(value);
   const shown = display ?? (filled ? formatScore(value) : '');
   // A wheel only lists steps, so the value it opens on is the nearest one.
@@ -102,5 +150,8 @@ const styles = StyleSheet.create({
   glyph: { fontSize: 22, lineHeight: 24 },
   // A filled pill with no outline, like the iOS value pills; the browser's focus ring is dropped (the fill darkens instead).
   numberInput: { height: 34, borderRadius: 17, borderWidth: 0, paddingHorizontal: 12, fontSize: 16, outlineStyle: 'none' },
+  fieldInput: { minHeight: 46, borderWidth: 1, borderRadius: 6, paddingLeft: 10, paddingRight: 44, fontSize: 14 },
+  fieldStepper: { position: 'absolute', top: 0, right: 0, bottom: 0, width: 34 },
+  fieldButton: { width: '100%', height: '50%', borderWidth: 1 },
   error: { fontSize: 13, lineHeight: 18, paddingHorizontal: 16, paddingBottom: 10 },
 });
