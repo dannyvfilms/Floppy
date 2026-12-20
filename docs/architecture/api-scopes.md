@@ -502,7 +502,7 @@ naming the provider and its settings path. Reads never write trackers.
 | `/api/v1/user/token/regenerate/` | POST | SESSION_ONLY |
 | `/api/v1/user/tokens/` | GET POST | GET NEVER; POST SESSION_ONLY |
 | `/api/v1/user/tokens/{token_id}/` | DELETE | NEVER |
-| `/api/v1/videos/{source}/{media_id}/game/` | DELETE GET PUT | DELETE `watchlist:write`; GET `watchlist:read`; PUT `watchlist:write` |
+| `/api/v1/videos/{source}/{media_id}/game/` | DELETE GET PATCH PUT | DELETE `watchlist:write`; GET `watchlist:read`; PATCH `watchlist:write`; PUT `watchlist:write` |
 | `/api/v1/videos/{source}/{media_id}/plays/` | GET POST | GET `watchlist:read`; POST `watchlist:write` |
 | `/api/v1/videos/{source}/{media_id}/plays/{external_id}/` | DELETE | `watchlist:write` |
 

@@ -74,7 +74,7 @@ from lists.models import CustomList, CustomListItem
 logger = logging.getLogger(__name__)
 
 _VIDEO_WATCH_SUMMARY_FIELDS = {"progress", "status", "length_seconds", "channel", "item_id"}
-_VIDEO_TAG_SUMMARY_FIELDS = {"status", "game_title", "release_year", "game_id", "runtime_seconds"}
+_VIDEO_TAG_SUMMARY_FIELDS = {"status", "game_title", "release_year", "game_id", "game_signals", "runtime_seconds"}
 
 
 @receiver([post_save, post_delete], sender=Video)

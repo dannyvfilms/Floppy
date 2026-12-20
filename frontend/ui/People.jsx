@@ -389,14 +389,17 @@ export function MediumExtras({
       const { pending } = youtubeWatch;
       const watched = youtubeWatch.seconds ? youtubeWatch.hoursLabel
         : pending ? copy.youtubeCalculating : copy.youtubeTimeUnavailable;
-      const channels = (youtubeWatch.channels || []).filter(channel => channel.seconds > 0)
+      const channels = (youtubeWatch.channels || []).filter(channel => channel.name)
         .map(channel => {
           const minutes = Math.floor(channel.seconds / 60);
           const hours = Math.floor(minutes / 60);
           const duration = minutes
             ? `${hours ? `${hours}h ` : ''}${minutes % 60}m`
             : `${channel.seconds}s`;
-          return { key: channel.name, label: channel.name, value: `${duration} · ${channel.percent}%` };
+          const time = !channel.seconds && channel.videos_without_time ? copy.youtubeTimeUnavailable : duration;
+          const count = channel.video_count;
+          return { key: channel.name, label: channel.name, swatch: false,
+            value: [count != null ? `${count} ${count === 1 ? 'video' : 'videos'}` : '', time].filter(Boolean).join(' · ') };
         });
       // The Collection Summary's disclosure: the total stays visible, the channel split opens inline.
       if (channels.length) {
