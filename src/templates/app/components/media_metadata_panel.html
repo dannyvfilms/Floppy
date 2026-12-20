@@ -465,6 +465,11 @@
     </div>
   {% endif %}
 
+  {% if metadata_sections.associations %}
+    {{ metadata_sections.associations|json_script:metadata_sections.associations.propsId }}
+    <div data-metadata-section-root data-props-id="{{ metadata_sections.associations.propsId }}"></div>
+  {% endif %}
+
   {% if floppy_record %}
     <div x-data
          data-record="{{ floppy_record }}"

@@ -307,6 +307,7 @@
       "streaming": "STREAMING",
       "unknown": "Unknown"
     },
+    "personal_media": [],
     "platform_counts": {},
     "promotion": {
       "fields": [
@@ -327,6 +328,14 @@
         "format",
         "release_date"
       ]
+    },
+    "related_media": {
+      "rows": [],
+      "source": {
+        "media_id": "9400201",
+        "media_type": "movie",
+        "source": "tmdb"
+      }
     },
     "studio_detail_keys": [
       "studios",

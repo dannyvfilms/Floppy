@@ -4,7 +4,7 @@
 import { metadataFieldRequest, resolveFloppyActionPath } from '../../../frontend/ui/floppyIdentity.js';
 import { getActiveAuthSession } from './authSession';
 import { notifyPlaybackChanged } from './playbackTransport';
-import { videoGamePath, videoGameRequest } from '../../../frontend/ui/detailSecondaryModel';
+import { personalMediaRequest, videoGamePath, videoGameRequest } from '../../../frontend/ui/detailSecondaryModel';
 import { formatUserDate, loadDatePreferences } from './userDate.js';
 import {
   activitySessionQuery,
@@ -35,6 +35,11 @@ export function searchVideoGames(query) {
 
 export function changeVideoGame(video, mode, choice) {
   return call(videoGamePath(video), videoGameRequest(mode, choice));
+}
+
+export function personalAction(action, source, data) {
+  const { path, options } = personalMediaRequest(action, source, data);
+  return call(path, options);
 }
 
 export function submitFloppyAction(path, payload) {

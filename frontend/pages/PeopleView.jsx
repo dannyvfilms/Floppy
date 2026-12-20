@@ -13,6 +13,7 @@ import {
   CreditCard,
   MediaGallery,
   MediumExtras,
+  PersonalMediaList,
   PersonCard,
   StudioHero,
   mergeLabels,
@@ -203,6 +204,8 @@ export function PeopleView({
   onOpenExtra,
   onOpenVideo,
   onRejectVideo,
+  personalMedia = [],
+  onOpenPersonalMedia,
   toolbar,
   children,
 }) {
@@ -309,6 +312,8 @@ export function PeopleView({
       collapsed={collapsed}
       onCollapsedChange={onCollapsedChange}
       palette={railPalette} /> : null}
+    {!loading && showExtras && personalMedia.length ? <PersonalMediaList items={personalMedia} palette={colors}
+      variant={variant} onOpen={onOpenPersonalMedia} /> : null}
     {!loading && showExtras && gallery.length ? <View style={styles.section}>
       <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.text || '#fafafa' }]}>{copy.trailers}</Text>
       {galleryTitle ? <Text style={[styles.sectionCopy, { color: colors.textMuted || '#a1a1aa' }]}>{galleryTitle}</Text> : null}

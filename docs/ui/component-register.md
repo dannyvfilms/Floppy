@@ -1082,6 +1082,7 @@ The video detail's Game row manages individual associations.
 - Library move availability: the existing metadata-panel and results consumers allow moving out of a disabled source library when the destination is enabled. Web remains server-owned; Expo has no per-title move workflow. Retirement requires a shared move flow and native transport. Browser, iOS and Android runtime verification of this availability change are pending.
 - Reuse/blockers: selection/review patterns shared; mutation semantics need explicit API audit.
 - Validation targets: `src/app/tests/test_episode_ordering.py`, `test_tv_provider_switch.py`.
+- Personal media associations (issue #1978): the web Track window uses `MetadataSection` with the shared `RelatedMediaRow` editor in `DetailSecondary.jsx`, also used by web and Expo detail pages. It searches known titles and people and retains the draft on failure. `PersonalMediaList` in `People.jsx` serves the sidebar on target details and person pages. Both use owner-scoped association data; they never change provider metadata or game attribution. Status: coexisting while the server fallback for the target list remains in use. Browser and native runtime evidence is recorded in the change review.
 
 ### DETAIL-RELATED — Related-media sections and Steam DLC cards
 
