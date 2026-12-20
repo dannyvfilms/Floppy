@@ -1696,7 +1696,8 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `expo/app/screens/TagPeopleScreen.jsx` (people for a tag)
 - `src/templates/app/tag_people.html` (web fallback)
 - `frontend/ui/RatingChip.jsx` (shared score chip and popup; the popup is a `DropdownMenu` with the stars and a labelled Favorite row through `favorited`/`onFavoriteToggle`)
-- `frontend/ui/NumberPickerRow.jsx`
+- `frontend/ui/NumberPickerRow.jsx` (shared numeric rows and vertical field steppers in tracking and manual entry)
+- `frontend/ui/mountCreateEntryScore.jsx` (manual entry web form adapter; server-rendered input remains as fallback)
 - `frontend/ui/inlineNumbers.js`
 - `frontend/ui/inlineNumbers.native.js`
 - `frontend/ui/inlineNumbers.web.js`
@@ -1747,7 +1748,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/ViewToggle.jsx`
 - `frontend/ui/TrackDialog.jsx`
 - `frontend/ui/TrackForm.jsx`
-- 2026-11-26 Track form score in tenths: `frontend/ui/TrackForm.jsx` (`ScoreRow`), `frontend/ui/mediaCardForms.js` (`scoreInputToStored`).
+- 2026-11-26 Track form score in tenths: `frontend/ui/TrackForm.jsx` (`ScoreRow`), `frontend/ui/mediaCardForms.js` (`scoreInputToStored`). 2026-12-12 (#2233): the non-grouped `NumberStepper` in the same file requests the decimal pad for fractional steps, and the coexisting `src/templates/app/create_entry.html` score input takes `step="0.1"`/`inputmode="decimal"`; consumers unchanged (Expo library table quick-track, desktop web form, manual create-entry page).
 - `frontend/ui/TrackFormTabs.jsx`
 - `frontend/ui/TrackTabsGrouped.jsx`
 - `frontend/ui/TrackDateRow.jsx`
