@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { FormStatus } from './MediaCardFormControls';
 import { StatisticsSectionHeading } from './StatisticsRankings';
 import { ToolbarMenu } from './StatisticsToolbar';
@@ -59,20 +59,19 @@ function Scale({ color, palette, unit }) {
 
 // Beside the overview the bars give up height so that card sets the row's;
 // stacked, nothing is beside them and they keep a comfortable chart.
-function TrendCard({ kind, series, paired, palette }) {
+// Shared by activity trends and rating distribution. The caller owns the
+// selection and the text alternative; bars retain the activity chart geometry.
+export function TrendBars({ bars, leader, active, onPick, color, palette, paired, keepLeader = false, minSlotWidth = 0, labelEvery = 1, hoverOnMove = false, testID = 'stats-activity-bar' }) {
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
-  const [active, setActive] = useState(null);
-  useEffect(() => setActive(null), [kind, series]);
-  const model = trendModel(kind, series);
-  if (model.leader === -1) return <Empty palette={palette} />;
-  const color = tintFor(palette, TINTS[kind]);
-  const picked = model.bars[active];
-  const slot = model.bars.length ? width / model.bars.length : 0;
-  const labelEvery = kind === 'time' ? 1 : slot > 0 && slot < 30 ? 2 : 1;
-  return <View style={styles.body}>
-    <Insight large headline={model.headline} color={color} palette={palette}
-      sentence={picked ? `${picked.name}: ${picked.value > 0 ? hoursText(picked.value) : 'nothing logged'}.` : model.sentence} />
-    <View style={styles.trendChart}>
+  const [containerWidth, setContainerWidth] = useState(0);
+  const scroll = useRef(null);
+  const plotWidth = Math.max(minSlotWidth ? containerWidth : width, bars.length * minSlotWidth);
+  const slot = bars.length ? plotWidth / bars.length : 0;
+  const peak = Math.max(0, ...bars.map(bar => bar.value)) || 1;
+  const labelsEvery = typeof labelEvery === 'function' ? labelEvery(slot) : labelEvery;
+  // A newly opened sheet can appear underneath a stationary web pointer.
+  // Wait for movement there so the leading rating remains the default.
+  const chart = <View style={[styles.trendChart, minSlotWidth ? { width: plotWidth } : null]}>
       {/* Bars wait for a measured size and use exact heights: with percentage
           heights iOS drew the last bar out of place on a closed iPhone Duo. */}
       <View style={[styles.trendPlot, paired && styles.trendPlotPaired]} onLayout={event => {
@@ -81,26 +80,51 @@ function TrendCard({ kind, series, paired, palette }) {
       }}>
         {/* Out of flow, so bars sized for a taller row never hold it tall. */}
         <View style={styles.trendBars}>
-        {height > 0 && model.bars.map((bar, index) => <Pressable key={bar.name} testID="stats-activity-bar"
-          accessibilityRole="button" accessibilityLabel={`${bar.name}, ${hoursText(bar.value)}`}
-          onPress={() => setActive(current => (current === index ? null : index))}
-          onHoverIn={() => setActive(index)} onHoverOut={() => setActive(null)} style={styles.trendSlot}>
-          <View testID="stats-activity-bar-fill" style={[styles.trendBar, {
-            height: bar.value > 0 ? Math.max(3, Math.round((bar.value / model.peak) * height)) : 3,
+          {height > 0 && bars.map((bar, index) => <Pressable key={bar.name} testID={testID}
+          accessibilityRole="button" accessibilityLabel={bar.accessibilityLabel || `${bar.name}, ${hoursText(bar.value)}`}
+          onPress={() => onPick(current => (current === index ? null : index))}
+          onHoverIn={hoverOnMove && Platform.OS === 'web' ? undefined : () => onPick(index)}
+          onPointerMove={hoverOnMove && Platform.OS === 'web' ? () => onPick(index) : undefined}
+          onHoverOut={() => onPick(null)} style={styles.trendSlot}>
+          <View testID={`${testID}-fill`} style={[styles.trendBar, {
+            height: bar.value > 0 ? Math.max(3, Math.round((bar.value / peak) * height)) : 3,
             backgroundColor: bar.value > 0 ? color : palette.surfaceStrong,
-            opacity: index === model.leader || index === active ? 1 : bar.value > 0 ? 0.3 : 0.6,
+            opacity: index === (active ?? leader) || (keepLeader && index === leader) ? 1 : bar.value > 0 ? 0.3 : 0.6,
           }]} />
         </Pressable>)}
         </View>
       </View>
       <View style={styles.trendLabels}>
-        {slot ? model.bars.map((bar, index) => bar.short && index % labelEvery === 0 ? <Text key={bar.name}
+        {slot ? bars.map((bar, index) => bar.short && index % labelsEvery === 0 ? <Text key={bar.name}
           testID="stats-activity-bar-label" numberOfLines={1} style={[styles.trendLabel, {
             left: (index + 0.5) * slot - 24,
-            color: index === model.leader ? palette.text : palette.textMuted,
+            color: index === (active ?? leader) || (keepLeader && index === leader) ? palette.text : palette.textMuted,
           }]}>{bar.short}</Text> : null) : null}
       </View>
-    </View>
+  </View>;
+  return minSlotWidth ? <View onLayout={event => setContainerWidth(event.nativeEvent.layout.width)}>
+    <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={plotWidth > containerWidth}
+      onContentSizeChange={() => {
+        if (containerWidth && plotWidth > containerWidth) scroll.current?.scrollTo({
+          x: Math.max(0, Math.min(plotWidth - containerWidth, (leader + 0.5) * plotWidth / bars.length - containerWidth / 2)),
+          animated: false,
+        });
+      }}>{chart}</ScrollView>
+  </View> : chart;
+}
+
+function TrendCard({ kind, series, paired, palette }) {
+  const [active, setActive] = useState(null);
+  useEffect(() => setActive(null), [kind, series]);
+  const model = trendModel(kind, series);
+  if (model.leader === -1) return <Empty palette={palette} />;
+  const color = tintFor(palette, TINTS[kind]);
+  const picked = model.bars[active];
+  return <View style={styles.body}>
+    <Insight large headline={model.headline} color={color} palette={palette}
+      sentence={picked ? `${picked.name}: ${picked.value > 0 ? hoursText(picked.value) : 'nothing logged'}.` : model.sentence} />
+    <TrendBars bars={model.bars} leader={model.leader} active={active} onPick={setActive} color={color}
+      palette={palette} paired={paired} keepLeader labelEvery={slot => kind === 'time' ? 1 : slot > 0 && slot < 30 ? 2 : 1} />
   </View>;
 }
 
