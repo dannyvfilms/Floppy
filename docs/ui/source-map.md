@@ -199,6 +199,7 @@ Portable Button presentation also supports opt-in palette sizing for native prov
 - `frontend/ui/Button.web.jsx`
 
 - `frontend/ui/mountButton.jsx`
+  - 2026-12-15 (#2495): takes optional `icon` and `alpine` props for the episode row eye and cube buttons (`src/app/templatetags/app_tags.py` `episode_track_button`, `episode_collection_button`; `ui_tags.icon_button`).
 - `src/templates/users/components/button.html`
 - `src/users/templatetags/ui_tags.py` (`{% button %}`)
 - Consumers (22 templates, 65 sites): `users/account.html`, `users/cards.html`, `users/_reading_server_modal.html`, `users/components/provider_import.html`, `provider_instance_credentials.html`, `provider_personal_credentials.html`, `tmdb_proxy.html`, `media_type_provider_modal.html`, `users/providers/integrations/jellyfin.html`, `users/providers/mal_sync.html`, `users/onboarding/media_types.html`, `metadata.html`, `import_status.html`, `components/connect_trakt.html`, `lists/custom_lists.html`, `integrations/oauth_device.html`, `integrations/match_fix.html`, `app/components/collection_modal.html`, `collection_entry_summary.html`, `music_track_notes.html`, `history_day.html`, `fill_track_song.html`.
