@@ -390,7 +390,8 @@ def detail_section_attrs(user, family, zone, section, visibility_only=False):
     if zone == "sidebar" and section == "personal_media":
         if visibility_only:
             return format_html('data-detail-section="{}"', section)
-        order = section_order.index("details") + 0.5 if "details" in section_order else -1
+        # The sidebar includes personal media immediately after Details in DOM order.
+        order = section_order.index("details") if "details" in section_order else -1
         return format_html('data-detail-section="{}" style="order: {}"', section, order)
     if section not in section_order:
         return format_html('data-detail-section="{}" hidden', section)

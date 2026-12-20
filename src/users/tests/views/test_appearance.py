@@ -172,7 +172,7 @@ class AppearanceViewTests(TestCase):
     def test_personal_media_follows_sidebar_details_in_custom_layouts(self):
         self.user.detail_page_layouts = {"game": {"sidebar": ["genres", "details"]}}
         self.assertIn(
-            'data-detail-section="personal_media" style="order: 1.5"',
+            'data-detail-section="personal_media" style="order: 1"',
             str(detail_section_attrs(self.user, "game", "sidebar", "personal_media")),
         )
         self.user.detail_page_layouts = {"game": {"sidebar": ["genres"]}}
