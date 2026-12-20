@@ -79,6 +79,9 @@ A reconcile inventories the tracked union and processes one bounded batch
 (`LOCAL_ARCHIVE_BATCH_SIZE`, default 100). Celery beat runs it nightly; startup
 and each tracked/progress write queue a deduplicated run after commit, so bulk
 imports are covered by the periodic safety net rather than one task per row.
+Untouched entries are processed first on both SQLite and PostgreSQL, followed
+by the oldest processed entries. Empty provider responses back off without
+clearing stored metadata.
 The batch reuses the existing provider rate limits. It resumes safely after a
 restart because the manifest and retry times are in the database, not Redis or
 file access times.

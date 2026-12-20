@@ -321,6 +321,59 @@ class LocalArchiveTests(TestCase):
         self.assertEqual(entry.metadata_status, ArchiveEntry.MetadataStatus.COMPLETE)
         self.assertIn("image", entry.missing_fields)
 
+    def test_reconcile_fills_missing_artwork_and_normalized_metadata(self):
+        item = self._item(title="", image="")
+        item.source = Sources.TMDB.value
+        item.save(update_fields=["source"])
+        self._track(item)
+        metadata = {
+            "title": "Recovered title",
+            "image": POSTER,
+            "synopsis": "A synopsis.",
+            "details": {"genres": ["Drama"], "runtime": "1h 30m"},
+        }
+        with (
+            patch("app.tasks_metadata_cache._fetch_item_metadata", return_value=metadata) as fetch,
+            self._archive(),
+        ):
+            local_archive.reconcile()
+            local_archive.reconcile()
+        fetch.assert_called_once()
+        item.refresh_from_db()
+        self.assertEqual(item.title, "Recovered title")
+        self.assertEqual(item.image, POSTER)
+        self.assertEqual(item.genres, ["Drama"])
+        self.assertEqual(item.runtime_minutes, 90)
+        self.assertEqual(ArchiveAsset.objects.get(url=POSTER).status, ArchiveAsset.Status.READY)
+        self.assertNotIn("image", ArchiveEntry.objects.get().missing_fields)
+
+    def test_bounded_reconcile_processes_untouched_entries_before_repeats(self):
+        for number in range(3):
+            self._track(self._item(media_id=f"batch-{number}"))
+        with self._archive():
+            for _ in range(3):
+                local_archive.reconcile(batch_size=1, allow_network=False)
+        self.assertEqual(
+            ArchiveEntry.objects.filter(last_processed_at__isnull=False).count(), 3,
+        )
+
+    def test_empty_metadata_response_retries_without_clearing_the_item(self):
+        item = self._item(image="")
+        item.source = Sources.TMDB.value
+        item.synopsis = "Existing synopsis"
+        item.save(update_fields=["source", "synopsis"])
+        self._track(item)
+        with patch("app.tasks_metadata_cache._fetch_item_metadata", return_value={}) as fetch:
+            local_archive.reconcile()
+            local_archive.reconcile()
+        fetch.assert_called_once()
+        item.refresh_from_db()
+        self.assertEqual(item.synopsis, "Existing synopsis")
+        self.assertIsNone(item.metadata_fetched_at)
+        entry = ArchiveEntry.objects.get()
+        self.assertEqual(entry.metadata_status, ArchiveEntry.MetadataStatus.UNAVAILABLE)
+        self.assertIsNotNone(entry.next_metadata_attempt_at)
+
     def test_newly_tracked_comic_issue_queues_archive_after_commit(self):
         from app.models import ComicIssue
 

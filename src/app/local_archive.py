@@ -26,6 +26,7 @@ from datetime import datetime, timedelta
 from django.conf import settings
 from django.core.cache import cache
 from django.core.signing import BadSignature, Signer
+from django.db.models import F
 from django.urls import reverse
 from django.utils import timezone
 
@@ -658,6 +659,22 @@ def _missing_metadata_fields(item: Item) -> list[str]:
     return missing
 
 
+def _metadata_unavailable(entry: ArchiveEntry, error: str) -> str:
+    entry.metadata_status = ArchiveEntry.MetadataStatus.UNAVAILABLE
+    entry.last_error = error
+    entry.next_metadata_attempt_at = _next_attempt(entry.metadata_attempts)
+    entry.save(
+        update_fields=[
+            "metadata_attempts",
+            "metadata_status",
+            "last_error",
+            "last_processed_at",
+            "next_metadata_attempt_at",
+        ],
+    )
+    return entry.metadata_status
+
+
 def _process_metadata(entry: ArchiveEntry, *, allow_network: bool = True) -> str:
     if entry.kind != ArchiveEntry.Kind.ITEM or not entry.item_id:
         return entry.metadata_status
@@ -685,6 +702,8 @@ def _process_metadata(entry: ArchiveEntry, *, allow_network: bool = True) -> str
     entry.last_processed_at = now
     try:
         metadata = _fetch_item_metadata(item)
+        if not isinstance(metadata, dict) or not metadata:
+            return _metadata_unavailable(entry, "provider returned no metadata")
         update_fields = metadata_utils.apply_item_metadata(
             item,
             metadata,
@@ -692,38 +711,41 @@ def _process_metadata(entry: ArchiveEntry, *, allow_network: bool = True) -> str
             include_provider=True,
             include_release=True,
         )
+        # The shared metadata updater handles descriptive fields. Archive the
+        # missing identity and artwork fields as well, preserving stored values.
+        for name, value in Item.title_fields_from_metadata(metadata).items():
+            if not getattr(item, name) and value:
+                setattr(item, name, value)
+                update_fields.append(name)
+        image = metadata.get("image")
+        if not item.image and isinstance(image, str) and image.strip():
+            item.image = image.strip()
+            update_fields.append("image")
+        if not item.genres:
+            update_fields.extend(
+                metadata_utils.apply_item_genres(
+                    item, metadata_utils.extract_metadata_genres(metadata),
+                ),
+            )
+        if not item.runtime_minutes:
+            from app.stats_utils import parse_runtime_to_minutes
+
+            details = metadata.get("details")
+            details = details if isinstance(details, dict) else {}
+            runtime = parse_runtime_to_minutes(
+                metadata.get("runtime_minutes") or details.get("runtime"),
+            )
+            if runtime and runtime > 0:
+                item.runtime_minutes = runtime
+                update_fields.append("runtime_minutes")
         item.metadata_fetched_at = now
         update_fields.append("metadata_fetched_at")
         item.save(update_fields=update_fields)
     except (ProviderAPIError, ProviderNotConfiguredError) as error:
-        entry.metadata_status = ArchiveEntry.MetadataStatus.UNAVAILABLE
-        entry.last_error = str(error)
-        entry.next_metadata_attempt_at = _next_attempt(entry.metadata_attempts)
-        entry.save(
-            update_fields=[
-                "metadata_attempts",
-                "metadata_status",
-                "last_error",
-                "last_processed_at",
-                "next_metadata_attempt_at",
-            ],
-        )
-        return entry.metadata_status
+        return _metadata_unavailable(entry, str(error))
     except Exception as error:  # one bad record must not stop the batch
         logger.info("Local archive metadata fetch failed for %s: %s", entry, error)
-        entry.metadata_status = ArchiveEntry.MetadataStatus.UNAVAILABLE
-        entry.last_error = str(error)
-        entry.next_metadata_attempt_at = _next_attempt(entry.metadata_attempts)
-        entry.save(
-            update_fields=[
-                "metadata_attempts",
-                "metadata_status",
-                "last_error",
-                "last_processed_at",
-                "next_metadata_attempt_at",
-            ],
-        )
-        return entry.metadata_status
+        return _metadata_unavailable(entry, str(error))
 
     missing = _missing_metadata_fields(item)
     # A successful provider fetch that still leaves fields empty is a known
@@ -782,7 +804,7 @@ def reconcile(*, batch_size: int = DEFAULT_BATCH_SIZE, allow_network: bool = Tru
     _scan_entries()
     entries = list(
         ArchiveEntry.objects.filter(tracked=True)
-        .order_by("last_processed_at", "pk")[:batch_size],
+        .order_by(F("last_processed_at").asc(nulls_first=True), "pk")[:batch_size],
     )
     counts = {"ready": 0, "pending": 0, "missing": 0, "unavailable": 0}
     for entry in entries:

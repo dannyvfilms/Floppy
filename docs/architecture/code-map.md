@@ -31,6 +31,10 @@ manual episodes with the sheet editor toolbar (`frontend/ui/RatingSheet.jsx` ove
 `renderBrowseSheet`), confirm loss with `frontend/settings/ConfirmDialog.jsx` and
 build their rows from `frontend/ui/GroupedRows.jsx`.
 
+Tracking numeric fields and manual entry scores share
+`frontend/ui/NumberPickerRow.jsx`. The manual entry browser form binds its
+native input through `frontend/ui/mountCreateEntryScore.jsx`.
+
 ## Where things live
 
 Django apps live under `src/`. Paths below are repository-relative.
@@ -42,7 +46,7 @@ Django apps live under `src/`. Paths below are repository-relative.
 | List-shaped pages (media list, list pages, Home shelves, list API) | `src/app/library_query/` decides which rows and in what order; `src/app/media_list_views.py` renders one page of them; `src/app/media_list_filters.py` is the API entry; `src/app/backdrops.py` supplies the opt-in list `backdrop` field | `docs/architecture/library-query.md` |
 | Detail pages | `src/app/floppy_identity_views.py` (permanent bookmarks, legacy redirects and signed forms), `src/app/identity_track_forms.py` (explicit edition and addressed play creation in the ordinary tracker dialog), `src/app/metadata_panel.py` (props for the Track window's Metadata tab sections, drawn by `frontend/ui/MetadataPanel.jsx` over the server forms), `src/app/services/floppy_identity.py` (viewer and public-list access shared with the API), `src/app/media_details_views.py`, `src/app/podcast_views.py` (show page and the episode/show/history adapters the track modal shares), `src/app/detail_secondary_props.py` (sidebar fact formatting shared with the API, and the cached genre tallies behind it), `src/app/season_details_views.py`, `src/app/detail_builders.py`, `src/app/detail_related.py`; music pages in `src/app/music_views.py`, with the artist page's albums and totals (shared with the artist API) in `src/app/music_artist_page.py` | `docs/architecture/media-card.md` |
 | Published reviews | `src/app/review_views.py` (durable review links and the per-profile review board), `src/app/services/reviews.py` (every note-bearing tracker, visibility enforced server-side); the note text itself stays on the tracker row and its existing editor | `docs/agents/view_authentication.md` |
-| History | `src/app/history_views.py`, `src/app/history_processor.py`, `src/app/history_cache*.py`, `src/app/history_artwork.py` (wide art for the list layout) | `docs/architecture/history-memory.md` |
+| History | `src/app/history_views.py`, `src/app/history_processor.py`, `src/app/history_cache*.py`, `src/app/history_artwork.py` (wide art for the list layout), `frontend/ui/HistoryRow.jsx` (shared list presentation), `frontend/ui/MediaCard.jsx` (runtime badge), `expo/app/routes/history-preview.jsx` (native row review) | `docs/architecture/history-memory.md` |
 | Expo sheet dismissal and nested pickers | `expo/app/components/AdaptivePresentationSheet.jsx` owns presentation lifecycle and overlay placement; `expo/app/surfaces/SelectRowPicker.ios.jsx` supplies Liquid Glass single and multiple selections | `docs/ui/react-components.md` |
 | Floating search scroll edge | `expo/app/surfaces/NativeShell.ios.jsx` (search layout and safe-area coverage), `expo/app/components/Screen.ios.jsx` (content inset), `expo/app/data/useEdgeColor.js` (theme tint), `frontend/ui/ScrollEdgeBlur.jsx` and `frontend/ui/FrostedSurface.jsx` (platform presentation) | `docs/ui/source-map.md` |
 | Progress page (what is left to watch) | `src/app/progress_page.py` (the read, built from `src/app/tv_sort.py` time-left records), `src/app/progress_views.py` (page and breakdown), `src/api/fork_views_progress_page.py` (`/api/v1/progress/`) | `docs/architecture/library-query.md` |
