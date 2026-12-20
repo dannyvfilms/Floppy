@@ -1086,8 +1086,9 @@ Android. The row owns the channel, date and watch labels and reuses
 `MediaCard`'s `CornerChip` for reliable runtime. The web and Expo transports
 pass separate duration evidence. Grids, other media and ranking rows retain
 their existing presentation. The broader page still has legacy web ownership
-and its existing retirement conditions. The video row was verified in Expo Go
-on iPhone 16 Pro and Android API 35. Browser verification is pending.
+and its existing retirement conditions. Chromium verified the video list at
+desktop and phone widths in light and dark. The video row preview was verified
+in Expo Go on iPhone 16 Pro and Android API 35.
 
 - The shared History card and edit dialog address each movie rewatch separately. The web Track form and both native transports apply date changes and deletion to that play. A movie with no recorded plays retains its original tracker action. Unlinked plays remain editable through History. Episode activity opens the signed-in viewer’s current linked plays while keeping the original change timeline. Chromium verified the calendar, date edits and deletion. The real iOS and Android clients each displayed the restored rewatch days.
 - Native presentation: the native screen loads real data through its transport; all demo fixtures removed; loading/empty/error and signed-out states verified in the Expo web build. iOS/Android not run. Details: docs/ui/expo-parity-audit.md.

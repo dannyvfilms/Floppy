@@ -956,7 +956,9 @@ The shared `frontend/ui/HistoryRow.jsx` renders video list duration and
 runtime from `video_history` in `src/app/history_entry_builders.py`.
 `src/app/history_views.py` and `expo/app/data/historyTransportCore.js` map
 the same fields for web and native. The shared row also serves reviews and
-rankings, which retain their existing presentation. The legacy page and its
+rankings, which retain their existing presentation. Chromium verified the
+History list at desktop and phone widths in light and dark. Expo Go row previews
+were verified on iPhone 16 Pro and Android API 35. The legacy page and its
 fallback retirement conditions are unchanged.
 
 The shared History card reads dated movie plays and legacy childless trackers from the same day builder. The web Track modal passes the concrete play and tracker IDs. Both native clients send the row’s record type to the History entry endpoint. A corrected card keeps the physical editing address separately from its displayed title. Episode activity opens the exact permanent address on both clients when available. The activity endpoint also resolves an unambiguous legacy source coordinate.
