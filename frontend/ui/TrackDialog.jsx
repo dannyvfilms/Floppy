@@ -136,6 +136,7 @@ export function TrackDialog({
   onTagCreate,
   onArtworkSave,
   onDiscoverToggle,
+  onShareLink,
   onSaveAsNew,
   onRewatch,
   onSecondaryAction,
@@ -146,6 +147,7 @@ export function TrackDialog({
   renderMonthYearWheels,
   renderTimeWheels,
   renderNumberWheel,
+  renderSheet,
   activeTab: controlledTab,
   onTabChange,
   railTabs = false,
@@ -250,6 +252,7 @@ export function TrackDialog({
     onTagCreate={onTagCreate}
     onArtworkSave={onArtworkSave}
     onDiscoverToggle={onDiscoverToggle}
+    onShareLink={onShareLink}
     secondaryActions={repeatActions}
     showHeader={showHeader === undefined ? !embedded : showHeader}
     embedded={embedded}
@@ -258,7 +261,7 @@ groupedContent={groupedContent}
     renderSelectPicker={renderSelectPicker}
     renderMonthYearWheels={renderMonthYearWheels}
     renderTimeWheels={renderTimeWheels}
-    renderNumberWheel={renderNumberWheel} />;
+    renderNumberWheel={renderNumberWheel} renderSheet={renderSheet} />;
 
   if (embedded) return form;
 

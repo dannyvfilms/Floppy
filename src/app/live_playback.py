@@ -218,6 +218,14 @@ def set_user_playback_state(
         timeout=PLAYBACK_CACHE_TIMEOUT_SECONDS,
     )
     _queue_playback_webhook(user_id)
+    _queue_system_surfaces(user_id)
+
+
+def _queue_system_surfaces(user_id):
+    """Notify registered system surfaces after a playback state change."""
+    from app.services.playback_surface import queue_refresh
+
+    queue_refresh(user_id)
 
 
 def _queue_playback_webhook(user_id: int) -> None:
@@ -255,7 +263,8 @@ def peek_user_playback_state(user_id: int, slot: str | None = None) -> dict | No
 
 def clear_user_playback_state(user_id: int, slot: str | None = None) -> None:
     """Remove playback state from cache."""
-    cache.delete(_cache_key(user_id, slot))
+    if cache.delete(_cache_key(user_id, slot)):
+        _queue_system_surfaces(user_id)
 
 
 def get_session_start(

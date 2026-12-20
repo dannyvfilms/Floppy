@@ -18,7 +18,7 @@ DONE_TTL = 24 * 60 * 60
 PENDING_TTL = 5 * 60
 
 
-def execute_with_receipt(request, execute):
+def execute_with_receipt(request, execute, *, payload=None):
     """Replay a playback write when the client supplies an event ID."""
     event_id = request.headers.get(HEADER)
     if not event_id and isinstance(request.data, dict):
@@ -30,7 +30,7 @@ def execute_with_receipt(request, execute):
     response, _ = get_or_record_receipt(
         user=request.user,
         client_event_id=str(event_id),
-        payload=request.data,
+        payload=request.data if payload is None else payload,
         execute_fn=execute,
         token=token,
     )

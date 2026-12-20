@@ -23,7 +23,7 @@ Output lands in `.floppy/pr-shots/<pr>/before/` and `.../after/` (gitignored). O
 ## What it does
 
 1. Asks `gh` for the PR head commit and the merge-base with its base branch.
-2. Creates a throwaway git worktree per commit under `.floppy/pr-shots/work/`. Your checkout is never touched.
+2. Creates a throwaway Git worktree per commit directly under the shared `trees/` folder. The worktrees are removed after capture. Your checkout is never touched.
 3. In each worktree: migrate a fresh SQLite database, seed it with `scripts/pr_screenshots_seed.py`, collect static files, and start gunicorn. Redis runs privately on port 6391 and is stopped afterwards.
 4. Logs in with headless Chromium and screenshots every page at desktop (1280px) and phone (390px) widths, in light and dark.
 5. With `--post`, uploads the images and writes them into the PR description between `<!-- pr-screenshots:start -->` and `<!-- pr-screenshots:end -->`. Re-running replaces that block and leaves the rest of the description alone.
@@ -117,3 +117,38 @@ handoff. Images and report stay outside git. The browser-state file contains log
 credentials: keep it private and delete it after capture; it is never embedded in
 the report. Normal GET navigation can still update the account's last-view
 preferences. Use throwaway data if those changes must be isolated.
+
+For an anonymous preview omit `storage_state`. A comparison case can include
+`native_frames` keyed by device or pose. Each entry maps the same side names as
+`bases` to PNG paths relative to the comparison config. For example,
+`"native_frames": {"Duo closed": {"latest": "before/duo.png", "branch": "after/duo.png"}}`.
+Use inspected frames from `scripts/native_shots.sh`. Unlike browser captures these
+are embedded as supplied, without masking. Keep secrets out of the frames.
+Native pairs remain visible when switching browser viewport.
+
+A comparison case can set `"native_only": true` with `native_frames` to append shell or rotation checks to a browser report without repeating an unrelated browser URL. Label the display and rail edge. Retain the web comparison for the underlying component.
+
+## Interaction reference states
+
+Run the existing Expo start command with `EXPO_PUBLIC_MUSIC_PREVIEW=track`.
+Change the value for the initial state or pass `example` to the music-preview
+route. Use the same running shell for matched comparisons. These examples
+supply local models to production components. Exercise writes separately.
+
+| Value | Inspect |
+| --- | --- |
+| track | Grouped status selection, decimal score, notes and submit. Check a long title and keyboard dismissal. |
+| episodes | Primary row opens Edit. Open the ellipsis menu, verify the anchored Delete action, cancel and return. Check Add with an empty and a valid title. |
+| loading, empty, error, pending | Distinct loading, no rows, retry, and disabled editor actions during submission. |
+| date, calendar, time | Date and time at rest and expanded. One panel at once, quick actions retained, calendar absent in time mode. |
+| notes | Write and Preview beside scrolling formatting tools. Enter text, toggle Preview and check selection after returning. |
+| confirm, history, releases | Destructive action and cancel in the short sheet, structured event hierarchy and selected edition. |
+
+For media density use the existing library preview. Compare compact and standard
+sizes, artwork loading, rotation and the rail with the production screen.
+A fixture must use the production stylesheet pair from base.html and the same
+theme class as the rendered surface. The review command rejects missing button
+tokens and browser exceptions. A case can use `"click": {"latest": ["..."], "branch": ["..."]}`
+when the interaction path changes. Check analysis and status in the manifest.
+To repeat one emulator without replacing iOS frames set `FLOPPY_ANDROID_ONLY`
+to the adb serial when running `scripts/native_shots.sh`.

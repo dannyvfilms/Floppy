@@ -65,7 +65,7 @@ TV_LIST_RUNTIME_SORT_MAX_QUERIES = (
 TV_LIST_TABLE_PAGE_MAX_QUERIES = 35  # +3 from same prefetch
 TV_LIST_DEFAULT_SORT_MAX_QUERIES = 24  # pinned after Fix 1+2+3 (was 2642 in production)
 TV_LIST_TIME_LEFT_SORT_MAX_QUERIES = (
-    26  # pinned after Fix 4 bulk runtime load (was ~400+ per-season queries)
+    25  # candidate ids + menu values; one released-breakdown read replaces two
 )
 TV_LIST_NEXT_EPISODE_SORT_MAX_QUERIES = (
     35  # +1 narrow representative-glyph lookup for the alphabet rail;

@@ -25,6 +25,7 @@ from app.models import (
     Book,
     BookListeningSession,
     Comic,
+    Game,
     Item,
     Manga,
     MediaTypes,
@@ -536,6 +537,71 @@ class StatisticsBoardGameDayTests(TestCase):
         self.assertEqual(stats["totals"]["plays_by_type"][key], 2)
 
 
+class StatisticsGameAllocationTests(TestCase):
+    """Every game figure for a day uses one allocation (headline, title, genre)."""
+
+    def setUp(self):
+        cache.clear()
+        self.user = get_user_model().objects.create_user(
+            username="stats-game-user", password="secret123",
+        )
+        self.end = timezone.make_aware(datetime(2025, 1, 15, 12))
+
+    def tearDown(self):
+        cache.clear()
+
+    def _game(self, key, progress, start, end):
+        item = Item.objects.create(
+            media_id=key, source=Sources.MANUAL.value,
+            media_type=MediaTypes.GAME.value, title=key, genres=["RPG"],
+        )
+        Game.objects.create(
+            item=item, user=self.user, status=Status.COMPLETED.value,
+            progress=progress, start_date=start, end_date=end,
+        )
+        return item
+
+    def _stats(self, day):
+        return statistics_cache.build_stats_for_day(self.user.id, day)
+
+    def _figures(self, stats, item):
+        key = MediaTypes.GAME.value
+        entry = stats["top_played"].get(key, {}).get(str(item.id), {})
+        genre = stats["genres"][key].get("Rpg", {}).get("minutes", 0)
+        return (
+            stats["totals"]["minutes_by_type"].get(key, 0),
+            stats["daily_minutes_by_type"].get(key, 0),
+            entry.get("minutes", 0),
+            genre,
+        )
+
+    def test_recorded_progress_lands_whole_on_completion_day(self):
+        item = self._game("g-recorded", 600, self.end - timedelta(days=40), self.end)
+
+        on_end = self._figures(self._stats(self.end.date()), item)
+        mid = self._figures(self._stats((self.end - timedelta(days=10)).date()), item)
+
+        self.assertEqual(on_end, (600, 600, 600, 600))
+        self.assertEqual(mid, (0, 0, 0, 0))
+
+    def test_recorded_progress_crossing_a_year_boundary_stays_in_end_year(self):
+        end = timezone.make_aware(datetime(2025, 1, 2, 12))
+        item = self._game("g-year", 300, end - timedelta(days=10), end)
+
+        december = self._figures(self._stats(date(2024, 12, 28)), item)
+
+        self.assertEqual(december, (0, 0, 0, 0))
+
+    def test_unrecorded_interval_is_clipped_to_each_day_everywhere(self):
+        item = self._game(
+            "g-interval", 0, self.end - timedelta(days=1), self.end + timedelta(days=1),
+        )
+
+        figures = self._figures(self._stats(self.end.date()), item)
+
+        self.assertEqual(figures, (1440, 1440, 1440, 1440))
+
+
 class StatisticsAudiobookDayTests(TestCase):
     """Pages and listening minutes are counted apart, never summed."""
 
@@ -616,6 +682,30 @@ class StatisticsAudiobookDayTests(TestCase):
                 self.assertEqual(stats["daily_reading_units"][media_type.value], 12)
                 self.assertEqual(stats["totals"]["minutes_by_type"][media_type.value], 120)
 
+    def test_daily_hours_chart_never_counts_pages_or_plays_as_minutes(self):
+        self._book("pages-only", "ebook", 320)
+        item = Item.objects.create(
+            media_id="plays", source=Sources.MANUAL.value,
+            media_type=MediaTypes.BOARDGAME.value, title="Board game",
+            runtime_minutes=40,
+        )
+        BoardGame.objects.create(
+            item=item, user=self.user, status=Status.COMPLETED.value,
+            progress=3, start_date=self.day, end_date=self.day,
+        )
+
+        data = statistics_cache.get_statistics_data(
+            self.user, self.day.replace(hour=0), self.day.replace(hour=23),
+        )
+
+        hours = {
+            row["media_type"]: row["data"]
+            for row in data["daily_hours_by_media_type"]["datasets"]
+        }
+        # Three 40 minute plays are two hours; 320 pages are no time at all.
+        self.assertEqual(hours, {MediaTypes.BOARDGAME.value: [2.0]})
+        self.assertEqual(data["book_consumption"]["units"]["total"], 320)
+
     def test_listening_only_day_is_active(self):
         audio = self._book("audio2", "audiobook", 300, end=self.day - timedelta(days=9))
         BookListeningSession.objects.create(
@@ -643,25 +733,22 @@ class StatisticsAudiobookDayTests(TestCase):
             ).exists(),
         )
 
-    def test_legacy_consumption_keeps_pages_and_listening_apart(self):
-        from app import statistics as stats_module
-
+    def test_range_totals_keep_pages_and_listening_apart(self):
         self._book("ebook2", "ebook", 120)
         audio = self._book("audio4", "audiobook", 300)
         BookListeningSession.objects.create(
             book=audio, session_id="s1", started_at=self.day, minutes=84,
         )
 
-        result = stats_module.get_reading_consumption_stats(
-            {MediaTypes.BOOK.value: Book.objects.filter(user=self.user)},
-            None,
-            None,
-            MediaTypes.BOOK.value,
+        data = statistics_cache.get_statistics_data(
+            self.user, self.day.replace(hour=0), self.day.replace(hour=23),
         )
 
-        self.assertEqual(result["units"]["total"], 120)
-        self.assertEqual(result["listening"]["minutes"], 84)
-        self.assertEqual(result["listening"]["formatted"], "1h 24min")
+        self.assertEqual(data["book_consumption"]["units"]["total"], 120)
+        self.assertEqual(data["book_consumption"]["listening"]["minutes"], 84)
+        self.assertEqual(
+            data["book_consumption"]["listening"]["formatted"], "1h 24min",
+        )
 
 
 class StatisticsMusicDayTests(TestCase):

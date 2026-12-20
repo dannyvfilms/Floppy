@@ -225,6 +225,29 @@ class ProvidersTests(FloppyApiTestCase):
         self.assertEqual(export["accept"], ".zip,.json,.csv")
         self.assertTrue(export["binary"])
 
+    def test_yamtrack_import_accepts_gzip_compressed_backups(self):
+        import base64
+        import gzip
+
+        url = "api_provider_file_import"
+        call = lambda payload: self.call_api(  # noqa: E731
+            "post", url, headers=self.auth_headers, args=("yamtrack",), payload=payload,
+        )
+        with patch("integrations.upload_staging.enqueue_staged_task") as queued:
+            queued.return_value.id = "gzip-task"
+            ok = call({
+                "name": "floppy_backup.csv.gz",
+                "contentBase64": base64.b64encode(gzip.compress(b"Title\nA\n")).decode(),
+                "mode": "new",
+            })
+        self.assertEqual(ok.status_code, HTTP.ACCEPTED, ok.content)
+        self.assertEqual(ok.json()["task_id"], "gzip-task")
+        not_gzip = call({
+            "name": "floppy_backup.csv.gz",
+            "contentBase64": base64.b64encode(b"not gzip").decode(),
+        })
+        self.assertEqual(not_gzip.status_code, HTTP.UNSUPPORTED_MEDIA_TYPE)
+
     def test_playnite_upload_queues_the_existing_importer(self):
         with patch("integrations.upload_staging.enqueue_staged_task") as queued:
             queued.return_value.id = "playnite-task"

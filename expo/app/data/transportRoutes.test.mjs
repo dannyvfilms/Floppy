@@ -461,12 +461,12 @@ test('statistics model maps the overview payload into shared statistics models',
   assert.equal(all.highlights[0].title, 'Dune');
   assert.equal(all.highlights[0].href, '/details/tmdb/movie/603');
   assert.equal(all.highlights[0].date, 'Played Jan 5, 2026');
-  assert.deepEqual(all.charts.rhythm.matrix, [[0], [0], [0], [0], [0], [0], [0]]);
-  assert.equal(all.charts.heatmap.weeks[0].days[0].level, 1);
-  assert.equal(all.charts.heatmap.weeks[0].days[0].count, 2);
-  assert.equal(all.charts.heatmap.weeks[0].days[1].future, true);
-  assert.deepEqual(all.charts.hoursByMonth.labels, ['Jan']);
-  assert.deepEqual(all.charts.hoursByWeekday.data, []);
+  assert.deepEqual(all.activity.all.rhythm.matrix, [[0], [0], [0], [0], [0], [0], [0]]);
+  assert.equal(all.activity.all.heatmap.weeks[0].days[0].level, 1);
+  assert.equal(all.activity.all.heatmap.weeks[0].days[0].count, 2);
+  assert.equal(all.activity.all.heatmap.weeks[0].days[1].future, true);
+  assert.deepEqual(all.activity.all.hoursByMonth.labels, ['Jan']);
+  assert.deepEqual(all.activity.all.hoursByWeekday.data, []);
   assert.equal(all.talent.roleLeaders.columns[0].bucket, 'actors');
   assert.equal(all.talent.roleLeaders.columns[0].entries[0].displayMetric, '12');
   assert.deepEqual(all.overviews, []);
@@ -476,7 +476,7 @@ test('statistics model maps the overview payload into shared statistics models',
   const focused = statisticsModelFromPayload(payload, ['movie']);
   assert.equal(focused.summary.total, 2);
   assert.equal(focused.summary.typeLabel, 'films');
-  assert.deepEqual(focused.charts.rhythm.matrix, [[1], [2], [0], [0], [0], [0], [0]]);
+  assert.deepEqual(focused.activity.types.movie.rhythm.matrix, [[1], [2], [0], [0], [0], [0], [0]]);
   assert.equal(focused.highlights.length, 1);
   assert.deepEqual(focused.comparison, {});
 });

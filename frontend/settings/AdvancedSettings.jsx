@@ -1,9 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View,
-} from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '../ui/Button';
-import { Icon } from '../ui/Icon';
+import { GroupBody, GroupedRow, GroupedSwitchRow, GroupedTextRow, GroupNote, RowGroup } from '../ui/GroupedRows';
 import { ConfirmDialog } from './ConfirmDialog';
 
 const defaultPalette = {
@@ -195,47 +193,11 @@ function useColors(palette) {
   return { ...defaultPalette, ...palette, link: palette?.link || palette?.accent || defaultPalette.link };
 }
 
-function Panel({ colors, headingIcon, title, children, titleSize = 16, style }) {
-  return <View style={[styles.panel, {
-    backgroundColor: colors.surfaceStrong, borderRadius: colors.radius,
-  }, style]}>
-    <View style={[styles.panelHeading, titleSize === 20 && styles.panelHeadingLarge]}>
-      {headingIcon ? <View style={[styles.panelIcon, { fontSize: titleSize === 20 ? 24 : 20, color: colors.link }]}>
-        <Icon spec={headingIcon} />
-      </View> : null}
-      <Text role="heading" aria-level={titleSize === 20 ? 2 : 3}
-        style={[styles.panelTitle, { color: colors.text, fontSize: titleSize, lineHeight: titleSize === 20 ? 28 : 24 }]}>
-        {title}
-      </Text>
-    </View>
-    {children}
-  </View>;
-}
-
 function StatusLine({ busy, error, success, colors, working = 'Working…' }) {
   if (!busy && !error && !success) return null;
   const color = error ? colors.danger : success ? colors.success : colors.textMuted;
   return <Text accessibilityRole={error ? 'alert' : undefined} accessibilityLiveRegion="polite"
     style={[styles.status, { color }]}>{error || success || (typeof busy === 'string' ? busy : working)}</Text>;
-}
-
-function Stat({ label, value, help, colors, compact = false, large = false }) {
-  return <View style={[styles.stat, compact && styles.statCompact, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: colors.radius }]}>
-    <Text style={[styles.statLabel, { color: colors.textMuted }]}>{label}</Text>
-    <Text style={[styles.statValue, compact && styles.statValueCompact, large && styles.statValueLarge, { color: colors.text }]}>{value}</Text>
-    {help ? <Text style={[styles.statHelp, { color: colors.textMuted }]}>{help}</Text> : null}
-  </View>;
-}
-
-function DangerTintButton({ label, onPress, colors, icon }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label}
-    onPress={onPress} style={({ pressed }) => [styles.dangerTint, {
-      backgroundColor: 'rgba(220, 38, 38, 0.1)', borderColor: 'rgba(220, 38, 38, 0.4)',
-      borderRadius: colors.radius,
-    }, pressed && { backgroundColor: 'rgba(220, 38, 38, 0.2)' }]}>
-    {icon ? <View style={[styles.tinyIcon, { fontSize: 16, color: colors.danger }]}><Icon spec={icon} /></View> : null}
-    <Text style={[styles.dangerTintText, { color: colors.danger }]}>{label}</Text>
-  </Pressable>;
 }
 
 export function LogsCard({
@@ -257,14 +219,14 @@ export function LogsCard({
   const colors = useColors(palette);
   const buttons = { ...defaultButtonPalette, ...buttonPalette, radius: buttonPalette.radius ?? colors.radius ?? defaultButtonPalette.radius };
   const copy = mergeLabels(defaultLabels.logs, labels);
-  return <Panel colors={colors} headingIcon={icons.logs} title={copy.title}>
-    <Text style={[styles.copy, styles.logsIntro, { color: colors.textMuted }]}>{copy.intro}
-      {logsSince || lastUncleanExit ? <>
-        {'\n'}
+  return <RowGroup title={copy.title} headingLevel={3} palette={colors} note={copy.intro}>
+    <GroupBody>
+    {logsSince || lastUncleanExit ? <Text style={[styles.copy, { color: colors.textMuted }]}>
+      <>
         {logsSince ? format(copy.covers, { when: logsSince }) : ''}
         {lastUncleanExit ? `${logsSince ? ' ' : ''}${format(copy.lastUnclean, { when: lastUncleanExit })}` : ''}
-      </> : null}
-    </Text>
+      </>
+    </Text> : null}
     <View style={styles.actions}>
       {isSuperuser ? <Button label={copy.download} busy={busy} icon={icons.download}
         onPress={onDownloadLogs} palette={buttons} width="auto" /> : null}
@@ -276,7 +238,8 @@ export function LogsCard({
     </View>
     <StatusLine busy={busy} error={error} success={success} colors={colors}
       working={defaultLabels.working} />
-  </Panel>;
+    </GroupBody>
+  </RowGroup>;
 }
 
 export function ImageCacheCard({
@@ -305,13 +268,10 @@ export function ImageCacheCard({
   const colors = useColors(palette);
   const buttons = { ...defaultButtonPalette, ...buttonPalette, radius: buttonPalette.radius ?? colors.radius ?? defaultButtonPalette.radius };
   const copy = mergeLabels(defaultLabels.imageCache, labels);
-  const { width } = useWindowDimensions();
   const saved = configured === undefined ? Boolean(enabled) : Boolean(configured);
   const [draft, setDraft] = useState(saved);
   const [confirming, setConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState('');
-  const twoColumns = width >= 640;
-  const archiveColumns = width >= 640;
 
   useEffect(() => {
     setDraft(saved);
@@ -327,89 +287,54 @@ export function ImageCacheCard({
     }
   }
 
-  return <Panel colors={colors} headingIcon={icons.image} title={copy.title}>
-    <Text style={[styles.copy, { color: colors.textMuted }]}>{copy.intro}</Text>
-    <View style={[styles.statGrid, twoColumns ? styles.statGridTwo : styles.statGridOne]}>
-      <Stat label={copy.cachedImages} value={String(count)} colors={colors} compact />
-      <Stat label={copy.diskUsage} value={size} colors={colors} compact />
-    </View>
-    <Text style={[styles.note, { color: colors.textMuted }]}>{copy.hosts}</Text>
-    {archiveEnabled ? <>
-      <View style={[styles.archive, { borderColor: colors.border, borderRadius: colors.radius }]}>
-        <Text style={[styles.rowTitle, { color: colors.text }]}>{copy.archiveTitle}</Text>
-        <Text style={[styles.copy, { color: colors.textMuted }]}>{copy.archiveIntro}</Text>
-        <Text style={[styles.copy, { color: colors.warning }]}>{copy.archiveForced}</Text>
-        <View style={styles.archiveStats}>
-          {[
-            [copy.archiveTracked, archive.tracked_items ?? 0],
-            [copy.archiveReady, archive.ready_assets ?? 0],
-            [copy.archivePending, archive.pending_assets ?? 0],
-            [copy.archiveUnavailable, archive.unavailable_assets ?? 0],
-            [copy.archiveMissing, archive.missing_assets ?? 0],
-            [copy.archiveBytes, archiveSize || '0 B'],
-          ].map(([label, value]) => <View key={label}
-            style={archiveColumns ? styles.archiveStatHalf : styles.archiveStatFull}>
-            <Stat label={label} value={String(value)} colors={colors} compact />
-          </View>)}
+  return <View style={styles.groupStack}>
+    <RowGroup title={copy.title} headingLevel={3} palette={colors} note={`${copy.intro} ${copy.hosts}`}>
+      <GroupedRow label={copy.cachedImages} value={String(count)} palette={colors} />
+      <GroupedRow label={copy.diskUsage} value={size} palette={colors} />
+      {isSuperuser ? <GroupedSwitchRow label={copy.toggleLabel} value={draft}
+        onValueChange={setDraft} disabled={busy} palette={colors} /> :
+        <GroupedRow label={copy.status} value={enabled ? copy.enabled : copy.disabled} palette={colors} />}
+      {isSuperuser ? <GroupBody>
+        <View style={styles.actions}>
+          <Button label={copy.save} busy={busy} disabled={draft === saved}
+            onPress={() => onSave?.(draft)} palette={buttons} width="auto" />
+          <Button label={copy.clear} tone="ghost-danger" palette={buttons}
+            onPress={() => { setConfirmError(''); setConfirming(true); }} />
         </View>
-        <Text style={[styles.note, { color: colors.textMuted }]}>
-          {format(copy.archiveLastScan, { when: archive.last_scan_at || copy.archiveNever })}
-        </Text>
-        {!archive.storage_writable ? <Text accessibilityRole="alert"
-          style={[styles.copy, { color: colors.danger }]}>{copy.archiveStorage}</Text> : null}
-        {isSuperuser && onReconcile ? <View style={styles.actions}>
-          <Button label={copy.archiveReconcile} busy={archiveBusy} onPress={onReconcile}
-            palette={buttons} width="auto" />
-        </View> : null}
-        <StatusLine busy={archiveBusy} error={archiveError} success={archiveSuccess}
-          colors={colors} working={defaultLabels.working} />
-      </View>
-    </> : null}
+      </GroupBody> : null}
+    </RowGroup>
+    {!isSuperuser ? <GroupNote palette={colors}>{copy.superuserOnly}</GroupNote> : null}
+    {archiveEnabled ? <RowGroup title={copy.archiveTitle} headingLevel={3} palette={colors} note={copy.archiveIntro}>
+      {[
+        [copy.archiveTracked, archive.tracked_items ?? 0],
+        [copy.archiveReady, archive.ready_assets ?? 0],
+        [copy.archivePending, archive.pending_assets ?? 0],
+        [copy.archiveUnavailable, archive.unavailable_assets ?? 0],
+        [copy.archiveMissing, archive.missing_assets ?? 0],
+        [copy.archiveBytes, archiveSize || '0 B'],
+      ].map(([label, value]) => <GroupedRow key={label} label={label} value={String(value)} palette={colors} />)}
+      <GroupedRow label={format(copy.archiveLastScan, { when: archive.last_scan_at || copy.archiveNever })} palette={colors} />
+      {isSuperuser && onReconcile ? <GroupBody>
+        <Button label={copy.archiveReconcile} busy={archiveBusy} onPress={onReconcile}
+          tone="surface" palette={buttons} />
+      </GroupBody> : null}
+    </RowGroup> : null}
+    {archiveEnabled ? <GroupNote palette={colors}>{copy.archiveForced}</GroupNote> : null}
+    {archiveEnabled && archive.storage_writable === false ?
+      <GroupNote tone="danger" palette={colors}>{copy.archiveStorage}</GroupNote> : null}
+    {archiveEnabled ? <StatusLine busy={archiveBusy} error={archiveError} success={archiveSuccess}
+      colors={colors} working={defaultLabels.working} /> : null}
     {isSuperuser ? <>
-      <View style={styles.actions}>
-        <Pressable accessibilityRole="checkbox" accessibilityLabel={copy.toggleLabel}
-          aria-checked={draft}
-          accessibilityState={{ checked: draft }} onPress={() => setDraft(value => !value)}
-          style={({ pressed }) => [styles.checkRow, pressed && styles.pressed]}>
-          <View style={[styles.checkbox, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-            {draft ? <Text style={[styles.checkboxMark, { color: colors.accentStrong }]}>✓</Text> : null}
-          </View>
-          <Text style={[styles.copy, { color: colors.textSecondary }]}>{copy.toggleLabel}</Text>
-        </Pressable>
-        <Button label={copy.save} busy={busy} disabled={draft === saved}
-          onPress={() => onSave?.(draft)} palette={buttons} width="auto" />
-        <DangerTintButton label={copy.clear} colors={colors}
-          onPress={() => { setConfirmError(''); setConfirming(true); }} />
-      </View>
       <ConfirmDialog visible={confirming} title={copy.confirmTitle}
         message={copy.confirmMessage}
         warning={copy.confirmWarning}
         confirmLabel={copy.confirmLabel} busy={busy} error={confirmError}
         palette={colors} buttonPalette={buttons}
         onCancel={() => setConfirming(false)} onConfirm={clear} />
-    </> : <>
-      <Text style={[styles.copy, { color: colors.textMuted }]}>{copy.superuserOnly}</Text>
-      <Text style={[styles.copy, { color: colors.text }]}>{copy.status} <Text style={styles.strong}>{enabled ? copy.enabled : copy.disabled}</Text></Text>
-    </>}
+    </> : null}
     <StatusLine busy={busy} error={error} success={success} colors={colors}
       working={defaultLabels.working} />
-  </Panel>;
-}
-
-function CacheRow({ title, description, onPress, colors, icon }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={title}
-    accessibilityHint={description} onPress={onPress}
-    style={({ pressed }) => [styles.cacheRow, {
-      backgroundColor: colors.surface, borderColor: colors.border, borderRadius: colors.radius,
-    }, pressed && { borderColor: colors.accent }]}>
-    <View style={styles.cacheCopy}>
-      <Text style={[styles.rowTitle, { color: colors.text }]}>{title}</Text>
-      <Text style={[styles.rowCopy, { color: colors.textMuted }]}>{description}</Text>
-    </View>
-    {icon ? <View style={[styles.rowIcon, { fontSize: 16, color: colors.textMuted }]}>
-      <Icon spec={icon} />
-    </View> : null}
-  </Pressable>;
+  </View>;
 }
 
 export function CacheManagementCard({
@@ -425,8 +350,6 @@ export function CacheManagementCard({
   const colors = useColors(palette);
   const buttons = { ...defaultButtonPalette, ...buttonPalette, radius: buttonPalette.radius ?? colors.radius ?? defaultButtonPalette.radius };
   const copy = mergeLabels(defaultLabels.cache, labels);
-  const { width } = useWindowDimensions();
-  const twoColumns = width >= 640;
   const [pending, setPending] = useState('');
   const [confirmError, setConfirmError] = useState('');
   const confirmCopy = (copy.confirms || defaultLabels.cache.confirms)[pending]
@@ -442,27 +365,21 @@ export function CacheManagementCard({
     }
   }
 
-  return <Panel colors={colors} headingIcon={icons.trash} title={copy.title}>
-    <Text style={[styles.copy, { color: colors.textMuted }]}>{copy.intro}</Text>
-    <View style={[styles.cacheGrid, twoColumns && styles.cacheGridTwo]}>
-      {(copy.rows || defaultLabels.cache.rows).map(row => <View key={row.key}
-        style={twoColumns ? styles.cacheCell : null}>
-        <CacheRow title={row.title} description={row.description}
-          icon={icons.trash}
-          onPress={() => { setConfirmError(''); setPending(row.key); }} colors={colors} />
-      </View>)}
-    </View>
-    <View style={[styles.divider, { borderColor: colors.border }]}>
-      <DangerTintButton label={copy.clearAll} colors={colors} icon={icons.warning}
+  return <RowGroup title={copy.title} headingLevel={3} palette={colors} note={copy.intro}>
+    {(copy.rows || defaultLabels.cache.rows).map(row => <GroupedRow key={row.key}
+      label={row.title} detail={row.description} palette={colors}
+      onPress={() => { setConfirmError(''); setPending(row.key); }} />)}
+    <GroupBody>
+      <Button label={copy.clearAll} tone="ghost-danger" palette={buttons}
         onPress={() => { setConfirmError(''); setPending('all'); }} />
-    </View>
+    </GroupBody>
     <StatusLine busy={busyKind ? format(copy.clearing, { kind: busyKind }) : ''}
       error={error} success={success} colors={colors} working={defaultLabels.working} />
     <ConfirmDialog visible={Boolean(pending)} title={confirmCopy.title} message={confirmCopy.message}
       warning={confirmCopy.warning} confirmLabel={confirmCopy.confirmLabel}
       busy={Boolean(busyKind)} error={confirmError} palette={colors} buttonPalette={buttons}
       onCancel={() => setPending('')} onConfirm={confirm} />
-  </Panel>;
+  </RowGroup>;
 }
 
 export function ServerPortCard({
@@ -492,10 +409,8 @@ export function ServerPortCard({
   const colors = useColors(palette);
   const buttons = { ...defaultButtonPalette, ...buttonPalette, radius: buttonPalette.radius ?? colors.radius ?? defaultButtonPalette.radius };
   const copy = mergeLabels(defaultLabels.serverPort, labels);
-  const { width } = useWindowDimensions();
   const [port, setPort] = useState(String(savedPort ?? configuredPort ?? defaultPort));
   const [formError, setFormError] = useState('');
-  const statColumns = width >= 640 ? (canManage ? 3 : 2) : 1;
 
   useEffect(() => {
     setPort(String(savedPort ?? configuredPort ?? defaultPort));
@@ -516,38 +431,25 @@ export function ServerPortCard({
     : configErrorSource === 'environment' ? copy.notEvaluated
       : savedPort ? String(savedPort) : String(defaultPort);
 
-  return <View style={[styles.portCard, {
-    backgroundColor: colors.surface, borderRadius: colors.radius,
-  }]}>
-    <View style={styles.portHeading}>
-      {icons.server ? <View style={[styles.portIcon, { fontSize: 24, color: colors.link }]}>
-        <Icon spec={icons.server} />
-      </View> : null}
-      <Text role="heading" aria-level={2} style={[styles.portTitle, { color: colors.text }]}>{copy.title}</Text>
-    </View>
-    <Text style={[styles.portIntro, { color: colors.textMuted }]}>{canManage
-      ? copy.introManage
-      : copy.introReadOnly}</Text>
-    <View style={[styles.statGrid, statColumns === 1 ? styles.statGridOne : styles.statGridTwo, styles.portStatGrid]}>
-      <Stat label={copy.runningListener} value={runtimePort ? String(runtimePort) : copy.notReported}
-        help={copy.runningHelp} colors={colors} large />
-      <Stat label={copy.configuredPort} value={configuredPort ? String(configuredPort) : copy.unavailable}
-        help={configuredPort ? format(copy.configuredHelp, { source: configuredSource || 'default' }) : copy.configuredUnavailable}
-        colors={colors} large />
-      {canManage ? <Stat label={copy.savedFallback} value={savedLabel}
-        help={savedFallbackUnreadable ? copy.unreadableHelp
+  return <RowGroup title={copy.title} headingLevel={3} palette={colors} note={canManage ? copy.introManage : copy.introReadOnly}>
+      <GroupedRow label={copy.runningListener} value={runtimePort ? String(runtimePort) : copy.notReported}
+        detail={copy.runningHelp} palette={colors} />
+      <GroupedRow label={copy.configuredPort} value={configuredPort ? String(configuredPort) : copy.unavailable}
+        detail={configuredPort ? format(copy.configuredHelp, { source: configuredSource || 'default' }) : copy.configuredUnavailable}
+        palette={colors} />
+      {canManage ? <GroupedRow label={copy.savedFallback} value={savedLabel}
+        detail={savedFallbackUnreadable ? copy.unreadableHelp
           : configErrorSource === 'environment' ? copy.notEvaluatedHelp
             : savedPort ? copy.storedHelp
               : format(copy.defaultHelp, { port: defaultPort })}
-        colors={colors} large /> : null}
-    </View>
-    {environmentOverride ? <View style={[styles.notice, { backgroundColor: colors.surfaceStrong, borderColor: colors.border, borderRadius: colors.radius }]}>
+        palette={colors} /> : null}
+    {environmentOverride ? <GroupBody>
       <Text style={[styles.noticeTitle, { color: colors.warning }]}>{copy.environmentTitle}</Text>
       <Text style={[styles.copy, { color: colors.textMuted }]}>
         <Text style={styles.mono}>{environmentName}</Text> {copy.environmentBody}
       </Text>
-    </View> : null}
-    {configError || configErrorPresent ? <View accessibilityRole="alert" style={[styles.notice, { backgroundColor: colors.surfaceStrong, borderColor: colors.border, borderRadius: colors.radius }]}>
+    </GroupBody> : null}
+    {configError || configErrorPresent ? <GroupBody>
       <Text style={[styles.noticeTitle, { color: colors.danger }]}>{canManage
         ? configErrorSource === 'environment' ? copy.configEnvironmentTitle : copy.configSavedTitle
         : copy.configAdminTitle}</Text>
@@ -557,40 +459,22 @@ export function ServerPortCard({
       {canManage ? <Text style={[styles.copy, { color: colors.textMuted }]}>{configErrorSource === 'environment'
         ? format(copy.configEnvironmentHelp, { name: environmentName })
         : copy.configSavedHelp}</Text> : null}
-    </View> : null}
-    {canManage ? <View style={[styles.form, { backgroundColor: colors.surfaceStrong, borderRadius: colors.radius }]}>
+    </GroupBody> : null}
+    {canManage ? <GroupBody>
       <Text style={[styles.formTitle, { color: colors.text }]}>{copy.formTitle}</Text>
       <Text style={[styles.formHelp, { color: colors.textMuted }]}>{copy.formHelp}</Text>
-      <View style={styles.field}>
-        <Text style={[styles.fieldLabel, { color: colors.text }]}>{copy.portLabel}</Text>
-        <TextInput accessibilityLabel={copy.portLabel} aria-describedby="server-port-help server-port-source"
-          keyboardType="number-pad" editable={!environmentOverride && !busy} inputMode="numeric"
-          onChangeText={setPort} value={port}
-          style={[styles.input, {
-            borderColor: formError ? colors.danger : colors.border,
-            backgroundColor: colors.surface, color: colors.text,
-            borderRadius: colors.radius, opacity: environmentOverride ? 0.5 : 1,
-          }]} />
-        <Text nativeID="server-port-source" style={[styles.fieldHelp, { color: colors.textMuted }]}>
-          {format(copy.portHelp, { name: environmentName, port: defaultPort })}
-        </Text>
-        {formError ? <Text accessibilityRole="alert" style={[styles.fieldHelp, { color: colors.danger }]}>{formError}</Text> : null}
-      </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={copy.save}
-        disabled={environmentOverride || busy} onPress={save}
-        style={({ pressed }) => [styles.portButton, {
-          backgroundColor: colors.link, borderRadius: colors.radius,
-          opacity: environmentOverride || busy ? 0.5 : pressed ? 0.9 : 1,
-        }]}>
-        <Text style={[styles.portButtonText, { color: colors.pageBackground }]}>{copy.save}</Text>
-      </Pressable>
+      <GroupedTextRow label={copy.portLabel} keyboardType="number-pad" editable={!environmentOverride && !busy}
+        onChangeText={setPort} value={port} error={formError} palette={colors}
+        help={format(copy.portHelp, { name: environmentName, port: defaultPort })} />
+      <Button label={copy.save} busy={busy} disabled={environmentOverride} onPress={save}
+        palette={buttons} />
       {showReset ? <View style={styles.reset}>
         <Button label={copy.reset} tone="surface" disabled={busy} onPress={onReset}
           palette={buttons} width="auto" />
       </View> : null}
-    </View> : <View style={[styles.notice, { backgroundColor: colors.surfaceStrong, borderColor: colors.border, borderRadius: colors.radius }]}>
+    </GroupBody> : <GroupBody>
       <Text style={[styles.copy, { color: colors.textMuted }]}>{copy.readOnlyNote}</Text>
-    </View>}
+    </GroupBody>}
     <StatusLine busy={busy} error={error} success={success} colors={colors}
       working={defaultLabels.working} />
     <View style={styles.notes}>
@@ -600,69 +484,18 @@ export function ServerPortCard({
           style={[styles.noteItem, { color: colors.textMuted }]}>{note}</Text>)}
       </View>
     </View>
-  </View>;
+  </RowGroup>;
 }
 
 const styles = StyleSheet.create({
-  panel: { padding: 20, gap: 0, minWidth: 0 },
-  panelHeading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
-  panelHeadingLarge: { marginBottom: 8 },
-  panelIcon: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
-  panelTitle: { fontWeight: '500', flexShrink: 1 },
+  groupStack: { gap: 16, minWidth: 0 },
   copy: { fontSize: 14, lineHeight: 20 },
-  note: { fontSize: 12, lineHeight: 16, marginBottom: 16 },
   status: { fontSize: 12, lineHeight: 17, marginTop: 8 },
-  strong: { fontWeight: '500' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
-  logsIntro: { marginBottom: 16 },
-  statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 16, marginBottom: 16 },
-  statGridTwo: { flexDirection: 'row' },
-  statGridOne: { flexDirection: 'column' },
-  archive: { borderWidth: 1, padding: 16, gap: 10, marginBottom: 16 },
-  archiveStats: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  archiveStatHalf: { width: '46%', minWidth: 140 },
-  archiveStatFull: { width: '100%' },
-  portStatGrid: { marginTop: 0, marginBottom: 24 },
-  stat: { flex: 1, minWidth: 0, padding: 16, gap: 0 },
-  statCompact: { paddingVertical: 12, paddingHorizontal: 16 },
-  statValueCompact: { marginTop: 0 },
-  statValueLarge: { fontSize: 18, lineHeight: 28, fontWeight: '600' },
-  statLabel: { fontSize: 12, lineHeight: 16, letterSpacing: 0.4, textTransform: 'uppercase' },
-  statValue: { fontSize: 14, lineHeight: 20, fontWeight: '500', marginTop: 4 },
-  statHelp: { fontSize: 12, lineHeight: 16, marginTop: 4 },
-  checkbox: { width: 16, height: 16, borderWidth: 1, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
-  checkboxMark: { fontSize: 12, lineHeight: 14, fontWeight: '700' },
-  checkRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
-  dangerTint: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 },
-  dangerTintText: { fontSize: 14, lineHeight: 20 },
-  tinyIcon: { width: 16, height: 16, alignItems: 'center', justifyContent: 'center' },
-  pressed: { opacity: 0.75 },
-  cacheGrid: { gap: 12, marginTop: 16 },
-  cacheGridTwo: { flexDirection: 'row', flexWrap: 'wrap' },
-  cacheCell: { flexBasis: '48%', flexGrow: 1, minWidth: 0 },
-  cacheRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 12, minWidth: 0 },
-  cacheCopy: { flexShrink: 1, gap: 2, minWidth: 0 },
-  rowTitle: { fontSize: 14, lineHeight: 20, fontWeight: '500' },
-  rowCopy: { fontSize: 12, lineHeight: 16 },
-  rowIcon: { width: 16, height: 16, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
-  divider: { borderTopWidth: 1, paddingTop: 16, marginTop: 16, alignItems: 'flex-start' },
-  portCard: { padding: 24, minWidth: 0, marginTop: 24 },
-  portHeading: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 8 },
-  portIcon: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
-  portTitle: { fontSize: 20, lineHeight: 28, fontWeight: '600' },
-  portIntro: { fontSize: 14, lineHeight: 20, marginBottom: 24, maxWidth: 896 },
-  notice: { borderWidth: 1, padding: 16, gap: 4, marginBottom: 24 },
   noticeTitle: { fontSize: 16, lineHeight: 24, fontWeight: '500' },
   mono: { fontFamily: 'Courier', fontSize: 13 },
-  form: { padding: 20, gap: 0 },
   formTitle: { fontSize: 16, lineHeight: 24, fontWeight: '500', marginBottom: 4 },
   formHelp: { fontSize: 14, lineHeight: 20, marginBottom: 16 },
-  field: { gap: 8, maxWidth: 576 },
-  fieldLabel: { fontSize: 14, lineHeight: 20, fontWeight: '500' },
-  input: { borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8, fontSize: 14, lineHeight: 20 },
-  fieldHelp: { fontSize: 12, lineHeight: 16, marginTop: 8 },
-  portButton: { alignSelf: 'flex-start', paddingHorizontal: 16, paddingVertical: 8, marginTop: 16 },
-  portButtonText: { fontSize: 14, lineHeight: 20 },
   reset: { marginTop: 12, alignSelf: 'flex-start' },
   notes: { marginTop: 20, maxWidth: 896 },
   notesTitle: { fontSize: 16, lineHeight: 24, fontWeight: '500' },

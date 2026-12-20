@@ -27,6 +27,15 @@ _EXPORT_MODULES = {
     ),
     **dict.fromkeys(
         (
+            "JELLYFIN_MEDIA_INFO_TASK_NAME",
+            "JELLYFIN_VERSION_CHECK_TASK_NAME",
+            "check_removed_jellyfin_versions",
+            "store_jellyfin_media_info",
+        ),
+        "integrations.tasks._jellyfin_collection",
+    ),
+    **dict.fromkeys(
+        (
             "JELLYFIN_PULL_INTERVAL_MINUTES",
             "JELLYFIN_PULL_TASK_NAME",
             "pull_jellyfin_history",
@@ -138,6 +147,7 @@ _EXPORT_MODULES = {
             "ensure_youtube_history_schedule",
             "remove_youtube_history_schedule",
             "YOUTUBE_HISTORY_RECURRING_TASK_NAME",
+            "import_letterboxd",
             "import_wetrakr",
             "import_wetrakr_export",
             "import_wetrakr_recurring",
@@ -298,6 +308,7 @@ __all__ = [
     "import_komga_recurring",
     "import_koreader",
     "import_lastfm_history",
+    "import_letterboxd",
     "import_listenbrainz",
     "import_mal",
     "import_mangabaka",
