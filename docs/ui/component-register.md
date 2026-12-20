@@ -679,7 +679,8 @@ HomeView forwards optional card/progress renderers and row-title callbacks; the 
 `DetailMetadata` owns the tracked YouTube Game row on web, iOS and Android.
 The row shows the game name on one line and opens management, including a link to the game
 and the shared `BulkGameDialog`. The icon exposes provenance on web hover and
-the row includes it for accessibility. Public and read-only details omit the row.
+the row includes it for accessibility. The accessible label retains the full game
+title when a narrow sidebar truncates it. Public and read-only details omit the row.
 The web adapter and Expo transport update only the row after a write.
 
 Grouped anime and TV shows use the existing season rail. Expo's `DetailFeatures`
