@@ -677,8 +677,9 @@ HomeView forwards optional card/progress renderers and row-title callbacks; the 
 ### DETAIL — Detail composition and metadata
 
 `DetailMetadata` owns the tracked YouTube Game row on web, iOS and Android.
-The row shows stored provenance, opens the resolved game and manages a personal
-choice through `BulkGameDialog`. Public and read-only details omit the row.
+The row shows the game name and opens management, including a link to the game
+and the shared `BulkGameDialog`. The icon exposes provenance on web hover and
+the row includes it for accessibility. Public and read-only details omit the row.
 The web adapter and Expo transport update only the row after a write.
 
 Grouped anime and TV shows use the existing season rail. Expo's `DetailFeatures`
@@ -763,8 +764,7 @@ includes its status in the disclosure's accessible label,
 without closing an expanded breakdown.
 Spinner placement was verified separately in desktop and phone Chromium, the
 iOS Simulator and the Android Emulator. The native renders used fixture data.
-The shared channel breakdown shows the watch duration first, followed by a
-middle dot and the percentage.
+The shared channel breakdown shows the video count and watched duration.
 Desktop and mobile Chromium exercised the follow-up request and channel
 expansion, including the duration-first values. The iOS simulator and Android
 emulator each rendered the Calculating and resolved states with a delayed
@@ -1018,9 +1018,8 @@ Song and podcast episode tracking uses the shared TrackDialog and TrackForm, wit
 
 ### PEOPLE — People/studios, credits and medium extras
 
-`MediumExtras` also lists the viewer's videos contributing to a game's watched
-time. Web and native open the video detail or reject its association and refresh
-the time summary. The list shows the most recent 50 videos.
+`MediumExtras` expands Time Watched into channel counts and durations.
+The video detail's Game row manages individual associations.
 
 - Person favorites and tags (#1319, design pass): the person page has no layout of its own. `PersonHero` is retired; `PersonIntro` in `frontend/pages/PeopleView.jsx` feeds the person into `DetailView`, the media detail page's composition, so the portrait beside name and facts (`DetailHeader`, Known for, Born, Died, Place of Birth), the quick row (`DetailQuickRow` with `favoriteAction()`: Favorite, Tags, Lists, History; no Track or rating), the biography (`DetailSynopsis`, shared truncation and Read more) and spacing are the media page's, and a change there changes people too. Person-only parts stay in the adapter: the viewer's tag chips (`TagPreview`) and the source row (`RowGroup`/`GroupedRow`). Studios keep `StudioHero`. `TagAssignmentDialog` is one multiple-selection list: a single search-or-create field, one "Create tag" row when the name is new, and tag rows that toggle membership at once (trailing checkmark, `Spinner` while pending, input kept on failure). Deleting a tag from the library is not an inline button: each row has a "⋯" menu (`DropdownMenu`) whose one item opens `ConfirmDialog`; the Tags index uses the same menu. The sheet is `RatingSheet` on web and `AdaptivePresentationSheet` on Expo; there is no Save step because every change writes at once. `ListPeople` (a tag's people, list people) draws the shared `PersonCard` in the measured credit grid instead of its own card. State lives in `createPersonTagStore` (`usePersonTags`), kept per person in `mountPeople.jsx`; Expo uses `PeopleScreen` and `TagPeopleScreen`. Shared fixes: the native dialog host (`RailModalHost` in `Modal.native.jsx`) no longer sizes dialogs from a whole window below a half-height sheet, which put a nested confirmation's buttons off screen. Status: React-owned with a server fallback (coexisting). Browser: verified at desktop and phone widths. iOS: verified on a simulator (person page, tag sheet, create/remove, row menu, nested delete confirmation, tagged people, Tags index, native media heart). Android: see the PR for the latest attempt; not verified unless stated there.
 
@@ -1070,7 +1069,7 @@ the time summary. The list shows the most recent 50 videos.
 - Library move availability: the existing metadata-panel and results consumers allow moving out of a disabled source library when the destination is enabled. Web remains server-owned; Expo has no per-title move workflow. Retirement requires a shared move flow and native transport. Browser, iOS and Android runtime verification of this availability change are pending.
 - Reuse/blockers: selection/review patterns shared; mutation semantics need explicit API audit.
 - Validation targets: `src/app/tests/test_episode_ordering.py`, `test_tv_provider_switch.py`.
-- Personal media associations (issue #1978): the web Track window uses `MetadataSection` with the shared `RelatedMediaRow` editor in `DetailSecondary.jsx`, also used by web and Expo detail pages. It searches known titles and people and retains the draft on failure. `PersonalMediaList` in `People.jsx` serves target details and person pages. Both use owner-scoped association data; they never change provider metadata or game attribution. Status: coexisting while the server fallback for the target list remains in use. Browser and native runtime evidence is recorded in the change review.
+- Personal media associations (issue #1978): the web Track window uses `MetadataSection` with the shared `RelatedMediaRow` editor in `DetailSecondary.jsx`, also used by web and Expo detail pages. It searches known titles and people and retains the draft on failure. `PersonalMediaList` in `People.jsx` serves the sidebar on target details and person pages. Both use owner-scoped association data; they never change provider metadata or game attribution. Status: coexisting while the server fallback for the target list remains in use. Browser and native runtime evidence is recorded in the change review.
 
 ### DETAIL-RELATED — Related-media sections and Steam DLC cards
 

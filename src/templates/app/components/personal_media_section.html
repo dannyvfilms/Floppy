@@ -4,7 +4,7 @@
   <div data-people-extras-root data-props-id="personal-media-props">
   <section class="space-y-3 py-6" aria-label="{% translate "Personal Media" %}">
     <h2 class="text-xl font-semibold text-[var(--color-text)]">{% translate "Personal Media" %}</h2>
-    <div class="grid gap-2 sm:grid-cols-2">
+    <div class="grid gap-2{% if not in_sidebar %} sm:grid-cols-2{% endif %}">
       {% for media in personal_media %}
         <a href="{% url 'media_details' source=media.source media_type=media.media_type media_id=media.media_id title=media.title|slug %}"
            class="flex items-center gap-3 rounded-md bg-[var(--color-panel)] border border-gray-700 px-3 py-2 hover:border-[var(--color-accent)]">

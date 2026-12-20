@@ -174,10 +174,15 @@ export function detailSecondaryOrder(layout, available, zone) {
   const order = zones?.[zone] ?? DEFAULT_ZONES[zone] ?? [];
   const seen = new Set();
   const rows = order.flatMap((key, index) => {
-    if (!available.includes(key) || seen.has(key)) return [];
+    if (!available.includes(key) || seen.has(key) || (key === 'personal_media' && zone !== 'sidebar')) return [];
     seen.add(key);
     return [{ key, order: index }];
   });
+  // Personal links belong to the supporting column, even on older saved layouts.
+  if (zone === 'sidebar' && available.includes('personal_media') && !seen.has('personal_media')) {
+    const details = rows.find(row => row.key === 'details');
+    rows.push({ key: 'personal_media', order: details ? details.order + 0.5 : -1 });
+  }
   // The PWA's YouTube estimate is an unconfigured game summary with order zero.
   // It follows the first configured order-zero section and precedes later orders.
   if (zone === 'content' && available.includes('youtube_watch') && !seen.has('youtube_watch')) rows.push({ key: 'youtube_watch', order: 0 });

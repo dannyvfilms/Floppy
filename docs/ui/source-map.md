@@ -579,9 +579,9 @@ On an episode with a permanent address, both Expo platforms take the watch count
 For season episode rows, `expo/app/data/detailTransportCore.js` honors the server's explicit watched or unwatched state. It keeps the catalog air date separate from the viewer's watch date and uses physical tracker data only with an older response. `DetailEpisodeCards` in `frontend/ui/DetailPage.jsx` shows the latest watch and repeat count. Django’s `detail_episode_history_line.html` and the native card share the count text through `DetailActivitySubtitle`. The signed row history link and native activity query pass the individual episode’s permanent ID.
 
 The game Time card is shared through `frontend/ui/People.jsx` (`MediumExtras`).
-It also shows the viewer's contributing videos, with links and an association
-rejection action. Web uses `mountPeople.jsx`; Expo uses the shared detail view.
-The expandable breakdown shows each channel's duration, a middle dot and its share.
+Web uses `mountPeople.jsx`; Expo uses the shared detail view. Time Watched
+expands to show each channel's video count and watched duration. Videos are
+managed from their own Game row.
 Web uses `src/users/templatetags/ui_tags.py` and `frontend/ui/mountPeople.jsx`,
 with `game_lengths_section.html` as the Time to Beat server fallback.
 iOS and Android use `DetailMediumExtras` with the same data via
@@ -604,7 +604,9 @@ coexists until the PWA detail shell can retire the server-rendered Time content.
 
 Media Details uses shared `DetailSecondary`, `DetailMetadata`, `DetailWatchProviders`,
 The tracked YouTube Game row is owned by `DetailMetadata` on web, iOS and
-Android. `mountDetailSidebarCard.jsx` and `expo/app/data/detailTransport.js`
+Android. Its label and game name share a row. The icon exposes provenance on
+web hover and the row announces it to assistive technology. Selecting the row
+opens game management and navigation. `mountDetailSidebarCard.jsx` and `expo/app/data/detailTransport.js`
 provide transport; `detailSecondaryModel.js` maps the stored association. Public
 views omit it. The row and picker are React owned; the surrounding web detail
 shell remains coexisting until it adopts the shared detail layout.
@@ -944,7 +946,7 @@ Status: `Partial / coexisting`. Web mounts `TvProviderSwitch` over the server fo
 - `src/templates/app/episode_ordering.html`
 - `src/templates/app/floppy_identity_records.html` (archived permanent address and ambiguous source bookmark)
 - `src/templates/app/tv_provider_switch.html`
-- Related Media associations (issue #1978): `MetadataPanel.jsx` serves the web Track window; `DetailSecondary.jsx` serves the shared detail editor on web and Expo through `mountDetailSidebarCard.jsx` and `DetailScreen.jsx`. `PersonalMediaList` in `People.jsx` serves target detail and person pages. Data comes from `src/app/services/media_associations.py`. The server fallback for the target list remains in `personal_media_section.html`. Status: coexisting; retire the fallback when web island coverage is complete. Browser and native runtime evidence is recorded in the change review.
+- Related Media associations (issue #1978): `MetadataPanel.jsx` serves the web Track window; `DetailSecondary.jsx` serves the shared detail editor on web and Expo through `mountDetailSidebarCard.jsx` and `DetailScreen.jsx`. `PersonalMediaList` in `People.jsx` serves the sidebar on target details and person pages. Data comes from `src/app/services/media_associations.py`. The server fallback for the target list remains in `personal_media_section.html`. Status: coexisting; retire the fallback when web island coverage is complete. Browser and native runtime evidence is recorded in the change review.
 - `src/templates/app/components/personal_media_section.html` (the viewer's Personal Media links, included from media secondary content and the person detail page)
 
 ## DETAIL-RELATED
