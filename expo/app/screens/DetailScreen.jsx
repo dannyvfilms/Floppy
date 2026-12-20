@@ -16,6 +16,7 @@ import { useDetailFeatures } from '../surfaces/DetailFeatures';
 import { setShellPageType, ShellLayoutContext } from '../surfaces/shellContext';
 import { horizontalContentPadding } from '../safeAreaSpacing.mjs';
 import { getActiveAuthSession } from '../data/authSession';
+import StatisticsMenu from '../surfaces/StatisticsMenu';
 import { readRelatedTitlePreferences, writeRelatedTitlePreferences } from '../data/relatedTitlePreferences';
 import { changeVideoGame, personalAction, saveMetadataField, searchVideoGames, submitFloppyAction } from '../data/detailTransport';
 import { episodeActionPath, mediaPath, resolveServerUrl } from '../data/detailTransportCore';
@@ -422,6 +423,7 @@ export default function DetailScreen({ params, onBack, navigate }) {
       onChildSortChange={changeChildSort}
       onChildAction={runChildAction}
       onRate={rateRelatedItem}
+      relatedMenu={StatisticsMenu}
       relatedMode={relatedModesState[relatedModeKey] || 'all'}
       onRelatedModeChange={value => changeRelatedMode(relatedModeKey, value)}
       onRateChild={rateChild}

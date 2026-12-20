@@ -156,6 +156,8 @@ export function DetailRelated({
   status = 'ready',
   mode,
   onModeChange,
+  // iOS passes the Liquid Glass menu; web and Android keep the shared anchored dropdown.
+  Menu = ToolbarMenu,
   onOpen,
   onOpenLink,
   onOpenExternal,
@@ -211,7 +213,7 @@ export function DetailRelated({
     <Text accessibilityRole="header" aria-level={2} style={[styles.sectionTitle, { color: colors.text }]}>
       {copy.relatedTitle}
     </Text>
-    <ToolbarMenu id="related-titles" label={relatedModeLabel(activeMode, copy)}
+    <Menu id="related-titles" label={relatedModeLabel(activeMode, copy)}
       accessibilityLabel={`${copy.relatedTitle}: ${relatedModeLabel(activeMode, copy)}`}
       compact align="end"
       items={modeOptions.map(value => ({
