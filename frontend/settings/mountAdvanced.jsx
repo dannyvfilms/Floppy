@@ -120,7 +120,7 @@ function AdvancedAdapter({ props }) {
         ...current,
         busy: false,
         configured: enabled,
-        enabled: data.imageEnabled ?? enabled,
+        enabled: Boolean(props.archiveEnabled) || (data.imageEnabled ?? enabled),
         success: data.message || '',
       }));
     } catch (failure) {

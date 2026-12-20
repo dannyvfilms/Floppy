@@ -61,7 +61,13 @@ function AdvancedBody({ transport, payload }) {
     setImage(current => ({ ...current, busy: true, success: '', error: '' }));
     try {
       const result = await transport.setImageCache(enabled);
-      setImage(current => ({ ...current, enabled: Boolean(result.imageEnabled), busy: false, success: result.message || '' }));
+      setImage(current => ({
+        ...current,
+        configured: enabled,
+        enabled: Boolean(result.imageEnabled) || Boolean(current.archiveEnabled),
+        busy: false,
+        success: result.message || '',
+      }));
     } catch (cause) {
       setImage(current => ({ ...current, busy: false, error: cause?.message || 'Could not update image caching.' }));
     }
@@ -77,6 +83,7 @@ function AdvancedBody({ transport, payload }) {
       }));
     } catch (cause) {
       setImage(current => ({ ...current, busy: false, error: cause?.message || 'Could not clear the image cache.' }));
+      throw cause;
     }
   }
 

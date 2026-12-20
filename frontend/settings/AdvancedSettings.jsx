@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '../ui/Button';
+import { FormSaveBar } from '../ui/FormSaveBar';
 import { GroupBody, GroupedRow, GroupedSwitchRow, GroupedTextRow, GroupNote, RowGroup } from '../ui/GroupedRows';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -294,15 +295,14 @@ export function ImageCacheCard({
       {isSuperuser ? <GroupedSwitchRow label={copy.toggleLabel} value={draft}
         onValueChange={setDraft} disabled={busy} palette={colors} /> :
         <GroupedRow label={copy.status} value={enabled ? copy.enabled : copy.disabled} palette={colors} />}
-      {isSuperuser ? <GroupBody>
-        <View style={styles.actions}>
-          <Button label={copy.save} busy={busy} disabled={draft === saved}
-            onPress={() => onSave?.(draft)} palette={buttons} width="auto" />
-          <Button label={copy.clear} tone="ghost-danger" palette={buttons}
-            onPress={() => { setConfirmError(''); setConfirming(true); }} />
-        </View>
-      </GroupBody> : null}
     </RowGroup>
+    {isSuperuser ? <>
+      <FormSaveBar dirty={draft !== saved} saving={busy} disabled={draft === saved}
+        error={error} onSave={() => onSave?.(draft)} saveLabel={copy.save}
+        palette={colors} buttonPalette={buttons} />
+      <Button label={copy.clear} tone="ghost-danger" palette={buttons}
+        onPress={() => { setConfirmError(''); setConfirming(true); }} />
+    </> : null}
     {!isSuperuser ? <GroupNote palette={colors}>{copy.superuserOnly}</GroupNote> : null}
     {archiveEnabled ? <RowGroup title={copy.archiveTitle} headingLevel={3} palette={colors} note={copy.archiveIntro}>
       {[
@@ -332,7 +332,7 @@ export function ImageCacheCard({
         palette={colors} buttonPalette={buttons}
         onCancel={() => setConfirming(false)} onConfirm={clear} />
     </> : null}
-    <StatusLine busy={busy} error={error} success={success} colors={colors}
+    <StatusLine success={success} colors={colors}
       working={defaultLabels.working} />
   </View>;
 }
