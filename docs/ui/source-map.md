@@ -210,6 +210,7 @@ Portable Button presentation also supports opt-in palette sizing for native prov
 - `frontend/ui/Button.web.jsx`
 
 - `frontend/ui/mountButton.jsx`
+  - 2026-12-15 (#2495): takes optional `icon` and `alpine` props for the episode row eye and cube buttons (`src/app/templatetags/app_tags.py` `episode_track_button`, `episode_collection_button`; `ui_tags.icon_button`).
 - `src/templates/users/components/button.html`
 - `src/users/templatetags/ui_tags.py` (`{% button %}`)
 - Consumers (22 templates, 65 sites): `users/account.html`, `users/cards.html`, `users/_reading_server_modal.html`, `users/components/provider_import.html`, `provider_instance_credentials.html`, `provider_personal_credentials.html`, `tmdb_proxy.html`, `media_type_provider_modal.html`, `users/providers/integrations/jellyfin.html`, `users/providers/mal_sync.html`, `users/onboarding/media_types.html`, `metadata.html`, `import_status.html`, `components/connect_trakt.html`, `lists/custom_lists.html`, `integrations/oauth_device.html`, `integrations/match_fix.html`, `app/components/collection_modal.html`, `collection_entry_summary.html`, `music_track_notes.html`, `history_day.html`, `fill_track_song.html`.
@@ -1898,6 +1899,10 @@ connection and import cards; `src/integrations/imports/bookorbit.py` runs the re
 YouTube history sync (issue #1553, 2026-11-30): `src/users/provider_forms.youtube_forms`,
 `provider_ui._youtube_sources` and `provider_views.ACCOUNT_CONNECTIONS["youtube"]` feed the shared
 settings components on web and Expo; `src/integrations/youtube_views.py` handles the posts.
+`provider_guides._youtube_guide` supplies the signed-in guide-request steps to `SetupGuide`
+through `frontend/providers/mountSetupGuide.jsx` and `ProviderSettingsView`. The Django
+`setup_guide.html` remains the web fallback until JavaScript mounts. Web, iOS and Android
+review frames cover the updated shared guide.
 MangaBaka scheduled imports (issue #1635, 2026-12-01): `provider_views.ACCOUNT_CONNECTIONS["mangabaka"]`
 feeds the shared connection card; `provider_ui._mangabaka_sources` and `provider_forms` (`mangabaka_import`)
 feed the shared `ProviderFileImportView` on web and Expo; `integrations.views` (`mangabaka_connect`,

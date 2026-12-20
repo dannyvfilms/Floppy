@@ -21,6 +21,25 @@ def lookup_youtube_game_tag(item_id):
     return youtube_game.refresh_due_item(item_id)
 
 
+@shared_task(name="Backfill podcast categories")
+def backfill_podcast_categories():
+    """Read the feed categories of a few tracked shows that have none."""
+    from app.services import podcast_categories
+
+    return {"checked": podcast_categories.backfill_show_categories()}
+
+
+@shared_task(name="Refresh YouTube API metadata")
+def refresh_youtube_api_metadata():
+    """Purge expired YouTube API data, then refresh videos for viewers with a key.
+
+    Default queue: nothing waits on it. Without any key it only purges.
+    """
+    from app.services import youtube_api
+
+    return youtube_api.refresh_all()
+
+
 @shared_task(name="Backfill YouTube game tags")
 def backfill_youtube_game_tags():
     """Look up a small batch of videos due for game tag or runtime collection."""

@@ -39,6 +39,9 @@ class PodcastShow(models.Model):
     )
     language = models.CharField(max_length=10, blank=True, default="")
     genres = models.JSONField(default=list, blank=True)
+    # When the feed's categories were last read to fill empty genres, so a feed
+    # that names none is not fetched again every run.
+    genres_checked_at = models.DateTimeField(null=True, blank=True)
     rss_feed_url = models.URLField(
         blank=True, default="", help_text="RSS feed URL for fetching full episode list"
     )
