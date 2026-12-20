@@ -350,3 +350,17 @@ html[data-pose-debug]::after {
   position: fixed; left: 8px; bottom: 8px; z-index: 99999; padding: 2px 8px; border-radius: 6px;
   font: 600 11px/1.6 ui-monospace, monospace; color: #fff; background: rgba(0, 0, 0, 0.7); pointer-events: none;
 }
+[data-create-entry-score-root] input[type="number"] {
+  appearance: textfield;
+}
+
+[data-create-entry-score-root] input[type="number"]::-webkit-inner-spin-button,
+[data-create-entry-score-root] input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+[data-create-entry-score-root] input:not([type="hidden"]):focus {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
