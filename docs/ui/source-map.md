@@ -49,6 +49,17 @@ The saved-view/sidebar fallback adapter loads before Alpine and also registers i
 
 Sidebar account destinations are supplied by the web adapter as links; unmodified Logout submits a CSRF-protected POST, and the server fallback links to confirmation. Native uses its navigation and session adapters instead of browser links. The shared Sidebar remains React-owned with the same fallback retirement conditions. Web interaction was tested in Chromium; iOS and Android exports passed, but sidebar runtime was not verified on either platform.
 
+`frontend/ui/Sidebar.jsx` renders the local Logout row without a model for
+`expo/app/surfaces/ShellSlot.jsx`. The native adapter owns retry and sign-out;
+`expo/app/data/authTransport.js` and `authTransportCore.js` own local credential
+removal. The browser adapter still supplies the full model. The existing web
+fallback remains until complete parity and the no-JavaScript policy permit retirement.
+
+For this recovery change, web rendering was not rechecked. On the iOS simulator
+and Android emulator, Expo Go showed the offline drawer before and after the
+change. Logout returned to the saved address screen on both. The native
+transport regression tests passed.
+
 The Django head conditionally initializes the development toolbar when its root exists. Provider browser coverage exercises responses without that root. Shell ownership and existing fallback retirement conditions are unchanged; iOS and Android do not consume this browser adapter and were not verified for it.
 
 Native screen adapters omit empty headers and read heading/section colors at render time. Settings pages share `SettingsSurface`, and changing its active page resets the scroll container. Setup renders outside the signed-in header. Browser file pickers keep a hidden file input attached until selection, cancellation or failure, then remove it; file access stays in the web adapter. Browser verification is recorded per surface; iOS is not verified, and Android is not verified. Native readiness remains `Primitives`.
