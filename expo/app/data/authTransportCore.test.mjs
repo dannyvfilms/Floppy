@@ -738,7 +738,7 @@ test('logout aborts old requests and prevents stale responses from affecting a n
   await assert.rejects(pending, error => error.name === 'AbortError');
   await assert.rejects(() => oldSession.request('/slow/'), error => error.code === AUTH_ERROR_CODES.SIGNED_OUT);
   assert.equal(auth.getState().serverUrl, 'https://two.example');
-  const newCalls = calls.filter(call => call.url.startsWith('https://two.example'));
+  const newCalls = calls.filter(call => new URL(call.url).origin === 'https://two.example');
   assert.ok(newCalls.length);
   assert.ok(newCalls.every(call => !JSON.stringify(call.options.headers).includes('old-token')));
 });
