@@ -5,6 +5,7 @@ import { Button } from './Button';
 import { DetailBackdrop } from './DetailBackdrop';
 import { DetailActivitySubtitle } from './DetailActivitySubtitle';
 import { detailHeroLayout } from './detailHeroLayout';
+import { SeasonPicker } from './SeasonPicker';
 
 const defaultLabels = {
   altTitle: 'Show alternative title',
@@ -70,21 +71,9 @@ function Artwork({ artwork, palette, title, onPress }) {
 
 /** A season page's "Season N" title that opens the show's other seasons. */
 function SeasonSelector({ model, colors, onOpenItem, textStyle, align = 'center' }) {
-  const [open, setOpen] = useState(false);
   if (!model?.seasonLabel) return null;
-  return <View style={[styles.seasonSelector, { alignItems: align }]}>
-    <Pressable accessibilityRole="button" accessibilityLabel="Select season"
-      accessibilityState={{ expanded: open }} onPress={() => setOpen(value => !value)}
-      disabled={!model.seasonOptions?.length}>
-      <Text style={textStyle}>{model.seasonLabel} {model.seasonOptions?.length ? '⌄' : ''}</Text>
-    </Pressable>
-    {open ? <View style={[styles.seasonMenu, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-      {model.seasonOptions.map(season => <Pressable key={season.key} accessibilityRole="button"
-        onPress={() => { setOpen(false); onOpenItem?.(season.identity); }} style={styles.seasonOption}>
-        <Text style={{ color: colors.text }}>{season.number === 0 ? 'Specials' : `Season ${season.number}`}</Text>
-      </Pressable>)}
-    </View> : null}
-  </View>;
+  return <SeasonPicker label={model.seasonLabel} options={model.seasonOptions || []} palette={colors}
+    textStyle={textStyle} align={align} onSelect={season => onOpenItem?.(season.identity)} />;
 }
 
 export function DetailHeader({ model, labels, palette, showArtwork = false, onPressArtwork, onOpenTitle, onOpenItem, compact = false, viewportWidth, children }) {
@@ -350,9 +339,6 @@ const styles = StyleSheet.create({
   mobileHeroLogoLink: { alignItems: 'center' },
   mobileHeroTitle: { color: '#fff', fontSize: 32, fontWeight: '800', textAlign: 'center' },
   mobileHeroMeta: { color: '#fff', fontSize: 14, textAlign: 'center', textShadowColor: '#000', textShadowRadius: 4 },
-  seasonSelector: { alignItems: 'center', zIndex: 2 },
-  seasonMenu: { position: 'absolute', top: 25, minWidth: 160, borderRadius: 8, borderWidth: 1, padding: 4 },
-  seasonOption: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
   heroBackdrop: { width: '100%', overflow: 'hidden', borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   heroScrim: { backgroundColor: 'rgba(0, 0, 0, 0.38)' },
   heroLogo: { width: '72%', height: '62%', maxWidth: 420 },

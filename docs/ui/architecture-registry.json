@@ -4436,6 +4436,35 @@
         }
       }
     },
+    "frontend/ui/SeasonPicker.jsx": {
+      "kind": "presentation",
+      "components": [
+        "SeasonPicker"
+      ],
+      "register": "DETAIL",
+      "purpose": "The season page's \"Season N\" title that opens the show's other seasons, shared by the web title block and the native detail headers.",
+      "design": {
+        "kind": "composition",
+        "families": [
+          "selection"
+        ],
+        "reuse": "DropdownMenu and DropdownItem list the show's seasons from a trigger that names the current one."
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Breaking Bad season 5 in desktop Chromium: arrow-only trigger on one line with the dates; the menu lists Specials and seasons 1-5 with the current one checked."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "The earlier inline menu was seen in Expo Go; this DropdownMenu version has not been run on a simulator yet."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Android runtime has not been exercised."
+        }
+      }
+    },
     "frontend/ui/DetailActivitySubtitle.jsx": {
       "kind": "presentation",
       "components": [
@@ -7802,6 +7831,10 @@
     "frontend/ui/mountDetailTrackSplit.jsx": {
       "register": "DETAIL",
       "purpose": "Mount shared detail tracking controls and bridge actions to the server fallback."
+    },
+    "frontend/ui/mountDetailSeasonPicker.js": {
+      "register": "DETAIL",
+      "purpose": "Mount the shared season picker over the server-rendered season links and open the chosen season."
     },
     "frontend/ui/mountDetailActivitySubtitle.jsx": {
       "register": "DETAIL",

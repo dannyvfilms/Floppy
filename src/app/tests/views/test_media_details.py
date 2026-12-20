@@ -9623,7 +9623,7 @@ class MediaDetailsViewTests(TestCase):
             content,
         )
         self.assertIn(
-            '@click="open = !open"',
+            "data-detail-season-picker-root",
             content,
         )
         self.assertEqual(content.count('aria-label="Select season"'), 2)
@@ -9832,6 +9832,9 @@ class MediaDetailsViewTests(TestCase):
             content,
         )
         self.assertEqual(content.count('aria-label="Select season"'), 2)
+        # The shared React picker mounts over these two hosts (phone and desktop)
+        # and reads its options from the season links they carry.
+        self.assertEqual(content.count("data-detail-season-picker-root"), 2)
         history_buttons = re.findall(
             r'<button[^>]*aria-label="View play history"[^>]*>.*?</button>',
             content,
