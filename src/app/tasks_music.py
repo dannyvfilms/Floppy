@@ -11,6 +11,7 @@ from celery import shared_task
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError
+from django.db.models import Q
 
 from app.log_safety import exception_summary
 
@@ -305,15 +306,24 @@ def enrich_music_library_task(user_id: int):
                     artist.pk,
                 )
             else:
+                # Only albums this user has plays for or tracks. The discography
+                # sync adds every release group of the artist, and populating all
+                # of them can keep the worker busy for days. Other albums still
+                # get their tracks when their page is opened.
                 albums_to_populate.extend(
-                    album.id
-                    for album in Album.objects.filter(
+                    Album.objects.filter(
                         artist_id=artist.pk,
                         tracks_populated=False,
-                    ).exclude(
+                    )
+                    .filter(
+                        Q(music_entries__user=user) | Q(trackers__user=user),
+                    )
+                    .exclude(
                         musicbrainz_release_id__isnull=True,
                         musicbrainz_release_group_id__isnull=True,
                     )
+                    .distinct()
+                    .values_list("id", flat=True)
                 )
 
         # Link Music entries to populated tracks by recording_id to unlock runtimes

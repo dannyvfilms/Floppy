@@ -77,6 +77,7 @@ from app.models import (
 )
 from app.models.episode_runtimes import build_season_runtime_index
 from app.providers import rottentomatoes, services, tmdb
+from app.services import media_associations as association_service
 from app.services import metadata_resolution, opencritic_scores
 from app.services.metadata_fallback import stored_metadata_fallback
 from app.services.metadata_fields import (
@@ -2135,6 +2136,13 @@ def media_details(
         media_id,
         secondary=render_secondary_only,
     )
+    from app.detail_secondary_props import game_group_links
+
+    _game_groups = (
+        game_group_links(detail_item, media_metadata, source=source)
+        if media_type == MediaTypes.GAME.value and isinstance(media_metadata, dict)
+        else {"franchise": [], "collection": []}
+    )
     context = {
         "user": request.user,
         "media": media_metadata,
@@ -2150,6 +2158,8 @@ def media_details(
         ),
         "author_detail_keys": author_detail_keys,
         "studios_linked": studios_linked,
+        "franchises_linked": _game_groups["franchise"],
+        "collections_linked": _game_groups["collection"],
         "studio_detail_keys": studio_detail_keys,
         "user_medias": user_medias,
         "current_instance": current_instance,
@@ -2284,7 +2294,26 @@ def media_details(
         "initial_carousel": initial_carousel,
         "detail_carousel_fragment_url": detail_carousel_fragment_url,
         **_build_detail_person_rows(media_metadata, item=detail_item),
+        "personal_media": association_service.personal_media_payloads(
+            association_service.associations_for_target_item(request.user, detail_item),
+            request.user,
+        )
+        if detail_item is not None and request.user.is_authenticated and not public_view and not request.user.is_demo
+        else [],
     }
+    if media_type == MediaTypes.COMIC_ISSUE.value:
+        template = "app/comic_issue_details.html"
+    elif render_secondary_only:
+        template = "app/components/detail_secondary_content.html"
+    else:
+        template = "app/media_details.html"
+    response = render(
+        request,
+        template,
+        context,
+    )
+    # Log after render(): template tags (the sidebar props) run inside it, so
+    # logging first reported a fast "complete" while the request still blocked.
     logger.info(
         "detail_render_complete path=%s phase=%s media_type=%s source=%s duration_ms=%.2f",
         request.path,
@@ -2293,14 +2322,4 @@ def media_details(
         source,
         (time.perf_counter() - detail_view_started_at) * 1000,
     )
-    if media_type == MediaTypes.COMIC_ISSUE.value:
-        template = "app/comic_issue_details.html"
-    elif render_secondary_only:
-        template = "app/components/detail_secondary_content.html"
-    else:
-        template = "app/media_details.html"
-    return render(
-        request,
-        template,
-        context,
-    )
+    return response

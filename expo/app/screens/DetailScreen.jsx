@@ -17,7 +17,7 @@ import { setShellPageType, ShellLayoutContext } from '../surfaces/shellContext';
 import { horizontalContentPadding } from '../safeAreaSpacing.mjs';
 import { getActiveAuthSession } from '../data/authSession';
 import { readRelatedTitlePreferences, writeRelatedTitlePreferences } from '../data/relatedTitlePreferences';
-import { saveMetadataField, submitFloppyAction } from '../data/detailTransport';
+import { changeVideoGame, personalAction, saveMetadataField, searchVideoGames, submitFloppyAction } from '../data/detailTransport';
 import { episodeActionPath, mediaPath, resolveServerUrl } from '../data/detailTransportCore';
 import { floppyActionKey } from '../../../frontend/ui/floppyIdentity';
 import { FloppyIdentityControls } from '../../../frontend/ui/MetadataReview';
@@ -78,6 +78,8 @@ export default function DetailScreen({ params, onBack, navigate }) {
     });
     return () => { cancelled = true; };
   }, []);
+  // The loaded server identity is snake_case (media_type); the route's pending one is camelCase.
+  const relatedModeKey = model?.identity?.mediaType || model?.identity?.media_type;
   const changeRelatedMode = useCallback((mediaType, value) => {
     if (!mediaType) return;
     const next = { ...relatedModes.current, [mediaType]: value };
@@ -387,6 +389,12 @@ export default function DetailScreen({ params, onBack, navigate }) {
     });
   }
 
+  function openGameGroup(group) {
+    navigate?.('People', {
+      identity: { kind: group.kind, source: group.source, groupId: group.id },
+    });
+  }
+
   const canonicalUrl = model?.floppy?.canonical_url;
   const serverUrl = getActiveAuthSession()?.serverUrl;
   return <Screen onBack={onBack} chrome={false} artworkBleed
@@ -404,6 +412,9 @@ export default function DetailScreen({ params, onBack, navigate }) {
       hideContent={loadFailed}
       onRetry={item ? () => setAttempt(value => value + 1) : undefined}
       onOpenItem={openDetail}
+      onVideoGameSearch={searchVideoGames}
+      onVideoGameChange={changeVideoGame}
+      onPersonalAction={personalAction}
       onOpenTitle={showIdentity ? () => openDetail(showIdentity) : undefined}
       onOpenExternal={openExternal}
       onOpenVideo={openVideo}
@@ -411,12 +422,13 @@ export default function DetailScreen({ params, onBack, navigate }) {
       onChildSortChange={changeChildSort}
       onChildAction={runChildAction}
       onRate={rateRelatedItem}
-      relatedMode={relatedModesState[model?.identity?.mediaType] || 'all'}
-      onRelatedModeChange={value => changeRelatedMode(model?.identity?.mediaType, value)}
+      relatedMode={relatedModesState[relatedModeKey] || 'all'}
+      onRelatedModeChange={value => changeRelatedMode(relatedModeKey, value)}
       onRateChild={rateChild}
       onRateMain={rateMain}
       onOpenPerson={model?.identity?.source ? openPerson : undefined}
       onOpenStudio={openStudio}
+      onOpenGameGroup={openGameGroup}
       actionsSlot={features.actionsSlot}
       scoreSlot={features.headerSlot || features.scoreSlot || model?.floppy?.metadata_archived
         ? <>{features.headerSlot}{features.scoreSlot}{model?.floppy?.metadata_archived ? <FloppyIdentityControls

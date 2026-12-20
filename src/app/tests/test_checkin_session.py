@@ -140,6 +140,34 @@ class GameSessionTests(SessionTestCase):
 
         self.assertEqual(Game.objects.exclude(pk=self.earlier.pk).get().progress, 1)
 
+    def test_pause_and_resume_exclude_paused_time_and_keep_the_same_entry(self):
+        self.start()
+        record = running_session(self.user.id)
+        with self.at(90):
+            checkin_session.pause(self.user, "igdb", "game", "1942")
+        entry = Game.objects.exclude(pk=self.earlier.pk).get()
+        self.assertEqual(entry.progress, 2)
+        self.assertEqual(self.phase(), checkin_session.PHASE_PAUSED)
+        self.assertIsNone(live_playback.peek_user_playback_state(self.user.id, "game"))
+        with patch("app.checkin_session._now_ts", return_value=record["started_at_ts"] + 690):
+            checkin_session.resume(self.user, "igdb", "game", "1942")
+        with self.at(30):
+            checkin_session.stop(self.user, "igdb", "game", "1942")
+        entry.refresh_from_db()
+        self.assertEqual(entry.progress, 2)
+        self.assertIsNotNone(entry.end_date)
+        self.assertEqual(Game.objects.exclude(pk=self.earlier.pk).count(), 1)
+
+    def test_cancel_after_pause_removes_only_the_created_entry(self):
+        self.start()
+        with self.at(90):
+            checkin_session.pause(self.user, "igdb", "game", "1942")
+        with self.assertRaises(checkin.CheckInError):
+            checkin_session.pause(self.user, "igdb", "game", "1942")
+        checkin_session.cancel(self.user, "igdb", "game", "1942")
+        self.assertEqual(Game.objects.count(), 1)
+        self.assertTrue(Game.objects.filter(pk=self.earlier.pk).exists())
+
     def test_another_users_tracker_does_not_allow_a_check_in(self):
         stranger = get_user_model().objects.create_user(username="stranger")
 
@@ -272,7 +300,7 @@ class GameSessionTests(SessionTestCase):
         running = checkin.phase(self.user, self.earlier)
         self.assertEqual(
             [a["key"] for a in track_actions("game", Status.COMPLETED.value, running)],
-            ["stop", "cancel", "edit"],
+            ["pause", "stop", "cancel", "edit"],
         )
 
 
@@ -887,7 +915,7 @@ class SessionViewTests(SessionTestCase):
     def test_refresh_keeps_the_same_session_and_modal_targets(self):
         started = self.client.post(self.url(), {"action": "start"})
         current = Game.objects.order_by("-id").first()
-        self.assertContains(started, "Stop</span>")
+        self.assertContains(started, "Pause</span>")
         self.assertContains(started, f'"instance_id": "{current.id}"')
         count = Game.objects.count()
         with patch("app.providers.services.get_media_metadata", side_effect=AssertionError("provider called")):

@@ -3,7 +3,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { SettingsCard } from '../settings/SettingsCard';
 import { Badge } from './Badge';
 import { Button } from './Button';
-import { CollectionExpandRow, CollectionGroup, CollectionRow } from './CollectionCopies';
+import { ExpandableRow, RowGroup, GroupedRow } from './GroupedRows';
+import { groupedVariant } from './groupedVariant';
 
 const FALLBACK_PALETTE = {
   background: '#18181b',
@@ -313,7 +314,7 @@ export function ArrLibraryPanels({
   seerrUrl = '',
   labels,
   palette,
-  variant = 'native',
+  variant: requested,
   onSearch,
   onCopy,
   onOpenRequest,
@@ -321,6 +322,7 @@ export function ArrLibraryPanels({
   onOpenUrl,
   emptyLabel,
 }) {
+  const variant = groupedVariant(requested);
   const colors = mergePalette(palette);
   const copy = mergeLabels(labels);
   const showRequests = seerrRequests !== undefined || Boolean(seerrError);
@@ -340,9 +342,10 @@ export function ArrLibraryPanels({
 }
 
 export function SeerrRequestsCard({
-  requests = [], error = '', seerrUrl = '', labels, palette, variant = 'native', first = true,
+  requests = [], error = '', seerrUrl = '', labels, palette, variant: requested, first = true,
   onOpenRequest, linkProps, onOpenUrl,
 }) {
+  const variant = groupedVariant(requested);
   const colors = mergePalette(palette);
   const copy = mergeLabels(labels);
   const link = <OpenLink url={seerrUrl} app="Seerr" colors={colors} copy={copy}
@@ -423,7 +426,8 @@ function Busy({ colors, label }) {
  * request(seasons) }`, each resolving to the API payload; leave one out when it
  * is not available.
  */
-export function RequestPanel({ plex, seerr, refreshKey = 0, labels, palette, variant = 'native', linkProps, onOpenUrl }) {
+export function RequestPanel({ plex, seerr, refreshKey = 0, labels, palette, variant: requested, linkProps, onOpenUrl }) {
+  const variant = groupedVariant(requested);
   const colors = mergePalette(palette);
   const copy = mergeLabels(labels);
   const [watch, runPlex] = useRequestSource(plex, refreshKey);
@@ -451,26 +455,26 @@ export function RequestPanel({ plex, seerr, refreshKey = 0, labels, palette, var
   else if (summary?.requestable) seerrAction = requestButton([]);
   else if (summary) seerrAction = <SeerrStatusBadge status={summary.status} labels={copy} palette={colors} />;
 
-  return <CollectionGroup palette={colors} variant={variant}>
+  return <RowGroup palette={colors} variant={variant}>
     {plex ? <RequestRow key="plex" error={watch.error} colors={colors}>
-      <CollectionRow image={plex.logo} label="Plex" palette={colors}
+      <GroupedRow image={plex.logo} label="Plex" palette={colors}
         link={platformLink(watch.data?.url, 'Plex', copy, linkProps, onOpenUrl)}>
         {/* The button sets its own cross-axis position, so a row view keeps it centred. */}
         <View style={styles.requestEnd}>{plexAction}</View>
-      </CollectionRow>
+      </GroupedRow>
     </RequestRow> : null}
     {seerr ? <RequestRow key="seerr" error={media.error} colors={colors}>
-      <CollectionExpandRow image={seerr.logo} label="Seerr" palette={colors} action={seerrAction}
+      <ExpandableRow image={seerr.logo} label="Seerr" palette={colors} action={seerrAction}
         link={platformLink(summary?.seerr_url, 'Seerr', copy, linkProps, onOpenUrl)}>
-        {(summary?.seasons || []).map(season => <CollectionRow key={season.number} label={season.name} palette={colors}>
+        {(summary?.seasons || []).map(season => <GroupedRow key={season.number} label={season.name} palette={colors}>
           <View style={styles.requestEnd}>
             {season.requestable ? requestButton([season.number], season.name)
               : <SeerrStatusBadge status={season.status} labels={copy} palette={colors} />}
           </View>
-        </CollectionRow>)}
-      </CollectionExpandRow>
+        </GroupedRow>)}
+      </ExpandableRow>
     </RequestRow> : null}
-  </CollectionGroup>;
+  </RowGroup>;
 }
 
 const styles = StyleSheet.create({

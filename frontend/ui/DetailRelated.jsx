@@ -22,6 +22,7 @@ const DEFAULT_LABELS = {
   close: 'Close',
   relatedTitle: 'Related titles',
   relatedAll: 'All',
+  relatedNone: 'Nothing in this category for this title.',
   relatedCategories: {},
 };
 
@@ -236,6 +237,8 @@ export function DetailRelated({
   return <View style={[styles.root, web && styles.rootWeb]}
     onLayout={event => setMeasuredWidth(event.nativeEvent.layout.width)}>
     {modeHeader}
+    {activeMode !== 'all' && !visibleSections.length && !visibleSteamDlcs.length
+      ? <Text style={[styles.stateText, { color: colors.textMuted }]}>{copy.relatedNone}</Text> : null}
     {visibleSections.map(section => <RelatedSection key={section.id || section.label}
       section={section}
       columns={columns}

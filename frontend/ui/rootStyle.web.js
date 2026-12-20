@@ -46,6 +46,7 @@ export function rootStyle() {
   };
   cached = {
     getPropertyValue: name => read(name, () => live.getPropertyValue(name)),
+    get colorScheme() { return read(' colorScheme', () => live.colorScheme); },
     get fontSize() { return read(' fontSize', () => live.fontSize); },
     get fontFamily() { return read(' fontFamily', () => live.fontFamily); },
   };

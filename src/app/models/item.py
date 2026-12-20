@@ -486,6 +486,16 @@ class Item(CalendarTriggerMixin, models.Model):
         default="",
         help_text="Provider franchise name",
     )
+    provider_franchise_ids = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Every provider franchise this game belongs to, as {id, name} refs",
+    )
+    provider_collection_ids = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Every provider collection/series this game belongs to, as {id, name} refs",
+    )
     # When provider metadata was last written to this row. Null means it has
     # not been refreshed since this field existed, which is a different claim
     # from "refreshed long ago" and is reported as such.
@@ -698,6 +708,23 @@ class Item(CalendarTriggerMixin, models.Model):
                     "release_datetime",
                 ],
                 name="app_item_type_lookup_idx",
+            ),
+            # The calendar's duplicate pass walks season and episode candidates
+            # by media_type + media_id and reads source, the library bucket,
+            # season/episode numbers and the episode order without touching the
+            # (wide) item row. On a slow disk that turns thousands of scattered
+            # item reads into ordered index reads.
+            models.Index(
+                fields=[
+                    "media_type",
+                    "media_id",
+                    "season_number",
+                    "episode_number",
+                    "episode_order",
+                    "source",
+                    "library_media_type",
+                ],
+                name="app_item_dedupe_cover_idx",
             ),
         ]
         ordering = ["media_id"]

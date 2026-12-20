@@ -3,10 +3,8 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { Button } from '../ui/Button';
 import { FeatureList, MediaIcon } from '../ui/controls/FeatureList';
-import { SelectField } from '../ui/SelectField';
-import { TextField } from '../ui/TextField';
 import { Chip } from '../settings/Chip';
-import { SettingsCard } from '../settings/SettingsCard';
+import { GroupBody, GroupedSelectRow, GroupedRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
 import { isLightTheme, toneText } from '../settings/statusTones';
 
 const DEFAULT_PALETTE = {
@@ -46,30 +44,6 @@ const DEFAULT_BUTTON_PALETTE = {
   radius: 18,
 };
 
-function tonePalette(colors, tone) {
-  if (tone === 'info') {
-    return {
-      ...colors,
-      border: colors.infoBorder,
-      background: colors.infoBackground,
-      badgeBorder: colors.infoBadgeBorder,
-      badgeBackground: colors.infoBadgeBackground,
-      badgeText: colors.infoBadgeText ?? toneText(colors, 'info'),
-    };
-  }
-  if (tone === 'warning') {
-    return {
-      ...colors,
-      border: colors.warningBorder,
-      background: colors.warningBackground,
-      badgeBorder: colors.warningBadgeBorder,
-      badgeBackground: colors.warningBadgeBackground,
-      badgeText: colors.warningBadgeText ?? toneText(colors, 'warning'),
-    };
-  }
-  return colors;
-}
-
 function chipPalette(colors, tone) {
   if (tone === 'success') {
     return { ...colors, badgeBorder: colors.success, badgeBackground: 'rgba(16, 185, 129, 0.15)', badgeText: toneText(colors, 'success') };
@@ -99,28 +73,20 @@ function SourceSettings({
   const configured = source.choices.find(choice => choice.value === value)?.configured;
   const detailsId = `metadata-source-details-${source.key}`;
 
-  return <View testID="metadata-source-row" style={[styles.sourceRow, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-    <View style={styles.sourceHeader}>
-      <View style={styles.sourceName}>
-        <MediaIcon type={source.key} palette={colors} renderIcon={renderIcon} />
-        <Text role="heading" aria-level={4} style={[styles.sourceTitle, { color: colors.text }]}>
-          {source.title}
-        </Text>
-      </View>
-      <View style={styles.sourceActions}>
-        <Chip label={source.currentLabel} pill palette={chipPalette(colors, 'warning')} />
-        <Button label={t(open ? 'Close' : 'Configure')} tone="surface"
-          accessibilityLabel={`${t(open ? 'Close' : 'Configure')} ${source.title}`}
-          onPress={() => setOpen(current => !current)} palette={buttons} />
-      </View>
-    </View>
+  return <View testID="metadata-source-row">
+    <GroupedRow label={source.title} detail={source.currentLabel} multiline palette={colors}
+      after={<MediaIcon type={source.key} palette={colors} renderIcon={renderIcon} />}>
+      <Button label={t(open ? 'Close' : 'Configure')} tone="surface" size="sm"
+        accessibilityLabel={`${t(open ? 'Close' : 'Configure')} ${source.title}`}
+        onPress={() => setOpen(current => !current)} palette={buttons} />
+    </GroupedRow>
 
     {open ? <View nativeID={detailsId} style={styles.details}>
       {source.action ? <>
         <Text style={[styles.copy, { color: colors.textSecondary }]}>
           {t('Used for new titles. Existing entries keep their provider until you move them.')}
         </Text>
-        <SelectField id={`metadata-source-${source.key}`} name="source"
+        <GroupedSelectRow id={`metadata-source-${source.key}`} name="source"
           label={t('Provider for new titles')} value={value} disabled={!source.editable}
           onChange={event => setValue(event.target.value)} palette={colors}
           options={source.choices.map(choice => ({
@@ -128,7 +94,7 @@ function SourceSettings({
             label: choice.label,
             disabled: !choice.configured,
           }))} />
-        {source.animeMode !== null ? <SelectField id="metadata-anime-mode" name="anime_library_mode"
+        {source.animeMode !== null ? <GroupedSelectRow id="metadata-anime-mode" name="anime_library_mode"
           label={t('Anime Library')} value={animeMode} disabled={!source.editable}
           onChange={event => setAnimeMode(event.target.value)} options={source.animeModes}
           palette={colors} /> : null}
@@ -230,60 +196,46 @@ export function ProviderMetadataView({
   const sourceTone = status.active ? 'info' : 'neutral';
 
   return <View testID="provider-metadata" style={styles.page}>
-    <Text role="heading" aria-level={3} style={[styles.heading, { color: colors.text }]}>
-      {t('Metadata settings')}
-    </Text>
-
     <View style={styles.cardGrid}>
-      <View style={styles.cardColumn}><SettingsCard title={t('Metadata sources')}
-        badge={t(status.active ? 'Active' : 'Inactive')}
-        palette={tonePalette(colors, sourceTone)}>
-        <Text style={[styles.copy, { color: colors.textSecondary }]}>{status.summary}</Text>
-        {metadata.imported ? <Text style={[styles.copy, { color: colors.textMuted }]}>
-          {t('This provider supplies metadata for its imported items; library defaults apply to new searches.')}
-        </Text> : null}
-        <FeatureList items={metadata.contributions} palette={colors} />
-      </SettingsCard></View>
+      <View style={styles.cardColumn}><RowGroup title={t('Metadata sources')} palette={colors}
+        accessory={<Chip label={t(status.active ? 'Active' : 'Inactive')} palette={chipPalette(colors, sourceTone)} />}>
+        <GroupBody key="summary">
+          <Text style={[styles.copy, { color: colors.textSecondary }]}>{status.summary}</Text>
+          {metadata.imported ? <Text style={[styles.copy, { color: colors.textMuted }]}>
+            {t('This provider supplies metadata for its imported items; library defaults apply to new searches.')}
+          </Text> : null}
+        </GroupBody>
+        {/* One body per feature, so the group draws a divider between them (C-ROW). */}
+        {(metadata.contributions || []).map((item, index) => <GroupBody key={item.key || item.label || index}>
+          <FeatureList items={[item]} palette={colors} />
+        </GroupBody>)}
+      </RowGroup></View>
 
-      <View style={styles.cardColumn}><SettingsCard title={t('Provider settings')} palette={colors}>
-        {metadata.proxy ? <>
-          <View style={styles.headingRow}>
-            <Text role="heading" aria-level={4} style={[styles.subheading, { color: colors.text }]}>
-              {t('TMDB Proxy')}
-            </Text>
-            <Chip label={t(metadata.proxy.configured ? 'Configured' : 'Not configured')}
-              palette={chipPalette(colors, metadata.proxy.configured ? 'info' : 'neutral')} />
-          </View>
-          <Text style={[styles.copy, { color: colors.textSecondary }]}>
-            {t('Route TMDB requests through an HTTP or SOCKS5 proxy. Leave blank and save to remove it.')}
-          </Text>
-          <View style={styles.form}>
-            <TextField id="tmdb-proxy-url" name="tmdb_proxy_url" label={t('Proxy URL')}
-              placeholder="socks5://user:pass@host:port" autoComplete="off"
-              value={proxyUrl} onChangeText={setProxyUrl} palette={colors} />
-            <Button label={t('Save')} onPress={() => onSaveProxy?.(proxyUrl)} palette={buttons} />
-          </View>
-        </> : <Text style={[styles.copy, { color: colors.textMuted }]}>
-          {t('This provider has no additional settings.')}
-        </Text>}
-      </SettingsCard></View>
+      <View style={styles.cardColumn}>{metadata.proxy ? <>
+        <RowGroup title={t('TMDB Proxy')} palette={colors}
+          intro={t('Route TMDB requests through an HTTP or SOCKS5 proxy. Leave blank and save to remove it.')}
+          accessory={<Chip label={t(metadata.proxy.configured ? 'Configured' : 'Not configured')}
+            palette={chipPalette(colors, metadata.proxy.configured ? 'info' : 'neutral')} />}>
+          <GroupedTextRow id="tmdb-proxy-url" label={t('Proxy URL')} keyboardType="url"
+            placeholder="socks5://user:pass@host:port" autoComplete="off" autoCapitalize="none"
+            value={proxyUrl} onChangeText={setProxyUrl} palette={colors} />
+        </RowGroup>
+        <Button label={t('Save')} width="full" onPress={() => onSaveProxy?.(proxyUrl)} palette={buttons} />
+      </> : <RowGroup title={t('Provider settings')} palette={colors}>
+        <GroupedRow label={t('No additional settings')} palette={colors} />
+      </RowGroup>}</View>
     </View>
 
     {metadata.fieldPreferencesUrl && onLoadFieldPreferences && onSaveFieldPreferences ? <MetadataFieldPreferences
       colors={colors} buttons={buttons} load={onLoadFieldPreferences} save={onSaveFieldPreferences} /> : null}
 
     {sources.length > 0 ? <View style={styles.librarySection}>
-      <Text role="heading" aria-level={3} style={[styles.heading, { color: colors.text }]}>
-        {t('Library sources')}
-      </Text>
-      <Text style={[styles.copy, { color: colors.textSecondary }]}>
-        {t('Choose where new titles come from. Existing titles keep their original provider.')}
-      </Text>
-      <View style={styles.sourceList}>
+      <RowGroup title={t('Library sources')} palette={colors}
+        intro={t('Choose where new titles come from. Existing titles keep their original provider.')}>
         {sources.map(source => <SourceSettings key={source.key} source={source}
           colors={colors} buttons={buttons} t={t} renderIcon={renderIcon}
           onSaveSource={onSaveSource} onMove={onMove} onOpenLink={openLink} />)}
-      </View>
+      </RowGroup>
     </View> : null}
   </View>;
 }
@@ -291,34 +243,16 @@ export function ProviderMetadataView({
 const styles = StyleSheet.create({
   page: { gap: 24, minWidth: 0 },
   cardGrid: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 },
-  cardColumn: { flexGrow: 1, flexBasis: 260, minWidth: 0, maxWidth: '100%' },
+  cardColumn: { flexGrow: 1, flexBasis: 320, minWidth: 0, maxWidth: '100%', gap: 12 },
   heading: { fontSize: 20, lineHeight: 28, fontWeight: '600' },
-  subheading: { fontSize: 16, lineHeight: 24, fontWeight: '600', flexShrink: 1 },
-  headingRow: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    flexWrap: 'wrap', gap: 8,
-  },
   copy: { fontSize: 14, lineHeight: 21 },
-  form: { gap: 12 },
   librarySection: { gap: 12, minWidth: 0 },
-  sourceList: { gap: 12, minWidth: 0 },
-  sourceRow: { borderWidth: 1, borderRadius: 8, padding: 16, gap: 12, minWidth: 0 },
-  sourceHeader: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    flexWrap: 'wrap', gap: 12, minWidth: 0,
-  },
-  sourceName: { flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0, flexShrink: 1 },
-  sourceTitle: { fontSize: 16, lineHeight: 24, fontWeight: '600', flexShrink: 1 },
-  sourceActions: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end',
-    flexWrap: 'wrap', gap: 8, marginLeft: 'auto', minWidth: 0,
-  },
-  details: { gap: 12, minWidth: 0 },
+  details: { gap: 12, minWidth: 0, paddingBottom: 14 },
   optionList: { gap: 4, minWidth: 0 },
   optionRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     flexWrap: 'wrap', gap: 8, borderTopWidth: 1, paddingVertical: 6, minWidth: 0,
   },
   optionLabel: { fontSize: 13, lineHeight: 19, flexShrink: 1 },
-  existing: { gap: 8, borderTopWidth: 1, paddingTop: 12, minWidth: 0 },
+  existing: { gap: 8, borderTopWidth: 1, paddingVertical: 12, minWidth: 0 },
 });
