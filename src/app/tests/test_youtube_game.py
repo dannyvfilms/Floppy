@@ -454,16 +454,19 @@ class WatchedForGameTests(TestCase):
 
         first = self._video(self.user, "c1", self.game.title, "2023", 750, 1000)
         second = self._video(self.user, "c2", self.game.title, "2023", 250, 1000)
+        third = self._video(self.user, "c3", self.game.title, "2023", 250, 1000)
         first.channel = "Alpha"
         first.save()
         second.channel = "Beta"
         second.save()
+        third.channel = "Alpha"
+        third.save()
         channels = watch.watched_for_game(self.user, self.game)["channels"]
         self.assertEqual(
             channels,
             [
-                {"name": "Alpha", "seconds": 750, "percent": 75},
-                {"name": "Beta", "seconds": 250, "percent": 25},
+                {"name": "Alpha", "seconds": 1000, "percent": 80, "video_count": 2, "videos_without_time": 0},
+                {"name": "Beta", "seconds": 250, "percent": 20, "video_count": 1, "videos_without_time": 0},
             ],
         )
 
@@ -479,7 +482,7 @@ class WatchedForGameTests(TestCase):
         self.assertEqual(summary["videos_without_time"], 1)
         self.assertEqual(
             summary["channels"],
-            [{"name": "History", "seconds": 0, "percent": 0}],
+            [{"name": "History", "seconds": 0, "percent": 0, "video_count": 1, "videos_without_time": 1}],
         )
 
         tracked = self._video(self.user, "tracked", self.game.title, "2023", 30, 0)
@@ -491,8 +494,8 @@ class WatchedForGameTests(TestCase):
         self.assertEqual(
             summary["channels"],
             [
-                {"name": "History", "seconds": 0, "percent": 0},
-                {"name": "Tracked", "seconds": 0, "percent": 0},
+                {"name": "History", "seconds": 0, "percent": 0, "video_count": 1, "videos_without_time": 1},
+                {"name": "Tracked", "seconds": 0, "percent": 0, "video_count": 1, "videos_without_time": 1},
             ],
         )
 
@@ -613,7 +616,8 @@ class WatchedForGameTests(TestCase):
                 video.channel = "Updated"
                 video.save(update_fields=["channel"])
             summary = watch.cached_watched_for_game(self.user, self.game)
-            self.assertEqual(summary["channels"], [{"name": "Updated", "seconds": 1800, "percent": 100}])
+            self.assertEqual(summary["channels"], [{"name": "Updated", "seconds": 1800, "percent": 100,
+                                                   "video_count": 1, "videos_without_time": 0}])
             self.assertEqual(watch.cached_watched_for_game(self.user, self.game), summary)
             self.assertEqual(calculate.call_count, 4)
 

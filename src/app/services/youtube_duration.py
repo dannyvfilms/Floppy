@@ -15,7 +15,7 @@ from app.models import Episode, Movie, Sources, VideoPlay
 from app.play_duration import (
     VIDEO_DAY_SECONDS,
     VIDEO_MAX_SYNC_WINDOW,
-    video_play_seconds,
+    tracked_video_play_seconds,
 )
 from app.services.video_format import effective_format
 
@@ -481,16 +481,9 @@ def reconcile_days(user_id, days, *, metrics=None):
                     metrics["previously_unreconciled"] += int(not p.duration_evidence)
                     if (p.estimated_seconds, p.duration_evidence) == (seconds, evidence):
                         continue
-                    runtime = _runtime(p)
-                    before = video_play_seconds(
-                        p.progress, runtime, observed=p.observed_seconds,
-                        estimated=p.estimated_seconds, evidence=p.duration_evidence,
-                    )
-                    after = video_play_seconds(
-                        p.progress, runtime, observed=p.observed_seconds,
-                        estimated=seconds, evidence=evidence, youtube=True,
-                    )
+                    before = tracked_video_play_seconds(p)
                     p.estimated_seconds, p.duration_evidence = seconds, evidence
+                    after = tracked_video_play_seconds(p)
                     changed.append(p)
                     metrics.update(f"evidence_{reason}" for reason in evidence)
                     if before == after:

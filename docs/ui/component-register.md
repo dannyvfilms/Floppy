@@ -559,6 +559,8 @@ Shared MediaCard preserves the accepted status-specific icon shapes and colors, 
 
 ### BULK — Multi-item selection and actions
 
+- `BulkGameDialog` also serves the video detail game picker. Both callers use the same search results, edition labels and retry behavior; web and native supply their own transport.
+
 - Videos provides Assign game in the browser bulk bar and native `BulkToolbar`. Both use the React-owned `BulkGameDialog` to pick a known edition and confirm the selection. The web bar remains a browser adapter for the existing menu and Alpine selection. Retire that bridge when React owns browser selection across library and list pages.
 - `BulkGameDialog` is fully React-owned on web, iOS and Android. Each result shows its release year and the viewer's recorded video watch time. Search reads the same cached summaries as game detail and leaves backfill to the detail and scheduled paths.
 - Videos verification: desktop and phone Chromium verified the watch-time subtitles with a seeded account. The iOS Simulator rendered the subtitles with fixture data. The Android Emulator verified the subtitles and picker selection with fixture data.
@@ -693,6 +695,13 @@ HomeView forwards optional card/progress renderers and row-title callbacks; the 
 
 ### DETAIL — Detail composition and metadata
 
+`DetailMetadata` owns the tracked YouTube Game row on web, iOS and Android.
+The row shows the game name on one line and opens management, including a link to the game
+and the shared `BulkGameDialog`. The icon exposes provenance on web hover and
+the row includes it for accessibility. The accessible label retains the full game
+title when a narrow sidebar truncates it. Public and read-only details omit the row.
+The web adapter and Expo transport update only the row after a write.
+
 Grouped anime and TV shows use the existing season rail. Expo's `DetailFeatures`
 supplies the season cards to `DetailView` on iOS and Android. Flat anime keeps
 the episode preview. Browser composition remains partial/coexisting until
@@ -775,8 +784,7 @@ includes its status in the disclosure's accessible label,
 without closing an expanded breakdown.
 Spinner placement was verified separately in desktop and phone Chromium, the
 iOS Simulator and the Android Emulator. The native renders used fixture data.
-The shared channel breakdown shows the watch duration first, followed by a
-middle dot and the percentage.
+The shared channel breakdown shows the video count and watched duration.
 Desktop and mobile Chromium exercised the follow-up request and channel
 expansion, including the duration-first values. The iOS simulator and Android
 emulator each rendered the Calculating and resolved states with a delayed
@@ -1030,6 +1038,9 @@ Song and podcast episode tracking uses the shared TrackDialog and TrackForm, wit
 
 ### PEOPLE — People/studios, credits and medium extras
 
+`MediumExtras` expands Time Watched into channel counts and durations.
+The video detail's Game row manages individual associations.
+
 - Person favorites and tags (#1319, design pass): the person page has no layout of its own. `PersonHero` is retired; `PersonIntro` in `frontend/pages/PeopleView.jsx` feeds the person into `DetailView`, the media detail page's composition, so the portrait beside name and facts (`DetailHeader`, Known for, Born, Died, Place of Birth), the quick row (`DetailQuickRow` with `favoriteAction()`: Favorite, Tags, Lists, History; no Track or rating), the biography (`DetailSynopsis`, shared truncation and Read more) and spacing are the media page's, and a change there changes people too. Person-only parts stay in the adapter: the viewer's tag chips (`TagPreview`) and the source row (`RowGroup`/`GroupedRow`). Studios keep `StudioHero`. `TagAssignmentDialog` is one multiple-selection list: a single search-or-create field, one "Create tag" row when the name is new, and tag rows that toggle membership at once (trailing checkmark, `Spinner` while pending, input kept on failure). Deleting a tag from the library is not an inline button: each row has a "⋯" menu (`DropdownMenu`) whose one item opens `ConfirmDialog`; the Tags index uses the same menu. The sheet is `RatingSheet` on web and `AdaptivePresentationSheet` on Expo; there is no Save step because every change writes at once. `ListPeople` (a tag's people, list people) draws the shared `PersonCard` in the measured credit grid instead of its own card. State lives in `createPersonTagStore` (`usePersonTags`), kept per person in `mountPeople.jsx`; Expo uses `PeopleScreen` and `TagPeopleScreen`. Shared fixes: the native dialog host (`RailModalHost` in `Modal.native.jsx`) no longer sizes dialogs from a whole window below a half-height sheet, which put a nested confirmation's buttons off screen. Status: React-owned with a server fallback (coexisting). Browser: verified at desktop and phone widths. iOS: verified on a simulator (person page, tag sheet, create/remove, row menu, nested delete confirmation, tagged people, Tags index, native media heart). Android: see the PR for the latest attempt; not verified unless stated there.
 
 - The web `people_cast` adapter supplies the route provider to its existing server fallback when episode or season context lacks a media source, matching the shared `PeopleView` cast rail and preventing credit links from failing. React and server fallback remain coexisting; retire the fallback after shared web adoption. Browser: episode credit rendering covered by Django regression; runtime verification pending. iOS and Android use native detail models and do not render this Django fallback; platform runtime verification is pending.
@@ -1078,6 +1089,7 @@ Song and podcast episode tracking uses the shared TrackDialog and TrackForm, wit
 - Library move availability: the existing metadata-panel and results consumers allow moving out of a disabled source library when the destination is enabled. Web remains server-owned; Expo has no per-title move workflow. Retirement requires a shared move flow and native transport. Browser, iOS and Android runtime verification of this availability change are pending.
 - Reuse/blockers: selection/review patterns shared; mutation semantics need explicit API audit.
 - Validation targets: `src/app/tests/test_episode_ordering.py`, `test_tv_provider_switch.py`.
+- Personal media associations (issue #1978): the web Track window uses `MetadataSection` with the shared `RelatedMediaRow` editor in `DetailSecondary.jsx`, also used by web and Expo detail pages. It searches known titles and people and retains the draft on failure. `PersonalMediaList` in `People.jsx` serves the sidebar on target details and person pages. Both use owner-scoped association data; they never change provider metadata or game attribution. Status: coexisting while the server fallback for the target list remains in use. Browser and native runtime evidence is recorded in the change review.
 
 ### DETAIL-RELATED — Related-media sections and Steam DLC cards
 

@@ -10,9 +10,11 @@ from app.models import (
     TV,
     Episode,
     Item,
+    MediaAssociation,
     MediaTypes,
     Movie,
     MoviePlay,
+    Person,
     PlaybackProgress,
     ProgressChange,
     Season,
@@ -182,6 +184,111 @@ class MatchCorrectionTests(TestCase):
             reference.review_status,
             ExternalReferenceReviewStatus.CORRECTED.value,
         )
+
+    def test_movie_move_rehomes_media_associations(self):
+        """Associations move at either end, deduplicated, owner-scoped."""
+        source = self._item("801", MediaTypes.MOVIE.value, "Wrong Movie")
+        destination = self._item("802", MediaTypes.MOVIE.value, "Right Movie")
+        other_target = self._item("803", MediaTypes.MOVIE.value, "Other Movie")
+        linking = self._item("804", MediaTypes.MOVIE.value, "Linking Movie")
+        linking_dup = self._item("805", MediaTypes.MOVIE.value, "Duplicate Movie")
+        for item in (source, destination):
+            Movie.objects.create(
+                user=self.user,
+                item=item,
+                status=Status.COMPLETED.value,
+                progress=1,
+            )
+        person = Person.objects.create(
+            source="tmdb", source_person_id="42", name="Ada Actor"
+        )
+        other_person = Person.objects.create(
+            source="tmdb", source_person_id="43", name="Bob Actor"
+        )
+
+        def link(user, source_item, **target):
+            return MediaAssociation.objects.create(
+                user=user, source_item=source_item, **target
+            )
+
+        def item_link(user, source_item, target_item):
+            return link(
+                user,
+                source_item,
+                target_kind=MediaAssociation.TargetKind.ITEM,
+                target_item=target_item,
+            )
+
+        def person_link(user, source_item, target_person):
+            return link(
+                user,
+                source_item,
+                target_kind=MediaAssociation.TargetKind.PERSON,
+                target_person=target_person,
+            )
+
+        moved_source = person_link(self.user, source, person)
+        moved_target = item_link(self.user, linking, source)
+        dup_source = item_link(self.user, source, other_target)
+        item_link(self.user, destination, other_target)
+        dup_person = person_link(self.user, source, other_person)
+        person_link(self.user, destination, other_person)
+        dup_target = item_link(self.user, linking_dup, source)
+        item_link(self.user, linking_dup, destination)
+        self_from_source = item_link(self.user, source, destination)
+        self_from_destination = item_link(self.user, destination, source)
+        other_users = person_link(self.other_user, source, person)
+
+        preview = preview_match_correction(self.user, source, destination)
+        with patch("app.models.Item.fetch_releases"):
+            apply_match_correction(
+                self.user, source.pk, destination.pk, preview["token"]
+            )
+
+        moved_source.refresh_from_db()
+        self.assertEqual(moved_source.source_item_id, destination.pk)
+        moved_target.refresh_from_db()
+        self.assertEqual(moved_target.target_item_id, destination.pk)
+        for row in (dup_source, dup_person, dup_target, self_from_source, self_from_destination):
+            self.assertFalse(MediaAssociation.objects.filter(pk=row.pk).exists())
+        self.assertEqual(
+            MediaAssociation.objects.filter(
+                user=self.user, source_item=destination, target_item=other_target
+            ).count(),
+            1,
+        )
+        self.assertEqual(
+            MediaAssociation.objects.filter(
+                user=self.user, source_item=linking_dup, target_item=destination
+            ).count(),
+            1,
+        )
+        other_users.refresh_from_db()
+        self.assertEqual(other_users.source_item_id, source.pk)
+
+    def test_association_added_after_preview_is_stale(self):
+        source = self._item("811", MediaTypes.MOVIE.value, "Wrong Movie")
+        destination = self._item("812", MediaTypes.MOVIE.value, "Right Movie")
+        Movie.objects.create(
+            user=self.user,
+            item=source,
+            status=Status.COMPLETED.value,
+            progress=1,
+        )
+        preview = preview_match_correction(self.user, source, destination)
+        MediaAssociation.objects.create(
+            user=self.user,
+            source_item=source,
+            target_kind=MediaAssociation.TargetKind.PERSON,
+            target_person=Person.objects.create(
+                source="tmdb", source_person_id="44", name="Late Actor"
+            ),
+        )
+
+        with self.assertRaises(StaleCorrectionPreviewError):
+            apply_match_correction(
+                self.user, source.pk, destination.pk, preview["token"]
+            )
 
     def _merge_progress(self, *, source_clock, destination_clock, source_newer):
         """Merge two existing progress rows; return (destination item, row)."""
