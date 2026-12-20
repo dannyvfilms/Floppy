@@ -263,6 +263,21 @@ class YouTubeDurationTests(TestCase):
         self.assertEqual(stream.progress, 59566)
         self.assertEqual(stream.duration_evidence, ["unknown"])
 
+    def test_reconciliation_reports_effective_and_evidence_only_changes(self):
+        stream = self.play("legacy-live", 59566, kind="live", progress=59566,
+                           estimated_seconds=59566, duration_evidence=["position"])
+        self.play("measured", 600, observed_seconds=720)
+        self.play("zero", 600, observed_seconds=0)
+        self.play("regular", 600, progress=120)
+        metrics = Counter()
+        reconcile_days(self.user.pk, {_day(stream)}, metrics=metrics)
+        self.assertEqual(metrics["plays_examined"], 4)
+        self.assertEqual(metrics["effective_changed"], 1)
+        self.assertEqual(metrics["to_unknown"], 1)
+        self.assertEqual(metrics["seconds_removed"], 59566)
+        self.assertEqual(metrics["evidence_only"], 3)
+        self.assertEqual(metrics["dates_invalidated"], 1)
+
     def test_live_edge_respects_sync_window_and_measured_playback(self):
         window = {"window_start": self.start, "window_end": self.start + timedelta(minutes=15)}
         stream = self.play("live-edge", 59566, kind="live", progress=59566,
@@ -283,6 +298,18 @@ class YouTubeDurationTests(TestCase):
         self.assertIsNotNone(self.duration(stream))
         self.assertLess(self.duration(stream), 10)
         self.assertIn("profile_duration", stream.duration_evidence)
+
+    def test_sparse_channel_is_weighted_with_a_broader_profile(self):
+        for number, seconds in enumerate((2, 5, *([1000] * 8))):
+            play = self.play(f"sample-{number}", 59566, -86400 * (number + 1),
+                             kind="live", observed_seconds=seconds)
+            if number < 2:
+                Video.objects.filter(pk=play.video_id).update(channel="Example")
+        stream = self.play("weighted", 59566, kind="live", progress=59566)
+        Video.objects.filter(pk=stream.video_id).update(channel="Example")
+        self.reconcile(stream)
+        self.assertEqual(self.duration(stream), 889)
+        self.assertEqual(stream.duration_evidence, ["profile_duration"])
 
     def test_ordered_history_uses_real_anchors_without_using_sync_timestamps(self):
         observation = {

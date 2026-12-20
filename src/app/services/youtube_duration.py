@@ -25,6 +25,7 @@ MAX_SESSION_GAP = 30 * 60
 MAX_SHORT_GAP = 3 * 60
 MAX_SYNC_WINDOW = VIDEO_MAX_SYNC_WINDOW
 MIN_SAMPLES = 8
+CHANNEL_PRIOR_SAMPLES = 16
 PROFILE_SAMPLE = 4096
 PROFILE_TTL = 5 * 60
 RELIABLE_VIDEO_SOURCES = ("plex", "jellyfin", "emby", "kodi", "scrobble")
@@ -204,7 +205,7 @@ def _typical(profile, play, formats, context, runtime, *, allow_gap):
         ):
             if sparse:
                 count = sparse["count"]
-                value = (sparse["p80"] * count + sample["p80"] * MIN_SAMPLES) / (count + MIN_SAMPLES)
+                value = (sparse["p80"] * count + sample["p80"] * CHANNEL_PRIOR_SAMPLES) / (count + CHANNEL_PRIOR_SAMPLES)
                 return int(value), "profile_duration"
             return int(sample["p80"]), "profile_duration"
         if key and (sample := profile.get(("duration", key))):
@@ -213,7 +214,7 @@ def _typical(profile, play, formats, context, runtime, *, allow_gap):
                 continue
             if sparse:
                 count = sparse["count"]
-                value = (sparse["p80"] * count + sample["p80"] * MIN_SAMPLES) / (count + MIN_SAMPLES)
+                value = (sparse["p80"] * count + sample["p80"] * CHANNEL_PRIOR_SAMPLES) / (count + CHANNEL_PRIOR_SAMPLES)
                 return int(value), "profile_duration"
             return int(sample["p80"]), "profile_duration"
         if not sparse and allow_gap and key != ("youtube",) and key and (sample := profile.get(("gap", key))):
@@ -224,7 +225,7 @@ def _typical(profile, play, formats, context, runtime, *, allow_gap):
                 continue
             if sparse_gap:
                 count = sparse_gap["count"]
-                value = (sparse_gap["median"] * count + sample["median"] * MIN_SAMPLES) / (count + MIN_SAMPLES)
+                value = (sparse_gap["median"] * count + sample["median"] * CHANNEL_PRIOR_SAMPLES) / (count + CHANNEL_PRIOR_SAMPLES)
                 return int(value), "profile_gap"
             return int(sample["median"]), "profile_gap"
     completion = profile.get(("completion", formats[play.pk]))
