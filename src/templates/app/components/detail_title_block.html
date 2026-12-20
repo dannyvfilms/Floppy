@@ -90,7 +90,7 @@
                     aria-label="{% translate "Select season" %}"
                     :aria-expanded="open.toString()"
                     @click="open = !open"
-                    class="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer">
+                    class="inline-flex items-center gap-1 text-sm font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer">
               <span>{{ media.season_header_title|default:media.title }}</span>
               <span class="h-4 w-4" :class="{ 'rotate-180': open }">{% include "app/icons/chevron-down.svg" with classes="w-full h-full" %}</span>
             </button>
@@ -100,7 +100,7 @@
                         aria-haspopup="dialog"
                         title="{% translate "View play history" %}"
                     aria-label="{% translate "View play history" %}"
-                        class="detail-season-progress-history {% if not current_instance.start_date and not current_instance.end_date %}detail-season-progress-history--no-dates{% endif %} flex min-w-0 flex-nowrap items-center justify-start overflow-hidden text-center text-sm font-medium text-[var(--color-text-muted)] group hover:text-[var(--color-text)] hover:underline cursor-pointer md:text-start"
+                        class="detail-season-progress-history {% if not current_instance.start_date and not current_instance.end_date %}detail-season-progress-history--no-dates{% endif %} flex flex-wrap items-center justify-start gap-y-1 text-center text-sm font-medium text-[var(--color-text-muted)] group hover:text-[var(--color-text)] hover:underline cursor-pointer md:text-start"
                         hx-get="{% url 'activity_sessions_modal' %}?media_type={{ MediaTypes.TV.value }}&media_id={{ media.media_id|urlencode }}&source={{ media.source|urlencode }}&season_number={{ season_number }}"
                         hx-target="#session-history-modal-host"
                         hx-swap="innerHTML"

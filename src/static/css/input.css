@@ -2658,6 +2658,17 @@ html.light .theme-toggle-icon-moon {
     text-shadow: 0 1px 4px rgb(0 0 0 / 80%);
   }
 
+  /* The season picker and its dates stay on one line; long dates shorten. */
+  .detail-season-switcher [aria-haspopup="listbox"] {
+    flex-shrink: 0;
+  }
+
+  .detail-season-switcher .detail-season-progress-history {
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow: hidden;
+  }
+
   .detail-carousel-grid:has(.detail-carousel-overview-logo):has(.detail-carousel-preview--overview) #detail-carousel-logo-slot {
     display: block;
     margin-bottom: 0.75rem;
