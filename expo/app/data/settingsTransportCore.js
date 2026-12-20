@@ -7,7 +7,8 @@ const PREFERENCE_FIELDS = [
   'time_format',
   'currency',
   'week_start_day',
-  'activity_history_view',
+  'statistics_activity_trend',
+  'statistics_activity_view',
   'duration_format',
   'game_logging_style',
   'mobile_grid_layout',
@@ -18,6 +19,7 @@ const PREFERENCE_FIELDS = [
   'show_planned_on_home',
   'anime_library_mode',
   'quick_season_update_mobile',
+  'show_library_progress_controls',
   'session_duration',
   'hide_completed_recommendations',
   'hide_zero_rating',
@@ -41,7 +43,12 @@ export function preferencesToForm(payload) {
   const values = {};
   PREFERENCE_FIELDS.forEach(field => {
     if (!(field in prefs)) return;
-    if (field === 'session_duration' || field === 'rating_scale') {
+    if (field === 'rating_scale') {
+      // A custom scale is chosen as `custom:<id>`; the built-in value is kept for when it is switched off.
+      values[field] = prefs.custom_rating_scale ? `custom:${prefs.custom_rating_scale}` : String(prefs[field]);
+      return;
+    }
+    if (field === 'session_duration') {
       values[field] = String(prefs[field]);
       return;
     }
@@ -57,6 +64,7 @@ export function preferencesMeta(payload) {
     isSuperuser: Boolean(payload?.is_superuser),
     autoPauseLibraries: Array.isArray(prefs.auto_pause_libraries) ? prefs.auto_pause_libraries : [],
     choices: payload?.choices || {},
+    ratingScales: Array.isArray(prefs.rating_scales) ? prefs.rating_scales : [],
   };
 }
 
@@ -70,6 +78,10 @@ export function preferencesPatch(values) {
       return;
     }
     if (field === 'auto_pause_in_progress_enabled') return;
+    if (field === 'rating_scale' && String(values[field]).startsWith('custom:')) {
+      patch.custom_rating_scale = String(values[field]).slice('custom:'.length);
+      return;
+    }
     patch[field] = values[field];
   });
   if (Array.isArray(values?.auto_pause_rules)) {
@@ -138,16 +150,27 @@ export function cardsBody(values) {
 }
 
 export function homeFromPayload(payload) {
+  // The server's icon_svg is an HTML string; native never renders it.
   const sections = (payload?.sections || []).map(section => {
-    // The server's icon_svg is an HTML string; native never renders it.
     const { icon_svg: _icon, ...rest } = section;
+    return rest;
+  });
+  // Prefer the row-centric shape; older servers only send sections, whose
+  // rows flatten into the same global order.
+  const rows = payload?.rows
+    || sections.flatMap(section => (section.rows || []).map(row => ({ ...row, media_type: row.media_type || section.media_type })));
+  const mediaTypes = (payload?.media_types || sections).map(entry => {
+    const { icon_svg: _icon, ...rest } = entry;
     return rest;
   });
   return {
     sections,
+    rows,
+    mediaTypes,
     mediaTypeChipStyles: payload?.media_type_chip_styles || [],
     values: {
-      sections,
+      rows,
+      mediaTypes,
       showMediaTypeHeaders: Boolean(payload?.show_media_type_headers),
       mediaTypeChipsEnabled: Boolean(payload?.media_type_chips_enabled),
       mediaTypeChipStyle: payload?.media_type_chip_style || '',
@@ -157,7 +180,11 @@ export function homeFromPayload(payload) {
 
 export function homeBody(values) {
   return {
-    sections: values.sections || [],
+    rows: values.rows || [],
+    media_types: (values.mediaTypes || []).map(entry => ({
+      media_type: entry.media_type,
+      media_type_chip_color: entry.media_type_chip_color || undefined,
+    })),
     show_media_type_headers: Boolean(values.showMediaTypeHeaders),
     media_type_chips_enabled: Boolean(values.mediaTypeChipsEnabled),
     media_type_chip_style: values.mediaTypeChipStyle || undefined,
@@ -353,6 +380,11 @@ export function createRemoteSettingsActions(request, { authType = 'session' } = 
     loadPreferences: () => get('/api/v1/user/preferences/'),
     loadPreferenceChoices: () => get('/api/v1/user/preferences/choices/'),
     savePreferences: values => send('PATCH', '/api/v1/user/preferences/', preferencesPatch(values)),
+    loadRatingScales: () => get('/api/v1/user/rating-scales/'),
+    saveRatingScale: ({ id, scale }) => (id
+      ? send('PUT', `/api/v1/user/rating-scales/${encodeURIComponent(id)}/`, scale)
+      : send('POST', '/api/v1/user/rating-scales/', scale)),
+    deleteRatingScale: ({ id }) => send('DELETE', `/api/v1/user/rating-scales/${encodeURIComponent(id)}/`),
     savePlaybackWebhook: values => send('PATCH', '/api/v1/user/preferences/', values),
     loadNotifications: () => get('/api/v1/user/notifications/'),
     saveNotifications: values => send('PATCH', '/api/v1/user/notifications/', values),

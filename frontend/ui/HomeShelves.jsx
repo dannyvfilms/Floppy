@@ -45,7 +45,7 @@ const DEFAULT_LABELS = {
   retry: 'Try again',
   emptyTitle: 'Nothing is configured for Home yet',
   emptyHint: 'Add or enable rows from the Home Screen settings page to populate this view.',
-  openSettings: 'Open Home Screen Settings',
+  openSettings: 'Configure Home Screen',
 };
 
 function mergePalette(palette) {
@@ -167,7 +167,7 @@ const RailRow = React.memo(function RailRow({
     palette={palette}
     renderItem={item => <View style={styles.cardStack}>
       {renderCard
-        ? renderCard(item, row)
+        ? renderCard(item, row, { rate: score => handlers.rate(score, item) })
         : <ShelfCard item={item} handlers={handlers} labels={labels} palette={palette}
           width={itemWidth} readOnly={readOnly}
           renderRating={renderRating} renderActionIcon={renderActionIcon} />}
@@ -494,6 +494,34 @@ export function HomeShelves({
       : current));
   }, []);
 
+  // Rating a card can change the row's membership (a "Not Yet Rated" row
+  // drops the item just rated), so the row is read again once the save lands
+  // and the fresh page replaces it, refilling from the matches behind it.
+  // The platform callbacks are read through a ref, like RailRow's handlers,
+  // so this stays stable for memoized rows.
+  const rateHandlersRef = useRef(null);
+  rateHandlersRef.current = { onRate, onLoadRow };
+  const reloadRow = useCallback(async row => {
+    const load = rateHandlersRef.current.onLoadRow;
+    const id = rowKey(row);
+    if (!load || !id) return;
+    const limit = Number(row?.loadedCount) || undefined;
+    try {
+      const fresh = limit ? await load(id, limit) : await load(id);
+      if (fresh) applyRow(fresh);
+    } catch (error) {
+      // A failed reload keeps the row as it stood.
+    }
+  }, [applyRow]);
+  const rateWithRefresh = useCallback(async (score, item, row) => {
+    try {
+      await rateHandlersRef.current.onRate?.(score, item, row);
+    } catch (error) {
+      // The save failed; reloading below shows the row as the server has it.
+    }
+    await reloadRow(row);
+  }, [reloadRow]);
+
   const loadingMoreRef = useRef(loadingMore);
   loadingMoreRef.current = loadingMore;
   // Stable identity: one row loading more must not re-render every other row.
@@ -590,7 +618,7 @@ export function HomeShelves({
       renderCard={renderCard} renderProgress={renderProgress}
       renderRating={renderRating} renderActionIcon={renderActionIcon}
       RailComponent={railComponent}
-      onOpenCard={onOpenCard} onOpenLink={onOpenLink} onOpenRowTitle={onOpenRowTitle} canOpenRowTitle={canOpenRowTitle} onAction={onAction} onRate={onRate}
+      onOpenCard={onOpenCard} onOpenLink={onOpenLink} onOpenRowTitle={onOpenRowTitle} canOpenRowTitle={canOpenRowTitle} onAction={onAction} onRate={rateWithRefresh}
       onSortRow={onSortRow ? sortRow : undefined}
       onLoadMore={onLoadMore ? loadMore : undefined} />
     </View>);
@@ -647,7 +675,7 @@ export function HomeShelves({
   }
 
   return <View style={[styles.stack, { gap: sectionGap }]} testID={testID}>
-    {groups.map(group => <View key={group.mediaType} style={styles.group}>
+    {groups.map(group => <View key={group.key || group.mediaType} style={styles.group}>
       {sectionHeader(group)}
       {renderBuiltRows(group.rows, group.mediaType)}
     </View>)}
@@ -659,7 +687,7 @@ export function HomeShelves({
           || loadedRows[key] || rowErrors[key];
       });
       if (!hasRenderable) return null;
-      return <View key={`deferred-${group.mediaType || group.label}`} style={styles.group}>
+      return <View key={`deferred-${group.key || group.mediaType || group.label}`} style={styles.group}>
         {sectionHeader(group)}
         {ids.map(id => renderDeferredRow(group, id))}
       </View>;

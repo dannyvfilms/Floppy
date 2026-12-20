@@ -605,6 +605,147 @@ class SyncMetadataViewTests(TestCase):
             force=True,
         )
 
+    @patch("app.history_cache.invalidate_history_cache")
+    @patch("app.metadata_sync_views._sync_plex_rating")
+    @patch("app.views.Item.fetch_releases")
+    @patch("app.services.metadata_sync.trakt_popularity_service.refresh_trakt_popularity")
+    @patch("app.metadata_sync_views.enrich_synced_item", return_value=([], None))
+    @patch("app.providers.tmdb.process_episodes")
+    @patch("app.providers.services.get_media_metadata")
+    def test_series_sync_repairs_stored_episode_titles(
+        self,
+        mock_get_media_metadata,
+        mock_process_episodes,
+        _mock_enrich,
+        _mock_refresh_trakt_popularity,
+        _mock_fetch_releases,
+        _mock_sync_plex_rating,
+        mock_invalidate_history_cache,
+    ):
+        """A series refresh rewrites episode titles saved as TBA while airing."""
+        tv_item = Item.objects.create(
+            media_id="117488",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Yellowjackets",
+        )
+        tv = TV.objects.create(item=tv_item, user=self.user)
+        season_item = Item.objects.create(
+            media_id="117488",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.SEASON.value,
+            season_number=4,
+            title="Yellowjackets",
+        )
+        season = Season.objects.create(item=season_item, user=self.user, related_tv=tv)
+        episode_item = Item.objects.create(
+            media_id="117488",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            season_number=4,
+            episode_number=1,
+            title="TBA",
+        )
+        Episode.objects.create(item=episode_item, related_season=season)
+
+        def metadata(media_type, media_id, source, *args, **kwargs):
+            if media_type == MediaTypes.SEASON.value:
+                return {
+                    "media_id": "117488",
+                    "source": Sources.TMDB.value,
+                    "media_type": MediaTypes.SEASON.value,
+                    "title": "Yellowjackets",
+                    "image": "https://example.com/season.jpg",
+                    "episodes": [{"episode_number": 1, "name": "Hivemind"}],
+                }
+            return {
+                "media_id": "117488",
+                "source": Sources.TMDB.value,
+                "media_type": MediaTypes.TV.value,
+                "title": "Yellowjackets",
+                "image": "https://example.com/tv.jpg",
+                "details": {},
+                "related": {},
+            }
+
+        mock_get_media_metadata.side_effect = metadata
+        mock_process_episodes.return_value = [
+            {
+                "episode_number": 1,
+                "title": "Hivemind",
+                "image": "https://example.com/episode.jpg",
+                "air_date": None,
+            },
+        ]
+
+        response = self.client.post(
+            reverse(
+                "sync_metadata",
+                kwargs={
+                    "source": Sources.TMDB.value,
+                    "media_type": MediaTypes.TV.value,
+                    "media_id": "117488",
+                },
+            ),
+            {"next": "/"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        episode_item.refresh_from_db()
+        self.assertEqual(episode_item.title, "Hivemind")
+        mock_invalidate_history_cache.assert_called_once_with(self.user.id, force=True)
+
+    @patch("app.providers.services.get_media_metadata")
+    def test_series_episode_titles_skip_a_season_that_cannot_be_fetched(
+        self,
+        mock_get_media_metadata,
+    ):
+        """One unreachable season leaves its titles and still repairs the next."""
+        from app.services.metadata_sync import refresh_series_episode_titles
+
+        series = Item.objects.create(
+            media_id="218347",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Sweetpea",
+        )
+        episodes = {}
+        for season_number in (1, 2):
+            Item.objects.create(
+                media_id="218347",
+                source=Sources.TMDB.value,
+                media_type=MediaTypes.SEASON.value,
+                season_number=season_number,
+                title="Sweetpea",
+            )
+            episodes[season_number] = Item.objects.create(
+                media_id="218347",
+                source=Sources.TMDB.value,
+                media_type=MediaTypes.EPISODE.value,
+                season_number=season_number,
+                episode_number=1,
+                title="TBA",
+            )
+
+        def metadata(media_type, media_id, source, seasons, **kwargs):
+            if seasons == [1]:
+                raise requests.exceptions.ConnectionError
+            return {"episodes": [{"episode_number": 1, "name": "Kill Count"}]}
+
+        mock_get_media_metadata.side_effect = metadata
+        with patch(
+            "app.providers.tmdb.process_episodes",
+            side_effect=lambda payload, _db: [
+                {"episode_number": 1, "title": "Kill Count"},
+            ],
+        ):
+            refresh_series_episode_titles(series, self.user, language="en")
+
+        episodes[1].refresh_from_db()
+        episodes[2].refresh_from_db()
+        self.assertEqual(episodes[1].title, "TBA")
+        self.assertEqual(episodes[2].title, "Kill Count")
+
     @patch("app.views.services.get_media_metadata")
     def test_sync_metadata_restores_cached_entry_and_returns_error_for_htmx_failures(
         self,
@@ -801,6 +942,7 @@ class SyncMetadataViewTests(TestCase):
                     "title": "the-matrix",
                 },
             ),
+            follow=True,
         )
 
         self.assertEqual(detail_response.status_code, 200)
@@ -877,6 +1019,7 @@ class SyncMetadataViewTests(TestCase):
                     "title": "the-matrix",
                 },
             ),
+            follow=True,
         )
 
         self.assertEqual(detail_response.status_code, 200)

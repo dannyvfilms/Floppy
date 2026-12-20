@@ -106,9 +106,15 @@ if (!window.__floppyDateTimePickerBound) {
           ? triggerRect
           : pickerToggle.getBoundingClientRect();
       const panelWidth = 352;
+      const rootStyle = getComputedStyle(document.documentElement);
+      // A status rail only, not an ordinary notch: input.css decides which is which.
+      const rail = (side) => parseFloat(rootStyle.getPropertyValue(`--rail-${side}`)) || 0;
+      const safeLeft = rail("left");
+      const safeRight = rail("right");
+      const rightEdge = viewportWidth - safeRight - margin;
       let left = rect.left;
-      if (left + panelWidth > viewportWidth - margin) {
-        left = Math.max(margin, viewportWidth - panelWidth - margin);
+      if (left + panelWidth > rightEdge) {
+        left = Math.max(safeLeft + margin, rightEdge - panelWidth);
       }
 
       // Clamp the popover's height to whatever viewport space is actually

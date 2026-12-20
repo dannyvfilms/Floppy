@@ -43,6 +43,10 @@
         },
         onUpdate: () => {
           console.log('History page: Update callback called, reloading page');
+          if (document.querySelector('[data-history-feed-root]')?.dataset.reactMounted === 'true') {
+            window.dispatchEvent(new CustomEvent('history-feed-refresh'));
+            return;
+          }
           // Mark that this is a cache-triggered reload with timestamp to prevent loops
           sessionStorage.setItem('history_cache_reload', Date.now().toString());
           // Reload the page to show fresh data
@@ -75,7 +79,7 @@
 <div class="history-page">
   {# Month-based navigation header #}
   {# Left = toward past (older), Right = toward present (newer) #}
-  {% if use_month_view %}
+  {% if use_month_view or use_release_month %}
     <div class="flex items-center justify-between gap-3 sm:gap-6 mb-6" data-history-legacy-chrome>
       {# Left side: Last (back one year) + Older month #}
       <div class="flex items-center gap-1 sm:gap-2">
@@ -240,14 +244,13 @@
     </div>
   {% endif %}
 
+  {{ history_feed_props|json_script:"history-feed-props" }}
+  <div data-history-feed-root data-props-id="history-feed-props">
   {% if history_days %}
-    {{ history_feed_props|json_script:"history-feed-props" }}
-    <div data-history-feed-root data-props-id="history-feed-props">
-      <div class="space-y-10">
-        {% for day in history_days %}
-          {% include "app/components/history_day.html" with day=day history_mode=history_mode user=user %}
-        {% endfor %}
-      </div>
+    <div class="space-y-10">
+      {% for day in history_days %}
+        {% include "app/components/history_day.html" with day=day history_mode=history_mode user=user %}
+      {% endfor %}
     </div>
     {% if not use_month_view and total_pages|default:0 > 1 %}
       <div class="history-pagination flex flex-wrap items-center justify-center gap-2 sm:gap-3 mt-6" data-history-legacy-chrome>
@@ -370,6 +373,7 @@
     </div>
     {% endif %}
   {% endif %}
+  </div>
   </div>
 </div>
 

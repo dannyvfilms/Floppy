@@ -85,6 +85,33 @@ def get_mal_id_from_tvdb(
     )
 
 
+def get_mal_ids_for_series(mapping_data, *, tmdb_id=None, tvdb_id=None):
+    """Return the MAL ids AniBridge files under a show's regular seasons.
+
+    Specials are left out: an OVA tracked on MAL does not make the show's
+    regular episodes part of the MAL library.
+    """
+    prefixes = tuple(
+        f"{provider}_show:{series_id}:s"
+        for provider, series_id in (("tmdb", tmdb_id), ("tvdb", tvdb_id))
+        if series_id not in (None, "")
+    )
+    if not prefixes or not isinstance(mapping_data, dict):
+        return set()
+
+    mal_ids = set()
+    for source_descriptor, targets in mapping_data.items():
+        if not source_descriptor.startswith(prefixes):
+            continue
+        if source_descriptor.endswith(":s0"):
+            continue
+        for descriptor in targets:
+            mal_id = _parse_mal_descriptor(descriptor)
+            if mal_id is not None:
+                mal_ids.add(str(mal_id))
+    return mal_ids
+
+
 def get_mal_id_from_series(mapping_data, provider, series_id, season, episode):
     """Resolve only unique, one-to-one episode mappings for outbound counts."""
     if provider not in {"tmdb", "tvdb"}:

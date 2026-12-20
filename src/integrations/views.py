@@ -19,7 +19,6 @@ from django.db import IntegrityError
 from django.db.models import Q
 from django.http import (
     HttpResponse,
-    HttpResponseNotFound,
     JsonResponse,
     StreamingHttpResponse,
 )
@@ -48,6 +47,7 @@ from integrations import (
     lastfm_api,
     pending_auth,
     pocketcasts_api,
+    portable_export,
     psn_api,
     seerr_api,
     tasks,
@@ -59,13 +59,14 @@ from integrations.cover_proxy_views import (
     plex_cover,  # noqa: F401
 )
 from integrations.gpodder_api import GPodderAuthError, GPodderClientError
-from integrations.imports import anilist, helpers, mdblist, simkl, trakt
+from integrations.imports import anilist, helpers, mangabaka, mdblist, simkl, trakt
 from integrations.imports import plex as plex_import
 from integrations.imports import psn as psn_import
 from integrations.imports.audiobookshelf import (
     AudiobookshelfAuthError,
     AudiobookshelfClient,
 )
+from integrations.imports.bookorbit import BookOrbitClient
 from integrations.imports.kapowarr import KapowarrClient
 from integrations.imports.kavita import KavitaClient
 from integrations.imports.komga import KomgaClient
@@ -125,6 +126,7 @@ from integrations.match_corrections import (
 )
 from integrations.models import (
     AudiobookshelfAccount,
+    BookOrbitAccount,
     CollectionSourceState,
     ExternalReference,
     ExternalReferenceReviewStatus,
@@ -137,6 +139,7 @@ from integrations.models import (
     KoreaderAccount,
     KoreaderDocumentLink,
     LastFMAccount,
+    MangaBakaAccount,
     MDBListAccount,
     MylarInstance,
     PlaytimeSnapshot,
@@ -1324,30 +1327,71 @@ def import_mal(request):
 
 
 @require_POST
-def import_mangabaka(request):
-    """View for importing a manga library from MangaBaka.
-
-    MangaBaka exposes no public per-user API, so the Personal Access Token is
-    the only credential. That also means there is no username to key a
-    recurring schedule on, which is why this import runs once.
-    """
-    token = (request.POST.get("token") or "").strip()
+def mangabaka_connect(request):
+    """Save a MangaBaka Personal Access Token and run a first import."""
+    token = (request.POST.get("api_token") or "").strip()
     if not token:
         messages.error(request, "MangaBaka API token is required.")
         return _integration_redirect(request, connected_slug="mangabaka")
 
-    if request.POST.get("frequency", "once") != "once":
-        messages.error(request, "MangaBaka imports run once only.")
+    try:
+        mangabaka.check_token(token)
+    except helpers.MediaImportError as error:
+        messages.error(request, str(error))
+        return _integration_redirect(request, connected_slug="mangabaka")
+    except Exception as error:
+        logger.exception("Failed to connect to MangaBaka")
+        messages.error(
+            request,
+            "Failed to connect to MangaBaka "
+            f"({exception_summary(error)}). Check the logs for details.",
+        )
         return _integration_redirect(request, connected_slug="mangabaka")
 
-    tasks.import_mangabaka.delay(
-        token=helpers.encrypt(token),
-        user_id=request.user.id,
-        mode=request.POST["mode"],
+    _run_with_lock_retry(
+        "connect MangaBaka",
+        lambda: MangaBakaAccount.objects.update_or_create(
+            user=request.user,
+            defaults={
+                "api_token": helpers.encrypt(token),
+                "connection_broken": False,
+                "last_error_message": "",
+            },
+        ),
     )
-    messages.info(
-        request,
-        "The task to import media from MangaBaka has been queued.",
+    messages.success(request, "Connected to MangaBaka.")
+    _start_console_import(
+        request, "MangaBaka", tasks.import_mangabaka, MANGABAKA_TASK_NAME
+    )
+    return _integration_redirect(request, connected_slug="mangabaka")
+
+
+@require_POST
+def mangabaka_disconnect(request):
+    """Forget the MangaBaka token and its schedules."""
+    from django_celery_beat.models import PeriodicTask
+
+    def _disconnect():
+        PeriodicTask.objects.filter(
+            _periodic_task_filter_for_user(request.user.id),
+            task=MANGABAKA_TASK_NAME,
+        ).delete()
+        MangaBakaAccount.objects.filter(user=request.user).delete()
+
+    _run_with_lock_retry("disconnect MangaBaka", _disconnect)
+    messages.info(request, "Disconnected MangaBaka.")
+    return _integration_redirect(request, connected_slug="mangabaka")
+
+
+@require_POST
+def import_mangabaka(request):
+    """Import from the connected MangaBaka account now, or on a schedule."""
+    if getattr(request.user, "mangabaka_account", None) is None:
+        messages.error(request, "Connect MangaBaka before importing.")
+        return _integration_redirect(request, connected_slug="mangabaka")
+
+    _start_console_import(
+        request, "MangaBaka", tasks.import_mangabaka, MANGABAKA_TASK_NAME
     )
     return _integration_redirect(request, connected_slug="mangabaka")
 
@@ -1694,6 +1738,65 @@ def import_wetrakr(request):
 def _is_trakt_export_payload(name, path):
     """Whether an upload is part of the JSON/zip export rather than the legacy CSV."""
     return name.lower().endswith((".zip", ".json")) or staged_payload_is_zip(path)
+
+
+@require_POST
+def import_letterboxd(request):
+    """View for importing a Letterboxd data export: the .zip or its loose .csv files.
+
+    Loose .csv uploads are repackaged into a staged zip so the Celery task
+    always receives a single path.
+    """
+    uploads = request.FILES.getlist("letterboxd_export")
+    if not uploads:
+        messages.error(request, "A Letterboxd export file is required.")
+        return _integration_redirect(request)
+
+    staged_files = _stage_uploads_or_message(request, uploads, "Letterboxd export")
+    if staged_files is None:
+        return _integration_redirect(request)
+
+    mode = request.POST["mode"]
+    if mode not in helpers.LETTERBOXD_IMPORT_MODES:
+        for path in staged_files:
+            discard_staged_upload(path)
+        messages.error(request, helpers.LETTERBOXD_IMPORT_UNSUPPORTED_MODE_MESSAGE)
+        return _integration_redirect(request, connected_slug="letterboxd")
+
+    if len(staged_files) == 1 and staged_payload_is_zip(staged_files[0]):
+        archive_path = staged_files[0]
+    else:
+        payloads = [
+            (upload.name, path)
+            for upload, path in zip(uploads, staged_files, strict=True)
+        ]
+        try:
+            archive_path = str(build_staged_zip(payloads))
+        except OSError:
+            logger.exception("Could not build staged Letterboxd export archive")
+            messages.error(
+                request,
+                "The Letterboxd export could not be prepared. Check available disk space and try again.",
+            )
+            return _integration_redirect(request)
+        finally:
+            for path in staged_files:
+                discard_staged_upload(path)
+
+    if _queue_staged_task_or_message(
+        request,
+        tasks.import_letterboxd,
+        user_id=request.user.id,
+        file=archive_path,
+        mode=mode,
+        staged_paths=(archive_path,),
+    ) is False:
+        return _integration_redirect(request, connected_slug="letterboxd")
+    messages.info(
+        request,
+        "The task to import your Letterboxd data export has been queued.",
+    )
+    return _integration_redirect(request, connected_slug="letterboxd")
 
 
 @require_POST
@@ -2559,7 +2662,7 @@ def audiobookshelf_connect(request):
 
     try:
         client = AudiobookshelfClient(base_url, api_token)
-        client.get_me()
+        client.get_me(timeout=helpers.SELF_HOSTED_CHECK_TIMEOUT)
     except AudiobookshelfAuthError as exc:
         messages.error(request, str(exc))
         return _integration_redirect(request)
@@ -2634,7 +2737,7 @@ def _sync_interval(request, account_model, default=15):
 def _reading_server_connect(
     request, service, account_model, client_class, import_task, related_name
 ):
-    """Connect a reading server (Komga, Kavita) using its URL and an API key."""
+    """Connect a self-hosted reading server using its URL and an API key."""
     base_url = request.POST.get("base_url", "").strip()
     api_key = request.POST.get("api_key", "").strip()
 
@@ -2704,6 +2807,33 @@ def _reading_server_sync_now(request, service, account_attr, import_task):
     if queued is not False:
         messages.info(request, f"{service} sync queued.")
     return redirect("import_data")
+
+
+@require_POST
+def bookorbit_connect(request):
+    """Connect BookOrbit using its server URL and an API key."""
+    return _reading_server_connect(
+        request,
+        "BookOrbit",
+        BookOrbitAccount,
+        BookOrbitClient,
+        tasks.import_bookorbit,
+        "bookorbit",
+    )
+
+
+@require_POST
+def bookorbit_disconnect(request):
+    """Disconnect BookOrbit."""
+    return _reading_server_disconnect(request, "BookOrbit", BookOrbitAccount)
+
+
+@require_POST
+def import_bookorbit(request):
+    """Queue a BookOrbit sync now."""
+    return _reading_server_sync_now(
+        request, "BookOrbit", "bookorbit_account", tasks.import_bookorbit
+    )
 
 
 @require_POST
@@ -3185,10 +3315,12 @@ def import_koreader(request):
     return redirect("import_data")
 
 
+WETRAKR_RECURRING_TASK_NAME = "Import from WeTrakr (Recurring)"
 XBOX_RECURRING_TASK_NAME = "Import from Xbox (Recurring)"
 PSN_RECURRING_TASK_NAME = "Import from PSN (Recurring)"
 CONSOLE_RECURRING_FREQUENCIES = {"daily": "*", "2days": "*/2"}
 CONSOLE_DEFAULT_IMPORT_TIME = "04:00"
+MANGABAKA_TASK_NAME = "Import from MangaBaka"
 
 
 def _next_crontab_run(crontab):
@@ -3353,6 +3485,23 @@ def _start_console_import(request, source, task, recurring_task_name):
         frequency,
         import_time,
     )
+
+
+@require_POST
+def import_wetrakr_account(request):
+    """Import from the connected WeTrakr account now, or on a schedule."""
+    account = getattr(request.user, "wetrakr_account", None)
+    if account is None or not account.is_connected:
+        messages.error(request, "Connect WeTrakr before importing.")
+        return _integration_redirect(request)
+
+    _start_console_import(
+        request,
+        "WeTrakr",
+        tasks.import_wetrakr,
+        WETRAKR_RECURRING_TASK_NAME,
+    )
+    return _integration_redirect(request, connected_slug="wetrakr")
 
 
 @require_POST
@@ -4423,6 +4572,35 @@ def import_storygraph(request):
 
 
 @require_POST
+def import_listenbrainz(request):
+    """View for importing listening history from a ListenBrainz export."""
+    file = request.FILES.get("listenbrainz_export")
+
+    if not file:
+        messages.error(request, "A ListenBrainz export file is required.")
+        return _integration_redirect(request, connected_slug="listenbrainz")
+
+    staged_file = _stage_upload_or_message(request, file, "ListenBrainz export")
+    if staged_file is None:
+        return _integration_redirect(request, connected_slug="listenbrainz")
+
+    if _queue_staged_task_or_message(
+        request,
+        tasks.import_listenbrainz,
+        user_id=request.user.id,
+        file=staged_file,
+        mode=request.POST.get("mode", "new"),
+        staged_paths=(staged_file,),
+    ) is False:
+        return _integration_redirect(request, connected_slug="listenbrainz")
+    messages.info(
+        request,
+        "The task to import your ListenBrainz history has been queued.",
+    )
+    return _integration_redirect(request, connected_slug="listenbrainz")
+
+
+@require_POST
 def import_youtube_takeout(request):
     """View for importing YouTube watch history from a Google Takeout file."""
     file = request.FILES.get("youtube_takeout")
@@ -4543,6 +4721,23 @@ def export_csv(request):
         headers={"Content-Disposition": f'attachment; filename="floppy_{now}.csv"'},
     )
     logger.info("User %s started CSV export", request.user.username)
+    return response
+
+
+@require_GET
+def export_portable(request):
+    """Download a read-only ZIP of concept-specific, human-readable CSVs."""
+    now = timezone.localtime()
+    response = StreamingHttpResponse(
+        streaming_content=portable_export.export_archive(request.user),
+        content_type="application/zip",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="floppy_portable_{now:%Y-%m-%d_%H%M%S}.zip"'
+            ),
+        },
+    )
+    logger.info("User %s started portable export", request.user.username)
     return response
 
 
@@ -5004,51 +5199,6 @@ def match_reference_status(request, reference_id, status):
     else:
         messages.error(request, "Unknown match decision.")
     return redirect("integrations")
-
-
-@require_http_methods(["GET", "POST"])
-def seerr_request(request, media_type, media_id):
-    """Show a title's Seerr state, and request it (or some seasons) on POST."""
-    user = request.user
-    if (
-        media_type not in (MediaTypes.MOVIE.value, MediaTypes.TV.value)
-        or not user.seerr_url
-        or not user.seerr_api_key
-        or not user.seerr_user_id
-    ):
-        return HttpResponseNotFound()
-
-    error = None
-    summary = None
-    try:
-        client = seerr_api.SeerrClient.for_user(user)
-        if request.method == "POST":
-            seasons = [
-                int(number)
-                for number in request.POST.getlist("season")
-                if number.isdigit()
-            ]
-            client.request(
-                media_type,
-                media_id,
-                user.seerr_user_id,
-                seasons=seasons or None,
-            )
-        summary = seerr_api.summarize(media_type, client.media(media_type, media_id))
-    except (seerr_api.SeerrError, helpers.MediaImportError) as exc:
-        error = str(exc)
-
-    return render(
-        request,
-        "integrations/seerr_request.html",
-        {
-            "media_type": media_type,
-            "media_id": media_id,
-            "summary": summary,
-            "error": error,
-            "seerr_page_url": f"{user.seerr_url}/{media_type}/{media_id}",
-        },
-    )
 
 
 def _int_or_none(value):

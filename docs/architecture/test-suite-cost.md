@@ -17,15 +17,15 @@ browser failure was reported only at the end of the longest job.
 
 | Shard | Runs | Chromium |
 | --- | --- | --- |
-| `test (browser, 3.12)` | every required Playwright test (`app` and `integrations`, minus `flaky_alphabet_rail` on pull requests) | yes, the only shard that installs it |
+| `test (browser, 3.12)` | every required Playwright test of every app | yes, the only shard that installs it |
 | `test (unit-1 … unit-5, 3.12)` | every other test of every app, split by module with `FLOPPY_TEST_SHARD=<i>/5` | no |
 
 What must run, per mode (`pr`, `release`, `full`), and how the shards cover it,
-are side by side in `scripts/ci_tests.sh`. The tag rules are unchanged:
-`network` is excluded everywhere, `slow` is included, users/lists/events/api/
-config Playwright stays in the non-blocking `Browser E2E (other, diagnostic)`
-job, and the publish gate runs no Playwright. MCP and `scripts/` tests run once
-per run in `Migration, MCP and script checks`, so they also run when the
+are side by side in `scripts/ci_tests.sh`. A pull request now discovers the
+same non-network tests as a manual full run, and its blocking browser shard
+runs every Playwright test. `network` is excluded everywhere, `slow` is
+included, and the publish gate runs no Playwright. MCP and `scripts/` tests run
+once per run in `Migration, MCP and script checks`, so they also run when the
 publish gate reuses a pull request's result.
 
 **Each shard is its own serial process.** Not Django's `--parallel` pool, which
@@ -102,6 +102,24 @@ the cache in `setUp`. Regrouping also surfaced a real bug in
 `config.startup_server`, which ignored SIGTERM when the kernel delivered it to
 the serving thread.
 
+
+## Documentation-only pull requests
+
+`test (3.12)` is a required check, so `app-tests.yml` starts for every pull
+request. It used to ignore `**/*.md` and `docs/**`, which left those pull
+requests blocked: a workflow that never starts never reports its check.
+
+The `Documentation only?` job now reads the pull request's test merge commit.
+If every changed path is Markdown or under `docs/` (a rename counts as both
+paths), the test, migration, OAuth and upgrade jobs are skipped, and
+`Documentation checks` runs the tests that read documents. None needs a
+database. `test (3.12)` passes only if that job passed and the suite was
+skipped for that reason. Pushes, publication and manual runs are never
+documentation-only, and a failed decision runs everything.
+
+Such a run proves nothing about the code, so `scripts/reuse_pr_tests.py` also
+requires the run's test shards to have succeeded. The publish gate after a
+documentation merge therefore runs in full, as it did before.
 
 ## Test mode and eager Celery: the paths the suite skips
 
@@ -913,8 +931,7 @@ Coverage is unaffected: `coverage.yml` runs its own shards on every push to
 
 The migration floor is paid once per set of migration inputs, not once per
 command or per CI job. `scripts/test.sh` sets `FLOPPY_TEST_DB_TEMPLATE=1` for
-local runs, and `app-tests.yml` sets it for the test shards and the diagnostic browser
-job. The
+local runs, and `app-tests.yml` sets it for the test shards. The
 first run replays every migration as before and then saves the result to
 `.floppy/testdb-<key>-<contents>.sqlite3`. Later runs copy that file into the
 in-memory test database and let Django run `migrate` on it, which finds nothing

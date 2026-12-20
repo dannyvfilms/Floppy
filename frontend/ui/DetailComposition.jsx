@@ -87,7 +87,7 @@ function SeasonSelector({ model, colors, onOpenItem, textStyle, align = 'center'
   </View>;
 }
 
-export function DetailHeader({ model, labels, palette, showArtwork = false, onPressArtwork, onOpenTitle, onOpenItem, compact = false, viewportWidth }) {
+export function DetailHeader({ model, labels, palette, showArtwork = false, onPressArtwork, onOpenTitle, onOpenItem, compact = false, viewportWidth, children }) {
   const text = resolveLabels(labels);
   const colors = resolvePalette(palette);
   const { width } = useWindowDimensions();
@@ -121,6 +121,7 @@ export function DetailHeader({ model, labels, palette, showArtwork = false, onPr
           <Text style={[styles.factValue, { color: colors.textSecondary }]}>{String(fact.value)}</Text>
         </View>)}
       </View> : null}
+      {children}
     </View>
   </View>;
 }
@@ -370,7 +371,7 @@ const styles = StyleSheet.create({
   header: { gap: 16, width: '100%' },
   headerWithArtwork: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 20 },
   headerBody: { flex: 1, minWidth: 200, gap: 8 },
-  artworkFrame: { width: 160, overflow: 'hidden', borderRadius: 10, backgroundColor: '#3f3f46' },
+  artworkFrame: { width: '100%', overflow: 'hidden', borderRadius: 10, backgroundColor: '#3f3f46' },
   artworkPoster: { aspectRatio: 2 / 3 },
   artworkLandscape: { aspectRatio: 16 / 9 },
   artworkPlaceholder: { padding: 12, fontSize: 13, lineHeight: 18 },

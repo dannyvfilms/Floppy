@@ -348,9 +348,9 @@ function sessionFacade(session, api) {
     serverUrl: session.serverUrl,
     authType: session.authType,
     user: session.user || null,
-    request: (path, options) => api.request(path, options),
+    request: (path, options) => api.requestForSession(session, path, options),
     getState: () => publicState(api.state),
-    invalidate: () => api.invalidate(AUTH_ERROR_CODES.SIGNED_OUT),
+    invalidate: () => api.isCurrent(session) ? api.invalidate(AUTH_ERROR_CODES.SIGNED_OUT) : publicState(api.state),
   };
 }
 
@@ -371,6 +371,20 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
     redirectTo: null,
   };
   let session = null;
+  const pendingRequests = new Map();
+  const refreshes = new Map();
+  let storageWrite = Promise.resolve();
+
+  function writeStorage(operation) {
+    const result = storageWrite.then(operation);
+    storageWrite = result.catch(() => {});
+    return result;
+  }
+
+  function cancelRequests(current) {
+    pendingRequests.get(current)?.forEach(controller => controller.abort());
+    refreshes.get(current)?.controller.abort();
+  }
 
   function publish() {
     if (onSessionChange) {
@@ -384,14 +398,18 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
 
   async function persist(next) {
     if (next && next.browser) return;
-    await storage.setItem(STORAGE_KEY, JSON.stringify(next));
+    const value = JSON.stringify(next);
+    await writeStorage(() => storage.setItem(STORAGE_KEY, value));
   }
 
   async function removeStored() {
-    await storage.removeItem(STORAGE_KEY);
+    await writeStorage(() => storage.removeItem(STORAGE_KEY));
   }
 
   async function invalidate(code) {
+    const previous = session;
+    session = null;
+    cancelRequests(previous);
     await removeStored().catch(() => {});
     setState({
       status: code === AUTH_ERROR_CODES.REVOKED ? 'revoked' : code === AUTH_ERROR_CODES.EXPIRED ? 'expired' : 'signed_out',
@@ -400,7 +418,6 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
       error: code,
       redirectTo: null,
     });
-    session = null;
     publish();
     return publicState(state);
   }
@@ -443,11 +460,12 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
     return headers;
   }
 
-  async function refreshCsrf(current) {
+  async function refreshCsrf(current, signal) {
     const target = current.serverUrl;
     const response = await perform(`${target}/accounts/login/`, {
       method: 'GET',
       headers: { Accept: 'text/html' },
+      ...(signal ? { signal } : {}),
     });
     if (!response.ok) {
       throw fail(AUTH_ERROR_CODES.CSRF, 'Could not refresh the security token. Sign in again.', { status: response.status });
@@ -463,6 +481,25 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
   }
 
   async function send(current, path, options = {}) {
+    // Browser requests retain their existing same-origin behavior.
+    if (browser) return sendRequest(current, path, options);
+    const controller = new AbortController();
+    const requests = pendingRequests.get(current) || new Set();
+    pendingRequests.set(current, requests);
+    requests.add(controller);
+    const abort = () => controller.abort();
+    if (options.signal?.aborted) abort();
+    else options.signal?.addEventListener('abort', abort, { once: true });
+    try {
+      return await sendRequest(current, path, { ...options, signal: controller.signal });
+    } finally {
+      options.signal?.removeEventListener('abort', abort);
+      requests.delete(controller);
+      if (!requests.size && pendingRequests.get(current) === requests) pendingRequests.delete(current);
+    }
+  }
+
+  async function sendRequest(current, path, options = {}) {
     const method = String(options.method || 'GET').toUpperCase();
     const target = current.serverUrl;
     const headers = {
@@ -492,6 +529,11 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
       credentials: credentialsMode(current),
       ...(options.signal ? { signal: options.signal } : {}),
     });
+    if (options.signal?.aborted) {
+      const error = new Error('Request cancelled.');
+      error.name = 'AbortError';
+      throw error;
+    }
     if (current.authType === 'session' && !current.browser) {
       const cookies = mergeCookies(current.cookies || {}, response);
       if (JSON.stringify(cookies) !== JSON.stringify(current.cookies || {})) {
@@ -502,6 +544,11 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
       }
     }
     const data = response.ok && options.responseType === 'text' ? await response.text() : await readBody(response);
+    if (options.signal?.aborted) {
+      const error = new Error('Request cancelled.');
+      error.name = 'AbortError';
+      throw error;
+    }
     const busyRetries = options.busyRetries || 0;
     if (response.status === 503 && data && data.retryable === true && SAFE_METHODS.has(method)
       && busyRetries < BUSY_RETRIES && !options.signal?.aborted) {
@@ -511,7 +558,7 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
       return send(current, path, { ...options, busyRetries: busyRetries + 1 });
     }
     if (response.status === 403 && current.authType === 'session' && !current.browser && isCsrfFailure(data) && !options.csrfRetried) {
-      await refreshCsrf(current);
+      await refreshCsrf(current, options.signal);
       return send(current, path, { ...options, csrfRetried: true });
     }
     if (response.status === 401 && current.authType === 'token' && current.refreshToken && !options.tokenRefreshed) {
@@ -531,13 +578,12 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
     return data;
   }
 
-  let refreshing = null;
-
   // Access tokens from the device flow last an hour; the refresh token rotates,
   // so only one refresh may be in flight and the new pair must be stored.
   function refreshAccessToken(current) {
-    if (!refreshing) {
-      refreshing = (async () => {
+    if (!refreshes.has(current)) {
+      const controller = new AbortController();
+      const promise = (async () => {
         try {
           const response = await perform(`${current.serverUrl}/oauth/token`, {
             method: 'POST',
@@ -548,9 +594,10 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
               refresh_token: current.refreshToken,
             }),
             credentials: 'omit',
+            signal: controller.signal,
           });
           const data = await readBody(response);
-          if (!response.ok || !data || !data.access_token) return false;
+          if (controller.signal.aborted || !response.ok || !data || !data.access_token) return false;
           current.token = data.access_token;
           if (data.refresh_token) current.refreshToken = data.refresh_token;
           if (typeof data.scope === 'string') current.fullAccess = current.clientId === FIRST_PARTY_CLIENT_ID && grantsFullAccount(data.scope);
@@ -559,11 +606,12 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
         } catch {
           return false;
         } finally {
-          refreshing = null;
+          refreshes.delete(current);
         }
       })();
+      refreshes.set(current, { controller, promise });
     }
-    return refreshing;
+    return refreshes.get(current).promise;
   }
 
   async function verifyCredential(current, path = '/api/v1/user/sidebar/') {
@@ -651,6 +699,7 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
     const response = await perform(`${baseUrl}/accounts/auth-config/`, {
       method: 'GET',
       headers: { Accept: 'application/json' },
+      credentials: browser ? 'same-origin' : 'omit',
       ...(signal ? { signal } : {}),
     });
     const data = await readBody(response);
@@ -712,7 +761,9 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
     });
     const response = await perform(`${baseUrl}/accounts/signup/`, {
       method: 'POST',
-      ...formPostOptions(baseUrl, '/accounts/signup/', formToken, { 'X-Floppy-Client': 'native' }),
+      ...formPostOptions(baseUrl, '/accounts/signup/', formToken, {
+        Accept: 'application/json, text/html;q=0.8', 'X-Floppy-Client': 'native',
+      }),
       body: form.toString(),
     });
     const data = await readBody(response);
@@ -1060,6 +1111,31 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
   }
 
   async function signOut() {
+    if (!browser) {
+      const previous = session;
+      const previousState = { ...state };
+      session = null;
+      cancelRequests(previous);
+      setState({ status: 'signed_out', authType: '', user: null, error: null, redirectTo: null });
+      try {
+        await removeStored();
+      } catch {
+        session = previous;
+        setState(previousState);
+        publish();
+        throw fail(AUTH_ERROR_CODES.REQUEST_FAILED, 'Could not remove the saved session. Try signing out again.');
+      }
+      publish();
+      if (previous?.authType === 'session') {
+        // The native credential is already gone. Bound the remote cleanup so
+        // an unreachable server cannot hold the local sign-out screen open.
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 3000);
+        send(previous, '/accounts/logout/', { method: 'POST', body: {}, signal: controller.signal })
+          .catch(() => {}).finally(() => clearTimeout(timeout));
+      }
+      return publicState(state);
+    }
     if (session && session.authType === 'session') {
       try {
         await send(session, '/accounts/logout/', { method: 'POST', body: {} });
@@ -1082,6 +1158,7 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
     const ping = await perform(`${baseUrl}/ping/`, {
       method: 'GET',
       headers: { Accept: 'application/json' },
+      credentials: browser ? 'same-origin' : 'omit',
     });
     const pingData = await readBody(ping);
     if (!ping.ok || (pingData && typeof pingData === 'object' && pingData.status && pingData.status !== 'ok')) {
@@ -1103,10 +1180,13 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
   }
 
   async function verify() {
-    if (!session) return publicState(state);
-    await verifyCredential(session);
-    session.lastVerifiedAt = now();
-    await persist(session).catch(() => {});
+    const current = session;
+    if (!current) return publicState(state);
+    await verifyCredential(current);
+    if (current !== session) return publicState(state);
+    current.lastVerifiedAt = now();
+    await persist(current).catch(() => {});
+    if (current !== session) return publicState(state);
     setState({ status: 'authenticated', error: null });
     publish();
     return publicState(state);
@@ -1119,8 +1199,15 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
     return send(session, path, options);
   }
 
+  async function requestForSession(current, path, options = {}) {
+    if (current !== session) throw fail(AUTH_ERROR_CODES.SIGNED_OUT, 'Sign in to your Floppy server first.');
+    return send(current, path, options);
+  }
+
   const api = {
     request,
+    requestForSession,
+    isCurrent: current => current === session,
     state,
     invalidate,
   };

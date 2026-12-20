@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Button } from './Button';
 import { Icon } from './Icon';
@@ -9,19 +9,24 @@ import {
   FormError,
   FormField,
   FormHeader,
+  EditorActions,
   FormStatus,
   FormTextField,
 } from './MediaCardFormControls';
 import { MarkdownNotes } from './MarkdownNotes';
+import { ReviewShareFields } from './ReviewShareFields';
 import { RatingStars } from './RatingStars';
 import { SelectField } from './SelectField';
 import { TrackTabs, trackTabItems } from './TrackFormTabs';
-import { CollectionGroup, CollectionRow, CollectionSelectRow, CollectionTextRow } from './CollectionCopies';
-import { validateTrackValues } from './mediaCardForms';
+import { RowGroup, GroupedRow, GroupedSelectRow, GroupedTextRow } from './GroupedRows';
+import { scoreInputToStored, validateTrackValues } from './mediaCardForms';
 import { actionIcons } from './actionIcons';
 import { TrackDateRow } from './TrackDateRow';
 import { formatTrackDuration, parseTrackDurationMinutes } from './trackDuration';
 import { valueFromDate } from './dateTime';
+import { RatingCriteriaSheet, RatingScaleButton } from './RatingCriteriaSheet';
+import { overallSummary } from './ratingScaleModel';
+import { EDITION_REQUIRED_MESSAGE } from './floppyIdentity';
 
 const MOBILE_WEB_MAX_WIDTH = 1024;
 
@@ -137,13 +142,21 @@ function HeaderBar({ title, subtitle, closeLabel, onClose, closeRef, palette }) 
   </View>;
 }
 
-// Stored 0-10 score <-> the number a viewer picks on a 5 or 10 scale.
+// Stored 0-10 score -> the number a viewer sees on a 5 or 10 scale.
 function scoreToScale(stored, scaleMax) {
   if (stored === '' || stored == null || !Number.isFinite(Number(stored))) return '';
   return String(Number((Number(stored) * scaleMax / 10).toFixed(1)));
 }
-function scoreFromScale(picked, scaleMax) {
-  return picked === '' ? '' : String(Number((Number(picked) * 10 / scaleMax).toFixed(1)));
+
+// Score typed on the viewer's scale (5 or 10) in tenths, as the desktop web form allows (step 0.1).
+// The text is kept while typing ("7," is not a number yet); the form value stays on the stored 0-10 scale.
+function ScoreRow({ field, value, icon, error, placeholder, palette, onChange }) {
+  const scaleMax = field.scaleMax || 10;
+  const [draft, setDraft] = useState(null);
+  const shown = draft ?? scoreToScale(value, scaleMax);
+  return <GroupedTextRow icon={icon} label={field.label} value={shown} error={error}
+    placeholder={placeholder} palette={palette} keyboardType="decimal-pad"
+    onChangeText={next => { setDraft(next); onChange(scoreInputToStored(next, scaleMax)); }} />;
 }
 
 // Progress typed as a duration reads as hrs and min ("2h 15min") until it is being edited.
@@ -152,13 +165,13 @@ function DurationRow({ field, value, icon, error, minuteCount, palette, onChange
   const minutes = minuteCount ? Math.trunc(Number(value)) || 0 : parseTrackDurationMinutes(value);
   const shown = !editing && minutes ? formatTrackDuration(minutes) : String(value);
   return <View>
-    <CollectionRow icon={icon} label={field.label} palette={palette}>
+    <GroupedRow icon={icon} label={field.label} palette={palette}>
       <TextInput accessibilityLabel={field.label} value={shown} onChangeText={onChange}
         keyboardType={minuteCount ? 'number-pad' : 'default'}
         onFocus={() => setEditing(true)} onBlur={() => setEditing(false)}
         placeholder={field.placeholder} placeholderTextColor={palette.textMuted} selectionColor={palette.accent}
         style={[styles.durationInput, { color: palette.textSecondary }]} />
-    </CollectionRow>
+    </GroupedRow>
     {error ? <Text accessibilityLiveRegion="polite" style={[styles.rowError, { color: palette.danger }]}>{error}</Text> : null}
   </View>;
 }
@@ -187,6 +200,7 @@ export function TrackForm({
   railTabs = false,
   onRetryTabs,
   onTagToggle,
+  onShareLink,
   onTagCreate,
   onArtworkSave,
   onDiscoverToggle,
@@ -198,6 +212,9 @@ export function TrackForm({
   renderSelectPicker,
   renderMonthYearWheels,
   renderTimeWheels,
+  renderNumberWheel,
+  MarkdownRenderer,
+  renderSheet,
 }) {
   const labels = { ...DEFAULT_LABELS, ...(suppliedLabels || {}) };
   const palette = { ...DEFAULT_PALETTE, ...(suppliedPalette || {}) };
@@ -208,11 +225,28 @@ export function TrackForm({
   const [localTab, setLocalTab] = useState('general');
   const [since, setSince] = useState('');
   // The one open date picker, { name, mode }; opening another closes it.
+  const [ratingOpen, setRatingOpen] = useState(false);
+  const ratingSnapshot = useRef(null);
   const [openPicker, setOpenPicker] = useState(null);
   // The preset last applied, with the dates it set; changing either date clears it.
   const [appliedPreset, setAppliedPreset] = useState(null);
   const fieldErrors = { ...errors, ...localErrors };
   const selectedTab = activeTab === undefined ? localTab : activeTab;
+
+  const presetRuntime = Number((model?.fields || []).find(field => field.name === 'start_date')?.runtimeMinutes || 0);
+  useEffect(() => {
+    if (!presetRuntime || !appliedPreset || appliedPreset.id !== 'start-now'
+      || appliedPreset.start !== (values.start_date ?? '')
+      || appliedPreset.end !== (values.end_date ?? '')
+      || appliedPreset.start !== appliedPreset.end) return;
+    const start = new Date(appliedPreset.start.includes('T') ? appliedPreset.start : `${appliedPreset.start}T00:00:00`);
+    if (Number.isNaN(start.getTime())) return;
+    const end = valueFromDate(new Date(start.getTime() + presetRuntime * 60000), Boolean(model.trackTime));
+    if (end !== appliedPreset.end) {
+      onChange?.('end_date', end);
+      setAppliedPreset(current => current === appliedPreset ? { ...current, end } : current);
+    }
+  }, [presetRuntime, appliedPreset, values.start_date, values.end_date, model?.trackTime]);
 
   function selectTab(id) {
     if (activeTab === undefined) setLocalTab(id);
@@ -307,24 +341,42 @@ export function TrackForm({
     ],
   };
 
+  // Remember the rating values when the sheet opens so Cancel can put them back.
+  function openRating() {
+    ratingSnapshot.current = Object.fromEntries(Object.keys(values)
+      .filter(key => key.startsWith('criterion:') || key === 'score' || key === 'score_is_manual')
+      .map(key => [key, values[key]]));
+    setRatingOpen(true);
+  }
+  function cancelRating() {
+    Object.entries(ratingSnapshot.current || {}).forEach(([key, value]) => change(key, value));
+    setRatingOpen(false);
+  }
+
   function change(name, value) {
+    if (name === 'start_date' || name === 'end_date') setAppliedPreset(null);
     if (localErrors[name]) setLocalErrors(current => ({ ...current, [name]: '' }));
     onChange?.(name, value);
   }
 
-  function validate() {
+  function validate(addingWatch = false) {
     const next = validateTrackValues(model, values, labels);
+    if (addingWatch && !values.floppy_edition && model?.fields?.some(field => field.name === 'floppy_edition')) {
+      next.floppy_edition = EDITION_REQUIRED_MESSAGE;
+    }
     setLocalErrors(next);
     return Object.keys(next).length === 0;
   }
 
+  const completed = values.status === 'Completed' || (model?.mediaType === 'episode' && !values.status);
+
   function submit() {
-    if (!validate()) return;
+    if (!validate(model?.variant === 'episode' || (model?.isNew && completed))) return;
     onSubmit?.(values);
   }
 
   function runSecondary(action) {
-    if (!validate()) return;
+    if (!validate(action.key === 'save-as-new' && completed)) return;
     action.onPress?.(action.needsSince ? { ...values, rewatch_started_at: since } : values);
   }
 
@@ -352,8 +404,15 @@ export function TrackForm({
     const error = fieldErrors[field.name];
     const icon = rowIcons[field.name] || (type === 'date' ? actionIcons.calendar : actionIcons.page);
     const errorText = error ? <Text accessibilityLiveRegion="polite" style={[styles.rowError, { color: palette.danger }]}>{error}</Text> : null;
+    // A custom rating scale replaces the score picker with a button that opens the criteria sheet.
+    if (field.name === 'score' && field.ratingScale) {
+      const summary = overallSummary(field.ratingScale, values);
+      return <RatingScaleButton key={field.name} grouped icon={icon} label={field.label} error={error} palette={palette}
+        placeholder={labels.addRating || 'Add Rating'} value={summary.shown}
+        onPress={openRating} />;
+    }
     if (type === 'select') {
-      return <CollectionSelectRow key={field.name} icon={icon} label={field.label} error={error}
+      return <GroupedSelectRow key={field.name} icon={icon} label={field.label} error={error}
         palette={palette} filter popover renderPicker={renderSelectPicker} value={value} options={field.options}
         onChange={event => change(field.name, event.target.value)} />;
     }
@@ -373,25 +432,15 @@ export function TrackForm({
       return <DurationRow key={field.name} field={field} value={value} icon={icon} error={error}
         minuteCount={minuteCount} palette={palette} onChange={next => change(field.name, next)} />;
     }
-    // Score: a picker of 1 to the viewer's scale (5 or 10); the value stays on the stored 0-10 scale.
-    if (field.name === 'score' && type === 'number' && field.scaleMax) {
-      const picked = scoreToScale(value, field.scaleMax);
-      const options = [{ value: '', label: 'No Rating', displayLabel: labels.addRating || 'Add Rating' },
-        ...Array.from({ length: field.scaleMax }, (_, index) => ({ value: String(index + 1), label: String(index + 1) }))];
-      // A stored decimal (7.5 on the 10 scale) is not a whole step; keep it selectable until it changes.
-      if (picked && !options.some(option => option.value === picked)) options.push({ value: picked, label: picked });
-      return <CollectionSelectRow key={field.name} icon={icon} label={field.label} error={error} palette={palette}
-        filter popover renderPicker={renderSelectPicker} value={picked} options={options}
-        onChange={event => change(field.name, scoreFromScale(event.target.value, field.scaleMax))} />;
-    }
-    // Without a known scale the score is a numeric input whose placeholder invites a rating.
+    // Score: typed on the viewer's scale (5 or 10, else 10) in tenths, like the desktop web form;
+    // a decimal comma reads as a point. A whole-number picker could not hold 7.5.
     if (field.name === 'score' && type === 'number') {
-      return <CollectionTextRow key={field.name} icon={icon} label={field.label} value={value}
-        error={error} placeholder={labels.addRating || 'Add Rating'} palette={palette}
-        keyboardType="decimal-pad" onChangeText={next => change(field.name, next)} />;
+      return <ScoreRow key={field.name} field={field} value={value} icon={icon} error={error}
+        placeholder={labels.addRating || 'Add Rating'} palette={palette}
+        onChange={next => change(field.name, next)} />;
     }
     // Number and text fields are one inline input; the stepper buttons are a web control.
-    return <CollectionTextRow key={field.name} icon={icon} label={field.label} value={value}
+    return <GroupedTextRow key={field.name} icon={icon} label={field.label} value={value}
       error={error} placeholder={field.placeholder} palette={palette}
       keyboardType={type === 'number' ? 'decimal-pad' : 'default'}
       onChangeText={next => change(field.name, next)} />;
@@ -406,7 +455,7 @@ export function TrackForm({
   const groupedDates = groupedFields.filter(field => fieldType(field) === 'date').map(rowFor);
   // Presets sit under the End row and set Start and End together.
   if (groupedDates.length) {
-    groupedDates.push(<CollectionSelectRow key="date-presets" icon={datesOpen ? undefined : actionIcons.alarmClock} label={presets.label}
+    groupedDates.push(<GroupedSelectRow key="date-presets" icon={datesOpen ? undefined : actionIcons.alarmClock} label={presets.label}
       palette={palette} filter popover renderPicker={renderSelectPicker} value={presets.value}
       options={[{ value: '', label: presets.label, displayLabel: presets.placeholder }, ...presets.options]}
       onChange={event => { if (event.target.value) presets.onSelect(event.target.value); }} />);
@@ -415,7 +464,15 @@ export function TrackForm({
     const type = fieldType(field);
     const value = values[field.name] == null ? '' : values[field.name];
     let control;
-    if (type === 'select') {
+    if (field.name === 'score' && field.ratingScale) {
+      const summary = overallSummary(field.ratingScale, values);
+      control = <FormField label={field.label} required={field.required} help={field.help}
+        error={fieldErrors[field.name]} palette={palette}>
+        <RatingScaleButton label={field.label} palette={inputPalette} placeholder={labels.addRating || 'Add Rating'}
+          value={summary.shown} error={fieldErrors[field.name]}
+          onPress={openRating} />
+      </FormField>;
+    } else if (type === 'select') {
       control = <FormField label={field.label} required={field.required} help={field.help}
         error={fieldErrors[field.name]} palette={palette}>
         <SelectField labelHidden filter label={field.label} accessibilityLabel={`${field.label}: ${
@@ -471,8 +528,21 @@ export function TrackForm({
     key={field.name} label={field.label} value={values[field.name] == null ? '' : values[field.name]}
     onChangeText={next => change(field.name, next)} hint={field.help}
     placeholder={labels.notesPlaceholder || 'Add any notes or comments...'}
-    grouped={groupedRows}
+    grouped={groupedRows} Preview={MarkdownRenderer}
     error={fieldErrors[field.name]} palette={groupedRows ? palette : inputPalette} />);
+  const [shareState, setShareState] = useState('');
+  // Sharing sits right under the note it publishes. The link exists once saved.
+  const sharing = model?.review && notes.length ? <ReviewShareFields key="sharing"
+    visibility={values.review_visibility} spoilers={values.review_contains_spoilers}
+    hasText={Boolean(String(values.notes || '').trim())}
+    onVisibilityChange={next => change('review_visibility', next)}
+    onSpoilersChange={next => change('review_contains_spoilers', next)}
+    onShare={model.review.url && onShareLink ? () => onShareLink(model.review.url)
+      .then(result => setShareState(result === 'copied' ? 'copied' : ''))
+      .catch(() => setShareState('failed')) : undefined}
+    labels={{ ...labels.review, ...(shareState ? { share: shareState === 'copied'
+      ? (labels.review?.copied || 'Link copied') : (labels.review?.shareFailed || "Couldn't share") } : {}) }}
+    disabled={busy} palette={palette} renderPicker={renderSelectPicker} /> : null;
   const deleteButton = model?.deleteAction && onDelete
     ? <Button label={labels.delete} tone="danger-solid" disabled={busy}
       onPress={() => onDelete(values)} palette={palette} /> : null;
@@ -496,33 +566,34 @@ export function TrackForm({
   // Entry actions as grouped rows (Expo's pattern, now also the web's grouped contents): save as a new entry,
   // other repeat actions, delete; then the Cancel / primary footer the Collection modal uses.
   const entryRows = groupedRows ? [
-    ...secondaryActions.map(action => <CollectionRow key={action.key} label={action.label}
+    ...secondaryActions.map(action => <GroupedRow key={action.key} label={action.label}
       tone={action.key === 'save-as-new' ? 'accent' : undefined} palette={palette}
       onPress={busy || action.disabled ? undefined : () => runSecondary(action)} />),
-    ...(model?.deleteAction && onDelete ? [<CollectionRow key="delete" label={labels.delete} tone="danger" palette={palette}
+    ...(model?.deleteAction && onDelete ? [<GroupedRow key="delete" label={labels.delete} tone="danger" palette={palette}
       onPress={busy ? undefined : () => onDelete(values)} />] : []),
   ] : [];
-  const entryActions = entryRows.length ? <CollectionGroup palette={palette}>{entryRows}</CollectionGroup> : null;
+  const entryActions = entryRows.length ? <RowGroup variant="inset" palette={palette}>{entryRows}</RowGroup> : null;
 
-  // The Collection modal's footer: Cancel and the primary action, at the end of the scrolling form (not pinned, so it takes no space).
-  const groupedFooter = groupedRows ? <View style={styles.groupedFooter}>
-    <View style={styles.footerButton}><Button label={labels.cancel || 'Cancel'} tone="ghost" size="lg" width="full"
-      onPress={onClose} palette={{ ...palette, ghost: {
-        background: 'transparent', pressed: palette.surfaceStrong, hovered: palette.surfaceStrong,
-        text: palette.textSecondary, border: palette.border,
-      } }} /></View>
-    <View style={styles.footerButton}><Button label={busy ? labels.saving : (model?.submitLabel || labels.save)} size="lg"
-      width="full" palette={palette} busy={busy} disabled={busy} onPress={submit} /></View>
-  </View> : null;
+  const groupedFooter = groupedRows ? <EditorActions palette={palette}
+    label={busy ? labels.saving : (model?.submitLabel || labels.save)} busy={busy}
+    cancelLabel={labels.cancel || 'Cancel'} onCancel={onClose} onSubmit={submit} /> : null;
+
+  // The custom rating scale's criteria sheet; the score row above is only its button.
+  const ratingField = (model?.fields || []).find(field => field.name === 'score' && field.ratingScale);
+  const ratingSheet = ratingField ? <RatingCriteriaSheet open={ratingOpen} scale={ratingField.ratingScale}
+    values={values} onChange={change} onClose={() => setRatingOpen(false)} onCancel={cancelRating} palette={palette}
+    renderWheel={renderNumberWheel} renderSheet={renderSheet} labels={labels.rating} subtitle={ratingField.ratingScale.name} /> : null;
 
   const generalBody = <View style={sidebar ? styles.generalSide : styles.stack}>
+    {ratingSheet}
     {generalPrefix}
     {groupedRows ? <View style={styles.generalSide}>
-      {groupedMain.length ? <CollectionGroup title={labels.details || 'Details'} palette={palette}>{groupedMain}</CollectionGroup> : null}
-      {groupedDates.length ? <CollectionGroup title={labels.dates || 'Dates'} palette={palette}>{groupedDates}</CollectionGroup> : null}
+      {groupedMain.length ? <RowGroup variant="inset" title={labels.details || 'Details'} palette={palette}>{groupedMain}</RowGroup> : null}
+      {groupedDates.length ? <RowGroup variant="inset" title={labels.dates || 'Dates'} palette={palette}>{groupedDates}</RowGroup> : null}
     </View>
       : sidebar ? <View style={styles.grid}>{cells}</View> : cells}
     {notes}
+    {sharing}
     {groupedRows ? entryActions : null}
     {groupedRows ? (sidebar ? groupedFooter : null) : sidebar ? <View style={styles.footer}>
       <View style={styles.footerStart}>{deleteButton}{secondary}</View>
@@ -569,11 +640,11 @@ export function TrackForm({
       </View> : null}
       {serverError ? <FormError message={serverError} palette={palette} /> : null}
       {grouped && tabs.length && !railTabs ? <View style={styles.sectionPicker}>
-        <CollectionGroup palette={palette}>
-          <CollectionSelectRow label={labels.section || 'Section'} icon={actionIcons.list} palette={palette}
+        <RowGroup variant="inset" palette={palette}>
+          <GroupedSelectRow label={labels.section || 'Section'} icon={actionIcons.list} palette={palette}
             filter popover renderPicker={renderSelectPicker} value={selectedTab}
             options={trackTabItems(tabs, labels)} onChange={event => selectTab(event.target.value)} />
-        </CollectionGroup>
+        </RowGroup>
       </View> : null}
       {tabs.length ? <TrackTabs tabs={tabs} activeId={selectedTab} onChange={selectTab}
         grouped={groupedRows} hideNav={grouped} renderSelectPicker={renderSelectPicker}
@@ -616,8 +687,6 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 0 },
   scrollFill: { flex: 1 },
   groupedCard: { flex: 1 },
-  groupedFooter: { flexDirection: 'row', gap: 8, paddingTop: 12, paddingBottom: 8 },
-  footerButton: { flex: 1 },
   stack: { gap: 14 },
   subtitleWrap: { marginTop: -4 },
   ratingStar: { fontSize: 18 },

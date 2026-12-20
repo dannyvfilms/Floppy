@@ -4,6 +4,7 @@ import logging.handlers
 import time
 
 from config.runtime_profile import (
+    GUNICORN_WAITING_THREADS,
     PROFILE,
     by_tier,
     current_anon_rss_bytes,
@@ -26,7 +27,9 @@ worker_class = "gthread"
 # state despite copy-on-write. WEB_CONCURRENCY and GUNICORN_THREADS still win
 # when set - see config/runtime_profile.py.
 workers = web_concurrency()
-threads = gunicorn_threads()
+# The extra threads only wait: app.request_lanes caps how many reads do work at
+# once, and keeps these free for the writes a person is waiting on.
+threads = gunicorn_threads() + GUNICORN_WAITING_THREADS
 
 # gthread accepts up to worker_connections sockets whatever the thread count,
 # and hands each to a private queue in front of that worker's pool (gunicorn

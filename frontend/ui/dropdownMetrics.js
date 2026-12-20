@@ -9,10 +9,39 @@ export const DROPDOWN = {
   itemPaddingVertical: 10,
   itemGap: 8,
   fontSize: 14,
+  // Fixed leading slots (see "Menu and selection layout contract" in docs/architecture/ui-modernization.md).
+  // They are reserved for every peer row, so a row's label never moves when its state changes.
+  selectionGutter: 18,
+  iconSlot: 20,
+  chevronSlot: 12,
 };
+
+// The layout slots a group of peer rows reserves, decided once from the group so no consumer measures
+// its own spacing. A group of values to choose from (a select, a checked menu) reserves the selection
+// gutter even when nothing is selected. A group where any row carries an identity logo reserves the icon
+// slot for all of them; a row without one draws the shared fallback there. A command menu reserves
+// neither unless a row has an icon. `selectable` is false for commands.
+export function dropdownRowLayout(options = [], { selectable = true } = {}) {
+  const rows = Array.isArray(options) ? options : [];
+  return {
+    selectionGutter: Boolean(selectable),
+    iconSlot: rows.some(option => Boolean(option && option.icon)),
+  };
+}
 
 export function toggleDropdownSelection(selected, value) {
   return selected.includes(value) ? selected.filter(entry => entry !== value) : [...selected, value];
+}
+
+// The searchable Custom submenu's rows: the query trimmed, matched
+// case-insensitively against each label (an empty query shows all), sorted
+// alphabetically by label. The input list is not mutated.
+export function filterDropdownOptions(options, query) {
+  const needle = String(query || '').trim().toLowerCase();
+  const labelOf = option => String(option?.label ?? option?.value ?? '');
+  return (options || [])
+    .filter(option => !needle || labelOf(option).toLowerCase().includes(needle))
+    .sort((a, b) => labelOf(a).localeCompare(labelOf(b)));
 }
 
 // Under the trigger, flipping above it when there is no room below. `align: 'end'` (the default, for a trigger

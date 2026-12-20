@@ -196,3 +196,16 @@ export function surfaceMutedSoft(resolved, alpha = 0.4) {
   const rgb = builtIn || hexToRgb(resolved.tokens.surfaceMuted) || WEB_SURFACE_MUTED.dark;
   return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha})`;
 }
+
+// A see-through version of `surface` that, over `background`, composites back to
+// `surface`: the floating search bar looks unchanged until content passes under
+// it. Anything but two #rrggbb colours (an already translucent theme) is left alone.
+export function translucentOver(surface, background, alpha) {
+  const channels = value => /^#[0-9a-f]{6}$/i.exec(value || '')
+    && [1, 3, 5].map(at => parseInt(value.slice(at, at + 2), 16));
+  const top = channels(surface);
+  const base = channels(background);
+  if (!top || !base) return surface;
+  const mixed = top.map((channel, index) => Math.round(Math.min(255, Math.max(0, (channel - (1 - alpha) * base[index]) / alpha))));
+  return `rgba(${mixed.join(', ')}, ${alpha})`;
+}

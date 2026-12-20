@@ -111,14 +111,21 @@ They do not retry automatically after failure. The recovery snapshot remains
 available for inspection/restoration. Migration `events.0017` creates its
 datetime index transactionally, without Django's unrelated global FK exit
 scan; interrupted index creation and its migration record roll back together.
-The same skip now applies to every index-only migration:
-`config.sqlite_backend`'s schema editor omits Django's exit-time
-`foreign_key_check` when every statement it ran was `CREATE`/`DROP [UNIQUE]
-INDEX` and SQLite reports no row change (so a `RunPython` in the same migration
-still gets the scan). Table rebuilds and data changes keep it. **Tradeoff:** a
-foreign-key conflict already present is not re-found by an index migration; the
-background verifier's per-table `foreign_key_check` remains the detector. On a
-4 GB test database the scan cost about 50 s per migration.
+No migration needs its own override: `config.sqlite_backend`'s schema editor
+replaces Django's exit-time whole-database `foreign_key_check` with a scoped
+one. It records the tables each statement writes (including `RunPython`
+writes, through SQLite's statement trace) and checks only those tables plus the
+tables whose foreign keys point at them, so a migration that creates empty
+tables or adds a column checks that table and nothing else. Index-only
+migrations touch no rows and check nothing. A statement it cannot classify
+(trigger, `WITH` write, `writable_schema`) falls back to Django's full scan, as
+does a migration that installed its own `check_constraints`. A failed
+migration skips the check, which would only mask the real error before the
+rollback. Why: on a 2.5 GB database five migrations that only added a column or
+created empty tables took 87 minutes, because each re-read the whole database.
+**Tradeoff:** a foreign-key conflict already present in an untouched table is
+not re-found by a migration; the background verifier's per-table
+`foreign_key_check` remains the detector.
 No production migration records are faked or deleted.
 
 ## Verification while serving traffic

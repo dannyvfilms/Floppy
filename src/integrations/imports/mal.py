@@ -230,10 +230,16 @@ class MyAnimeListImporter:
         except KeyError:
             image_url = settings.IMG_NONE
 
-        # Check if we should process this entry based on mode. skip_existing is
-        # off so a deleted title is still skipped, while a title already tracked
-        # reaches the forward-only update below instead of being ignored.
         media_id = str(content["node"]["id"])
+        # Deleting a repeat can leave a tombstone while the title is still
+        # tracked. Reconcile the surviving row before checking for recreation.
+        if (
+            self.mode == "new"
+            and media_id in self.existing_media[media_type][Sources.MAL.value]
+        ):
+            self._update_existing(content, media_type, media_id)
+            return
+
         if not helpers.should_process_media(
             self.existing_media,
             self.to_delete,
@@ -242,14 +248,7 @@ class MyAnimeListImporter:
             media_id,
             self.mode,
             deleted_media=self.deleted_media,
-            skip_existing=False,
         ):
-            return
-        if (
-            self.mode == "new"
-            and media_id in self.existing_media[media_type][Sources.MAL.value]
-        ):
-            self._update_existing(content, media_type, media_id)
             return
 
         item, _ = helpers.get_or_create_item_across_buckets(

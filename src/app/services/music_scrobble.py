@@ -114,12 +114,17 @@ def is_duplicate_scrobble(
     artist_name: str,
     track_title: str,
     album_title: str | None,
+    recording_mbid: str | None = None,
 ) -> bool:
     """Check if a scrobble has already been recorded.
 
-    Matches on (user, played_at_uts, artist, track, album) to prevent duplicates
-    from pagination overlap, API inconsistencies, or the same listen arriving
-    through more than one ingest path.
+    Matches on (user, played_at_uts) plus either the same media identity or the
+    same artist, track and album, to prevent duplicates from pagination overlap,
+    repeated history imports, or the same listen arriving through more than one
+    ingest path.
+
+    One Music row holds every play of a track and only its latest `end_date`, so
+    earlier plays are looked up in the row's history.
 
     Args:
         user: User instance
@@ -127,6 +132,7 @@ def is_duplicate_scrobble(
         artist_name: Artist name
         track_title: Track title
         album_title: Album title, or None when unknown
+        recording_mbid: MusicBrainz recording ID, when the source sent one
 
     Returns:
         True if duplicate found, False otherwise
@@ -135,31 +141,47 @@ def is_duplicate_scrobble(
     try:
         played_at = datetime.fromtimestamp(played_at_uts, tz=UTC)
         played_at = timezone.localtime(played_at)
-    except (ValueError, TypeError, OSError):
+    except (ValueError, TypeError, OSError, OverflowError):
         return False
 
-    # Find existing Music entries with same end_date (within 1 second tolerance
-    # for timezone conversion) and matching artist/track/album
-    existing = Music.objects.filter(
-        user=user,
-        end_date__gte=played_at - timedelta(seconds=1),
-        end_date__lte=played_at + timedelta(seconds=1),
-    ).select_related("artist", "album", "track")
+    media_id = _select_media_id(recording_mbid, None, artist_name, track_title)
+    candidates = Music.objects.filter(user=user).filter(
+        models.Q(item__media_id=media_id)
+        | models.Q(track__title=track_title, artist__name=artist_name)
+    )
+    # "Unknown Album" is what a play without a release name is stored under.
+    wanted_album = album_title or "Unknown Album"
+    music_ids = [
+        music_id
+        for music_id, item_media_id, album in candidates.values_list(
+            "id", "item__media_id", "album__title"
+        )
+        if item_media_id == media_id or (album or "Unknown Album") == wanted_album
+    ]
+    if not music_ids:
+        return False
 
-    for music in existing:
-        # Check exact match on all fields
-        if (
-            music.artist
-            and music.artist.name == artist_name
-            and music.track
-            and music.track.title == track_title
-        ):
-            # Album match (can be None)
-            music_album = music.album.title if music.album else None
-            if music_album == album_title or (not music_album and not album_title):
-                return True
+    # Within 1 second, to tolerate timezone conversion.
+    window = {
+        "end_date__gte": played_at - timedelta(seconds=1),
+        "end_date__lte": played_at + timedelta(seconds=1),
+    }
+    return (
+        Music.objects.filter(id__in=music_ids, **window).exists()
+        or Music.history.filter(id__in=music_ids, **window).exists()
+    )
 
-    return False
+
+def is_duplicate_event(event: MusicPlaybackEvent) -> bool:
+    """Apply `is_duplicate_scrobble` to a normalized playback event."""
+    return is_duplicate_scrobble(
+        event.user,
+        int(event.played_at.timestamp()),
+        event.artist_name,
+        event.track_title,
+        event.album_title,
+        recording_mbid=event.external_ids.get("musicbrainz_recording"),
+    )
 
 
 def record_music_playback(event: MusicPlaybackEvent) -> Music | None:
@@ -214,7 +236,9 @@ def record_music_playback(event: MusicPlaybackEvent) -> Music | None:
     force_cover_prefetch = False
 
     with transaction.atomic():
-        artist, artist_created, artist_mbid_attached = _get_or_create_artist(metadata)
+        artist, artist_created, artist_mbid_attached = _get_or_create_artist(
+            metadata, event
+        )
         album, album_created = _get_or_create_album(metadata, artist)
         # Creating the item copies the artist's genres onto an empty album, so
         # note now whether the release group still needs to be asked.
@@ -373,8 +397,11 @@ def _resolve_metadata(event: MusicPlaybackEvent) -> ResolvedMusicMetadata:
     else:
         _populate_from_search(metadata)
 
-    # If we still have no artist MBID (e.g., noisy track search), try an artist-only lookup
-    _maybe_attach_artist_from_artist_search(metadata, event)
+    # If we still have no artist MBID (e.g., noisy track search), try an artist-only
+    # lookup, unless the library already says who this is: the search takes the
+    # first namesake, which may not be the artist this user has.
+    if not _find_library_artist(metadata.artist_name, event):
+        _maybe_attach_artist_from_artist_search(metadata, event)
 
     if metadata.musicbrainz_recording_id:
         metadata.media_id = _limit_media_id(metadata.musicbrainz_recording_id)
@@ -604,7 +631,58 @@ def _match_release_track(tracks, track_title: str, duration_ms: int | None):
     return tracks[0]
 
 
-def _get_or_create_artist(metadata: ResolvedMusicMetadata) -> tuple[Artist, bool, bool]:
+def _find_library_artist(name: str, event: MusicPlaybackEvent) -> Artist | None:
+    """Return the identified artist a name-only listen belongs to, if clear.
+
+    A name is not enough on its own, so a same-name artist counts only when it
+    holds the listen's release, recording or album title, or the user already
+    tracks it. Each of those narrows the namesakes until one is left.
+    """
+    candidates = list(
+        Artist.objects.filter(
+            name__iexact=(name or "").strip(), musicbrainz_id__isnull=False
+        )
+    )
+    if not candidates:
+        return None
+
+    albums = Album.objects.filter(artist__in=candidates)
+    release_id = event.external_ids.get("musicbrainz_release")
+    release_group_id = event.external_ids.get("musicbrainz_release_group")
+    recording_id = event.external_ids.get("musicbrainz_recording")
+    by_id = models.Q(pk__in=[])
+    if release_id:
+        by_id |= models.Q(musicbrainz_release_id=release_id)
+    if release_group_id:
+        by_id |= models.Q(musicbrainz_release_group_id=release_group_id)
+    if recording_id:
+        by_id |= models.Q(tracklist__musicbrainz_recording_id=recording_id)
+    album_title = _normalize(event.album_title or "")
+
+    evidence = (
+        set(albums.filter(by_id).values_list("artist_id", flat=True)),
+        {
+            artist_id
+            for artist_id, title in albums.values_list("artist_id", "title")
+            if album_title and _normalize(title) == album_title
+        },
+        set(
+            ArtistTracker.objects.filter(
+                user=event.user, artist__in=candidates
+            ).values_list("artist_id", flat=True)
+        ),
+    )
+    for artist_ids in evidence:
+        matched = [artist for artist in candidates if artist.id in artist_ids]
+        if len(matched) == 1:
+            return matched[0]
+        candidates = matched or candidates
+    return None
+
+
+def _get_or_create_artist(
+    metadata: ResolvedMusicMetadata, event: MusicPlaybackEvent
+) -> tuple[Artist, bool, bool]:
     """Get or create an Artist."""
     name = (metadata.artist_name or "").strip() or "Unknown Artist"
     artist = None
@@ -634,14 +712,15 @@ def _get_or_create_artist(metadata: ResolvedMusicMetadata) -> tuple[Artist, bool
                 )
                 created = True
     else:
-        # Prefer an artist without MBID to avoid hijacking an unrelated MBID
+        # Without an MBID, an identified artist needs local evidence; otherwise
+        # prefer one without an MBID to avoid hijacking an unrelated namesake.
         artist = (
-            Artist.objects.filter(name__iexact=name, musicbrainz_id__isnull=True)
+            _find_library_artist(name, event)
+            or Artist.objects.filter(name__iexact=name, musicbrainz_id__isnull=True)
             .order_by("id")
             .first()
         )
         if not artist:
-            # Do NOT reuse an existing MBID-carrying artist when no MBID was supplied
             artist_with_mbid = Artist.objects.filter(
                 name__iexact=name, musicbrainz_id__isnull=False
             ).first()
@@ -761,6 +840,18 @@ def _get_or_create_track(metadata: ResolvedMusicMetadata, album: Album) -> Track
     title = metadata.track_title or "Unknown Track"
     track = None
 
+    def _position_taken(disc_number, exclude_id=None):
+        """Return the track holding this listen's number on a disc, if any."""
+        if not metadata.track_number:
+            return None
+        return (
+            album.tracklist.filter(
+                disc_number=disc_number, track_number=metadata.track_number
+            )
+            .exclude(id=exclude_id)
+            .first()
+        )
+
     def _find_existing_track():
         normalized_title = _normalize(title)
         if not normalized_title:
@@ -777,16 +868,29 @@ def _get_or_create_track(metadata: ResolvedMusicMetadata, album: Album) -> Track
         return None
 
     if metadata.musicbrainz_recording_id:
-        track, _ = Track.objects.get_or_create(
-            album=album,
-            musicbrainz_recording_id=metadata.musicbrainz_recording_id,
-            defaults={
-                "title": title,
-                "track_number": metadata.track_number,
-                "disc_number": metadata.disc_number or 1,
-                "duration_ms": metadata.duration_ms,
-            },
+        # A tracklist can list one recording twice, so take the first.
+        track = (
+            album.tracklist.filter(
+                musicbrainz_recording_id=metadata.musicbrainz_recording_id
+            )
+            .order_by("id")
+            .first()
         )
+        if not track:
+            disc_number = metadata.disc_number or 1
+            holder = _position_taken(disc_number)
+            if holder and _normalize(holder.title) == _normalize(title):
+                # Same song at the same position, under another recording ID.
+                track = holder
+            else:
+                track = Track.objects.create(
+                    album=album,
+                    musicbrainz_recording_id=metadata.musicbrainz_recording_id,
+                    title=title,
+                    track_number=None if holder else metadata.track_number,
+                    disc_number=disc_number,
+                    duration_ms=metadata.duration_ms,
+                )
     else:
         existing = _find_existing_track()
         if existing:
@@ -807,11 +911,15 @@ def _get_or_create_track(metadata: ResolvedMusicMetadata, album: Album) -> Track
     updates = {
         "title": title,
         "track_number": metadata.track_number,
-        "disc_number": metadata.disc_number or 1,
+        "disc_number": metadata.disc_number,
         "duration_ms": metadata.duration_ms,
         "genres": metadata.track_genres or metadata.album_genres or [],
-        "musicbrainz_recording_id": metadata.musicbrainz_recording_id,
+        "musicbrainz_recording_id": (
+            track.musicbrainz_recording_id or metadata.musicbrainz_recording_id
+        ),
     }
+    if _position_taken(metadata.disc_number or track.disc_number, track.id):
+        del updates["track_number"], updates["disc_number"]
 
     changed_fields = []
     for field_name, value in updates.items():

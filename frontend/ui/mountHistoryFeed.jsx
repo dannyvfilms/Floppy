@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { mountRoot } from '../settings/root';
-import { HistoryActivityDialog } from './HistoryFeed';
+import { createPortal } from 'react-dom';
+import { HistoryActivityDialog, HistoryFilterFab } from './HistoryFeed.jsx';
+import { HistoryFeed } from './HistoryFeed.web.jsx';
 import { HistoryView } from '../pages/HistoryView';
 import { openModal } from './ModalHost';
 import { rootStyle } from './rootStyle.web';
@@ -68,7 +70,7 @@ function assign(url) {
 
 const MANAGED_QUERY_KEYS = [
   'start-date', 'end-date', 'media_type', 'genre', 'implied_genre',
-  'history_mode', 'page', 'entry_offset',
+  'history_mode', 'genre_any', 'page', 'entry_offset',
 ];
 
 function filterList(state, key, legacyKey) {
@@ -87,6 +89,7 @@ function filterQuery(state) {
   const impliedGenres = filterList(state, 'impliedGenres', 'impliedGenre');
   if (genres.length) params.set('genre', genres.join(','));
   if (impliedGenres.length) params.set('implied_genre', impliedGenres.join(','));
+  if (state.genreAny?.length) params.set('genre_any', state.genreAny.join(','));
   if (state.mode && state.mode !== 'activity') params.set('history_mode', state.mode);
   return params;
 }
@@ -95,6 +98,7 @@ function historyUrl(state, props) {
   const params = new URLSearchParams(window.location.search);
   MANAGED_QUERY_KEYS.forEach(key => params.delete(key));
   filterQuery(state).forEach((value, key) => params.set(key, value));
+  if (state.layout) params.set('layout', state.layout);
   const query = params.toString();
   return `${props.baseUrl || window.location.pathname}${query ? `?${query}` : ''}`;
 }
@@ -147,7 +151,12 @@ function Adapter({ host, props }) {
   const [palette, setPalette] = useState(readPalette);
   const [model, setModel] = useState(() => props.model || { days: [] });
   const [activityEntry, setActivityEntry] = useState(null);
+  const [saveError, setSaveError] = useState('');
   const [optionsLoaded, setOptionsLoaded] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const request = useRef(null);
+  const failedRequest = useRef(null);
+  const feedVersion = useRef(0);
   const modelRef = useRef(model);
   modelRef.current = model;
 
@@ -174,6 +183,7 @@ function Adapter({ host, props }) {
 
   async function fetchDay(day, url, append) {
     if (!url) return;
+    const version = feedVersion.current;
     updateDay(day, current => ({
       ...current,
       loading: !append,
@@ -189,6 +199,7 @@ function Adapter({ host, props }) {
       const payload = await response.json();
       const next = payload.day;
       if (!next) throw new Error('History day response is missing its day.');
+      if (version !== feedVersion.current) return;
       updateDay(day, current => (append ? {
         ...current,
         ...next,
@@ -203,6 +214,7 @@ function Adapter({ host, props }) {
         error: false,
       }));
     } catch (error) {
+      if (version !== feedVersion.current) return;
       updateDay(day, current => ({
         ...current,
         loading: false,
@@ -219,13 +231,12 @@ function Adapter({ host, props }) {
   useEffect(() => {
     let restoring = false;
     let timer = null;
-    const pageUrl = window.location.href;
     const anchor = takeHistoryAnchor();
     const setRestoration = mode => {
       if ('scrollRestoration' in window.history) window.history.scrollRestoration = mode;
     };
     setRestoration('manual');
-    const save = () => { if (!restoring) saveHistoryAnchor(host, pageUrl); };
+    const save = () => { if (!restoring) saveHistoryAnchor(host, window.location.href); };
     const onScroll = () => {
       clearTimeout(timer);
       timer = setTimeout(save, 150);
@@ -325,15 +336,60 @@ function Adapter({ host, props }) {
     }).catch(() => assign(entry.href || window.location.pathname));
   }
 
+  async function refreshFeed(target, updateUrl = false) {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    failedRequest.current = null;
+    setModel(current => ({ ...current, refreshing: true, refreshError: false }));
+    try {
+      const url = new URL(target, window.location.href);
+      url.searchParams.set('format', 'json');
+      const response = await window.fetch(url, {
+        credentials: 'same-origin', signal: controller.signal, headers: { Accept: 'application/json' },
+      });
+      if (!response.ok) throw new Error(`History refresh failed: ${response.status}`);
+      const { model: next } = await response.json();
+      if (controller.signal.aborted) return;
+      if (!next) throw new Error('History refresh response is missing its feed.');
+      if (updateUrl) {
+        window.history.replaceState(window.history.state, '', target);
+        document.cookie = `floppy_history_layout=${next.layout}; Path=${props.baseUrl}; SameSite=Lax; Max-Age=31536000`;
+      }
+      feedVersion.current += 1;
+      setModel(current => ({ ...next, options: { ...next.options, ...current.options } }));
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        failedRequest.current = { target, updateUrl };
+        setModel(current => ({ ...current, refreshing: false, refreshError: true }));
+      }
+    } finally {
+      if (request.current === controller) request.current = null;
+    }
+  }
+
+  useEffect(() => {
+    const refresh = () => { if (!request.current) refreshFeed(window.location.href); };
+    window.addEventListener('history-feed-refresh', refresh);
+    return () => {
+      request.current?.abort();
+      window.removeEventListener('history-feed-refresh', refresh);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (model.layout !== 'list' || !model.days?.some(day => day.entries?.some(entry => entry.landscapePending))) return undefined;
+    const timer = window.setTimeout(() => refreshFeed(window.location.href), 6000);
+    return () => window.clearTimeout(timer);
+  }, [model.layout]); // Like Expo, make one background artwork retry when List opens.
+
   function applyFilters(state) {
-    assign(historyUrl(state, props));
+    const target = historyUrl({ ...state, layout: state.layout === model.layout ? undefined : state.layout }, props);
+    if (target !== window.location.pathname + window.location.search) refreshFeed(target, true);
   }
 
   function clearFilters() {
-    const params = new URLSearchParams(window.location.search);
-    MANAGED_QUERY_KEYS.forEach(key => params.delete(key));
-    const query = params.toString();
-    assign(`${props.baseUrl || window.location.pathname}${query ? `?${query}` : ''}`);
+    applyFilters({});
   }
 
   async function loadFilterOptions() {
@@ -352,6 +408,7 @@ function Adapter({ host, props }) {
           ...(current.options || {}),
           genres: payload.genres || [],
           impliedGenres: payload.implied_genres || [],
+          genreGroups: payload.genre_groups || undefined,
         },
       }));
     } catch (error) {
@@ -359,9 +416,9 @@ function Adapter({ host, props }) {
     }
   }
 
-  function saveView(state) {
-    const name = window.prompt(props.saveViewPrompt || 'Name this view');
+  function saveView(state, name) {
     if (!name || !name.trim()) return;
+    setSaveError('');
     const body = new URLSearchParams();
     body.set('media_type', 'history');
     body.set('name', name.trim());
@@ -370,15 +427,27 @@ function Adapter({ host, props }) {
       method: 'POST',
       headers: { 'X-CSRFToken': props.csrfToken || '' },
       body,
-    }).then(response => response.json())
-      .then(data => { if (data.url) window.location.assign(data.url); })
-      .catch(() => {});
+    }).then(response => {
+      if (!response.ok) throw new Error('History saved view failed');
+    }).catch(() => setSaveError(props.labels?.saveViewError || 'The view could not be saved.'));
+  }
+
+  function openListPicker(entry) {
+    const action = entry.listAction;
+    if (action) openModal({ ...action, vals: {
+      ...action.vals, return_url: window.location.pathname + window.location.search,
+    } });
   }
 
   return <HistoryView
     title=""
     subtitle=""
-    chrome={false}
+    Feed={HistoryFeed}
+    display={model.layout}
+    layoutChoice
+    filtersOpen={filtersOpen}
+    onFiltersOpenChange={setFiltersOpen}
+    notice={saveError}
     model={model}
     labels={props.labels}
     palette={palette}
@@ -388,14 +457,21 @@ function Adapter({ host, props }) {
     onOpenEntry={openEntry}
     onOpenActivity={openActivity}
     onEditEntry={editEntry}
+    onAddToList={openListPicker}
     onDeleteEntry={deleteEntry}
     onApplyFilters={applyFilters}
     onClearFilters={clearFilters}
     onSaveView={saveView}
     onRequestOptions={loadFilterOptions}
-    onRetry={() => assign(props.baseUrl || window.location.pathname)}
+    onRetry={() => refreshFeed(window.location.href)}
     onRetryDay={loadDay}
-    onRefresh={() => assign(props.baseUrl || window.location.pathname)}>
+    onRefresh={() => {
+      const failed = failedRequest.current;
+      refreshFeed(failed?.target || window.location.href, failed?.updateUrl);
+    }}>
+    {createPortal(<HistoryFilterFab label={props.labels?.filters || 'Filter'} count={model.filters?.activeCount}
+      style={{ position: 'fixed', right: 'max(24px, var(--safe-right, 0px))', zIndex: 40 }}
+      palette={palette} onPress={() => { loadFilterOptions(); setFiltersOpen(true); }} />, document.body)}
     <HistoryActivityDialog
       entry={activityEntry}
       labels={props.labels}
@@ -408,5 +484,11 @@ function Adapter({ host, props }) {
 
 export function mountHistoryFeed(host, props) {
   const model = withLegacyCards(props.model || { days: [] }, legacyCardModels(host));
-  return mountRoot(host, <Adapter host={host} props={{ ...props, model }} />);
+  const unmount = mountRoot(host, <Adapter host={host} props={{ ...props, model }} />);
+  const legacy = [...document.querySelectorAll('[data-history-legacy-chrome]')];
+  legacy.forEach(node => node.style.setProperty('display', 'none'));
+  return () => {
+    unmount();
+    legacy.forEach(node => node.style.removeProperty('display'));
+  };
 }

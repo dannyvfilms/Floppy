@@ -71,7 +71,12 @@ def _fetch_metadata(user, media_type, body):
     )
 
 
-def _library_media_type(body, metadata):
+def _library_media_type(media_type, body, metadata):
+    # An explicitly typed Movie request keeps the Movie bucket unless the
+    # caller addressed another bucket: provider classification (for
+    # example an anime film) must not re-bucket it into Anime (#2284).
+    if media_type == MediaTypes.MOVIE.value:
+        return body.get("library_media_type") or None
     return body.get("library_media_type") or metadata.get("library_media_type") or None
 
 
@@ -102,7 +107,7 @@ def create_provider_consumption(user, media_type, body):
     # get_or_create on media_id/source/media_type can match the wrong
     # library bucket (grouped anime) or raise MultipleObjectsReturned, and
     # raw title/image defaults would drop original/localized titles.
-    library_media_type = _library_media_type(body, metadata)
+    library_media_type = _library_media_type(media_type, body, metadata)
     item = resolve_item_queryset(
         media_id,
         body["source"],
@@ -153,6 +158,29 @@ def _overlaps(entry, start, end):
     return entry_start <= end and entry_end >= start
 
 
+_SKIP_IF_EXISTING_KEYS = frozenset({"status", "overlaps"})
+
+
+def _skip_if_existing_error(value):
+    """Return why a skip_if_existing filter is malformed, or ``None``."""
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        return "`skip_if_existing` must be an object."
+    unknown = sorted(set(value) - _SKIP_IF_EXISTING_KEYS)
+    if unknown:
+        return f"`skip_if_existing` has unknown keys: {', '.join(unknown)}."
+    if "overlaps" in value and not isinstance(value["overlaps"], bool):
+        return "`skip_if_existing.overlaps` must be true or false."
+    if "status" in value:
+        status = value["status"]
+        if isinstance(status, bool) or not isinstance(status, (str, int)):
+            return "`skip_if_existing.status` must be a status label or code."
+        if get_media_status(status, reverse=True) is None:
+            return f"`skip_if_existing.status` is not a known status: {status!r}."
+    return None
+
+
 def matching_equivalent(entries, skip_if_existing, form_data):
     """Return the first entry the caller declared equivalent, else ``None``.
 
@@ -194,6 +222,9 @@ def plan_consumption(user, spec):
         )
     if not spec.get("media_id"):
         return ConsumptionPlan("invalid", detail="'media_id' is required.")
+    skip_error = _skip_if_existing_error(spec.get("skip_if_existing"))
+    if skip_error:
+        return ConsumptionPlan("invalid", detail=skip_error)
 
     body = normalize_body(
         media_type,
@@ -214,7 +245,7 @@ def plan_consumption(user, spec):
             source,
             media_type,
             season_number=body.get("season_number"),
-            library_media_type=_library_media_type(body, metadata),
+            library_media_type=_library_media_type(media_type, body, metadata),
         )[:2],
     )
     if len(items) > 1:

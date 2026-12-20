@@ -223,6 +223,10 @@ SOURCES_CONFIG = {
         "name": "Kavita",
         "logo": static("img/kavita-logo.svg"),
     },
+    "bookorbit": {
+        "name": "BookOrbit",
+        "logo": static("img/bookorbit-logo.svg"),
+    },
     "komga": {
         "name": "Komga",
         "logo": static("img/komga-logo.svg"),
@@ -246,6 +250,10 @@ SOURCES_CONFIG = {
     "lastfm": {
         "name": "Last.fm",
         "logo": static("img/lastfm-logo.png"),
+    },
+    "tautulli": {
+        "name": "Tautulli",
+        "logo": static("img/tautulli-logo.svg"),
     },
     "koito": {
         "name": "Koito",
@@ -274,6 +282,10 @@ SOURCES_CONFIG = {
     "letterboxd": {
         "name": "Letterboxd",
         "logo": static("img/letterboxd-logo.png"),
+    },
+    "listenbrainz": {
+        "name": "ListenBrainz",
+        "logo": static("img/listenbrainz-logo.svg"),
     },
     "storygraph": {
         "name": "StoryGraph",
@@ -375,6 +387,12 @@ def detail_section_attrs(user, family, zone, section, visibility_only=False):
         getattr(user, "detail_page_layouts", {}) if user.is_authenticated else {}
     )
     section_order = layouts.get(family, {}).get(zone, [])
+    if zone == "sidebar" and section == "personal_media":
+        if visibility_only:
+            return format_html('data-detail-section="{}"', section)
+        # The sidebar includes personal media immediately after Details in DOM order.
+        order = section_order.index("details") if "details" in section_order else -1
+        return format_html('data-detail-section="{}" style="order: {}"', section, order)
     if section not in section_order:
         return format_html('data-detail-section="{}" hidden', section)
     if visibility_only:

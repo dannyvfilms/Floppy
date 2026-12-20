@@ -1,17 +1,19 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { SearchResultCard } from './SearchResultCard';
 import { Button } from './Button';
+import { DropdownItem, DropdownMenu } from './DropdownMenu';
+import { HistoryRow } from './HistoryRow';
+import { Icon } from './Icon';
+import { actionIcons } from './actionIcons';
 import { ROW_LOOKAHEAD_SCREENS } from './homeRowLoading.js';
 import {
+  HistoryFeed as SharedHistoryFeed,
   HistoryActivityDialog,
   HistoryEditDialog,
   HistoryDeleteDialog,
 } from './HistoryFeed.jsx';
 
-// The browser History feed renders the card grid the release page shipped. The
-// month navigation, filtered pagination and filter sheet stay server-owned page
-// chrome, so they are not repeated here.
-
+// Keep Django's responsive grid while the shared feed owns its controls and list rows.
 const SQUARE_TYPES = new Set(['music', 'podcast']);
 const NON_POSTER_TYPES = new Set(['music', 'podcast', 'video']);
 
@@ -88,26 +90,26 @@ function DayGrid({ entries, extraClass, labels }) {
   </div>;
 }
 
-function LazyDay({ day, labels, onLoadDay, onRetryDay }) {
-  const copy = copyLabels(labels);
+function useNear(callback, enabled) {
   const ref = useRef(null);
   useEffect(() => {
-    if (!day.lazy || day.loading || day.error) return undefined;
     const node = ref.current;
-    if (!node || typeof IntersectionObserver === 'undefined') return undefined;
+    if (!enabled || !node || typeof IntersectionObserver === 'undefined') return undefined;
     const observer = new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) {
         observer.disconnect();
-        onLoadDay?.(day);
+        callback();
       }
-    // Start a day one and a half screens before it scrolls in, like Home's
-    // waiting rows, so the reader meets cards rather than a placeholder. The
-    // margin is in pixels: a percentage resolves against the width.
     }, { rootMargin: `${Math.round((window.innerHeight || 0) * ROW_LOOKAHEAD_SCREENS) || 200}px 0px` });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [day.lazy, day.loading, day.error, onLoadDay, day]);
+  }, [enabled, callback]);
+  return ref;
+}
 
+function LazyDay({ day, labels, onLoadDay, onRetryDay }) {
+  const copy = copyLabels(labels);
+  const ref = useNear(() => onLoadDay?.(day), !day.loading && !day.error);
   if (day.error) {
     return <div ref={ref} className="flex flex-col items-center gap-2 py-6">
       <p className="text-xs text-[var(--color-danger)]">{copy.loadDayError}</p>
@@ -117,9 +119,50 @@ function LazyDay({ day, labels, onLoadDay, onRetryDay }) {
   return <div ref={ref} className="h-40" aria-hidden="true" />;
 }
 
-function HistoryDay({ day, mode, labels, onLoadMore, onLoadDay, onRetryDay }) {
+function DayOverflow({ day, labels, onLoadMore }) {
+  const ref = useNear(() => onLoadMore?.(day), !day.loadingMore && !day.error);
+  const copy = copyLabels(labels);
+  return <div ref={ref} className="flex justify-center pt-2">
+    <Button label={day.error ? copy.retryDay : copy.loadMore} tone="surface" size="sm"
+      busy={day.loadingMore} onPress={() => onLoadMore?.(day)} />
+  </div>;
+}
+
+function ListEntry({ entry, palette, labels, onOpenEntry, onEditEntry, onAddToList, onOpenActivity }) {
+  const [open, setOpen] = useState(false);
+  const actions = [
+    entry.canEdit && { label: labels?.editTracking || 'Edit tracking', onPress: onEditEntry },
+    entry.listAction && { label: labels?.addToLists || 'Add to custom lists', onPress: onAddToList },
+    entry.canViewActivity && { label: labels?.viewYourActivity || 'View your activity history', onPress: onOpenActivity },
+  ].filter(Boolean);
+  return <div className="flex items-center gap-2">
+    <div className="min-w-0 flex-1">
+      <HistoryRow entry={{ ...entry, title: entry.listTitle || entry.title }} dateLabel={entry.dateLine}
+        palette={palette} onOpen={onOpenEntry} />
+    </div>
+    {actions.length ? <button type="button" className="p-2 rounded-md"
+      aria-label={`${entry.title} · ${labels?.entryActions || 'Actions'}`} aria-haspopup="menu" aria-expanded={open}
+      onClick={() => setOpen(true)}>
+      <Icon spec={actionIcons.ellipsis} color={palette.textMuted} size={20} />
+    </button> : null}
+    {open ? <DropdownMenu open closeLabel={labels?.close || 'Close'} palette={palette} onClose={() => setOpen(false)}>
+      {actions.map(action => <DropdownItem key={action.label} label={action.label} palette={palette}
+        onPress={() => { setOpen(false); action.onPress?.(entry); }} />)}
+    </DropdownMenu> : null}
+  </div>;
+}
+
+function HistoryDay({ day, mode, display, labels, onLoadMore, onLoadDay, onRetryDay, ...rowProps }) {
   const copy = copyLabels(labels);
   const entries = day.entries || [];
+  if (display === 'list') {
+    return <div id={`history-day-${day.key}`} className="history-day">
+      {day.lazy ? <LazyDay {...{ day, labels, onLoadDay, onRetryDay }} /> : <>
+        {entries.map(entry => <ListEntry key={entry.key} entry={entry} labels={labels} {...rowProps} />)}
+        {day.hasMore ? <DayOverflow {...{ day, labels, onLoadMore }} /> : null}
+      </>}
+    </div>;
+  }
   const standard = entries.filter(entry => !NON_POSTER_TYPES.has(entry.mediaType));
   const square = entries.filter(entry => SQUARE_TYPES.has(entry.mediaType));
   const video = entries.filter(entry => entry.mediaType === 'video');
@@ -143,30 +186,17 @@ function HistoryDay({ day, mode, labels, onLoadMore, onLoadDay, onRetryDay }) {
         <DayGrid entries={standard} extraClass="" labels={copy} />
         <DayGrid entries={square} extraClass=" mt-4" labels={copy} />
         <DayGrid entries={video} extraClass=" mt-4 media-grid-video" labels={copy} />
-        {day.hasMore ? <div className="flex justify-center pt-2">
-          <Button
-            label={day.remaining ? `${copy.loadMore} (${day.remaining} remaining)` : copy.loadMore}
-            tone="surface" size="sm" busy={day.loadingMore}
-            onPress={() => onLoadMore?.(day)} />
-        </div> : null}
+        {day.hasMore ? <DayOverflow {...{ day, labels, onLoadMore }} /> : null}
       </>}
   </div>;
 }
 
-export function HistoryFeed({
-  model = {},
-  labels,
-  chrome = true,
-  onLoadMore,
-  onLoadDay,
-  onRetryDay,
-}) {
-  const days = model.days || [];
-  if (!days.length) return null;
-  return <div className="space-y-10">
-    {days.map(day => <HistoryDay key={day.key} day={day} mode={model.mode || 'activity'}
-      labels={labels} onLoadMore={onLoadMore} onLoadDay={onLoadDay} onRetryDay={onRetryDay} />)}
-  </div>;
+export function HistoryFeed(props) {
+  return <SharedHistoryFeed {...props} renderDays={({ days, mode, display, palette }) => (
+    <div className={display === 'list' ? '' : 'space-y-10'}>
+      {days.map(day => <HistoryDay key={day.key} {...props} {...{ day, mode, display, palette }} />)}
+    </div>
+  )} />;
 }
 
 export {

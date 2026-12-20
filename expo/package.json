@@ -8,12 +8,14 @@
     "export": "expo export",
     "export:django": "expo export --platform web --output-dir ../src/static/expo",
     "test:transport": "node --no-warnings --test \"app/**/*.test.mjs\"",
-    "export:search-preview": "EXPO_PUBLIC_SEARCH_PREVIEW=1 expo export --platform web --output-dir ../.floppy/expo-search-preview"
+    "export:search-preview": "EXPO_PUBLIC_SEARCH_PREVIEW=1 expo export --platform web --output-dir ../.floppy/expo-search-preview",
+    "export:game-group-preview": "EXPO_PUBLIC_GAME_GROUP_PREVIEW=1 expo export --platform web --output-dir ../.floppy/expo-game-group-preview"
   },
   "dependencies": {
     "@expo/ui": "~58.0.27",
     "@react-native-masked-view/masked-view": "0.3.2",
     "expo": "~58.0.23",
+    "expo-blur": "~58.0.6",
     "expo-camera": "~58.0.14",
     "expo-constants": "~58.0.15",
     "expo-file-system": "~58.0.13",

@@ -1,5 +1,6 @@
 """YouTube-style video tracker and one play per watched day."""
 
+from django.conf import settings
 from django.db import models, transaction
 from django.utils import timezone
 from model_utils import FieldTracker
@@ -29,7 +30,10 @@ class Video(Media):
         ordering = []
         unique_together = ("item", "user")
 
-    def upsert_play(self, external_id, progress_seconds, end_date=None):
+    def upsert_play(
+        self, external_id, progress_seconds, end_date=None, *,
+        observed_seconds=None, observed_started_at=None,
+    ):
         """Create or raise the play for this external id.
 
         @param external_id - Idempotency key, `youtube:<id>:<day>`.
@@ -43,6 +47,8 @@ class Video(Media):
         # progress instead of racing to insert the same play.
         with transaction.atomic():
             Video.objects.select_for_update().filter(pk=self.pk).first()
+            if external_id.startswith("youtube:"):
+                DeletedYouTubePlay.objects.filter(user_id=self.user_id, external_id=external_id).delete()
             self.refresh_from_db(fields=["progress", "status", "end_date"])
             # A report can arrive late or out of order, so nothing here moves
             # backwards: progress and dates only grow, and a completed video
@@ -72,12 +78,34 @@ class Video(Media):
             play, created = VideoPlay.objects.get_or_create(
                 video=self,
                 external_id=external_id,
-                defaults={"progress": progress_seconds, "end_date": when},
+                defaults={
+                    "progress": progress_seconds,
+                    "observed_seconds": observed_seconds,
+                    "observed_started_at": observed_started_at,
+                    "end_date": when,
+                    "from_progress_report": True,
+                },
             )
             if not created:
+                if progress_seconds > play.progress:
+                    play.estimated_seconds = None
+                    play.duration_evidence = []
                 play.progress = max(play.progress, progress_seconds)
                 play.end_date = max(play.end_date, when)
-                play.save(update_fields=["progress", "end_date"])
+                play.from_progress_report = True
+                if observed_seconds is not None:
+                    play.observed_seconds = max(
+                        observed_seconds, play.observed_seconds or 0,
+                    )
+                if observed_started_at is not None:
+                    play.observed_started_at = min(
+                        observed_started_at, play.observed_started_at or observed_started_at,
+                    )
+                play.save(update_fields=[
+                    "progress", "end_date", "from_progress_report", "observed_seconds",
+                    "observed_started_at",
+                    "estimated_seconds", "duration_evidence",
+                ])
         return play, created
 
 
@@ -88,7 +116,24 @@ class VideoPlay(models.Model):
     video = models.ForeignKey(Video, on_delete=models.CASCADE, related_name="plays")
     external_id = models.CharField(max_length=255)
     progress = models.PositiveIntegerField(default=0)
+    observed_seconds = models.PositiveIntegerField(null=True, blank=True)
+    observed_started_at = models.DateTimeField(null=True, blank=True)
+    estimated_seconds = models.PositiveIntegerField(null=True, blank=True)
+    duration_evidence = models.JSONField(default=list, blank=True)
+    takeout_times = models.JSONField(default=list, blank=True)
+    history_order = models.PositiveIntegerField(null=True, blank=True)
+    history_observed_at = models.DateTimeField(null=True, blank=True)
+    history_day = models.DateField(null=True, blank=True)
+    window_start = models.DateTimeField(null=True, blank=True)
+    window_end = models.DateTimeField(null=True, blank=True)
     end_date = models.DateTimeField()
+    # A Takeout row and a progress report can describe the same video-day.
+    # All false means no source has been recorded for the play.
+    from_takeout = models.BooleanField(default=False)
+    from_progress_report = models.BooleanField(default=False)
+    # Seen in the account's own history. A play only this saw has an estimated
+    # time (the history gives a day) that a Takeout import may correct.
+    from_history_sync = models.BooleanField(default=False)
 
     class Meta:
         """Same external id updates one play."""
@@ -108,4 +153,24 @@ class VideoPlay(models.Model):
 
     def __str__(self):
         """Return the play's external id."""
+        return self.external_id
+
+
+class DeletedYouTubePlay(models.Model):
+    """Keep imports from recreating an intentionally removed video-day."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    external_id = models.CharField(max_length=255)
+
+    class Meta:
+        """Keep one deletion marker per user and video-day."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "external_id"], name="app_deleted_youtube_play_key",
+            ),
+        ]
+
+    def __str__(self):
+        """Return the deleted play key."""
         return self.external_id

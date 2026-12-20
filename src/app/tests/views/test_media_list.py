@@ -546,6 +546,40 @@ class MediaListViewTests(TestCase):
         self.assertIn("Rick Astley · 3:33", lines)
         self.assertContains(response, 'class="media-grid media-grid-video"')
 
+    def test_video_title_filter_operators_combine_with_channel_for_bulk_selection(self):
+        """Both library transports resolve matching item IDs through the same Title filter."""
+        video_ids = {}
+        for title, channel in (
+            ("Redstone", "Builder"), ("Redstone Tools", "Builder"),
+            ("Old Redstone", "Builder"), ("Other", "Builder"), ("Redstone News", "News"),
+        ):
+            item = Item.objects.create(
+                media_id=title, source=Sources.YOUTUBE.value, media_type=MediaTypes.VIDEO.value,
+                title=title, authors=[channel],
+            )
+            Video.objects.create(item=item, user=self.user, status=Status.COMPLETED.value, channel=channel)
+            video_ids[title] = item.pk
+
+        url = reverse("medialist", args=[MediaTypes.VIDEO.value])
+        self.assertContains(self.client.get(url), '"key": "title", "label": "Title"')
+        for mode, matches in (
+            ("contains", ["Redstone", "Redstone Tools", "Old Redstone"]),
+            ("not_contains", ["Other"]),
+            ("is", ["Redstone"]),
+            ("is_not", ["Redstone Tools", "Old Redstone", "Other"]),
+            ("starts_with", ["Redstone", "Redstone Tools"]),
+            ("ends_with", ["Redstone", "Old Redstone"]),
+        ):
+            with self.subTest(mode=mode):
+                filters = {"title": "redSTONE", "title_mode": mode, "author": "builder"}
+                web = self.client.get(url, {**filters, "bulk_ids": "1"})
+                api = self.client.get("/api/v1/media/video/item-ids/", filters)
+                expected = {video_ids[title] for title in matches}
+                self.assertEqual(web.status_code, 200)
+                self.assertEqual(api.status_code, 200)
+                self.assertEqual(set(web.json()["item_ids"]), expected)
+                self.assertEqual(set(api.json()["item_ids"]), expected)
+
     def test_season_media_list_with_status_filter_does_not_500(self):
         """Season rows derive end_date from episodes, so the SQL latest-status
         subquery must not be used for them (#1222).
@@ -1135,6 +1169,22 @@ class MediaListViewTests(TestCase):
         self.assertContains(tv_response, "toggleSort('next_episode_air_date')")
         self.assertContains(season_response, "toggleSort('next_episode_air_date')")
         self.assertContains(anime_response, "toggleSort('next_episode_air_date')")
+
+    def test_media_sort_dropdown_includes_activity_or_release_option(self):
+        """Every library offers Activity & Releases, and choosing it persists."""
+        for media_type in (MediaTypes.TV.value, MediaTypes.MOVIE.value, MediaTypes.BOOK.value):
+            with self.subTest(media_type=media_type):
+                response = self.client.get(reverse("medialist", args=[media_type]))
+                self.assertContains(response, "toggleSort('activity_or_release')")
+
+        response = self.client.get(
+            reverse("medialist", args=[MediaTypes.MOVIE.value])
+            + "?sort=activity_or_release&direction=desc"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["current_sort"], "activity_or_release")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.movie_sort, "activity_or_release")
 
     def test_non_supported_media_sort_hides_next_episode_air_date_option_and_falls_back(
         self,
@@ -3331,6 +3381,18 @@ class MediaListViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.context["filter_data"]["show_providers"])
 
+    @mock.patch("app.media_list_views.tmdb.global_watch_provider_catalog")
+    def test_hidden_provider_filter_does_not_read_the_provider_catalog(
+        self, mock_catalog,
+    ):
+        """A page with no provider UI must not pay for a provider request (#2273)."""
+        url = reverse("medialist", args=[MediaTypes.MOVIE.value])
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context["filter_data"]["show_providers"])
+        mock_catalog.assert_not_called()
+
     def test_pinned_provider_shown_and_filters_outside_home_region(self):
         """A pinned provider from a non-home region still filters the library (#519)."""
         uk_only_movie = Item.objects.create(
@@ -3401,6 +3463,8 @@ class MediaListViewTests(TestCase):
                 "image": "https://example.com/tv-logo.jpg",
             },
         ]
+        self.user.watch_provider_region = "US"
+        self.user.save(update_fields=["watch_provider_region"])
 
         response = self.client.get(
             reverse("medialist", args=[MediaTypes.MOVIE.value]),

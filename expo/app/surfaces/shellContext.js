@@ -5,6 +5,9 @@ import { createContext } from 'react';
 
 export const ShellLayoutContext = createContext(null);
 
+// True around a search bar that floats over the page.
+export const FloatingSearchContext = createContext(false);
+
 let current = null;
 const listeners = new Set();
 

@@ -154,7 +154,7 @@ user creates a schedule.
 | --- | --- | --- | --- |
 | Raw SQLite snapshot | `BACKUP_DIR/database/*.sqlite3`, mode 0600 | Verified, atomically published copy of the live database. A same-host recovery point only. SQLite only. | Daily from Celery beat at 02:37 in `TZ` (`DB_SNAPSHOT_HOUR`, `DB_SNAPSHOT_MINUTE`), plus a startup snapshot before pending migrations. Seven completed files are kept by default (`DB_SNAPSHOT_RETENTION_COUNT`). |
 | Verification copy | `BACKUP_DIR/verification/*.sqlite3`, mode 0600 | Temporary private copy the integrity check reads instead of the live database. Same contents as a snapshot, but not a restore source; Floppy prunes it itself. | When startup takes a recovery snapshot before pending migrations, and during explicit `sqlite_startup` maintenance. Up to seven files are kept. |
-| CSV export | `BACKUP_DIR/<username>/floppy_*.csv` | Portable media, ratings and lists. Not accounts, credentials or settings. | Only when a user schedules exports in **Settings → Export**. Manual exports download in the browser and do not write here. |
+| CSV export | `BACKUP_DIR/<username>/floppy_*.csv.gz` | Gzip-compressed portable media, ratings and lists. Not accounts, credentials or settings. | Only when a user schedules exports in **Settings → Export**. Manual exports download in the browser and do not write here. |
 | PostgreSQL | operator-managed | Floppy does not back up PostgreSQL. Use `pg_dump` or your platform's backup. | Never. |
 
 Both schedules need Celery beat, a live worker, a reachable Redis, writable
@@ -170,7 +170,7 @@ much space is free. That check says a write could succeed now; it does not
 certify that any backup is current. A disabled snapshot schedule and a
 PostgreSQL deployment are reported as such rather than as healthy. CSVs are
 written to a hidden staging file and renamed only when complete, so an
-interrupted export never leaves a partial `floppy_*.csv`; stale staging files
+interrupted export never leaves a partial `floppy_*.csv.gz`; stale staging files
 are removed on the next export.
 
 **Off-host and encrypted copies.** Copy `BACKUP_DIR` off the machine on your
@@ -306,9 +306,10 @@ the separate `postgres_data` volume.
 `BACKUP_DIR` holds two different things, and only one of them can replace a
 damaged `db.sqlite3`:
 
-- `BACKUP_DIR/<username>/floppy_<date>.csv` &mdash; scheduled CSV data
-  exports from Settings → Export. These restore media, ratings, and lists via
-  **Settings → Import**, but only into an already-working install; they do
+- `BACKUP_DIR/<username>/floppy_<date>.csv.gz` &mdash; scheduled CSV data
+  exports from Settings → Export, gzip-compressed. These restore media,
+  ratings, and lists via **Settings → Import** (compressed or older plain
+  `.csv` files), but only into an already-working install; they do
   not restore accounts, integration credentials, or preferences, and they
   cannot replace the database file itself.
 - `BACKUP_DIR/database/` &mdash; a verified raw snapshot of `db.sqlite3`,
@@ -615,10 +616,12 @@ up if you rely on the generated one.
 - `BGG_API_TOKEN` - board game metadata from [BoardGameGeek](https://boardgamegeek.com/using_the_xml_api)
 - `HARDCOVER_API` - Hardcover book metadata/imports. **Required to use Hardcover** ([generate a token](https://hardcover.app/account/api)); Hardcover meters its free tier per account (5000 requests/day), so Floppy ships no shared default and book search falls back to Open Library without one. Individual users can also set a personal token in their own settings.
 - `GOOGLE_BOOKS_API_KEY` - optional Google Books book metadata ([Google Books API](https://developers.google.com/books/docs/v1/using)); supports `GOOGLE_BOOKS_API_KEY_FILE` for Docker secrets
+- `YOUTUBE_API_KEY` - optional [YouTube Data API](https://developers.google.com/youtube/v3/getting-started) key. Without it Floppy reads a video's category and keywords from the watch page. With it, Floppy also looks up the topics and languages of the videos you watch, 50 per request (1 of 10,000 free daily quota units). Stored API data is refreshed every 20 days and deleted after 30, as YouTube's developer policies require. Supports `YOUTUBE_API_KEY_FILE`; can also be set in Settings > Metadata
 - `OPENCRITIC_API_KEY` - optional OpenCritic critic scores for games, from a [RapidAPI key](https://rapidapi.com/opencritic-opencritic-default/api/opencritic-api). The free plan (25 searches and 200 requests a day) is enough: a score is fetched when a game page is opened, and quota left over in the hour before the daily reset fills in tracked games. Supports `OPENCRITIC_API_KEY_FILE`; can also be set in Settings > Metadata
 - `PODCASTINDEX_API_KEY` and `PODCASTINDEX_API_SECRET` - optional [Podcast Index](https://api.podcastindex.org/signup) podcast search (free, both are needed). Supports `_FILE` variants; can also be set in Settings > Metadata
 - `COMICVINE_API` - comic metadata
 - `MANGABAKA_NSFW` - optional, set to `true` to include erotica and pornographic series in [MangaBaka](https://mangabaka.org/) manga search results. MangaBaka needs no API key and is available as a manga source next to MyAnimeList and MangaUpdates; light novels are left out
+- `VNDB_NSFW` - optional, set to `true` to show explicit and unrated cover art and sexual-content tags from [VNDB](https://vndb.org/), the second video game search source. VNDB needs no API key, and adult titles are searchable either way.
 - `GCD_USERNAME` / `GCD_PASSWORD` - optional [Grand Comics Database](https://www.comics.org/) comic metadata, as a second comic source next to Comic Vine. Use a free GCD account: GCD limits anonymous API access to 30 requests an hour, so Floppy ships no shared default and the source stays hidden until a login is set. Support `GCD_USERNAME_FILE` / `GCD_PASSWORD_FILE` for Docker secrets; can also be set in Settings > Metadata, then chosen as the default comic source there
 - `STEAMGRIDDB_API_KEY` - optional [SteamGridDB](https://www.steamgriddb.com/profile/preferences/api) key. Adds logos and background art for PC, console, retro and non-Steam games on game pages. Supports `STEAMGRIDDB_API_KEY_FILE`; can also be set in Settings > Metadata
 - `THEGAMESDB_API_KEY` - optional [TheGamesDB](https://forums.thegamesdb.net/viewforum.php?f=10) key for clear logos and fanart. Supports `THEGAMESDB_API_KEY_FILE`; can also be set in Settings > Metadata
@@ -626,11 +629,17 @@ up if you rely on the generated one.
 - `WETRAKR_CLIENT_ID` - optional [WeTrakr](https://api.wetrakr.com/) application key, for sending plays, statuses and ratings out to WeTrakr. Floppy ships no shared key: bring your own here, or each member can paste theirs in Settings > Metadata. Supports `WETRAKR_CLIENT_ID_FILE`; see [WeTrakr](integrations/wetrakr.md)
 - `LASTFM_API_KEY` - Last.fm integration and scrobble polling
 - `MUSICBRAINZ_URL` - custom MusicBrainz-compatible API root, including `/ws/2` (defaults to `https://musicbrainz.org/ws/2`)
+- `ROTTEN_TOMATOES` - defaults to `True`. Adds a Rotten Tomatoes link chip to movie, show, anime and season detail pages, and a Tomatometer pill to episode pages. Rotten Tomatoes has no public API, so pages resolve titles through rottentomatoes.com search results lazily (loaded after the page renders, then cached for a week). Set to `False` to disable all of it
+- `RT_TITLE_MATCH_THRESHOLD` - defaults to `0.75`. Minimum title similarity (0 to 1) a Rotten Tomatoes search result must reach to be used. Raise it for fewer, stricter matches
 - `TRAKT_API` / `TRAKT_API_SECRET` - Trakt private-profile OAuth imports
 - `URLS` - your public URL if using a reverse proxy, for example `https://floppy.mydomain.com`
 - `ADMIN_ENABLED` - set to `True` to enable the Django admin interface at `/admin/` (see the [Admin Guide](https://github.com/dannyvfilms/Floppy/wiki/6.-Admin-and-Operations#admin-guide))
 - `WEB_CONCURRENCY` / `GUNICORN_THREADS` - optional web server concurrency overrides. Leave both unset to use the detected host profile, especially on small or swapless hosts. Total concurrent requests = workers x threads
 - `FLOPPY_RESOURCE_TIER` - `standard`, `constrained`, or `minimal`. Floppy normally detects this from the host's memory, swap and CPU and scales its process count, batch sizes and background task cadence to match, so you should not need to set it. Use it to force a tier if detection guesses wrong - for example `standard` on a host whose cgroup understates the memory actually available
+- `FLOPPY_MCP_HTTP_ENABLED` - defaults to `false`. Set to `true` to start the hosted MCP endpoint at `/mcp` and let remote agents connect with a scoped app token instead of installing and running the server locally. See [the MCP server guide](../mcp_server/README.md#hosted-http-endpoint)
+- `FLOPPY_MCP_ALLOWED_HOSTS` - comma-separated Host authorities the hosted MCP endpoint accepts, including a non-standard port when the proxy sends one, for example `floppy.example.com`. Required behind a proxy because the MCP transport rejects unlisted hosts with HTTP 421
+- `FLOPPY_MCP_ALLOWED_ORIGINS` - optional comma-separated browser Origins the hosted MCP endpoint accepts. Leave unset for non-browser clients
+- `FLOPPY_MCP_API_URL` - optional fixed Floppy API address for the hosted MCP process. The container sets it to its own loopback origin so credential checks and tool calls never leave the trusted service; set it only for a source-run hosted process
 - `FLOPPY_REDIS_MAXMEMORY` - Redis memory ceiling Floppy applies at startup when Redis has none of its own, as bytes or a size like `256mb`. Set it to `0` to leave your Redis configuration completely untouched. Floppy never overrides a `maxmemory` you set yourself
 - `REDIS_CACHE_URL` - Redis service for the Django cache and cached sessions. The default is `REDIS_URL`
 - `CELERY_BROKER_URL` - Redis service for queued Celery work. The default is `REDIS_URL`
@@ -658,6 +667,7 @@ STEAM_API_KEY=STEAM_API_SECRET
 BGG_API_TOKEN=BGG_API_TOKEN
 HARDCOVER_API=HARDCOVER_API
 GOOGLE_BOOKS_API_KEY=GOOGLE_BOOKS_API_KEY
+YOUTUBE_API_KEY=YOUTUBE_API_KEY
 COMICVINE_API=COMICVINE_API
 LASTFM_API_KEY=LASTFM_API_KEY
 SECRET=SECRET
@@ -960,6 +970,10 @@ volumes, and it replaces the startup script instead of running after it, so the
 check runs even when startup is what fails.
 
 Both commands work with `podman` in place of `docker`.
+
+When you report a problem, add `--json` to either command and paste the output
+into the bug report's Logs & diagnostics field after checking it for private
+information.
 
 The `docker exec` form above uses the container's Compose service name
 (`container_name: floppy`). If you run outside Compose, or under an
@@ -1283,9 +1297,37 @@ integrations with an identity provider such as Authelia:
   /api/  /webhook/  /health/  /static/  /accounts/oidc/  /serviceworker.js
   ```
 
-  Also exempt any public list, RSS or share paths you rely on. If everyone who
+  Also exempt the paths shared lists need (next section). If everyone who
   reaches Floppy is already trusted, turning registration off after creating
   the accounts is often enough without forward auth.
+
+### Sharing lists through an access gateway
+
+If you put Cloudflare Zero Trust (Access), Authelia forward auth or similar in
+front of Floppy and want only shared lists to be public, allow these paths
+without sign-in. Allowing only `/list/` serves the page without its CSS,
+scripts or cover art:
+
+| Path | What it serves |
+|---|---|
+| `/list/` | The list page and its `/rss` and `/json` feeds |
+| `/static/` | CSS, JavaScript, icons and the logo |
+| `/jsi18n/` | Translation script loaded in the page head |
+| `/image-cache/` | Cached cover art |
+| `/covers/` | Covers uploaded to this server |
+| `/serviceworker.js` | Service worker |
+
+Print the current list from your own install, so it matches the version you run:
+
+```bash
+docker exec floppy python manage.py floppy_public_paths
+```
+
+In Cloudflare, add one Access application per path (or a single application
+with several paths) with a **Bypass** policy for **Everyone**, and keep your
+sign-in policy on the rest of the hostname. Only lists whose visibility is
+public or link-shared are readable this way; Floppy still checks that on every
+request.
 
 ## Troubleshooting: I updated and my login is gone
 
@@ -1301,3 +1343,7 @@ The image lives at `ghcr.io/dannyvfilms/floppy`:
 - `:latest` - the latest commit on the `latest` branch
 - `:release` - the latest commit on the `release` branch, or the stable alias for a GitHub release tag
 - `:X.Y.Z` - versioned release builds from GitHub `vX.Y.Z` tags (the image tag omits `v`)
+## Now Playing system surfaces
+
+Optional native push delivery and matching app build configuration are described
+in [Now Playing system surfaces](architecture/now-playing-surfaces.md).

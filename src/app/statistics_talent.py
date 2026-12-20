@@ -781,14 +781,17 @@ def _aggregate_top_talent(
     )
     item_media_type_by_id = {}
     item_source_by_id = {}
-    for item_id, media_type_value, source in (
+    show_bucket_by_id = {}
+    for item_id, media_type_value, library_media_type, source in (
         Item.objects.filter(
             id__in=played_item_ids,
         )
-        .values_list("id", "media_type", "source")
+        .values_list("id", "media_type", "library_media_type", "source")
         .iterator(chunk_size=500)
     ):
         item_media_type_by_id[item_id] = media_type_value
+        if library_media_type == MediaTypes.ANIME.value:
+            show_bucket_by_id[item_id] = library_media_type
         item_source_by_id[item_id] = source
 
     cast_actor_ids_by_item = defaultdict(set)
@@ -927,6 +930,7 @@ def _aggregate_top_talent(
                 exc,
             )
 
+    minutes_by_role_and_type = defaultdict(Counter)
     actor_counts = Counter()
     actor_minutes = Counter()
     actress_counts = Counter()
@@ -960,18 +964,22 @@ def _aggregate_top_talent(
         for person_id in cast_actor_ids_by_item.get(item_id, ()):
             actor_counts[person_id] += plays
             actor_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("actor", person_id)]["movie"] += watched_minutes
             actor_movie_items[person_id].add(item_id)
         for person_id in cast_actress_ids_by_item.get(item_id, ()):
             actress_counts[person_id] += plays
             actress_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("actress", person_id)]["movie"] += watched_minutes
             actress_movie_items[person_id].add(item_id)
         for person_id in director_ids_by_item.get(item_id, ()):
             director_counts[person_id] += plays
             director_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("director", person_id)]["movie"] += watched_minutes
             director_movie_items[person_id].add(item_id)
         for person_id in writer_ids_by_item.get(item_id, ()):
             writer_counts[person_id] += plays
             writer_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("writer", person_id)]["movie"] += watched_minutes
             writer_movie_items[person_id].add(item_id)
         for studio_id in studio_ids_by_item.get(item_id, ()):
             studio_counts[studio_id] += plays
@@ -987,18 +995,22 @@ def _aggregate_top_talent(
         for person_id in cast_actor_ids_by_item.get(item_id, ()):
             actor_counts[person_id] += plays
             actor_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("actor", person_id)]["game"] += watched_minutes
             actor_game_items[person_id].add(item_id)
         for person_id in cast_actress_ids_by_item.get(item_id, ()):
             actress_counts[person_id] += plays
             actress_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("actress", person_id)]["game"] += watched_minutes
             actress_game_items[person_id].add(item_id)
         for person_id in director_ids_by_item.get(item_id, ()):
             director_counts[person_id] += plays
             director_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("director", person_id)]["game"] += watched_minutes
             director_game_items[person_id].add(item_id)
         for person_id in writer_ids_by_item.get(item_id, ()):
             writer_counts[person_id] += plays
             writer_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("writer", person_id)]["game"] += watched_minutes
             writer_game_items[person_id].add(item_id)
         for studio_id in studio_ids_by_item.get(item_id, ()):
             studio_counts[studio_id] += plays
@@ -1014,6 +1026,7 @@ def _aggregate_top_talent(
         if not tv_item_id:
             continue
 
+        show_bucket = show_bucket_by_id.get(tv_item_id, item_media_type_by_id.get(tv_item_id, "tv"))
         season_has_cast_credits = (
             season_item_id in season_items_with_cast_credits
             and season_item_id in season_items_with_usable_credits
@@ -1044,6 +1057,7 @@ def _aggregate_top_talent(
         for person_id in actor_ids:
             actor_counts[person_id] += 1
             actor_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("actor", person_id)][show_bucket] += watched_minutes
             actor_show_items[person_id].add(tv_item_id)
 
         actress_ids = cast_actress_ids_by_item.get(
@@ -1063,6 +1077,7 @@ def _aggregate_top_talent(
         for person_id in actress_ids:
             actress_counts[person_id] += 1
             actress_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("actress", person_id)][show_bucket] += watched_minutes
             actress_show_items[person_id].add(tv_item_id)
 
         director_ids = director_ids_by_item.get(
@@ -1082,6 +1097,7 @@ def _aggregate_top_talent(
         for person_id in director_ids:
             director_counts[person_id] += 1
             director_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("director", person_id)][show_bucket] += watched_minutes
             director_show_items[person_id].add(tv_item_id)
 
         writer_ids = writer_ids_by_item.get(
@@ -1101,6 +1117,7 @@ def _aggregate_top_talent(
         for person_id in writer_ids:
             writer_counts[person_id] += 1
             writer_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("writer", person_id)][show_bucket] += watched_minutes
             writer_show_items[person_id].add(tv_item_id)
 
         for studio_id in studio_ids_by_item.get(tv_item_id, ()):
@@ -1155,14 +1172,17 @@ def _aggregate_top_talent(
         game_items_by_person,
         show_items_by_person,
         mode,
+        role,
+        media_type=None,
     ):
         ranked = nsmallest(
-            limit,
-            counter_obj.items(),
+            1 if media_type else limit,
+            (row for row in counter_obj.items() if not media_type or minutes_by_role_and_type[role, row[0]].get(media_type)),
             key=lambda row: _person_sort_key(
                 row[0],
                 row[1],
-                int(minute_counter.get(row[0], 0)),
+                int(minutes_by_role_and_type[role, row[0]].get(media_type, 0)
+                    if media_type else minute_counter.get(row[0], 0)),
                 movie_items_by_person,
                 game_items_by_person,
                 show_items_by_person,
@@ -1183,7 +1203,13 @@ def _aggregate_top_talent(
             watched_minutes = int(minute_counter.get(person_id, 0))
             unique_movies = len(movie_items_by_person.get(person_id, set()))
             unique_games = len(game_items_by_person.get(person_id, set()))
-            unique_shows = len(show_items_by_person.get(person_id, set()))
+            shows = show_items_by_person.get(person_id, set())
+            unique_shows = len(shows)
+            titles_by_type = Counter(
+                show_bucket_by_id.get(item_id, item_media_type_by_id[item_id])
+                for item_id in shows if item_id in item_media_type_by_id
+            )
+            titles_by_type.update(movie=unique_movies, game=unique_games)
             payload.append(
                 {
                     "name": person.name,
@@ -1199,6 +1225,8 @@ def _aggregate_top_talent(
                     "unique_games": unique_games,
                     "unique_shows": unique_shows,
                     "unique_titles": unique_movies + unique_games + unique_shows,
+                    "titles_by_type": dict(titles_by_type),
+                    "minutes_by_type": dict(minutes_by_role_and_type[role, person_id]),
                 },
             )
         return payload
@@ -1258,41 +1286,18 @@ def _aggregate_top_talent(
             )
         return payload
 
+    role_specs = {
+        "top_actors": ("actor", actor_counts, actor_minutes, actor_movie_items, actor_game_items, actor_show_items),
+        "top_actresses": ("actress", actress_counts, actress_minutes, actress_movie_items, actress_game_items, actress_show_items),
+        "top_directors": ("director", director_counts, director_minutes, director_movie_items, director_game_items, director_show_items),
+        "top_writers": ("writer", writer_counts, writer_minutes, writer_movie_items, writer_game_items, writer_show_items),
+    }
     by_sort = {}
     for mode in valid_sort_modes:
         by_sort[mode] = {
-            "top_actors": _sorted_people(
-                actor_counts,
-                actor_minutes,
-                actor_movie_items,
-                actor_game_items,
-                actor_show_items,
-                mode,
-            ),
-            "top_actresses": _sorted_people(
-                actress_counts,
-                actress_minutes,
-                actress_movie_items,
-                actress_game_items,
-                actress_show_items,
-                mode,
-            ),
-            "top_directors": _sorted_people(
-                director_counts,
-                director_minutes,
-                director_movie_items,
-                director_game_items,
-                director_show_items,
-                mode,
-            ),
-            "top_writers": _sorted_people(
-                writer_counts,
-                writer_minutes,
-                writer_movie_items,
-                writer_game_items,
-                writer_show_items,
-                mode,
-            ),
+            key: _sorted_people(*spec[1:], mode, spec[0])
+            for key, spec in role_specs.items()
+        } | {
             "top_studios": _sorted_studios(
                 studio_counts,
                 studio_minutes,
@@ -1307,5 +1312,12 @@ def _aggregate_top_talent(
     return {
         "sort_by": sort_by,
         "by_sort": by_sort,
+        "highlights_by_type": {
+            kind: {
+                key: _sorted_people(*spec[1:], "time", spec[0], media_type=kind)
+                for key, spec in role_specs.items() if key != "top_writers"
+            }
+            for kind in ("movie", "tv", "anime")
+        },
         **selected_payload,
     }

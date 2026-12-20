@@ -1,49 +1,70 @@
-## Summary
-- What changed and why in plain, approachable terms.
+<!--
+Write for someone who uses and maintains Floppy but has not read the code.
+Show the improvement; this is not a list of the work you did.
+A small change can be a few sentences. Delete any section that adds nothing.
+-->
 
-## Screenshots
-Does this PR change anything a person can see (pages, buttons, colours, layout, text)? If so, please show it:
+## What this changes
 
-- Add **before and after screenshots** (or a short screen recording) below. Drag and drop works. For brand-new UI, an after screenshot is enough.
-- Cover each view you touched, and the phone layout if it changed.
-- **If an AI agent did the work:** include screenshots of the running app, or a link to a published artifact page that shows them. A PR with visible changes and no pictures will be sent back.
+<!--
+What happens today, what changes with this PR, and why it matters.
+Who benefits, and what stays the same. Short paragraphs, not a list of code changes.
+For a bug: what someone saw, why it happened, and how this stops it.
+-->
 
-Before:
+<!-- Fixes #123 / Refs #456 -->
 
-After:
+<!-- For UI changes, run npm run ui:plan and npm run ui:find. Add a standalone line outside this
+comment like "UI families: tracking, date", and one like
+"Design contracts: C-ROW, A-SETTINGS" from ui:find, ui:plan or ui:review.
+Name the owner and example you inspected, any missing capability and why reuse or extension fits.
+For layout or retirement without a changed direct control, explain the
+existing composition on a standalone UI composition: line instead.
+Run npm run ui:review -- origin/latest. For a protected change, show the
+unmet need, alternatives tried, affected callers, smallest and widest examples,
+keyboard and failure behavior, platform comparisons and the rollback plan.
+Link real evidence. Leave design acceptance to the maintainer: an approving review on contributor PRs, and marking a maintainer PR ready only after reading its reported scopes. -->
 
-- [ ] No UI change (nothing visible is different, so no screenshots needed)
+## Before and after
 
-### Platforms
-Which surfaces did this change reach, and what evidence backs each? Levels: 1 = ran on a simulator, emulator or device; 2 = Expo Web screenshots plus logic tests; 3 = builds and tests only; 4 = unverified (say why). If a surface was left out on purpose, write the reason.
+<!--
+Show what the change does: screenshots, a recording, a real example, an API
+reply, or measured timings. Say what it shows. Do not post private library data.
 
-| Surface | Changed? | Evidence level | Notes |
-|---|---|---|---|
-| Web | | | |
-| iOS | | | |
-| Android | | | |
+Anything visible (pages, buttons, colours, layout, text) needs before and after
+screenshots of the running app, including the phone layout if it changed. For new
+UI, after is enough. An AI agent may link a published page that shows them.
+A visible change with no pictures will be sent back.
+-->
 
-## AI Assistance
-- If an AI assistant (such as Claude, Codex, Copilot) generated or shaped this code, specify the exact model name (e.g. `claude-sonnet-4-6`, `gpt-4o`).
-- If no AI assistance was used, delete this section.
+<!-- pr-screenshots:start -->
+<!-- pr-screenshots:end -->
 
-## How It Was Tested
-- List the test commands you ran and their outcomes (e.g. `scripts/test.sh users.tests.views.test_about` -> Passed).
+## What was verified
 
-## Public API & Documentation Handoff
-- [ ] Domain terminology is up to date (`python -m app.domain_vocabulary --check`)
-- [ ] OpenAPI schema contracts verified (if API endpoints changed)
-- [ ] Not applicable (no API or vocabulary changes)
+<!--
+What you proved, not only which commands ran. Say what passed, what failed and
+what you did not test. For app or UI changes, say how web, iOS and Android were
+each checked (ran it / Expo Web only / builds and tests only / not checked), and
+why any surface was left out.
+-->
 
-## Human Review & Quality Assurance
-- [ ] Code review completed
-- [ ] Visual or manual QA verified (e.g. `/gstack-qa` or browser testing)
+## Things to know before merging
 
-## Database & Migration Safety (Only if modifying models)
-- [ ] No existing or shared migrations were altered or renumbered
-- [ ] Migration hygiene passed (`uv run --no-sync python src/manage.py check_migration_hygiene --strict`)
-- [ ] Not applicable (no database changes)
+<!--
+Limitations, trade-offs, upkeep, effect on existing installs and their data, and
+any decision the maintainer has to make. Say which problems are new and which
+already existed. If there is nothing, say "Nothing to decide."
+-->
 
-## Related Issues
-- Link relevant issues and PRs (e.g. `Fixes #123`, `Refs #456`).
+<details>
+<summary>Technical details</summary>
 
+<!--
+Only what applies: how it works, exact test commands and results, API contract
+or documentation updates, migration checks, review workflows.
+-->
+
+</details>
+
+AI assistance: <!-- exact model name(s), e.g. claude-sonnet-4-6; delete this line if none -->
