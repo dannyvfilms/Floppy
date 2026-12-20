@@ -189,10 +189,10 @@ function RowLabel({ icon, iconHint, image, label, detail, palette, tone, after, 
 
 // Label on the left, any control or value on the right; a value + onPress makes the row a
 // button, and chevron marks a row that opens something. `multiline` lets long values wrap.
-export function GroupedRow({ icon, iconHint, image, link, tone, after, label, detail, accessory, value, onPress, linkProps, expanded, disabled, chevron = false, multiline = false, wrap = false, palette: suppliedPalette, children, accessibilityLabel }) {
+export function GroupedRow({ icon, iconHint, image, link, tone, after, label, detail, accessory, value, onPress, linkProps, expanded, disabled, chevron = false, multiline = false, wrap = false, singleLineValue = false, palette: suppliedPalette, children, accessibilityLabel }) {
   const palette = groupPalette(suppliedPalette);
   const valueText = value !== undefined
-    ? <Text style={[styles.rowValue, { color: palette.textSecondary }]}>{value}</Text>
+    ? <Text numberOfLines={singleLineValue ? 1 : undefined} style={[styles.rowValue, { color: palette.textSecondary }]}>{value}</Text>
     : null;
   const content = <>
     <RowLabel icon={icon} iconHint={iconHint} image={image} link={link} tone={tone} after={after} label={label} detail={detail} palette={palette} />
@@ -204,7 +204,7 @@ export function GroupedRow({ icon, iconHint, image, link, tone, after, label, de
     </View> : <>{valueText}{children}</>}
   </>;
   // `wrap` lets wide trailing controls drop under the label rather than be cut off on a narrow sheet.
-  const rowStyle = [styles.groupRow, multiline && styles.groupRowMultiline, wrap && styles.groupRowWrap];
+  const rowStyle = [styles.groupRow, singleLineValue && { gap: 4 }, multiline && styles.groupRowMultiline, wrap && styles.groupRowWrap];
   // `accessory` is a second target beside the row, so it is never nested inside it.
   const beside = row => accessory ? <View style={styles.rowBeside}>
     <View style={styles.rowMain}>{row}</View>{accessory}
