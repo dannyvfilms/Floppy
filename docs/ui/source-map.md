@@ -1898,6 +1898,10 @@ connection and import cards; `src/integrations/imports/bookorbit.py` runs the re
 YouTube history sync (issue #1553, 2026-11-30): `src/users/provider_forms.youtube_forms`,
 `provider_ui._youtube_sources` and `provider_views.ACCOUNT_CONNECTIONS["youtube"]` feed the shared
 settings components on web and Expo; `src/integrations/youtube_views.py` handles the posts.
+`provider_guides._youtube_guide` supplies the signed-in guide-request steps to `SetupGuide`
+through `frontend/providers/mountSetupGuide.jsx` and `ProviderSettingsView`. The Django
+`setup_guide.html` remains the web fallback until JavaScript mounts. Web, iOS and Android
+review frames cover the updated shared guide.
 MangaBaka scheduled imports (issue #1635, 2026-12-01): `provider_views.ACCOUNT_CONNECTIONS["mangabaka"]`
 feeds the shared connection card; `provider_ui._mangabaka_sources` and `provider_forms` (`mangabaka_import`)
 feed the shared `ProviderFileImportView` on web and Expo; `integrations.views` (`mangabaka_connect`,
