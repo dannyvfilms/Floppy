@@ -676,6 +676,73 @@ test('browser sign-out keeps the session when the server logout fails', async ()
   assert.equal(transport.getSession(), null);
 });
 
+test('native logout removes the session before a stalled server responds', async () => {
+  const storage = createStorage();
+  let finishLogout;
+  const { fetchImpl } = createFetch([
+    ...sessionRoutes(),
+    { match: url => url.endsWith('/settings/account'), respond: () => response({ body: { user: { username: 'nova' } } }) },
+    { match: url => url.endsWith('/accounts/logout/'), respond: () => new Promise(resolve => { finishLogout = resolve; }) },
+  ]);
+  const auth = createAuthTransport({ storage, fetchImpl });
+  await auth.signIn({ serverUrl: 'https://floppy.example', username: 'nova', password: 'secret' });
+  const oldSession = auth.getSession();
+  const state = await auth.signOut();
+  assert.equal(state.status, 'signed_out');
+  assert.equal(state.serverUrl, 'https://floppy.example');
+  assert.equal(storage.values.size, 0);
+  await assert.rejects(() => oldSession.request('/api/v1/user/navigation/'), error => error.code === AUTH_ERROR_CODES.SIGNED_OUT);
+  finishLogout(response());
+});
+
+test('network failure preserves restored credentials and retry can recover', async () => {
+  const storage = createStorage();
+  const { fetchImpl } = createFetch(sessionRoutes());
+  const original = createAuthTransport({ storage, fetchImpl });
+  await original.signIn({ serverUrl: 'https://floppy.example', username: 'nova', password: 'secret' });
+  let offline = true;
+  const auth = createAuthTransport({ storage, fetchImpl: async () => {
+    if (offline) throw new Error('Network unavailable');
+    return response({ body: { primary: [], pinKeys: [] } });
+  } });
+  assert.equal((await auth.restore()).status, 'authenticated');
+  await assert.rejects(() => auth.request('/api/v1/user/navigation/'), error => error.code === AUTH_ERROR_CODES.SERVER_UNREACHABLE);
+  assert.equal(auth.getState().status, 'authenticated');
+  assert.equal(storage.values.size, 1);
+  offline = false;
+  assert.deepEqual(await auth.request('/api/v1/user/navigation/'), { primary: [], pinKeys: [] });
+});
+
+test('logout aborts old requests and prevents stale responses from affecting a new account', async () => {
+  const storage = createStorage();
+  let finishRequest;
+  let oldSignal;
+  const calls = [];
+  const auth = createAuthTransport({ storage, fetchImpl: async (url, options) => {
+    calls.push({ url, options });
+    if (url.endsWith('/slow/')) {
+      oldSignal = options.signal;
+      return new Promise(resolve => { finishRequest = resolve; });
+    }
+    if (url.endsWith('/accounts/logout/')) return response();
+    if (url.endsWith('/api/v1/user/sidebar/')) return response({ body: {} });
+    throw new Error('Unexpected request');
+  } });
+  await auth.signInWithToken({ serverUrl: 'https://one.example', token: 'old-token' });
+  const oldSession = auth.getSession();
+  const pending = oldSession.request('/slow/');
+  await auth.signOut();
+  assert.equal(oldSignal.aborted, true);
+  await auth.signInWithToken({ serverUrl: 'https://two.example', token: 'new-token' });
+  finishRequest(response({ body: { private: 'old account' } }));
+  await assert.rejects(pending, error => error.name === 'AbortError');
+  await assert.rejects(() => oldSession.request('/slow/'), error => error.code === AUTH_ERROR_CODES.SIGNED_OUT);
+  assert.equal(auth.getState().serverUrl, 'https://two.example');
+  const newCalls = calls.filter(call => call.url.startsWith('https://two.example'));
+  assert.ok(newCalls.length);
+  assert.ok(newCalls.every(call => !JSON.stringify(call.options.headers).includes('old-token')));
+});
+
 test('native session sign-in learns superuser from the account payload', async () => {
   const routes = [
     ...sessionRoutes(),
