@@ -3,7 +3,7 @@ from datetime import date
 
 from django.test import SimpleTestCase
 
-from app.statistics_temporal import classify_year
+from app.statistics_temporal import classify_year, seasonal_check
 from app.statistics_trends import (
     TREND_CONFIG,
     TrendCollector,
@@ -136,3 +136,43 @@ class CollectorMonthsTests(SimpleTestCase):
         self.assertNotIn("months", json.loads(json.dumps(_snapshot_buckets(
             TrendCollector([{**_year(2023, 0), "granularity": "month"}]).buckets
         )[0])))
+
+
+def _winter(minutes=900.0):
+    return {12: minutes, 1: minutes, 2: minutes}
+
+
+class SeasonalCheckTests(SimpleTestCase):
+    def _check(self, owns, scopes=None, index=None):
+        scopes = scopes or [SCOPE] * len(owns)
+        return seasonal_check(owns, scopes, len(owns) - 1 if index is None else index, TREND_CONFIG)
+
+    def test_the_same_window_in_three_years_is_seasonal_across_year_end(self):
+        result = self._check([_winter(), _winter(), _winter()])
+
+        self.assertEqual(result, {"peakMonth": 1, "seasonalYears": 3})
+
+    def test_two_years_are_not_enough_evidence(self):
+        self.assertIsNone(self._check([_winter(), _winter()]))
+
+    def test_years_without_months_are_skipped_not_counted_against(self):
+        result = self._check([None, _winter(), _winter(), _winter()])
+
+        self.assertEqual(result["seasonalYears"], 3)
+
+    def test_a_year_of_activity_elsewhere_outweighs_a_thin_recurrence(self):
+        summer = {6: 900.0, 7: 900.0, 8: 900.0}
+
+        self.assertIsNone(
+            self._check([_winter(), _winter(), _winter(), summer, summer, summer, summer])
+        )
+
+    def test_a_window_with_unrecorded_months_makes_no_claim(self):
+        scope = {**SCOPE, 1: 0.0}
+
+        self.assertIsNone(self._check([_winter()] * 3, [scope] * 3))
+
+    def test_flat_activity_is_not_seasonal(self):
+        flat = dict.fromkeys(range(1, 13), 300.0)
+
+        self.assertIsNone(self._check([flat, flat, flat]))

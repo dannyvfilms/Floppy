@@ -118,7 +118,11 @@ from app.models.tv import (
     Season,
 )
 from app.models.video import Video, VideoPlay
-from app.models.video_game_tag import VideoGameLink, VideoGameTag
+from app.models.video_game_tag import (
+    VideoGameLink,
+    VideoGameTag,
+    YouTubeApiMetadata,
+)
 from app.models.watch_state import (
     WatchState,
     WatchStateChange,
@@ -232,6 +236,7 @@ __all__ = [
     "WatchStateChangeKind",
     "WatchStateOrigin",
     "WatchStateSequence",
+    "YouTubeApiMetadata",
     "build_episode_runtime_index",
     "calculate_state_digest",
     "prefill_episode_runtime_index",
