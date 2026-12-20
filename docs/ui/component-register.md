@@ -136,6 +136,18 @@ Sidebar retains the accepted text metrics and anchored menu presentation while p
 
 Sidebar account links: web Settings and Logout expose their destinations; ordinary Logout still submits a CSRF-protected POST, while the server fallback and separately opened Logout link show confirmation. Native Settings uses app navigation and Logout remains a session action because native has no browser link. The shared Sidebar remains React-owned with the coexisting server fallback and its existing retirement conditions. Web: Chromium interaction tests passed. iOS: structural export passed; sidebar runtime unverified. Android: structural export passed; sidebar runtime unverified because the app could not reach its server.
 
+The shared `Sidebar` also renders the existing Logout row without a navigation
+model. The native shell uses it during loading and connection failure. Server
+destinations appear only after a model is available. The browser adapter continues
+to supply its model. React ownership and the web fallback retirement condition
+remain unchanged.
+
+For local logout recovery, web retains its existing model and link behavior.
+Web rendering was not rechecked. iOS and Android runtime checks each showed
+the offline drawer without Logout on the baseline, then with Logout on the
+updated build. Logout returned to the saved address screen on both platforms.
+Transport tests cover the logout and outage behavior.
+
 - The saved-view group keeps its rows in sync after an in-place navigation or model refresh, so the open view's highlight follows the address instead of freezing at mount; a reorder in progress keeps its own order until saved. Shared `Sidebar` presentation and the coexisting server fallback are unchanged; fallback retirement conditions are unchanged. Web: Chromium ran the saved-view open, reload and parent-clear flow with the highlight following each step. iOS: iPhone 16 simulator, iOS 18.0, Expo Go — the drawer marked the open Finished view after applying it from the same drawer. Android: Not verified.
 - The saved-view/sidebar fallback adapter loads before Alpine and also registers against an already-running Alpine instance; its global guard prevents duplicate registration. This preserves the shared React-owned Sidebar and its existing coexisting server fallback. Browser regressions verify script order, late fallback insertion and Explore toggling without JavaScript errors. Fallback retirement remains dependent on complete parity and the no-JavaScript policy; iOS/Android runtime is not established by this browser bootstrap check.
 - Explore's shared Sidebar uses a web Reveal adapter that clips a translated panel to avoid per-frame height layout; the native Reveal retains its measured-height implementation because native does not use CSS transitions. The Sidebar remains React-owned with the coexisting server fallback and the same retirement conditions. Web browser regression covers reversals, scrolling and reduced motion; iOS and Android runtime verification for this change remains outstanding. Web-only carve-out: the closed web clip is also `visibility: hidden` (shown at once on open, hidden after the slide on close), because Chrome counted the clipped, translated panel's load-time measurement as layout shift; native has no layout-shift metric and keeps its measured-height Reveal unchanged. Browser evidence: settings-card CLS 0.0216 → 0, and the Statistics Explore reveal test asserts hidden/visible states. No native change, so no new iOS or Android runtime evidence.
@@ -1331,6 +1343,8 @@ templates are compatibility/composition sources, not equally active parallel pag
 - Validation targets: `src/users/tests/views/test_home_screen.py`, `test_home_screen_menus.py`, `scripts/homeScreenModel.test.mjs`.
 
 ### SET-PROVIDERS — Catalog and capability tabs
+
+- The YouTube connection guide uses the existing shared `SetupGuide` on web, iOS and Android. `provider_guides._youtube_guide` supplies the steps and the Django template remains the pre-mount fallback. The connection form remains the primary action. Web and native review frames cover the guide text and its password warning. Retire the fallback when browser pages no longer support use without JavaScript.
 
 - `SetupGuide` owns the step lists on browser provider pages and in the shared provider detail and onboarding views. The Django guide is the pre-mount fallback. Retain it while browser pages support use without JavaScript. Chrome exposed the expanded Jellyfin steps as list items. Both the iOS simulator and Android emulator displayed the three Navidrome Tracking steps and the copy action. The iOS simulator and Android emulator each rendered the session-authorized Jellyfin template with server ID, profile ID and optional media source ID. Token-only clients continue to show the session sign-in guidance for webhook setup.
 
