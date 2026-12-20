@@ -365,7 +365,8 @@ export function CacheManagementCard({
     }
   }
 
-  return <RowGroup title={copy.title} headingLevel={3} palette={colors} note={copy.intro}>
+  return <>
+  <RowGroup title={copy.title} headingLevel={3} palette={colors} note={copy.intro}>
     {(copy.rows || defaultLabels.cache.rows).map(row => <GroupedRow key={row.key}
       label={row.title} detail={row.description} palette={colors}
       onPress={() => { setConfirmError(''); setPending(row.key); }} />)}
@@ -373,13 +374,14 @@ export function CacheManagementCard({
       <Button label={copy.clearAll} tone="ghost-danger" palette={buttons}
         onPress={() => { setConfirmError(''); setPending('all'); }} />
     </GroupBody>
-    <StatusLine busy={busyKind ? format(copy.clearing, { kind: busyKind }) : ''}
-      error={error} success={success} colors={colors} working={defaultLabels.working} />
+  </RowGroup>
+    {busyKind || error || success ? <StatusLine busy={busyKind ? format(copy.clearing, { kind: busyKind }) : ''}
+      error={error} success={success} colors={colors} working={defaultLabels.working} /> : null}
     <ConfirmDialog visible={Boolean(pending)} title={confirmCopy.title} message={confirmCopy.message}
       warning={confirmCopy.warning} confirmLabel={confirmCopy.confirmLabel}
       busy={Boolean(busyKind)} error={confirmError} palette={colors} buttonPalette={buttons}
       onCancel={() => setPending('')} onConfirm={confirm} />
-  </RowGroup>;
+  </>;
 }
 
 export function ServerPortCard({
@@ -475,8 +477,8 @@ export function ServerPortCard({
     </GroupBody> : <GroupBody>
       <Text style={[styles.copy, { color: colors.textMuted }]}>{copy.readOnlyNote}</Text>
     </GroupBody>}
-    <StatusLine busy={busy} error={error} success={success} colors={colors}
-      working={defaultLabels.working} />
+    {busy || error || success ? <StatusLine busy={busy} error={error} success={success} colors={colors}
+      working={defaultLabels.working} /> : null}
     <View style={styles.notes}>
       <Text style={[styles.notesTitle, { color: colors.text }]}>{copy.notesTitle}</Text>
       <View style={styles.noteList}>
