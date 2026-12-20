@@ -174,7 +174,7 @@ function VideoGameRow({ initial, palette, onSearch, onChange, onOpenGame }) {
   const open = game.game && onOpenGame ? () => onOpenGame(game.game.href, game.game) : undefined;
   const manage = onChange && onSearch ? () => { setError(''); setDialog('manage'); } : undefined;
   return <>
-    <GroupedRow icon={actionIcons.info} iconHint={detail} label="Game" value={game.game?.title || 'Not linked'}
+    <GroupedRow icon={actionIcons.info} iconHint={detail} label="Game" value={game.game?.title || 'Not linked'} singleLineValue
       palette={palette} onPress={manage || open} accessibilityLabel={['Game', game.game?.title || 'Not linked', detail].filter(Boolean).join(', ')} />
     {dialog === 'manage' ? <Dialog open title="Game" palette={palette} onClose={busy ? undefined : () => setDialog('')}>
       <RowGroup palette={palette}>
