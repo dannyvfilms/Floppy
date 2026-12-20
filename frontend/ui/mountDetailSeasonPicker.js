@@ -10,7 +10,7 @@ const openSeason = href => window.location.assign(href);
 // read the options from them so Django stays the owner of URLs, titles and dates.
 export function mountDetailSeasonPicker(host) {
   const options = [...host.querySelectorAll('[data-season-option]')].map(link => ({
-    key: link.dataset.key, number: Number(link.dataset.number), title: link.dataset.title,
+    key: link.dataset.key, number: Number(link.dataset.number), label: link.dataset.title,
     detail: link.dataset.detail, href: link.getAttribute('href'), current: link.dataset.current === 'true',
   }));
   const current = options.find(option => option.current);

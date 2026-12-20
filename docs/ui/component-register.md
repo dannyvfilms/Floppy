@@ -820,7 +820,7 @@ server-rendered season links (`detail_season_picker.html`, which also stay as th
 phone layout and once for desktop; the server history button next to it stays server-owned. Native uses the same
 component through `SeasonSelector`. The trigger is the label and a dropdown arrow only. The web adapter opens the
 chosen season with a normal page load (the earlier hx-boost link swapped in place); the Alpine open state is gone.
-Status: shared React-owned; web verified in desktop Chromium; iOS and Android not yet run with the dropdown menu.
+Status: shared React-owned; web verified in desktop and phone-width Chromium; iOS verified in Expo Go on the iPhone Duo simulator; Android not yet run.
 Game detail carries IGDB franchise/series memberships as shared
 `DetailGameGroups` rows in the `game_groups` sidebar slot after Studios
 (#2260): `game_group_links` (`src/app/detail_secondary_props.py`) merges

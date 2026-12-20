@@ -4456,8 +4456,8 @@
           "evidence": "Breaking Bad season 5 in desktop Chromium: arrow-only trigger on one line with the dates; the menu lists Specials and seasons 1-5 with the current one checked."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "The earlier inline menu was seen in Expo Go; this DropdownMenu version has not been run on a simulator yet."
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator, Breaking Bad season 2: the picker lists Specials and seasons 1-5, and choosing Season 4 opened that season."
         },
         "android": {
           "status": "unverified",
