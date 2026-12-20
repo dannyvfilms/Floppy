@@ -56,13 +56,25 @@ class VideoStatisticsTests(TestCase):
         )
         self.assertEqual(data["minutes_per_media_type"][MediaTypes.VIDEO.value], 120)
 
-    def test_reported_position_takes_precedence_over_runtime(self):
+    def test_resume_position_bounds_a_finite_runtime_estimate(self):
         video = self._video("partial", 4 * 60 * 60)
         video.upsert_play("youtube:partial:2026-09-01", 45 * 60, end_date=timezone.now())
 
         data = get_statistics_data(self.user, start_date=None, end_date=None)
 
         self.assertEqual(data["minutes_per_media_type"][MediaTypes.VIDEO.value], 45)
+
+    def test_measured_zero_is_not_a_missing_duration(self):
+        from app.statistics_day_builder import build_stats_for_day
+
+        when = timezone.now()
+        measured = self._video("zero", 600)
+        measured.upsert_play("zero", 0, end_date=when, observed_seconds=0)
+        unknown = self._video("unknown", 0)
+        unknown.upsert_play("unknown", 0, end_date=when)
+        with self.assertLogs("app.statistics_day_builder", level="INFO") as logs:
+            build_stats_for_day(self.user.pk, timezone.localdate(when), user=self.user)
+        self.assertTrue(any("plays=2 missing_runtime=1" in line for line in logs.output))
 
     def test_no_videos_means_no_video_section(self):
         data = get_statistics_data(self.user, start_date=None, end_date=None)

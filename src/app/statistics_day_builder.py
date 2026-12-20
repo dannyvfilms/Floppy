@@ -1967,7 +1967,7 @@ def build_stats_for_day(
         missing_runtime += podcast_missing_runtime
 
     if MediaTypes.VIDEO.value in active_media_types:
-        # One play per watched day, preferring reported position to runtime.
+        # One play per watched day, using the same evidence as History and the API.
         if prefetch is not None:
             video_plays = prefetch.get("video_plays", {}).get(day, [])
         else:
@@ -2015,11 +2015,11 @@ def build_stats_for_day(
                 youtube=play["video__item__source"] == "youtube",
                 youtube_format=play["video__item__video_format"] or play["video__item__video_game_tag__content_format"],
                 window_start=play["window_start"], window_end=play["window_end"],
-            ) or 0
+            )
             # Fractional minutes, so a 45 second video still counts and long
             # ones do not lose up to a minute per play.
-            runtime_minutes = seconds / 60
-            if runtime_minutes <= 0:
+            runtime_minutes = (seconds or 0) / 60
+            if seconds is None:
                 missing_runtime += 1
             localized = _localize_datetime(play["end_date"])
             plays_by_type[MediaTypes.VIDEO.value] += 1
