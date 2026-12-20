@@ -14,7 +14,7 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
-from app import image_cache, local_archive
+from app import backdrops, image_cache, local_archive
 from app.models import (
     TV,
     ArchiveAsset,
@@ -213,6 +213,76 @@ class LocalArchiveTests(TestCase):
         asset = ArchiveAsset.objects.get()
         self.assertEqual(asset.status, ArchiveAsset.Status.MISSING)
         self.assertIsNone(asset.next_attempt_at)
+
+    def test_failed_replacement_is_remembered_until_retry_or_url_change(self):
+        item = self._item()
+        self._track(item)
+        with self._archive():
+            local_archive.reconcile()
+        asset = ArchiveAsset.objects.get()
+        original_url = asset.url
+        item.image = POSTER_2
+        item.save(update_fields=["image"])
+        with patch("app.image_cache.requests.get", return_value=_response(b"", status_code=410)) as fetch:
+            local_archive.reconcile()
+            local_archive.reconcile()
+            self.assertEqual(fetch.call_count, 1)
+            local_archive.retry_unavailable()
+            local_archive.reconcile()
+            self.assertEqual(fetch.call_count, 2)
+        asset.refresh_from_db()
+        self.assertEqual(asset.url, original_url)
+        self.assertEqual(asset.status, ArchiveAsset.Status.READY)
+        self.assertEqual(asset.failed_url_hash, local_archive._hash(POSTER_2))
+        self.assertEqual(asset.failure_reason, "missing")
+        item.image = "https://image.tmdb.org/t/p/original/poster-3.jpg"
+        item.save(update_fields=["image"])
+        with self._archive():
+            local_archive.reconcile()
+        asset.refresh_from_db()
+        self.assertEqual(asset.url, item.image)
+        self.assertEqual(asset.failed_url_hash, "")
+
+    def test_archived_backdrop_survives_cleared_redis_hints(self):
+        item = self._item(image="")
+        item.source = Sources.TMDB.value
+        item.save(update_fields=["source"])
+        self._track(item)
+        backdrops.remember_tmdb_backdrop(item.media_type, item.media_id, "/backdrop.jpg")
+        with self._archive(), patch("app.tasks_metadata_cache._fetch_item_metadata", return_value={}):
+            local_archive.reconcile()
+        asset = ArchiveAsset.objects.get(role="detail_backdrop")
+        cache.clear()
+        identity = {"source": item.source, "media_type": item.media_type, "media_id": item.media_id}
+        with patch("app.backdrops.schedule_backdrop_warm") as warm:
+            self.assertEqual(backdrops.cached_backdrop_or_warm(identity), asset.url)
+            self.assertEqual(backdrops.resolve_backdrop(item, allow_network=False), asset.url)
+        warm.assert_not_called()
+        self.assertTrue(image_cache.rewrite_image_url(asset.url).startswith("/local-archive/"))
+        with override_settings(LOCAL_ARCHIVE=False):
+            self.assertIsNone(backdrops.cached_backdrop(item))
+
+    def test_metadata_repair_preserves_populated_fields(self):
+        item = self._item(image="")
+        item.source = Sources.TMDB.value
+        item.synopsis = "Stored synopsis"
+        item.source_url = "https://example.com/stored"
+        item.languages = ["en"]
+        item.provider_rating = 8.5
+        item.metadata_fetched_at = timezone.now()
+        item.save()
+        self._track(item)
+        with (
+            self._archive(),
+            patch("app.tasks_metadata_cache._fetch_item_metadata", return_value={"image": POSTER}),
+        ):
+            local_archive.reconcile()
+        item.refresh_from_db()
+        self.assertEqual(item.image, POSTER)
+        self.assertEqual(item.synopsis, "Stored synopsis")
+        self.assertEqual(item.source_url, "https://example.com/stored")
+        self.assertEqual(item.languages, ["en"])
+        self.assertEqual(item.provider_rating, 8.5)
 
     def test_transient_failure_backs_off_and_keeps_existing_bytes(self):
         item = self._item()

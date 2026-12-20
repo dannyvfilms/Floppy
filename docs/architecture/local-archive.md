@@ -36,7 +36,8 @@ stored children. The archive fills missing normalized metadata for tracked
 Items that were imported without it, using the same provider fetch path as
 `backfill_item_metadata`, including scoped personal IGDB credentials. It records
 fields that the provider genuinely does not have and does not retry them on
-every pass. `python src/manage.py backfill_item_metadata --tracked-only` is the
+every pass. Archive repair fills missing fields and preserves populated values.
+`python src/manage.py backfill_item_metadata --tracked-only` is the
 manual, archive-scoped repair command; `--force` still means every Item and is
 not what the archive uses.
 
@@ -50,6 +51,10 @@ been seen, including one whose replacement failed, to the asset that should
 answer it. Rewriting an approved image URL prefers a retained asset and serves
 it through `/local-archive/<signed token>`, so a provider URL change does not
 lose the last good poster when the replacement is unavailable.
+The manifest also supplies retained detail backdrops when their Redis hints
+expire. A failed replacement records its URL and failure reason separately
+from the last good bytes. Permanent failures are reconsidered after an explicit
+retry or a URL change.
 
 Downloads reuse `app/image_cache.py`: the same approved-host boundary, redirect
 checks, MIME and image verification, size ceiling, ScreenScraper credential

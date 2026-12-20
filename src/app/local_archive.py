@@ -20,6 +20,7 @@ import hashlib
 import logging
 import os
 import uuid
+from copy import copy
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -179,6 +180,27 @@ def archived_url_for(url: str, request=None) -> str | None:
     path = reverse("local_archive", kwargs={"token": archive_token(asset)})
     cache.set(hint_key, path, ARCHIVE_URL_CACHE_SECONDS)
     return request.build_absolute_uri(path) if request is not None else path
+
+
+def archived_backdrop_for(source: str, media_type: str, media_id: str) -> str | None:
+    """Return a retained backdrop's provider URL for normal image rewriting."""
+    if not is_enabled():
+        return None
+    url = (
+        ArchiveAsset.objects.filter(
+            entry__tracked=True,
+            entry__item__source=source,
+            entry__item__media_type=media_type,
+            entry__item__media_id=media_id,
+            role="detail_backdrop",
+            retained=True,
+            status=ArchiveAsset.Status.READY,
+        )
+        .order_by("pk")
+        .values_list("url", flat=True)
+        .first()
+    )
+    return url if url and image_cache.has_cached_image(url) else None
 
 
 def serve_archived_image(token: str, request):
@@ -504,6 +526,8 @@ def _save_asset_failure(
     asset.attempts += 1
     asset.last_attempt_at = now
     asset.last_error = message or reason
+    asset.failed_url_hash = _hash(url) if url else ""
+    asset.failure_reason = reason
     if url and asset.status != ArchiveAsset.Status.READY:
         asset.url = url
         asset.url_hash = _hash(url)
@@ -530,6 +554,8 @@ def _save_asset_failure(
             "next_attempt_at",
             "url",
             "url_hash",
+            "failed_url_hash",
+            "failure_reason",
         ],
     )
 
@@ -571,6 +597,11 @@ def _process_asset(entry: ArchiveEntry, role: str, url: str) -> str:
     url_hash = _hash(url)
     now = timezone.now()
     _forget_url_hint(url_hash)
+    if asset.failed_url_hash and asset.failed_url_hash != url_hash:
+        asset.failed_url_hash = ""
+        asset.failure_reason = ""
+        asset.next_attempt_at = None
+        asset.save(update_fields=["failed_url_hash", "failure_reason", "next_attempt_at"])
     if asset.status == ArchiveAsset.Status.READY and asset.url_hash == url_hash:
         if image_cache.has_cached_image(url):
             if asset.retained:
@@ -594,6 +625,13 @@ def _process_asset(entry: ArchiveEntry, role: str, url: str) -> str:
 
     if asset.next_attempt_at and asset.next_attempt_at > now:
         asset.save(update_fields=["retained", "status", "last_error"])
+        return asset.status
+    if (
+        asset.failed_url_hash == url_hash
+        and asset.failure_reason in {"missing", "unsupported"}
+    ):
+        # A replacement can fail permanently while the previous bytes remain ready.
+        asset.save(update_fields=["retained"])
         return asset.status
     if (
         asset.status
@@ -646,6 +684,8 @@ def _process_asset(entry: ArchiveEntry, role: str, url: str) -> str:
     asset.last_attempt_at = now
     asset.last_success_at = now
     asset.last_error = ""
+    asset.failed_url_hash = ""
+    asset.failure_reason = ""
     asset.save()
     return "ready"
 
@@ -704,13 +744,20 @@ def _process_metadata(entry: ArchiveEntry, *, allow_network: bool = True) -> str
         metadata = _fetch_item_metadata(item)
         if not isinstance(metadata, dict) or not metadata:
             return _metadata_unavailable(entry, "provider returned no metadata")
-        update_fields = metadata_utils.apply_item_metadata(
-            item,
+        candidate = copy(item)
+        changed_fields = metadata_utils.apply_item_metadata(
+            candidate,
             metadata,
             include_core=True,
             include_provider=True,
             include_release=True,
         )
+        update_fields = []
+        for name in changed_fields:
+            value = getattr(candidate, name)
+            if getattr(item, name) in (None, "", [], {}) and value not in (None, "", [], {}):
+                setattr(item, name, value)
+                update_fields.append(name)
         # The shared metadata updater handles descriptive fields. Archive the
         # missing identity and artwork fields as well, preserving stored values.
         for name, value in Item.title_fields_from_metadata(metadata).items():
@@ -826,21 +873,29 @@ def reconcile(*, batch_size: int = DEFAULT_BATCH_SIZE, allow_network: bool = Tru
 
 
 def retry_unavailable() -> int:
-    """Clear transient backoff so the next reconcile tries again."""
+    """Clear backoff and known absences so the next reconcile tries again."""
     now = timezone.now()
     entries = ArchiveEntry.objects.filter(
         metadata_status=ArchiveEntry.MetadataStatus.UNAVAILABLE,
     ).update(next_metadata_attempt_at=now)
     assets = ArchiveAsset.objects.filter(
         status=ArchiveAsset.Status.UNAVAILABLE,
-    ).update(next_attempt_at=now)
+    ).update(next_attempt_at=now, failed_url_hash="", failure_reason="")
     permanent = ArchiveAsset.objects.filter(
         status__in=[
             ArchiveAsset.Status.MISSING,
             ArchiveAsset.Status.UNSUPPORTED,
         ],
-    ).update(status=ArchiveAsset.Status.PENDING, next_attempt_at=now)
-    return int(entries) + int(assets) + int(permanent)
+    ).update(
+        status=ArchiveAsset.Status.PENDING, next_attempt_at=now,
+        failed_url_hash="", failure_reason="",
+    )
+    replacements = ArchiveAsset.objects.filter(
+        status=ArchiveAsset.Status.READY,
+    ).exclude(failure_reason="").update(
+        next_attempt_at=None, failed_url_hash="", failure_reason="",
+    )
+    return int(entries) + int(assets) + int(permanent) + int(replacements)
 
 
 def request_reconcile(*, retry: bool = False) -> bool:
