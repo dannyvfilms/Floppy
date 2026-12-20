@@ -148,13 +148,6 @@ class HistoryPage:
     unreadable: int = 0
 
 
-_CURL_QUOTED = re.compile(
-    r"""(?P<ansi>\$'(?P<value>(?:\\.|[^'\\])*)')|'[^']*'|"(?:\\.|[^"\\])*"
-        |(?P<continuation>\\\r?\n)
-        |(?P<flattened>\\[ \t]+(?=-{1,2}[A-Za-z]))
-        |\\.""",
-    re.DOTALL | re.VERBOSE,
-)
 _CURL_ESCAPE = re.compile(
     r"""\\(\\|'|[nrt]|[0-7]{1,3}|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})""",
 )
@@ -170,21 +163,66 @@ def _curl_words(command):
             return chr(int(escape[1:], 16))
         return {"\\": "\\", "'": "'", "n": "\n", "r": "\r", "t": "\t"}[escape]
 
-    def normalize(match):
-        if match.group("ansi") is not None:
-            value = _CURL_ESCAPE.sub(decode_escape, match.group("value"))
-            return shlex.quote(value)
-        if match.group("continuation") is not None:
-            return ""
-        if match.group("flattened") is not None and (
-            match.start() == 0 or command[match.start() - 1].isspace()
-        ):
-            # Single-line password fields can replace a pasted newline with
-            # a space, leaving a standalone backslash before the next flag.
-            return match.group(0)[1:]
-        return match.group(0)
+    def quoted_end(start):
+        index = start + 1
+        while index < len(command):
+            if command[index] == "\\":
+                index += 2
+            elif command[index] == command[start]:
+                return index + 1
+            else:
+                index += 1
+        raise ValueError
 
-    return shlex.split(_CURL_QUOTED.sub(normalize, command))
+    # Scan once so malformed, heavily escaped input cannot trigger regex
+    # backtracking. Leave ordinary shell quotes for shlex to interpret.
+    words = []
+    index = 0
+    while index < len(command):
+        if command.startswith("$'", index):
+            end = quoted_end(index + 1)
+            value = _CURL_ESCAPE.sub(decode_escape, command[index + 2 : end - 1])
+            words.append(shlex.quote(value))
+            index = end
+        elif command[index] == "'":
+            end = command.find("'", index + 1)
+            if end < 0:
+                raise ValueError
+            words.append(command[index : end + 1])
+            index = end + 1
+        elif command[index] == '"':
+            end = quoted_end(index)
+            words.append(command[index:end])
+            index = end
+        elif command[index] == "\\":
+            if command.startswith("\\\r\n", index):
+                index += 3
+            elif command.startswith("\\\n", index):
+                index += 2
+            else:
+                end = index + 1
+                while end < len(command) and command[end] in " \t":
+                    end += 1
+                flag = end + (2 if command.startswith("--", end) else 1)
+                if (
+                    (index == 0 or command[index - 1].isspace())
+                    and end > index + 1
+                    and command.startswith("-", end)
+                    and flag < len(command)
+                    and command[flag].isascii()
+                    and command[flag].isalpha()
+                ):
+                    # A single-line field can flatten a continuation before a flag.
+                    words.append(command[index + 1 : end])
+                    index = end
+                else:
+                    words.append(command[index : index + 2])
+                    index += 2
+        else:
+            words.append(command[index])
+            index += 1
+
+    return shlex.split("".join(words))
 
 
 def _curl_cookie(command):

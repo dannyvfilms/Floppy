@@ -59,6 +59,17 @@ class YouTubePasteTests(SimpleTestCase):
         with self.assertRaisesMessage(MediaImportError, "couldn't read that cURL"):
             api.parse_cookie_header("curl 'https://www.youtube.com/ -H unfinished")
 
+    def test_malformed_escaped_quotes_are_rejected(self):
+        for opening, escaped in (('"', r'\"'), ("$'", r"\'")):
+            with self.subTest(opening=opening):
+                command = "curl x --data-raw " + opening + escaped * 100_000
+                with self.assertRaisesMessage(MediaImportError, "couldn't read that cURL"):
+                    api.parse_cookie_header(command)
+
+    def test_ansi_c_body_preserves_all_byte_values(self):
+        body = bytes(range(256)).decode("latin-1")
+        self.assertEqual(api._curl_words("curl x --data-raw " + webkit_quoted(body))[-1], body)
+
     def test_chrome_cookie_option_still_works(self):
         command = (
             "curl 'https://www.youtube.com/youtubei/v1/guide' -X 'POST' "
