@@ -6,6 +6,16 @@ const DEFAULT_ZONES = {
 const DATE_KEYS = new Set(['start_date', 'end_date', 'publish_date', 'release_date', 'last_updated']);
 const HIDDEN_DETAIL_KEYS = new Set(['themes', 'last_air_date', 'episodes', 'seasons']);
 
+export function videoGamePath(video) {
+  return `/api/v1/videos/${encodeURIComponent(video.source)}/${encodeURIComponent(video.media_id)}/game/`;
+}
+
+export function videoGameRequest(mode, choice) {
+  if (mode === 'link') return { method: 'PUT', body: { source: choice.source, media_id: choice.media_id } };
+  if (mode === 'auto') return { method: 'PATCH', body: { mode: 'auto' } };
+  return { method: 'DELETE' };
+}
+
 function display(value, unknown = 'Unknown') {
   if (value === null || value === undefined || value === '') return unknown;
   if (Array.isArray(value)) return value.map(item => display(item, unknown)).join(', ');
@@ -107,6 +117,7 @@ export function detailSecondaryModel(payload = {}, { formatDate = value => Strin
       count: entry.count ?? (secondary.genre_counts || {})[entry.label] }))
       || (payload.sections || []).find(section => section.id === 'genres')?.items?.map(label => ({ label: String(label), href: '' })) || [],
     facts,
+    videoGame: secondary.video_game || null,
     promoted,
     studios,
     franchises: (secondary.franchises_linked || []).map(group => ({
@@ -138,6 +149,7 @@ export function detailYoutubeWatchModel(youtube) {
   return youtube ? {
     seconds: youtube.seconds, hoursLabel: youtube.hours_label || '', videos: youtube.videos || 0,
     videosWithoutTime: youtube.videos_without_time ?? 0, channels: youtube.channels || [],
+    ...(youtube.items ? { items: youtube.items } : {}),
   } : null;
 }
 

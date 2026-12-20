@@ -4,6 +4,7 @@
 import { metadataFieldRequest, resolveFloppyActionPath } from '../../../frontend/ui/floppyIdentity.js';
 import { getActiveAuthSession } from './authSession';
 import { notifyPlaybackChanged } from './playbackTransport';
+import { videoGamePath, videoGameRequest } from '../../../frontend/ui/detailSecondaryModel';
 import { formatUserDate, loadDatePreferences } from './userDate.js';
 import {
   activitySessionQuery,
@@ -26,6 +27,14 @@ function call(path, options) {
     return Promise.reject(new Error('Sign in to your Floppy server to load this page.'));
   }
   return session.request(path, options);
+}
+
+export function searchVideoGames(query) {
+  return call(`/api/v1/library/bulk/video-game/?q=${encodeURIComponent(query)}`);
+}
+
+export function changeVideoGame(video, mode, choice) {
+  return call(videoGamePath(video), videoGameRequest(mode, choice));
 }
 
 export function submitFloppyAction(path, payload) {
