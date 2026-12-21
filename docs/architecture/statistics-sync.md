@@ -577,3 +577,20 @@ Lifetime totals do not change. A year can differ from earlier builds when an
 entry with recorded progress started in one year and ended in another. Media
 Story diagnostics list any candidate larger than the total it is a share of
 (`reconciliationFailures` per period); the displayed share is never clamped.
+
+## Share and export
+
+The Share or export menu on Statistics offers Share as Text and Share as CSV. Choosing one shows the whole document in a preview, and the preview's buttons copy it, download it (web) or open the system share sheet. The menu produces one Markdown or CSV document
+for the selected range and media filter (`app/statistics_export.py`; web
+`/statistics/export`, native `/api/v1/statistics/export/`). It reads the same
+snapshot the page reads and walks every key it finds, so a statistic added to
+the snapshot later is exported with no change to the export. Only the layout and
+artwork keys in `PRESENTATION_KEYS` are left out, each with a stated reason, and
+identifiers, links and image keys are dropped by name. A multi-year range adds
+one labelled section per calendar year, clipped to the range and marked partial
+when it does not cover the whole year; All Time uses each year with activity.
+
+Intentional limits are written into the document: ranked lists keep the top
+`RANKING_LIMIT` per media type because that is what the snapshot stores, and a
+year or range still being built is marked so the export can be repeated.
+

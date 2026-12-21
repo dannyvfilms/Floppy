@@ -465,3 +465,35 @@ class StatisticsMediaTypeScopeTests(FloppyApiTestCase):
         self.assertEqual(
             payload["statistics"]["media_count"], {"total": 3, "movie": 3}
         )
+
+
+class StatisticsExportApiTests(FloppyApiTestCase):
+    """GET /statistics/export for the native apps (#2316)."""
+
+    def test_returns_a_named_text_document(self):
+        """The default is Markdown text for the range, ready to share."""
+        response = self.call_api(
+            "get",
+            "api_statistics_export",
+            params={"start_date": "2025-01-01", "end_date": "2025-12-31"},
+            headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, HTTP.OK)
+        body = response.json()
+        self.assertEqual(body["filename"], "floppy-statistics_2025-01-01_2025-12-31_all-media.md")
+        self.assertEqual(body["content_type"], "text/markdown")
+        self.assertIn("# Floppy Statistics export", body["content"])
+
+    def test_csv_and_validation(self):
+        """CSV carries its header row; an unknown format is refused."""
+        csv_body = self.call_api(
+            "get", "api_statistics_export",
+            params={"format": "csv", "start_date": "2025-01-01", "end_date": "2025-12-31"},
+            headers=self.auth_headers,
+        ).json()
+        self.assertTrue(csv_body["content"].startswith("scope,start_date,end_date"))
+        self.assertEqual(csv_body["content_type"], "text/csv")
+        bad = self.call_api(
+            "get", "api_statistics_export", params={"format": "pdf"}, headers=self.auth_headers,
+        )
+        self.assertEqual(bad.status_code, HTTP.BAD_REQUEST)

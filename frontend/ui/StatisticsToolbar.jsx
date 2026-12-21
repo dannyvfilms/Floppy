@@ -1,12 +1,14 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { actionIcons } from './actionIcons';
 import { Button } from './Button';
+import { Dialog } from './controls/Dialog';
 import { DateTimePicker } from './DateTimePicker';
 import { DropdownBackItem, DropdownItem, DropdownMenu, DropdownSeparator } from './DropdownMenu';
 import { toggleDropdownSelection } from './dropdownMetrics';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
+import { exportDoneLabel, exportLabels } from './statisticsExportOptions';
 
 const toolbarLabels = {
   range: 'Range',
@@ -23,7 +25,17 @@ const toolbarLabels = {
   allMedia: 'All media',
   selectedTypes: 'types selected',
   updated: 'Updated',
+  ...exportLabels,
 };
+
+const PREVIEW_BLOCK_LINES = 150;
+
+export function chunkLines(content) {
+  const lines = content.split('\n');
+  const chunks = [];
+  for (let at = 0; at < lines.length; at += PREVIEW_BLOCK_LINES) chunks.push(lines.slice(at, at + PREVIEW_BLOCK_LINES).join('\n'));
+  return chunks;
+}
 
 export function statisticsButtonPalette(palette) {
   return {
@@ -123,10 +135,14 @@ export function ToolbarMenu({ id, label, accessibilityLabel, icon, iconOnly, ali
 
 export function StatisticsToolbar({
   model, labels: suppliedLabels, palette, comparison, onChangeRange, onChangeMediaTypes, onCompareMode, onRefresh,
-  Menu = ToolbarMenu, renderControls,
+  Menu = ToolbarMenu, renderControls, exporter,
 }) {
   const labels = { ...toolbarLabels, ...suppliedLabels };
   const [custom, setCustom] = useState(false);
+  // 'busy' while the report is prepared, then a short result line.
+  const [exportState, setExportState] = useState({ busy: false, message: '' });
+  // The prepared document, shown in full before the device's own share or save step.
+  const [preview, setPreview] = useState(null);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const range = model.range || {};
@@ -183,13 +199,46 @@ export function StatisticsToolbar({
   const mediaControl = {
     label: mediaLabel, accessibilityLabel: `${labels.mediaType}: ${mediaLabel}`, items: media,
   };
+  const runExport = async option => {
+    setExportState({ busy: true, message: labels.exporting });
+    try {
+      const doc = await exporter.load(option);
+      setPreview({ option, doc });
+      setExportState({ busy: false, message: '' });
+    } catch (failure) {
+      console.warn('Statistics export failed', failure);
+      setExportState({ busy: false, message: labels.exportFailed, failed: true });
+    }
+  };
+  // A phone cannot draw one very long Text, so the preview shows the document in blocks of lines.
+  const previewChunks = useMemo(() => chunkLines(preview?.doc.content || ''), [preview]);
+  const runAction = async action => {
+    const { doc } = preview;
+    try {
+      const result = await exporter.deliver(action, doc);
+      if (result === 'cancelled') return;
+      setPreview(null);
+      setExportState({ busy: false, message: exportDoneLabel(result, labels) });
+    } catch (failure) {
+      console.warn('Statistics export failed', failure);
+      setPreview(null);
+      setExportState({ busy: false, message: labels.exportFailed, failed: true });
+    }
+  };
+  // Commands, not choices: the menu carries no checkmarks.
+  const exportControl = exporter?.options?.length ? {
+    accessibilityLabel: labels.export, busy: exportState.busy,
+    items: exporter.options.map(option => ({
+      value: option.value, label: option.label, disabled: exportState.busy, onPress: () => runExport(option),
+    })),
+  } : null;
   const refreshControl = {
     accessibilityLabel: refreshing ? labels.refreshing : labels.refresh,
     disabled: refreshing, onPress: onRefresh,
   };
 
   return <>
-    {renderControls ? (!custom ? renderControls({ range: rangeControl, media: mediaControl, refresh: { ...refreshControl, busy: refreshing }, palette }) : null)
+    {renderControls ? (!custom ? renderControls({ range: rangeControl, media: mediaControl, exporter: exportControl, refresh: { ...refreshControl, busy: refreshing }, palette }) : null)
       : <View style={styles.root}>
         <View style={styles.row} testID='stats-toolbar'>
           <View style={styles.primary}>
@@ -198,6 +247,13 @@ export function StatisticsToolbar({
           <View style={styles.compactControl}>
             <Menu {...menuProps} {...mediaControl} id='media' icon='funnel' iconOnly />
           </View>
+          {exportControl ? <View style={styles.compactControl}>
+            {exportControl.busy
+              ? <View style={[styles.trigger, styles.square, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                <ActivityIndicator size='small' color={palette.link} accessibilityLabel={labels.exporting} />
+              </View>
+              : <Menu {...menuProps} {...exportControl} id='export' icon='share' iconOnly align='end' />}
+          </View> : null}
           <Pressable {...refreshControl} accessibilityRole='button' testID='stats-refresh-trigger'
             accessibilityState={{ busy: refreshing, disabled: refreshing }}
             style={({ hovered, pressed }) => [styles.trigger, styles.square, {
@@ -210,6 +266,20 @@ export function StatisticsToolbar({
         </View>
         {model.updatedLabel ? <Text style={[styles.updated, { color: palette.textMuted }]}>{labels.updated} {model.updatedLabel}</Text> : null}
       </View>}
+    {exportState.message ? <Text testID='stats-export-status' accessibilityRole='alert'
+      style={[styles.updated, { color: exportState.failed ? palette.danger : palette.textMuted }]}>
+      {exportState.message}
+    </Text> : null}
+    <Dialog open={Boolean(preview)} title={preview?.option.title} closeLabel={labels.closePreview}
+      onClose={() => setPreview(null)} palette={palette}
+      actions={(exporter?.actions || []).map(action => <Button key={action.value} label={action.label}
+        onPress={() => runAction(action)} palette={statisticsButtonPalette(palette)} />)}>
+      <Text style={[styles.updated, { color: palette.textMuted }]}>{preview?.doc.filename}</Text>
+      <View testID='stats-export-preview' style={[styles.previewBody, { borderColor: palette.border }]}>
+        {previewChunks.map((chunk, index) => <Text key={index} selectable testID={index ? undefined : 'stats-export-content'}
+          style={[styles.previewText, { color: palette.textSecondary }]}>{chunk}</Text>)}
+      </View>
+    </Dialog>
     <Modal visible={custom} transparent animationType='fade' onRequestClose={closeCustom}>
       <View style={styles.overlay}>
         <Pressable accessibilityRole='button' accessibilityLabel={labels.close}
@@ -254,5 +324,7 @@ const styles = StyleSheet.create({
   dialog: { width: 400, maxWidth: '92%', maxHeight: '85%', borderRadius: 12, borderWidth: 1 },
   fields: { gap: 12, padding: 16 },
   heading: { fontSize: 16, fontWeight: '700' },
+  previewBody: { marginTop: 8, padding: 12, borderWidth: 1, borderRadius: 8 },
+  previewText: { fontFamily: 'Menlo, Consolas, monospace', fontSize: 12, lineHeight: 17 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
 });

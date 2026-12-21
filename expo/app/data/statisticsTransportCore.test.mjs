@@ -114,3 +114,12 @@ test('preferences and featured person use the /api/v1 statistics routes', async 
   assert.equal(calls[4].path, '/api/v1/statistics/featured-person/');
   assert.deepEqual(calls[4].options.body, { person_source: 'tmdb', person_id: '5', sort_by: 'time', range_name: 'This Month' });
 });
+
+test('the export asks the server for the range and media filter on screen', async () => {
+  const { calls, actions } = recorder();
+  await actions.loadExport({ rangeName: 'All Time', startDate: 'x', endDate: 'y', mediaTypes: ['movie', 'tv'], format: 'csv' });
+  await actions.loadExport({ startDate: '2025-01-01', endDate: '2025-12-31' });
+  assert.equal(calls[0].path, '/api/v1/statistics/export/?range_name=All+Time&media_type=movie%2Ctv&format=csv');
+  // A custom range sends its dates, and no filter means every media type.
+  assert.equal(calls[1].path, '/api/v1/statistics/export/?start_date=2025-01-01&end_date=2025-12-31&format=text');
+});

@@ -7,6 +7,7 @@ import { StatisticsPreferencesButton, StatisticsPreferencesModal } from './Stati
 import { readRail, rootStyle } from './rootStyle.web';
 import { useShelfCardWidth } from './shelfWidth.web';
 import { mergeSummary } from './statisticsSummaryMerge.mjs';
+import { deliverExport, exportActions, exportOptions } from './statisticsExport.web';
 
 function themeRadius(css) {
   const value = parseFloat(css.getPropertyValue('--theme-radius'));
@@ -90,7 +91,24 @@ function ToolbarAdapter({ host }) {
     return () => bridge.removeEventListener('stats-toolbar-state', update);
   }, [bridge]);
   const send = (name, detail) => bridge.dispatchEvent(new CustomEvent(`stats-toolbar-${name}`, { detail }));
-  return state ? <StatisticsToolbar {...state} palette={palette}
+  // The page owns the selected range and media filter; it hands over the address.
+  const exporter = useMemo(() => state?.exportUrl ? {
+    options: exportOptions(state.labels),
+    actions: exportActions(state.labels),
+    deliver: deliverExport,
+    load: async option => {
+      const response = await fetch(`${state.exportUrl(option.format)}&download=1`, { credentials: 'same-origin' });
+      if (!response.ok) throw new Error(`The server answered ${response.status}.`);
+      const filename = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') || '')?.[1];
+      const content = await response.text();
+      return {
+        filename: filename || `floppy-statistics.${option.format === 'csv' ? 'csv' : 'md'}`,
+        content_type: option.format === 'csv' ? 'text/csv' : 'text/markdown',
+        content,
+      };
+    },
+  } : undefined, [state]);
+  return state ? <StatisticsToolbar {...state} palette={palette} exporter={exporter}
     onChangeRange={range => send('range', range)}
     onChangeMediaTypes={types => send('media', types)}
     onCompareMode={mode => send('compare', mode)}

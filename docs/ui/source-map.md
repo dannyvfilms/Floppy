@@ -1029,6 +1029,9 @@ The shared `StatisticsToolbar` renders a busy indicator from adapter-supplied re
 
 Status: `Partial / coexisting` — shared React islands and native presentation coexist with the server sources below.
 
+- `frontend/ui/statisticsExport.native.js`
+- `frontend/ui/statisticsExport.web.js`
+- `frontend/ui/statisticsExportOptions.js`
 - `src/static/js/date-range.js`
 - `src/static/js/libraries/chartjs-4.4.9.min.js`
 - `src/static/js/libraries/chartjs-datalabels-2.0.0.min.js`

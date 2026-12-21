@@ -1216,6 +1216,11 @@ urlpatterns = [
         name="api_statistics_overview",
     ),
     re_path(
+        r"^statistics/export/?$",
+        fork_views_statistics.StatisticsExportView.as_view(),
+        name="api_statistics_export",
+    ),
+    re_path(
         r"^statistics/preferences/?$",
         fork_views_statistics.StatisticsPreferencesView.as_view(),
         name="api_statistics_preferences",
