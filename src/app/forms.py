@@ -12,6 +12,7 @@ from django.utils.translation import gettext_lazy as _
 
 from app import config
 from app.helpers import minutes_to_hhmm, seconds_to_clock
+from app.image_cache import is_public_image_url
 from app.models import (
     TV,
     Album,
@@ -274,6 +275,13 @@ class ManualItemForm(forms.ModelForm):
             )
         self.fields["image"].required = False
         self.fields["title"].required = False
+
+    def clean_image(self):
+        """Refuse an image link that is not a public web address."""
+        image = (self.cleaned_data.get("image") or "").strip()
+        if image and not is_public_image_url(image):
+            raise forms.ValidationError(_("Enter a public http or https image link."))
+        return image
 
     def clean(self):
         """Validate the form."""

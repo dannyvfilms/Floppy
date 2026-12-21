@@ -166,6 +166,27 @@ def _is_private_or_local_hostname(hostname):
     )
 
 
+def is_public_image_url(url):
+    """Return whether a person-typed image link is a plain public web address.
+
+    Unlike ``is_approved_url`` this does not require a known artwork host: a
+    custom entry may point at any site. It refuses what could never be a public
+    picture, so such a value is not saved in the first place: another scheme,
+    credentials or a port in the address, and local or private hosts.
+    """
+    if not isinstance(url, str) or not url:
+        return False
+    try:
+        parsed = urlparse(url)
+        if parsed.scheme.lower() not in {"http", "https"}:
+            return False
+        if parsed.username or parsed.password or parsed.port:
+            return False
+    except ValueError:
+        return False
+    return not _is_private_or_local_hostname(parsed.hostname)
+
+
 def is_approved_url(url):
     """Return whether a URL is safe to proxy as provider artwork."""
     if not isinstance(url, str) or not url:

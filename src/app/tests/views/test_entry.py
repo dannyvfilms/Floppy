@@ -276,3 +276,44 @@ class CreateEntryViewTests(TestCase):
             self.client.post(reverse("create_entry"), form_data)
 
         self.assertEqual(Item.objects.count(), initial_count)
+
+
+class CreateEntryImageLinkTests(TestCase):
+    """A custom entry only keeps an image link that is a public web address."""
+
+    def setUp(self):
+        """Sign in."""
+        self.user = get_user_model().objects.create_user(username="imguser", password="12345")
+        self.client.login(username="imguser", password="12345")
+
+    def _create(self, image):
+        return self.client.post(
+            reverse("create_entry"),
+            {
+                "title": "Image Movie",
+                "media_type": MediaTypes.MOVIE.value,
+                "status": Status.PLANNING.value,
+                "image": image,
+            },
+            follow=True,
+        )
+
+    def test_private_and_odd_links_are_refused(self):
+        """Loopback, private, credentialed, ported and non-web links never save."""
+        for image in (
+            "http://127.0.0.1/a.jpg",
+            "http://localhost/a.jpg",
+            "http://192.168.1.5/a.jpg",
+            "http://user:pw@example.com/a.jpg",
+            "http://example.com:8080/a.jpg",
+            "file:///etc/passwd",
+        ):
+            with self.subTest(image=image):
+                self._create(image)
+                self.assertFalse(Item.objects.filter(title="Image Movie").exists())
+
+    def test_public_link_is_kept(self):
+        """An ordinary public image link still saves."""
+        self._create("https://images.example.com/poster.jpg")
+        item = Item.objects.get(title="Image Movie")
+        self.assertEqual(item.image, "https://images.example.com/poster.jpg")
