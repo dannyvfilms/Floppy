@@ -19,7 +19,9 @@ from app.statistics_deferred import (
     interest_mode_detail,
     lean_rankings,
     lean_story,
+    lean_streaks,
     story_scope_detail,
+    streak_rankings_detail,
 )
 from app.statistics_views import _compact_heatmap_weeks
 
@@ -121,6 +123,29 @@ class DeferredPartsTests(SimpleTestCase):
         self.assertEqual(story_scope_detail(story, "tv")["observations"], [2])
 
 
+class StreakRankingsTests(SimpleTestCase):
+    streaks = {
+        "overall": {"longest": 3},
+        "by_type": {"video": {"kind": "video", "rankings": {"title": [1, 2]}, "content_count": 2}},
+    }
+
+    def test_ranked_rows_are_left_out_and_the_type_is_marked(self):
+        lean = lean_streaks(self.streaks)
+        video = lean["by_type"]["video"]
+        self.assertNotIn("rankings", video)
+        self.assertTrue(video["rankings_deferred"])
+        self.assertEqual(video["content_count"], 2)
+        self.assertEqual(lean["overall"], {"longest": 3})
+        self.assertIn("rankings", self.streaks["by_type"]["video"])
+
+    def test_the_rows_read_later_are_complete(self):
+        self.assertEqual(
+            streak_rankings_detail(self.streaks, "video"),
+            {"kind": "video", "rankings": {"title": [1, 2]}},
+        )
+        self.assertEqual(streak_rankings_detail(self.streaks, "tv")["rankings"], {})
+
+
 class StatisticsPayloadTests(TestCase):
     def setUp(self):
         # Statistics are cached by user id and range, and ids repeat across tests.
@@ -162,6 +187,8 @@ class StatisticsPayloadTests(TestCase):
         self.assertTrue(set(summary["mediaStory"].get("byScope", {})) <= {"all"})
         for chart in [activity["all"], *activity["types"].values()]:
             self.assertNotIn("weeks", chart["heatmap"])
+        for item in summary["insights"]["streaks"].get("by_type", {}).values():
+            self.assertNotIn("rankings", item)
         self.assertTrue(summary["detailUrl"].startswith(reverse("statistics_detail")))
         self.assertLess(size, SMALL_LIBRARY_PROPS_BUDGET)
 

@@ -12,7 +12,7 @@ See docs/architecture/statistics-payload.md.
 
 # The ranking mode the Top Interests section opens on (StatisticsRankings.jsx).
 DEFAULT_INTEREST_MODE = "genres"
-DETAIL_SECTIONS = ("daily", "story", "interests")
+DETAIL_SECTIONS = ("daily", "story", "interests", "streak")
 
 
 def _row_keys(groups_by_mode, modes):
@@ -88,3 +88,37 @@ def lean_story(story):
 def story_scope_detail(story, scope):
     """Return one story scope with the name it was asked for."""
     return {"scope": scope, "observations": ((story or {}).get("byScope") or {}).get(scope)}
+
+
+def lean_streaks(streaks):
+    """Streaks without each type's ranked rows, which only the drill-down shows.
+
+    The rows list every title, channel or track that ever had a streak: tens of
+    megabytes for a long video or music history, sent twice by the API.
+    Each type keeps its headline, groupings and counts, and is marked
+    ``rankings_deferred``; ``streak_rankings_detail`` serves the rows.
+    """
+    by_type = (streaks or {}).get("by_type") or {}
+    if not by_type:
+        return streaks
+    return {
+        **streaks,
+        "by_type": {
+            kind: {
+                **{key: value for key, value in item.items() if key != "rankings"},
+                "rankings_deferred": True,
+            }
+            for kind, item in by_type.items()
+        },
+    }
+
+
+def lean_streak_data(data):
+    """Return the statistics data with lean streaks, leaving the cached copy alone."""
+    return {**data, "streaks": lean_streaks(data.get("streaks"))} if data.get("streaks") else data
+
+
+def streak_rankings_detail(streaks, kind):
+    """One type's complete ranked streak rows, keyed by grouping."""
+    item = ((streaks or {}).get("by_type") or {}).get(kind) or {}
+    return {"kind": kind, "rankings": item.get("rankings") or {}}

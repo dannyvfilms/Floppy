@@ -5050,6 +5050,7 @@
       "components": [
         "mergeRankings",
         "mergeStory",
+        "mergeStreaks",
         "missingStoryScope"
       ],
       "register": "STATISTICS",

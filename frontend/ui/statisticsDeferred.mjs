@@ -6,6 +6,7 @@
 export const interestKey = (mode, rating) => `interests:${rating ? 'rating' : 'top'}:${mode}`;
 export const storyKey = scope => `story:${scope}`;
 export const DAILY_KEY = 'daily';
+export const streakKey = kind => `streak:${kind}`;
 
 export function detailQuery(section, params = {}) {
   return { section, ...params };
@@ -44,4 +45,18 @@ export function missingStoryScope(story, selectedTypes) {
   if (selectedTypes.length !== 1) return null;
   const [type] = selectedTypes;
   return story?.deferredScopes?.includes(type) && !story.byScope?.[type] ? type : null;
+}
+
+// Streak types whose ranked rows were left out and have since been read.
+export function mergeStreaks(insights, results) {
+  const byType = insights?.streaks?.by_type;
+  if (!byType) return insights;
+  let merged = byType;
+  for (const [key, detail] of results) {
+    const item = key.startsWith('streak:') && detail?.rankings ? merged[detail.kind] : null;
+    if (item?.rankings_deferred) {
+      merged = { ...merged, [detail.kind]: { ...item, rankings: detail.rankings, rankings_deferred: false } };
+    }
+  }
+  return merged === byType ? insights : { ...insights, streaks: { ...insights.streaks, by_type: merged } };
 }

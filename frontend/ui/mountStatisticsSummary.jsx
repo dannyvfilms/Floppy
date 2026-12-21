@@ -8,7 +8,7 @@ import { readRail, rootStyle } from './rootStyle.web';
 import { useShelfCardWidth } from './shelfWidth.web';
 import { mergeSummary } from './statisticsSummaryMerge.mjs';
 import {
-  DAILY_KEY, interestKey, mergeRankings, mergeStory, missingStoryScope, storyKey,
+  DAILY_KEY, interestKey, mergeRankings, mergeStory, mergeStreaks, missingStoryScope, storyKey, streakKey,
 } from './statisticsDeferred.mjs';
 import { useStatisticsDetail } from './statisticsDetail.web';
 
@@ -193,6 +193,9 @@ function Adapter({ props }) {
   const requestInterestMode = useCallback((mode, rating) => request(
     interestKey(mode, rating), { section: 'interests', mode, rating: rating ? '1' : '0' },
   ), [request]);
+  const requestStreakRankings = useCallback(kind => request(
+    streakKey(kind), { section: 'streak', kind },
+  ), [request]);
   const requestDailyHours = useCallback(() => request(DAILY_KEY, { section: 'daily' }), [request]);
   const missingScope = missingStoryScope(props.mediaStory, selectedTypes);
   useEffect(() => {
@@ -220,7 +223,9 @@ function Adapter({ props }) {
         dailyDeferred: props.activity.dailyDeferred && !results.has(DAILY_KEY),
         requestDailyHours,
       } : props.activity,
-      insights: props.insights,
+      insights: props.detailUrl && props.insights
+        ? { ...mergeStreaks(props.insights, results), requestStreakRankings }
+        : props.insights,
       rankingRange: props.rankingRange,
       mediaTypes: { selected: selectedTypes },
       scaleMax: props.scaleMax || 10,
@@ -229,7 +234,7 @@ function Adapter({ props }) {
       loading: false,
       error: false,
     };
-  }, [props, selectedTypes, highlightCardWidth, results, version, requestInterestMode, requestDailyHours]);
+  }, [props, selectedTypes, highlightCardWidth, results, version, requestInterestMode, requestDailyHours, requestStreakRankings]);
 
   function openHighlight(item) {
     if (item?.href) window.location.assign(item.href);

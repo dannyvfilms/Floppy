@@ -27,7 +27,9 @@ from app.statistics_deferred import (
     interest_mode_detail,
     lean_rankings,
     lean_story,
+    lean_streak_data,
     story_scope_detail,
+    streak_rankings_detail,
 )
 from app.statistics_goal_cards import build_goal_cards, highlight_scope
 from app.statistics_insights import build_insights
@@ -812,7 +814,9 @@ def _build_statistics_react_props(user, context, statistics_data, lean=False):
             "detailUrl": _statistics_detail_url(context) if lean else "",
             "updatedLabel": f"{timesince(built_at)} ago" if built_at else "",
             "scaleMax": user.rating_scale_max,
-            "insights": build_insights(statistics_data, user),
+            "insights": build_insights(
+                lean_streak_data(statistics_data) if lean else statistics_data, user,
+            ),
             "activity": {
                 "all": chart_model(None),
                 "types": {media_type: chart_model(media_type) for media_type in types},
@@ -1480,6 +1484,8 @@ def statistics_detail(request):
 
     if section == "daily":
         body = {"dailyHours": data.get("daily_hours_by_media_type") or {}}
+    elif section == "streak":
+        body = streak_rankings_detail(data.get("streaks"), request.GET.get("kind") or "")
     elif section == "story":
         body = story_scope_detail(
             data.get("media_story"), request.GET.get("scope") or "all",
