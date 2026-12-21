@@ -52,7 +52,7 @@ export function historyRowText(entry) {
     };
   }
   if (entry.mediaType === 'music') {
-    return { title: entry.title, detail: entry.item?.title || entry.album?.artist_name || '' };
+    return { title: entry.title, detail: [entry.album?.title || entry.album?.artist_name, entry.subtitle].filter(Boolean).join(' · ') };
   }
   if (entry.mediaType === 'video') return { title: entry.title, detail: entry.subtitle || '' };
   return {

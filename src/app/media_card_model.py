@@ -977,7 +977,9 @@ def history_actions(entry, history_mode, user, request):
     media_id = quote(str(_safe(item, "media_id") or ""), safe="")
     source = quote(str(_safe(item, "source") or ""), safe="")
     show = _safe(entry, "show")
-    if media_type == MediaTypes.MUSIC.value and _safe(entry, "album"):
+    if media_type == MediaTypes.MUSIC.value and media_id and source:
+        query = f"media_type={media_type}&media_id={media_id}&source={source}"
+    elif media_type == MediaTypes.MUSIC.value and _safe(entry, "album"):
         album = entry["album"] if isinstance(entry, dict) else entry.album
         query = f"album={_safe(album, 'id')}"
     elif media_type == MediaTypes.PODCAST.value and show:
@@ -1020,6 +1022,7 @@ def history_actions(entry, history_mode, user, request):
             },
             {
                 "kind": "link",
+                **({"modal": "activity"} if media_type == MediaTypes.MUSIC.value else {}),
                 "tone": "amber",
                 "title": _("View your activity history"),
                 "icon": file_icon("history"),

@@ -975,6 +975,8 @@ Status: `Partial / coexisting` — Expo uses shared related cards; browser secti
 
 ## HISTORY
 
+- Music History uses `frontend/ui/HistoryFeed.jsx` and `HistoryRow.jsx` through `mountHistoryFeed.jsx` on web and `HistoryScreen.jsx` on native. `src/app/history_cache.py` and `history_cache_day_builder.py` supply one entry per distinct listen. Web opens `src/templates/app/components/session_history_modal.html` through `ModalHost.web.jsx`, shared with media and album details. Native uses `HistoryActivityDialog` for the selected track’s listens.
+
 - `expo/app/routes/history-preview.jsx` renders the shared History row with
   measured, estimated and unknown video fixtures for native review.
 

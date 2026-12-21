@@ -352,6 +352,8 @@ System theme resolution uses the React Native-supported `auto` override on iOS a
 
 ## Library, discovery and media presentation
 
+- History music activity: the React-owned History cards and `HistoryRow` show each distinct listen. Web uses `ModalHost` to open the standard Django `session_history_modal.html` used by media and album details. The server modal remains web-only for its HTMX and Alpine behavior. Native uses the shared `HistoryActivityDialog`. Retire the server modal when all of its consumers use the shared dialog.
+
 ### MEDIA-CARD — Canonical card and metadata lines
 
 The shared `CornerChip` also serves the video History list runtime badge. Its

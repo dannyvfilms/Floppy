@@ -27,7 +27,7 @@ from django.utils import formats, timezone
 from django.utils.dateparse import parse_date
 from django.utils.html import strip_tags
 from django.utils.translation import gettext as _
-from django.utils.translation import gettext_noop
+from django.utils.translation import gettext_noop, ngettext
 from django.views.decorators.http import require_GET, require_http_methods
 
 from app import (
@@ -945,6 +945,12 @@ def _history_feed_sessions(history_days, user):
                 if played_at
                 else ""
             )
+            label = _history_feed_verb(entry)
+            if entry.get("media_type") == MediaTypes.MUSIC.value and entry.get("title"):
+                label = _("%(action)s · %(title)s") % {
+                    "action": label,
+                    "title": entry["title"],
+                }
             sessions.append(
                 {
                     "key": entry.get("entry_key") or f"session-{len(sessions)}",
@@ -952,7 +958,7 @@ def _history_feed_sessions(history_days, user):
                     **({"record_type": entry["record_type"]} if entry.get("record_type") else {}),
                     "date": date_key,
                     "when": when,
-                    "label": _history_feed_verb(entry),
+                    "label": label,
                     "runtime": entry.get("runtime_display")
                     or entry.get("progress_display")
                     or "",
@@ -1552,6 +1558,8 @@ def _history_feed_activity_url(entry):
     params = {}
     if media_type == "episode" and item.get("floppy_kind") == "episode" and item.get("floppy_id"):
         params = {"floppy_kind": "episode", "floppy_id": item["floppy_id"]}
+    elif media_type == MediaTypes.MUSIC.value and media_id and source:
+        params = {"media_type": media_type, "media_id": media_id, "source": source}
     elif media_type == MediaTypes.MUSIC.value and album.get("id"):
         params["album"] = album["id"]
     elif media_type == MediaTypes.PODCAST.value and show.get("id"):
@@ -1636,6 +1644,11 @@ def _history_feed_entry(entry, history_mode, user, request, index=0):
         else:
             when = user_tags.user_datetime_format(played_at, user)
     detached = bool(entry.get("tracking_item") and not entry.get("item"))
+    subtitle = entry.get("episode_code") or entry.get("episode_label") or entry.get("time_range_display") or None
+    if media_type == MediaTypes.MUSIC.value and history_mode == "activity" and entry.get("play_count"):
+        count = entry["play_count"]
+        plays = ngettext("%(count)s play", "%(count)s plays", count) % {"count": count}
+        subtitle = " · ".join(filter(None, (plays, entry.get("time_range_display"))))
     return {
         "unlinked": detached,
         "key": entry.get("entry_key") or f"history-entry-{index}",
@@ -1666,8 +1679,7 @@ def _history_feed_entry(entry, history_mode, user, request, index=0):
             "fallback": "",
             "source": "primary",
         },
-        "subtitle": entry.get("episode_code") or entry.get("episode_label")
-        or entry.get("time_range_display") or None,
+        "subtitle": subtitle,
         "verb": _("Released") if history_mode == "release"
         else _history_feed_verb(entry),
         "when": when,

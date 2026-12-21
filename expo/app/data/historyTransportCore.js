@@ -195,7 +195,10 @@ function mapEntries(day, dayIndex) {
       verb: VERBS[mediaType] || 'Watched',
       mediaType,
       title,
-      subtitle: entry.episode_label || entry.episode_code || entry.show?.title || '',
+      subtitle: mediaType === 'music' && entry.play_count
+        ? [`${entry.play_count} ${entry.play_count === 1 ? 'play' : 'plays'}`, entry.time_range_display]
+          .filter(Boolean).join(' · ')
+        : entry.episode_label || entry.episode_code || entry.show?.title || '',
       runtime,
       runtimeMinutes: entry.runtime_minutes || 0,
       ...(entry.video_history ? {
@@ -272,7 +275,7 @@ export function sessionQuery(entry) {
     mediaId: item.media_id,
     source: item.source,
     seasonNumber: entry.mediaType === 'episode' && item.season_number ? item.season_number : undefined,
-    albumId: entry.mediaType === 'music' ? entry.album?.id : undefined,
+    albumId: entry.mediaType === 'music' && !(item.media_id && item.source) ? entry.album?.id : undefined,
     podcastShowId: entry.mediaType === 'podcast' ? entry.show?.id : undefined,
     floppyKind: item.floppy_kind,
     floppyId: item.floppy_id,

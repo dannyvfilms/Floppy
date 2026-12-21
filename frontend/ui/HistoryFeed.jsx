@@ -801,11 +801,14 @@ export function HistoryActivityDialog({
   const markerDays = sessions.map(session => session.date).filter(Boolean);
   const visible = selectedDay ? sessions.filter(session => session.date === selectedDay) : sessions;
   const totalMinutes = sessions.reduce((sum, session) => sum + minutesFromRuntime(session.runtimeMinutes ?? session.runtime), 0);
+  // Activity sessions are supplied newest first.
+  const firstSession = sessions[sessions.length - 1];
+  const lastSession = sessions[0];
   const stats = [
     { label: copy.sessions, value: String(sessions.length) },
     { label: copy.trackedTime, value: durationLabel(totalMinutes) || 'None' },
-    { label: copy.firstSession, value: sessions[0]?.when || sessions[0]?.date || 'None' },
-    { label: copy.lastSession, value: sessions[sessions.length - 1]?.when || sessions[sessions.length - 1]?.date || 'None' },
+    { label: copy.firstSession, value: firstSession?.when || firstSession?.date || 'None' },
+    { label: copy.lastSession, value: lastSession?.when || lastSession?.date || 'None' },
     { label: copy.averageSession, value: durationLabel(Math.round(totalMinutes / Math.max(sessions.length, 1))) || 'None' },
   ];
   return <DialogShell title={copy.activityHistory} closeLabel={copy.close} onClose={onClose} colors={colors}>
