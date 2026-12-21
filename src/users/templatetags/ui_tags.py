@@ -949,10 +949,15 @@ def detail_related(context):
                     "model": model,
                 })
         if items:
+            # English section headings use title case, unlike the category menu.
+            # Fall back to the original heading when the menu has no translation.
+            heading = category_labels.get(name)
+            if not heading or heading == RELATED_CATEGORY_LABELS[name]:
+                heading = _(related_section_label(name))
             sections.append({
                 "id": name,
                 "category": related_category(name, media.get("media_type")),
-                "label": category_labels.get(name) or _(related_section_label(name)),
+                "label": heading,
                 "items": items,
             })
 

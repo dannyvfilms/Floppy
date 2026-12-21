@@ -277,6 +277,50 @@ class RussianPresentationTests(SimpleTestCase):
         self.assertIn("readonly", markup)
         self.assertNotIn("<tag>", markup)
 
+    def test_related_heading_keeps_english_title_case_and_russian_wording(self):
+        from django.template import Context
+
+        from users.templatetags.ui_tags import detail_related
+
+        item = {"media_id": "102", "title": "Test Expansion", "media_type": "game", "source": "igdb"}
+        related = {"standalone_expansions": [{"item": item}]}
+        context = Context({"media": {"media_type": "game", "related": related}})
+        for language, heading in (("en", "Standalone Expansions"), ("ru", "Самостоятельные дополнения")):
+            with self.subTest(language=language), translation.override(language):
+                markup = detail_related(context)
+                self.assertIn(f">{heading}</h2>", markup)
+                self.assertIn(">Test Expansion</p>", markup)
+
+    def test_statistics_filter_keeps_translated_columns_and_counts_aligned(self):
+        from app.statistics_insights import build_insights
+        from app.statistics_scope import scope_statistics_data
+
+        snapshot = {
+            "status_distribution": {
+                "kinds": ["tv", "movie"],
+                "labels": ["TV Show", "Movie"],
+                "datasets": [{"label": "Completed", "data": [5, 2]}],
+            },
+            "score_distribution": {
+                "datasets": [
+                    {"kind": "tv", "label": "TV Show", "data": [5]},
+                    {"kind": "movie", "label": "Movie", "data": [2]},
+                ],
+            },
+            "media_count": {"tv": 5, "movie": 2},
+        }
+        user = SimpleNamespace(rating_scale_max=10, duration_format="hours_minutes")
+        with translation.override("ru"):
+            filtered = scope_statistics_data(snapshot, "movie")
+            insights = build_insights(filtered, user)
+        self.assertEqual(filtered["status_distribution"]["kinds"], ["movie"])
+        self.assertEqual(filtered["status_distribution"]["labels"], ["Фильм"])
+        self.assertEqual(set(insights["types"]), {"movie"})
+        self.assertEqual(insights["types"]["movie"]["completed"], 2)
+        self.assertEqual(insights["types"]["movie"]["distribution"], [2])
+        self.assertEqual(snapshot["status_distribution"]["kinds"], ["tv", "movie"])
+        self.assertEqual(snapshot["score_distribution"]["datasets"][1]["label"], "Movie")
+
     def test_completion_legend_translates_cached_statuses_without_changing_keys(self):
         from app.statistics_insights import build_insights
 
