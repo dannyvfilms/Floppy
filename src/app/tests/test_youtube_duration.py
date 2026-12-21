@@ -107,6 +107,34 @@ class YouTubeDurationTests(TestCase):
         self.assertEqual(self.duration(play), 1928)
         self.assertEqual(play.duration_evidence, ["resume_position"])
 
+    def test_short_livestream_replay_uses_its_position_but_a_long_one_does_not(self):
+        partial = self.play("replay-partial", 1531, kind="archive", progress=153,
+                            from_history_sync=True)
+        full = self.play("replay-full", 1531, 3600, kind="archive", progress=1531,
+                         from_history_sync=True)
+        marathon = self.play("replay-marathon", 59566, 7200, kind="archive",
+                             progress=59566, from_history_sync=True)
+        self.reconcile(partial, full, marathon)
+        self.assertEqual([self.duration(p) for p in (partial, full)], [153, 1531])
+        self.assertEqual(full.duration_evidence, ["resume_position"])
+        # Never credited as watched; with no viewing profile it is unknown.
+        self.assertLess(self.duration(marathon) or 0, 600)
+        self.assertNotIn("resume_position", marathon.duration_evidence)
+
+    def test_short_replay_position_stops_at_a_later_media_server_play(self):
+        replay = self.play("replay-bounded", 900, kind="archive", progress=900,
+                           from_history_sync=True, observed_started_at=self.start)
+        Movie.objects.create(
+            item=Item.objects.create(media_id="m1", title="Movie", source=Sources.TMDB,
+                                     media_type=MediaTypes.MOVIE),
+            user=self.user, status="Completed", entry_source="jellyfin",
+            start_date=self.start + timedelta(seconds=60),
+            end_date=self.start + timedelta(seconds=3600),
+        )
+        self.reconcile(replay)
+        self.assertEqual(self.duration(replay), 60)
+        self.assertEqual(replay.duration_evidence, ["resume_position", "other_video"])
+
     def test_recorded_position_respects_anchored_history_order(self):
         observation = {
             "history_observed_at": self.start + timedelta(hours=2),
