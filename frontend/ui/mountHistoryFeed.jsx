@@ -289,6 +289,13 @@ function Adapter({ host, props }) {
       return;
     }
     try {
+      if (entry.mediaType === 'music') {
+        openModal({
+          modal: 'activity', url: entry.activityUrl,
+          target: '#session-history-modal-host', title: props.labels?.activityHistory || 'Activity history',
+        });
+        return;
+      }
       const url = new URL(entry.activityUrl, window.location.origin);
       url.searchParams.set('format', 'json');
       const response = await window.fetch(url, {
