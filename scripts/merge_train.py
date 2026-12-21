@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# ruff: noqa: T201
+# ruff: noqa: T201, EXE001
 """Keep approved pull requests up to date with latest so auto-merge can land them.
 
 latest requires a pull request to be up to date before it merges, and GitHub's
@@ -71,7 +71,8 @@ DEFAULT_DEPTH = 3
 NORMAL, MIGRATION = "normal", "migration"
 UI = "ui"
 UI_INPUTS = ("frontend/", "src/static/ui/", "package.json", "package-lock.json", "scripts/build_ui.mjs", ".npmrc")
-UI_MARKER = re.compile(r"<!-- merge-train-ui:([0-9a-f]{40}):([0-9a-f]{40}):(started|failed) -->")
+UI_MARKER = re.compile(r"<!-- merge-train-ui-v2:([0-9a-f]{40}):([0-9a-f]{40}):(started|failed) -->")
+OLD_UI_MARKER = re.compile(r"<!-- merge-train-ui:([0-9a-f]{40}):([0-9a-f]{40}):(started|failed) -->")
 UI_ATTEMPT_TIMEOUT = timedelta(minutes=30)  # a "started" refresh this old counts as failed
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
@@ -187,6 +188,8 @@ def _up_to_date_verdict(pr: dict, now: datetime) -> tuple[str, str]:
 def judge(pr: dict, behind: int | None, now: datetime) -> tuple[str, str]:
     """Return (verdict, reason) for one queued PR: 'update', 'wait' or 'skip'."""
     conflicted = pr["mergeStateStatus"] == "DIRTY" or pr["mergeable"] == "CONFLICTING"
+    if pr.get("_ui_candidate") and pr.get("_ui_state") == "failed":
+        return "skip", "UI bundle refresh failed; push a new commit to retry"
     if pr.get("_ui_state") == "started" and behind != 0:
         return "wait", "UI bundle refresh is running"
     if conflicted and pr.get("_ui_candidate"):
@@ -446,26 +449,36 @@ def _changed_files(owner: str, name: str, base: str, head: str) -> list[str] | N
     return data.get("files") or []
 
 
+def _ui_comments(owner: str, name: str, number: int) -> list[dict]:
+    """Read all comments so an older status remains discoverable after discussion."""
+    pages = json.loads(_gh("api", "--paginate", "--slurp", f"repos/{owner}/{name}/issues/{number}/comments?per_page=100"))
+    return [
+        {"databaseId": c["id"], "body": c.get("body"), "createdAt": c["created_at"],
+         "updatedAt": c["updated_at"], "author": c.get("user")}
+        for page in pages for c in page
+    ]
+
+
+def _ui_comment(pr: dict, owner: str) -> dict | None:
+    """Find the newest status written by the owner, including the old format."""
+    return next((c for c in reversed((pr.get("comments") or {}).get("nodes") or [])
+                 if (c.get("author") or {}).get("login") == owner
+                 and (UI_MARKER.search(c.get("body") or "") or OLD_UI_MARKER.search(c.get("body") or ""))), None)
+
+
 def _ui_state(pr: dict, owner: str, now: datetime) -> str | None:
     """Return "started" or "failed" for a refresh already tried on this head and latest.
 
-    Only the owner's own comments count, so nobody else can pause a refresh.
-    A "started" refresh that outlives UI_ATTEMPT_TIMEOUT counts as failed.
+    A failure parks this head even when latest moves. Old-format failures are
+    retried once with the fixed fetch strategy. Only the owner's status counts.
     """
-    state = None
-    for comment in (pr.get("comments") or {}).get("nodes") or []:
-        if (comment.get("author") or {}).get("login") != owner:
-            continue
-        match = UI_MARKER.search(comment.get("body") or "")
-        if not match or (match.group(1), match.group(2)) != (pr["headRefOid"], pr["_latest_oid"]):
-            continue
-        if match.group(3) == "failed":
-            return "failed"
-        if now - _time(comment["createdAt"]) < UI_ATTEMPT_TIMEOUT:
-            state = "started"
-        else:
-            return "failed"
-    return state
+    comment = _ui_comment(pr, owner)
+    match = UI_MARKER.search(comment.get("body") or "") if comment else None
+    if not match or match.group(1) != pr["headRefOid"]:
+        return None
+    if match.group(3) == "failed" or now - _time(comment.get("updatedAt") or comment["createdAt"]) >= UI_ATTEMPT_TIMEOUT:
+        return "failed"
+    return "started"
 
 
 def _ui_candidate(owner: str, name: str, latest: str, pr: dict, behind: int | None) -> bool:
@@ -474,7 +487,6 @@ def _ui_candidate(owner: str, name: str, latest: str, pr: dict, behind: int | No
         pr["isDraft"]
         or pr["isCrossRepository"]
         or (pr.get("author") or {}).get("login") != owner
-        or pr.get("_ui_state") == "failed"
         or not behind
     ):
         return False
@@ -490,13 +502,18 @@ def _ui_candidate(owner: str, name: str, latest: str, pr: dict, behind: int | No
 def _post_started(owner: str, name: str, pr: dict) -> str:
     """Record that a refresh was requested; return the comment id for the publisher."""
     body = (
-        f"<!-- merge-train-ui:{pr['headRefOid']}:{pr['_latest_oid']}:started -->\n"
+        f"<!-- merge-train-ui-v2:{pr['headRefOid']}:{pr['_latest_oid']}:started -->\n"
         "The merge train is rebuilding the UI bundles for this branch."
     )
+    comment = _ui_comment(pr, owner)
+    endpoint = (f"repos/{owner}/{name}/issues/comments/{comment['databaseId']}" if comment
+                else f"repos/{owner}/{name}/issues/{pr['number']}/comments")
     try:
-        return str(json.loads(_gh("api", f"repos/{owner}/{name}/issues/{pr['number']}/comments", "-f", f"body={body}"))["id"])
-    except (subprocess.CalledProcessError, ValueError, KeyError):
-        return ""
+        args = ("-X", "PATCH", endpoint) if comment else (endpoint,)
+        return str(json.loads(_gh("api", *args, "-f", f"body={body}"))["id"])
+    except (subprocess.CalledProcessError, ValueError, KeyError) as error:
+        message = "could not record the UI refresh status; will retry"
+        raise UpdateError(message) from error
 
 
 def _write_ui_output(requests: list[dict]) -> None:
@@ -569,8 +586,12 @@ def main(argv: list[str]) -> int:
     if os.environ.get("MERGE_TRAIN_REBUILD_UI") == "true":
         for p in prs:
             if not p["isDraft"] and p["autoMergeRequest"]:
-                p["_ui_state"] = _ui_state(p, owner, now)
                 p["_ui_candidate"] = _ui_candidate(owner, name, latest, p, behind[p["number"]])
+                if p["_ui_candidate"]:
+                    # The GraphQL window can omit an older status after discussion.
+                    # Never create a second comment when the full history cannot be read.
+                    p["comments"] = {"nodes": _ui_comments(owner, name, p["number"])}
+                    p["_ui_state"] = _ui_state(p, owner, now)
     result = plan(prs, behind, migrating, now, _depth())
     lines = list(result.notes)
     updated = 0
@@ -597,13 +618,19 @@ def main(argv: list[str]) -> int:
                 if not SHA_RE.match(pr["headRefOid"]) or not SHA_RE.match(latest):
                     lines.append(f"#{number} skipped: unexpected commit ids for a UI refresh")
                     continue
+                try:
+                    comment_id = _post_started(owner, name, pr)
+                except UpdateError as error:
+                    lines.append(f"#{number} skipped: {error}")
+                    errors = True
+                    continue
                 ui_requests.append(
                     {
                         "number": number,
                         "branch": pr["headRefName"],
                         "head": pr["headRefOid"],
                         "base": latest,
-                        "started_comment": _post_started(owner, name, pr),
+                        "started_comment": comment_id,
                     }
                 )
                 lines.append(f"#{number} UI bundle rebuild requested ({lane} lane): {pr['_reason']}")

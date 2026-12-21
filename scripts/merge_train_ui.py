@@ -300,7 +300,6 @@ def publish_one(
             repo,
             "fetch",
             "-q",
-            "--filter=blob:none",
             "--no-tags",
             "origin",
             entry["head"],
@@ -331,35 +330,22 @@ def publish_one(
     return f"#{entry['number']} refreshed: merged latest and rebuilt UI bundles in {new[:12]}"
 
 
-def _comment(repo_name: str, number: int, body: str) -> None:
-    subprocess.run(
-        [
-            "gh",
-            "api",
-            f"repos/{repo_name}/issues/{number}/comments",
-            "-f",
-            f"body={body}",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-def _delete_comment(repo_name: str, comment_id) -> None:
-    if comment_id:
-        subprocess.run(
-            [
-                "gh",
-                "api",
-                "-X",
-                "DELETE",
-                f"repos/{repo_name}/issues/comments/{comment_id}",
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+def _finish_comment(repo_name: str, entry: dict, body: str | None = None) -> None:
+    """Update or remove only the status for this attempt, never a newer one."""
+    comment_id = entry.get("started_comment")
+    if not str(comment_id).isdigit():
+        return
+    endpoint = f"repos/{repo_name}/issues/comments/{comment_id}"
+    marker = f"<!-- merge-train-ui-v2:{entry['head']}:{entry['base']}:started -->"
+    try:
+        if marker not in (_gh_json("api", endpoint).get("body") or ""):
+            return
+        if body is None:
+            _gh_json("api", "-X", "DELETE", endpoint)
+        else:
+            _gh_json("api", "-X", "PATCH", endpoint, "-f", f"body={body}")
+    except (RefreshError, ValueError):
+        print(f"::warning::Could not update merge train status for #{entry['number']}")
 
 
 def publish(
@@ -378,28 +364,28 @@ def publish(
             ):
                 raise RefreshError("malformed refresh plan entry")
             lines.append(publish_one(repo_name, token, entry, artifacts))
-            _delete_comment(repo_name, entry.get("started_comment"))
+            _finish_comment(repo_name, entry)
         except StaleError as error:
             lines.append(
                 f"#{number} not refreshed ({error}); the next run plans it again"
             )
-            _delete_comment(repo_name, entry.get("started_comment"))
+            _finish_comment(repo_name, entry)
         except (RefreshError, KeyError, ValueError) as error:
             failed = True
             reason = str(error)
             lines.append(f"#{number} skipped: UI bundle refresh failed: {reason}")
-            _delete_comment(repo_name, entry.get("started_comment"))
             if (
                 isinstance(number, int)
                 and SHA.match(entry.get("head", ""))
                 and SHA.match(entry.get("base", ""))
             ):
-                _comment(
+                _finish_comment(
                     repo_name,
-                    number,
-                    f"<!-- merge-train-ui:{entry['head']}:{entry['base']}:failed -->\n"
+                    entry,
+                    f"<!-- merge-train-ui-v2:{entry['head']}:{entry['base']}:failed -->\n"
                     f"The merge train could not rebuild the UI bundles: {reason}\n\n"
-                    "Merge latest into this branch yourself and run `npm run build:ui`.",
+                    "Resolve the problem and push a new commit to retry, or merge latest "
+                    "and run `npm run build:ui` yourself.",
                 )
     return lines, failed
 
