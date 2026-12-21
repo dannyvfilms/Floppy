@@ -34,7 +34,11 @@ from app.statistics_highlights import (
     _get_today_release_entry,
     _select_history_entry_for_day,
 )
-from app.statistics_rankings import RANKING_LIMIT, build_statistics_rankings
+from app.statistics_rankings import (
+    RANKING_LIMIT,
+    build_statistics_rankings,
+    resolved_platform,
+)
 from app.statistics_streaks import (
     append_day_run,
     build_streak_payload,
@@ -632,17 +636,10 @@ def _build_platform_breakdown(game_data, collection_platform_map, item_info_map)
         if item_id is None:
             continue
         hours = item["hours"]
-        # Priority 1: collection entry resolution
-        platform = collection_platform_map.get(item_id)
-        # Priority 2: single IGDB platform from Item.platforms
-        if not platform:
-            raw_platforms = item_info_map.get(item_id, {}).get("platforms") or []
-            if isinstance(raw_platforms, list):
-                cleaned = [str(p).strip() for p in raw_platforms if str(p).strip()]
-            else:
-                cleaned = []
-            if len(cleaned) == 1:
-                platform = cleaned[0]
+        platform = resolved_platform(
+            item_info_map.get(item_id, {}).get("platforms"),
+            collection_platform_map.get(item_id),
+        )
         if not platform:
             continue
         platform_game_hours[platform][item_id] += hours
@@ -1572,6 +1569,7 @@ def _merge_album_trackers(acc, user, active_types, start_date, end_date, is_all_
             continue
         items_by_type[MediaTypes.MUSIC.value][f"album:{identity}"] = {
             "item_id": None,
+            "album_id": album.pk,
             "media_id": None,
             "media_type": MediaTypes.MUSIC.value,
             "status": tracker.status,
@@ -1719,6 +1717,7 @@ def _build_scores_and_top_rated(acc, distribution_types, score_scale_max, row_me
     items_by_type = acc.items_by_type
     score_distribution = {}
     score_totals = {}
+    exact_scores = {}
     total_scored = 0
     total_score_sum = 0
     top_rated_heap = []
@@ -1731,6 +1730,7 @@ def _build_scores_and_top_rated(acc, distribution_types, score_scale_max, row_me
         if not items:
             continue
         score_counts = dict.fromkeys(score_range, 0)
+        exact_counts = Counter()
         sum_before, count_before = total_score_sum, total_scored
         type_heap = []
         type_counter = itertools.count()
@@ -1748,6 +1748,7 @@ def _build_scores_and_top_rated(acc, distribution_types, score_scale_max, row_me
             binned = max(binned, 0)
             binned = min(binned, score_scale_max)
             score_counts[binned] += 1
+            exact_counts[score_value_scaled] += 1
             total_scored += 1
             total_score_sum += score_value_scaled
             media_id = meta.get("media_id")
@@ -1766,6 +1767,7 @@ def _build_scores_and_top_rated(acc, distribution_types, score_scale_max, row_me
             else:
                 heapq.heappushpop(type_heap, (score_value, next(type_counter), meta))
         score_distribution[media_type] = score_counts
+        exact_scores[media_type] = sorted(exact_counts.items())
         score_totals[media_type] = (total_score_sum - sum_before, total_scored - count_before)
         top_rated_by_type[media_type] = [
             meta for _, _, meta in sorted(type_heap, key=lambda x: (-x[0], x[1]))
@@ -1854,6 +1856,7 @@ def _build_scores_and_top_rated(acc, distribution_types, score_scale_max, row_me
                 "background_color": config.get_stats_color(media_type),
                 "score_sum": round(score_totals[media_type][0], 4),
                 "score_count": score_totals[media_type][1],
+                "exact_scores": exact_scores[media_type],
             }
             for media_type in score_distribution
         ],
@@ -3455,6 +3458,8 @@ def _aggregate_statistics_from_days(
         start_date,
         end_date,
         reading,
+        rating_items={kind: _distribution_items(acc.items_by_type, kind) for kind in distribution_types},
+        score_scale_max=score_scale_max,
     )
     clock.mark("rankings")
     streaks = build_streak_payload(

@@ -253,6 +253,18 @@ Top Content and Top Interests in `frontend/ui/StatisticsRankings.jsx` are fully 
 
 The shared rankings component labels these interest modes Countries and Languages. Snapshot reads refresh ranking artwork through the History backdrop cache for both PWA and Expo. Interest merging and studio consolidation live in `frontend/ui/statisticsInterestRows.js`, shared by the PWA island and the Expo Statistics screen.
 
+Average Rating uses the same React owned `InterestSection` and `RankedRows` as
+Top Interests, and `TrendBars` from `StatisticsActivity.jsx` for the exact
+distribution. Consumers are the PWA Statistics summary island and Expo Statistics
+on iOS and Android. The distribution keeps the leading rating selected until the
+pointer moves over a bar or the user taps one. `NavigableSheetScrollView` in
+`SheetCard.jsx` restores the ranking position on Back. The Expo sheet hosts use
+it for this navigation. The
+iOS navigation path uses React Native scrolling because SwiftUI does not expose
+the offset. The server summary remains a first paint fallback until hydration.
+Chromium desktop and phone verified the selector, drill-down and scroll position.
+Expo Go on iPhone 16 and Android API 35 verified the sheet and platform drill-down.
+
 The shared ranking rows distinguish backdrops from square and portrait art, use a controller icon for games, and label genre artwork with its selected contributor's media type. The Statistics summary shares compact card geometry and places the compact toolbar beside the hero on desktop and tablet widths from 768px. The shared and browser `MediaCard` implementations render poster-shaped podcast artwork whole over a blurred fill. Chromium reviewed the Statistics page at desktop, tablet and phone widths and the podcast poster; an iPad Expo preview reviewed the tablet toolbar, and iOS and Android Expo previews reviewed ranking rows and the poster. Existing owners and fallback retirement conditions are unchanged.
 
 Statistics Highlights supplies the `wrapTitle` and `subtitleAlways` model options to `frontend/ui/MediaCard.jsx` and `frontend/ui/MediaCard.web.jsx`. Those options keep the title and goal measurements visible in Comfortable cards on both surfaces. The Statistics fallback remains in `app/components/statistics/highlight_set.html` while the web summary island hydrates.
