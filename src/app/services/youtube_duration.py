@@ -15,6 +15,7 @@ from app.models import Episode, Movie, Sources, VideoPlay
 from app.play_duration import (
     VIDEO_DAY_SECONDS,
     VIDEO_MAX_SYNC_WINDOW,
+    is_reported_video_position,
     tracked_video_play_seconds,
 )
 from app.services.video_format import effective_format
@@ -275,6 +276,7 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
     )
     results = {}
     uncertain = set()
+    positions = set()
     # How long this viewer's sittings run, never less than the session limit.
     sitting = max(MAX_SESSION_GAP, profile.get(("session_span", "youtube"), {}).get("p80", 0))
     for p in plays:
@@ -285,6 +287,18 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
         if p.observed_seconds is not None:
             results[p.pk] = (p.observed_seconds, ["observed"])
             continue
+        # A reported position is more specific than a viewing profile. Keep a
+        # real earlier boundary when one exists, and never count a live edge as
+        # elapsed playback. Position remains a proxy for watch time.
+        if (
+            p.progress and runtime and 0 < runtime < DAY_SECONDS
+            and kind in ("regular", "short", "unknown")
+        ):
+            position = min(p.progress, runtime)
+            if gap is None or gap >= runtime:
+                results[p.pk] = (position, ["resume_position"])
+                positions.add(p.pk)
+                continue
         position_conflict = (
             p.progress and not p.from_progress_report and gap is not None
             and gap <= MAX_SESSION_GAP and p.progress > gap
@@ -370,7 +384,7 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
             width = int((end - start).total_seconds())
             ids = [p.pk for p in group[i:j] if p.pk in results]
             if ids and 0 < width <= MAX_SESSION_GAP:
-                _share_budget(results, ids, uncertain, width, "history_order_window")
+                _share_budget(results, ids, uncertain | positions, width, "history_order_window")
 
     windows = defaultdict(list)
     for p in plays:
@@ -445,6 +459,7 @@ def reconcile_days(user_id, days, *, metrics=None):
     metrics = Counter() if metrics is None else metrics
     changed_days = set()
     evidence_days = set()
+    confidence_days = set()
     changed_count = 0
     # Coalesce nearby dates, without loading an entire sparse history at once.
     blocks = []
@@ -482,6 +497,7 @@ def reconcile_days(user_id, days, *, metrics=None):
                     if (p.estimated_seconds, p.duration_evidence) == (seconds, evidence):
                         continue
                     before = tracked_video_play_seconds(p)
+                    was_reported = is_reported_video_position(p.progress, before, p.duration_evidence)
                     p.estimated_seconds, p.duration_evidence = seconds, evidence
                     after = tracked_video_play_seconds(p)
                     changed.append(p)
@@ -489,6 +505,8 @@ def reconcile_days(user_id, days, *, metrics=None):
                     if before == after:
                         metrics["evidence_only"] += 1
                         evidence_days.add(history_day_key(p.end_date))
+                        if was_reported != is_reported_video_position(p.progress, after, evidence):
+                            confidence_days.add(history_day_key(p.end_date))
                         continue
                     metrics["effective_changed"] += 1
                     metrics["from_unknown"] += int(before is None)
@@ -510,6 +528,11 @@ def reconcile_days(user_id, days, *, metrics=None):
     if evidence_days - changed_days - {None}:
         invalidate_history_days(user_id, evidence_days - changed_days - {None},
                                 reason="youtube_duration_evidence")
+    if confidence_days - changed_days - {None}:
+        from app.statistics_cache import invalidate_statistics_days
+
+        invalidate_statistics_days(user_id, confidence_days - changed_days - {None},
+                                   reason="youtube_duration_evidence")
     days = sorted(changed_days - {None})
     if days:
         metrics["dates_invalidated"] += len(days)
