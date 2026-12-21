@@ -659,7 +659,8 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
     const endDate = endDateStamp(dateValue);
     if (dialog.target === 'track') {
       const track = dialog.item;
-      if (!albumRemoteId) {
+      // The open track decides the endpoint. A previously opened album stays in state and must not claim it.
+      if (standaloneTrack || !albumRemoteId) {
         const result = await run('addTrackListen', {
           trackId: track.trackId,
           endDate,

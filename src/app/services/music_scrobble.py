@@ -848,13 +848,20 @@ def _get_or_create_track(metadata: ResolvedMusicMetadata, album: Album) -> Track
     title = metadata.track_title or "Unknown Track"
     track = None
 
-    def _position_taken(disc_number, exclude_id=None):
-        """Return the track holding this listen's number on a disc, if any."""
+    def _position_taken(disc_number, exclude_id=None, *, any_source=False):
+        """Return the track holding this listen's number on a disc, if any.
+
+        Identity matching looks at provider tracks only. A manual track is never
+        the same song as a scrobble, but it still occupies its number, so the
+        collision checks pass ``any_source`` to keep the unique position safe.
+        """
         if not metadata.track_number:
             return None
+        tracks = album.tracklist.all() if any_source else album.tracklist.filter(
+            source="musicbrainz",
+        )
         return (
-            album.tracklist.filter(
-                source="musicbrainz",
+            tracks.filter(
                 disc_number=disc_number,
                 track_number=metadata.track_number,
             )
@@ -899,7 +906,11 @@ def _get_or_create_track(metadata: ResolvedMusicMetadata, album: Album) -> Track
                     album=album,
                     musicbrainz_recording_id=metadata.musicbrainz_recording_id,
                     title=title,
-                    track_number=None if holder else metadata.track_number,
+                    track_number=(
+                        None
+                        if holder or _position_taken(disc_number, any_source=True)
+                        else metadata.track_number
+                    ),
                     disc_number=disc_number,
                     duration_ms=metadata.duration_ms,
                 )
@@ -908,11 +919,16 @@ def _get_or_create_track(metadata: ResolvedMusicMetadata, album: Album) -> Track
         if existing:
             track = existing
         else:
+            disc_number = metadata.disc_number or 1
             track, _ = Track.objects.get_or_create(
                 album=album,
                 title=title,
-                track_number=metadata.track_number,
-                disc_number=metadata.disc_number or 1,
+                track_number=(
+                    None
+                    if _position_taken(disc_number, any_source=True)
+                    else metadata.track_number
+                ),
+                disc_number=disc_number,
                 source="musicbrainz",
                 defaults={
                     "duration_ms": metadata.duration_ms,
@@ -931,7 +947,9 @@ def _get_or_create_track(metadata: ResolvedMusicMetadata, album: Album) -> Track
             track.musicbrainz_recording_id or metadata.musicbrainz_recording_id
         ),
     }
-    if _position_taken(metadata.disc_number or track.disc_number, track.id):
+    if _position_taken(
+        metadata.disc_number or track.disc_number, track.id, any_source=True,
+    ):
         del updates["track_number"], updates["disc_number"]
 
     changed_fields = []

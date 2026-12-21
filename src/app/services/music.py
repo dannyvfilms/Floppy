@@ -1775,13 +1775,22 @@ def _upsert_provider_track(album, track_data, defaults):
     """
     disc_number = track_data.get("disc_number", 1)
     track_number = track_data.get("track_number")
+    identity = {}
     if _manual_track_holds_position(album, disc_number, track_number):
         track_number = None
+        # Several displaced provider tracks share the empty position, so tell them
+        # apart by the recording (or the title when the provider gave none).
+        recording_id = defaults.get("musicbrainz_recording_id")
+        identity = (
+            {"musicbrainz_recording_id": recording_id}
+            if recording_id else {"title": defaults.get("title", "")}
+        )
     return Track.objects.update_or_create(
         album=album,
         source="musicbrainz",
         disc_number=disc_number,
         track_number=track_number,
+        **identity,
         defaults=defaults,
     )
 
