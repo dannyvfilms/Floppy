@@ -161,13 +161,11 @@ export function InterestSection({ data, kinds, mode, onMode, palette, Menu = Too
   const gold = palette.light ? '#805600' : palette.ratingStar;
   return <View>
     <StatisticsSectionHeading title={title}
-      subtitle={rating ? 'Highest average personal ratings.' : daily ? 'Average daily time by interest.' : 'What held your attention this period.'}
+      subtitle={rating ? 'Highest average personal ratings.' : !daily ? 'What held your attention this period.'
+        : active === 'mediaTypes' ? 'Average daily time by interest.' : 'Average daily time. Interests can overlap.'}
       icon={rating ? 'star' : 'pulse'} tint={rating ? gold : palette.link} palette={palette}
       menu={<StatisticsModeMenu Menu={Menu} id={rating ? 'rating-interests' : daily ? 'activity-interests' : 'top-interests'} title={title}
         modes={modes} keys={keys} active={active} change={onMode} palette={palette} />} />
-    {daily && active !== 'mediaTypes' ? <Text style={[styles.headingSubtitle, { color: palette.textMuted }]}>
-      A title can contribute to more than one interest.
-    </Text> : null}
     <RankedRows rows={rows.map(row => ({
       ...row,
       typeLabel: active === 'studios' && row.studioCount > 1 ? `${row.studioCount} Studios`

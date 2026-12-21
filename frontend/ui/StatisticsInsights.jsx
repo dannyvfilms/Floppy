@@ -2,9 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
 import { textRoles } from './textRoles';
-import { BreakdownRow, GroupHeading, BreakdownCard, SWATCHES } from './GroupedRows';
+import { BreakdownRow, GroupHeading, BreakdownCard } from './GroupedRows';
 import { InterestSection, RankedRows, StatisticsSectionHeading, TYPE_ICONS } from './StatisticsRankings';
-import { TrendBars } from './StatisticsActivity';
+import { Insight, TrendBars } from './StatisticsActivity';
 import {
   activityInsight,
   dailyActivityMetric,
@@ -53,41 +53,72 @@ function Card({ rows, palette, variant, ...card }) {
   </BreakdownCard>;
 }
 
-function ActivityComposition({ model, totalMinutes, palette }) {
-  const days = count(model.rangeDays, 'calendar day', 'calendar days');
+// The daily mix drawn like Rating Distribution: a readout, then one column per
+// media type in its own color with its time and share written under it.
+function ActivityComposition({ model, palette }) {
+  const [active, setActive] = useState(null);
+  useEffect(() => setActive(null), [model.daily, model.mix.length]);
+  const color = palette.light ? '#3546a3' : palette.link;
+  const [leader] = model.mix;
+  const picked = model.mix[active ?? 0];
+  const days = count(model.rangeDays, 'day', 'days');
+  const sentence = !picked ? 'Nothing logged in this period.'
+    : model.mix.length === 1 ? `${picked.label} only: ${picked.tracked} over ${days}.`
+      : active === null ? `${leader.label} leads with ${leader.daily} a day.`
+        : `${picked.label}: ${picked.daily} a day, ${picked.share} of your time.`;
   return <View testID="stats-activity-composition" style={styles.section}>
-    <StatisticsSectionHeading title="Where Your Time Goes" subtitle="Average per calendar day."
-      icon="pulse" tint={palette.link} palette={palette} />
-    <View style={[styles.composition, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-      <Text testID="stats-insight-value" style={[textRoles.display, styles.figures, { color: palette.link }]}>
-        {model.daily}
-      </Text>
-      <Text style={[textRoles.secondary, { color: palette.textSecondary }]}>
-        Per day · {formatDailyMinutes(totalMinutes)} tracked over {days}, including inactive days.
-      </Text>
-      {model.mix.length > 1 ? <>
-        <View accessible={false} style={[styles.compositionBar, { backgroundColor: palette.surfaceStrong }]}>
-          {model.mix.map(type => <View key={type.kind}
-            style={{ flex: type.minutes, backgroundColor: type.color }} />)}
-        </View>
-        <View style={styles.compositionRows}>
-          {model.mix.map(type => <View key={type.kind} accessible
-            accessibilityLabel={`${type.label}: ${type.daily} per day, ${type.share} of tracked time`}
-            style={styles.compositionRow}>
-            <View style={[styles.compositionDot, { backgroundColor: type.color }]} />
-            <Text style={[textRoles.body, styles.compositionLabel, { color: palette.text }]}>{type.label}</Text>
-            <View style={styles.compositionValue}>
-              <Text style={[textRoles.label, styles.figures, { color: palette.text }]}>{type.daily}</Text>
-              <Text style={[textRoles.meta, { color: palette.textMuted }]}>{type.share}</Text>
-            </View>
-          </View>)}
-        </View>
-      </> : null}
+    <StatisticsSectionHeading title="Daily Mix" subtitle={`Average over ${days}, quiet days included.`}
+      icon="pulse" tint={color} palette={palette} />
+    <Insight large testID="stats-insight-value" headline={`${model.daily} a day`} sentence={sentence}
+      color={color} palette={palette} />
+    {model.mix.length > 1 ? <TrendBars solid hoverOnMove color={color} palette={palette} leader={0}
+      active={active} onPick={setActive} minSlotWidth={68} labelWidth={68} testID="stats-activity-mix-bar"
+      bars={model.mix.map(type => ({
+        name: type.kind, short: type.label, value: type.minutes, color: type.color,
+        lines: [type.daily, type.share],
+        accessibilityLabel: `${type.label}: ${type.daily} per day, ${type.share} of tracked time`,
+      }))} /> : null}
+    {model.activeDays ? <Text style={[textRoles.secondary, { color: palette.textSecondary }]}>
+      Active on {model.activeDays.toLocaleString()} of {days}
+      {model.activeShare ? ` (${model.activeShare}%)` : ''}, {model.activeDayAverage} on an active day.
+    </Text> : null}
+  </View>;
+}
+
+// Supporting figures under one heading: no card, no disclosure.
+function Facts({ title, subtitle, facts, palette }) {
+  if (!facts.length) return null;
+  return <View style={styles.section}>
+    <StatisticsSectionHeading title={title} subtitle={subtitle} icon="layers" tint={palette.link} palette={palette} />
+    <View style={styles.factRow}>
+      {facts.map(fact => <Fact key={fact.key} label={fact.label} value={fact.value} palette={palette} />)}
     </View>
   </View>;
 }
 
-function Activity({ model: source, palette, variant, Menu, detail, onDetail, onSelectHighlight }) {
+function Years({ years, palette }) {
+  const [active, setActive] = useState(null);
+  useEffect(() => setActive(null), [years.rows.length]);
+  const color = palette.light ? '#3546a3' : palette.link;
+  const rows = [...years.rows].reverse();
+  const unit = years.columns[0].toLowerCase();
+  const bars = rows.map(row => ({
+    name: row.label, short: row.label, value: row.counts[0],
+    lines: [row.values[0], ...(years.columns[1] ? [`${row.values[1]} finished`] : [])],
+    accessibilityLabel: `${row.label}: ${row.values.map((value, index) => `${value} ${years.columns[index].toLowerCase()}`).join(', ')}`,
+  }));
+  return <View style={styles.section}>
+    <StatisticsSectionHeading title="By Year" subtitle={`${years.columns[0]} in each calendar year.`}
+      icon="calendar" tint={color} palette={palette} />
+    <TrendBars bars={bars} color={color} palette={palette} leader={bars.length - 1} active={active} onPick={setActive}
+      hoverOnMove minSlotWidth={72} labelWidth={72} testID="stats-activity-year-bar" />
+    <Text style={[textRoles.meta, { color: palette.textMuted }]}>
+      {bars[active ?? bars.length - 1].lines[0]} {unit} in {bars[active ?? bars.length - 1].name}.
+    </Text>
+  </View>;
+}
+
+function Activity({ model: source, palette, Menu, detail, onDetail, onSelectHighlight }) {
   const [mode, setMode] = useState('genres');
   const selected = source.mediaTypes?.selected || [];
   const insights = source.insights;
@@ -98,82 +129,48 @@ function Activity({ model: source, palette, variant, Menu, detail, onDetail, onS
   const hasInterests = Object.keys(source.rankings?.interestModes || {}).some(key =>
     kinds.some(kind => source.rankings?.interests?.[key]?.[kind]?.length));
   const metric = row => dailyActivityMetric(row, rangeDays, summary.totalMinutes, insights?.durationFormat);
-  const shared = { palette, variant };
-  const typed = (values, columns) => values.map((entry, index) => columns[index] === 'Hours'
-    ? entry : `${entry} ${columns[index].toLowerCase()}`);
-  const monthly = model.rows.find(row => row.key === 'per_month') || model.rows[0];
-  const finished = model.reading.filter(row => row.finished);
-  const readingActivity = model.reading.filter(row => row.key.endsWith('-units') || row.key.endsWith('-listening'));
-  const readingCompletion = model.reading.filter(row => row.finished || row.key.includes('-length-'));
-  const years = model.years;
+  const single = selected.length === 1;
+  const rates = single ? model.rows.flatMap(row => row.values.map((value, index) => ({
+    key: `${row.key}-${index}`, label: `${model.columns[index]} ${row.label.toLowerCase()}`, value,
+  }))).filter(fact => !['0', '0min'].includes(fact.value)) : [];
   if (detail) return <View testID="stats-activity-detail" style={styles.body}>
-    <Text testID="stats-insight-value" style={[textRoles.display, styles.figures, { color: palette.link }]}>
-      {metric(detail).metricLabel}
-    </Text>
-    <Text style={[textRoles.secondary, { color: palette.textSecondary }]}>
-      Per day · {metric(detail).dailyShare} of tracked time
-    </Text>
-    <StatisticsSectionHeading title="Contributing Content" subtitle="Average daily contribution to this interest."
-      icon="layers" tint={palette.link} palette={palette} />
-    <RankedRows rows={detail.rows.map(metric)} palette={palette} narrow limit={false}
-      testID="stats-activity-contributors" canOpen={row => Boolean(row.href)} onSelect={onSelectHighlight}
-      supportingText={row => `${row.dailyShare} of tracked time`} />
+    <Insight large testID="stats-insight-value" headline={`${metric(detail).metricLabel} a day`}
+      sentence={`${metric(detail).dailyShare} of your tracked time.`}
+      color={palette.light ? '#3546a3' : palette.link} palette={palette} />
+    <View>
+      <StatisticsSectionHeading title="Contributing Content" subtitle="Average daily contribution to this interest."
+        icon="layers" tint={palette.link} palette={palette} />
+      <RankedRows rows={detail.rows.map(metric)} palette={palette} narrow limit={false}
+        testID="stats-activity-contributors" canOpen={row => Boolean(row.href)} onSelect={onSelectHighlight}
+        supportingText={row => `${row.dailyShare} of tracked time`} />
+    </View>
     {detail.count > detail.rows.length ? <Text style={[textRoles.meta, { color: palette.textMuted }]}>
       Showing {detail.rows.length.toLocaleString()} of {detail.count.toLocaleString()} contributing titles.
     </Text> : null}
   </View>;
-  return <>
-    <ActivityComposition model={model} totalMinutes={summary.totalMinutes} palette={palette} />
+  return <View style={styles.body}>
+    <ActivityComposition model={model} palette={palette} />
     {hasInterests ? <InterestSection data={source.rankings} kinds={kinds} mode={mode} onMode={setMode}
       palette={palette} Menu={Menu} narrow denominator={summary.totalMinutes} dailyDays={rangeDays || 0}
       durationFormat={insights?.durationFormat} onSelect={onDetail} /> :
       <Text style={[textRoles.secondary, { color: palette.textMuted }]}>No interest data in this period.</Text>}
-    {model.habits.length ? <Section title="Activity Habits" {...shared}>
-      <Card {...shared} label="habits" defaultExpanded
-        title={model.activeDays ? count(model.activeDays, 'active day', 'active days') : model.habits[0].value}
-        meta={model.activeShare === null ? null : `${model.activeShare}%`}
-        segments={model.activeShare === null ? null : [{ key: 'active', value: 1, color: SWATCHES[2] }]}
-        fill={model.activeShare ?? 0}
-        caption={model.activeDay ? `${model.activeDay} on an active day` : model.habits[0].label}
-        rows={model.habits.filter(row => !['active-share', 'active-day'].includes(row.key))} />
-    </Section> : null}
-    {selected.length === 1 && monthly ? <Section title="Consumption Rates" {...shared}>
-      <Card {...shared} label="rates and media types"
-        title={`${typed(monthly.values, model.columns)[0]} ${monthly.label.replace('Per', 'a')}`}
-        meta={typed(monthly.values, model.columns)[1]}
-        segments={null} defaultExpanded
-        caption={`${model.total} tracked`}
-        rows={[
-          ...model.rows.map(row => ({ key: row.key, label: row.label, value: typed(row.values, model.columns).join(' · ') })),
-        ]} />
-    </Section> : null}
-    {years ? <Section title="By Year" {...shared}>
-      <Card {...shared} label="years" defaultExpanded
-        title={`${years.rows[0].values[0]} ${years.columns[0].toLowerCase()} in ${years.rows[0].label}`}
-        segments={null}
-        caption={count(years.rows.length, 'year', 'years')}
-        rows={years.rows.map(row => ({ key: row.key, label: row.label,
-          value: row.values.map((entry, column) => `${entry} ${years.columns[column].toLowerCase()}`).join(' · ') }))} />
-    </Section> : null}
-    {selected.length === 1 && readingActivity.length ? <Section title="Reading Activity" {...shared}>
-      <Card {...shared} label="reading activity" defaultExpanded title={readingActivity[0].value}
-        caption={readingActivity[0].label} segments={null}
-        rows={readingActivity.slice(1)} />
-    </Section> : null}
-    {selected.length === 1 && readingCompletion.length ? <Section title="Finished Reads" {...shared}>
-      <Card {...shared} label="finished reads" defaultExpanded
-        title={finished.length ? `${sum(finished.map(row => row.finished)).toLocaleString()} finished` : readingCompletion[0].value}
-        segments={finished.length ? finished.map(row => ({ key: row.key, value: row.finished, color: row.color })) : null}
-        caption={finished.length ? null : readingCompletion[0].label}
-        rows={readingCompletion} />
-    </Section> : null}
-    {selected.length === 1 && selected[0] === 'podcast' && model.longest.length ? <Section title="Longest Podcast Episodes" {...shared}>
-      <Card {...shared} label="episodes" defaultExpanded title={model.longest[0].duration} caption={model.longest[0].title}
-        segments={null}
-        rows={model.longest.map((row, index) => ({ key: `${index}:${row.title}`,
-          label: [row.title, row.show].filter(Boolean).join(' · '), value: row.duration }))} />
-    </Section> : null}
-  </>;
+    <Facts title="Habits" subtitle="How your time breaks down." palette={palette}
+      facts={model.habits.filter(row => !['active-share', 'active-day'].includes(row.key))} />
+    {single ? <Facts title="Pace" subtitle="Your average rate in this period." palette={palette}
+      facts={rates} /> : null}
+    {single ? <Facts title="Reading" subtitle="What you read and finished." palette={palette}
+      facts={model.reading} /> : null}
+    {model.years ? <Years years={model.years} palette={palette} /> : null}
+    {single && selected[0] === 'podcast' && model.longest.length ? <View style={styles.section}>
+      <StatisticsSectionHeading title="Longest Episodes" subtitle="Your longest podcast listens."
+        icon="trophy" tint={palette.ratingStar} palette={palette} />
+      <RankedRows narrow limit={false} palette={palette} testID="stats-activity-longest" canOpen={() => false}
+        supportingText={() => ''} rows={model.longest.map((row, index) => ({
+          key: `${index}:${row.title}`, title: row.title, kind: 'podcast', typeLabel: row.show || 'Podcast',
+          metricLabel: row.duration, metricWide: true,
+        }))} />
+    </View> : null}
+  </View>;
 }
 
 function Rating({ model, palette, Menu, detail, onDetail, onSelectHighlight }) {
@@ -269,7 +266,7 @@ function prettyRange(start, end) {
 
 // One supporting fact (S-METRIC-DETAIL): a meta label above a tabular value, with an optional
 // meta line for the dates that belong to it. Label, value and detail never share a text run.
-function StreakFact({ label, value, detail, palette, testID }) {
+function Fact({ label, value, detail, palette, testID }) {
   return <View testID={testID} style={styles.fact}>
     <Text style={[textRoles.meta, { color: palette.textMuted }]}>{label}</Text>
     <Text style={[textRoles.cardTitle, styles.figures, { color: palette.text }]}>{value}</Text>
@@ -297,12 +294,12 @@ function StreakHeadline({ streak, palette }) {
       {currentDates ? <Text style={[textRoles.secondary, { color: palette.textMuted }]}>{currentDates}</Text> : null}
     </View>
     <View style={[styles.streakFacts, { borderTopColor: palette.border }]}>
-      <StreakFact testID="stats-insight-streak-longest" label="Longest streak" value={dayCount(streak.longest)}
+      <Fact testID="stats-insight-streak-longest" label="Longest streak" value={dayCount(streak.longest)}
         detail={longestDates} palette={palette} />
       {hasMeta ? <View testID="stats-insight-streak-meta" style={styles.streakFactRow}>
-        {streak.activeDays ? <StreakFact label="Active days" value={Number(streak.activeDays).toLocaleString()}
+        {streak.activeDays ? <Fact label="Active days" value={Number(streak.activeDays).toLocaleString()}
           palette={palette} /> : null}
-        {streak.latest ? <StreakFact label="Latest activity" value={prettyDate(streak.latest)} palette={palette} /> : null}
+        {streak.latest ? <Fact label="Latest activity" value={prettyDate(streak.latest)} palette={palette} /> : null}
       </View> : null}
     </View>
   </View>;
@@ -500,11 +497,5 @@ const styles = StyleSheet.create({
   fact: { gap: 1, minWidth: 120 },
   // F-TYPE: numbers that change or compare use tabular figures.
   figures: { fontVariant: ['tabular-nums'] },
-  composition: { borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, padding: 16, gap: 8 },
-  compositionBar: { height: 12, borderRadius: 6, overflow: 'hidden', flexDirection: 'row', marginTop: 8 },
-  compositionRows: { gap: 10, marginTop: 4 },
-  compositionRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  compositionDot: { width: 10, height: 10, borderRadius: 5 },
-  compositionLabel: { flex: 1, minWidth: 0 },
-  compositionValue: { alignItems: 'flex-end' },
+  factRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 24, rowGap: 12 },
 });

@@ -29,10 +29,12 @@ export function formatMinutes(minutes, format = 'hours_minutes') {
 export function formatDailyMinutes(minutes, format = 'hours_minutes') {
   const seconds = Math.round(Math.max(0, number(minutes)) * 60);
   if (!seconds) return number(minutes) > 0 ? '<1s' : '0m';
-  const days = format === 'long_units' ? Math.floor(seconds / 86400) : 0;
-  const hours = Math.floor((seconds - days * 86400) / 3600);
-  const mins = Math.floor(seconds % 3600 / 60);
-  const secs = seconds % 60;
+  // Seconds only say something when there is less than a minute to show.
+  const shown = seconds < 60 ? seconds : Math.round(seconds / 60) * 60;
+  const days = format === 'long_units' ? Math.floor(shown / 86400) : 0;
+  const hours = Math.floor((shown - days * 86400) / 3600);
+  const mins = Math.floor(shown % 3600 / 60);
+  const secs = shown % 60;
   return [days && `${days}d`, hours && `${hours}h`, mins && `${mins}m`, secs && `${secs}s`]
     .filter(Boolean).join(' ');
 }
@@ -122,7 +124,8 @@ function history(kinds, types) {
   return {
     years: years.length > 1 ? {
       columns: series.map(([label]) => label),
-      rows: years.map(year => ({ key: year, label: year, values: series.map(([, values]) => amount(values[year] || 0)) })),
+      rows: years.map(year => ({ key: year, label: year, counts: series.map(([, values]) => number(values[year])),
+        values: series.map(([, values]) => amount(values[year] || 0)) })),
     } : null,
     reading,
     longest: kinds.includes('podcast') ? types.podcast?.longest || [] : [],
@@ -169,7 +172,7 @@ export function activityInsight(insights, selected, { totalMinutes, rangeDays })
   const mix = (number(totalMinutes) > 0 && number(rangeDays) > 0 ? kinds : []).map(kind => ({
     kind, label: types[kind].label, color: types[kind].color, minutes: number(types[kind].minutes),
   })).filter(type => type.minutes > 0).sort((a, b) => b.minutes - a.minutes)
-    .map(type => ({ ...type, time: duration(type.minutes),
+    .map(type => ({ ...type, time: duration(type.minutes), tracked: formatDailyMinutes(type.minutes, format),
       daily: formatDailyMinutes(number(rangeDays) > 0 ? type.minutes / rangeDays : 0, format),
       share: timeShare(type.minutes, number(totalMinutes)) }));
   return {
@@ -181,6 +184,7 @@ export function activityInsight(insights, selected, { totalMinutes, rangeDays })
     activeDays: days,
     activeShare: days && number(rangeDays) ? Math.round(days / rangeDays * 100) : null,
     activeDay: days ? duration(number(totalMinutes) / days) : null,
+    activeDayAverage: days ? formatDailyMinutes(number(totalMinutes) / days, format) : null,
     columns: columns.map(column => column.unit),
     rows: periods.map(([key, label]) => ({ key, label, values: columns.map(column => value(column, key)) })),
     habits,

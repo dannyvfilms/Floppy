@@ -3,6 +3,10 @@
 Average Daily Activity: `StatisticsInsights.jsx` owns composition and context;
 `StatisticsRankings.jsx` owns the shared interest rows and
 `statisticsInterestRows.js` supplies their merged populations.
+`StatisticsActivity.jsx` owns `TrendBars` and `Insight`, used by the daily mix,
+yearly counts, Rating Distribution and Activity Trends.
+`expo/app/components/SheetHost.ios.jsx` keeps the navigable Statistics sheet body
+out of flow: in flow, a tall body sized the sheet to itself and nothing scrolled.
 `StatisticsSummary.jsx` owns the sheet state; the PWA summary island and
 `expo/app/screens/StatisticsScreen.jsx` host it. These surfaces are fully React
 owned; the server summary remains a first paint fallback until the PWA page

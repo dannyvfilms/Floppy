@@ -1,7 +1,11 @@
 # UI component register
 
 Average Daily Activity is fully React owned by `StatisticsInsights.jsx` and
-`StatisticsRankings.jsx` on the PWA and Expo Statistics screens. The composition
+`StatisticsRankings.jsx` on the PWA and Expo Statistics screens. The daily mix
+is one `TrendBars` column per media type (the chart Activity Trends and Rating
+Distribution use, which now accepts a color and captions per bar), supporting
+figures are plain facts under section headings, and yearly counts reuse the same
+chart. The composition
 and activity interest rows use the summary's calendar days; drill-down uses the
 existing sheet header and scroll restoration. Native opens at full height to
 show the breakdown. The server summary remains the first paint fallback until
