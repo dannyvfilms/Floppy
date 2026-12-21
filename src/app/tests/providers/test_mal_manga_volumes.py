@@ -61,3 +61,28 @@ class MALMangaVolumesTests(TestCase):
         self.assertIsNone(metadata["max_progress_volumes"])
         self.assertIsNone(metadata["details"]["number_of_volumes"])
         self.assertEqual(metadata["media_type"], MediaTypes.MANGA.value)
+
+
+class ManualMangaVolumesTests(TestCase):
+    """The manual provider response carries the volume total too."""
+
+    @patch("app.custom_metadata.build_manual_detail_payload")
+    def test_manual_manga_metadata_includes_the_volume_total(self, mock_details):
+        from app.models import Item, Sources
+        from app.providers import manual
+
+        Item.objects.create(
+            media_id="manual-manga",
+            source=Sources.MANUAL.value,
+            media_type=MediaTypes.MANGA.value,
+            title="Manual Manga",
+            image="http://example.com/image.jpg",
+        )
+
+        mock_details.return_value = {"number_of_volumes": 12}
+        metadata = manual.metadata("manual-manga", MediaTypes.MANGA.value)
+        self.assertEqual(metadata["max_progress_volumes"], 12)
+
+        mock_details.return_value = {}
+        metadata = manual.metadata("manual-manga", MediaTypes.MANGA.value)
+        self.assertIsNone(metadata["max_progress_volumes"])
