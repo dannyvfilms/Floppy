@@ -80,7 +80,7 @@ fails. Then find how the page you are editing already presents the same kind of 
 open its screen file (`expo/app/screens/<Page>Screen.jsx`) and its shared view, and
 search for `renderSheet`, `RatingSheet`, `AdaptivePresentationSheet` and `ModalSheet`.
 Reuse that path. Statistics, for example, presents every read-only panel through
-`RatingSheet` with the page's `renderRankingSheet`. Put actions at the top of the body: a pinned footer was off-screen in the Duo sheet.
+`RatingSheet` with the page's `renderRankingSheet`. Give the sheet `actions`: `AdaptivePresentationSheet` shows them in the Duo rail beside Close and in a bottom bar elsewhere. Do not put them at the top of the body, and keep the subtitle to one line (a two-line subtitle pushes the header into the top edge).
 
 - A new panel, preview or details view is a sheet. Use `RatingSheet` with the page's
   existing `renderSheet`. `Dialog` is only the browser fallback inside `RatingSheet`

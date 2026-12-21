@@ -27,9 +27,9 @@ const entries = {
 };
 
 const actions = {
-  copy: { value: 'copy', action: 'copy' },
-  share: { value: 'share', action: 'share' },
-  download: { value: 'download', action: 'download' },
+  copy: { value: 'copy', action: 'copy', systemImage: 'doc.on.doc' },
+  share: { value: 'share', action: 'share', systemImage: 'square.and.arrow.up' },
+  download: { value: 'download', action: 'download', systemImage: 'arrow.down.circle' },
 };
 
 /** Menu rows for the named entries, labelled from `labels` over the defaults. */

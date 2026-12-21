@@ -203,7 +203,7 @@ export function StatisticsToolbar({
     setExportState({ busy: true, message: labels.exporting });
     try {
       const doc = await exporter.load(option);
-      setPreview({ option, doc });
+      setPreview({ option, doc, subtitle: `${rangeLabel} · ${mediaLabel}` });
       setExportState({ busy: false, message: '' });
     } catch (failure) {
       console.warn('Statistics export failed', failure);
@@ -225,6 +225,9 @@ export function StatisticsToolbar({
       setExportState({ busy: false, message: labels.exportFailed, failed: true });
     }
   };
+  const previewActions = (exporter?.actions || []).map(action => ({
+    key: action.value, label: action.label, systemImage: action.systemImage, onPress: () => runAction(action),
+  }));
   // Commands, not choices: the menu carries no checkmarks.
   const exportControl = exporter?.options?.length ? {
     accessibilityLabel: labels.export, busy: exportState.busy,
@@ -271,12 +274,12 @@ export function StatisticsToolbar({
       {exportState.message}
     </Text> : null}
     <RatingSheet renderSheet={renderSheet} open={Boolean(preview)} title={preview?.option.title}
-      subtitle={preview?.doc.filename} closeLabel={labels.closePreview} onClose={() => setPreview(null)}
-      palette={palette} fitContent>
-      <View style={[styles.actions, styles.previewActions]}>
-        {(exporter?.actions || []).map(action => <Button key={action.value} label={action.label}
-          onPress={() => runAction(action)} palette={statisticsButtonPalette(palette)} />)}
-      </View>
+      subtitle={preview?.subtitle} closeLabel={labels.closePreview} onClose={() => setPreview(null)}
+      palette={palette} fitContent actions={previewActions}
+      footer={renderSheet ? undefined : <View style={[styles.actions, styles.previewActions]}>
+        {previewActions.map(action => <Button key={action.key} label={action.label}
+          disabled={action.disabled} onPress={action.onPress} palette={statisticsButtonPalette(palette)} />)}
+      </View>}>
       <View testID='stats-export-preview' style={[styles.previewBody, { borderColor: palette.border }]}>
         {previewChunks.map((chunk, index) => <Text key={index} selectable testID={index ? undefined : 'stats-export-content'}
           style={[styles.previewText, { color: palette.textSecondary }]}>{chunk}</Text>)}
@@ -326,8 +329,8 @@ const styles = StyleSheet.create({
   dialog: { width: 400, maxWidth: '92%', maxHeight: '85%', borderRadius: 12, borderWidth: 1 },
   fields: { gap: 12, padding: 16 },
   heading: { fontSize: 16, fontWeight: '700' },
-  previewActions: { justifyContent: 'flex-start', flexWrap: 'wrap' },
-  previewBody: { marginTop: 4, padding: 12, borderWidth: 1, borderRadius: 8 },
+  previewActions: { justifyContent: 'flex-end', flexWrap: 'wrap', padding: 12 },
+  previewBody: { marginTop: 0, padding: 12, borderWidth: 1, borderRadius: 8 },
   previewText: { fontFamily: 'Menlo, Consolas, monospace', fontSize: 12, lineHeight: 17 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
 });

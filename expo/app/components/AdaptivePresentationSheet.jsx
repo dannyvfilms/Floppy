@@ -47,7 +47,7 @@ const ghostToolbarPalette = palette => ({ ...palette, ghost: {
 export function AdaptivePresentationSheet({ children, title, subtitle, onClose, onRequestClose, titleColor = '#fff',
   subtitleColor = titleColor, snapPoints = ['half', 'full'],
   railItems, railValue, onRailChange, onDismissed, hostNestedOverlays = true,
-  cancelLabel, primaryAction, dismissGuarded = false, back, onDismiss: navigationDismiss, ...props }) {
+  cancelLabel, primaryAction, actions, dismissGuarded = false, back, onDismiss: navigationDismiss, ...props }) {
   const insets = useSheetInsets();
   const railEdge = useNativeSheetClose(insets);
   const nativeClose = Boolean(railEdge && title && onClose);
@@ -61,6 +61,13 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
     key: 'primary', label: primaryAction.label, systemImage: 'checkmark',
     onPress: primaryAction.onPress, disabled: Boolean(primaryAction.disabled || primaryAction.busy),
   }] : [];
+  // Read-only actions (`actions`: { key, label, systemImage, onPress, disabled }) sit in the Duo rail with the
+  // close button, and in a bar at the bottom of the sheet everywhere else.
+  const railActions = nativeClose ? (actions || []).map(action => ({ ...action })) : [];
+  const actionBar = !nativeClose && actions?.length ? <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8,
+    padding: 12, paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, borderTopWidth: 1, borderColor: palette.border }}>
+    {actions.map(action => <Button key={action.key} label={action.label} disabled={action.disabled} onPress={action.onPress} palette={palette} />)}
+  </View> : null;
   const body = typeof children === 'function' ? children({ rail }) : children;
   const headerTitle = <View style={toolbar ? { flex: 1, alignItems: 'center', marginRight: nativeClose ? 52 : 0, transform: [{ translateY: nativeClose ? -NATIVE_CLOSE_LIFT : 0 }] } : { marginRight: 52, gap: 3, transform: [{ translateY: nativeClose ? -NATIVE_CLOSE_LIFT : 0 }] }}>
     <Title size="sheet" level={1} numberOfLines={1} color={titleColor} style={toolbar ? { textAlign: 'center' } : undefined}>{title}</Title>
@@ -69,7 +76,7 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
   return <SheetContainer snapPoints={snapPoints} showDragIndicator contentPadding={0} dismissGuarded={dismissGuarded} preventInteractiveDismiss={editorToolbar}
     onDismiss={dismissGuarded ? requestClose : (navigationDismiss || onClose)} {...props}>
     <SheetHost nativeClose={nativeClose} onClose={requestClose}
-      railItems={rail ? railItems : null} railButtons={railPrimary} railValue={railValue} onRailChange={onRailChange}><RailModalProvider enabled={hostNestedOverlays}><View style={{ flex: 1 }}>
+      railItems={rail ? railItems : null} railButtons={[...railPrimary, ...railActions]} railValue={railValue} onRailChange={onRailChange}><RailModalProvider enabled={hostNestedOverlays}><View style={{ flex: 1 }}>
       {title ? toolbar ? <View style={{ minHeight: 80, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: nativeClose ? 16 : 16 + insets.left, paddingRight: nativeClose ? 16 : 16 + insets.right }}>
         {back ? <SheetBackButton label={back.label} onPress={back.onPress} palette={palette} /> : null}
         {!nativeClose && cancelLabel ? <Button label={cancelLabel} tone="ghost" size="sm"
@@ -89,6 +96,7 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
         // The native rail reserves its full width; the sheet body previously extended 16pt into it.
         marginLeft: nativeClose && railEdge === 'left' ? -16 : 0,
         marginRight: nativeClose && railEdge === 'right' ? -16 : 0 }}>{body}</View>
+      {actionBar}
       {/* Nested selectors must appear above the sheet, not behind its native controller. */}
       <RailModalHost />
       {onDismissed ? <SheetDismissal onDismissed={onDismissed} /> : null}
