@@ -101,7 +101,7 @@ from app.history_entry_builders import (  # noqa: F401
     _attach_entry_score,
     _build_episode_entry,
     _build_movie_entry,
-    _build_music_album_entries,
+    _build_music_play_entry,
     _build_video_play_entry,
     _entry_dates,
     _format_boardgame_plays,
@@ -680,86 +680,57 @@ def _build_reading_entries(
 
 
 def _build_music_entries(user, music_entries, genre_filters, start_date, end_date):
-    """Build history entries for music, grouped by album and day."""
-    music_history_records_scanned = 0
-    music_by_album_day = defaultdict(list)
-    album_lookup = {}
-
-    for music in music_entries:
-        album_id = music.album_id if music.album else None
-        if album_id and music.album:
-            album_lookup[album_id] = music.album
-
-        days_played = set()
-        for history_record in music.history.all():
-            music_history_records_scanned += 1
-            history_user = getattr(history_record, "history_user", None)
-            if history_user is not None and history_user != user:
-                continue
-            history_end_date = getattr(history_record, "end_date", None)
-            if history_end_date:
-                if start_date and history_end_date < start_date:
-                    continue
-                if end_date and history_end_date > end_date:
-                    continue
-                play_time = _localize_datetime(history_end_date)
-                if play_time:
-                    days_played.add(play_time.date())
-
-        for day_date in days_played:
-            key = (album_id, day_date)
-            if music not in music_by_album_day[key]:
-                music_by_album_day[key].append(music)
-
+    """Build one history entry per distinct music listen."""
+    music_entries = list(music_entries)
+    album_ids = {music.album_id for music in music_entries if music.album_id}
     track_duration_cache = {}
-    album_ids_with_music = list(album_lookup.keys())
-    if album_ids_with_music:
-        tracks_qs = Track.objects.filter(
-            album_id__in=album_ids_with_music,
-            duration_ms__isnull=False,
+    if album_ids:
+        tracks = Track.objects.filter(
+            album_id__in=album_ids, duration_ms__isnull=False,
         ).values("album_id", "title", "duration_ms", "musicbrainz_recording_id")
-        for track_data in tracks_qs:
-            track_duration_cache[(track_data["album_id"], track_data["title"])] = (
-                track_data["duration_ms"]
-            )
-            if track_data["musicbrainz_recording_id"]:
-                track_duration_cache[
-                    ("recording", track_data["musicbrainz_recording_id"])
-                ] = track_data["duration_ms"]
+        for track in tracks:
+            track_duration_cache[(track["album_id"], track["title"])] = track["duration_ms"]
+            if track["musicbrainz_recording_id"]:
+                track_duration_cache[("recording", track["musicbrainz_recording_id"])] = track["duration_ms"]
 
     album_scores = {}
-    if album_ids_with_music:
+    if album_ids:
         for tracker in AlbumTracker.objects.filter(
-            user=user, album_id__in=album_ids_with_music
+            user=user, album_id__in=album_ids,
         ).values("album_id", "score"):
             if tracker["score"] is not None:
                 album_scores[tracker["album_id"]] = tracker["score"]
 
     entries = []
-    for (album_id, day_date), album_music_entries in music_by_album_day.items():
-        album = album_lookup.get(album_id)
+    album_days = set()
+    records_scanned = 0
+    for music in music_entries:
+        album = music.album
         if genre_filters and album:
             album_genres = _coerce_genre_list(album.genres) if album.genres else []
             artist_genres = (
                 _coerce_genre_list(album.artist.genres)
-                if album.artist and album.artist.genres
-                else []
+                if album.artist and album.artist.genres else []
             )
-            all_genres_lower = {str(g).lower() for g in album_genres + artist_genres}
-            if not all_genres_lower & set(genre_filters):
+            if not {str(genre).lower() for genre in album_genres + artist_genres} & set(genre_filters):
                 continue
-        entry = _build_music_album_entries(
-            album_music_entries,
-            album,
-            day_date,
-            user,
-            track_duration_cache,
-            album_scores,
-        )
-        if entry:
-            entries.append(entry)
-
-    return entries, music_history_records_scanned, len(music_by_album_day)
+        seen_play_times = set()
+        for record in music.history.all():
+            records_scanned += 1
+            if record.history_user_id not in (None, user.id):
+                continue
+            end = record.end_date
+            if not end or (start_date and end < start_date) or (end_date and end > end_date):
+                continue
+            if end in seen_play_times:
+                continue
+            seen_play_times.add(end)
+            play_time = _localize_datetime(end)
+            if not play_time:
+                continue
+            album_days.add((music.album_id, play_time.date()))
+            entries.append(_build_music_play_entry(music, play_time, track_duration_cache, album_scores))
+    return entries, records_scanned, len(album_days)
 
 
 def _build_podcast_entries(user, podcast_history_records, podcasts_lookup):
