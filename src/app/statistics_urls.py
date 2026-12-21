@@ -17,7 +17,18 @@ def _not_served(_request, **_kwargs):
     raise Http404
 
 
+_SHOW = "details/<source:source>/%s/<str:media_id>/<str:title>/season/<int:season_number>"
+
 urlpatterns = [
+    path("floppy/<str:kind>/<uuid:public_id>/", _not_served, name="floppy_identity_detail"),
+    path(_SHOW % "tv", _not_served, name="season_details"),
+    path(_SHOW % "anime", _not_served, name="anime_season_details"),
+    path(_SHOW % "tv" + "/episode/<int:episode_number>", _not_served, name="episode_details"),
+    path(
+        _SHOW % "anime" + "/episode/<int:episode_number>",
+        _not_served,
+        name="anime_episode_details",
+    ),
     path(
         "details/<source:source>/<media_type:media_type>/<path:media_id>/<str:title>",
         _not_served,
