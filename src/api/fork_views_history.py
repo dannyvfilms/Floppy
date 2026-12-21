@@ -101,6 +101,11 @@ _ARTWORK_PARAM = OpenApiParameter(
     description="`list` adds `landscape`, `landscape_pending` and `release_year` to every entry.",
 )
 
+HISTORY_LAYOUT_PARAM = OpenApiParameter(
+    "layout", str,
+    description="`grid` groups music listens by album and day. Omit or use `list` for individual plays.",
+)
+
 
 def django_request(request, **updates):
     """Hand the shared web helpers a plain request carrying the API user."""
@@ -185,6 +190,7 @@ class HistoryDayView(drf_views.APIView):
             ),
             OpenApiParameter("entry_offset", int),
             _ARTWORK_PARAM,
+            HISTORY_LAYOUT_PARAM,
             *_FEED_PARAMS,
         ],
         responses={
@@ -254,6 +260,7 @@ class HistoryDayView(drf_views.APIView):
                 filters=filters,
                 allowed_types=web_history._enabled_history_media_types(request.user),
             ),
+            group_music=request.GET.get("layout") == "grid",
         )
         if day is None:
             return Response({"detail": "History day not found."}, status=HTTP.NOT_FOUND)

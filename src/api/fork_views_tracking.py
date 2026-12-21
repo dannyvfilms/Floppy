@@ -46,7 +46,11 @@ from integrations.state.ratings import rating_edit
 from . import fork_helpers
 from .contract_serializers import DetailErrorSerializer, EpisodeWatchRequestSerializer
 from .errors import failure_response
-from .fork_views_history import history_day_for_api, history_entry_for_api
+from .fork_views_history import (
+    HISTORY_LAYOUT_PARAM,
+    history_day_for_api,
+    history_entry_for_api,
+)
 from .helpers import (
     MEDIA_TYPE_MODEL_MAP,
     apply_episode_score,
@@ -749,7 +753,7 @@ class HistoryView(drf_views.APIView):
     """
 
     @extend_schema(
-        parameters=HISTORY_LIST_PARAMS,
+        parameters=[*HISTORY_LIST_PARAMS, HISTORY_LAYOUT_PARAM],
         operation_id="listHistory",
     )
     def get(self, request):
@@ -835,6 +839,7 @@ class HistoryView(drf_views.APIView):
                 filters=filters or None,
                 logging_style_override=logging_style or None,
                 max_entries_per_day=max_entries_per_day,
+                group_music=request.GET.get("layout") == "grid",
                 date_filters=date_filters or None,
             )
         else:
@@ -844,6 +849,7 @@ class HistoryView(drf_views.APIView):
                 date_filters=date_filters or None,
                 logging_style_override=logging_style or None,
                 max_entries_per_day=max_entries_per_day,
+                group_music=request.GET.get("layout") == "grid",
             )
             total_days = None
         if indexable_request:
