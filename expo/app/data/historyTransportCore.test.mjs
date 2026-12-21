@@ -41,6 +41,18 @@ test('music history keeps the daily play count and time range', () => {
   assert.equal(day.entries[0].subtitle, '10:00 AM - 11:00 AM');
 });
 
+test('individual music plays retain their separate timestamps and track identity', () => {
+  const track = { media_id: 'track-1', source: 'musicbrainz', title: 'Track' };
+  const [day] = historyDaysFromPayload({ results: [{ date: '2026-11-09', entries: [
+    { entry_key: 'play-2', media_type: 'music', item: track, played_at_local: '2026-11-09T11:00:00Z' },
+    { entry_key: 'play-1', media_type: 'music', item: track, played_at_local: '2026-11-09T10:00:00Z' },
+  ] }] });
+  assert.deepEqual(day.entries.map(entry => [entry.key, entry.whenValue, entry.musicGrouped, entry.item.media_id]), [
+    ['play-2', '2026-11-09T11:00:00Z', false, 'track-1'],
+    ['play-1', '2026-11-09T10:00:00Z', false, 'track-1'],
+  ]);
+});
+
 test('days keep the server labels, runtime and overflow counts', () => {
   const [day] = historyDaysFromPayload({
     results: [{
