@@ -900,6 +900,7 @@ under C-CONTENT-ROW in discovery.
 - Use: hero sentence, metric tiles, highlight cards and chart cards.
 - Must: every chart has a title and a text alternative; series colours come from statisticsPalette and match across platforms and themes.
 - Default: label above value; units smaller than the value; at most one accent-coloured number per tile.
+- Default: metric tiles hold up to four figures. More than four become one grouped card (C-ROW): label leading, value trailing.
 - Review: legends that depend on colour or truncate with no way to read the full name.
 
 **C-STATS.1 One card grammar, three sizes.**

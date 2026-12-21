@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
 import { textRoles } from './textRoles';
-import { BreakdownRow, GroupHeading, BreakdownCard } from './GroupedRows';
+import { actionIcons } from './actionIcons';
+import { BreakdownRow, GroupHeading, BreakdownCard, RowGroup, GroupedRow } from './GroupedRows';
 import { InterestSection, RankedRows, StatisticsSectionHeading, TYPE_ICONS } from './StatisticsRankings';
 import { Insight, TrendBars } from './StatisticsActivity';
 import {
@@ -81,28 +82,16 @@ function ActivityComposition({ model, palette }) {
   </View>;
 }
 
-// Supporting figures as metric tiles (C-STATS.1), two across at every width.
-// `Tile` is the Statistics summary card, handed in by the sheet's owner.
-function Figures({ figures, palette, Tile }) {
+// Supporting figures as one grouped card: too many to read as tiles (C-STATS).
+function Figures({ figures, palette, variant }) {
   if (!figures.length) return null;
-  const roles = textRoles;
-  const layout = {
-    card: { flexGrow: 1, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 10 },
-    iconBox: 40, iconPad: 10, iconSize: 20, labelLines: 2,
-    labelSize: roles.meta.fontSize, labelLine: roles.meta.lineHeight,
-    valueSize: roles.metric.fontSize, minHeight: 72,
-  };
   return <View style={styles.section}>
     <StatisticsSectionHeading title="Habits" subtitle="How you spend that time." icon="layers"
       tint={palette.link} palette={palette} />
-    {/* Laid out without measuring, so Back can restore the scroll offset at once. */}
-    <View style={styles.tiles}>
-      {figures.map(figure => <View key={figure.key} style={styles.tile}>
-        <Tile testID="stats-activity-figure" icon={figure.icon} color={palette.link}
-          iconBackground="rgba(99, 102, 241, 0.2)" label={figure.label}
-          value={figure.value} palette={palette} layout={layout} />
-      </View>)}
-    </View>
+    <RowGroup testID="stats-activity-figures" palette={palette} variant={variant}>
+      {figures.map(figure => <GroupedRow key={figure.key} icon={actionIcons[figure.icon]} label={figure.label}
+        value={figure.value} palette={palette} />)}
+    </RowGroup>
   </View>;
 }
 
@@ -128,7 +117,7 @@ function Years({ years, palette }) {
   </View>;
 }
 
-function Activity({ model: source, palette, Menu, Tile, detail, onDetail, onSelectHighlight }) {
+function Activity({ model: source, palette, variant, Menu, detail, onDetail, onSelectHighlight }) {
   const [mode, setMode] = useState('genres');
   const selected = source.mediaTypes?.selected || [];
   const insights = source.insights;
@@ -161,7 +150,7 @@ function Activity({ model: source, palette, Menu, Tile, detail, onDetail, onSele
       palette={palette} Menu={Menu} narrow denominator={summary.totalMinutes} dailyDays={rangeDays || 0}
       durationFormat={insights?.durationFormat} onSelect={onDetail} /> :
       <Text style={[textRoles.secondary, { color: palette.textMuted }]}>No interest data in this period.</Text>}
-    <Figures figures={model.figures} palette={palette} Tile={Tile} />
+    <Figures figures={model.figures} palette={palette} variant={variant} />
     {model.years ? <Years years={model.years} palette={palette} /> : null}
     {single && selected[0] === 'podcast' && model.longest.length ? <View style={styles.section}>
       <StatisticsSectionHeading title="Longest Episodes" subtitle="Your longest podcast listens."
@@ -462,10 +451,10 @@ function Streak({ insights, selected, summary, palette, variant, onSelectHighlig
 const BODIES = { status: Status };
 
 // `value` is the card's own text, so the sheet can never disagree with the card.
-export function StatisticsInsightBody({ kind, value, caption, model, palette, variant, onSelectHighlight, Menu, streakKind, onStreakKind, interestDetail, onInterestDetail, Tile }) {
+export function StatisticsInsightBody({ kind, value, caption, model, palette, variant, onSelectHighlight, Menu, streakKind, onStreakKind, interestDetail, onInterestDetail }) {
   if (kind === 'activity') {
     return <View testID="stats-insight-activity" style={styles.body}>
-      <Activity model={model} palette={palette} variant={variant} Menu={Menu} Tile={Tile} detail={interestDetail}
+      <Activity model={model} palette={palette} variant={variant} Menu={Menu} detail={interestDetail}
         onDetail={onInterestDetail} onSelectHighlight={onSelectHighlight} />
     </View>;
   }
@@ -499,6 +488,4 @@ const styles = StyleSheet.create({
   fact: { gap: 1, minWidth: 120 },
   // F-TYPE: numbers that change or compare use tabular figures.
   figures: { fontVariant: ['tabular-nums'] },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  tile: { width: '48.5%' },
 });

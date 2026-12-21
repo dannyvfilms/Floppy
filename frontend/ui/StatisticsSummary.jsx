@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
-  Pressable,
   ActivityIndicator,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -110,11 +110,8 @@ function fitValueSize(size, text, textWidth) {
   return Math.max(MIN_VALUE_SIZE, Math.min(size, fit));
 }
 
-// One statistic (C-STATS.1): a tinted icon beside a label above its value. Shared by the
-// Statistics summary row and the figures inside its sheets.
 function SummaryCard({
   icon, color, iconBackground, label, value, valueSuffix, valueSize, textWidth, palette, layout, onPress,
-  testID = 'stats-summary',
 }) {
   const baseSize = valueSize || layout.valueSize;
   const fittedSize = fitValueSize(baseSize, `${value}${valueSuffix || ''}`, textWidth);
@@ -135,15 +132,15 @@ function SummaryCard({
     </View>
     <View style={styles.summaryCopy}>
       <View style={styles.summaryLabelRow}>
-        <Text testID={`${testID}-label`} style={[styles.summaryLabel, {
+        <Text testID="stats-summary-label" style={[styles.summaryLabel, {
           fontSize: layout.labelSize,
           lineHeight: layout.labelLine,
           color: palette.textMuted,
         }]}
-          numberOfLines={layout.labelLines || 1}>{label}</Text>
+          numberOfLines={1}>{label}</Text>
         {onPress ? <Icon spec={actionIcons.chevronRight} size={10} color={palette.textMuted} /> : null}
       </View>
-      <Text testID={`${testID}-value`} style={[styles.summaryValue, {
+      <Text testID="stats-summary-value" style={[styles.summaryValue, {
         fontSize: fittedSize,
         lineHeight: Math.round(layout.valueSize * 1.33),
         color: palette.text,
@@ -155,9 +152,9 @@ function SummaryCard({
       }}> / {valueSuffix}</Text> : null}</Text>
     </View>
   </>;
-  if (!onPress) return <View testID={`${testID}-card`} style={cardStyle}>{content}</View>;
+  if (!onPress) return <View testID="stats-summary-card" style={cardStyle}>{content}</View>;
   return <InsightFrame>
-    <Pressable testID={`${testID}-card`} accessibilityRole="button" aria-haspopup="dialog"
+    <Pressable testID="stats-summary-card" accessibilityRole="button" aria-haspopup="dialog"
       accessibilityLabel={`${label}: ${value}${valueSuffix ? ` of ${valueSuffix}` : ''}. Show details`}
       onPress={onPress} style={({ pressed }) => [cardStyle, pressed && { opacity: 0.72 }]}>{content}</Pressable>
   </InsightFrame>;
@@ -350,7 +347,7 @@ export function StatisticsSummaryCards({ model, labels, palette, renderSheet, on
       : drilled ? { label: INSIGHT_TITLES.streak, onPress: () => setStreakKind(null) } : undefined,
     onClose: () => setInsightOpen(false),
     onDismissed: () => { if (!insightOpen) setInsight(null); },
-    children: <StatisticsInsightBody Tile={SummaryCard} kind={insight} value={headlines[0]} caption={headlines[1]}
+    children: <StatisticsInsightBody kind={insight} value={headlines[0]} caption={headlines[1]}
       model={model} palette={colors} onSelectHighlight={onSelectHighlight} Menu={Menu}
       streakKind={streakKind} onStreakKind={setStreakKind}
       interestDetail={interestDetail} onInterestDetail={setInterestDetail}
