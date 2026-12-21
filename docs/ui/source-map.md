@@ -970,7 +970,7 @@ Status: `Partial / coexisting`. Web mounts `TvProviderSwitch` over the server fo
 Status: `Partial / coexisting` — Expo uses shared related cards; browser section chrome and Steam DLC cards remain server-owned.
 
 - `src/templates/app/components/detail_secondary_content.html` (related and DLC sections, the Book "Format" and "Narrator" facts, and the manual podcast manager trigger)
-- `frontend/ui/DetailRelated.jsx`, `frontend/ui/relatedTitleModel.js` (Related Titles mode picker and local category filtering per #2335; categories come from `app.detail_related` on web props and the native `related_sections` payload, modes persist per media type via `DetailRelatedTheme.web` on web and `expo/app/data/relatedTitlePreferences.js` on native)
+- `frontend/ui/DetailRelated.jsx`, `frontend/ui/relatedTitleModel.js` (Related Titles mode picker and local category filtering per #2335; each category is a horizontal `Rail`, web `Rail.web` with `useShelfCardWidth`, native the windowed rail injected by `DetailView`; categories come from `app.detail_related` on web props and the native `related_sections` payload, modes persist per media type via `DetailRelatedTheme.web` on web and `expo/app/data/relatedTitlePreferences.js` on native)
 
 ## HISTORY
 
@@ -1892,7 +1892,7 @@ Track modal on web (2026-11-24): `TrackForm` takes `groupedContent`, which under
 
 Track modal follow-up (2026-11-24): Score uses the Status picker, rows follow Expo's order, date rows clear with an X button, `MarkdownNotes` has a `grouped` design (Write/Preview and tools on one row, borderless text area in a card, hint behind an info icon), and the grouped form takes Expo's Delete row and Cancel / Update footer used by the grouped Track form, and Expo's `trackFields` offers Source for every type that accepts it.
 
-- `--card-cap` phone breakpoint (#2214): `src/static/css/input.css` and `frontend/ui/DetailRelated.jsx`; cap applies 481-600px (unfolded Duo), cards fill up to 480px.
+- `--card-cap` phone breakpoint (#2214): `src/static/css/input.css`; cap applies 481-600px (unfolded Duo), cards fill up to 480px. `DetailRelated` no longer mirrors it: it is a rail per category (#2335) at the shelf step.
 - 2026-11-29 WeTrakr account import (#1292): on the Import tab `frontend/pages/ProviderDetailView.jsx` shows the WeTrakr account form (provider form `wetrakr_import`) and, when not connected, a "Connect first" card from `accountImportAction` (`expo/app/data/providersTransportCore.js`), both above the file upload. Web keeps the server template (`provider_import.html`) with the settings-form island. Browser: checked. iOS: checked in the simulator (Expo Go). Android: not verified.
 
 - 2026-11-29 provider import sources (#1292): a provider with more than one way to import (WeTrakr, Hardcover, Trakt, Jellyfin) shows one card with a `Source` dropdown (`frontend/providers/ProviderFileImportView.jsx`, model built by `users.provider_ui`); AniList (`ImportSettings.jsx`) uses the same dropdown instead of its toggle. Frequency, time and mode come only from the import preferences card, including `ProviderImportPanel.jsx`. Server fallback: `import_sources_fallback.html`. This replaces the earlier WeTrakr-only layout. Browser: default state seen for WeTrakr only; switching sources and iOS not yet checked. Android: not verified.
