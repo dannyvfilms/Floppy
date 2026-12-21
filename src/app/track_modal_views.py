@@ -43,6 +43,7 @@ from app.models import (
 )
 from app.providers import hardcover, services, tmdb
 from app.services import bulk_episode_tracking, library_migration, metadata_resolution
+from app.services import reviews as review_service
 from app.services.floppy_identity import record_key, source_identities
 from app.services.metadata_fallback import stored_metadata_fallback
 from users import rating_scales
@@ -482,6 +483,7 @@ def _track_form_labels():
         "required": str(gettext("%s is required.")),
         "invalidNumber": str(gettext("Enter a number.")),
         "minimum": str(gettext("Must be at least %s.")),
+        "review": review_service.form_labels(),
         "maximum": str(gettext("Must be at most %s.")),
         "dateOrder": str(gettext("End date must be on or after the start date.")),
         "general": str(gettext("General")),
@@ -689,7 +691,7 @@ def track_form_presentation(
     suggestion = date_suggestion or {}
     for field in fields:
         if field["name"] == "score":
-            # The score is picked from 1 to the viewer's scale, like Expo's; the value stays 0-10.
+            # The score is typed on the viewer's scale in tenths, like Expo's; the value stays 0-10.
             field["scaleMax"] = getattr(request.user, "rating_scale_max", 10) or 10
             # A custom scale swaps the picker for a button that opens the criteria modal.
             custom = rating_scales.entry_payload(request.user, media)
@@ -769,6 +771,11 @@ def track_form_presentation(
                     "label": str(notes_field.label),
                     "help": str(notes_field.help_text or ""),
                 }
+                if notes_field is not None
+                else None
+            ),
+            "review": (
+                review_service.form_payload(media)
                 if notes_field is not None
                 else None
             ),

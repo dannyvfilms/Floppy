@@ -31,10 +31,11 @@ from app.statistics_views import (
 )
 from app.stats_utils import MEDIA_TYPE_HOURS_ORDER
 from users.models import (
-    ActivityHistoryViewChoices,
     DurationFormatChoices,
     GenreSortChoices,
     RatingScaleChoices,
+    StatisticsActivityTrendChoices,
+    StatisticsActivityViewChoices,
     StatisticsCompareChoices,
     TopTalentSortChoices,
     WeekStartDayChoices,
@@ -376,12 +377,26 @@ class StatisticsOverviewView(drf_views.APIView):
         statistics = _json_safe(data)
         rankings = statistics.get("rankings", {})
         ranked_rows = list(rankings.get("contributorRows", {}).values())
+        ranked_rows.extend(rankings.get("ratingContributorRows", {}).values())
         for group in ("content", "rated"):
             for rows in rankings.get(group, {}).values():
                 ranked_rows.extend(rows)
         for entry in ranked_rows:
-            if entry["image"].startswith("/"):
-                entry["image"] = request.build_absolute_uri(entry["image"])
+            for field in ("image", "landscape"):
+                if isinstance(entry.get(field), str) and entry[field].startswith("/"):
+                    entry[field] = request.build_absolute_uri(entry[field])
+        # Media Story artwork follows the same rule as ranking rows.
+        story_rows = []
+        for observations in (statistics.get("media_story") or {}).get("byScope", {}).values():
+            for observation in observations or []:
+                if observation.get("representative"):
+                    story_rows.append(observation["representative"])
+                story_rows.extend(observation.get("contributors") or [])
+                story_rows.extend(observation.get("artworkCandidates") or [])
+        for row in story_rows:
+            for field in ("image", "landscape"):
+                if isinstance(row.get(field), str) and row[field].startswith("/"):
+                    row[field] = request.build_absolute_uri(row[field])
         return Response(
             {
                 "range": {
@@ -467,13 +482,20 @@ _PREFERENCE_CHOICES = {
     "top_talent_sort_by": ("top_talent_sort_by", TopTalentSortChoices.values),
     "genre_sort_by": ("genre_sort_by", GenreSortChoices.values),
     "studio_sort_by": ("studio_sort_by", GenreSortChoices.values),
+    "statistics_activity_trend": (
+        "statistics_activity_trend",
+        StatisticsActivityTrendChoices.values,
+    ),
+    "statistics_activity_view": (
+        "statistics_activity_view",
+        StatisticsActivityViewChoices.values,
+    ),
 }
 
 
 # The statistics modal's display preferences (web update_statistics_preferences).
-# Changing the last four reshapes the day payloads, so every day rebuilds.
+# Changing any of them reshapes the day payloads, so every day rebuilds.
 _DISPLAY_CHOICES = {
-    "activity_history_view": ActivityHistoryViewChoices.values,
     "duration_format": DurationFormatChoices.values,
     "week_start_day": WeekStartDayChoices.values,
     "rating_scale": RatingScaleChoices.values,
@@ -484,14 +506,23 @@ def _preferences_payload(user):
     from app.providers import tvdb
 
     return {
-        "activity_history_view": user.activity_history_view,
+        # Read only, for app builds from before the activity row: their
+        # preferences sheet will not save while this is missing.
+        "activity_history_view": (
+            "stacked" if user.statistics_activity_view == "media_types" else "heatmap"
+        ),
+        "statistics_activity_trend": user.statistics_activity_trend,
+        "statistics_activity_view": user.statistics_activity_view,
         "duration_format": user.duration_format,
         "week_start_day": user.week_start_day,
         "rating_scale": user.rating_scale,
         # The Anime split only exists when TVDB can tag a show as anime.
         "stats_split_tv_anime": user.stats_split_tv_anime,
         "stats_split_available": bool(not user.anime_enabled and tvdb.enabled()),
-        "display_choices": {key: list(values) for key, values in _DISPLAY_CHOICES.items()},
+        "display_choices": {
+            "activity_history_view": ["heatmap", "stacked"],
+            **{key: list(values) for key, values in _DISPLAY_CHOICES.items()},
+        },
         "compare_mode": user.statistics_compare_mode,
         "default_range": user.statistics_default_range,
         "top_talent_sort_by": user.top_talent_sort_by,
@@ -577,11 +608,10 @@ class StatisticsPreferencesView(drf_views.APIView):
             changed.append("stats_split_tv_anime")
         if changed:
             request.user.save(update_fields=changed)
-            if set(changed) - {"activity_history_view"}:
-                statistics_cache.invalidate_all_statistics_days(
-                    request.user.id,
-                    reason="statistics_preferences_changed",
-                )
+            statistics_cache.invalidate_all_statistics_days(
+                request.user.id,
+                reason="statistics_preferences_changed",
+            )
         if media_types is not None:
             request.user.update_preference("statistics_default_media_types", media_types)
         return Response(_preferences_payload(request.user), status=HTTP.OK)

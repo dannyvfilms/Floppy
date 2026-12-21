@@ -1267,7 +1267,7 @@ def get_season_collection_metadata(user, season_item):
         - is_3d: True if any episode is 3D
         - collected_at: Earliest collected_at date from all episodes
     """
-    from django.db.models import Count
+    from collections import Counter
 
     from app.models import Item, MediaTypes
 
@@ -1286,7 +1286,24 @@ def get_season_collection_metadata(user, season_item):
         user=user, item__in=items_with_linked_peers(all_episode_items, user),
     )
 
-    if not collected_episodes.exists():
+    # Read the entries once: the linked-peers filter is an expensive subquery,
+    # and aggregating in Python avoids re-running it for every field.
+    collected_episodes = list(
+        CollectionEntry.objects.filter(
+            user=user, item__in=items_with_linked_peers(all_episode_items, user),
+        ).values(
+            "resolution",
+            "hdr",
+            "audio_codec",
+            "audio_channels",
+            "media_type",
+            "bitrate",
+            "is_3d",
+            "collected_at",
+        ),
+    )
+
+    if not collected_episodes:
         # Check if there's a season-level or show-level collection entry
         season_collection_entry = is_item_collected(user, season_item)
 
@@ -1334,40 +1351,21 @@ def get_season_collection_metadata(user, season_item):
         return None
 
     # Aggregate the most common values for each metadata field
-    def get_most_common(queryset, field_name):
-        counts = (
-            queryset.exclude(**{field_name: ""})
-            .exclude(**{field_name: None})
-            .values(field_name)
-            .annotate(count=Count(field_name))
-            .order_by("-count")
-            .first()
+    def get_most_common(field_name):
+        counts = Counter(
+            row[field_name] for row in collected_episodes if row[field_name] not in ("", None)
         )
-        return counts[field_name] if counts else None
+        return counts.most_common(1)[0][0] if counts else None
 
-    # Get most common values
-    resolution = get_most_common(collected_episodes, "resolution")
-    hdr = get_most_common(collected_episodes, "hdr")
-    audio_codec = get_most_common(collected_episodes, "audio_codec")
-    audio_channels = get_most_common(collected_episodes, "audio_channels")
-    media_type = get_most_common(collected_episodes, "media_type")
-
-    # For bitrate, get the most common non-null value
-    bitrate_counts = (
-        collected_episodes.exclude(bitrate=None)
-        .values("bitrate")
-        .annotate(count=Count("bitrate"))
-        .order_by("-count")
-        .first()
-    )
-    bitrate = bitrate_counts["bitrate"] if bitrate_counts else None
-
-    # For is_3d, check if any episode is 3D
-    is_3d = collected_episodes.filter(is_3d=True).exists()
-
-    # Get earliest collected_at date
-    earliest_collected = collected_episodes.order_by("collected_at").first()
-    collected_at = earliest_collected.collected_at if earliest_collected else None
+    resolution = get_most_common("resolution")
+    hdr = get_most_common("hdr")
+    audio_codec = get_most_common("audio_codec")
+    audio_channels = get_most_common("audio_channels")
+    media_type = get_most_common("media_type")
+    bitrate = get_most_common("bitrate")
+    is_3d = any(row["is_3d"] for row in collected_episodes)
+    dates = [row["collected_at"] for row in collected_episodes if row["collected_at"]]
+    collected_at = min(dates) if dates else None
 
     return {
         "resolution": resolution or "",

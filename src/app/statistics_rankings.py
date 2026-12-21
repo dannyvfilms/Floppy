@@ -1,16 +1,26 @@
 """Bounded title rankings and interest contributions for the Statistics opening."""
 
 from collections import defaultdict
+from hashlib import sha256
 from itertools import islice
 
 from django.conf import settings
 from django.db.models import F
 from django.urls import reverse
 from django.utils.text import slugify
-from django.utils.translation import gettext
+from django.utils.translation import gettext, gettext_noop
 
 from app.history_artwork import attach_list_art
-from app.models import Album, Artist, Item, ItemStudioCredit, ItemTag, MediaTypes
+from app.models import (
+    Album,
+    Artist,
+    CollectionEntry,
+    Item,
+    ItemStudioCredit,
+    ItemTag,
+    MediaTypes,
+    Music,
+)
 from app.statistics_day_builder import _country_name_from_code
 from app.statistics_goal_cards import (
     _item_href,
@@ -24,7 +34,24 @@ from app.templatetags import app_tags
 
 RANKING_LIMIT = 20
 METADATA_BATCH_SIZE = 400
+FIVE_POINT_SCALE = 5
 READING = {"book", "comic", "manga"}
+INTEREST_DIMENSIONS = {
+    "genres": gettext_noop("Genres"), "tags": gettext_noop("Tags"),
+    "studios": gettext_noop("Studios"), "authors": gettext_noop("Authors"),
+    "years": gettext_noop("Release Years"), "decades": gettext_noop("Decades"),
+    "countries": gettext_noop("Countries"), "languages": gettext_noop("Languages"),
+    "platforms": gettext_noop("Platforms"), "artists": gettext_noop("Artists"),
+    "albums": gettext_noop("Albums"), "mediaTypes": gettext_noop("Media Types"),
+}
+
+
+def resolved_platform(platforms, collection_resolution):
+    """Prefer a collection choice, then unambiguous catalog data."""
+    if collection_resolution and collection_resolution.strip():
+        return collection_resolution.strip()
+    names = [str(name).strip() for name in platforms if str(name).strip()] if isinstance(platforms, list) else []
+    return names[0] if len(names) == 1 else ""
 
 
 def _batches(values):
@@ -64,6 +91,16 @@ def _read_metadata(user, item_ids):
             "country",
             "languages",
             "provider_external_ids",
+            # Your Media Story subjects (statistics_trends) read these from
+            # the same batched metadata pass instead of a second query.
+            "provider_keywords",
+            "provider_franchise_name",
+            "provider_franchise_ids",
+            "provider_collection_name",
+            "provider_collection_ids",
+            "themes",
+            "platforms",
+            "season_number",
         )
         items.update((row["id"], row) for row in rows)
         for item_id, name in ItemTag.objects.filter(
@@ -72,6 +109,21 @@ def _read_metadata(user, item_ids):
         ).values_list("item_id", "tag__name"):
             tags[item_id].append(name)
     return items, tags
+
+
+def _item_memberships(item, kind, tags, studios, authors):
+    item_id = item["id"]
+    release = item["release_datetime"]
+    return {
+        "genres": _coerce_genre_list(item["genres"]),
+        "tags": tags.get(item_id, []),
+        "years": [str(release.year)] if release else [],
+        "decades": [_decade(release.year)] if release else [],
+        "studios": studios.get(item_id, []),
+        "authors": authors.get(item_id, []) if kind in READING else [],
+        "countries": [_country_label(item["country"])] if item["country"] else [],
+        "languages": _coerce_genre_list(item["languages"]),
+    }
 
 
 def _ordinary_rows(acc, items, tags, studios, authors):
@@ -114,34 +166,27 @@ def _ordinary_rows(acc, items, tags, studios, authors):
                 _studioRanks=studio_ranks,
                 channel=activity.get("channel", ""),
             )
-            release = item["release_datetime"]
-            memberships = {
-                "genres": _coerce_genre_list(item["genres"]),
-                "tags": tags[item["id"]],
-                "years": [str(release.year)] if release else [],
-                "decades": [_decade(release.year)] if release else [],
-                "studios": studios.get(item["id"], []),
-                "authors": authors.get(item["id"], []) if kind in READING else [],
-                "countries": [
-                    _country_label(item["country"])
-                ]
-                if item["country"]
-                else [],
-                "languages": _coerce_genre_list(item["languages"]),
-            }
-            yield row, memberships
+            yield row, _item_memberships(item, kind, tags, studios, authors)
 
 
 def _decade(year):
     return f"{year // 10 * 10}s"
 
 
+INCIDENTAL_STUDIO_ROLES = ("porting", "supporting")
+
+
 def _read_studios(item_ids):
-    """Studio names per item in credit order, one batched query."""
+    """Studio names per item in credit order, one batched query.
+
+    A porting or supporting company is incidental, not a creative interest,
+    so it is left out. An unknown role (older rows, other providers) stays.
+    """
     studios = defaultdict(list)
     for batch in _batches(item_ids):
         rows = (
             ItemStudioCredit.objects.filter(item_id__in=batch)
+            .exclude(role__in=INCIDENTAL_STUDIO_ROLES)
             .order_by(
                 "item_id",
                 F("sort_order").asc(nulls_last=True),
@@ -286,7 +331,106 @@ def _rank(row):
     return (row["minutes"], row["count"], row["title"].casefold())
 
 
-def build_statistics_rankings(acc, user, platforms, start, end, reading=None):
+def _collection_platforms(user, item_ids):
+    return {
+        item_id: resolution
+        for batch in _batches(item_ids)
+        for item_id, resolution in CollectionEntry.objects.filter(user=user, item_id__in=batch)
+        .values_list("item_id", "resolution")
+        if resolution and resolution.strip()
+    }
+
+
+def _rated_music_metadata(metas, user):
+    """Read track and album credits even when they have no timed listening."""
+    tracks, albums = {}, {}
+    item_ids = {meta["item_id"] for meta in metas if meta.get("item_id") is not None}
+    album_ids = {meta["album_id"] for meta in metas if meta.get("album_id")}
+    for batch in _batches(item_ids):
+        for row in Music.objects.filter(user=user, item_id__in=batch).order_by("item_id", "-updated_at", "-pk").values(
+            "item_id", "artist__name", "artist__country", "artist__genres",
+            "album_id", "album__title", "album__image", "album__release_date", "album__genres",
+            "album__artist_id", "album__artist__name", "album__artist__country", "album__artist__genres", "track__genres",
+        ):
+            tracks.setdefault(row["item_id"], row)
+    for batch in _batches(album_ids):
+        for row in Album.objects.filter(pk__in=batch).values(
+            "id", "title", "image", "release_date", "genres", "artist_id",
+            "artist__name", "artist__country",
+        ):
+            albums[row["id"]] = row
+    return tracks, albums
+
+
+def _music_memberships(artist, country, genres, release, album):
+    return {
+        "genres": _coerce_genre_list(genres or []),
+        "years": [str(release.year)] if release else [],
+        "decades": [_decade(release.year)] if release else [],
+        "countries": [_country_label(_country_name_from_code(country.upper()))] if country else [],
+        "artists": [artist] if artist else [],
+        "albums": [album] if album else [],
+    }
+
+
+def _rated_interest_rows(rating_items, items, tags, studios, authors, platforms, tracks, albums, user, scale):
+    """Use exactly the distribution's range population, including untimed scores."""
+    for kind, entries in rating_items.items():
+        for identity, meta in entries.items():
+            if meta.get("score") is None:
+                continue
+            item_id = meta.get("item_id")
+            item = items.get(item_id)
+            memberships = {}
+            image, href, art_item = "", "", None
+            if kind == MediaTypes.MUSIC.value:
+                track = tracks.get(item_id) or {}
+                album = albums.get(meta.get("album_id")) or {}
+                if album:
+                    artist = album.get("artist__name")
+                    memberships = _music_memberships(artist, album.get("artist__country"),
+                        album.get("genres"), album.get("release_date"), album.get("title"))
+                    title, image = album["title"], album["image"]
+                    href = app_tags.music_album_url({"id": album["id"], "title": title,
+                        "artist_id": album["artist_id"], "artist_name": artist or ""})
+                else:
+                    artist = track.get("artist__name") or track.get("album__artist__name")
+                    country = track.get("artist__country") or track.get("album__artist__country")
+                    genres = (track.get("album__genres") or track.get("artist__genres")
+                              or track.get("album__artist__genres") or track.get("track__genres"))
+                    memberships = _music_memberships(artist, country, genres,
+                        track.get("album__release_date"), track.get("album__title"))
+                    if item:
+                        memberships = {**_item_memberships(item, kind, tags, studios, authors), **memberships}
+                    title = item["title"] if item else ""
+                    image = track.get("album__image") or (item or {}).get("image", "")
+                    href = _music_track_href({"album_id": track.get("album_id"),
+                        "album": track.get("album__title"), "album_artist_id": track.get("album__artist_id"),
+                        "album_artist_name": track.get("album__artist__name")})
+            elif item:
+                title = item["title"]
+                memberships = _item_memberships(item, kind, tags, studios, authors)
+                if kind == MediaTypes.GAME.value:
+                    platform = resolved_platform(item["platforms"], platforms.get(item_id))
+                    memberships["platforms"] = [platform] if platform else []
+            else:
+                continue
+            if item:
+                href = href or app_tags.media_url({**item, "media_type": meta.get("media_type") or kind,
+                    "route_media_type": meta.get("stats_media_type")})
+                art_item = {**item, "media_type": kind}
+                image = image or item["image"]
+            if not title:
+                continue
+            score = float(meta["score"])
+            row = _entry(kind, title, image, href, 0, key=f"rating:{kind}:{identity}",
+                score=score / (2 if scale == FIVE_POINT_SCALE else 1),
+                scoreLabel=f"{app_tags.score_display(score, user)}/{scale}", _artItem=art_item)
+            memberships["mediaTypes"] = [app_tags.media_type_readable_plural(kind)]
+            yield row, memberships, round(score * 10)
+
+
+def build_statistics_rankings(acc, user, platforms, start, end, reading=None, *, rating_items=None, score_scale_max=10):
     """Rank actual activity and keep the leading contributors for drill-down."""
     keys = {
         entry["item_id"]
@@ -294,6 +438,10 @@ def build_statistics_rankings(acc, user, platforms, start, end, reading=None):
         if kind not in {MediaTypes.MUSIC.value, MediaTypes.PODCAST.value}
         for entry in rows.values()
     }
+    rating_items = rating_items or {}
+    rated_metas = [meta for entries in rating_items.values() for meta in entries.values()
+                   if meta.get("score") is not None]
+    keys.update(meta["item_id"] for meta in rated_metas if meta.get("item_id") is not None)
     items, tags = _read_metadata(user, keys)
     content = defaultdict(list)
     video_channels = {}
@@ -307,10 +455,14 @@ def build_statistics_rankings(acc, user, platforms, start, end, reading=None):
         for kind in READING
         for entry in acc.top_played_by_type.get(kind, {}).values()
     ]
+    reading_ids.extend(meta["item_id"] for kind in READING
+                       for meta in rating_items.get(kind, {}).values()
+                       if meta.get("score") is not None and meta.get("item_id") is not None)
     counts = {}
     authors, author_profiles = _read_authors(reading_ids)
+    studios = _read_studios(list(keys))
     for source in (
-        _ordinary_rows(acc, items, tags, _read_studios(list(keys)), authors),
+        _ordinary_rows(acc, items, tags, studios, authors),
         _listening_rows(acc, album_years, artist_countries),
     ):
         for row, memberships in source:
@@ -343,6 +495,8 @@ def build_statistics_rankings(acc, user, platforms, start, end, reading=None):
             if not row["minutes"]:
                 continue
             for dimension, names in memberships.items():
+                if dimension not in INTEREST_DIMENSIONS:
+                    continue
                 names_by_key = {
                     str(name).strip().casefold(): str(name).strip()
                     for name in names
@@ -421,6 +575,51 @@ def build_statistics_rankings(acc, user, platforms, start, end, reading=None):
         # Retain group totals so filters can rank a category shared by multiple
         # types, even when it wasn't a leader in any one type.
         interests[dimension] = dict(by_kind)
+    rating_buckets = defaultdict(lambda: defaultdict(lambda: {
+        "scoreTenths": 0, "count": 0, "rows": [],
+    }))
+    game_ids = [meta["item_id"] for meta in rating_items.get("game", {}).values()
+                if meta.get("score") is not None and meta.get("item_id") is not None]
+    collection_platforms = _collection_platforms(user, game_ids)
+    music_metas = [meta for meta in rating_items.get("music", {}).values()
+                   if meta.get("score") is not None]
+    tracks, albums = _rated_music_metadata(music_metas, user)
+    for row, memberships, tenths in _rated_interest_rows(
+        rating_items, items, tags, studios, authors, collection_platforms,
+        tracks, albums, user, score_scale_max,
+    ):
+        kind = row["kind"]
+        for dimension, names in memberships.items():
+            if dimension not in INTEREST_DIMENSIONS:
+                continue
+            for key, name in {str(name).strip().casefold(): str(name).strip()
+                              for name in names if name}.items():
+                bucket = rating_buckets[dimension][(kind, key)]
+                bucket["title"] = name
+                bucket["scoreTenths"] += tenths
+                bucket["count"] += 1
+                bucket["rows"].append(row)
+                if dimension == "studios":
+                    item_id = (row.get("_artItem") or {}).get("id")
+                    rank = next((i for i, studio in enumerate(studios.get(item_id, []))
+                                 if studio.strip().casefold() == key), None)
+                    if rank is not None:
+                        bucket["creditRank"] = min(bucket.get("creditRank", rank), rank)
+    rating_interests, rating_contributors = {}, {}
+    for dimension, groups in rating_buckets.items():
+        by_kind = defaultdict(list)
+        for (kind, key), group in groups.items():
+            rows = group.pop("rows")
+            if dimension == "studios":
+                # A digest preserves equality of complete title sets without
+                # shipping every title key for every studio.
+                keys = "\0".join(sorted(row["key"] for row in rows))
+                group["titleKeys"] = [sha256(keys.encode()).hexdigest()]
+            leaders = sorted(rows, key=lambda row: (-row["score"], row["title"].casefold(), row["key"]))[:RANKING_LIMIT]
+            rating_contributors.update((row["key"], row) for row in leaders)
+            by_kind[kind].append({"kind": kind, "group": key, **group,
+                "rows": [row["key"] for row in leaders]})
+        rating_interests[dimension] = dict(by_kind)
     available = set(user.get_enabled_media_types())
     rated = {
         kind: [
@@ -453,6 +652,7 @@ def build_statistics_rankings(acc, user, platforms, start, end, reading=None):
     retained = [row for rows in content.values() for row in rows]
     retained.extend(row for rows in rated.values() for row in rows)
     retained.extend(contributor_rows.values())
+    retained.extend(rating_contributors.values())
     art_entries = []
     for row in retained:
         row.pop("_studioRanks", None)
@@ -471,6 +671,9 @@ def build_statistics_rankings(acc, user, platforms, start, end, reading=None):
         "content": content,
         "interests": interests,
         "contributorRows": contributor_rows,
+        "ratingInterests": rating_interests,
+        "ratingContributorRows": rating_contributors,
+        "ratingScale": score_scale_max,
         "totals": dict(acc.minutes_by_type),
         "counts": counts,
         "typeLabels": {
@@ -478,19 +681,7 @@ def build_statistics_rankings(acc, user, platforms, start, end, reading=None):
             for kind in acc.minutes_by_type
         },
         "available": list(user.get_enabled_media_types()),
-        "interestModes": {
-            "genres": gettext("Genres"),
-            "tags": gettext("Tags"),
-            "studios": gettext("Studios"),
-            "authors": gettext("Authors"),
-            "years": gettext("Release Years"),
-            "decades": gettext("Decades"),
-            "countries": gettext("Countries"),
-            "languages": gettext("Languages"),
-            "platforms": gettext("Platforms"),
-            "artists": gettext("Artists"),
-            "albums": gettext("Albums"),
-        },
+        "interestModes": {key: gettext(label) for key, label in INTEREST_DIMENSIONS.items()},
     }
 
 
@@ -502,6 +693,7 @@ def refresh_ranking_artwork(data):
             countries=gettext("Countries"), languages=gettext("Languages")
         )
     rows = list(rankings.get("contributorRows", {}).values())
+    rows.extend(rankings.get("ratingContributorRows", {}).values())
     for group in ("content", "rated"):
         for entries in rankings.get(group, {}).values():
             rows.extend(entries)

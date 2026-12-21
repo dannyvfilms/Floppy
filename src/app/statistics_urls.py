@@ -24,10 +24,20 @@ urlpatterns = [
         name="media_details",
     ),
     path(
+        "details/music/artist/<int:artist_id>/<slug:artist_slug>/",
+        _not_served,
+        name="music_artist_details",
+    ),
+    path(
         "details/music/artist/<int:artist_id>/<slug:artist_slug>/album/<int:album_id>/<slug:album_slug>/",
         _not_served,
         name="music_album_details",
     ),
     path("podcast/show/<int:show_id>/", _not_served, name="podcast_show_detail"),
+    path(
+        "person/<source:source>/<str:person_id>/<slug:name>",
+        _not_served,
+        name="person_detail",
+    ),
     path("image-cache/<str:token>", _not_served, name="image_cache"),
 ]

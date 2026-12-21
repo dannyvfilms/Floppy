@@ -1,3 +1,4 @@
+import { useMobileGridLayout } from '../ui/shelfWidth.web';
 import React, { useEffect, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { Icon } from '../ui/Icon';
@@ -93,16 +94,21 @@ function cardProps(props) {
   };
 }
 
+function DiscoverGrid({ component: Grid, ...props }) {
+  const mobileGridLayout = useMobileGridLayout();
+  return <Grid {...props} mobileGridLayout={mobileGridLayout} />;
+}
+
 export function mountDiscoverRow(host, props) {
   const CardProps = cardProps(props);
-  return mountRoot(host, <DiscoverRow row={props.row} palette={palette}
+  return mountRoot(host, <DiscoverGrid component={DiscoverRow} row={props.row} palette={palette}
     initialGridWidth={host?.clientWidth || 0}
     labels={props.labels} {...CardProps} />);
 }
 
 export function mountDiscoverHidden(host, props) {
   const CardProps = cardProps(props);
-  return mountRoot(host, <DiscoverHidden entries={props.entries}
+  return mountRoot(host, <DiscoverGrid component={DiscoverHidden} entries={props.entries}
     initialGridWidth={host?.clientWidth || 0}
     count={props.count} palette={palette} labels={props.labels} {...CardProps} />);
 }

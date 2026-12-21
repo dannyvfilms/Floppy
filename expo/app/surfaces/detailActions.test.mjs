@@ -7,6 +7,7 @@ import {
   applyEpisodeScore,
   applyEpisodeWatched,
   applyTrackingStatus,
+  applyViewerFavorite,
   applyViewerRating,
   createLatestGate,
   scoreChipsFromPayload,
@@ -158,4 +159,22 @@ test('a manga detail page shows volume progress beside chapter progress', () => 
     { label: 'Progress', value: '20 / 64' },
     { label: 'Volumes', value: '4 / 10' },
   ]);
+});
+
+test('the favorite heart reads from the payload and leaves the score alone', () => {
+  const payload = {
+    tracking: { status: 'Completed', score: 8 },
+    viewer_rating: { enabled: true, scale_max: 5, value: 4, criteria: null },
+    favorite: { enabled: true, value: true, item_id: 42 },
+  };
+  const model = { viewerRating: viewerRatingFromPayload(payload) };
+  assert.equal(model.viewerRating.favorite, true);
+  assert.equal(model.viewerRating.favoriteItemId, 42);
+
+  const off = applyViewerFavorite(model, false);
+  assert.equal(off.viewerRating.favorite, false);
+  assert.equal(off.viewerRating.value, 4);
+
+  const publicModel = viewerRatingFromPayload({ ...payload, favorite: { enabled: false, value: false, item_id: 42 } }, true);
+  assert.equal(publicModel, null);
 });

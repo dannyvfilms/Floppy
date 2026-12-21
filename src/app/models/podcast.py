@@ -1,3 +1,5 @@
+import uuid
+
 from django.conf import settings
 from django.core.validators import (
     DecimalValidator,
@@ -7,7 +9,7 @@ from django.core.validators import (
 from django.db import models
 from model_utils import FieldTracker
 
-from app.models.choices import Sources, Status
+from app.models.choices import ReviewVisibility, Sources, Status
 from app.models.media import Media
 
 
@@ -37,6 +39,9 @@ class PodcastShow(models.Model):
     )
     language = models.CharField(max_length=10, blank=True, default="")
     genres = models.JSONField(default=list, blank=True)
+    # When the feed's categories were last read to fill empty genres, so a feed
+    # that names none is not fetched again every run.
+    genres_checked_at = models.DateTimeField(null=True, blank=True)
     rss_feed_url = models.URLField(
         blank=True, default="", help_text="RSS feed URL for fetching full episode list"
     )
@@ -285,6 +290,16 @@ class PodcastShowTracker(models.Model):
     start_date = models.DateTimeField(null=True, blank=True)
     end_date = models.DateTimeField(null=True, blank=True)
     notes = models.TextField(blank=True, default="")
+    # Review publication for this note (issue #2449); see Media.
+    review_visibility = models.CharField(
+        max_length=10,
+        choices=ReviewVisibility.choices,
+        default=ReviewVisibility.PRIVATE,
+    )
+    review_contains_spoilers = models.BooleanField(default=False)
+    review_uuid = models.UUIDField(
+        null=True, blank=True, default=uuid.uuid4, editable=False, db_index=True
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

@@ -94,3 +94,38 @@ class ButtonTagTests(SimpleTestCase):
         html = self.render('{% button "a" %}{% button "b" %}')
         ids = re.findall(r'data-props-id="(button-[0-9a-f]+)"', html)
         self.assertEqual(len(set(ids)), 2)
+
+
+class IconButtonTests(SimpleTestCase):
+    """The episode row buttons are round icon buttons with a pressable fallback."""
+
+    def render(self, **kwargs):
+        from users.templatetags.ui_tags import icon_button
+
+        return icon_button(**kwargs)
+
+    def props(self, html):
+        return json.loads(re.search(r'<script id="[^"]+" type="application/json">(.*?)</script>', html).group(1))
+
+    def test_icon_button_names_its_icon_tone_and_alpine_flag(self):
+        html = self.render(icon="eye", label="Track Episode", tone="indigo", alpine="trackOpen", hx_get="/track/1")
+        props = self.props(html)
+        self.assertEqual(
+            (props["icon"], props["tone"], props["alpine"], props["iconOnly"]),
+            ("eye", "indigo", "trackOpen", True),
+        )
+        self.assertEqual(props["accessibilityLabel"], "Track Episode")
+        self.assertEqual(props["attrs"]["hx-get"], "/track/1")
+        self.assertEqual(props["attrs"]["title"], "Track Episode")
+        # No `@click` reaches the markup: the adapter sets the flag.
+        self.assertNotIn("@click", html)
+        self.assertIn("ui-button-icon-only", html)
+
+    def test_text_variant_is_a_small_pill_without_an_icon(self):
+        html = self.render(icon="", label="Track Episode", tone="surface", text="Unreleased")
+        props = self.props(html)
+        self.assertEqual((props["label"], props["icon"], props["iconOnly"], props["small"]), ("Unreleased", "", False, True))
+        self.assertNotIn("ui-button-icon-only", html)
+
+    def test_unknown_tone_falls_back_to_grey(self):
+        self.assertEqual(self.props(self.render(icon="cube", label="Add", tone="pink"))["tone"], "gray")

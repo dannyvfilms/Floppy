@@ -109,6 +109,11 @@
       "value": "2010-01-01"
     }
   ],
+  "favorite": {
+    "enabled": true,
+    "item_id": 8,
+    "value": false
+  },
   "field_selection": {
     "backdrop": {
       "language": null,
@@ -255,6 +260,14 @@
   "rating_visibility": {},
   "read_only": false,
   "related_sections": [],
+  "related_supported_categories": [
+    "collections",
+    "sequels",
+    "prequels",
+    "similar",
+    "related",
+    "remakes"
+  ],
   "relationships": [],
   "score_chips": [
     {
@@ -273,6 +286,7 @@
     ],
     "authors_linked": [],
     "book_formats_replaces": "",
+    "collections_linked": [],
     "details": {
       "format": "Movie",
       "release_date": "2010-01-01"
@@ -281,22 +295,27 @@
       "format": "Movie",
       "release_date": "Jan. 1, 2010"
     },
-    "genre_counts": {
-      "Drama": 2
-    },
+    "franchises_linked": [],
+    "genre_counts": {},
     "labels": {
       "airDates": "AIR DATES",
       "anime": "Anime",
       "author": "AUTHOR",
       "authors": "AUTHORs",
+      "collection": "COLLECTION",
+      "collections": "Series",
       "details": "Details",
       "format": "Format",
+      "franchise": "FRANCHISE",
+      "franchises": "Franchises",
       "noDetails": "No details available",
       "noWatchProviders": "No watch providers",
       "runtime": "RUNTIME",
+      "series": "Series",
       "streaming": "STREAMING",
       "unknown": "Unknown"
     },
+    "personal_media": [],
     "platform_counts": {},
     "promotion": {
       "fields": [
@@ -318,11 +337,20 @@
         "release_date"
       ]
     },
+    "related_media": {
+      "rows": [],
+      "source": {
+        "media_id": "9400201",
+        "media_type": "movie",
+        "source": "tmdb"
+      }
+    },
     "studio_detail_keys": [
       "studios",
       "companies"
     ],
     "studios_linked": [],
+    "video_game": null,
     "watch_provider_region": "UNSET",
     "watch_providers": null
   },
@@ -367,6 +395,8 @@
     "notes": "",
     "progress": 1,
     "progress_volumes": null,
+    "review_contains_spoilers": false,
+    "review_visibility": "private",
     "score": 7.0,
     "status": "In progress"
   },
@@ -397,6 +427,8 @@
       "progress_unit": null,
       "progress_volumes": null,
       "reading_time": null,
+      "review_contains_spoilers": false,
+      "review_visibility": "private",
       "scale_max": 10,
       "score": 7.0,
       "start_date": "2025-12-16T12:00:00+00:00",

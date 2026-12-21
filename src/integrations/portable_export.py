@@ -154,7 +154,7 @@ COLUMN_NOTES = {    "record_id": "Join key, `<media_type>:<row>`, stable within 
     "play_count": "Number of recorded plays for the item; blank when not modelled.",
     "first_watched_at": "First recorded play; blank when unknown.",
     "last_watched_at": "Most recent recorded play; blank when unknown.",
-    "tags": "JSON array of the viewer's tag names.",
+    "tags": "JSON array of the viewer's tags: a name, or {\"kind\": \"favorites\", \"name\": ...} for the reserved Favorites tag.",
     "play_id": "Unique id for one consumption record within this export.",
     "play_type": "movie_play, podcast_play, video_play or book_listening_session.",
     "collection_format": "Owned copy format (bluray, dvd, digital, ...).",
@@ -252,13 +252,14 @@ def _watch_states(user):
 
 
 def _tags_by_item(user):
-    """Map item id to the viewer's tag names."""
+    """Map item id to the viewer's tags (the reserved one carries its kind)."""
     tags = defaultdict(list)
-    for item_id, name in ItemTag.objects.filter(tag__user=user).values_list(
+    for item_id, name, kind in ItemTag.objects.filter(tag__user=user).values_list(
         "item_id",
         "tag__name",
+        "tag__kind",
     ):
-        tags[item_id].append(name)
+        tags[item_id].append({"kind": kind, "name": name} if kind else name)
     return tags
 
 

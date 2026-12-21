@@ -1,8 +1,8 @@
 """Which per-user view caches each kind of change clears.
 
-The media list, Home rows and TV time-left order are cleared only through
-``cache_utils.clear_library_view_caches``. These tests pin, per change and per
-write path, which of the three end up empty. Contract:
+The media list, Home rows, genre counts and TV time-left order are cleared
+only through ``cache_utils.clear_library_view_caches``. These tests pin, per
+change and per write path, which of them end up empty. Contract:
 docs/architecture/view-caches.md.
 """
 
@@ -30,16 +30,17 @@ from app.models import (
 )
 from users.models import HomeScreenRow
 
-ALL = {"time_left", "media_list", "home"}
+ALL = {"time_left", "media_list", "home", "genre_counts"}
 _REGISTER = {
     "time_left": cache_utils.register_time_left_cache_key,
     "media_list": cache_utils.register_media_list_cache_key,
     "home": cache_utils.register_home_row_cache_key,
+    "genre_counts": cache_utils.register_genre_counts_cache_key,
 }
 
 
 def seed(user_id):
-    """Put one registered entry in each of the user's three view caches."""
+    """Put one registered entry in each of the user's four view caches."""
     for name, register in _REGISTER.items():
         key = f"probe_{name}_{user_id}"
         cache.set(key, 1, 600)
@@ -72,7 +73,7 @@ class ChangeTableTests(TestCase):
 
     def test_library_edit_of_non_tv_media_leaves_time_left(self):
         self.assert_clears(
-            {"media_list", "home"},
+            {"media_list", "home", "genre_counts"},
             cache_utils.LIBRARY_EDIT,
             media_types=(MediaTypes.MOVIE.value,),
         )
@@ -172,12 +173,12 @@ class WritePathTests(TestCase):
             title="Movie",
         )
 
-    def test_collection_entry_clears_list_and_home(self):
+    def test_collection_entry_clears_list_home_and_genre_counts(self):
         item = self._movie_item()
         seed(self.user.id)
         with self.captureOnCommitCallbacks(execute=True):
             CollectionEntry.objects.create(user=self.user, item=item)
-        self.assertEqual(cleared(self.user.id), {"media_list", "home"})
+        self.assertEqual(cleared(self.user.id), {"media_list", "home", "genre_counts"})
 
     def test_tv_delete_clears_all_three(self):
         tv, _season = self._show()
@@ -255,12 +256,12 @@ class WritePathTests(TestCase):
 
 
 class DirectClearGuardTests(TestCase):
-    """Only cache_utils may call the three specific clear functions."""
+    """Only cache_utils may call the four specific clear functions."""
 
     def test_no_module_calls_a_specific_clear_function(self):
         src = Path(__file__).resolve().parents[2]
         pattern = re.compile(
-            r"\bclear_(?:time_left|media_list|home_row)_cache_for_user\b"
+            r"\bclear_(?:time_left|media_list|home_row|genre_counts)_cache_for_user\b"
             r"|\b_clear_media_runtime_caches\b"
         )
         offenders = []

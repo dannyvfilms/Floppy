@@ -21,6 +21,25 @@ def lookup_youtube_game_tag(item_id):
     return youtube_game.refresh_due_item(item_id)
 
 
+@shared_task(name="Backfill podcast categories")
+def backfill_podcast_categories():
+    """Read the feed categories of a few tracked shows that have none."""
+    from app.services import podcast_categories
+
+    return {"checked": podcast_categories.backfill_show_categories()}
+
+
+@shared_task(name="Refresh YouTube API metadata")
+def refresh_youtube_api_metadata():
+    """Purge expired YouTube API data, then refresh videos for viewers with a key.
+
+    Default queue: nothing waits on it. Without any key it only purges.
+    """
+    from app.services import youtube_api
+
+    return youtube_api.refresh_all()
+
+
 @shared_task(name="Backfill YouTube game tags")
 def backfill_youtube_game_tags():
     """Look up a small batch of videos due for game tag or runtime collection."""
@@ -127,7 +146,7 @@ def reconcile_youtube_watch_durations():
     from app.services.youtube_duration import _youtube_plays, reconcile_days
 
     key = "youtube-watch-duration"
-    state = reconcile_state.should_run(key, 2)
+    state = reconcile_state.should_run(key, 4)
     if state is None:
         return
     try:
@@ -144,8 +163,12 @@ def reconcile_youtube_watch_durations():
         arrivals = _youtube_plays().filter(
             duration_evidence=[], created_at__gte=timezone.now() - timedelta(days=1),
         ).order_by("-end_date", "-pk").values_list(*fields)[:100]
+        # Drain legacy position estimates promptly while the date sweep continues.
+        positions = _youtube_plays().filter(
+            duration_evidence=["position"],
+        ).order_by("-end_date", "-pk").values_list(*fields)[:100]
         days = defaultdict(set)
-        for user_id, when, original_day in [*rows, *arrivals]:
+        for user_id, when, original_day in [*rows, *arrivals, *positions]:
             days[user_id].add(original_day or timezone.localtime(when).date())
         metrics = Counter()
         changed = sum(
