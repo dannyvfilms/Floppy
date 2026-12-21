@@ -777,6 +777,15 @@ def _provider_down_key(provider) -> str:
     return f"provider_down:{provider}"
 
 
+def provider_is_down(provider) -> bool:
+    """Return whether an interactive failure marked this provider unreachable.
+
+    Background work uses this to avoid opening a socket during a known outage;
+    the marker expires on its own and the next due retry re-probes.
+    """
+    return bool(cache.get(_provider_down_key(provider)))
+
+
 def _rate_limit_headers(response) -> dict[str, str]:
     """Return the provider's rate-limit headers for logging."""
     headers = getattr(response, "headers", None)

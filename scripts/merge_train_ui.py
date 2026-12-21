@@ -63,7 +63,7 @@ class RefreshError(Exception):
 
 
 def git(repo: Path, *args: str, check: bool = True, env: dict | None = None) -> str:
-    """Run git without hooks; with check=False return the exit code, a newline, then stdout."""
+    """Run git without hooks; with check=False return the exit code, a newline, then stdout and stderr."""
     result = subprocess.run(
         ["git", *SAFE_GIT, *args],
         cwd=repo,
@@ -74,7 +74,9 @@ def git(repo: Path, *args: str, check: bool = True, env: dict | None = None) -> 
     )
     if check and result.returncode:
         raise RefreshError(f"git {args[0]} failed: {result.stderr.strip()[:300]}")
-    return result.stdout if check else f"{result.returncode}\n{result.stdout}"
+    if check:
+        return result.stdout
+    return f"{result.returncode}\n{result.stdout}\n{result.stderr}"
 
 
 def _in_generated(path: str) -> bool:
@@ -111,7 +113,7 @@ def merge_heads(repo: Path, head: str, base: str) -> str:
             if path
         }
         if not unmerged:
-            raise RefreshError(f"merge failed without a conflict list: {status[:200]}")
+            raise RefreshError(f"merge failed without a conflict list: {status[:400]}")
         outside = sorted(p for p in unmerged if not _in_generated(p))
         if outside:
             shown = ", ".join(outside[:5])
