@@ -17,13 +17,27 @@ export function NavigableSheetScrollView({ back, children, ...props }) {
   const parentOffset = useRef(0);
   const drilled = Boolean(back);
   const wasDrilled = useRef(drilled);
+  // Android applies the returning content's height after this effect, so the first scroll is
+  // clamped to the shorter drill-in page. Hold the offset until it is reached or the reader
+  // takes over.
+  const restoring = useRef(null);
   useLayoutEffect(() => {
     if (wasDrilled.current === drilled) return;
     wasDrilled.current = drilled;
-    scroll.current?.scrollTo?.({ y: drilled ? 0 : parentOffset.current, animated: false });
+    restoring.current = drilled ? null : parentOffset.current || null;
+    scroll.current?.scrollTo?.({ y: restoring.current || 0, animated: false });
   }, [drilled]);
   return <ScrollView ref={scroll} {...props} keyboardShouldPersistTaps="handled" scrollEventThrottle={64}
-    onScroll={event => { if (!drilled) parentOffset.current = event.nativeEvent.contentOffset.y; }}>{children}</ScrollView>;
+    onContentSizeChange={() => {
+      if (restoring.current !== null) scroll.current?.scrollTo?.({ y: restoring.current, animated: false });
+    }}
+    onScrollBeginDrag={() => { restoring.current = null; }}
+    onTouchStart={() => { restoring.current = null; }}
+    onScroll={event => {
+      const { y } = event.nativeEvent.contentOffset;
+      if (restoring.current !== null && Math.abs(y - restoring.current) < 2) restoring.current = null;
+      if (!drilled && restoring.current === null) parentOffset.current = y;
+    }}>{children}</ScrollView>;
 }
 
 export function SheetCard({
@@ -51,7 +65,7 @@ export function SheetCard({
         transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [0, mobile ? height : 0] }) }],
       }]}>
       <View style={[styles.bar, { borderColor: palette.border }]}>
-        {back ? <SheetBackButton label={back.label} onPress={back.onPress} palette={palette} /> : null}
+        {back ? <SheetBackButton label={back.label} onPress={back.onPress} color={palette.textMuted} Control={CloseButton} /> : null}
         <View style={styles.barText}>
           <Title size="bar" numberOfLines={2} color={palette.text}>{title}</Title>
           {subtitle ? <Text style={[styles.subtitle, { color: palette.textMuted }]}>{subtitle}</Text> : null}

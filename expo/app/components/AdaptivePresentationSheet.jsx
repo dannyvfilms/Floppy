@@ -71,7 +71,7 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
     <SheetHost nativeClose={nativeClose} onClose={requestClose}
       railItems={rail ? railItems : null} railButtons={railPrimary} railValue={railValue} onRailChange={onRailChange}><RailModalProvider enabled={hostNestedOverlays}><View style={{ flex: 1 }}>
       {title ? toolbar ? <View style={{ minHeight: 80, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: nativeClose ? 16 : 16 + insets.left, paddingRight: nativeClose ? 16 : 16 + insets.right }}>
-        {back ? <SheetBackButton label={back.label} onPress={back.onPress} palette={palette} /> : null}
+        {back ? <SheetBackButton label={back.label} onPress={back.onPress} color={titleColor} Control={SheetCloseButton} /> : null}
         {!nativeClose && cancelLabel ? <Button label={cancelLabel} tone="ghost" size="sm"
           disabled={Boolean(primaryAction?.busy)} onPress={requestClose} palette={ghostToolbarPalette(palette)} /> : null}
         {headerTitle}

@@ -107,18 +107,15 @@ function history(kinds, types) {
   const series = [['Plays', plays], ['Finished reads', finished]].filter(([, years]) => Object.keys(years).length);
   const years = [...new Set(series.flatMap(([, values]) => Object.keys(values)))].sort((a, b) => b - a);
   const reading = [];
+  const add = (key, icon, label, figure) => reading.push({ key, icon, label, value: figure });
   for (const kind of kinds.filter(value => READING.includes(value))) {
     const type = types[kind];
-    for (const [key, column] of [['units', type.rates?.primary], ['finished', type.rates?.secondary]]) {
-      if (!number(column?.total)) continue;
-      reading.push({ key: `${kind}-${key}`, label: key === 'units'
-        ? `${type.label}: ${column.unit.toLowerCase()} read` : `${type.label} finished`, value: amount(column.total),
-      ...(key === 'finished' ? { finished: number(column.total), color: type.color } : {}) });
-    }
-    if (type.listening) reading.push({ key: `${kind}-listening`, label: `${type.label}: audiobook listening`, value: type.listening });
+    const unit = type.rates?.primary?.unit?.toLowerCase() || 'pages';
+    if (number(type.rates?.primary?.total)) add(`${kind}-units`, 'book', `${type.rates.primary.unit} read`, amount(type.rates.primary.total));
+    if (number(type.rates?.secondary?.total)) add(`${kind}-finished`, 'circleCheck', 'Finished reads', amount(type.rates.secondary.total));
+    if (type.listening) add(`${kind}-listening`, 'audioLines', 'Audiobook time', type.listening);
     for (const [bucket, count] of Object.entries(type.finishedByLength || {})) {
-      const unit = type.rates?.primary?.unit?.toLowerCase() || 'pages';
-      reading.push({ key: `${kind}-length-${bucket}`, label: `${type.label} finished at ${bucket} ${unit}`, value: amount(count) });
+      add(`${kind}-length-${bucket}`, 'book', `Reads, ${bucket} ${unit}`, amount(count));
     }
   }
   return {
@@ -139,35 +136,37 @@ export function activityInsight(insights, selected, { totalMinutes, rangeDays })
   const duration = minutes => formatMinutes(minutes, format);
   const source = rates(insights, selected || [], kinds, totalMinutes, rangeDays);
   const columns = [source.primary, source.secondary].filter(Boolean);
-  const value = (column, key) => column.unit === 'Hours' ? duration(number(column[key]) * 60) : amount(column[key]);
   // A range shorter than a period has no honest average for it.
   const periods = [['per_year', 'Per year', 365], ['per_month', 'Per month', 31], ['per_day', 'Per day', 1]]
     .filter(([, , minimum]) => number(rangeDays) >= minimum);
   const days = activeDays(kinds, types);
-  const habits = [];
+  const short = minutes => formatDailyMinutes(minutes, format);
+  const figures = [];
+  const add = (key, icon, label, figure) => figures.push({ key, icon, label, value: figure });
   const playKinds = kinds.filter(kind => !READING.includes(kind));
   const plays = sum(playKinds.map(kind => types[kind].rates?.secondary?.total));
-  if (plays) habits.push({ key: 'plays', label: 'Total plays', value: amount(plays) });
+  if (plays) add('plays', 'play', 'Total plays', amount(plays));
   const playedMinutes = sum(playKinds.map(kind => types[kind].minutes));
-  if (plays && playedMinutes) {
-    habits.push({ key: 'per-play', label: 'Average length of a play', value: duration(playedMinutes / plays) });
-  }
-  if (days) {
-    habits.push({ key: 'active-share', label: 'Days with activity', value: number(rangeDays)
-      ? `${days.toLocaleString()} of ${number(rangeDays).toLocaleString()} (${Math.round(days / rangeDays * 100)}%)`
-      : days.toLocaleString() });
-    habits.push({ key: 'active-day', label: 'Average on an active day', value: duration(number(totalMinutes) / days) });
-  }
+  if (plays && playedMinutes) add('per-play', 'clock', 'Average play', short(playedMinutes / plays));
   const gameKinds = kinds.filter(kind => GAMES.includes(kind));
   const gameDays = activeDays(gameKinds, types);
-  // With only games selected this is the active day figure above.
+  // With only games selected this is the active day figure under the chart.
   if (gameDays && gameKinds.length < kinds.length) {
-    habits.push({ key: 'gaming-day', label: 'Average on a day you played games',
-      value: duration(sum(gameKinds.map(kind => types[kind].minutes)) / gameDays) });
+    add('gaming-day', 'gamepad', 'Per gaming day', short(sum(gameKinds.map(kind => types[kind].minutes)) / gameDays));
   }
   if (insights?.readingLength && kinds.some(kind => READING.includes(kind))) {
-    habits.push({ key: 'reading-length', label: 'Average length of a finished read',
-      value: `${amount(insights.readingLength)} pages` });
+    add('reading-length', 'book', 'Pages per read', amount(insights.readingLength));
+  }
+  const past = history(kinds, types);
+  // A single type also gets its pace. Hours are left out: they are the daily average again.
+  if (selected?.length === 1) {
+    for (const column of columns.filter(item => item.unit !== 'Hours')) {
+      for (const [key, label] of periods) {
+        if (amount(column[key]) === '0') continue;
+        add(`${column.unit}-${key}`, 'calendar', `${column.unit} ${label.toLowerCase()}`, amount(column[key]));
+      }
+    }
+    figures.push(...past.reading);
   }
   const mix = (number(totalMinutes) > 0 && number(rangeDays) > 0 ? kinds : []).map(kind => ({
     kind, label: types[kind].label, color: types[kind].color, minutes: number(types[kind].minutes),
@@ -176,7 +175,9 @@ export function activityInsight(insights, selected, { totalMinutes, rangeDays })
       daily: formatDailyMinutes(number(rangeDays) > 0 ? type.minutes / rangeDays : 0, format),
       share: timeShare(type.minutes, number(totalMinutes)) }));
   return {
-    ...history(kinds, types),
+    years: past.years,
+    longest: past.longest,
+    figures,
     mix,
     total: duration(totalMinutes),
     daily: formatDailyMinutes(number(rangeDays) > 0 ? number(totalMinutes) / rangeDays : 0, format),
@@ -185,9 +186,6 @@ export function activityInsight(insights, selected, { totalMinutes, rangeDays })
     activeShare: days && number(rangeDays) ? Math.round(days / rangeDays * 100) : null,
     activeDay: days ? duration(number(totalMinutes) / days) : null,
     activeDayAverage: days ? formatDailyMinutes(number(totalMinutes) / days, format) : null,
-    columns: columns.map(column => column.unit),
-    rows: periods.map(([key, label]) => ({ key, label, values: columns.map(column => value(column, key)) })),
-    habits,
   };
 }
 

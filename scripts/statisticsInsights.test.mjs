@@ -56,9 +56,13 @@ test('fractional daily contributions and small shares remain visible', () => {
 
 test('mixed units fall back to hours, and short ranges drop long periods', () => {
   const mixed = activityInsight(insights, ['tv', 'book'], { totalMinutes: 1800, rangeDays: 30 });
-  assert.deepEqual(mixed.columns, ['Hours']);
-  assert.deepEqual(mixed.rows.map(row => row.key), ['per_day']);
-  assert.equal(mixed.habits.find(row => row.key === 'active-share').value, '5 of 30 (17%)');
+  assert.equal(mixed.activeDays, 5);
+  assert.equal(mixed.activeShare, 17);
+  // Figures never restate the daily average in hours.
+  assert.deepEqual(mixed.figures.filter(figure => figure.key.startsWith('Hours')), []);
+  const tv = activityInsight(insights, ['tv'], { totalMinutes: 1200, rangeDays: 30 });
+  assert.ok(tv.figures.length > 0);
+  assert.deepEqual(tv.figures.filter(figure => figure.key.startsWith('Hours')), []);
 });
 
 test('the overall rating counts add up by title, not by type average', () => {

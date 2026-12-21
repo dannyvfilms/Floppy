@@ -776,12 +776,13 @@ left-aligned, iOS per system nav bar, web left in content.
 - Use: a read-only sheet that opens a second level of content (a drill-down) without leaving the sheet.
 - Must: the presenter owns the header. Content never renders its own Back button; it hands the presenter a title and an optional `back` action.
 - Must: Back pops one level and keeps the parent's selection and scroll position; Close dismisses the whole sheet. They are separate controls and never swap roles.
-- Default: Back sits in the leading header slot with the parent's title as its label, the sheet title names the current level, and Close stays in its platform position.
+- Default: Back is a chevron with no text in the leading header slot, drawn with the same control as Close; the parent's title is only its accessible name. The sheet title names the current level and Close stays in its platform position.
 - Review: a Back button below the header, two headings that say the same thing, Close that only goes back one level.
 
 - **Root:** title, optional subtitle, Close. No Back.
-- **Second level:** Back (label = the parent's title, accessible name "Back to <parent>"),
-  the child title ("Music Streaks"), Close. One level only; deeper navigation belongs to
+- **Second level:** Back (chevron only, accessible name "Back to <parent>"; Apple HIG,
+  Toolbars: prefer the standard Back symbol to a text label), the child title
+  ("Music Streaks"), Close. One level only; deeper navigation belongs to
   a page, not a sheet.
 - **Alignment:** web and Android keep the title where the root had it (A-EDITOR placement).
   iOS centres the title between Back and Close, as in a navigation bar. A platform keeps one
