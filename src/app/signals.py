@@ -588,6 +588,56 @@ def sync_smart_lists_on_collection_change(sender, instance, **kwargs):
     _sync_owner_smart_lists_for_items(owner, items_to_sync)
 
 
+@receiver([post_save, post_delete], sender=TV)
+@receiver([post_save, post_delete], sender=Season)
+@receiver([post_save, post_delete], sender=Anime)
+@receiver([post_save, post_delete], sender=Movie)
+@receiver([post_save, post_delete], sender=Manga)
+@receiver([post_save, post_delete], sender=Book)
+@receiver([post_save, post_delete], sender=Comic)
+@receiver([post_save, post_delete], sender=ComicIssue)
+@receiver([post_save, post_delete], sender=Game)
+@receiver([post_save, post_delete], sender=BoardGame)
+@receiver([post_save, post_delete], sender=Music)
+@receiver([post_save, post_delete], sender=Podcast)
+@receiver([post_save, post_delete], sender=Episode)
+@receiver([post_save, post_delete], sender=ArtistTracker)
+@receiver([post_save, post_delete], sender=AlbumTracker)
+@receiver([post_save, post_delete], sender=PodcastShowTracker)
+def queue_local_archive_on_tracking_change(sender, instance, **kwargs):
+    """Queue a deduplicated archive reconcile after a tracking write commits."""
+    if kwargs.get("raw"):
+        return
+    from app import local_archive
+
+    if not local_archive.is_enabled():
+        return
+    from django.db import transaction
+
+    transaction.on_commit(local_archive.request_reconcile)
+
+
+@receiver(post_save, sender=Item)
+def queue_local_archive_on_item_artwork_change(
+    sender,
+    instance,
+    update_fields=None,
+    **kwargs,
+):
+    """Queue archive work when refreshed metadata changes an item's artwork."""
+    if kwargs.get("raw"):
+        return
+    from app import local_archive
+
+    if not local_archive.is_enabled():
+        return
+    if update_fields is not None and "image" not in update_fields:
+        return
+    from django.db import transaction
+
+    transaction.on_commit(local_archive.request_reconcile)
+
+
 @receiver([post_save, post_delete], sender=CollectionEntry)
 def clear_media_list_cache_on_collection_change(sender, instance, **kwargs):
     """Invalidate media-list caches when collection metadata changes."""
