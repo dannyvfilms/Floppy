@@ -467,14 +467,15 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
     def test_clz_file_import_fallback_without_bundle(self):
         self.context.route("**/static/ui/mountFileImport-*", lambda route: route.abort())
         self.page.goto(f"{self.live_server_url}/settings/providers/clz?tab=import")
-        expect(self.page.get_by_label("Import as")).to_be_visible()
+        # The server fallback is revealed after a four-second CSS delay.
+        expect(self.page.get_by_label("Import as")).to_be_visible(timeout=15000)
         expect(self.page.locator('input[name="clz_export"]')).to_be_visible()
         expect(self.page.get_by_role("button", name="Import", exact=True)).to_be_visible()
 
     def test_account_connection_fallback_without_bundle(self):
         self.context.route("**/static/ui/AccountConnection-*", lambda route: route.abort())
         self.page.goto(f"{self.live_server_url}/settings/providers/audiobookshelf?tab=connection")
-        expect(self.page.get_by_label("Base URL")).to_be_visible()
+        expect(self.page.get_by_label("Base URL")).to_be_visible(timeout=15000)
         expect(self.page.get_by_label("API token")).to_be_visible()
         expect(self.page.get_by_role("button", name="Connect", exact=True)).to_be_visible()
 

@@ -58,6 +58,11 @@ from app.models.floppy_identity import (
 )
 from app.models.game_artwork import GameArtwork
 from app.models.item import Item
+from app.models.local_archive import (
+    ArchiveAsset,
+    ArchiveAssetUrl,
+    ArchiveEntry,
+)
 from app.models.manager import MediaManager
 from app.models.media import (
     ActiveAnimeManager,
@@ -147,6 +152,9 @@ __all__ = [
     "AlbumTracker",
     "Anime",
     "ApplicationSettings",
+    "ArchiveAsset",
+    "ArchiveAssetUrl",
+    "ArchiveEntry",
     "Artist",
     "ArtistMember",
     "ArtistTracker",
