@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { SheetCloseButton } from './SheetCloseButton';
 import { palette } from '../theme';
 import { SheetBodyScrollView, SheetContainer, SheetHost, useNativeSheetClose } from './SheetHost';
@@ -60,6 +60,9 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
   // uses the same three-slot header but is read-only, so interactive dismissal stays on.
   const editorToolbar = Boolean(cancelLabel || primaryAction);
   const toolbar = editorToolbar || Boolean(back);
+  // Android (M3, C-ACTION.5 / A-EDITOR): the title sits left under the handle and Cancel / confirm are text buttons
+  // in a footer, confirm rightmost. iOS keeps the top bar and the Duo rail; a read-only `back` header stays as is.
+  const androidEditor = Platform.OS === 'android' && editorToolbar && !nativeClose;
   const railPrimary = toolbar && nativeClose && primaryAction ? [{
     key: 'primary', label: primaryAction.label, systemImage: 'checkmark',
     onPress: primaryAction.onPress, disabled: Boolean(primaryAction.disabled || primaryAction.busy),
@@ -81,7 +84,12 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
     onDismiss={dismissGuarded ? requestClose : (navigationDismiss || onClose)} {...props}>
     <SheetHost nativeClose={nativeClose} onClose={requestClose}
       railItems={rail ? railItems : null} railButtons={railPrimary} railValue={railValue} onRailChange={onRailChange}><RailModalProvider enabled={hostNestedOverlays}><View style={{ flex: 1 }}>
-      {title ? toolbar ? <View style={{ minHeight: 80, paddingTop: nativeClose ? 0 : 20, paddingBottom: 8, flexDirection: 'row', alignItems: nativeClose ? 'center' : 'flex-start', gap: 8, paddingLeft: nativeClose ? 16 : 16 + insets.left, paddingRight: nativeClose ? 16 : 16 + insets.right }}>
+      {title ? androidEditor ? <View style={{ paddingTop: 8, paddingBottom: 12, paddingHorizontal: 24 }}>
+        <View style={{ height: TOOLBAR_LINE, justifyContent: 'center' }}>
+          <Title size="sheet" level={1} numberOfLines={1} color={titleColor}>{title}</Title>
+        </View>
+        {subtitle ? <Text numberOfLines={2} style={{ color: subtitleColor, fontSize: 13, lineHeight: 18 }}>{subtitle}</Text> : null}
+      </View> : toolbar ? <View style={{ minHeight: 80, paddingTop: nativeClose ? 0 : 20, paddingBottom: 8, flexDirection: 'row', alignItems: nativeClose ? 'center' : 'flex-start', gap: 8, paddingLeft: nativeClose ? 16 : 16 + insets.left, paddingRight: nativeClose ? 16 : 16 + insets.right }}>
         {back ? <SheetBackButton label={back.label} onPress={back.onPress} palette={palette} /> : null}
         {!nativeClose && cancelLabel ? <View style={toolbarSlot}><Button label={cancelLabel} tone="ghost" size="base"
           disabled={Boolean(primaryAction?.busy)} onPress={requestClose} palette={ghostToolbarPalette(palette)} /></View> : null}
@@ -104,6 +112,13 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
         // The native rail reserves its full width; the sheet body previously extended 16pt into it.
         marginLeft: nativeClose && railEdge === 'left' ? -16 : 0,
         marginRight: nativeClose && railEdge === 'right' ? -16 : 0 }}>{body}</View>
+      {androidEditor ? <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 }}>
+        {cancelLabel ? <Button label={cancelLabel} tone="ghost" size="base" disabled={Boolean(primaryAction?.busy)}
+          onPress={requestClose} palette={ghostToolbarPalette(palette)} /> : null}
+        {primaryAction ? <Button label={primaryAction.label} pendingLabel={primaryAction.pendingLabel} tone="ghost" size="base"
+          busy={primaryAction.busy} disabled={primaryAction.disabled} onPress={primaryAction.onPress}
+          palette={{ ...ghostToolbarPalette(palette), ghost: { ...ghostToolbarPalette(palette).ghost, text: palette.accent || palette.text } }} /> : null}
+      </View> : null}
       {/* Nested selectors must appear above the sheet, not behind its native controller. */}
       <RailModalHost />
       {onDismissed ? <SheetDismissal onDismissed={onDismissed} /> : null}

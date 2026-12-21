@@ -555,7 +555,7 @@ titles wrap in full; detail pages never truncate a title (F-TYPE.5).
 Many seasons → shelf. Many cast → shelf with "See all". Unknown runtime → omit from the
 facts line, never "0m".
 
-**Known gap (Android).** `AdaptivePresentationSheet` draws the iOS toolbar (Cancel, centred title, pill primary) on Android too, because only iOS has the system rail. The contract above wants Android's title left with confirm rightmost in a footer or top-bar text button. Until that is built, an Android editor sheet is a documented deviation; do not copy it as the Android reference. On a closed iPhone Duo the rail carries Close and a checkmark primary instead, and the header holds only the title and subtitle.
+**Editor sheet by platform.** iPhone: top toolbar (Cancel, centred title, pill primary). Closed Duo: the system rail holds Close and a checkmark primary and the header is the title alone. Android: the title sits left under the handle, and Cancel and the primary are text buttons in a footer at the bottom right, confirm rightmost, the primary in the accent colour. Web: footer, right-aligned, primary rightmost. `AdaptivePresentationSheet` implements all four; a feature passes `cancelLabel` and `primaryAction` and draws none of it.
 
 **Platform chrome.**
 - iOS: backdrop runs under a transparent nav bar (existing `artworkBleed`); back
@@ -798,7 +798,7 @@ anatomy (C-ROW web); FormSaveBar only for staged preferences; URLs per destinati
 - Must: one title, one scroll owner, the draft survives failure, actions stay reachable with the keyboard open.
 - Must: the commit is the one primary action in the header toolbar (web: footer), never a button in the body; a destructive commit asks first, and only that confirmation holds a filled danger button.
 - Must: a sheet header with a subtitle keeps the title on the close button's line, with the subtitle hanging below it.
-- Must: the toolbar is one 44 pt line below the grabber (top inset 20, side inset 16): Cancel as a plain text button leading, the title centred, the primary as a capsule trailing, all on the same centre line. A subtitle hangs under the title and never moves the buttons. No control touches the sheet's top edge.
+- Must: on iPhone the toolbar is one 44 pt line below the grabber (top inset 20, side inset 16): Cancel as a plain text button leading, the title centred, the primary as a capsule trailing, all on the same centre line. A subtitle hangs under the title and never moves the buttons. No control touches the sheet's top edge.
 - Default: action placement per F-PLAT.4.
 - Default: a sheet that picks between items is a RowGroup of one-word select rows with a value-row result group; it shows the result when the choice is valid, so it has no Preview button, no intro paragraph and one short footer (C-ROW.6).
 - Review: a sheet that grows its own navigation, Save in two places, a dialog far wider than its fields, a filled button resting in a sheet body, toolbar buttons riding the top edge or off the title's line, a square-cornered primary in a sheet toolbar.
