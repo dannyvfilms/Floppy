@@ -428,6 +428,8 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
     ]).then(([albumPayload, trackPayload]) => {
       setAlbum(mapAlbumPayload(albumPayload));
       setTracks(mapTracksPayload(trackPayload));
+      // The tracks payload carries no listens, so an open track page must fetch them again.
+      return loadListens(selectedTrackKey);
     }).catch(error => setTransportError(error?.message || 'The album could not be reloaded.'));
   }
 

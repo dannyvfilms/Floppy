@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AccessibilityInfo, Text, TextInput, View } from 'react-native';
 import { BulkActionDialog, BulkGameDialog, BulkOptionRow, BulkToolbar } from '../../../frontend/ui/BulkActions';
+import { ConfirmDialog } from '../../../frontend/settings/ConfirmDialog';
 import { palette, radius, spacing } from '../theme';
 
 const STATUSES = [
@@ -67,6 +68,15 @@ export default function LibraryBulkActions({ rows, selectedRows, transport, sele
       else if (dialog === 'list') await transport.bulkAddToList({ listId, rows: mediaRows });
       else if (dialog === 'collection') await transport.bulkCollection({ rows: mediaRows });
       else if (dialog === 'tag') await transport.bulkTag({ rows: mediaRows, tagId: Number(tagId), mode: 'add' });
+      else if (dialog === 'delete') {
+        const result = await transport.bulkDelete({ rows: mediaRows });
+        AccessibilityInfo.announceForAccessibility?.(
+          `Deleted ${result?.deleted ?? selected.length} selected item${(result?.deleted ?? selected.length) === 1 ? '' : 's'}.`);
+        setDialog('');
+        setPreview(null);
+        onDone?.();
+        return;
+      }
       if (dialog !== 'plays' || preview) {
         AccessibilityInfo.announceForAccessibility?.('Selected library items updated.');
         setDialog('');
@@ -95,7 +105,8 @@ export default function LibraryBulkActions({ rows, selectedRows, transport, sele
       onAddToCollection={() => setDialog('collection')} onApplyTag={() => setDialog('tag')}
       onAssignGame={rows[0]?.identity?.mediaType === 'video' ? () => setDialog('game') : undefined}
       onAddPlays={['tv', 'anime'].includes(rows[0]?.identity?.mediaType) && selected.every(row => ['tv', 'anime'].includes(row.identity.mediaType))
-        ? () => { setPreview(null); setDialog('plays'); } : undefined} />
+        ? () => { setPreview(null); setDialog('plays'); } : undefined}
+      onDeleteSelected={() => setDialog('delete')} />
     {error ? <Text accessibilityRole="alert" style={{ color: palette.danger }}>{error}</Text> : null}
     {dialog === 'game' ? <BulkGameDialog count={selected.length} palette={palette}
       onSearch={transport.findBulkVideoGames} onClose={() => setDialog('')}
@@ -107,7 +118,18 @@ export default function LibraryBulkActions({ rows, selectedRows, transport, sele
         setDialog('');
         onDone?.();
       }} /> : null}
-    <BulkActionDialog open={Boolean(dialog && dialog !== 'game')} title={title} description={description}
+    {dialog === 'delete' ? <ConfirmDialog
+      visible
+      title="Delete selected items"
+      message={`Delete ${selected.length} item${selected.length === 1 ? '' : 's'} from your library? Their tracking, ratings, notes and play history will be permanently removed. This cannot be undone.`}
+      confirmLabel="Delete selected"
+      cancelLabel="Cancel"
+      busy={busy}
+      error={error || undefined}
+      palette={palette}
+      onCancel={() => setDialog('')}
+      onConfirm={confirm} /> : null}
+    <BulkActionDialog open={Boolean(dialog && dialog !== 'game' && dialog !== 'delete')} title={title} description={description}
       confirmLabel={dialog === 'plays' && preview ? 'Add plays' : dialog === 'plays' ? 'Preview' : 'Apply'}
       busy={busy} confirmDisabled={dialog === 'list' ? !listId : dialog === 'tag' ? !tagId : false}
       palette={palette} onConfirm={confirm} onClose={() => setDialog('')}>

@@ -4,6 +4,7 @@ import { Button } from './Button';
 import { Dialog } from './controls/Dialog';
 import { SelectField } from './SelectField';
 import { TextField } from './TextField';
+import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { BulkActionDialog, BulkActionRow, BulkFieldRow, BulkGameDialog, BulkJobCard, BulkJobMessage, BulkJobProblems, BulkJobProgress, BulkJobSummary, BulkNote } from './BulkActions';
 import { BulkJobDock } from './BulkJobDock';
 import { TagBulkDialog } from './TagManagement';
@@ -262,6 +263,44 @@ function TagDialog({ request, close, palette }) {
     onClose={close} />;
 }
 
+function DeleteDialog({ request, close, palette }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function apply() {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const body = new URLSearchParams();
+      // One field keeps select-all sizes above Django's field-count limit postable.
+      body.set('item_ids', request.itemIds.join(','));
+      const data = await post(request.deleteUrl, request.csrfToken, body);
+      notify(data.message || 'Items deleted.');
+      close();
+      // The page listens for this to leave select mode and refresh in place,
+      // keeping the active filters.
+      window.dispatchEvent(new CustomEvent('bulk-actions-done'));
+    } catch (failure) {
+      setError(failure.message || 'The selected items could not be deleted.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <ConfirmDialog
+    visible
+    title="Delete selected items"
+    message={`Delete ${plural(request.itemIds.length, 'item')} from your library? Their tracking, ratings, notes and play history will be permanently removed. This cannot be undone.`}
+    confirmLabel="Delete selected"
+    cancelLabel="Cancel"
+    busy={busy}
+    error={error || undefined}
+    palette={palette}
+    onCancel={close}
+    onConfirm={apply} />;
+}
+
 function Adapter({ config }) {
   const [request, setRequest] = useState(null);
   const [palette] = useState(readPalette);
@@ -312,6 +351,8 @@ function Adapter({ config }) {
       close={() => setRequest(null)} />}
     {request?.kind === 'plays' && <PlaysDialog request={request} close={() => setRequest(null)} palette={palette}
       start={form => startPlays(config, newJob({ kind: 'plays', phase: 'starting', form }), true)} />}
+    {request?.kind === 'delete' && <DeleteDialog request={request} palette={palette}
+      close={() => setRequest(null)} />}
     {request?.kind === 'game' && <BulkGameDialog count={request.itemIds.length} palette={palette}
       onSearch={searchForGame} onAssign={assignGame} onClose={() => setRequest(null)} />}
     {all.length > 0 && <BulkJobDock label="Bulk jobs">{all.map(job => <JobCard key={job.id} config={config} job={job} palette={palette} />)}</BulkJobDock>}

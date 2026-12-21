@@ -48,7 +48,7 @@ export function TrackDateRow({
   // The group's hairline, indented past the icon like its other dividers, between the row and its panel.
   const divider = <View style={[separatorStyle(palette), { marginLeft: icon ? 28 : 0 }]} />;
   return <View>
-    <GroupedRow icon={icon} label={label} palette={palette}>
+    <GroupedRow icon={icon} label={label} wrap palette={palette}>
       <View style={styles.pills}>
         {mode && parts ? <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${labels.clear || 'Clear'}`}
           onPress={() => { onChange('', { source: 'picker' }); onModeChange(null); }}
@@ -68,7 +68,7 @@ export function TrackDateRow({
 }
 
 const styles = StyleSheet.create({
-  pills: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, minWidth: 0 },
+  pills: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, minWidth: 0, marginLeft: 'auto' },
   pill: { borderRadius: 17, paddingHorizontal: 12, paddingVertical: 6, flexShrink: 1, minWidth: 0 },
   pillText: { fontSize: 17 },
   meridiem: { fontSize: 14 },

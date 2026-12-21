@@ -26,14 +26,14 @@ function TagsBody({ tab, palette, labels, onTagToggle, onTagCreate }) {
   const [error, setError] = useState('');
   const tags = tab.tags || [];
   return <View style={styles.stack}>
-    {tags.length ? <RowGroup title={labels.tags} palette={palette}>
+    {tags.length ? <RowGroup variant="inset" title={labels.tags} palette={palette}>
       {tags.map(tag => <View key={tag.id}>
-        <GroupedSwitchRow label={tag.name} value={tag.hasTag} disabled={tag.pending}
+        <GroupedSwitchRow variant="inset" label={tag.name} value={tag.hasTag} disabled={tag.pending}
           onValueChange={() => onTagToggle?.(tag)} palette={palette} />
         {tag.error ? <Text accessibilityRole="alert" style={[styles.detail, { color: palette.danger }]}>{tag.error}</Text> : null}
       </View>)}
     </RowGroup> : <Empty text={labels.noTags} palette={palette} />}
-    <RowGroup palette={palette}>
+    <RowGroup variant="inset" palette={palette}>
       <GroupedTextRow label={labels.newTag} value={draft} placeholder={labels.newTag} palette={palette}
         onChangeText={value => { setDraft(value); setError(''); }} />
     </RowGroup>
@@ -60,11 +60,11 @@ function MetadataBody({ tab, palette, labels, onArtworkSave }) {
   const [error, setError] = useState('');
   useEffect(() => { setImageUrl(tab.imageUrl || ''); }, [tab.imageUrl]);
   return <View style={styles.stack}>
-    {(tab.fields || []).length ? <RowGroup title={labels.metadata} palette={palette}>
+    {(tab.fields || []).length ? <RowGroup variant="inset" title={labels.metadata} palette={palette}>
       {tab.fields.map(field => <GroupedRow key={field.label} label={field.label} value={field.value}
         multiline palette={palette} />)}
     </RowGroup> : null}
-    <RowGroup palette={palette}>
+    <RowGroup variant="inset" palette={palette}>
       <GroupedTextRow label={labels.artwork} value={imageUrl} editable={Boolean(tab.canEditArtwork)}
         placeholder="https://" palette={palette} onChangeText={value => { setImageUrl(value); setError(''); }} />
     </RowGroup>
@@ -89,7 +89,7 @@ function MetadataBody({ tab, palette, labels, onArtworkSave }) {
 function EntriesBody({ tab, palette, title, emptyText }) {
   const entries = tab.entries || [];
   if (!entries.length) return <Empty text={emptyText} palette={palette} />;
-  return <RowGroup title={title} palette={palette}>
+  return <RowGroup variant="inset" title={title} palette={palette}>
     {entries.map(entry => <DetailRow key={entry.id} label={entry.title} value={entry.date}
       detail={entry.detail} palette={palette} />)}
   </RowGroup>;
@@ -98,7 +98,7 @@ function EntriesBody({ tab, palette, title, emptyText }) {
 function StatusHistoryBody({ tab, palette, labels }) {
   const changes = tab.changes || [];
   if (!changes.length) return <Empty text={labels.noStatusChanges} palette={palette} />;
-  return <RowGroup title={labels.statusHistory} palette={palette}>
+  return <RowGroup variant="inset" title={labels.statusHistory} palette={palette}>
     {changes.map(change => <DetailRow key={change.id}
       label={`${change.old ? `${change.old} → ` : ''}${change.next || labels.noStatus}`}
       value={change.date} palette={palette}
@@ -114,7 +114,7 @@ function DiscoverBody({ tab, palette, labels, onDiscoverToggle, renderSelectPick
   useEffect(() => { setValue(initial); }, [initial]);
   const changed = value !== initial;
   return <View style={styles.stack}>
-    <RowGroup title={labels.discoverTitle || labels.discover} palette={palette}>
+    <RowGroup variant="inset" title={labels.discoverTitle || labels.discover} palette={palette}>
       <GroupedSelectRow label={labels.discoverStatus || 'Status'} value={value} palette={palette}
         renderPicker={renderSelectPicker} filter popover
         options={[{ value: 'visible', label: labels.discoverVisible || 'Visible' },

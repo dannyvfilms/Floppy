@@ -45,6 +45,8 @@ Tips:
 
 Report level 1 for a platform only when the real app was on screen in the image.
 
+Another session holding Metro (8081) or a simulator is never a blocker: start your own Metro on a free port (`npx expo start --port 8091`, or any unused one) and boot or reuse another simulator. The preview routes do not sign in, so to show a signed-in page (a detail page, a library) log in to the local app with a test account instead.
+
 ## Hosted: an Expo account (opt-in, not used by the project)
 
 Nothing here runs in CI and nothing is billed to the project. A contributor with their own
@@ -81,7 +83,6 @@ without making a request.
 ### Rail-aware review
 
 Library, List Details and sheet previews run in the production shell via PreviewFrame. Supply `?orientation=landscape_left`, `landscape_right` or `portrait` on the preview route or set `EXPO_PUBLIC_PREVIEW_ORIENTATION` before Metro starts. Leave it unset to rotate freely. Check the resulting orientation, toolbar edge, header, first and last controls and nested pickers in the captured image. A forced orientation does not change the fold.
-
 ### Browse fixtures and multiple screens
 
 Set `EXPO_PUBLIC_BROWSE_PREVIEW` to `info`, `edit`, `progress` or `copy` before starting Metro to inspect local examples. Clear it for normal routing. When a simulator has multiple displays, use `xcrun simctl io <device> enumerate` and set `FLOPPY_IOS_DEVICE` to its UDID and `FLOPPY_IOS_DISPLAY` to the active display UUID for `scripts/native_shots.sh`. Inspect the resulting frame to confirm the pose.

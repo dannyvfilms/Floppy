@@ -1,4 +1,5 @@
 import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
+import { useMobileGridLayout } from '../data/useMobileGridLayout';
 import React, { useEffect, useMemo, useState } from 'react';
 import { CollectionView } from '../../../frontend/pages/CollectionView';
 import { CollectionCopyDialog } from '../../../frontend/ui/CollectionCopies';
@@ -17,6 +18,7 @@ import {
   customFieldGroupsFromPayload,
   customFilterFromGroups,
   emptyCopyValues,
+  gamePlatformOptionsFromPayload,
   hasMoreFromPayload,
   mediaTypeColorsFromPayload,
 } from '../data/collectionTransport';
@@ -224,6 +226,7 @@ function buildGroups(items, limits, colors) {
 }
 
 export default function CollectionScreen({ navigate }) {
+  const mobileGridLayout = useMobileGridLayout();
   const [transport] = useState(() => createCollectionTransport());
   const signedOut = transport.mode !== 'server';
   const [entries, setEntries] = useState([]);
@@ -244,6 +247,7 @@ export default function CollectionScreen({ navigate }) {
   const [rowLimits, setRowLimits] = useState({});
   const [typeColors, setTypeColors] = useState({});
   const [fieldGroups, setFieldGroups] = useState([]);
+  const [gamePlatforms, setGamePlatforms] = useState([]);
   const [customValues, setCustomValues] = useState({});
   const [initialCustomValues, setInitialCustomValues] = useState({});
   const [manager, setManager] = useState(null);
@@ -292,7 +296,11 @@ export default function CollectionScreen({ navigate }) {
     if (signedOut) return undefined;
     let active = true;
     transport.loadFields()
-      .then(payload => { if (active) setFieldGroups(customFieldGroupsFromPayload(payload)); })
+      .then(payload => {
+        if (!active) return;
+        setFieldGroups(customFieldGroupsFromPayload(payload));
+        setGamePlatforms(gamePlatformOptionsFromPayload(payload));
+      })
       .catch(() => { if (active) setFieldGroups([]); });
     return () => { active = false; };
   }, [transport, signedOut, reloadToken]);
@@ -360,8 +368,8 @@ export default function CollectionScreen({ navigate }) {
     [fieldGroups, selectedItem],
   );
   const selectedFields = useMemo(
-    () => copyFieldsFor(selectedItem?.mediaType),
-    [selectedItem?.mediaType],
+    () => copyFieldsFor(selectedItem?.mediaType, gamePlatforms),
+    [selectedItem?.mediaType, gamePlatforms],
   );
   const customFieldLabels = useMemo(
     () => Object.fromEntries(fieldGroups.flatMap(group => group.fields.map(field => [String(field.id), field.label]))),
@@ -508,6 +516,7 @@ export default function CollectionScreen({ navigate }) {
 
   return <Screen>
     <CollectionView
+      mobileGridLayout={mobileGridLayout}
       subtitle=""
       items={visibleItems}
       groups={groups}

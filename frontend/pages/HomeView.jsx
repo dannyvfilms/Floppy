@@ -36,6 +36,7 @@ export function HomeView({
   renderActionIcon,
   railComponent,
   onLoadRow,
+  refreshSignal,
   watchRow,
   rowHeights,
   progressHeight,
@@ -75,6 +76,7 @@ export function HomeView({
       renderActionIcon={renderActionIcon}
       railComponent={railComponent}
       onLoadRow={onLoadRow}
+      refreshSignal={refreshSignal}
       watchRow={watchRow}
       rowHeights={rowHeights}
       progressHeight={progressHeight}

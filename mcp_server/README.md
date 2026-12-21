@@ -158,6 +158,33 @@ keeps the streaming route open, and an unauthenticated or disabled `/mcp`
 returns a JSON 401 or 404 rather than a login redirect. Serve the proxy over
 HTTPS; the container's listener is loopback-only.
 
+## Agent Skill
+
+The server ships one first-party skill, `floppy-history`, for carefully
+reconstructing historical plays (especially games) without guessing editions,
+inventing dates or duplicating an existing play. Its instructions live in
+`floppy_mcp/skills/floppy-history/SKILL.md` and are served at
+`skill://floppy-history/SKILL.md`.
+
+There are two ways to get it, and neither changes the normal tool list:
+
+- **Skills extension (SEP-2640).** A client that supports
+  `io.modelcontextprotocol/skills` sees the extension in the server
+  capabilities and can call `skills/list` and `skills/get`. The manifest gives
+  the skill's `SKILL.md` URI with its SHA-256 digest and byte size; the file
+  itself is read with ordinary `resources/read`. Clients that do not implement
+  the extension ignore it and keep using the tools.
+- **Manual fallback.** Any client, or a person, can read the same packaged
+  `SKILL.md` from the source tree or the Docker image
+  (`/floppy/mcp_server/floppy_mcp/skills/floppy-history/SKILL.md`) and install
+  it as a local Agent Skill. Pair manual copies with a release tag rather than
+  a moving checkout.
+
+Discovery is progressive: the skill is not injected into the tool list or the
+default conversation. A host decides when to fetch it. The skill only names
+delivered tools such as `resolve_game`, `get_media_state` and `track_media`,
+and tells an agent to fall back or stop when an older instance lacks them.
+
 ## Tools
 
 | Tool | Purpose |
@@ -171,6 +198,7 @@ HTTPS; the container's listener is loopback-only.
 | `get_media_state` | `resolved` / `tracked` / `consumptions` for one item; untracked is a 200, `MEDIA_NOT_FOUND` / `PROVIDER_UNAVAILABLE` are typed errors |
 | `list_tracked_media` | List the library, filtered by type/status |
 | `track_media` | Start or update tracking (status/score/progress/dates) |
+| `manage_consumption_batch` | Plan, execute or read a batch of historical consumptions |
 | `untrack_media` | Remove a tracked item (or season/episode) |
 | `update_progress` | Increase/decrease progress by one unit |
 | `manage_rewatch` | Read a show/season rewatch run, or start/stop/cancel it by `run_key` |
@@ -217,12 +245,20 @@ HTTPS; the container's listener is loopback-only.
   the item's consumptions already include one with the same dates, progress and
   status. That is a read-then-write check, not a server lock, so two concurrent
   identical requests can still both write.
-  For a server-enforced guarantee pass `idempotency_key`: it is sent as the
+  For retry protection that does not depend on re-reading history, pass
+  `idempotency_key` with `mode: "new_play"`: it is sent as the
   `Idempotency-Key` header on the create, and repeating the same key and
   arguments (for 24 hours) replays the first success (`outcome: "skipped"`,
   `reason` "replayed") instead of appending another play. The same key with
-  different arguments is refused (`IDEMPOTENCY_KEY_REUSED`). Use one key per
-  intended play, such as `"zelda-botw-2019-03-07"`.
+  different arguments is refused (`IDEMPOTENCY_KEY_REUSED`). A key is
+  append-only, so `auto`/`update` with a key is refused before writing; use
+  one key per intended play, such as `"zelda-botw-2019-03-07"`.
+
+  The replay receipt is kept in the server cache, separately from the database
+  write. It protects an ordinary retry, but a cache flush/restart, or a crash
+  after the write commits but before the receipt is stored, can still allow a
+  duplicate. Treat it as strong retry protection, not an absolute guarantee:
+  after an uncertain outcome, read the item's history before retrying.
 
   Logging a historical game play, safe to retry after a timeout:
 
@@ -235,6 +271,29 @@ HTTPS; the container's listener is loopback-only.
 
   `progress` is the 1800 minutes of this session, not the game total. If the
   call times out (`unknown_write_outcome`), send the identical call again.
+
+- **`manage_consumption_batch`** plans by default and writes only with
+  `action="execute"` plus an `operation_id`; `action="status"` reads durable
+  per-item receipts. Resolve each title with `resolve_game` first. Resubmit the
+  same `operation_id` and `client_ref` set to finish unfinished items; a changed
+  payload or item set is refused. A server without the batch route returns
+  `error_kind: "unsupported"`.
+
+  Backfill two historical games after resolving their ids:
+
+  ```json
+  {"tool": "manage_consumption_batch", "action": "plan", "items": [
+    {"client_ref": "zelda", "media_type": "game", "source": "igdb",
+     "media_id": "7346", "status": "Completed", "progress": 1800,
+     "start_date": "2019-03-01", "end_date": "2019-03-07"},
+    {"client_ref": "mario", "media_type": "game", "source": "igdb",
+     "media_id": "1051", "status": "Completed", "progress": 600,
+     "start_date": "2010-03-01", "end_date": "2010-03-20"}
+  ]}
+  ```
+
+  Inspect the per-item results, then send the same `items` with
+  `"action": "execute"` and an `"operation_id"`.
 
 - **`status`** on `track_media` accepts the display names Floppy uses in
   the UI (`"Planning"`, `"In progress"`, `"Paused"`, `"Completed"`,

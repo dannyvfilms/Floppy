@@ -222,6 +222,18 @@ def _validate_tvdb(values):
     )
 
 
+def _validate_youtube(values):
+    """Check a YouTube Data API key with a one-video lookup (1 quota unit)."""
+    api_key = values.get("api_key", "")
+    if not api_key:
+        return None
+    return _probe(
+        "GET",
+        "https://www.googleapis.com/youtube/v3/videos",
+        params={"part": "id", "id": "dQw4w9WgXcQ", "key": api_key},
+    )
+
+
 def _validate_googlebooks(values):
     """Check a Google Books key with a one-result search."""
     api_key = values.get("api_key", "")
@@ -363,6 +375,25 @@ REGISTRY: dict[str, ProviderCredentialSpec] = {
             description="Book metadata and cover art.",
             docs_url="https://developers.google.com/books/docs/v1/using",
             fields=(CredentialField("api_key", "API key", "GOOGLE_BOOKS_API_KEY"),),
+        ),
+        ProviderCredentialSpec(
+            slug="youtube",
+            media_tags=("screen",),
+            user_scope=True,
+            validator=_validate_youtube,
+            label="YouTube",
+            description=(
+                "Optional. Adds video topics and languages to Statistics. "
+                "Videos work without it."
+            ),
+            docs_url="https://developers.google.com/youtube/v3/getting-started",
+            setup_hint=(
+                "Create a project in the Google Cloud Console, enable the "
+                "YouTube Data API v3 and create an API key. The free daily "
+                "quota (10,000 units) is far more than Floppy uses: one unit "
+                "looks up 50 videos."
+            ),
+            fields=(CredentialField("api_key", "API key", "YOUTUBE_API_KEY"),),
         ),
         ProviderCredentialSpec(
             slug="steam",

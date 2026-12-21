@@ -2,6 +2,7 @@ import React from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { MarkdownPreview } from './MarkdownPreview';
 import { Icon } from './Icon';
+import { IconButton } from './IconButton';
 import { MediaCard } from './MediaCard';
 import { relatedCardModel } from './cardModels';
 import { ProviderLogo } from './ProviderLogo';
@@ -28,13 +29,22 @@ function QuickButton({ item, palette, inline }) {
   </Pressable>;
 }
 
-export function DetailActionBar({ primary, edit, quick = [], palette, inlineAt = 768 }) {
+/** The detail page's quick-action buttons on their own, for pages that have no track control (a person). */
+export function DetailQuickRow({ items = [], palette, inline = true }) {
+  if (!items.length) return null;
+  return <View style={styles.quickRow}>
+    {items.map(item => <QuickButton key={item.key} item={item} palette={palette} inline={inline} />)}
+  </View>;
+}
+
+// quickPalette recolours only the quick buttons (an active heart is rose, the track button stays accent).
+export function DetailActionBar({ primary, edit, quick = [], palette, quickPalette, inlineAt = 768 }) {
   const { width } = useWindowDimensions();
   const inline = width >= inlineAt;
   return <View style={[styles.actionBar, inline ? styles.actionBarInline : null]}>
     <DetailTrackSplit primary={primary} edit={edit} palette={palette} inline={inline} />
     {quick.length ? <View style={styles.quickRow}>
-      {quick.map(item => <QuickButton key={item.key} item={item} palette={palette} inline={inline} />)}
+      {quick.map(item => <QuickButton key={item.key} item={item} palette={quickPalette || palette} inline={inline} />)}
     </View> : null}
   </View>;
 }
@@ -164,7 +174,11 @@ export function DetailNotesBlock({ title, notes, editLabel, onEdit, palette }) {
   return <View style={styles.block}>
     <Text accessibilityRole="header" style={[styles.blockTitle, { color: palette.text }]}>{title}</Text>
     {notes.map(note => <View key={note.id} style={styles.noteGroup}>
-      <Text style={[styles.noteDate, { color: palette.textMuted }]}>{note.date}</Text>
+      <Text style={[styles.noteDate, { color: palette.textMuted }]}>{note.date}
+        {note.reviewVisibility && note.reviewVisibility !== 'private'
+          ? ` · ${note.reviewVisibility === 'public' ? 'Public' : 'Unlisted'}`
+          : ''}
+      </Text>
       <View style={[styles.note, { backgroundColor: palette.surface, borderColor: palette.border }]}>
         <View style={{ flex: 1 }}><MarkdownPreview markdown={note.text} palette={palette} /></View>
         {onEdit ? <Pressable accessibilityRole="button" accessibilityLabel={editLabel}
@@ -281,8 +295,12 @@ function EpisodeCard({ episode, palette, labels, renderRating, onOpen, onAction,
         {nativeAnime ? <Pressable accessibilityRole="button" accessibilityLabel="Track Episode" onPress={() => onAction?.('track', episode)} style={pill}>
           <DetailActivitySubtitle text={watchedLabel} style={styles.linkText} color={palette.text} />
         </Pressable> : <View style={pill}><DetailActivitySubtitle text={watchedLabel} style={styles.linkText} color={palette.text} /></View>}
-        {collection ? <Pressable accessibilityRole="button" accessibilityLabel={collection.label} onPress={() => onAction?.('collection', episode)}
-          style={pill}><Text style={[styles.linkText, { color: palette.text }]}>{episode.collected ? 'Collected' : 'Uncollected'}</Text></Pressable> : null}
+        {/* The cube button, as on the web rows: accent once collected, quiet until then. */}
+        {collection ? <IconButton icon={actionIcons.cube} label={collection.label} size={32} disabled={collection.disabled}
+          palette={{ ...palette, surface: episode.collected ? palette.accent : palette.surfaceStrong,
+            surfaceHover: episode.collected ? palette.accent : palette.surfaceStrong,
+            text: episode.collected ? palette.accentContrast : palette.text }}
+          onPress={() => onAction?.('collection', episode)} /> : null}
         {circle('lists', palette.success)}
         {circle('history', palette.warning)}
         {!nativeAnime && episode.canRate ? <Pressable accessibilityRole="button" accessibilityLabel={labels.rate}
@@ -440,7 +458,7 @@ const styles = StyleSheet.create({
   actionBarInline: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
   quickRow: { flexDirection: 'row', gap: 8 },
   quick: { flex: 1, minHeight: 44, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  quickInline: { flex: 0, width: 44 },
+  quickInline: { flexGrow: 0, flexShrink: 0, flexBasis: 44, width: 44 },
   quickGlyph: { fontSize: 18, fontWeight: '600' },
   linkRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   linkButton: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
@@ -516,7 +534,7 @@ const styles = StyleSheet.create({
   historyBody: { flex: 1, minWidth: 0, gap: 2 },
   episodeCard: { borderRadius: 12, overflow: 'hidden' },
   episodeBanner: { width: '100%', aspectRatio: 16 / 9, justifyContent: 'flex-end' },
-  episodeShade: { ...StyleSheet.absoluteFillObject, opacity: 0.2 },
+  episodeShade: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, opacity: 0.2 },
   episodeBannerText: { padding: 16, gap: 2 },
   episodeTitle: { fontSize: 22, lineHeight: 28, fontWeight: '700' },
   episodeSubtitle: { fontSize: 14 },
@@ -531,8 +549,8 @@ const styles = StyleSheet.create({
   railControls: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   railControl: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   overlayCard: { borderRadius: 12, overflow: 'hidden', justifyContent: 'flex-end' },
-  overlayPlaceholder: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
-  overlayShade: { ...StyleSheet.absoluteFillObject },
+  overlayPlaceholder: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },
+  overlayShade: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   overlayTitle: { fontSize: 14, fontWeight: '700', paddingHorizontal: 10, paddingBottom: 8 },
   relatedGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   relatedCell: { width: '31.5%', flexGrow: 0 },

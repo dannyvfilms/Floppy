@@ -420,6 +420,12 @@ test('releases and managed episodes map their endpoint rows', () => {
   });
 });
 
+test('editing an episode sends cleared fields so clearing them saves', () => {
+  assert.deepEqual(managedEpisodeBody({ title: 'Pilot', published: '', description: '' }, { keepBlank: true }), {
+    title: 'Pilot', published: '', description: '',
+  });
+});
+
 test('new music and podcast actions address the documented endpoints', async () => {
   const calls = [];
   const transport = createRemoteMusicActions(async (path, options) => {

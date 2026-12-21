@@ -86,12 +86,42 @@ class GameGroupBackfillTests(TestCase):
         self.assertEqual(result["updated"], 1)
         self.assertEqual(count_game_group_backfill_items(), 0)
 
+    @patch("app.tasks_game_groups.services.get_media_metadata")
+    def test_backfill_populates_every_membership(self, mock_metadata):
+        item = self._game()
+        mock_metadata.return_value = {
+            "provider_franchise_id": "10",
+            "provider_franchise_name": "Mario",
+            "provider_franchise_ids": [
+                {"id": 10, "name": "Mario"},
+                {"id": 30, "name": "Super Mario"},
+            ],
+            "provider_collection_id": "20",
+            "provider_collection_name": "Super Mario",
+            "provider_collection_ids": [{"id": "20", "name": "Super Mario"}],
+        }
+
+        result = populate_game_group_data_for_items([item.id])
+
+        item.refresh_from_db()
+        self.assertEqual(result["updated"], 1)
+        self.assertEqual(
+            item.provider_franchise_ids,
+            [{"id": "10", "name": "Mario"}, {"id": "30", "name": "Super Mario"}],
+        )
+        self.assertEqual(
+            item.provider_collection_ids, [{"id": "20", "name": "Super Mario"}]
+        )
+
     @patch("app.tasks_game_groups.enqueue_game_group_backfill_items", return_value=1)
     def test_reconcile_selects_games_missing_group_data(self, mock_enqueue):
         self._game(
             media_id="1",
             provider_franchise_name="Mario",
             provider_collection_name="Super Mario",
+            provider_franchise_ids=[{"id": "10", "name": "Mario"}],
+            provider_collection_ids=[{"id": "20", "name": "Super Mario"}],
+            provider_keywords=["platformer"],
         )
         missing = self._game(media_id="2")
 
@@ -100,6 +130,73 @@ class GameGroupBackfillTests(TestCase):
         self.assertEqual(result["selected"], 1)
         self.assertEqual(mock_enqueue.call_args.args[0], [missing.id])
 
+    @patch("app.tasks_game_groups.enqueue_game_group_backfill_items", return_value=1)
+    def test_reconcile_reselects_v1_backfill_without_membership_lists(
+        self, mock_enqueue
+    ):
+        """Strategy v1 stored only the primary group; v2 needs the full lists."""
+        from django.utils import timezone
+
+        item = self._game(
+            media_id="1",
+            provider_franchise_name="Mario",
+            provider_collection_name="Super Mario",
+        )
+        MetadataBackfillState.objects.create(
+            item=item,
+            field=MetadataBackfillField.GAME_GROUPS,
+            strategy_version=1,
+            fail_count=0,
+            last_success_at=timezone.now(),
+        )
+
+        result = reconcile_game_groups_backfill()
+
+        self.assertEqual(result["selected"], 1)
+        self.assertEqual(mock_enqueue.call_args.args[0], [item.id])
+
+
+    @patch("app.tasks_game_groups.enqueue_game_group_backfill_items", return_value=1)
+    def test_reconcile_reselects_a_game_with_groups_but_no_keywords(self, mock_enqueue):
+        item = self._game(
+            media_id="1",
+            provider_franchise_name="Mario",
+            provider_collection_name="Super Mario",
+            provider_franchise_ids=[{"id": "10", "name": "Mario"}],
+            provider_collection_ids=[{"id": "20", "name": "Super Mario"}],
+        )
+
+        result = reconcile_game_groups_backfill()
+
+        self.assertEqual(result["selected"], 1)
+        self.assertEqual(mock_enqueue.call_args.args[0], [item.id])
+
+    @patch("app.tasks_game_groups.services.get_media_metadata")
+    def test_backfill_stores_keywords_and_company_roles(self, mock_metadata):
+        from app.models import ItemStudioCredit
+        from app.tasks_game_groups import _populate_game_groups_for_items
+
+        item = self._game(media_id="1")
+        mock_metadata.return_value = {
+            "provider_keywords": ["open world"],
+            "studios_full": [
+                {"studio_id": "1", "name": "Dev", "sort_order": 0, "role": "developer"},
+                {"studio_id": "2", "name": "Port", "sort_order": 1, "role": "porting"},
+            ],
+        }
+
+        _populate_game_groups_for_items([item])
+
+        item.refresh_from_db()
+        self.assertEqual(item.provider_keywords, ["open world"])
+        self.assertEqual(
+            dict(
+                ItemStudioCredit.objects.filter(item=item).values_list(
+                    "studio__name", "role"
+                )
+            ),
+            {"Dev": "developer", "Port": "porting"},
+        )
 
     @patch("app.tasks_game_groups.services.get_media_metadata")
     def test_unconfigured_provider_does_not_burn_attempts(self, mock_metadata):

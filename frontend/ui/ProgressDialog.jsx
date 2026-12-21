@@ -1,8 +1,9 @@
-import { Modal, ModalCloseButton } from './Modal';
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { View } from 'react-native';
 import { progressFallbackPalette } from './ProgressBar';
 import { ProgressBreakdown } from './ProgressBreakdown';
+import { Button } from './Button';
+import { Dialog } from './controls/Dialog';
 
 const defaultLabels = {
   cancelRewatch: 'Cancel rewatch',
@@ -15,6 +16,8 @@ const defaultLabels = {
  * and the shared season/episode breakdown.
  *
  * Presentation only: the caller owns loading, cancellation and navigation.
+ * The native sheet host owns the close control; the web fallback uses the
+ * shared Dialog host instead of a second hand-built modal frame.
  */
 export function ProgressDialog({
   visible = true,
@@ -34,15 +37,9 @@ export function ProgressDialog({
   const text = { ...defaultLabels, ...labels };
   const canCancel = Boolean(model?.runKey && onCancelRewatch);
   const cancel = canCancel
-    ? <Pressable accessibilityRole="button"
-      accessibilityState={{ busy: cancelling, disabled: cancelling }}
-      disabled={cancelling}
-      onPress={() => onCancelRewatch()}
-      style={({ focused }) => [styles.cancel, focused && colors.focusStyle]}>
-      <Text style={[styles.cancelText, { color: cancelling ? colors.textMuted : colors.textSecondary }]}>
-        {cancelling ? text.cancelling : text.cancelRewatch}
-      </Text>
-    </Pressable>
+    ? <Button label={text.cancelRewatch} pendingLabel={text.cancelling} tone="ghost-danger"
+      busy={cancelling} disabled={cancelling} palette={colors}
+      onPress={() => onCancelRewatch()} />
     : null;
   const breakdown = <ProgressBreakdown model={model}
     labels={labels}
@@ -51,48 +48,9 @@ export function ProgressDialog({
     cancelling={cancelling}
     onOpenSeason={onOpenSeason}
     onOpenEpisode={onOpenEpisode} />;
-  if (renderSheet) return renderSheet({ open: visible, title, onClose, children: <>{cancel}{breakdown}</> });
-  return <Modal visible={visible} transparent animationType="fade" onRequestClose={() => onClose?.()}>
-    <View style={styles.root}>
-      <Pressable accessible={false}
-        style={[StyleSheet.absoluteFill, styles.backdrop]}
-        onPress={() => onClose?.()} />
-      <View accessibilityViewIsModal
-        style={[styles.dialog, {
-          borderColor: colors.surfaceBorder,
-          backgroundColor: colors.background || colors.surface,
-        }]}>
-        <View style={[styles.header, { borderBottomColor: colors.surfaceBorder }]}>
-          <Text numberOfLines={1} style={[styles.title, { color: colors.text }]}>{title}</Text>
-          <View style={styles.actions}>
-            <ModalCloseButton accessibilityRole="button"
-              accessibilityLabel={text.close}
-              onPress={() => onClose?.()}
-              style={({ focused }) => [styles.close, focused && colors.focusStyle]}>
-              <Text style={[styles.closeText, { color: colors.textMuted }]}>×</Text>
-            </ModalCloseButton>
-            {cancel}
-          </View>
-        </View>
-        <ScrollView style={styles.bodyWrap} contentContainerStyle={styles.body}>
-          {breakdown}
-        </ScrollView>
-      </View>
-    </View>
-  </Modal>;
+  if (renderSheet) return renderSheet({ open: visible, title, onClose, children: <View style={{ gap: 12 }}>{cancel}{breakdown}</View> });
+  return <Dialog open={visible} title={title} closeLabel={text.close} onClose={onClose}
+    palette={colors} actions={canCancel ? [cancel] : undefined}>
+    {breakdown}
+  </Dialog>;
 }
-
-const styles = StyleSheet.create({
-  root: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
-  backdrop: { backgroundColor: 'rgba(0, 0, 0, 0.5)' },
-  dialog: { width: '100%', maxWidth: 672, maxHeight: '90%', overflow: 'hidden', borderWidth: 1, borderRadius: 16 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: 1, paddingHorizontal: 16, paddingVertical: 12 },
-  title: { flex: 1, fontSize: 16, fontWeight: '600' },
-  actions: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12 },
-  cancel: { paddingVertical: 4 },
-  cancelText: { fontSize: 12, textDecorationLine: 'underline' },
-  close: { alignItems: 'center', justifyContent: 'center', width: 32, height: 32, borderRadius: 16 },
-  closeText: { fontSize: 22, lineHeight: 24 },
-  bodyWrap: { flexShrink: 1 },
-  body: { paddingHorizontal: 16, paddingVertical: 12 },
-});

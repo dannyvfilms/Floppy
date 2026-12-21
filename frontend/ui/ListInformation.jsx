@@ -28,7 +28,7 @@ export function ListInformationPanel({
   smartSummary = null,
   palette,
   translate = identity,
-  variant = 'native',
+  variant,
 }) {
   const itemWord = itemsCount === 1 ? translate('item') : translate('items');
   const completion = completionPercent != null
@@ -93,7 +93,7 @@ export function ListInformationPanel({
     </RowGroup> : null}
 
     {people.length ? <RowGroup title={translate('Shared with')} palette={palette} variant={variant}>
-      {people.map(person => <GroupedRow key={person.label} label={person.label}
+      {people.map(person => <GroupedRow key={person.label} label={person.label} multiline
         value={person.value} palette={palette} />)}
     </RowGroup> : null}
 
@@ -104,7 +104,7 @@ export function ListInformationPanel({
   </View>;
 }
 
-export function ListInformationModal({ open, onClose, palette, renderSheet, translate = identity, variant = 'native', ...panelProps }) {
+export function ListInformationModal({ open, onClose, palette, renderSheet, translate = identity, variant, ...panelProps }) {
   const title = translate('List Information');
   const body = <ListInformationPanel palette={palette} translate={translate} variant={variant} {...panelProps} />;
   return renderSheet ? renderSheet({ open, title, onClose, children: body })

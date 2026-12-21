@@ -168,7 +168,7 @@ export function MarkdownNotes({
     return <View style={styles.root} testID={testID}>
       {!labelHidden ? <View style={styles.groupedHeadingWrap}>
         <View style={styles.groupedHeading}>
-          <GroupHeading title={label} palette={palette} />
+          <GroupHeading variant="inset" title={label} palette={palette} />
           <Pressable accessibilityRole="button" accessibilityLabel={hint || labels.hint} hitSlop={10}
             accessibilityState={{ expanded: tipOpen }} onPress={() => setTipPinned(open => !open)}
             onHoverIn={() => setTipHover(true)} onHoverOut={() => setTipHover(false)}>
@@ -179,7 +179,7 @@ export function MarkdownNotes({
           <Text style={[styles.tipText, { color: palette.textSecondary }]}>{hint || labels.hint}</Text>
         </View> : null}
       </View> : null}
-      <RowGroup palette={palette}>
+      <RowGroup variant="inset" palette={palette}>
         <View key="controls" style={styles.groupedControls}>
           <View style={[styles.segments, { backgroundColor: fill }]}>
             {['write', 'preview'].map(key => {

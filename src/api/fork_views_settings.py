@@ -878,22 +878,27 @@ class AdvancedSettingsView(drf_views.APIView):
         from django.conf import settings
         from django.utils.dateparse import parse_datetime
 
-        from app import image_cache
+        from app import image_cache, local_archive
         from config import run_state
         from users.advanced_props import advanced_props as build_advanced_props
         from users.advanced_props import server_port_props
-        from users.views import _first_log_time, _log_files
+        from users.views import _archive_json, _first_log_time, _log_files
 
         user = request.user
         payload = {"isSuperuser": bool(user.is_superuser)}
         if user.is_superuser:
             stats = image_cache.cache_stats()
             log_files = _log_files(Path(settings.LOG_FILE).name)
+            archive_stats = local_archive.status()
             context = {
                 "tmdb_proxy_configured": bool(user.tmdb_proxy_url),
                 "image_caching_enabled": image_cache.is_enabled(),
+                "image_caching_configured": image_cache.configured_enabled(),
                 "image_cache_stats": stats,
                 "image_cache_size": image_cache.format_bytes(stats["bytes"]),
+                "archive_enabled": local_archive.is_enabled(),
+                "archive_stats": archive_stats,
+                "archive_size": image_cache.format_bytes(archive_stats["bytes"]),
                 "bug_report_title": "[BUG] ",
                 "bug_report_body": (
                     f"**Floppy version:** {settings.VERSION}\n\n"
@@ -913,8 +918,12 @@ class AdvancedSettingsView(drf_views.APIView):
                     "lastUncleanExit": props["lastUncleanExit"],
                     "bugReportUrl": props["bugReportUrl"],
                     "imageEnabled": props["imageEnabled"],
+                    "imageConfigured": props["imageConfigured"],
                     "imageCount": props["imageCount"],
                     "imageSize": props["imageSize"],
+                    "archiveEnabled": props["archiveEnabled"],
+                    "archive": _archive_json(archive_stats),
+                    "archiveSize": props["archiveSize"],
                     "labels": props["labels"],
                     "icons": props["icons"],
                 }
@@ -958,6 +967,21 @@ class ImageCacheView(drf_views.APIView):
         if denied:
             return denied
         return _delegate(request, clear_image_cache, post={})
+
+
+# /api/v1/user/advanced/local-archive/
+class LocalArchiveView(drf_views.APIView):
+    """Queue a bounded local-archive reconciliation. Superusers only."""
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request):
+        """Queue reconciliation and reset transient retry points."""
+        from users.views import reconcile_local_archive
+
+        denied = _superuser_denied(request.user)
+        if denied:
+            return denied
+        return _delegate(request, reconcile_local_archive, post={})
 
 
 # /api/v1/user/advanced/caches/<kind>/

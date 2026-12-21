@@ -18,6 +18,8 @@ from app.models import (
     MediaTypes,
     Movie,
     Music,
+    Person,
+    PersonTag,
     PodcastEpisode,
     PodcastShow,
     PodcastShowTracker,
@@ -1107,3 +1109,68 @@ class NormalizeTagNamesMigrationTest(TestCase):
         self.migration.normalize_tag_names(django_apps, None)
 
         self.assertContains(self.client.get(url, {"tag": "Will Not Play"}), "Stray Game")
+
+
+class TagPeopleViewTest(TestCase):
+    """People carry tags too: counts, the People page and global delete."""
+
+    def setUp(self):
+        self.credentials = {"username": "ptest", "password": "12345"}
+        self.user = get_user_model().objects.create_user(**self.credentials)
+        self.client.login(**self.credentials)
+        self.person = Person.objects.create(
+            source="tmdb", source_person_id="287", name="Brad Pitt",
+            known_for_department="Acting",
+        )
+        self.tag = Tag.objects.create(user=self.user, name="Heroes")
+        PersonTag.objects.create(tag=self.tag, person=self.person)
+
+    def test_index_counts_people_and_links_to_the_people_page(self):
+        movie = Item.objects.create(
+            media_id="1", source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value, title="Movie",
+            image="http://example.com/a.jpg",
+        )
+        ItemTag.objects.create(tag=self.tag, item=movie)
+
+        response = self.client.get(reverse("tag_index"))
+
+        row = response.context["tag_index_data"]["tags"][0]
+        self.assertEqual(row["count"], 2)
+        people = [entry for entry in row["types"] if entry["key"] == "people"]
+        self.assertEqual(people[0]["count"], 1)
+        self.assertEqual(people[0]["url"], reverse("tag_people", args=[self.tag.id]))
+        self.assertIn("every item and person", row["confirmMessage"])
+
+    def test_people_page_lists_only_the_viewers_tagged_people(self):
+        other = get_user_model().objects.create_user(username="other", password="x")
+        theirs = Tag.objects.create(user=other, name="Heroes")
+        PersonTag.objects.create(
+            tag=theirs,
+            person=Person.objects.create(
+                source="tmdb", source_person_id="9", name="Not Mine",
+            ),
+        )
+
+        response = self.client.get(reverse("tag_people", args=[self.tag.id]))
+
+        self.assertContains(response, "Brad Pitt")
+        self.assertNotContains(response, "Not Mine")
+        self.assertEqual(response.context["list_people_props"]["people"][0]["name"], "Brad Pitt")
+
+    def test_people_page_has_an_empty_state_and_hides_other_users_tags(self):
+        empty = Tag.objects.create(user=self.user, name="Nobody")
+        self.assertContains(
+            self.client.get(reverse("tag_people", args=[empty.id])),
+            "data-tag-people-empty",
+        )
+        other = get_user_model().objects.create_user(username="other2", password="x")
+        foreign = Tag.objects.create(user=other, name="Secret")
+        self.assertEqual(
+            self.client.get(reverse("tag_people", args=[foreign.id])).status_code, 404,
+        )
+
+    def test_deleting_the_tag_removes_person_memberships(self):
+        self.client.post(reverse("tag_delete"), {"tag_id": self.tag.id})
+        self.assertFalse(PersonTag.objects.exists())
+        self.assertTrue(Person.objects.filter(pk=self.person.pk).exists())

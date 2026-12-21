@@ -4,8 +4,9 @@ import { mountRoot } from '../settings/root';
 import { actionIcons } from './actionIcons';
 import { RowGroup, GroupedRow, GroupHeading } from './GroupedRows';
 import { palette } from './mountCollectionCopyFields';
-import { DetailGenres, DetailMetadata, DetailStudios, DetailWatchProviders } from './DetailSecondary';
-import { detailSecondaryModel } from './detailSecondaryModel';
+import { DetailGameGroups, DetailGenres, DetailMetadata, DetailStudios, DetailWatchProviders } from './DetailSecondary';
+import { detailSecondaryModel, personalMediaRequest, videoGamePath, videoGameRequest } from './detailSecondaryModel';
+import { createWebRequest } from './webRequest.web';
 
 // The legacy CSS hides promoted facts and the genre card once the hero carousel shows them.
 const CAROUSEL_ACTIVE = '.detail-carousel-grid:has(#detail-carousel-wrap:not(:empty))';
@@ -30,6 +31,30 @@ function openLink(href) {
   else window.location.assign(href);
 }
 
+async function searchVideoGames(query) {
+  const response = await fetch(`/api/v1/library/bulk/video-game/?q=${encodeURIComponent(query)}`);
+  if (!response.ok) throw new Error('Could not search for games.');
+  return response.json();
+}
+
+async function changeVideoGame(video, mode, choice) {
+  const { method, body } = videoGameRequest(mode, choice);
+  const csrf = document.querySelector('input[name=csrfmiddlewaretoken]')?.value
+    || document.cookie.match(/csrftoken=([^;]+)/)?.[1] || '';
+  const response = await fetch(videoGamePath(video), { method, headers: {
+    'Content-Type': 'application/json', 'X-CSRFToken': csrf,
+  }, body: body ? JSON.stringify(body) : undefined });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.detail || 'Could not update the game.');
+  return data;
+}
+
+function personalAction(action, source, data) {
+  const { path, options } = personalMediaRequest(action, source, data);
+  const csrfToken = document.cookie.match(/csrftoken=([^;]+)/)?.[1] || '';
+  return createWebRequest({ csrfToken })(path, options);
+}
+
 function Card({ props }) {
   const { width } = useWindowDimensions();
   const carousel = useCarouselActive();
@@ -46,13 +71,18 @@ function Card({ props }) {
         ? <DetailWatchProviders providers={model.watchProviders} region={model.watchProviderRegion}
           title={model.labels?.streaming} emptyLabel={model.labels?.noWatchProviders} palette={palette} variant="web" /> : null;
       return <DetailMetadata facts={model.facts} title={model.labels?.details} emptyLabel={model.labels?.noDetails}
-        promoted={promoted} collectedPlatforms={props.payload.collected_platforms || []} platformCounts={model.platformCounts} {...common}>{wide ? providers : null}</DetailMetadata>;
+        promoted={promoted} collectedPlatforms={props.payload.collected_platforms || []} platformCounts={model.platformCounts}
+        videoGame={model.videoGame} onVideoGameSearch={searchVideoGames} onVideoGameChange={changeVideoGame}
+        relatedMedia={model.relatedMedia} onPersonalAction={personalAction} {...common}>{wide ? providers : null}</DetailMetadata>;
     }
     case 'genres':
       // The genres move into the hero's tooltip when the carousel is active (wide, signed in).
       return carousel && wide && !model.publicView ? null : <DetailGenres genres={model.genres} title={titles.genres} {...common} />;
     case 'studios':
       return <DetailStudios studios={model.studios} title={titles.studios} {...common} />;
+    case 'game_groups':
+      return <DetailGameGroups franchises={model.franchises} collections={model.collections}
+        franchiseTitle={model.labels?.franchises} collectionTitle={model.labels?.series || model.labels?.collections} {...common} />;
     case 'collection':
       return <RowGroup palette={palette} variant="web">
         {props.payload.collection_rows.map(row => <GroupedRow key={row.key} icon={row.key === 'seasons' ? actionIcons.fourSquare : actionIcons.list}
@@ -71,7 +101,7 @@ export function mountDetailSidebarCard(host, props) {
   const hooks = LEGACY_HOOKS.filter(name => wrapper?.classList.contains(name));
   hooks.forEach(name => wrapper.classList.remove(name));
   // The replaced headings carried the gap between sidebar cards (mt-6).
-  const spaced = ['genres', 'studios'].includes(props.kind);
+  const spaced = ['genres', 'studios', 'game_groups'].includes(props.kind);
   if (spaced) host.style.marginTop = '1.5rem';
   const dispose = mountRoot(host, <Card props={props} />);
   return () => { dispose(); hooks.forEach(name => wrapper.classList.add(name)); if (spaced) host.style.marginTop = ''; };
