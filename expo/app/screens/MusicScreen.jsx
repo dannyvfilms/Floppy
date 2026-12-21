@@ -22,6 +22,7 @@ import {
   listenDate,
   TrackingModal,
 } from '../components/MusicParts';
+import { RatingSheet } from '../../../frontend/ui/RatingSheet';
 import { AlbumMergePicker, AlbumPage, ArtistPage, ShowPage, TrackPage } from '../../../frontend/ui/MusicParts';
 import { MusicView } from '../../../frontend/pages/MusicView';
 import { createMusicTransport } from '../data/musicTransport';
@@ -617,6 +618,18 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
     setAlbumMerge(current => (current ? { ...current, busy: false, plan: mapAlbumMergePlan(payload) } : current));
   }
 
+  // The commit lives in the sheet toolbar (C-ACTION.5); a filled danger button only appears inside this confirmation.
+  function askAlbumMerge() {
+    const plan = albumMerge?.plan;
+    if (!plan?.eligible) return;
+    setConfirm({
+      title: 'Merge albums?',
+      message: `“${plan.source?.title || 'This album'}” will be removed and its plays moved to the album you keep. This cannot be undone.`,
+      confirmLabel: 'Merge',
+      onConfirm: confirmAlbumMerge,
+    });
+  }
+
   async function confirmAlbumMerge() {
     if (!albumMerge?.sourceId || !albumMerge?.survivorId) return;
     setAlbumMerge(current => (current ? { ...current, busy: true, error: '' } : current));
@@ -1157,8 +1170,9 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
       message={confirm?.message} onClose={() => setConfirm(null)}
       destructive={confirm?.destructive !== false} label={confirm?.confirmLabel || 'Confirm'} onConfirm={runConfirm} />
 
-    {renderBrowseSheet({ open: Boolean(albumMerge), title: 'Merge duplicate albums', subtitle: artist?.name || '',
-      subtitleColor: palette.textMuted, onClose: () => setAlbumMerge(null), children:
+    <RatingSheet renderSheet={renderBrowseSheet} open={Boolean(albumMerge)} title="Merge albums" subtitle={artist?.name || ''}
+      palette={palette} onClose={() => setAlbumMerge(null)} primaryLabel="Merge" primaryBusy={Boolean(albumMerge?.busy)}
+      primaryDisabled={!albumMerge?.plan?.eligible} onPrimary={askAlbumMerge}>
       <AlbumMergePicker palette={palette}
         groups={albumMerge?.groups || []}
         sourceId={albumMerge?.sourceId}
@@ -1168,8 +1182,8 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
         error={albumMerge?.error || ''}
         onPickSource={id => pickAlbumMerge('source', id)}
         onPickSurvivor={id => pickAlbumMerge('survivor', id)}
-        onPreview={previewAlbumMerge}
-        onConfirm={confirmAlbumMerge} /> })}
+        onPreview={previewAlbumMerge} />
+    </RatingSheet>
 
     <ReleasePickerModal open={releases.open} title={album?.title || 'Releases'} state={releases}
       onSelect={chooseRelease}

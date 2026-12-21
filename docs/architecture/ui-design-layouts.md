@@ -794,8 +794,11 @@ anatomy (C-ROW web); FormSaveBar only for staged preferences; URLs per destinati
 - Zones: header with title and identity strip, one scrolling body (required then optional fields), platform footer or header actions.
 - Adapt: full width on phones; web dialog 560, forms 640, two-pane 800; tablet sheets at most 640.
 - Must: one title, one scroll owner, the draft survives failure, actions stay reachable with the keyboard open.
+- Must: the commit is the one primary action in the header toolbar (web: footer), never a button in the body; a destructive commit asks first, and only that confirmation holds a filled danger button.
+- Must: a sheet header with a subtitle keeps the title on the close button's line, with the subtitle hanging below it.
 - Default: action placement per F-PLAT.4.
-- Review: a sheet that grows its own navigation, Save in two places, a dialog far wider than its fields.
+- Default: a sheet that picks between items is a RowGroup of one-word select rows with a value-row result group; it shows the result when the choice is valid, so it has no Preview button, no intro paragraph and one short footer (C-ROW.6).
+- Review: a sheet that grows its own navigation, Save in two places, a dialog far wider than its fields, a filled button resting in a sheet body.
 
 Behaviour and placement stand (ui-modernization interaction contract, sheet and
 tracking families, F-PLAT.4). This adds visual balance.

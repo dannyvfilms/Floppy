@@ -143,9 +143,9 @@ export function ArtistPage({ artist, albums = [], palette, cardPalette, formatDa
   </View>;
 }
 
-/** Duplicate-album picker content; the host screen supplies the modal chrome. */
+/** Duplicate-album picker content; the host supplies the sheet, its Merge commit and the confirmation (C-ACTION.5). */
 export function AlbumMergePicker({ groups = [], palette, sourceId, survivorId, plan, busy = false, error,
-  onPickSource, onPickSurvivor, onPreview, onConfirm }) {
+  onPickSource, onPickSurvivor, onPreview }) {
   const ready = sourceId != null && survivorId != null && sourceId !== survivorId;
   // Preview as soon as a valid pair is chosen, so the sheet needs no separate Preview button.
   useEffect(() => { if (ready && !plan && !error) onPreview?.(); }, [sourceId, survivorId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -171,9 +171,7 @@ export function AlbumMergePicker({ groups = [], palette, sourceId, survivorId, p
           <GroupedRow label="Tracks moved over" value={String(plan.counts.movedTracks)} palette={palette} />
           <GroupedRow label="Your plays moved" value={String(plan.viewer.sourceListens)} palette={palette} />
         </RowGroup> : null}
-        {plan?.eligible
-          ? <Button label="Merge albums" tone="danger-solid" busy={busy} disabled={busy} onPress={onConfirm} />
-          : plan ? <Text style={[styles.body, { color: palette.textSecondary }]}>Blocked. Nothing was changed.</Text> : null}
+        {plan && !plan.eligible ? <Text style={[styles.body, { color: palette.textSecondary }]}>Blocked. Nothing was changed.</Text> : null}
       </>}
   </View>;
 }

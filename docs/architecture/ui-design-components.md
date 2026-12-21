@@ -524,6 +524,8 @@ current 24-radius native grouped container is the iOS 26 large-inset look; keep 
 - Must: the button keeps its width through idle, busy and done, and a filled danger button never rests on a page.
 - Must: targets are at least 44 pt on iOS, 48 dp on Android, 24 px on web (32 px for primary controls).
 - Default: destructive actions sit apart by at least 16 or a divider; commit placement per C-ACTION.5.
+- Must: a rare or role-restricted command (an administrator's merge, a cleanup) is an item in the page's More actions overflow menu, never a standing button (C-ACTION.7).
+- Must: a sheet's commit sits in its toolbar or footer, not in the body, and a destructive commit asks in a confirmation (C-ACTION.5).
 - Review: two filled accent buttons side by side, uppercase labels, or buttons that differ only in colour.
 
 **C-ACTION.1 Purpose.** Run a command. Destinations are links or rows, not buttons.
@@ -554,7 +556,7 @@ web/iOS with `surfaceStrong`, **no container at rest on Android app bars** (stan
 icon button) with a 40 dp state layer on press. Always `accessibilityLabel`; web shows a
 tooltip of the same label on hover.
 
-**C-ACTION.5 Placement.** iOS: sheet commit trailing in the nav bar, Cancel leading.
+**C-ACTION.5 Placement.** A sheet's commit is its one primary action in the toolbar (web: footer), labelled with the verb ("Merge"), disabled until it can succeed. If the commit destroys or replaces data, it opens a confirmation, and the filled danger button exists only there. iOS: sheet commit trailing in the nav bar, Cancel leading.
 Android: dialog actions bottom-right as text buttons, confirm rightmost; full-screen
 dialog has "Save" text trailing in the top bar. Web: footer, right-aligned, primary
 rightmost. FormSaveBar is for persistent preferences only (existing rule); it pins to
@@ -564,6 +566,13 @@ the bottom with `panel` surface and appears only when dirty.
 (cards, rows), do not show a filled button per item. Use the overflow menu or the
 media card's quick-action row; show a text or icon button only when the action is the
 item's main purpose.
+
+**C-ACTION.7 Rare and role-restricted commands.** A command that most people never use,
+or that only an administrator sees (merge albums, rebuild, bulk clean-up), is not a
+standing button. Give the page one "More actions" icon button (the ellipsis, same size
+and shape as the page's other icon buttons) that opens a menu of commands without check
+marks (C-SELECT). The menu is absent when the person has no command in it. The command
+opens a sheet or confirmation; the menu item never performs a destructive change itself.
 
 ## C-SELECT — Selection, menus, segmented controls, chips
 
@@ -626,6 +635,7 @@ between every item. Width: max(trigger width, 200), max 320.
 - Must: explanatory text is at most two lines on a phone (about 100 characters); longer text is cut to two lines with "More".
 - Must: all labels in a group start on the same x; the whole row is the target of a switch or navigation row.
 - Must: no card inside a group.
+- Must: a sheet that chooses between items uses one-word select rows (Remove, Keep) and shows the outcome as value rows in a second group (C-ROW.6).
 - Default: groups that sit side by side have the same structure and footers of the same length, so their rows and buttons line up.
 - Default: Android shows values as supporting text and no chevrons; web labels sit above inputs; iOS keeps inset grouped rows.
 - Default: labels wrap and the value drops below the label when the label needs more than 60 % of the width.
@@ -673,6 +683,20 @@ rotates 90°/180°, body indented to label start).
 **C-ROW.5 Multiline.** Labels wrap; the trailing value wraps under the label when the
 label needs more than 60 % of the width. Leading and trailing items align to the
 first line when the row has more than one line.
+
+**C-ROW.6 Pick-and-confirm sheets.** A sheet that picks items and shows what will happen
+(merge, move, replace) is built from rows, not paragraphs:
+
+- One `RowGroup` holds one select row per choice, each labelled with one word naming its
+  role ("Remove", "Keep"). The trailing value names the item by what tells items apart
+  (type, year, track count), not by a title they share.
+- One footer under the group, at most one short sentence ("Permanent. Affects every
+  user's library."). No intro paragraph above the group.
+- The outcome is a second group of value rows ("Tracks matched 3") headed "Result"; a
+  reason the action is blocked is its footer. Counts are short labels, never a sentence.
+- When the choice becomes valid the result appears on its own and the pair the person
+  most likely wants is preselected. There is no Preview button.
+- The commit lives in the sheet toolbar (C-ACTION.5), not as a button under the rows.
 
 ## C-FEEDBACK — Loading, empty, pending, error, success, unavailable
 

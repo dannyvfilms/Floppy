@@ -1,7 +1,8 @@
 import React, { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { mountRoot } from '../settings/root';
-import { ModalSheet } from './Modal';
+import { RatingSheet } from './RatingSheet';
+import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { actionIcons } from './actionIcons';
 import { DropdownItem, DropdownMenu } from './DropdownMenu';
 import { IconButton } from './IconButton';
@@ -36,6 +37,7 @@ function firstPair(groups) {
 
 function AlbumMergeIsland({ artistId, artistName, title }) {
   const [state, setState] = useState(null);
+  const [asking, setAsking] = useState(false);
   const [menu, setMenu] = useState({ open: false, anchor: null });
   const trigger = useRef(null);
   const patch = values => setState(current => (current ? { ...current, ...values } : current));
@@ -67,7 +69,7 @@ function AlbumMergeIsland({ artistId, artistName, title }) {
     }
   }
 
-  async function confirm() {
+  async function runMerge() {
     patch({ busy: true, error: '' });
     try {
       await actions.mergeAlbums({ artistId, sourceAlbumId: state.sourceId, survivorAlbumId: state.survivorId });
@@ -91,11 +93,15 @@ function AlbumMergeIsland({ artistId, artistName, title }) {
       onClose={() => setMenu(current => ({ ...current, open: false }))}>
       <DropdownItem label="Merge albums" palette={palette} onPress={() => { setMenu(current => ({ ...current, open: false })); open(); }} />
     </DropdownMenu>
-    <ModalSheet open={Boolean(state)} title={title} subtitle={artistName} palette={palette} onClose={() => setState(null)}>
+    <RatingSheet open={Boolean(state)} title={title} subtitle={artistName} palette={palette} onClose={() => setState(null)}
+      primaryLabel="Merge" primaryBusy={Boolean(state?.busy)} primaryDisabled={!state?.plan?.eligible} onPrimary={() => setAsking(true)}>
       <AlbumMergePicker palette={palette} groups={state?.groups || []} sourceId={state?.sourceId} survivorId={state?.survivorId}
         plan={state?.plan} busy={Boolean(state?.busy)} error={state?.error || ''}
-        onPickSource={pick('source')} onPickSurvivor={pick('survivor')} onPreview={preview} onConfirm={confirm} />
-    </ModalSheet>
+        onPickSource={pick('source')} onPickSurvivor={pick('survivor')} onPreview={preview} />
+    </RatingSheet>
+    <ConfirmDialog visible={asking} title="Merge albums?" palette={palette} confirmLabel="Merge"
+      message={`“${state?.plan?.source?.title || 'This album'}” will be removed and its plays moved to the album you keep. This cannot be undone.`}
+      onCancel={() => setAsking(false)} onConfirm={() => { setAsking(false); runMerge(); }} />
   </>;
 }
 

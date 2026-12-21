@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ScrollView, Text } from 'react-native';
+import { RatingSheet } from '../../../frontend/ui/RatingSheet';
 import { AlbumMergePicker, ArtistPage } from '../../../frontend/ui/MusicParts';
 import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { mediaCardPalette, palette } from '../theme';
@@ -88,8 +89,10 @@ export default function MusicMergePreview() {
       onHistory={() => {}}
       onMergeAlbums={() => setMergeOpen(true)}
     />
-    {renderBrowseSheet({ open: mergeOpen, title: 'Merge duplicate albums', subtitle: artist.name, subtitleColor: palette.textMuted,
-      onClose: () => { setMergeOpen(false); setShowPlan(false); }, children: <AlbumMergePicker
+    <RatingSheet renderSheet={renderBrowseSheet} open={mergeOpen} title="Merge albums" subtitle={artist.name} palette={palette}
+      onClose={() => { setMergeOpen(false); setShowPlan(false); }} primaryLabel="Merge" primaryDisabled={!showPlan}
+      onPrimary={() => { setMergeOpen(false); setShowPlan(false); }}>
+      <AlbumMergePicker
         palette={palette}
         groups={groups}
         sourceId={sourceId}
@@ -97,7 +100,7 @@ export default function MusicMergePreview() {
         plan={showPlan ? plan : null}
         onPickSource={id => { setSourceId(id); setShowPlan(false); }}
         onPickSurvivor={id => { setSurvivorId(id); setShowPlan(false); }}
-        onPreview={() => setShowPlan(true)}
-        onConfirm={() => { setMergeOpen(false); setShowPlan(false); }} /> })}
+        onPreview={() => setShowPlan(true)} />
+    </RatingSheet>
   </ScrollView>;
 }
