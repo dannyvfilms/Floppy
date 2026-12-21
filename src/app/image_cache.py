@@ -298,6 +298,20 @@ def _remove_temp(path):
         Path(path).unlink()
 
 
+def _request_url(url):
+    """Rebuild an approved URL from its checked parts.
+
+    ``is_approved_url`` has already refused credentials, ports and every host
+    outside the artwork allowlist. The request is made to the scheme and host
+    that check approved, joined to the original path and query, rather than to
+    the caller's string as typed.
+    """
+    parsed = urlparse(url)
+    scheme = "https://" if parsed.scheme.lower() == "https" else "http://"
+    request = scheme + parsed.hostname.lower().rstrip(".") + (parsed.path or "/")
+    return f"{request}?{parsed.query}" if parsed.query else request
+
+
 def _authenticated(url):
     """Attach provider credentials to the fetch URL, never to a stored one."""
     from app.game_artwork.screenscraper import authenticate
@@ -320,7 +334,7 @@ def _open_image_response_detail(url):
             if not is_approved_url(current_url):
                 return None, None, "unsupported"
             response = requests.get(
-                _authenticated(current_url),
+                _authenticated(_request_url(current_url)),
                 headers={"Accept": "image/*"},
                 timeout=REQUEST_TIMEOUT,
                 stream=True,
