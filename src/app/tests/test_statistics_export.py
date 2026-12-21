@@ -88,7 +88,7 @@ class StatisticsExportTests(TestCase):
         rows = self.rows(start_date="2025-01-01", end_date="2025-12-31")
         self.assertEqual(
             list(rows[0]),
-            ["scope", "start_date", "end_date", "partial_year", "section",
+            ["scope", "start_date", "end_date", "partial_year", "building", "section",
              "media_type", "rank", "path", "unit", "value"],
         )
         minutes = [r for r in rows if r["path"] == "Minutes per media type > Movie"]
@@ -106,6 +106,28 @@ class StatisticsExportTests(TestCase):
         ).content.decode()
         self.assertNotIn("Alpha", tv_only)
         self.assertIn("Media filter on", tv_only)
+
+    def test_media_filter_scopes_chart_points_and_the_media_total(self):
+        self.seed()
+        rows = self.rows(start_date="2025-01-01", end_date="2025-12-31", media_type="movie")
+        minutes = [r for r in rows if r["path"].startswith("Minutes per media type")]
+        self.assertTrue(minutes)
+        self.assertTrue(all(r["path"].endswith("Movie") for r in minutes))
+        total = [r for r in rows if r["path"] == "Media count > total"]
+        movie = [r for r in rows if r["path"] == "Media count > movie"]
+        if total and movie:
+            self.assertEqual(total[0]["value"], movie[0]["value"])
+
+    def test_csv_carries_the_building_flag(self):
+        self.seed()
+        real = statistics_cache.get_statistics_data
+        with patch.object(
+            statistics_cache, "get_statistics_data",
+            side_effect=lambda *a, **k: {**real(*a, **k), "statistics_building": True},
+        ):
+            rows = self.rows(start_date="2025-01-01", end_date="2025-12-31")
+        self.assertTrue(rows)
+        self.assertEqual({r["building"] for r in rows}, {"true"})
 
     def test_empty_range_still_explains_itself(self):
         text = self.get(start_date="2024-01-01", end_date="2024-12-31").content.decode()

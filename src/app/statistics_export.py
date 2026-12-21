@@ -54,7 +54,16 @@ _NOISE = re.compile(
     r"thumb|thumbnail|landscape|url|href|link|color|colour|icon|slug|source|entry)$|^(id|key|href|url)$|(Id|Ids|Key|Href|Url|Image|Color)$|"
     r"^(artItemId|background_color|border_color|backgroundColor|borderColor)$"
 )
-_URLISH = re.compile(r"^(https?:)?//|^/(?!\s)\S+/\S*$")
+_URLISH_START = re.compile(r"^(https?:)?//")
+
+
+def _urlish(value):
+    """True for a link or a root-relative path; linear-time on any input."""
+    if _URLISH_START.match(value):
+        return True
+    return value.startswith("/") and len(value) > 1 and not value[1].isspace() and not any(
+        ch.isspace() for ch in value
+    ) and "/" in value[1:]
 _WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 _UNITS = (
     ("minutes", "minutes"), ("hours", "hours"), ("percent", "percent"),
@@ -62,6 +71,8 @@ _UNITS = (
     ("score", "score"), ("total", "count"),
 )
 _MEDIA_TYPES = set(MediaTypes.values)
+# A chart names its points with display labels ("Movie", "TV Show"); map them back to types.
+_MEDIA_LABELS = {str(label).lower(): value for value, label in MediaTypes.choices}
 _SERIES_INLINE_MIN = 8
 _SPARSE_SERIES_MIN = 31
 
@@ -141,26 +152,38 @@ def _excluded_type(path, wanted):
     return False
 
 
+def _label_excluded(label, wanted):
+    """A chart point or series named for a media type the user filtered out."""
+    if wanted is None:
+        return False
+    text = str(label).strip().lower()
+    kind = text if text in _MEDIA_TYPES else _MEDIA_LABELS.get(text)
+    return kind is not None and kind not in wanted
+
+
 def _normalize(node, path, wanted):
     """Clean a snapshot subtree into plain dicts and scalars; None means drop."""
     if node is None or _excluded_type(path, wanted):
         return None
     if _is_scalar(node):
         value = _scalar(node)
-        if isinstance(value, str) and (not value.strip() or _URLISH.match(value)):
+        if isinstance(value, str) and (not value.strip() or _urlish(value)):
             return None
         return value
     if _is_chart(node):
         series = {}
         for index, dataset in enumerate(node["datasets"]):
             name = str(dataset.get("label") or dataset.get("name") or gettext("Value"))
+            if _label_excluded(name, wanted):
+                continue
             # A long series (every day of a range) lists only the days with
             # activity; a short one (months, weekdays) keeps its zeros.
             sparse = len(node["labels"]) > _SPARSE_SERIES_MIN
             values = {
                 str(label): _scalar(value)
                 for label, value in zip(node["labels"], dataset["data"], strict=False)
-                if value is not None and not isinstance(value, (dict, list))
+                if not _label_excluded(label, wanted)
+                and value is not None and not isinstance(value, (dict, list))
                 and not (sparse and not value)
             }
             if values:
@@ -175,6 +198,11 @@ def _normalize(node, path, wanted):
         if node.get("empty") is True:
             return None  # a period with nothing in it (Media Story)
         node = {k: v for k, v in node.items() if k != "has_data"}
+        if wanted is not None and path and path[-1] == "media_count" and isinstance(node.get("total"), (int, float)):
+            # The all-media total would contradict the filtered view; total only what is kept.
+            node["total"] = sum(
+                v for k, v in node.items() if k in wanted and isinstance(v, (int, float))
+            )
         out = {}
         for key, child in node.items():
             name = str(key)
@@ -377,7 +405,7 @@ def render_csv(export):
     buffer = io.StringIO()
     writer = csv.writer(buffer, lineterminator="\n")
     writer.writerow(
-        ["scope", "start_date", "end_date", "partial_year", "section", "media_type", "rank", "path", "unit", "value"]
+        ["scope", "start_date", "end_date", "partial_year", "building", "section", "media_type", "rank", "path", "unit", "value"]
     )
     for scope in export.scopes:
         for path, value in _leaves(scope.data):
@@ -388,6 +416,7 @@ def render_csv(export):
                 scope.start.isoformat() if scope.start else "",
                 scope.end.isoformat() if scope.end else "",
                 "true" if scope.partial else "false",
+                "true" if scope.building else "false",
                 names[0] if names else "",
                 _media_type(names),
                 rank,
