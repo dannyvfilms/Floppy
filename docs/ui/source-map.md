@@ -1767,6 +1767,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/TrackFormTabs.jsx`
 - `frontend/ui/TrackTabsGrouped.jsx`
 - `frontend/ui/TrackDateRow.jsx`
+- `frontend/ui/dateRowLayout.js`
 - `frontend/ui/TrackCalendar.jsx`
 - `frontend/ui/trackDatePanels.jsx`
 - `frontend/ui/groupedVariant.android.js`
