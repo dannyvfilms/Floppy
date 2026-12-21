@@ -24,6 +24,7 @@ RELATED_CATEGORY_LABELS = {
     "parent_game": "Parent game",
     "expansions": "Expansions",
     "standalone_expansions": "Standalone expansions",
+    "expanded_games": "Expanded games",
     "dlcs": "DLCs",
     "remakes": "Remakes",
     "remasters": "Remasters",
@@ -46,7 +47,7 @@ _SUPPORTED_RELATED_CATEGORIES = {
     MediaTypes.TV.value: ("similar", "related", "sequels", "prequels"),
     MediaTypes.ANIME.value: ("related_anime", "similar", "related"),
     MediaTypes.GAME.value: (
-        "parent_game", "expansions", "standalone_expansions", "dlcs",
+        "parent_game", "expansions", "standalone_expansions", "expanded_games", "dlcs",
         "remakes", "remasters", "soundtracks", "collections", "sequels",
     ),
     MediaTypes.SEASON.value: ("similar", "related"),

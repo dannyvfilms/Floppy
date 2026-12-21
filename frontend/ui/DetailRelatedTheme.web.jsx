@@ -165,7 +165,9 @@ const relatedModesKey = scope => `floppy:related-title-modes:v1:${scope || 'devi
 function readRelatedModes(scope) {
   try {
     const parsed = JSON.parse(window.localStorage.getItem(relatedModesKey(scope)) || 'null');
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    // Expo Web stores { modes: {...} } under the same key; older web saves were the flat map.
+    const modes = parsed && typeof parsed === 'object' ? (parsed.modes ?? parsed) : {};
+    return modes && typeof modes === 'object' ? modes : {};
   } catch {
     return {};
   }
@@ -181,7 +183,7 @@ function Adapter({ props }) {
     const next = { ...relatedModes, [mediaType]: value };
     setRelatedModes(next);
     try {
-      window.localStorage.setItem(relatedModesKey(scope), JSON.stringify(next));
+      window.localStorage.setItem(relatedModesKey(scope), JSON.stringify({ modes: next }));
     } catch {
       // Storage can be unavailable (private windows); the picker still works.
     }

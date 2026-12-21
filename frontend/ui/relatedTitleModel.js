@@ -4,7 +4,7 @@
 
 export const RELATED_CATEGORY_ORDER = [
   'series', 'other_editions', 'collections', 'sequels', 'prequels',
-  'parent_game', 'expansions', 'standalone_expansions', 'dlcs', 'remakes',
+  'parent_game', 'expansions', 'standalone_expansions', 'expanded_games', 'dlcs', 'remakes',
   'remasters', 'soundtracks', 'similar', 'related', 'related_anime',
   'related_manga', 'related_games',
 ];
@@ -18,6 +18,7 @@ export const RELATED_CATEGORY_LABELS = {
   parent_game: 'Parent game',
   expansions: 'Expansions',
   standalone_expansions: 'Standalone expansions',
+  expanded_games: 'Expanded games',
   dlcs: 'DLCs',
   remakes: 'Remakes',
   remasters: 'Remasters',

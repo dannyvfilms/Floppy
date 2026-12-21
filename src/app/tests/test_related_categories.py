@@ -12,6 +12,7 @@ class RelatedCategoryTests(SimpleTestCase):
         self.assertEqual(related_category("dlcs", "game"), "dlcs")
         self.assertEqual(related_category("standalone_expansions", "game"), "standalone_expansions")
         self.assertEqual(related_category("related_manga", "manga"), "related_manga")
+        self.assertEqual(related_category("expanded_games", "game"), "expanded_games")
 
     def test_provider_named_sections_normalize(self):
         # Hardcover keys related books by the series name itself.
@@ -22,5 +23,6 @@ class RelatedCategoryTests(SimpleTestCase):
     def test_supported_categories_by_media_type(self):
         self.assertEqual(supported_related_categories(MediaTypes.BOOK.value), ["series", "other_editions"])
         self.assertIn("dlcs", supported_related_categories(MediaTypes.GAME.value))
+        self.assertIn("expanded_games", supported_related_categories(MediaTypes.GAME.value))
         self.assertEqual(supported_related_categories("unknown"), [])
         self.assertEqual(supported_related_categories(None), [])
