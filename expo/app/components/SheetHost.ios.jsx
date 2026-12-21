@@ -72,7 +72,7 @@ export function SheetHost({ nativeClose, onClose, railItems, railValue, onRailCh
         <Toggle label={item.label} systemImage={item.icon} isOn={item.value === railValue}
           onIsOnChange={() => onRailChange?.(item.value)} modifiers={[toggleStyle('button')]} />
       </ToolbarItem>)}
-      {railButtons.map(item => <ToolbarItem key={item.key} placement="primaryAction">
+      {railButtons.map(item => <ToolbarItem key={item.key} placement={item.placement || 'primaryAction'}>
         <Button label={item.label} systemImage={item.systemImage} onPress={item.onPress}
           modifiers={item.disabled ? [disabled(true)] : undefined} />
       </ToolbarItem>)}

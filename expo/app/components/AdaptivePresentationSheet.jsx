@@ -63,7 +63,7 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
   }] : [];
   // Read-only actions (`actions`: { key, label, systemImage, onPress, disabled }) sit in the Duo rail with the
   // close button, and in a bar at the bottom of the sheet everywhere else.
-  const railActions = nativeClose ? (actions || []).map(action => ({ ...action })) : [];
+  const railActions = nativeClose ? [...(actions || [])].reverse().map(action => ({ ...action, placement: 'bottomBar' })) : [];
   const actionBar = !nativeClose && actions?.length ? <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8,
     padding: 12, paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, borderTopWidth: 1, borderColor: palette.border }}>
     {actions.map(action => <Button key={action.key} label={action.label} disabled={action.disabled} onPress={action.onPress} palette={palette} />)}
