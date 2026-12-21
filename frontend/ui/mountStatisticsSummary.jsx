@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { StatisticsView } from '../pages/StatisticsView';
 import { StatisticsActivityOverview } from './StatisticsSummary';
@@ -7,6 +7,10 @@ import { StatisticsPreferencesButton, StatisticsPreferencesModal } from './Stati
 import { readRail, rootStyle } from './rootStyle.web';
 import { useShelfCardWidth } from './shelfWidth.web';
 import { mergeSummary } from './statisticsSummaryMerge.mjs';
+import {
+  DAILY_KEY, interestKey, mergeRankings, mergeStory, missingStoryScope, storyKey,
+} from './statisticsDeferred.mjs';
+import { useStatisticsDetail } from './statisticsDetail.web';
 
 function themeRadius(css) {
   const value = parseFloat(css.getPropertyValue('--theme-radius'));
@@ -184,6 +188,17 @@ function Adapter({ props }) {
     };
   }, [validTypes]);
 
+  // Parts the page left out are read when first needed (statistics_detail).
+  const { results, request, version } = useStatisticsDetail(props.detailUrl);
+  const requestInterestMode = useCallback((mode, rating) => request(
+    interestKey(mode, rating), { section: 'interests', mode, rating: rating ? '1' : '0' },
+  ), [request]);
+  const requestDailyHours = useCallback(() => request(DAILY_KEY, { section: 'daily' }), [request]);
+  const missingScope = missingStoryScope(props.mediaStory, selectedTypes);
+  useEffect(() => {
+    if (missingScope) request(storyKey(missingScope), { section: 'story', scope: missingScope });
+  }, [missingScope, request]);
+
   const model = useMemo(() => {
     const single = selectedTypes.length === 1 ? selectedTypes[0] : null;
     const summary = single
@@ -195,9 +210,16 @@ function Adapter({ props }) {
       summary: summary || {},
       highlightGoals: props.highlightGoals || {},
       highlightCardWidth,
-      rankings: props.rankings,
-      mediaStory: props.mediaStory,
-      activity: props.activity,
+      rankings: props.detailUrl && props.rankings
+        ? { ...mergeRankings(props.rankings, results), requestInterestMode }
+        : props.rankings,
+      mediaStory: mergeStory(props.mediaStory, results),
+      activity: props.detailUrl && props.activity ? {
+        ...props.activity,
+        dailyHours: results.get(DAILY_KEY)?.dailyHours || props.activity.dailyHours,
+        dailyDeferred: props.activity.dailyDeferred && !results.has(DAILY_KEY),
+        requestDailyHours,
+      } : props.activity,
       insights: props.insights,
       rankingRange: props.rankingRange,
       mediaTypes: { selected: selectedTypes },
@@ -207,7 +229,7 @@ function Adapter({ props }) {
       loading: false,
       error: false,
     };
-  }, [props, selectedTypes, highlightCardWidth]);
+  }, [props, selectedTypes, highlightCardWidth, results, version, requestInterestMode, requestDailyHours]);
 
   function openHighlight(item) {
     if (item?.href) window.location.assign(item.href);

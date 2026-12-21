@@ -2,6 +2,7 @@ import calendar as _calendar
 import logging
 import re
 from datetime import date, datetime, timedelta
+from itertools import pairwise
 
 from dateutil.relativedelta import relativedelta
 from django.db.utils import OperationalError
@@ -11,6 +12,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
+from django.utils.http import urlencode
 from django.utils.timesince import timesince
 from django.utils.translation import gettext, gettext_noop
 from django.views.decorators.http import require_GET, require_POST
@@ -20,6 +22,13 @@ from app import statistics as stats
 from app.log_safety import exception_summary
 from app.models import MediaTypes
 from app.providers import tvdb
+from app.statistics_deferred import (
+    DETAIL_SECTIONS,
+    interest_mode_detail,
+    lean_rankings,
+    lean_story,
+    story_scope_detail,
+)
 from app.statistics_goal_cards import build_goal_cards, highlight_scope
 from app.statistics_insights import build_insights
 from app.statistics_talent import (
@@ -632,7 +641,7 @@ def _statistics_series_model(chart, default_color):
     }
 
 
-def _statistics_heatmap_model(activity_data, media_type):
+def _statistics_heatmap_model(activity_data, media_type, compact=False):
     weeks = []
     for week in activity_data.get("calendar_weeks", []):
         days = []
@@ -656,17 +665,60 @@ def _statistics_heatmap_model(activity_data, media_type):
         for label, span in activity_data.get("months", [])
         if label
     ]
-    return {
-        "weeks": weeks,
+    labels = {
         "monthLabels": months,
         "weekdayLabels": activity_data.get("weekday_labels") or [
             "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"
         ],
     }
+    return {**(_compact_heatmap_weeks(weeks) if compact else {"weeks": weeks}), **labels}
 
 
-def _build_statistics_react_props(user, context, statistics_data):
-    """Build the shared Statistics models from the server's own values."""
+_DAYS_IN_WEEK = 7
+
+
+def _compact_heatmap_weeks(weeks):
+    """Describe the weeks by their first day and the days that had activity.
+
+    A long history is mostly empty cells, and one copy per media type made the
+    Statistics page megabytes larger than its busy days. The client rebuilds
+    the weeks (frontend/ui/statisticsActivityData.js, expandHeatmap). Weeks
+    that are not seven-day columns in a row keep the full list.
+    """
+    days = [day for week in weeks for day in week["days"]]
+    try:
+        contiguous = all(len(week["days"]) == _DAYS_IN_WEEK for week in weeks) and all(
+            date.fromisoformat(after["key"]) - date.fromisoformat(before["key"])
+            == timedelta(days=1)
+            for before, after in pairwise(days)
+        )
+    except (TypeError, ValueError):
+        contiguous = False
+    flags = [bool(day["future"]) for day in days]
+    if not days or not contiguous or flags != sorted(flags):
+        return {"weeks": weeks}
+    present = [day for day in days if not day["future"]]
+    return {
+        "firstDay": days[0]["key"],
+        "weekCount": len(weeks),
+        "lastDay": present[-1]["key"] if present else "",
+        # Flat [day number from firstDay, count, ...] pairs.
+        "counts": [
+            value
+            for index, day in enumerate(days)
+            if not day["future"] and day["count"]
+            for value in (index, day["count"])
+        ],
+    }
+
+
+def _build_statistics_react_props(user, context, statistics_data, lean=False):
+    """Build the shared Statistics models from the server's own values.
+
+    The page asks for the lean model: heavy parts the first screen does not
+    draw are left out and read through ``statistics_detail`` when needed
+    (statistics_deferred.py). ``format=json`` keeps the complete model.
+    """
     summary_stats_by_type = context.get("summary_stats_by_type") or {}
     activity_data = context.get("activity_data") or {}
     weekday_hour_chart_data = context.get("weekday_hour_chart_data") or {}
@@ -720,7 +772,7 @@ def _build_statistics_react_props(user, context, statistics_data):
     def chart_model(media_type=None):
         return {
             "rhythm": rhythm(media_type),
-            "heatmap": _statistics_heatmap_model(activity_data, media_type),
+            "heatmap": _statistics_heatmap_model(activity_data, media_type, compact=lean),
             "hoursByMonth": hours("by_month", media_type),
             "hoursByWeekday": hours("by_weekday", media_type),
             "hoursByTimeOfDay": hours("by_time_of_day", media_type),
@@ -742,8 +794,12 @@ def _build_statistics_react_props(user, context, statistics_data):
             "types": summary_types,
             "selectedMediaTypes": selected_types,
             "highlightGoals": goals,
-            "rankings": statistics_data.get("rankings") or {},
-            "mediaStory": statistics_data.get("media_story") or {},
+            "rankings": (
+                lean_rankings if lean else _same
+            )(statistics_data.get("rankings") or {}),
+            "mediaStory": (
+                lean_story if lean else _same
+            )(statistics_data.get("media_story") or {}),
             "rankingRange": context.get("selected_range_dates_label") or "",
             "initialHighlightGoals": [*initial_goals, *initial_memories],
             "highlights": {
@@ -753,13 +809,17 @@ def _build_statistics_react_props(user, context, statistics_data):
                     for media_type, highlights in history_highlights_by_type.items()
                 },
             },
+            "detailUrl": _statistics_detail_url(context) if lean else "",
             "updatedLabel": f"{timesince(built_at)} ago" if built_at else "",
             "scaleMax": user.rating_scale_max,
             "insights": build_insights(statistics_data, user),
             "activity": {
                 "all": chart_model(None),
                 "types": {media_type: chart_model(media_type) for media_type in types},
-                "dailyHours": statistics_data.get("daily_hours_by_media_type") or {},
+                "dailyHours": (
+                    {} if lean else statistics_data.get("daily_hours_by_media_type") or {}
+                ),
+                "dailyDeferred": lean,
                 "selected": {
                     "trend": user.statistics_activity_trend,
                     "view": user.statistics_activity_view,
@@ -775,6 +835,23 @@ def _build_statistics_react_props(user, context, statistics_data):
             ),
         },
     }
+
+
+def _same(value):
+    return value
+
+
+def _statistics_detail_url(context):
+    """Return the detail endpoint for this page's range and snapshot."""
+    return reverse("statistics_detail") + "?" + urlencode({
+        "range_name": context.get("selected_range_name") or "",
+        "start-date": context.get("start_date_str") or "",
+        "end-date": context.get("end_date_str") or "",
+        "built": (
+            context["statistics_built_at"].isoformat()
+            if context.get("statistics_built_at") else ""
+        ),
+    })
 
 
 def _statistics_media_color(context, media_type):
@@ -1209,10 +1286,11 @@ def statistics(request):
             },
         }
 
+        as_json = request.GET.get("format") == "json"
         context["statistics_react_props"] = _build_statistics_react_props(
-            request.user, context, statistics_data
+            request.user, context, statistics_data, lean=not as_json
         )
-        if request.GET.get("format") == "json":
+        if as_json:
             return JsonResponse({"model": context["statistics_react_props"]})
         return render(request, "app/statistics.html", context)
     except OperationalError:
@@ -1371,6 +1449,50 @@ def statistics(request):
         if request.GET.get("format") == "json":
             return JsonResponse({"model": context["statistics_react_props"]})
         return render(request, "app/statistics.html", context)
+
+
+@require_GET
+def statistics_detail(request):
+    """Serve one deferred part of the Statistics model from the snapshot.
+
+    The page asks for these only when a viewer reaches them: the daily hours
+    behind "Hours by Media Type", one media type's story, or one interest mode
+    with its contributor rows. They come from the same cached data as the page,
+    so nothing is aggregated here.
+    """
+    section = request.GET.get("section")
+    if section not in DETAIL_SECTIONS:
+        return JsonResponse({"error": "unknown section"}, status=400)
+
+    range_name = request.GET.get("range_name") or None
+    start_date, end_date = _resolve_statistics_range_inputs(
+        range_name,
+        request.GET.get("start-date") or None,
+        request.GET.get("end-date") or None,
+    )
+    if range_name not in statistics_cache.PREDEFINED_RANGES:
+        range_name = _identify_predefined_range(start_date, end_date)
+    data = statistics_cache.get_statistics_data(
+        request.user, start_date, end_date, range_name=range_name,
+    )
+    if data.get("statistics_building"):
+        return JsonResponse({"building": True}, status=202)
+
+    if section == "daily":
+        body = {"dailyHours": data.get("daily_hours_by_media_type") or {}}
+    elif section == "story":
+        body = story_scope_detail(
+            data.get("media_story"), request.GET.get("scope") or "all",
+        )
+    else:
+        body = interest_mode_detail(
+            data.get("rankings"),
+            request.GET.get("mode") or "",
+            rating=request.GET.get("rating") == "1",
+        )
+    response = JsonResponse(body)
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 TALENT_FRAGMENT_CACHE_TTL = 300
