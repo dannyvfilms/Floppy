@@ -44,7 +44,7 @@ class Migration(migrations.Migration):
             name="progress_volumes",
             field=models.PositiveIntegerField(
                 blank=True,
-                help_text="Volumes read for this entry, tracked separately from chapter progress. Null means the viewer does not track volumes.",
+                help_text="Volumes read, counted separately from chapters. Leave empty if you do not track volumes.",
                 null=True,
             ),
         ),
@@ -65,7 +65,7 @@ class Migration(migrations.Migration):
             name="progress_volumes",
             field=models.PositiveIntegerField(
                 blank=True,
-                help_text="Volumes read for this entry, tracked separately from chapter progress. Null means the viewer does not track volumes.",
+                help_text="Volumes read, counted separately from chapters. Leave empty if you do not track volumes.",
                 null=True,
             ),
         ),

@@ -919,10 +919,7 @@ class Manga(Media):
     progress_volumes = models.PositiveIntegerField(
         null=True,
         blank=True,
-        help_text=(
-            "Volumes read for this entry, tracked separately from chapter "
-            "progress. Null means the viewer does not track volumes."
-        ),
+        help_text="Volumes read, counted separately from chapters. Leave empty if you do not track volumes.",
     )
 
     @serialized_state_write
