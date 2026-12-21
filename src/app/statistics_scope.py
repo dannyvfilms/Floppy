@@ -222,17 +222,17 @@ def _scope_rankings(rankings, media_type):
     for key in ("rated", "content"):
         by_type = rankings.get(key) or {}
         scoped[key] = {media_type: by_type[media_type]} if media_type in by_type else {}
-    interests = {}
-    for dimension, groups in (rankings.get("interests") or {}).items():
-        kept = [group for group in groups or [] if group.get("kind") == media_type]
-        if kept:
-            interests[dimension] = kept
-    scoped["interests"] = interests
-    scoped["contributorRows"] = {
-        key: row
-        for key, row in (rankings.get("contributorRows") or {}).items()
-        if row.get("kind") == media_type
-    }
+    for field in ("interests", "ratingInterests"):
+        scoped[field] = {
+            dimension: {media_type: groups[media_type]}
+            for dimension, groups in (rankings.get(field) or {}).items()
+            if media_type in groups
+        }
+    for field in ("contributorRows", "ratingContributorRows"):
+        scoped[field] = {
+            key: row for key, row in (rankings.get(field) or {}).items()
+            if row.get("kind") == media_type
+        }
     totals = rankings.get("totals") or {}
     scoped["totals"] = {media_type: totals[media_type]} if media_type in totals else {}
     counts = rankings.get("counts") or {}
