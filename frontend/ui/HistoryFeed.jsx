@@ -284,12 +284,16 @@ function cardModel(entry, copy, webActions) {
     title: entry.title,
     altTitle: entry.altTitle || null,
     statusChip: entry.status ? { kind: 'status-native', status: entry.status, label: entry.status } : null,
-    cornerChips: entry.runtime ? [{ kind: 'runtime-top', text: entry.runtime }] : [],
+    cornerChips: entry.musicGrouped
+      ? [{ kind: 'runtime-top', text: `${entry.playCount} ${entry.playCount === 1 ? 'play' : 'plays'}` }]
+      : entry.runtime ? [{ kind: 'runtime-top', text: entry.runtime }] : [],
     titleLinks: [],
     progressBar: null,
     scoreText: entry.score == null ? null : String(entry.score),
     matched: entry.subtitle ? { text: entry.subtitle, title: entry.subtitle } : null,
-    lines: parts.length ? [{ join: 'plain', parts }] : [],
+    lines: entry.musicGrouped
+      ? [entry.subtitle, entry.when].filter(Boolean).map(text => ({ join: 'plain', parts: [{ text }] }))
+      : parts.length ? [{ join: 'plain', parts }] : [],
     actions: items.length ? { items } : null,
   };
 }

@@ -33,7 +33,7 @@ import { getActiveAuthSession } from '../data/authSession';
 import { createListTransport } from '../data/listTransport';
 import { listsFromPayload } from '../data/listTransportCore';
 import { DiscoverListPicker } from '../surfaces/DiscoverListPicker';
-import { formatUserDate } from '../data/userDate';
+import { formatUserDate, formatUserDateTime } from '../data/userDate';
 import { historyPalette } from '../theme';
 
 export const surface = {
@@ -70,9 +70,11 @@ function decorate(days, mode, captions) {
     ...day,
     dateLabel: formatUserDate(day.date) || day.dateLabel,
     entries: day.entries.map(item => {
-      const entry = { ...item, dateLine: formatUserDate(item.date) };
+      const entry = { ...item, dateLine: mode === 'release'
+        ? formatUserDate(item.date) : formatUserDateTime(item.whenValue || item.date) };
       const base = mode === 'release'
         ? { ...entry, verb: 'Released', when: formatUserDate(entry.date), canViewActivity: false, canEdit: false, canDelete: false }
+        : entry.musicGrouped ? { ...entry, verb: '', when: entry.album?.artist_name || '' }
         : { ...entry, when: formatUserDate(entry.whenValue || entry.date) };
       return captions ? base : { ...base, verb: '', when: '' };
     }),
@@ -80,7 +82,7 @@ function decorate(days, mode, captions) {
 }
 
 function filterParams(filters, queryFrom, queryTo, scope) {
-  // `artwork` brings the wide thumbnails the list layout shows, so switching layouts needs no reload.
+  // `artwork` brings the wide thumbnails the list layout shows.
   const params = { artwork: 'list' };
   if (scope && Object.keys(scope).length) params.scope = scope;
   if (queryFrom) params.from = queryFrom;
@@ -203,10 +205,10 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
     writeLocalSetting(LAYOUT_SETTING, next);
   }
 
-  const queryKey = JSON.stringify([mode, mediaTypeKey, genreKey, impliedGenreKey, genreAnyKey, queryFrom, queryTo, scope, serverOffset]);
+  const queryKey = JSON.stringify([mode, mediaTypeKey, genreKey, impliedGenreKey, genreAnyKey, queryFrom, queryTo, scope, serverOffset, layout]);
   const requestedQuery = useMemo(() => ({
-    key: queryKey, mode, from, to, monthCursor, offset: serverOffset,
-  }), [queryKey, mode, from, to, monthCursor, serverOffset]);
+    key: queryKey, mode, from, to, monthCursor, offset: serverOffset, layout,
+  }), [queryKey, mode, from, to, monthCursor, serverOffset, layout]);
   const shownQuery = visibleQuery || requestedQuery;
   const visibleQueryKey = useRef(shownQuery.key);
   visibleQueryKey.current = shownQuery.key;
@@ -223,7 +225,7 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
   }, [server, cache, queryKey, requestedQuery]);
 
   useEffect(() => {
-    if (!server) return undefined;
+    if (!server || !layout) return undefined;
     let active = true;
     if (!cache.has(queryKey)) setLoading(true);
     setLoadError('');
@@ -242,7 +244,7 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
     );
     const request = mode === 'release'
       ? transport.loadRelease({ ...params, limit: SERVER_PAGE_DAYS, offset: serverOffset })
-      : transport.load({ ...params, limit: SERVER_PAGE_DAYS, offset: serverOffset, maxEntriesPerDay: SERVER_DAY_ENTRIES });
+      : transport.load({ ...params, layout, limit: SERVER_PAGE_DAYS, offset: serverOffset, maxEntriesPerDay: SERVER_DAY_ENTRIES });
     request
       .then(payload => {
         if (!active) return;
@@ -267,7 +269,7 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
         setRefreshing(false);
       });
     return () => { active = false; };
-  }, [transport, cache, queryKey, requestedQuery, reloadToken, serverOffset, queryFrom, queryTo, mode, mediaTypeKey, genreKey, impliedGenreKey, genreAnyKey]);
+  }, [transport, cache, queryKey, requestedQuery, reloadToken, serverOffset, queryFrom, queryTo, mode, layout, mediaTypeKey, genreKey, impliedGenreKey, genreAnyKey]);
 
   // The server fetches missing backdrops in the background. While the list layout is
   // waiting on some, read the page once more so they appear without leaving it.
@@ -479,6 +481,7 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
       const payload = await transport.loadDay({
         dayKey: day.key,
         offset: day.entries.length,
+        layout: shownQuery.layout,
         ...filterParams(filters, '', '', scope),
       });
       const [next] = payload?.day ? historyDaysFromPayload({ results: [payload.day] }) : [];
@@ -587,7 +590,7 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
       filtersOpen={filtersOpen}
       onFiltersOpenChange={toggleFilters}
       Feed={HistoryFeed}
-      display={layout}
+      display={shownQuery.layout || layout}
       layoutChoice={!rail}
       externalFilters={nativeFilterSheet}
       model={model}

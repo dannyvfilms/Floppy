@@ -602,11 +602,12 @@ def _enabled_history_media_types(user):
 class _IndexedHistoryDays:
     """Days of a date-bounded history, read a page at a time from the index."""
 
-    def __init__(self, user, filters, date_filters, logging_style):
+    def __init__(self, user, filters, date_filters, logging_style, group_music=False):
         self._user = user
         self._filters = filters
         self._date_filters = date_filters
         self._logging_style = logging_style
+        self._group_music = group_music
         self._total = None
 
     def _window(self, limit, offset):
@@ -618,6 +619,7 @@ class _IndexedHistoryDays:
             logging_style_override=self._logging_style,
             date_filters=self._date_filters,
             allowed_media_types=_enabled_history_media_types(self._user),
+            group_music=self._group_music,
         )
 
     def __len__(self):
@@ -1558,6 +1560,8 @@ def _history_feed_activity_url(entry):
     params = {}
     if media_type == "episode" and item.get("floppy_kind") == "episode" and item.get("floppy_id"):
         params = {"floppy_kind": "episode", "floppy_id": item["floppy_id"]}
+    elif entry.get("music_grouped") and album.get("id"):
+        params = {"album": album["id"]}
     elif media_type == MediaTypes.MUSIC.value and media_id and source:
         params = {"media_type": media_type, "media_id": media_id, "source": source}
     elif media_type == MediaTypes.MUSIC.value and album.get("id"):
@@ -1645,10 +1649,12 @@ def _history_feed_entry(entry, history_mode, user, request, index=0):
             when = user_tags.user_datetime_format(played_at, user)
     detached = bool(entry.get("tracking_item") and not entry.get("item"))
     subtitle = entry.get("episode_code") or entry.get("episode_label") or entry.get("time_range_display") or None
-    if media_type == MediaTypes.MUSIC.value and history_mode == "activity" and entry.get("play_count"):
+    if entry.get("music_grouped") and history_mode == "activity":
         count = entry["play_count"]
         plays = ngettext("%(count)s play", "%(count)s plays", count) % {"count": count}
         subtitle = " · ".join(filter(None, (plays, entry.get("time_range_display"))))
+    elif media_type == MediaTypes.MUSIC.value and history_mode == "activity":
+        subtitle = ""
     return {
         "unlinked": detached,
         "key": entry.get("entry_key") or f"history-entry-{index}",
@@ -1662,11 +1668,13 @@ def _history_feed_entry(entry, history_mode, user, request, index=0):
         else {"title": getattr(show, "title", "")},
         "item": {"title": item.get("title")} if isinstance(item, dict)
         else {"title": getattr(item, "title", "")},
+        "album": entry.get("album"),
         "seasonNumber": item.get("season_number") if isinstance(item, dict)
         else getattr(item, "season_number", None),
         "episodeNumber": item.get("episode_number") if isinstance(item, dict)
         else getattr(item, "episode_number", None),
-        "dateLine": user_tags.user_date_format(played_at, user) if played_at else "",
+        "dateLine": (user_tags.user_date_format(played_at, user) if history_mode == "release"
+                     else user_tags.user_datetime_format(played_at, user)) if played_at else "",
         "landscape": entry.get("landscape"),
         "landscapePending": entry.get("landscape_pending", False),
         "releaseYear": entry.get("release_year"),
@@ -1873,6 +1881,7 @@ def history(request):
                 view_month,
                 logging_style_override=logging_style,
                 entry_filter=entry_filter,
+                group_music=not _history_list_layout(request),
             )
             history_days = [
                 prepared_day
@@ -1932,6 +1941,7 @@ def history(request):
                     filters=filters,
                     date_filters=date_filters,
                     logging_style_override=logging_style,
+                    group_music=history_mode == "activity" and not _history_list_layout(request),
                 )
 
             if history_days_all is None:
@@ -1940,6 +1950,7 @@ def history(request):
                     filters,
                     date_filters,
                     logging_style,
+                    group_music=history_mode == "activity" and not _history_list_layout(request),
                 )
                 page_number = max(page_number, 1)
                 paginator = Paginator(
@@ -2204,6 +2215,7 @@ def history_day_fragment(request, day_key):
             filters=filters,
             allowed_types=_enabled_history_media_types(request.user),
         ),
+        group_music=not _history_list_layout(request),
     )
     if day is not None and entry_offset > day.get(
         "entry_count", len(day.get("entries", []))

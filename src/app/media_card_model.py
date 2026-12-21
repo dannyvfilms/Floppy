@@ -550,6 +550,8 @@ def _history_info_parts(entry, media_type, history_mode, user):
             {"text": when(played, user), "muted": True},
         ]
     if media_type == MediaTypes.MUSIC.value:
+        if _safe(entry, "music_grouped"):
+            return [{"text": _safe(entry, "time_range_display")}]
         return [
             {"text": _plays_text(plays), "link": True},
             {"text": _safe(entry, "time_range_display"), "muted": True},
@@ -588,6 +590,8 @@ def history_card_model(entry, card_class, history_mode, user, request=None):
         or _safe(entry, "title")
         or ""
     )
+    if _safe(entry, "music_grouped"):
+        title = _safe(entry, "display_title") or title
     poster = _safe(entry, "poster")
     video = media_type == MediaTypes.VIDEO.value
     status = _safe(entry, "status")
@@ -601,7 +605,9 @@ def history_card_model(entry, card_class, history_mode, user, request=None):
             "colorClass": app_tags.status_color(value),
         }
     corner = []
-    if _safe(entry, "runtime_display"):
+    if _safe(entry, "music_grouped"):
+        corner.append({"kind": "runtime-top", "text": _plays_text(_safe(entry, "play_count") or 1)})
+    elif _safe(entry, "runtime_display"):
         corner.append({"kind": "runtime-top", "text": entry["runtime_display"] if isinstance(entry, dict) else entry.runtime_display})
     score = _safe(entry, "score")
     score_text = None
@@ -640,7 +646,7 @@ def history_card_model(entry, card_class, history_mode, user, request=None):
             "source": "primary",
         },
         "title": title,
-        "altTitle": app_tags.alternative_title(item, user),
+        "altTitle": None if _safe(entry, "music_grouped") else app_tags.alternative_title(item, user),
         "statusChip": chip,
         "cornerChips": corner,
         "titleLinks": [],
@@ -977,7 +983,9 @@ def history_actions(entry, history_mode, user, request):
     media_id = quote(str(_safe(item, "media_id") or ""), safe="")
     source = quote(str(_safe(item, "source") or ""), safe="")
     show = _safe(entry, "show")
-    if media_type == MediaTypes.MUSIC.value and media_id and source:
+    if _safe(entry, "music_grouped") and _safe(entry, "album"):
+        query = f"album={_safe(_safe(entry, 'album'), 'id')}"
+    elif media_type == MediaTypes.MUSIC.value and media_id and source:
         query = f"media_type={media_type}&media_id={media_id}&source={source}"
     elif media_type == MediaTypes.MUSIC.value and _safe(entry, "album"):
         album = entry["album"] if isinstance(entry, dict) else entry.album

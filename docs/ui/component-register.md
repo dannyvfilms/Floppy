@@ -1131,6 +1131,15 @@ The video detail's Game row manages individual associations.
 
 ### HISTORY — Feed, edits and activity dialog
 
+Music History uses the shared React Native `HistoryFeed` and `HistoryRow` on
+web, iOS and Android. Grid cards use the existing `MediaCard` play chip and
+time range; List rows show each listen and its timestamp. The web adapter keeps
+the responsive grid and opens the standard session modal. The native adapter
+uses the shared activity dialog. `HistoryRow` also serves reviews and rankings;
+their presentation is unchanged. Status: React-owned shared rows and feed,
+with the existing web grid adapter and server fallback coexisting. Retire the
+fallback when the web feed has an equivalent no-script replacement.
+
 Video list entries use the shared React Native `HistoryRow` on web, iOS and
 Android. The row owns the channel, date and watch labels and reuses
 `MediaCard`'s `CornerChip` for reliable runtime. The web and Expo transports

@@ -2,13 +2,15 @@
 
 from datetime import datetime
 
-from django.utils import timezone
+from django.utils import formats, timezone
 
+from app import helpers
 from app.history_entry_builders import (
     _serialize_album,
     _serialize_item,
     _serialize_show,
 )
+from app.models import MediaTypes
 
 # played_at_local drives ordering; the other three feed the card properties.
 _ENTRY_DATETIME_KEYS = ("played_at_local", "created_at", "start_date", "end_date")
@@ -44,6 +46,47 @@ def _deserialize_history_entry(entry):
     return data
 
 
+def _group_music_history_entries(entries):
+    """Project a day's listens onto album cards without changing the cached plays."""
+    result = []
+    groups = {}
+    for entry in entries:
+        if entry.get("media_type") != MediaTypes.MUSIC.value:
+            result.append(entry)
+            continue
+        play = _deserialize_history_entry(entry)
+        album = play.get("album") or {}
+        identity = ("album", album["id"]) if album.get("id") else (
+            "track", play.get("instance_id") or play.get("entry_key")
+        )
+        played = play.get("played_at_local")
+        if identity not in groups:
+            card = dict(play)
+            card["music_grouped"] = True
+            if album.get("id"):
+                card["title"] = card["display_title"] = album.get("title") or card.get("title")
+            day = played.date().isoformat() if played else ""
+            card["entry_key"] = f"music-{identity[0]}-{identity[1]}-{day}"
+            groups[identity] = (card, [])
+            result.append(card)
+        else:
+            card, _times = groups[identity]
+            card["play_count"] = (card.get("play_count") or 1) + (play.get("play_count") or 1)
+            card["runtime_minutes"] = (card.get("runtime_minutes") or 0) + (play.get("runtime_minutes") or 0)
+        card, times = groups[identity]
+        if played:
+            times.append(played)
+    for card, times in groups.values():
+        if times:
+            first, last = min(times), max(times)
+            start = formats.time_format(first, "g:i A")
+            end = formats.time_format(last, "g:i A")
+            card["time_range_display"] = start if first == last else f"{start} - {end}"
+        minutes = card.get("runtime_minutes") or 0
+        card["runtime_display"] = helpers.minutes_to_hhmm(minutes) if minutes else None
+    return result
+
+
 def _serialize_history_day(day):
     date_value = day.get("date")
     if hasattr(date_value, "isoformat"):
@@ -67,6 +110,7 @@ def _deserialize_history_day(
     max_entries=None,
     media_types=None,
     entry_filter=None,
+    group_music=False,
 ):
     """Deserialize one day while materializing only the requested entry window."""
     date_value = day.get("date")
@@ -82,6 +126,13 @@ def _deserialize_history_day(
     entry_count = 0
     filtered_minutes = 0
     filtering = media_types is not None or entry_filter is not None
+    if group_music:
+        raw_entries = _group_music_history_entries(
+            entry for entry in raw_entries
+            if (media_types is None or entry.get("media_type") in media_types)
+            and (entry_filter is None or entry_filter(entry))
+        )
+        media_types = entry_filter = None
     for entry in raw_entries:
         if media_types is not None and entry.get("media_type") not in media_types:
             continue
