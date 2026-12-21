@@ -1412,7 +1412,10 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
 
         expect(self.page.get_by_role("main")).to_contain_text("Wordle")
         # A game offers Check-in, Add new entry and Edit, so Edit is in the menu.
-        self.page.get_by_role("button", name="More tracking actions").click()
+        # Wait for the shared control so the server fallback cannot be hidden mid-click.
+        self.page.locator("[data-track-split-root]").get_by_role(
+            "button", name="More tracking actions",
+        ).click()
         self.page.get_by_role("button", name="Edit", exact=True).click()
 
         modal = self.shared_dialog()

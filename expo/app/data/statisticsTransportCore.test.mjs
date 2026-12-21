@@ -47,6 +47,15 @@ test('overview reads the server range, gate, comparison and building flag', () =
   assert.equal(model.summary.comparison.periodLabel, 'last year');
 });
 
+test('the media story payload passes through for the shared component', () => {
+  const mediaStory = { granularity: 'month', periods: [{ id: '2026-01' }], byScope: { all: [] } };
+  const model = statisticsModelFromPayload(
+    { statistics: { ...overview.statistics, media_story: mediaStory } },
+    [],
+  );
+  assert.deepEqual(model.mediaStory, mediaStory);
+});
+
 test('a single media type reads its own comparison row', () => {
   const model = statisticsModelFromPayload(overview, ['movie']);
   assert.equal(model.summary.comparison.label, '+33%');

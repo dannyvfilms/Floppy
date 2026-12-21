@@ -395,11 +395,13 @@ test('activityLine matches the web subtitle', () => {
 
 test('notes and history rows come from the consumptions', () => {
   const rows = [
-    { consumption_id: 4, status: 3, notes: 'great', end_date: '2026-03-01T00:00:00Z', score: 9 },
+    { consumption_id: 4, status: 3, notes: 'great', end_date: '2026-03-01T00:00:00Z', score: 9, review_visibility: 'public', review_contains_spoilers: true },
     { consumption_id: 3, status: 3, notes: '  ', end_date: '2026-01-01T00:00:00Z' },
   ];
   assert.equal(notesFromConsumptions(rows).length, 1);
   assert.equal(notesFromConsumptions(rows)[0].id, '4');
+  assert.equal(notesFromConsumptions(rows)[0].reviewVisibility, 'public');
+  assert.equal(notesFromConsumptions(rows)[0].reviewContainsSpoilers, true);
   const history = historyFromConsumptions(rows);
   assert.equal(history.length, 2);
   assert.equal(history[0].title, 'Completed');

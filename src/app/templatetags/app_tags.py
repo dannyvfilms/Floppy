@@ -1,4 +1,5 @@
 import calendar
+import json
 import re
 from datetime import date, datetime, time, timedelta
 from functools import lru_cache
@@ -554,8 +555,11 @@ def slug(arg1):
             if cleaned == "":
                 cleaned = template.defaultfilters.urlencode(arg1, "")
 
-    if cleaned in {".", ".."}:
-        cleaned = cleaned.replace(".", "2e")
+    # Percent-encoding leaves "." and "~" as is, but Django's <slug:> URL
+    # converter only accepts letters, digits, "-" and "_". Hex-encode them so
+    # titles such as "...", "~" or "..." never make reverse() raise (#2454).
+    if "." in cleaned or "~" in cleaned:
+        cleaned = cleaned.replace(".", "2e").replace("~", "7e")
 
     return cleaned
 
@@ -705,6 +709,82 @@ def episode_row_history(episode):
         "watched": bool(count or progress),
         "active": bool(first or progress),
     }
+
+
+def _episode_value(source, name, default=None):
+    """Read a field from an episode payload that may be a dict or a model."""
+    if isinstance(source, dict):
+        return source.get(name, default)
+    return getattr(source, name, default)
+
+
+@register.simple_tag(takes_context=True)
+def episode_track_button(context, episode, visible):
+    """Render the eye button on an episode row: it opens the track modal, never a text pill.
+
+    Indigo once watched, amber for the first play still in progress, grey
+    otherwise (also when nothing is recorded). The one text label left is
+    "Unreleased" on an unreleased episode with nothing recorded.
+    """
+    from users.templatetags.ui_tags import icon_button
+
+    item = _episode_value(episode, "item")
+    history = _episode_value(episode, "history") or []
+    collection_entry = _episode_value(episode, "collection_entry")
+    request = context.get("request")
+    return_url = context.get("detail_return_url") or (request.path if request else "")
+    if history:
+        first = history[0]
+        edit = {"instance_id": str(_episode_value(first, "id"))}
+    else:
+        edit = {"is_create": "1"}
+    vals = {
+        "return_url": quote_return_url(return_url),
+        "episode_number": str(_episode_value(episode, "episode_number")),
+        **edit,
+    }
+    recorded = visible["active"] or collection_entry
+    air_date = _episode_value(episode, "air_date") or _episode_value(item, "release_datetime")
+    tone = "indigo" if visible["watched"] else "amber" if visible["first"] else "gray"
+    attrs = {
+        "hx_get": media_view_url("track_modal", episode),
+        "hx_vals": json.dumps(vals),
+        "hx_target": f"#{component_id('track', episode)}{context.get('target_suffix', '')}",
+        "hx_trigger": "click",
+        "data_children_action": "track",
+    }
+    if not recorded:
+        if is_future_date(air_date):
+            return icon_button("", _("Track Episode"), "surface", text=_("Unreleased"), alpine="trackOpen", **attrs)
+        return icon_button("eyeClosed", _("Track Episode"), "gray", alpine="trackOpen", **attrs)
+    return icon_button("eye" if visible["active"] else "eyeClosed", _("Track Episode"), tone, alpine="trackOpen", **attrs)
+
+
+@register.simple_tag(takes_context=True)
+def episode_collection_button(context, episode):
+    """Render the cube button on an episode row: indigo once collected, grey until then."""
+    from users.templatetags.ui_tags import icon_button
+
+    collected = _episode_value(episode, "collection_entry")
+    label = _("Edit collection data") if collected else _("Add collection data")
+    return icon_button(
+        "cube", label, "indigo" if collected else "gray", alpine="collectionOpen",
+        hx_get=media_view_url("collection_modal", episode),
+        hx_vals=json.dumps({
+            "return_url": quote_return_url(context.get("detail_return_url") or ""),
+            "season_number": str(_episode_value(episode, "season_number")),
+            "episode_number": str(_episode_value(episode, "episode_number")),
+        }),
+        hx_target=f"#{component_id('collection', episode)}",
+        data_children_action="collection",
+    )
+
+
+def quote_return_url(url):
+    """Percent-encode a return URL the way the `urlencode` filter does."""
+    from urllib.parse import quote
+
+    return quote(str(url), safe="/")
 
 
 @register.filter
@@ -1318,14 +1398,29 @@ def _saved_views_by_type(user):
     return grouped
 
 
-@register.simple_tag
-def get_history_saved_views(user):
+def _mark_current_saved_views(request, views):
+    """Flag the first view matching this request as current (legacy sidebar)."""
+    full_path = request.get_full_path() if request else ""
+    claimed = False
+    for view in views:
+        view.sidebar_current = bool(
+            not claimed and full_path and view.matches_full_path(full_path)
+        )
+        claimed = claimed or view.sidebar_current
+    return views
+
+
+@register.simple_tag(takes_context=True)
+def get_history_saved_views(context, user):
     """Return the user's saved History views for the sidebar."""
-    return _saved_views_by_type(user).get(HISTORY_VIEW_TYPE, [])
+    return _mark_current_saved_views(
+        context.get("request"),
+        _saved_views_by_type(user).get(HISTORY_VIEW_TYPE, []),
+    )
 
 
-@register.simple_tag
-def get_sidebar_media_types(user):
+@register.simple_tag(takes_context=True)
+def get_sidebar_media_types(context, user):
     """Return available media types for sidebar navigation based on user preferences."""
     # Handle anonymous users by returning all media types
     if not user or not user.is_authenticated:
@@ -1344,7 +1439,10 @@ def get_sidebar_media_types(user):
         {
             "media_type": media_type,
             "display_name": media_type_readable_plural(media_type),
-            "saved_views": saved_views_by_type.get(media_type, []),
+            "saved_views": _mark_current_saved_views(
+                context.get("request"),
+                saved_views_by_type.get(media_type, []),
+            ),
         }
         for media_type in enabled_types
     ]
@@ -3306,7 +3404,7 @@ def collection_copy_form_props(form, collection_fields=None):
         values[name] = "" if value is None else value
         if form.is_bound and form.errors.get(name):
             errors[name] = " ".join(str(message) for message in form.errors.get(name))
-        fields.append({
+        field_props = {
             "name": name,
             "label": str(field.label),
             "type": field_type,
@@ -3314,5 +3412,13 @@ def collection_copy_form_props(form, collection_fields=None):
             "required": bool(field.required),
             "help": str(field.help_text or ""),
             "placeholder": str(field.widget.attrs.get("placeholder") or ""),
-        })
+        }
+        platform_options = getattr(form, "game_platform_options", None)
+        if name == "resolution" and field_type == "select" and platform_options:
+            field_props["customOptions"] = [
+                {"value": value, "label": value} for value in platform_options
+            ]
+            field_props["customLabel"] = "Other Platforms…"
+            field_props["searchPlaceholder"] = "Search platforms"
+        fields.append(field_props)
     return {"fields": fields, "values": values, "errors": errors}

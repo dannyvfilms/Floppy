@@ -28,6 +28,13 @@
           {% translate "Add to lists" %}
         </button>
       {% endif %}
+      {% comment %}Heart and tag edits need the island; before it mounts the saved state is shown as plain text.{% endcomment %}
+      {% if hero_person_tags %}
+      <p class="mt-2 text-sm text-[var(--color-text-secondary)]" data-person-actions>
+        {% if hero_person_tags.favorited %}&#9829; {% translate "Favorite" %}{% endif %}
+        {% for tag in hero_person_tags.tags %}{% if tag.hasTag and not tag.reserved %}{{ tag.name }}{% if not forloop.last %}, {% endif %}{% endif %}{% endfor %}
+      </p>
+    {% endif %}
     </div>
   </div>
 

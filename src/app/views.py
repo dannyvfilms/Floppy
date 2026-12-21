@@ -75,6 +75,7 @@ from app.activity_builders import (
 )
 from app.bulk_action_views import (
     bulk_collection_quick_add,
+    bulk_delete,
     bulk_show_plays_start,
     bulk_show_plays_status,
     bulk_status_update,
@@ -405,11 +406,13 @@ from app.tag_views import (
     _render_tag_modal_response,
     _resolve_detail_tag_genres,
     _user_tags_for_item,
+    favorite_toggle,
     tag_bulk_toggle,
     tag_create,
     tag_delete,
     tag_index,
     tag_item_toggle,
+    tag_people,
     tags_modal,
 )
 from app.templatetags import app_tags
@@ -456,6 +459,15 @@ TRAKT_SERIES_GRAPH_MAX_POLLS = 12
 def serve_image_cache(request, token):
     """Serve an approved provider image from the public derived-data cache."""
     return image_cache.serve_cached_image(token, request)
+
+
+@login_not_required
+@require_GET
+def serve_local_archive(request, token):
+    """Serve retained artwork for a tracked entity without provider access."""
+    from app import local_archive
+
+    return local_archive.serve_archived_image(token, request)
 
 
 def home(request):
@@ -1531,12 +1543,23 @@ def create_entry(request):
     """Return the form for manually adding media items."""
     if request.method == "GET":
         media_types = MediaTypes.values
+        score_field = None
+        if request.user.ratings_enabled:
+            score_form = get_form_class(MediaTypes.MOVIE.value)(user=request.user)
+            score_form.fields["score"].widget.attrs.update(
+                {
+                    "inputmode": "decimal",
+                    "class": "w-full p-2 pr-12 bg-[var(--color-surface-strong)] rounded-md text-[var(--color-text)] border border-gray-600 focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] appearance-none [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
+                },
+            )
+            score_field = score_form["score"]
         return render(
             request,
             "app/create_entry.html",
             {
                 "media_types": media_types,
                 "default_status": helpers.default_status_for_new_entry(),
+                "score_field": score_field,
             },
         )
 
@@ -2190,6 +2213,7 @@ __all__ = [
     "artist_save",
     "artist_track_modal",
     "bulk_collection_quick_add",
+    "bulk_delete",
     "bulk_episode_tracking",
     "bulk_music_tracking",
     "bulk_show_plays_start",
@@ -2230,6 +2254,7 @@ __all__ = [
     "episode_history_poll",
     "episode_save",
     "exception_summary",
+    "favorite_toggle",
     "formats",
     "game_length_services",
     "get_object_or_404",
@@ -2316,6 +2341,7 @@ __all__ = [
     "tag_delete",
     "tag_index",
     "tag_item_toggle",
+    "tag_people",
     "tags_modal",
     "time",
     "toggle_pinned_provider",

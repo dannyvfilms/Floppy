@@ -336,6 +336,8 @@ test('date helpers use the real clock and keep the listen form contract', () => 
   assert.deepEqual(splitDateTime('2026-11-09'), { date: '2026-11-09', time: '12:00' });
   assert.deepEqual(splitDateTime(''), { date: '', time: '' });
   assert.equal(endDateStamp('2026-11-09T08:30'), '2026-11-09T08:30:00');
+  assert.equal(endDateStamp('2026-11-09T08:30:42'), '2026-11-09T08:30:42');
+  assert.equal(endDateStamp('2026-11-09'), '2026-11-09T12:00:00');
   assert.equal(endDateStamp(''), '');
   assert.equal(formatDurationMs(214000), '3:34');
   assert.equal(formatDurationMs(3725000), '1:02:05');
@@ -417,6 +419,12 @@ test('releases and managed episodes map their endpoint rows', () => {
   assert.equal(episodes[0].episodeNumber, '1');
   assert.deepEqual(managedEpisodeBody({ title: ' Pilot ', episodeNumber: '2', description: '' }), {
     title: 'Pilot', episode_number: '2',
+  });
+});
+
+test('editing an episode sends cleared fields so clearing them saves', () => {
+  assert.deepEqual(managedEpisodeBody({ title: 'Pilot', published: '', description: '' }, { keepBlank: true }), {
+    title: 'Pilot', published: '', description: '',
   });
 });
 
@@ -519,4 +527,11 @@ test('album merge actions address the merge endpoints and map their payloads', a
 
   assert.equal(mapArtistPayload({ ...artistPayload, can_merge_albums: true }).canMergeAlbums, true);
   assert.equal(mapArtistPayload(artistPayload).canMergeAlbums, false);
+});
+
+test('shared episode fields survive the native save adapter', () => {
+  const values = { title: 'Pilot', description: 'Part one', episode_number: '0', season_number: '1',
+    duration: '12:30', published: '2026-09-01T12:00', audio_url: 'https://example.org/show.mp3',
+    website_url: 'https://example.org/show', image: 'https://example.org/cover.png' };
+  assert.deepEqual(managedEpisodeBody(values), values);
 });

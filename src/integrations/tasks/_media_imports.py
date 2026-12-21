@@ -32,6 +32,7 @@ from integrations.imports import (
     kitsu,
     komga,
     koreader,
+    letterboxd,
     listenbrainz,
     mal,
     mangabaka,
@@ -71,6 +72,8 @@ from integrations.tasks import _jellyfin_health
 from integrations.tasks._import_helpers import (
     GOODREADS_IMPORT_TASK_NAME,
     LEGACY_GOODREADS_IMPORT_TASK_NAMES,
+    LETTERBOXD_IMPORT_SOFT_TIME_LIMIT,
+    LETTERBOXD_IMPORT_TIME_LIMIT,
     LISTENBRAINZ_IMPORT_SOFT_TIME_LIMIT,
     LISTENBRAINZ_IMPORT_TIME_LIMIT,
     STREMIO_IMPORT_SOFT_TIME_LIMIT,
@@ -559,6 +562,16 @@ def import_trakt_export(file, user_id, mode):
 def import_wetrakr_export(file, user_id, mode):
     """Celery task for importing a WeTrakr data export archive."""
     return _run_file_import(wetrakr.importer, file, user_id, mode)
+
+
+@shared_task(
+    name="Import Letterboxd data export",
+    soft_time_limit=LETTERBOXD_IMPORT_SOFT_TIME_LIMIT,
+    time_limit=LETTERBOXD_IMPORT_TIME_LIMIT,
+)
+def import_letterboxd(file, user_id, mode):
+    """Celery task for importing a Letterboxd data export archive."""
+    return _run_file_import(letterboxd.importer, file, user_id, mode)
 
 
 @shared_task(

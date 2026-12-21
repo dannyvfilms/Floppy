@@ -7,7 +7,7 @@ from django.apps import apps
 from django.conf import settings
 from django.db import models
 from django.utils import formats
-from django.utils.translation import gettext_noop, ngettext
+from django.utils.translation import gettext, gettext_noop, ngettext
 
 from app import helpers
 from app.history_cache_utils import (
@@ -19,7 +19,8 @@ from app.history_cache_utils import (
     history_deferred_item_fields,
 )
 from app.models import Item, MediaTypes, Movie, MoviePlay
-from app.play_duration import tracked_video_play_seconds
+from app.play_duration import is_reported_video_position, tracked_video_play_seconds
+from app.services.video_format import effective_format
 
 logger = logging.getLogger(__name__)
 
@@ -547,6 +548,12 @@ def _build_video_play_entry(play):
         return None
     seconds = tracked_video_play_seconds(play)
     runtime_minutes = seconds / 60 if seconds is not None else None
+    tag = getattr(video.item, "video_game_tag", None)
+    # A live edge length grows with the broadcast and is not a published runtime.
+    live = effective_format(
+        video.item, watch_url=video.watch_url, tag_format=tag.content_format if tag else "",
+    ) == "live"
+    published_seconds = None if live else video.length_seconds or (tag.runtime_seconds if tag else None)
     return {
         "media_type": MediaTypes.VIDEO.value,
         "item": _serialize_item(video.item),
@@ -561,6 +568,23 @@ def _build_video_play_entry(play):
         **_entry_dates(play, added_from=video),
         "runtime_minutes": runtime_minutes,
         "runtime_display": helpers.minutes_to_hhmm(runtime_minutes) if runtime_minutes else None,
+        "video_history": {
+            "channel": video.channel,
+            "published_runtime_seconds": published_seconds if published_seconds and published_seconds > 0 else None,
+            "watch_seconds": seconds,
+            "resume_seconds": play.progress,
+            "duration_evidence": play.duration_evidence,
+            "is_estimate": (
+                seconds is not None and play.observed_seconds is None
+                and not is_reported_video_position(play.progress, seconds, play.duration_evidence)
+            ),
+            "unknown_label": gettext("Watch time unknown"),
+            "timestamp_source": (
+                "playback" if play.observed_started_at else
+                "takeout" if play.takeout_times or (play.from_takeout and not play.from_progress_report)
+                else "sync"
+            ),
+        },
         "instance_id": play.id,
         "entry_key": f"video:{play.id}",
         "entry_source": "youtube",

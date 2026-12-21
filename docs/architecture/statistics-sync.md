@@ -70,6 +70,8 @@ Statistics Highlights uses the same day payloads for engaged titles. Range snaps
 
 Top Content groups video watches by their stored channel and totals their plays and minutes. Watches without a channel cannot be attributed and are omitted from that ranking, though their time still contributes to the overall total. Ranking artwork uses the same cached and asynchronously warmed backdrops as History, with the cover as a fallback. Country interests use the stored production-country metadata, and spoken-language interests use the title's listed languages; neither records where a viewing occurred or which audio track was played. Takeout entries explicitly marked as Google ads are excluded during import, but older stored video plays do not carry an ad marker.
 
+Your Media Story (`app/statistics_trends.py`) is built in the same range aggregate: the day walk buckets per-title activity into the stacked Plays-by-Media-Type chart's periods (day/week/month/year by span, mirroring `chooseBucket` in statistics-charts.js) through `TrendCollector`, then one batched metadata read (the rankings fields plus provider keywords, game themes, platforms and canonical author/item identities) feeds candidate generation. Grouped metadata dimensions are scored with a conditional preference baseline (median share of the relevant consumption scope) while titles and media-type surges retain consumption-baseline scoring; dimension specificity weights, within-dimension metadata specificity, historical prevalence, meaningful independent contributors and diminishing breadth refine the score. Selection keeps a bounded diverse pool, uses semantic subject identity across media scopes, escalating dimension/consecutive/subject repetition penalties, refined contributor-overlap and artwork deduplication, then a deterministic reassignment pass. The snapshot publishes a selection for all media plus one per media type (`media_story.byScope`), with template ids and structured variables for headline, subtitle, and separate observation card title/subtitle fields instead of frozen prose; `_finalize_for_read` re-localizes all text, strips diagnostics and refreshes backdrops per request. Adding it raised `SNAPSHOT_SCHEMA_VERSION` to 35 and `STATISTICS_CACHE_VERSION` to 21. The `diagnose_media_story` and `simulate_media_story` management commands expose full diagnostics (up to 50 candidates per period, original and preference-adjusted baselines, scoring factors, rejection/selection reasons, representative choices); `simulate_media_story` also exports a portable scoring-input snapshot and replays it without the production database. Diagnostics are never published in a normal snapshot.
+
 ## Durable state (`app/models/statistics.py`)
 
 * `StatisticsDirtyDay(user, day, token)` — one row per dirty day. Marking is an
@@ -458,6 +460,22 @@ rank, so the shared client merge can collapse studios with identical
 contributions without trusting the truncated contributor list. Personal tag assignments, renames and removals mark the range aggregates
 without rebuilding day rows.
 
+Average Rating uses the same range population as the score distribution: the
+canonical titles in the activity range, including qualifying titles with no
+tracked duration. A stored zero is a rating; a null score is not. The exact
+distribution retains fractional scores alongside the older integer buckets.
+Top Rated instead uses the date the score was given and remains a separate
+ranking.
+
+The shared interest dimensions also produce rating groups. Each group stores
+the complete score sum in tenths and the number of canonical rated titles,
+before retaining its highest 20 contributors per media type. The client merges
+sums and counts across selected types before ranking, and shows the sample
+size. Time and rating contributors have separate tables. Collection platform
+choices take precedence over a single catalog platform; ambiguous catalog
+platforms are omitted. Snapshot reads refresh artwork for both tables without
+recalculating groups when a dropdown changes.
+
 Signals (`app/signals.py`, `_handle_media_cache_change`) mark the days a media
 row touched; a change with no day marks the aggregate. A `pre_save`/`post_save`
 pair marks the day a Movie, Music, Podcast, Game, BoardGame, Anime, Manga, Book,
@@ -542,3 +560,20 @@ The [YouTube duration sweep](../integrations/youtube-history.md#watch-time-and-e
 updates per-play watch estimates on the default worker. It dirties the days
 whose estimates changed, so Statistics, goals and top content use the same
 duration even when a filter hides the surrounding evidence.
+
+## Game time allocation
+
+A game entry's time lands on days one way, and every figure reads that one
+allocation: the period total and chart, the per-title ranking, the daily
+activity count, and the genre and decade splits.
+
+- **No recorded progress, both dates set:** the elapsed interval, clipped to
+  each calendar day it covers. This is exact to the interval, not to sessions.
+- **Recorded progress:** the cumulative minutes land whole on the completion
+  date. The record is not a session log, so spreading it across start and end
+  would invent history.
+
+Lifetime totals do not change. A year can differ from earlier builds when an
+entry with recorded progress started in one year and ended in another. Media
+Story diagnostics list any candidate larger than the total it is a share of
+(`reconciliationFailures` per period); the displayed share is never clamped.

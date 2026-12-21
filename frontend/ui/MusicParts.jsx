@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from './Button';
 import { Badge } from './Badge';
+import { SelectField } from './SelectField';
 import { DetailMetadata } from './DetailSecondary';
 import { DetailSynopsis } from './DetailComposition';
 import { MusicAlbumGrid } from './MusicAlbumCard';
@@ -145,30 +146,15 @@ export function AlbumMergePicker({ groups = [], palette, sourceId, survivorId, p
   const ready = sourceId != null && survivorId != null && sourceId !== survivorId && !busy;
   const albumLine = album => [album.releaseType || 'Unknown type', album.year,
     album.trackCount != null ? count(album.trackCount, 'track', 'tracks') : null].filter(Boolean).join(' · ');
-  const pickList = (label, selectedId, onPick) => <View style={styles.section}>
-    <Text accessibilityRole="header" style={[styles.groupHeading, { color: palette.text }]}>{label}</Text>
-    {groups.map(group => <View key={group.title} style={styles.section}>
-      <Text style={[styles.mergeGroupTitle, { color: palette.textMuted }]}>{group.title}</Text>
-      {group.albums.map(album => {
-        const selected = album.id === selectedId;
-        return <Pressable key={album.id} accessibilityRole="button" accessibilityState={{ selected }}
-          accessibilityLabel={album.title} onPress={() => onPick(album.id)}
-          style={({ pressed }) => [styles.mergeRow, { borderColor: palette.border }, pressed && styles.mergePressed]}>
-          <View style={styles.historyText}>
-            <Text numberOfLines={2} style={[styles.body, { color: palette.text, fontWeight: selected ? '700' : undefined }]}>{album.title}</Text>
-            <Text style={[styles.mergeMeta, { color: palette.textMuted }]}>{albumLine(album)}</Text>
-          </View>
-          {selected ? <Badge label="Selected" size="sm" tone="outline"
-            palette={{ outline: { color: palette.textSecondary, borderColor: palette.border, borderWidth: 1 } }} /> : null}
-        </Pressable>;
-      })}
-    </View>)}
-  </View>;
+  const options = groups.flatMap(group => group.albums.map(album => ({ value: album.id, label: `${album.title} · ${albumLine(album)}` })));
+  // C-SELECT: a long list of albums is a select trigger showing its current value, not a column of radio rows.
+  const pickList = (label, selectedId, onPick) => <SelectField label={label} name={label} options={options}
+    value={selectedId} placeholder="Choose an album" palette={palette} onChange={event => onPick(event.target.value)} />;
   return <View style={styles.section}>
     <Text style={[styles.body, { color: palette.textSecondary }]}>
       Pick the duplicate to remove and the album to keep. Merging is permanent and affects every user's library for these albums.
     </Text>
-    {error ? <Text style={[styles.body, { color: palette.textSecondary }]}>{error}</Text> : null}
+    {error ? <Text accessibilityRole="alert" style={[styles.body, { color: palette.danger || palette.textSecondary }]}>{error}</Text> : null}
     {!groups.length
       ? <Text style={[styles.body, { color: palette.textMuted }]}>No duplicate albums for this artist. Albums sharing a title will appear here.</Text>
       : <>
@@ -316,7 +302,4 @@ const styles = StyleSheet.create({
   empty: { padding: 16 }, stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginBottom: 24 },
   stat: { padding: 12, borderRadius: 8, alignItems: 'center' }, statLabel: { fontSize: 12, lineHeight: 16, fontWeight: '600', marginBottom: 4 },
   statValue: { fontSize: 18, lineHeight: 28, fontWeight: '700' }, website: { fontSize: 14, lineHeight: 20, marginBottom: 16 },
-  mergeGroupTitle: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
-  mergeRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1, borderRadius: 8 },
-  mergePressed: { opacity: 0.7 }, mergeMeta: { fontSize: 13, lineHeight: 18 },
 });

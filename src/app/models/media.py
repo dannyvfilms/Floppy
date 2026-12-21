@@ -1,4 +1,5 @@
 import logging
+import uuid
 
 from django.apps import apps
 from django.conf import settings
@@ -16,7 +17,7 @@ from simple_history.models import HistoricalRecords
 
 import app
 from app import providers
-from app.models.choices import MediaTypes, Sources, Status
+from app.models.choices import MediaTypes, ReviewVisibility, Sources, Status
 from app.models.item import Item
 from app.models.manager import MediaManager
 from app.services.sync_lock import serialized_state_write
@@ -96,6 +97,9 @@ class Media(models.Model):
             "progressed_at",
             "scored_at",
             "user",
+            "review_visibility",
+            "review_contains_spoilers",
+            "review_uuid",
             "related_tv",
             "created_at",
             "updated_at",
@@ -145,6 +149,20 @@ class Media(models.Model):
     start_date = models.DateTimeField(null=True, blank=True)
     end_date = models.DateTimeField(null=True, blank=True)
     notes = models.TextField(blank=True, default="")
+    # Review publication for this note (issue #2449). The note text stays
+    # the single source; these fields only say whether/how it is shared.
+    review_visibility = models.CharField(
+        max_length=10,
+        choices=ReviewVisibility.choices,
+        default=ReviewVisibility.PRIVATE,
+    )
+    review_contains_spoilers = models.BooleanField(default=False)
+    # Nullable so adding the column on SQLite never remakes the table (a
+    # remake would drop the raw-SQL guard triggers other migrations made);
+    # the Python default and migration backfill assign every row a uuid.
+    review_uuid = models.UUIDField(
+        null=True, blank=True, default=uuid.uuid4, editable=False, db_index=True
+    )
     # How this row was created: a short free-text label. Built-in writers use
     # conventional values ("plex", "jellyfin", "trakt", "manual", …); the user
     # can override it with any text (e.g. "Theatre") from the edit UI. Named

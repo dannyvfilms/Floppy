@@ -25,6 +25,10 @@ class JellyfinAuthError(JellyfinClientError):
     """Raised when the Jellyfin API key is invalid or unauthorized."""
 
 
+class JellyfinNotFoundError(JellyfinClientError):
+    """Raised when Jellyfin answers 404: the item is gone or not visible."""
+
+
 class JellyfinClient:
     """Client for the subset of the Jellyfin REST API needed to push watched state."""
 
@@ -69,6 +73,8 @@ class JellyfinClient:
             message = f"Jellyfin request failed ({response.status_code}) for {path}"
             if body_snippet:
                 message = f"{message}: {body_snippet}"
+            if response.status_code == HTTPStatus.NOT_FOUND:
+                raise JellyfinNotFoundError(message)
             raise JellyfinClientError(message)
         return response
 
@@ -169,6 +175,24 @@ class JellyfinClient:
         if len(items) != 1:
             return None
         return items[0].get("SeriesId") or None
+
+    def get_item(self, item_id: str) -> dict | None:
+        """Return one item with its versions and streams, or None on a 404.
+
+        A 404 means the item is gone or this profile can't see it.
+        """
+        if not self.user_id:
+            msg = "Jellyfin user id is not set"
+            raise JellyfinClientError(msg)
+        try:
+            response = self._request(
+                "GET",
+                f"/Users/{self.user_id}/Items/{item_id}",
+                params={"Fields": "MediaSources"},
+            )
+        except JellyfinNotFoundError:
+            return None
+        return response.json()
 
     def get_item_user_data(self, item_id: str):
         """Return one item's UserData for the connected user, or None.
