@@ -415,6 +415,60 @@
         }
       }
     },
+    "frontend/ui/SheetCard.jsx": {
+      "components": [
+        "SheetCard"
+      ],
+      "register": "FORM-CONTROLS",
+      "design": {
+        "families": [
+          "navigation"
+        ],
+        "kind": "composition",
+        "reuse": "Title in the header beside SheetBackButton and the close button, one ScrollView body, presented by ModalSheet in the platform Modal"
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 320, 390 and 1280 px: the Statistics Streaks sheet opens as a bottom sheet on a phone and a 560 card on desktop; Back, Close, scroll restore and backdrop dismissal were exercised."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Browser presentation only; Expo presents sheets through AdaptivePresentationSheet."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Browser presentation only; Expo presents sheets through AdaptivePresentationSheet."
+        }
+      }
+    },
+    "frontend/ui/SheetBackButton.jsx": {
+      "components": [
+        "SheetBackButton"
+      ],
+      "register": "FORM-CONTROLS",
+      "design": {
+        "families": [
+          "action"
+        ],
+        "kind": "composition",
+        "reuse": "Button in the ghost tone with a chevronLeft icon, named after the screen it returns to, in the sheet header's leading slot"
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 320, 390 and 1280 px: Back leads the sheet header and Close trails it in the Statistics streak sheet; Back returns to the overview."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator: Back in the header's leading slot, centred title, system close in the rail, through the Statistics preview route."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Compiled by the Expo export; no runtime pass yet."
+        }
+      }
+    },
     "frontend/ui/ScrollEdgeBlur.jsx": {
       "components": [
         "ScrollEdgeBlur"
@@ -3043,7 +3097,8 @@
     },
     "frontend/ui/MediaCard.jsx": {
       "components": [
-        "MediaCard"
+        "MediaCard",
+        "CornerChip"
       ],
       "register": "MEDIA-CARD",
       "verification": {
@@ -3282,6 +3337,26 @@
         "android": {
           "status": "unverified",
           "evidence": "Compiled by the Expo export through the native shell drawer; no Android emulator run was performed. Expo mounts Sidebar directly in the drawer, with no extra layout wrapper or setup banner; browser adapters and fallback ownership are unchanged. Final restoration runtime verification is recorded separately in the component register. Restored Search preview rendered in Android Expo Go and its screenshot was inspected. Full Home, Sidebar and Search Results were not rendered in this restoration pass; their platform bundles and transport logic passed."
+        }
+      }
+    },
+    "frontend/providers/ProviderSendView.jsx": {
+      "components": [
+        "ProviderSendView"
+      ],
+      "register": "SET-PROVIDERS",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Chromium, 1280 and 390 px, dark: setup, review, confirm and result against a fake Plex; no console errors or sideways scroll."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "iPhone 16 simulator, Expo Go, light: setup, review, system confirm alert and result against a fake Plex."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not verified."
         }
       }
     },
@@ -4361,6 +4436,35 @@
         }
       }
     },
+    "frontend/ui/SeasonPicker.jsx": {
+      "kind": "presentation",
+      "components": [
+        "SeasonPicker"
+      ],
+      "register": "DETAIL",
+      "purpose": "The season page's \"Season N\" title that opens the show's other seasons, shared by the web title block and the native detail headers.",
+      "design": {
+        "kind": "composition",
+        "families": [
+          "selection"
+        ],
+        "reuse": "DropdownMenu and DropdownItem list the show's seasons from a trigger that names the current one."
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Breaking Bad season 5 in desktop Chromium: arrow-only trigger on one line with the dates; the menu lists Specials and seasons 1-5 with the current one checked."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator, Breaking Bad season 2: the picker lists Specials and seasons 1-5, and choosing Season 4 opened that season."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Android runtime has not been exercised."
+        }
+      }
+    },
     "frontend/ui/DetailActivitySubtitle.jsx": {
       "kind": "presentation",
       "components": [
@@ -4721,16 +4825,16 @@
       "register": "HISTORY",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Chromium reviewed the ranking variant with uncropped artwork; a History list runtime pass remains pending."
+          "status": "verified",
+          "evidence": "Chromium rendered the History list at 1280x900 and 390x844 in light and dark with measured, estimated and unknown video durations."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "The ranking variant rendered in an iOS Expo preview; a History list runtime pass remains pending."
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16 Pro rendered the shared History video row preview with measured, estimated and unknown durations."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "The ranking variant rendered in an Android Expo preview; a History list runtime pass remains pending."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 rendered the shared History video row preview with measured, estimated and unknown durations."
         }
       }
     }
@@ -5566,6 +5670,34 @@
         "android": {
           "status": "unverified",
           "evidence": "Implemented in Expo with React Native primitives and native SVG adapters. Current emulator visual and interaction comparison pending."
+        }
+      }
+    },
+    "frontend/ui/relatedTitleModel.js": {
+      "components": [
+        "RELATED_CATEGORY_ORDER",
+        "RELATED_CATEGORY_LABELS",
+        "STEAM_DLCS_CATEGORY",
+        "relatedCategoryForSection",
+        "relatedModeOptions",
+        "normalizeRelatedMode",
+        "selectRelatedSections",
+        "selectSteamDlcs",
+        "relatedModeLabel"
+      ],
+      "register": "DETAIL-RELATED",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "scripts/relatedTitleModel.test.mjs covers the display-mode rules and the UI bundle build passes; no browser render of the picker was run for #2335."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Same shared logic module consumed through DetailRelated on native; no iOS simulator render was run for #2335."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Same shared logic module consumed through DetailRelated on native; no Android emulator render was run for #2335."
         }
       }
     },
@@ -7555,6 +7687,15 @@
     }
   },
   "web_adapters": {
+    "frontend/ui/mountCreateEntryScore.jsx": {
+      "register": "RATING",
+      "purpose": "Mount the shared numeric stepper for the manual entry form and retain native number validation and form submission.",
+      "design": {
+        "families": ["rating"],
+        "kind": "composition",
+        "reuse": "NumberPickerRow renders the editable score and its step controls"
+      }
+    },
     "frontend/ui/mountReviews.js": {
       "register": "REVIEWS",
       "purpose": "Django/browser integration for the review list and review page controls: theme tokens, sharing and in-place saving."
@@ -7718,6 +7859,10 @@
     "frontend/ui/mountDetailTrackSplit.jsx": {
       "register": "DETAIL",
       "purpose": "Mount shared detail tracking controls and bridge actions to the server fallback."
+    },
+    "frontend/ui/mountDetailSeasonPicker.js": {
+      "register": "DETAIL",
+      "purpose": "Mount the shared season picker over the server-rendered season links and open the chosen season."
     },
     "frontend/ui/mountDetailActivitySubtitle.jsx": {
       "register": "DETAIL",

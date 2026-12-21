@@ -187,6 +187,18 @@ export async function linkRequest({ url, method = 'POST', csrf, values }) {
   return body;
 }
 
+/** A session view that answers JSON: POST the values as a form, or GET with none. */
+export async function formRequest({ url, csrf, values }) {
+  if (new URL(url, window.location.href).origin !== window.location.origin) throw new Error('This action must use the same Floppy server.');
+  const response = await fetch(url, {
+    method: values ? 'POST' : 'GET',
+    credentials: 'same-origin',
+    headers: { 'X-CSRFToken': csrf || '', Accept: 'application/json' },
+    body: values ? new URLSearchParams(values) : undefined,
+  });
+  return response.json();
+}
+
 export function openExternal(url) {
   if (url) window.open(url, '_blank', 'noopener,noreferrer');
 }

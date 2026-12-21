@@ -18,13 +18,11 @@ from app.models import (
     MediaTypes,
     Status,
     Video,
-    VideoGameLink,
-    VideoGameTag,
     VideoPlay,
 )
 from app.play_duration import tracked_video_play_seconds
 from app.services import video_format as video_format_service
-from app.services import youtube_game
+from app.services import video_game_associations, youtube_game
 from app.tasks_youtube_game import lookup_youtube_game_tag
 from app.video_helpers import approved_thumbnail_url, set_channel_as_author
 
@@ -298,27 +296,8 @@ class VideoPlayDetailView(APIView):
 
 
 def _game_payload(video):
-    """Return the YouTube tag and the viewer's link for one video."""
-    tag = VideoGameTag.objects.filter(item_id=video.item_id).first()
-    link = VideoGameLink.objects.filter(video=video).select_related("game_item").first()
-    game = link.game_item if link else None
-    if link is None:
-        state = "tag" if tag and tag.status == VideoGameTag.Status.FOUND else "none"
-    else:
-        state = "linked" if game else "unlinked"
-    return {
-        "state": state,
-        "youtube_tag": (
-            {"title": tag.game_title, "game_id": tag.game_id, "year": tag.release_year}
-            if tag and tag.status == VideoGameTag.Status.FOUND
-            else None
-        ),
-        "game": (
-            {"source": game.source, "media_id": game.media_id, "title": game.title}
-            if game
-            else None
-        ),
-    }
+    """Return stored provider evidence and the viewer's effective association."""
+    return video_game_associations.video_game_payload(video)
 
 
 class VideoGameView(APIView):
@@ -344,16 +323,13 @@ class VideoGameView(APIView):
             return Response({"detail": "Video not found"}, status=HTTP.NOT_FOUND)
         game_source = str(request.data.get("source") or "").strip()
         game_id = str(request.data.get("mediaId") or request.data.get("media_id") or "")
-        game = Item.objects.filter(
-            media_type=MediaTypes.GAME.value,
+        game = video_game_associations.visible_games(request.user).filter(
             source=game_source,
             media_id=game_id.strip(),
         ).first()
         if game is None:
             return Response({"detail": "Game not found"}, status=HTTP.NOT_FOUND)
-        VideoGameLink.objects.update_or_create(
-            video=video, defaults={"game_item": game}
-        )
+        video_game_associations.set_video_games([video], game)
         return Response(_game_payload(video))
 
     @extend_schema(request=None, responses=OpenApiTypes.OBJECT)
@@ -362,7 +338,16 @@ class VideoGameView(APIView):
         video = _tracked_video(request, source, media_id)
         if video is None:
             return Response({"detail": "Video not found"}, status=HTTP.NOT_FOUND)
-        VideoGameLink.objects.update_or_create(
-            video=video, defaults={"game_item": None}
-        )
+        video_game_associations.set_video_games([video], None)
+        return Response(_game_payload(video))
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
+    def patch(self, request, source, media_id):
+        """Reset a personal choice to the stored automatic evidence."""
+        video = _tracked_video(request, source, media_id)
+        if video is None:
+            return Response({"detail": "Video not found"}, status=HTTP.NOT_FOUND)
+        if request.data.get("mode") != "auto":
+            return Response({"detail": "Choose automatic association."}, status=HTTP.BAD_REQUEST)
+        video_game_associations.reset_video_game(video)
         return Response(_game_payload(video))

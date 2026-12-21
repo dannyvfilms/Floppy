@@ -14,12 +14,17 @@ Patterns, in the order they are tried:
 - ``sustained``: it stays active across a meaningful part of the year without
   one month holding most of it.
 - ``concentrated``: one month holds most of it (a binge).
+- ``seasonal``: its activity gathers in the same few months across several
+  comparable years (checked by ``seasonal_check``, over a list of years).
 
 A pattern is only claimed over months that were observed at all (the media
 scope had recorded activity). Too few observed months gives no claim.
 """
 
-PATTERNS = ("transition", "emerging", "sustained", "concentrated")
+PATTERNS = ("transition", "emerging", "sustained", "concentrated", "seasonal")
+
+MONTHS = 12
+WINDOW = 3
 
 
 def _share(minutes, relevant):
@@ -100,3 +105,72 @@ def classify_year(candidate_months, relevant_months, config, *, prior_observed):
     elif top_share >= float(config["temporal_binge_month_share"]):
         result["pattern"] = "concentrated"
     return result
+
+
+def _window(minutes, observed, floor):
+    """Return ``(centre month, share)`` of the best 3-month window, or None.
+
+    The window wraps around the year end. It only counts when all three of its
+    months were observed (the scope had recorded activity), so a gap in
+    tracking is never read as a quiet season.
+    """
+    total = sum(minutes.values())
+    if total <= 0:
+        return None
+    best = None
+    for start in range(1, MONTHS + 1):
+        months = [((start - 1 + step) % MONTHS) + 1 for step in range(WINDOW)]
+        if not all(month in observed for month in months):
+            continue
+        amount = sum(minutes.get(month, 0.0) for month in months)
+        if amount >= floor and (best is None or amount > best[0]):
+            best = (amount, months[1])
+    if best is None:
+        return None
+    return best[1], best[0] / total
+
+
+def _distance(first, second):
+    gap = abs(first - second)
+    return min(gap, MONTHS - gap)
+
+
+def seasonal_check(own_by_year, scope_by_year, index, config):
+    """Return seasonal evidence for the year at ``index``, or None.
+
+    ``own_by_year`` and ``scope_by_year`` are lists with one entry per year:
+    a month-to-minutes dict, or None for a year with no monthly breakdown.
+    The year is seasonal when its activity sits in one 3-month window and the
+    same window (within a month) holds most of the activity in enough other
+    comparable years, without years of activity elsewhere outnumbering them.
+    """
+    floor = float(config["temporal_active_min_minutes"])
+    min_share = float(config["seasonal_window_share"])
+    windows = {}
+    for year, own in enumerate(own_by_year):
+        scope = scope_by_year[year]
+        if not own or not scope:
+            continue
+        observed = {month for month, value in scope.items() if value > 0}
+        if len(observed) < int(config["temporal_min_comparable_subdivisions"]):
+            continue
+        found = _window(own, observed, floor)
+        windows[year] = found if found and found[1] >= min_share else False
+    if not windows.get(index):
+        return None
+    centre = windows[index][0]
+    matching = [
+        year for year, found in windows.items()
+        if found and _distance(found[0], centre) <= 1
+    ]
+    elsewhere = [
+        year for year, found in windows.items()
+        if found and _distance(found[0], centre) > 1
+    ]
+    if len(matching) < int(config["seasonal_min_years"]):
+        return None
+    if len(matching) < float(config["seasonal_min_agreement"]) * (
+        len(matching) + len(elsewhere)
+    ):
+        return None
+    return {"peakMonth": centre, "seasonalYears": len(matching)}

@@ -26,8 +26,8 @@ export function setIconRenderer(renderer) {
   iconRenderer = typeof renderer === 'function' ? renderer : null;
 }
 
-export function Icon({ spec, style, children, color, size }) {
-  const rendered = iconRenderer ? iconRenderer(spec, { color, size }) : null;
+export function Icon({ spec, style, children, color, size, description }) {
+  const rendered = iconRenderer ? iconRenderer(spec, { color, size, description }) : null;
   if (rendered !== null && rendered !== undefined) {
     return rendered;
   }

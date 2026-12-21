@@ -24,6 +24,11 @@ urlpatterns = [
         name="media_details",
     ),
     path(
+        "details/music/artist/<int:artist_id>/<slug:artist_slug>/",
+        _not_served,
+        name="music_artist_details",
+    ),
+    path(
         "details/music/artist/<int:artist_id>/<slug:artist_slug>/album/<int:album_id>/<slug:album_slug>/",
         _not_served,
         name="music_album_details",

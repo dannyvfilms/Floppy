@@ -33,7 +33,7 @@ class LibraryBulkVideoGameTests(FloppyApiTestCase):
         VideoPlay.objects.create(video=own, external_id="first", progress=0, end_date=timezone.now())
         VideoPlay.objects.create(video=own, external_id="repeat", progress=600, end_date=timezone.now())
         manual = Video.objects.create(item=second, user=self.user1)
-        manual.upsert_play("manual", 30)
+        manual.upsert_play("manual", 30, observed_seconds=30)
         VideoGameLink.objects.create(video=manual, game_item=edition)
         other = Video.objects.create(item=first, user=self.user2)
         other.upsert_play("other", 120)

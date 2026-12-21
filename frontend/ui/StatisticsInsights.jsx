@@ -1,12 +1,25 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { Button } from './Button';
+import { textRoles } from './textRoles';
 import { BreakdownRow, GroupHeading, BreakdownCard, SWATCHES } from './GroupedRows';
-import { activityInsight, ratingInsight, statusInsight } from './statisticsInsights.mjs';
+import { RankedRows, StatisticsSectionHeading, TYPE_ICONS } from './StatisticsRankings';
+import {
+  activityInsight,
+  ratingInsight,
+  statusInsight,
+  streakInsight,
+} from './statisticsInsights.mjs';
+
+// The sheet presenter draws the header, so the screen state it needs (title and Back) comes from
+// these pure helpers rather than from inside the body.
+export { initialStreakKind, streakDrilldown } from './statisticsInsights.mjs';
 
 export const INSIGHT_TITLES = {
   activity: 'Average Daily Activity',
   rating: 'Average Rating',
   status: 'Completion',
+  streak: 'Streaks',
 };
 
 const count = (value, one, many) => `${value.toLocaleString()} ${value === 1 ? one : many}`;
@@ -32,7 +45,9 @@ function Section({ title, palette, variant, children }) {
 function Card({ rows, palette, variant, ...card }) {
   return <BreakdownCard palette={palette} variant={variant} {...card}>
     {rows.map(row => row.divider ? <View key={row.key} style={[styles.divider, { backgroundColor: palette.border }]} />
-      : <BreakdownRow key={row.key} label={row.label} value={row.value} swatch={row.swatch} palette={palette} />)}
+      : <BreakdownRow key={row.key} label={row.label} value={row.value} swatch={row.swatch} icon={row.icon} palette={palette}
+        onPress={row.onPress} accessibilityLabel={row.accessibilityLabel}
+        accessibilityRole={row.accessibilityRole} testID={row.testID} />)}
   </BreakdownCard>;
 }
 
@@ -145,10 +160,227 @@ function Status({ insights, selected, palette, variant }) {
   </>;
 }
 
+// --- Streaks -------------------------------------------------------------
+
+const dayCount = value => `${Number(value) || 0} ${Number(value) === 1 ? 'day' : 'days'}`;
+
+function prettyDate(value) {
+  if (!value) return '';
+  const date = new Date(`${String(value).slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return String(value).slice(0, 10);
+  return date.toLocaleDateString(undefined, {
+    month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+  });
+}
+
+function prettyRange(start, end) {
+  if (!start) return '';
+  if (!end || start === end) return prettyDate(start);
+  return `${prettyDate(start)} – ${prettyDate(end)}`;
+}
+
+// One supporting fact (S-METRIC-DETAIL): a meta label above a tabular value, with an optional
+// meta line for the dates that belong to it. Label, value and detail never share a text run.
+function StreakFact({ label, value, detail, palette, testID }) {
+  return <View testID={testID} style={styles.fact}>
+    <Text style={[textRoles.meta, { color: palette.textMuted }]}>{label}</Text>
+    <Text style={[textRoles.cardTitle, styles.figures, { color: palette.text }]}>{value}</Text>
+    {detail ? <Text style={[textRoles.meta, { color: palette.textSecondary }]}>{detail}</Text> : null}
+  </View>;
+}
+
+// The primary metric, then the supporting metrics, then the metadata, shared by the overall sheet
+// and a media-type drill-down. The sheet header already names the screen, so there is no title here.
+function StreakHeadline({ streak, palette }) {
+  const currentDates = streak.currentStart ? prettyRange(streak.currentStart, streak.currentEnd) : '';
+  const status = streak.live ? 'Current streak' : 'Streak at end of period';
+  const longestDates = streak.longestStart ? prettyRange(streak.longestStart, streak.longestEnd) : '';
+  const hasMeta = Boolean(streak.latest || streak.activeDays);
+  return <View testID="stats-streak-headline" style={styles.streakHeadline}>
+    <View style={styles.streakPrimary}>
+      <Text style={[textRoles.secondary, { color: palette.textSecondary }]}>{status}</Text>
+      <Text testID="stats-insight-value" accessibilityLabel={`${status}: ${dayCount(streak.current)}`}
+        style={styles.figures}>
+        <Text style={[textRoles.display, { color: palette.link }]}>{Number(streak.current) || 0}</Text>
+        <Text style={[textRoles.cardTitle, { color: palette.textSecondary }]}>
+          {` ${Number(streak.current) === 1 ? 'day' : 'days'}`}
+        </Text>
+      </Text>
+      {currentDates ? <Text style={[textRoles.secondary, { color: palette.textMuted }]}>{currentDates}</Text> : null}
+    </View>
+    <View style={[styles.streakFacts, { borderTopColor: palette.border }]}>
+      <StreakFact testID="stats-insight-streak-longest" label="Longest streak" value={dayCount(streak.longest)}
+        detail={longestDates} palette={palette} />
+      {hasMeta ? <View testID="stats-insight-streak-meta" style={styles.streakFactRow}>
+        {streak.activeDays ? <StreakFact label="Active days" value={Number(streak.activeDays).toLocaleString()}
+          palette={palette} /> : null}
+        {streak.latest ? <StreakFact label="Latest activity" value={prettyDate(streak.latest)} palette={palette} /> : null}
+      </View> : null}
+    </View>
+  </View>;
+}
+
+function compactRange(start, end) {
+  if (!start) return '';
+  if (!end || start === end) return prettyDate(start);
+  const first = new Date(`${String(start).slice(0, 10)}T00:00:00Z`);
+  const last = new Date(`${String(end).slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(first.getTime()) || Number.isNaN(last.getTime())) return `${start} – ${end}`;
+  const sameYear = first.getUTCFullYear() === last.getUTCFullYear();
+  if (!sameYear) return `${prettyDate(start)} – ${prettyDate(end)}`;
+  const firstPart = first.toLocaleDateString(undefined, {
+    month: 'short', day: 'numeric', timeZone: 'UTC',
+  });
+  if (first.getUTCMonth() === last.getUTCMonth()) {
+    return `${firstPart}–${last.getUTCDate()}, ${first.getUTCFullYear()}`;
+  }
+  const lastPart = last.toLocaleDateString(undefined, {
+    month: 'short', day: 'numeric', timeZone: 'UTC',
+  });
+  return `${firstPart} – ${lastPart}, ${first.getUTCFullYear()}`;
+}
+
+// A ranked row says one thing per line: the dates of the streak it is ranked by, then the other
+// streak. The Current word follows the period: a finished period reports its end, not "current".
+const currentWord = live => live ? 'Current' : 'At period end';
+
+function streakRowSubtitle(row, sort) {
+  const byCurrent = sort === 'current';
+  const dates = byCurrent
+    ? (row.currentStart ? compactRange(row.currentStart, row.currentEnd) : '')
+    : (row.longestStart ? compactRange(row.longestStart, row.longestEnd) : '');
+  // A finished streak has nothing to say for "Current", so leave it out.
+  const other = byCurrent
+    ? `Longest ${dayCount(row.longest)}`
+    : row.current > 0 ? `${currentWord(row.live)} ${dayCount(row.current)}` : '';
+  return [dates, other].filter(Boolean).join('\n');
+}
+
+function streakMetricRow(row, sort, maxValue, { grouped = false } = {}) {
+  const value = sort === 'current' ? row.current : row.longest;
+  return {
+    ...row,
+    // Inside one media type the type name repeats on every row; the grouping's own detail (an
+    // artist, a show) takes its place. The overview mixes types, so it keeps both.
+    typeLabel: grouped ? row.detail : [row.typeLabel, row.detail].filter(Boolean).join(' · '),
+    metricLabel: `${value}d`,
+    metricAccessibilityLabel: `${sort === 'current' ? currentWord(row.live) : 'Longest'} streak: ${dayCount(value)}`,
+    barValue: maxValue > 0 ? value / maxValue : null,
+  };
+}
+
+function streakSortKey(sort) {
+  return sort === 'current'
+    ? (a, b) => b.current - a.current || b.currentEnd.localeCompare(a.currentEnd)
+      || b.longest - a.longest || b.longestEnd.localeCompare(a.longestEnd)
+      || a.key.localeCompare(b.key)
+    : (a, b) => b.longest - a.longest || b.longestEnd.localeCompare(a.longestEnd)
+      || a.key.localeCompare(b.key);
+}
+
+function StreakOverview({ insight, palette, variant, onSelectHighlight, onPick }) {
+  const shared = { palette, variant };
+  const typeRows = insight.types.map(type => ({
+    key: `type:${type.kind}`,
+    label: type.label,
+    value: `${dayCount(type.current)} current · ${dayCount(type.longest)} longest`,
+    swatch: type.color,
+    icon: TYPE_ICONS[type.kind] || 'image',
+    onPress: () => onPick(type.kind),
+    accessibilityRole: 'button',
+    accessibilityLabel: `${type.label}: current streak ${dayCount(type.current)}, longest streak ${dayCount(type.longest)}. Show rankings`,
+    testID: `stats-streak-type-${type.kind}`,
+  }));
+  const topRows = insight.topContent;
+  const maxLongest = Math.max(0, ...topRows.map(row => row.longest));
+  return <>
+    <StreakHeadline streak={insight.overall} palette={palette} />
+    {typeRows.length ? <Section title="By Media Type" {...shared}>
+      <Card {...shared} label="media types" title={`${typeRows.length} ${typeRows.length === 1 ? 'media type' : 'media types'}`}
+        segments={null} caption="Open a media type for its complete ranked list." defaultExpanded rows={typeRows} />
+    </Section> : null}
+    {topRows.length ? <View style={styles.section}>
+      <StatisticsSectionHeading testID="stats-streak-top-content-heading" title="Top Streaks"
+        subtitle="Longest streaks across media types." icon="trophy" tint={palette.ratingStar} palette={palette} />
+      <RankedRows rows={topRows.map(row => streakMetricRow(row, 'longest', maxLongest))} palette={palette}
+        narrow testID="stats-streak-top-content" limit={false}
+        onSelect={row => onSelectHighlight?.(row)} canOpen={row => Boolean(row.href)}
+        supportingText={row => streakRowSubtitle(row, 'longest')} />
+    </View> : null}
+    {!typeRows.length ? <Text style={[textRoles.secondary, { color: palette.textMuted }]}>
+      No qualifying activity in this range yet.
+    </Text> : null}
+  </>;
+}
+
+function StreakDrilldown({ type, palette, onSelectHighlight, Menu }) {
+  const [sort, setSort] = useState('longest');
+  const [grouping, setGrouping] = useState(null);
+  const [visible, setVisible] = useState(20);
+  const activeGrouping = type.groupings.some(group => group.id === grouping)
+    ? grouping : type.grouping;
+  const groupingOption = type.groupings.find(group => group.id === activeGrouping);
+  const rows = type.rankings?.[activeGrouping] || [];
+  const sorted = [...rows].sort(streakSortKey(sort));
+  const maxValue = Math.max(0, ...sorted.map(row => sort === 'current' ? row.current : row.longest));
+  const shown = sorted.slice(0, visible).map(row => streakMetricRow(row, sort, maxValue, { grouped: true }));
+  const current = currentWord(type.live);
+  const sortOptions = [{ value: 'longest', label: 'Longest' }, { value: 'current', label: current }];
+  const sortLabel = sortOptions.find(option => option.value === sort).label;
+  // One grouping ranks the type's own titles; several name what is ranked (Tracks, Albums, Artists).
+  const things = type.groupings.length > 1 ? groupingOption?.label || type.label : type.label;
+  // S-HEAD-SELECT: Rank by is the heading's trailing selector; a grouping choice (Music, Video)
+  // sits on the heading's own secondary line.
+  const rankMenu = <Menu id="streak-sort" label={sortLabel} accessibilityLabel={`Rank by: ${sortLabel}`}
+    compact align="end" closeLabel="Close" palette={palette}
+    items={sortOptions.map(option => ({ value: option.value, label: option.label, checked: option.value === sort,
+      onPress: () => { setSort(option.value); setVisible(20); } }))} />;
+  const groupMenu = type.groupings.length > 1 ? <Menu id="streak-grouping" label={groupingOption?.label || 'Group'}
+    accessibilityLabel={`Group by: ${groupingOption?.label || 'Group'}`} compact align="end" closeLabel="Close"
+    palette={palette}
+    items={type.groupings.map(group => ({ value: group.id, label: group.label, checked: group.id === activeGrouping,
+      onPress: () => { setGrouping(group.id); setVisible(20); } }))} /> : null;
+  return <>
+    <StreakHeadline streak={type} palette={palette} />
+    <View style={styles.section}>
+      <StatisticsSectionHeading testID="stats-streak-ranking-heading" title="Ranked Streaks"
+        subtitle={`${things} by ${sort === 'current' ? current.toLowerCase() : 'longest'} streak`}
+        icon="flame" tint={palette.streak} palette={palette} menu={rankMenu}
+        secondaryMenu={groupMenu} secondaryLabel="Group by" />
+      <View testID="stats-streak-rankings">
+        <RankedRows rows={shown} palette={palette} narrow testID="stats-streak-ranking-list" limit={false}
+          onSelect={row => onSelectHighlight?.(row)} canOpen={row => Boolean(row.href)}
+          supportingText={row => streakRowSubtitle(row, sort)} />
+      </View>
+    </View>
+    {sorted.length > visible ? <View testID="stats-streak-load-more">
+      <Button label={`Show more (${sorted.length - visible})`} accessibilityLabel="Show more ranked titles"
+        size="sm" tone="surface" palette={palette} onPress={() => setVisible(value => value + 20)} />
+    </View> : null}
+  </>;
+}
+
+// Which type is open is the sheet's navigation state (C-SHEET-NAV), owned by the presenter's host.
+function Streak({ insights, selected, summary, palette, variant, onSelectHighlight, Menu, kind, onKind }) {
+  const insight = streakInsight(insights, selected, summary);
+  const activeType = kind ? insight.types.find(type => type.kind === kind) : null;
+  return <View testID="stats-insight-streak" style={styles.body}>
+    {activeType ? <StreakDrilldown key={activeType.kind} type={activeType} palette={palette}
+      onSelectHighlight={onSelectHighlight} Menu={Menu} />
+      : <StreakOverview insight={insight} palette={palette} variant={variant}
+        onSelectHighlight={onSelectHighlight} onPick={onKind} />}
+  </View>;
+}
+
 const BODIES = { activity: Activity, rating: Rating, status: Status };
 
 // `value` is the card's own text, so the sheet can never disagree with the card.
-export function StatisticsInsightBody({ kind, value, caption, model, palette, variant }) {
+export function StatisticsInsightBody({ kind, value, caption, model, palette, variant, onSelectHighlight, Menu, streakKind, onStreakKind }) {
+  if (kind === 'streak') {
+    return <Streak insights={model.insights} selected={model.mediaTypes?.selected || []}
+      summary={model.summary || {}} palette={palette} variant={variant}
+      onSelectHighlight={onSelectHighlight} Menu={Menu} kind={streakKind} onKind={onStreakKind} />;
+  }
   const Body = BODIES[kind];
   return <View testID={`stats-insight-${kind}`} style={styles.body}>
     <Headline value={value} caption={caption} palette={palette} />
@@ -163,4 +395,11 @@ const styles = StyleSheet.create({
   caption: { fontSize: 13, lineHeight: 18 },
   section: { gap: 8 },
   divider: { height: 1 },
+  streakHeadline: { gap: 14 },
+  streakPrimary: { gap: 2 },
+  streakFacts: { gap: 12, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  streakFactRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 24, rowGap: 12 },
+  fact: { gap: 1, minWidth: 120 },
+  // F-TYPE: numbers that change or compare use tabular figures.
+  figures: { fontVariant: ['tabular-nums'] },
 });

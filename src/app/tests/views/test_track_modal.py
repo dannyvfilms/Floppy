@@ -2519,7 +2519,8 @@ class EpisodeTrackButtonTests(TestCase):
             },
         )
 
-        self.assertIn('"instance_id": "7"', markup)
+        # The row button is the shared React button: its fallback markup carries the values HTML-escaped.
+        self.assertIn("&quot;instance_id&quot;: &quot;7&quot;", markup)
         self.assertNotIn("is_create", markup)
 
 

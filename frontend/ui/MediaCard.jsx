@@ -137,7 +137,6 @@ function StatusChip({ chip, palette, labels }) {
         : <Text style={[styles.chipGlyph, { color }]}>•</Text>}
   </View>;
 }
-
 const CORNERS = { 'top-left': 'topLeft', 'top-right': 'topRight', 'bottom-left': 'bottomLeft', 'bottom-right': 'bottomRight' };
 
 // `chip.position` places any chip in a corner; `chip.icon` draws an icon beside or instead of its
@@ -148,19 +147,19 @@ function cornerPosition(chip) {
     : chip.kind === 'runtime' || chip.kind === 'collected' ? styles.bottomRight : styles.topRight);
 }
 
-function CornerChip({ chip, palette, labels, onOpenLink, onAction, compact }) {
+export function CornerChip({ chip, palette, labels, onOpenLink, onAction, compact, overlay = false }) {
   const local = chip.kind === 'local-only' || chip.kind === 'collected';
   const position = cornerPosition(chip);
   const text = chip.kind === 'next-episode'
     ? `› ${compact ? (chip.compactText || labels.nextEpisodeCompact || 'Next') : chip.text}`
     : chip.kind === 'queue' ? `${chip.text} ›` : chip.text;
   const label = chip.kind === 'next-episode' ? labels.nextEpisode : chip.title || chip.text;
-  const appearance = [styles.cornerChip, position, chip.icon && styles.cornerChipRow, local ? {
+  const appearance = [styles.cornerChip, position, chip.icon && styles.cornerChipRow, overlay && styles.artworkOverlay, local ? {
     backgroundColor: palette.local.backgroundColor,
     borderColor: palette.local.borderColor,
     borderWidth: 1,
-  } : { backgroundColor: palette.chipBackground }];
-  const color = chip.color || (local ? palette.local.color : palette.chipText);
+  } : { backgroundColor: overlay ? 'rgba(0, 0, 0, 0.6)' : palette.chipBackground }];
+  const color = chip.color || (local ? palette.local.color : overlay ? '#ffffff' : palette.chipText);
   const content = <>
     {chip.icon ? <Icon spec={chip.icon} size={14} color={color} /> : null}
     {text ? <Text style={[styles.cornerText, { color }]} numberOfLines={1}>{text}</Text> : null}
@@ -575,6 +574,7 @@ const styles = StyleSheet.create({
   cornerChip: { position: 'absolute', height: 24, justifyContent: 'center', borderRadius: 6,
     paddingHorizontal: 8, paddingVertical: 0, zIndex: 10, maxWidth: '90%' },
   cornerText: { fontSize: 11, fontWeight: '600', lineHeight: 16 },
+  artworkOverlay: { borderRadius: 999 },
   cornerChipRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   topLeft: { top: 8, left: 8 },
   topRight: { top: 8, right: 8 },

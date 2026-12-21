@@ -378,9 +378,9 @@ export default function StatisticsScreen({ navigate, onBack }) {
       model={model}
       ToolbarMenu={StatisticsMenu}
       renderToolbarControls={RailControls ? controls => <RailControls {...controls} onOpenPreferences={openPreferences} /> : undefined}
-      renderRankingSheet={({ open, title, subtitle, onClose, onDismissed, children }) => <AdaptivePresentationSheet
+      renderRankingSheet={({ open, title, subtitle, onClose, onDismissed, back, children }) => <AdaptivePresentationSheet
         isPresented={open} onDismiss={onClose} onClose={onClose} onDismissed={onDismissed}
-        title={title} subtitle={subtitle}
+        title={title} subtitle={subtitle} back={back}
         containerColor={statisticsPalette.background} titleColor={statisticsPalette.text}
         subtitleColor={statisticsPalette.textMuted}>
         <SheetBodyScrollView testID="stats-ranking-scroll"
