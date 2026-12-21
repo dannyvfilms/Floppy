@@ -74,7 +74,7 @@ function decorate(days, mode, captions) {
         ? formatUserDate(item.date) : formatUserDateTime(item.whenValue || item.date) };
       const base = mode === 'release'
         ? { ...entry, verb: 'Released', when: formatUserDate(entry.date), canViewActivity: false, canEdit: false, canDelete: false }
-        : entry.musicGrouped ? { ...entry, verb: '', when: entry.album?.artist_name || '' }
+        : entry.musicGrouped ? { ...entry, verb: '', when: '' }
         : { ...entry, when: formatUserDate(entry.whenValue || entry.date) };
       return captions ? base : { ...base, verb: '', when: '' };
     }),

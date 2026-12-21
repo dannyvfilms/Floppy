@@ -292,7 +292,7 @@ function cardModel(entry, copy, webActions) {
     scoreText: entry.score == null ? null : String(entry.score),
     matched: entry.subtitle ? { text: entry.subtitle, title: entry.subtitle } : null,
     lines: entry.musicGrouped
-      ? [entry.subtitle, entry.when].filter(Boolean).map(text => ({ join: 'plain', parts: [{ text }] }))
+      ? [{ join: 'plain', clamp: true, parts: entry.subtitle ? [{ text: entry.subtitle }] : [] }]
       : parts.length ? [{ join: 'plain', parts }] : [],
     actions: items.length ? { items } : null,
   };

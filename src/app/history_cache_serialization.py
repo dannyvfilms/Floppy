@@ -79,9 +79,13 @@ def _group_music_history_entries(entries):
     for card, times in groups.values():
         if times:
             first, last = min(times), max(times)
-            start = formats.time_format(first, "g:i A")
             end = formats.time_format(last, "g:i A")
-            card["time_range_display"] = start if first == last else f"{start} - {end}"
+            if first.replace(second=0, microsecond=0) == last.replace(second=0, microsecond=0):
+                card["time_range_display"] = end
+            else:
+                same_period = formats.time_format(first, "A") == formats.time_format(last, "A")
+                start = formats.time_format(first, "g:i" if same_period else "g:i A")
+                card["time_range_display"] = f"{start}–{end}"  # noqa: RUF001 - time range
         minutes = card.get("runtime_minutes") or 0
         card["runtime_display"] = helpers.minutes_to_hhmm(minutes) if minutes else None
     return result

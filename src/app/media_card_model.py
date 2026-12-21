@@ -618,9 +618,12 @@ def history_card_model(entry, card_class, history_mode, user, request=None):
             visible = True
         if visible:
             score_text = str(app_tags.score_display(score, user))
-    lines = [
-        {"join": "plain", "parts": _history_info_parts(entry, media_type, history_mode, user)},
-    ]
+    grouped_music = _safe(entry, "music_grouped")
+    lines = [{
+        "join": "plain",
+        **({"clamp": True} if grouped_music else {}),
+        "parts": _history_info_parts(entry, media_type, history_mode, user),
+    }]
     lines.extend(
         {
             "clamp": True,
@@ -630,7 +633,7 @@ def history_card_model(entry, card_class, history_mode, user, request=None):
                 for part in line["parts"]
             ],
         }
-        for line in card_lines(user, media_type, item, entry)
+        for line in (() if grouped_music else card_lines(user, media_type, item, entry))
     )
     return {
         "mediaType": media_type,
