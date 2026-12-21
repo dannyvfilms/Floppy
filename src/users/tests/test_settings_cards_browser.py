@@ -754,6 +754,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
             self.page.goto(f"{self.live_server_url}/settings/providers/{slug}?tab=overview")
             expect(self.page.locator("[data-provider-root][data-react-mounted=true]")).to_have_count(1)
             rows = self.page.locator('[data-testid="provider-overview"]').get_by_role("link")
+            expect(rows).to_have_count(len(titles))
             self.assertEqual([row.get_attribute("aria-label") for row in rows.all()], titles)
             self.assertFalse(self.page.evaluate("document.documentElement.scrollWidth > innerWidth + 1"))
             self.assertEqual(self.page.locator('[data-testid="provider-page"]').count(), 1)
