@@ -119,6 +119,8 @@ SpecialModels = [
     "VideoGameLink",
     "BookListeningSession",
     "VideoGameTag",
+    "YouTubeApiMetadata",
+    "MediaAssociation",
     "BasicMedia",
     "Artist",
     "Album",
@@ -178,6 +180,9 @@ SpecialModels = [
     "StatisticsSyncState",
     "GameArtwork",
     "RewatchCancellation",
+    "ArchiveEntry",
+    "ArchiveAsset",
+    "ArchiveAssetUrl",
 ]
 for model in app_models:
     if (

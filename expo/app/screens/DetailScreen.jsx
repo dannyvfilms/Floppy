@@ -16,7 +16,7 @@ import { useDetailFeatures } from '../surfaces/DetailFeatures';
 import { setShellPageType, ShellLayoutContext } from '../surfaces/shellContext';
 import { horizontalContentPadding } from '../safeAreaSpacing.mjs';
 import { getActiveAuthSession } from '../data/authSession';
-import { saveMetadataField, submitFloppyAction } from '../data/detailTransport';
+import { changeVideoGame, personalAction, saveMetadataField, searchVideoGames, submitFloppyAction } from '../data/detailTransport';
 import { episodeActionPath, mediaPath, resolveServerUrl } from '../data/detailTransportCore';
 import { floppyActionKey } from '../../../frontend/ui/floppyIdentity';
 import { FloppyIdentityControls } from '../../../frontend/ui/MetadataReview';
@@ -384,6 +384,9 @@ export default function DetailScreen({ params, onBack, navigate }) {
       hideContent={loadFailed}
       onRetry={item ? () => setAttempt(value => value + 1) : undefined}
       onOpenItem={openDetail}
+      onVideoGameSearch={searchVideoGames}
+      onVideoGameChange={changeVideoGame}
+      onPersonalAction={personalAction}
       onOpenTitle={showIdentity ? () => openDetail(showIdentity) : undefined}
       onOpenExternal={openExternal}
       onOpenVideo={openVideo}

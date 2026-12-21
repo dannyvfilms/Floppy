@@ -174,6 +174,19 @@ class HomeScreenMenuTests(SerialStaticLiveServerTestCase):
         )
         self.assertEqual(saved.filters["media_subviews"]["tv"], "episodes")
 
+    def test_not_yet_rated_preset_saves_a_mixed_library_row(self):
+        row = self.add_all_row("Not Yet Rated")
+        expect(row.get_by_label("Row name")).to_have_value("Not Yet Rated")
+        self.save()
+        saved = HomeScreenRow.objects.get(user=self.user, title="Not Yet Rated")
+        self.assertEqual(saved.row_type, "library_query")
+        self.assertEqual((saved.sort_by, saved.direction), ("end_date", "desc"))
+        self.assertEqual(set(saved.filters["media_types"]), {"movie", "tv"})
+        self.assertEqual(saved.filters["media_subviews"]["tv"], "seasons")
+        self.assertEqual(saved.filters["status"], ["Completed"])
+        self.assertEqual(saved.filters["rating"], "not_rated")
+        self.assertEqual(saved.filters["progress"], "all")
+
     def test_all_media_nested_levels_save_and_keyboard_backtracks(self):
         row = self.add_all_row("Library Row")
         trigger = self.chip(row, "Filter")

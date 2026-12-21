@@ -161,6 +161,14 @@ Both schedules need Celery beat, a live worker, a reachable Redis, writable
 storage and enough free space. Beat being due is not proof that a snapshot was
 written: check the file dates and the status files described below.
 
+**Archived artwork is not in a database dump or CSV.** With
+`LOCAL_ARCHIVE=true`, durable tracked covers live under
+`FLOPPY_DATA_DIR/image-cache` and the database only holds the manifest. Back up
+that directory together with the database (and restore both); a database-only
+dump or portable CSV restores the library but not the image bytes. The next
+archive reconcile repairs missing files after a restore. See
+[local archive](architecture/local-archive.md).
+
 **Freshness is not liveness.** A running web process, or a dispatched beat
 task, does not mean a backup was published. Floppy records the last
 successful run, last failure and their ages for the raw snapshot and for
@@ -616,6 +624,7 @@ up if you rely on the generated one.
 - `BGG_API_TOKEN` - board game metadata from [BoardGameGeek](https://boardgamegeek.com/using_the_xml_api)
 - `HARDCOVER_API` - Hardcover book metadata/imports. **Required to use Hardcover** ([generate a token](https://hardcover.app/account/api)); Hardcover meters its free tier per account (5000 requests/day), so Floppy ships no shared default and book search falls back to Open Library without one. Individual users can also set a personal token in their own settings.
 - `GOOGLE_BOOKS_API_KEY` - optional Google Books book metadata ([Google Books API](https://developers.google.com/books/docs/v1/using)); supports `GOOGLE_BOOKS_API_KEY_FILE` for Docker secrets
+- `YOUTUBE_API_KEY` - optional [YouTube Data API](https://developers.google.com/youtube/v3/getting-started) key. Without it Floppy reads a video's category and keywords from the watch page. With it, Floppy also looks up the topics and languages of the videos you watch, 50 per request (1 of 10,000 free daily quota units). Stored API data is refreshed every 20 days and deleted after 30, as YouTube's developer policies require. Supports `YOUTUBE_API_KEY_FILE`; can also be set in Settings > Metadata
 - `OPENCRITIC_API_KEY` - optional OpenCritic critic scores for games, from a [RapidAPI key](https://rapidapi.com/opencritic-opencritic-default/api/opencritic-api). The free plan (25 searches and 200 requests a day) is enough: a score is fetched when a game page is opened, and quota left over in the hour before the daily reset fills in tracked games. Supports `OPENCRITIC_API_KEY_FILE`; can also be set in Settings > Metadata
 - `PODCASTINDEX_API_KEY` and `PODCASTINDEX_API_SECRET` - optional [Podcast Index](https://api.podcastindex.org/signup) podcast search (free, both are needed). Supports `_FILE` variants; can also be set in Settings > Metadata
 - `COMICVINE_API` - comic metadata
@@ -635,6 +644,8 @@ up if you rely on the generated one.
 - `ADMIN_ENABLED` - set to `True` to enable the Django admin interface at `/admin/` (see the [Admin Guide](https://github.com/dannyvfilms/Floppy/wiki/6.-Admin-and-Operations#admin-guide))
 - `WEB_CONCURRENCY` / `GUNICORN_THREADS` - optional web server concurrency overrides. Leave both unset to use the detected host profile, especially on small or swapless hosts. Total concurrent requests = workers x threads
 - `FLOPPY_RESOURCE_TIER` - `standard`, `constrained`, or `minimal`. Floppy normally detects this from the host's memory, swap and CPU and scales its process count, batch sizes and background task cadence to match, so you should not need to set it. Use it to force a tier if detection guesses wrong - for example `standard` on a host whose cgroup understates the memory actually available
+- `LOCAL_ARCHIVE` - defaults to `false`. Set to `true` to download and pin the stored metadata and approved artwork of tracked items so Home, Library, History, Statistics and detail pages keep their covers and text when providers are unavailable. It forces image caching on without changing the saved toggle. Back up `FLOPPY_DATA_DIR/image-cache` with the database; see [local archive](architecture/local-archive.md)
+- `LOCAL_ARCHIVE_BATCH_SIZE` - optional size of one archive reconciliation batch, default `100`. Smaller values spread provider work over more runs
 - `FLOPPY_MCP_HTTP_ENABLED` - defaults to `false`. Set to `true` to start the hosted MCP endpoint at `/mcp` and let remote agents connect with a scoped app token instead of installing and running the server locally. See [the MCP server guide](../mcp_server/README.md#hosted-http-endpoint)
 - `FLOPPY_MCP_ALLOWED_HOSTS` - comma-separated Host authorities the hosted MCP endpoint accepts, including a non-standard port when the proxy sends one, for example `floppy.example.com`. Required behind a proxy because the MCP transport rejects unlisted hosts with HTTP 421
 - `FLOPPY_MCP_ALLOWED_ORIGINS` - optional comma-separated browser Origins the hosted MCP endpoint accepts. Leave unset for non-browser clients
@@ -666,6 +677,7 @@ STEAM_API_KEY=STEAM_API_SECRET
 BGG_API_TOKEN=BGG_API_TOKEN
 HARDCOVER_API=HARDCOVER_API
 GOOGLE_BOOKS_API_KEY=GOOGLE_BOOKS_API_KEY
+YOUTUBE_API_KEY=YOUTUBE_API_KEY
 COMICVINE_API=COMICVINE_API
 LASTFM_API_KEY=LASTFM_API_KEY
 SECRET=SECRET

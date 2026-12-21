@@ -3097,7 +3097,8 @@
     },
     "frontend/ui/MediaCard.jsx": {
       "components": [
-        "MediaCard"
+        "MediaCard",
+        "CornerChip"
       ],
       "register": "MEDIA-CARD",
       "verification": {
@@ -4435,6 +4436,35 @@
         }
       }
     },
+    "frontend/ui/SeasonPicker.jsx": {
+      "kind": "presentation",
+      "components": [
+        "SeasonPicker"
+      ],
+      "register": "DETAIL",
+      "purpose": "The season page's \"Season N\" title that opens the show's other seasons, shared by the web title block and the native detail headers.",
+      "design": {
+        "kind": "composition",
+        "families": [
+          "selection"
+        ],
+        "reuse": "DropdownMenu and DropdownItem list the show's seasons from a trigger that names the current one."
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Breaking Bad season 5 in desktop Chromium: arrow-only trigger on one line with the dates; the menu lists Specials and seasons 1-5 with the current one checked."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator, Breaking Bad season 2: the picker lists Specials and seasons 1-5, and choosing Season 4 opened that season."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Android runtime has not been exercised."
+        }
+      }
+    },
     "frontend/ui/DetailActivitySubtitle.jsx": {
       "kind": "presentation",
       "components": [
@@ -4795,16 +4825,16 @@
       "register": "HISTORY",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Chromium reviewed the ranking variant with uncropped artwork; a History list runtime pass remains pending."
+          "status": "verified",
+          "evidence": "Chromium rendered the History list at 1280x900 and 390x844 in light and dark with measured, estimated and unknown video durations."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "The ranking variant rendered in an iOS Expo preview; a History list runtime pass remains pending."
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16 Pro rendered the shared History video row preview with measured, estimated and unknown durations."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "The ranking variant rendered in an Android Expo preview; a History list runtime pass remains pending."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 rendered the shared History video row preview with measured, estimated and unknown durations."
         }
       }
     }
@@ -7629,6 +7659,15 @@
     }
   },
   "web_adapters": {
+    "frontend/ui/mountCreateEntryScore.jsx": {
+      "register": "RATING",
+      "purpose": "Mount the shared numeric stepper for the manual entry form and retain native number validation and form submission.",
+      "design": {
+        "families": ["rating"],
+        "kind": "composition",
+        "reuse": "NumberPickerRow renders the editable score and its step controls"
+      }
+    },
     "frontend/ui/mountReviews.js": {
       "register": "REVIEWS",
       "purpose": "Django/browser integration for the review list and review page controls: theme tokens, sharing and in-place saving."
@@ -7792,6 +7831,10 @@
     "frontend/ui/mountDetailTrackSplit.jsx": {
       "register": "DETAIL",
       "purpose": "Mount shared detail tracking controls and bridge actions to the server fallback."
+    },
+    "frontend/ui/mountDetailSeasonPicker.js": {
+      "register": "DETAIL",
+      "purpose": "Mount the shared season picker over the server-rendered season links and open the chosen season."
     },
     "frontend/ui/mountDetailActivitySubtitle.jsx": {
       "register": "DETAIL",

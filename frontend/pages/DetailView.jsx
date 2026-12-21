@@ -124,6 +124,9 @@ export function DetailView({
   onOpenPerson,
   onOpenStudio,
   onOpenGameGroup,
+  onVideoGameSearch,
+  onVideoGameChange,
+  onPersonalAction,
   onOpenMetadata,
   children,
   heroViewport,
@@ -208,7 +211,7 @@ export function DetailView({
       {part !== 'sections' ? <>
         {immersive ? <DetailMobileHero model={model} palette={palette} onOpenItem={onOpenItem} onOpenTitle={onOpenTitle} actions={actionsSlot} viewport={heroViewport} /> : <>
           <DetailHero model={model} palette={palette} onOpenVideo={onOpenVideo} />
-          <DetailHeader model={model} labels={labels} palette={palette} showArtwork={showArtwork} onOpenTitle={onOpenTitle}
+          <DetailHeader model={model} labels={labels} palette={palette} showArtwork={showArtwork} onOpenTitle={onOpenTitle} onOpenItem={onOpenItem}
             compact={Boolean(heroViewport) && width < 768} viewportWidth={heroViewport?.width || width}>
             {headerSlot}
             {beside ? <View style={styles.besidePoster}>{actions}{lead}</View> : null}
@@ -221,6 +224,9 @@ export function DetailView({
         {noticeSlot}
         <DetailSecondary model={model.secondary} sections={secondarySections} palette={palette} collectedPlatforms={collectedPlatforms}
           onOpenPerson={onOpenPerson} onOpenStudio={onOpenStudio} onOpenGameGroup={onOpenGameGroup}
+          onOpenGame={(href, game) => onOpenItem?.({ ...game, mediaType: 'game', mediaId: game.media_id, href })}
+          onOpenItem={onOpenItem}
+          onVideoGameSearch={onVideoGameSearch} onVideoGameChange={onVideoGameChange} onPersonalAction={onPersonalAction}
           onOpenLink={onOpenMetadata || onOpenExternal} promote={Boolean(model.artwork?.backdrop || model.artwork?.gallery?.photos?.length)} />
       </> : <>
       {hasSections ? sections.map(section => {

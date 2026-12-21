@@ -285,6 +285,7 @@
       "streaming": "STREAMING",
       "unknown": "Unknown"
     },
+    "personal_media": [],
     "platform_counts": {},
     "promotion": {
       "fields": [
@@ -306,11 +307,13 @@
         "release_date"
       ]
     },
+    "related_media": null,
     "studio_detail_keys": [
       "studios",
       "companies"
     ],
     "studios_linked": [],
+    "video_game": null,
     "watch_provider_region": "UNSET",
     "watch_providers": null
   },
