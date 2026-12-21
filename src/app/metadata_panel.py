@@ -11,6 +11,7 @@ from django.utils.http import urlencode
 from django.utils.translation import gettext as _
 
 from app.models import MediaTypes
+from app.services import media_associations as association_service
 from app.templatetags import app_tags
 from users.templatetags import user_tags
 
@@ -398,7 +399,23 @@ def _grouped(ctx):
     }
 
 
+_TYPE_LABELS = {value: str(label) for value, label in MediaTypes.choices}
+
+
+def _associations(ctx):
+    user = ctx.get("user")
+    item = ctx.get("metadata_item")
+    if not (user and not getattr(user, "is_demo", False) and item and association_service.user_tracks_item(user, item)):
+        return None
+    return {
+        "title": _("Related Media"),
+        "help": _("Link this media to titles or people. Only you can see these links."),
+        "relatedMedia": association_service.related_media_detail(user, item),
+    }
+
+
 _SECTIONS = {
+    "associations": _associations,
     "match": _match,
     "provider": _provider,
     "language": _language,

@@ -13,6 +13,7 @@ import LibraryPreview from './library-preview';
 import StatisticsPreview from './statistics-preview';
 import MediaStoryPreview from './media-story-preview';
 import GameGroupPreview from './game-group-preview';
+import HistoryPreview from './history-preview';
 
 export default function Index() {
   const { playbackSession } = useLocalSearchParams();
@@ -30,5 +31,6 @@ export default function Index() {
   if (process.env.EXPO_PUBLIC_STATISTICS_PREVIEW === '1') return <StatisticsPreview />;
   if (process.env.EXPO_PUBLIC_MEDIA_STORY_PREVIEW === '1') return <MediaStoryPreview />;
   if (process.env.EXPO_PUBLIC_GAME_GROUP_PREVIEW) return <GameGroupPreview scene={process.env.EXPO_PUBLIC_GAME_GROUP_PREVIEW} />;
+  if (process.env.EXPO_PUBLIC_HISTORY_PREVIEW === '1') return <HistoryPreview />;
   return process.env.EXPO_PUBLIC_RAIL_PREVIEW === '1' ? <RailPreview /> : <App playbackSession={playbackSession} />;
 }

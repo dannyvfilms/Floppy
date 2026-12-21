@@ -45,6 +45,7 @@ SKIPPED_TASKS = {
     "Write database snapshot": "writes a backup file to disk",
     "Cleanup image cache": "deletes cached image files",
     "Repair Celery broker bindings": "talks to the Redis broker only",
+    "Reconcile local archive": "archives artwork and metadata, never user status",
 }
 
 DROPPED_ID, DROPPED_IMDB = "1396", "tt0903747"

@@ -148,9 +148,16 @@ def backdrop_cache_key(item) -> str | None:
 
 
 def cached_backdrop(item) -> str | None:
-    """Return an already-cached backdrop without triggering provider lookups."""
+    """Return a cached or archived backdrop without a provider lookup."""
     key = backdrop_cache_key(item)
-    return _usable(cache.get(key)) if key else None
+    if not key:
+        return None
+    cached = _usable(cache.get(key))
+    if cached:
+        return cached
+    from app.local_archive import archived_backdrop_for
+
+    return archived_backdrop_for(*_identity(item))
 
 
 def remember_tmdb_backdrop(media_type, media_id, backdrop_path) -> None:
@@ -183,8 +190,8 @@ def cached_backdrop_or_warm(item) -> str | None:
 def resolve_backdrop(item, *, allow_network=True) -> str | None:
     """Return a horizontal backdrop URL for an item, or None if there is none.
 
-    With ``allow_network=False`` only the Redis cache is consulted, so callers
-    on a hot path never block on a provider request.
+    With ``allow_network=False`` only cached and archived artwork is consulted,
+    so callers on a hot path never block on a provider request.
     """
     cached = cached_backdrop(item)
     if cached:
