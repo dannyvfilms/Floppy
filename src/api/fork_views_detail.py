@@ -2495,6 +2495,11 @@ class MediaActivityTimelineView(drf_views.APIView):
             history = media.history.all()
             if lookup_type == MediaTypes.PODCAST.value:
                 history = history.filter(end_date__isnull=False)
+            processed = history_processor.process_history_entries(
+                history, lookup_type, number, request.user,
+            )
+            if lookup_type == MediaTypes.VIDEO.value:
+                processed = history_processor.annotate_video_history(processed, media, request.user)
             entries.extend(
                 {
                     "id": entry["id"],
@@ -2504,9 +2509,7 @@ class MediaActivityTimelineView(drf_views.APIView):
                     "date": user_datetime_format(entry["date"], request.user),
                     "changes": [str(change["description"]) for change in entry["changes"]],
                 }
-                for entry in history_processor.process_history_entries(
-                    history, lookup_type, number, request.user,
-                )
+                for entry in processed
             )
         entries.sort(key=lambda row: row["when"], reverse=True)
         days = []

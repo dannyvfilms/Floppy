@@ -7,6 +7,42 @@ from app.models import MediaTypes, Status
 from app.templatetags import app_tags
 
 
+def annotate_video_history(entries, video, user):
+    """Explain changed YouTube observations within the existing activity entries."""
+    from app.play_duration import tracked_video_play_seconds
+
+    if not entries:
+        return entries
+    plays = video.plays.prefetch_related("position_observations").select_related(
+        "video__item__video_game_tag",
+    )
+    for play in plays:
+        samples = list(play.position_observations.all())
+        for sample in samples:
+            entry = min(entries, key=lambda row: abs((row["date"] - sample.observed_at).total_seconds()))
+            when = app_tags.datetime_format(sample.observed_at, user)
+            if sample.percent is None:
+                description = gettext("YouTube position unavailable at %(time)s") % {"time": when}
+            else:
+                description = gettext("YouTube position observed at %(time)s: %(percent)s%%") % {
+                    "time": when, "percent": sample.percent,
+                }
+            entry["changes"].append({"description": description})
+        if samples and play.duration_evidence:
+            entry = min(entries, key=lambda row: abs((row["date"] - samples[-1].observed_at).total_seconds()))
+            seconds = tracked_video_play_seconds(play)
+            if seconds is not None:
+                message = (
+                    "Measured watch time: %(seconds)s seconds (%(reason)s)"
+                    if play.observed_seconds is not None else
+                    "Estimated watch time: %(seconds)s seconds (%(reason)s)"
+                )
+                entry["changes"].append({"description": gettext(message) % {
+                    "seconds": seconds, "reason": ", ".join(play.duration_evidence),
+                }})
+    return entries
+
+
 def process_history_entries(history_records, media_type, media_entry_number, user):
     """Process all history records into timeline entries."""
     timeline_entries = []

@@ -112,7 +112,7 @@ move it. Floppy stores it as the play's position:
 - only for the video's newest day, because YouTube keeps one position per video;
 - never backwards;
 - never over a position a scrobbler reported;
-- and marks the video completed at 80%, as for any reported position.
+- and marks finite videos completed at 80%. A live edge cannot establish completion.
 
 ### Duplicates
 
@@ -224,12 +224,15 @@ Importers skip video-days recorded as deleted. A new direct playback report can
 track that day again.
 
 Elapsed playback takes priority over a reported position. A reported position
-supplies the watch-time proxy for an ordinary finite video when no
-earlier playback boundary is known. History displays an uncapped position without
-the estimate marker, and Statistics counts it as reported. The evidence remains
-`resume_position` because seeking and rewatching can make position differ from
-elapsed time. A position capped by another boundary remains an estimate. A
-plausible published runtime counts when no position or
+can supply a watch-time proxy for an ordinary finite video. History marks
+inferred time with the estimate marker, including uncapped positions.
+Statistics continues to include estimates in combined totals. Seeking and
+rewatching can make position differ from elapsed time. Changed positions from
+existing syncs are retained with their observation times and format. Plausible
+changes can support a longer watch. A live edge cannot establish elapsed time.
+Shorts and isolated live visits use available viewing context and personal
+habits, with unknown time when evidence is insufficient. A plausible published
+runtime can count when no position or
 later start is available. For extreme, active live or
 uncertain archived runtimes, use nearby evidence or leave time unknown when the
 evidence is insufficient. Shorts routes, player broadcast flags and an explicit
@@ -245,8 +248,8 @@ select potentially continuous intervals and useful sync windows, and the
 three-minute limit selects consecutive Short intervals. These are provisional
 until measured viewing and attested intervals can validate them on representative
 data. Elapsed observations and plausible extended watches can exceed them.
-The sync window and the estimated daily capacity are shared across uncertain
-plays. Measured playback and ordinary viewing are reserved first. Credible
+The sync window and the estimated daily capacity constrain uncertain plays.
+Unused time can be idle. Measured playback and ordinary viewing are reserved first. Credible
 Movie and Episode playback intervals can provide a probable interruption for
 uncertain YouTube viewing. Audio and other media do not train the profile.
 

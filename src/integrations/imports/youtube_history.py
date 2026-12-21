@@ -23,6 +23,7 @@ import time
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Max, OuterRef, Subquery
 from django.utils import timezone
 
 from app.helpers import has_real_image
@@ -35,6 +36,7 @@ from app.models import (
     Tag,
     Video,
     VideoPlay,
+    YouTubePositionObservation,
 )
 from app.models.video import COMPLETED_RATIO, DeletedYouTubePlay
 from app.services import video_format as video_format_service
@@ -277,7 +279,52 @@ class YouTubeHistorySync:
                 if key not in seen:
                     YouTubeSeenPlay.objects.get_or_create(account=self.account, key=key)
                     seen.add(key)
+        if self.recent:
+            self._record_positions(dated)
         return min(day for _entry, day in dated)
+
+    def _record_positions(self, dated):
+        """Retain changed observations from the recent page without creating plays."""
+        entries = {
+            f"youtube:{entry.video_id}:{day}": entry
+            for entry, day in dated
+        }
+        plays = list(VideoPlay.objects.filter(
+            video__user=self.user, video__item__source=Sources.YOUTUBE.value,
+            external_id__in=entries, from_history_sync=True,
+        ).select_related("video__item__video_game_tag"))
+        latest_ids = YouTubePositionObservation.objects.filter(
+            play_id=OuterRef("play_id"),
+        ).order_by("-observed_at").values("pk")[:1]
+        latest = {}
+        for play_id, percent, runtime, kind in YouTubePositionObservation.objects.filter(
+            play_id__in=[p.pk for p in plays],
+        ).filter(pk=Subquery(latest_ids)).values_list(
+            "play_id", "percent", "runtime_seconds", "video_format",
+        ):
+            latest.setdefault(play_id, (percent, runtime, kind))
+        newest = dict(VideoPlay.objects.filter(
+            video_id__in=[p.video_id for p in plays],
+        ).values("video_id").annotate(day=Max("history_day"))
+          .values_list("video_id", "day"))
+        samples = []
+        for play in plays:
+            if play.history_day != newest.get(play.video_id):
+                continue
+            entry = entries[play.external_id]
+            tag = getattr(play.video.item, "video_game_tag", None)
+            kind = video_format_service.SHORT if entry.is_short else video_format_service.effective_format(
+                play.video.item, watch_url=play.video.watch_url,
+                tag_format=tag.content_format if tag else "",
+            )
+            sample = (entry.percent_watched, entry.length_seconds or None, kind)
+            if latest.get(play.pk) == sample:
+                continue
+            samples.append(YouTubePositionObservation(
+                play=play, observed_at=self.observed_at, percent=sample[0],
+                runtime_seconds=sample[1], video_format=sample[2],
+            ))
+        YouTubePositionObservation.objects.bulk_create(samples, ignore_conflicts=True)
 
     def _may_have_moved(self, video, entry, day):
         """Whether an already imported day has a further resume position."""
@@ -398,8 +445,10 @@ class YouTubeHistorySync:
             if (
                 position
                 and video.length_seconds
+                and video.item.video_format != video_format_service.LIVE
                 and position >= COMPLETED_RATIO * video.length_seconds
                 and video.status != Status.COMPLETED.value
+                and not play.position_observations.filter(video_format=video_format_service.LIVE).exists()
             ):
                 video.status = Status.COMPLETED.value
                 changed.add("status")

@@ -48,8 +48,8 @@ def tracked_video_play_seconds(play):
 
 
 def is_reported_video_position(position, seconds, evidence):
-    """Whether the resolved duration is the uncapped reported position."""
-    return bool(position and position == seconds and evidence == ["resume_position"])
+    """Resume positions are estimates of elapsed watch time."""
+    return False
 
 
 def elapsed_minutes(start, end, *, range_start=None, range_end=None):

@@ -8,10 +8,10 @@ from statistics import mean, median, stdev
 
 from django.core.cache import cache
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import F, Prefetch, Q
 from django.utils import timezone
 
-from app.models import Episode, Movie, Sources, VideoPlay
+from app.models import Episode, Movie, Sources, VideoPlay, YouTubePositionObservation
 from app.play_duration import (
     VIDEO_DAY_SECONDS,
     VIDEO_MAX_SYNC_WINDOW,
@@ -269,6 +269,27 @@ def _prepare_context(neighbors):
     return formats, contexts, boundaries, starts, playback_boundaries
 
 
+def _progress_estimate(samples, runtime):
+    """Credit plausible changes between observations of a finite video."""
+    total = 0
+    previous = None
+    for sample in samples:
+        length = sample.runtime_seconds or runtime
+        if sample.video_format == "live" or not length or sample.percent is None:
+            previous = None
+            continue
+        position = length * sample.percent // 100
+        if previous:
+            old, when, old_length = previous
+            elapsed = (sample.observed_at - when).total_seconds()
+            delta = position - old
+            # Allow percent rounding and ordinary playback speed. A jump can be a seek.
+            if length == old_length and elapsed > 0 and 0 < delta <= elapsed * 2 + length / 100:
+                total += min(delta, int(elapsed * 2))
+        previous = position, sample.observed_at, length
+    return total or None
+
+
 def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
     """Estimate a complete viewing date, regardless of page or channel filters."""
     formats, contexts, boundaries, starts, playback_boundaries = (
@@ -277,6 +298,9 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
     results = {}
     uncertain = set()
     positions = set()
+    first_days = {}
+    for neighbor in neighbors:
+        first_days[neighbor.video_id] = min(first_days.get(neighbor.video_id, _day(neighbor)), _day(neighbor))
     # How long this viewer's sittings run, never less than the session limit.
     sitting = max(MAX_SESSION_GAP, profile.get(("session_span", "youtube"), {}).get("p80", 0))
     for p in plays:
@@ -286,6 +310,46 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
         start = starts.get(p.pk)
         if p.observed_seconds is not None:
             results[p.pk] = (p.observed_seconds, ["observed"])
+            continue
+        samples = getattr(p, "_position_samples", ())
+        # A video may be classified as an archive after a live visit.
+        if any(sample.video_format == "live" for sample in samples):
+            kind = "live"
+        if kind == "live" and gap is None and start is None:
+            neighbors_are_shorts = contexts.get(p.pk) == ("short", "short")
+            if neighbors_are_shorts:
+                sample = profile.get(("gap", ("format", "short")))
+                sample = sample or profile.get(("duration", ("format", "short")))
+                seconds = int(sample["median"]) if sample else None
+                reason = "profile_gap" if sample and ("gap", ("format", "short")) in profile else "profile_duration"
+            else:
+                seconds, reason = _typical(profile, p, formats, contexts.get(p.pk), None, allow_gap=True)
+            results[p.pk] = (seconds, [reason] if reason else ["unknown"])
+            uncertain.add(p.pk)
+            continue
+        progression = _progress_estimate(samples, runtime) if samples else None
+        if progression:
+            first = samples[0]
+            earlier_play = first_days.get(p.video_id, _day(p)) < _day(p)
+            if (
+                not earlier_play and first.percent is not None and runtime
+                and p.window_start and p.window_end
+                and first.observed_at == p.window_end
+            ):
+                initial = runtime * first.percent // 100
+                window = (p.window_end - p.window_start).total_seconds()
+                if 0 < initial <= window <= MAX_SYNC_WINDOW:
+                    progression += initial
+            results[p.pk] = (progression, ["position_change"])
+            positions.add(p.pk)
+            continue
+        if kind == "short" and p.from_history_sync and gap is None and start is None:
+            # A Shorts history entry alone cannot distinguish a swipe from a full watch.
+            seconds, reason = _typical(profile, p, formats, contexts.get(p.pk), runtime, allow_gap=True)
+            if seconds is not None and runtime:
+                seconds = min(seconds, runtime)
+            results[p.pk] = (seconds, [reason] if reason else ["unknown"])
+            uncertain.add(p.pk)
             continue
         # A reported position is more specific than a viewing profile. Keep a
         # real earlier boundary when one exists, and never count a live edge as
@@ -432,12 +496,7 @@ def _share_budget(results, ids, uncertain, available, reason, known_outliers=())
     if total > remaining:
         for pk, seconds in estimates.items():
             results[pk] = (seconds * remaining // total, [*results[pk][1], reason])
-    elif known_outliers:
-        unknown = [pk for pk in ids if pk in uncertain and results[pk][0] is None]
-        # A window is an upper bound. It can bound a single unmeasured outlier
-        # after ordinary runtimes, but cannot infer a split among unknown plays.
-        if len(unknown) == 1 and unknown[0] in known_outliers and remaining > total:
-            results[unknown[0]] = (remaining - total, [reason])
+    # Unused time may be idle. A window cannot establish a missing duration.
 
 
 def _interruptions(user_id, lower, upper):
@@ -488,7 +547,11 @@ def reconcile_days(user_id, days, *, metrics=None):
             neighbors = list(_with_metadata(
                 _youtube_plays().filter(video__user_id=user_id, end_date__gte=lower, end_date__lt=upper)
                 .order_by("pk")
-            ))
+            ).prefetch_related(Prefetch(
+                "position_observations",
+                queryset=YouTubePositionObservation.objects.order_by("observed_at"),
+                to_attr="_position_samples",
+            )))
             by_day = defaultdict(list)
             for p in neighbors:
                 by_day[_day(p)].append(p)

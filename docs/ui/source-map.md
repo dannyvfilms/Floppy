@@ -1,5 +1,11 @@
 # UI source ownership map
 
+YouTube Activity History uses `src/app/history_processor.py` for observation
+descriptions on web and through `MediaActivityTimelineView` for Expo
+`DetailFeatures`. The existing web modal remains in
+`src/templates/app/components/fill_history.html`. Position observations belong
+to the play and are displayed as context within existing activity entries.
+
 For interaction ownership run `npm run ui:find`. The [registry](architecture-registry.json)
 maps each family to the implementation and a live consumer. Follow the
 [selection workflow](../architecture/ui-modernization.md#interaction-contract-required-before-ui-edits)

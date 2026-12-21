@@ -20,7 +20,14 @@ from django.urls import reverse
 from django.utils import timezone
 from django_celery_beat.models import PeriodicTask
 
-from app.models import Item, ItemTag, Status, Video, VideoPlay
+from app.models import (
+    Item,
+    ItemTag,
+    Status,
+    Video,
+    VideoPlay,
+    YouTubePositionObservation,
+)
 from integrations import tasks
 from integrations import youtube_history_api as api
 from integrations.imports import helpers, youtube_history, youtube_takeout
@@ -398,6 +405,20 @@ class SyncTestCase(TestCase):
 
 class SyncTests(SyncTestCase):
     """Plays, timestamps, progress and duplicates."""
+
+    def test_sync_preserves_changed_positions_without_duplicating_plays(self):
+        self.sync()
+        self.sync()
+        for percent in (80, 10, 10):
+            self.youtube.first = page(("Today", [video(PART, percent)]))
+            self.sync()
+        play = self.plays()[0]
+        self.assertEqual(len(self.plays()), 1)
+        self.assertEqual(play.progress, 480)
+        self.assertEqual(
+            list(YouTubePositionObservation.objects.filter(play=play).values_list("percent", flat=True)),
+            [40, 80, 10],
+        )
 
     def test_new_plays_get_honest_times(self):
         """Today is dated when seen; older days noon, never the sync time."""

@@ -1807,14 +1807,12 @@ def history_modal(
             )
             continue
         history = media.history.all()
-        timeline_entries.extend(
-            history_processor.process_history_entries(
-                history,
-                media_type,
-                media_entry_number,
-                request.user,
-            ),
+        entries = history_processor.process_history_entries(
+            history, media_type, media_entry_number, request.user,
         )
+        if media_type == MediaTypes.VIDEO.value:
+            entries = history_processor.annotate_video_history(entries, media, request.user)
+        timeline_entries.extend(entries)
     return render(
         request,
         "app/components/fill_history.html",

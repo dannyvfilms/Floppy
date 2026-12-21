@@ -1,5 +1,13 @@
 # UI component register
 
+## YouTube activity history
+
+The existing Activity History displays position observations and estimate reasons
+through its shared history data. Web retains the legacy `fill_history.html`
+presentation. Expo uses `DetailFeatures` in the adaptive sheet. The component
+layouts remain unchanged. Web migration remains tracked with the history modal.
+Browser, iOS and Android rendering require separate runtime verification.
+
 Select the canonical interaction with `npm run ui:find` before using the rollout
 entries below. The [interaction contract](../architecture/ui-modernization.md#interaction-contract-required-before-ui-edits)
 governs new work. Coexisting implementations are migration inventory.

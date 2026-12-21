@@ -23,7 +23,13 @@ from app.models import (
     VideoPlay,
 )
 from app.play_duration import tracked_video_play_seconds
-from app.services.youtube_duration import _day, build_profile, reconcile_days
+from app.services.youtube_duration import (
+    _day,
+    _progress_estimate,
+    _share_budget,
+    build_profile,
+    reconcile_days,
+)
 from app.tasks_youtube_game import reconcile_youtube_watch_durations
 from integrations.imports.youtube_takeout import YouTubeTakeoutImporter
 
@@ -53,6 +59,37 @@ class YouTubeDurationTests(TestCase):
     def duration(self, play):
         play.refresh_from_db()
         return tracked_video_play_seconds(play)
+
+    def test_position_changes_are_bounded_and_live_edges_are_not_playback(self):
+        samples = [
+            SimpleNamespace(percent=p, runtime_seconds=3600, video_format="regular",
+                            observed_at=self.start + timedelta(minutes=15 * i))
+            for i, p in enumerate((10, 35, 60, 100))
+        ]
+        self.assertEqual(_progress_estimate(samples, 3600), 3240)
+        for sample in samples:
+            sample.video_format = "live"
+        self.assertIsNone(_progress_estimate(samples, 3600))
+
+    def test_unused_sync_window_does_not_become_watch_time(self):
+        results = {1: (360, ["runtime"]), 2: (None, ["unknown"])}
+        _share_budget(results, [1, 2], {2}, 900, "sync_window", {2})
+        self.assertEqual(results[2], (None, ["unknown"]))
+
+    def test_live_visit_cannot_become_full_archive_from_metadata_alone(self):
+        play = self.play("live-visit", 60000, kind="archive", from_history_sync=True, progress=60000)
+        play._position_samples = [SimpleNamespace(video_format="live")]
+        from app.services.youtube_duration import estimate_day
+        seconds, evidence = estimate_day([play], [play], [], {})[play.pk]
+        self.assertIsNone(seconds)
+        self.assertEqual(evidence, ["unknown"])
+
+    def test_short_without_timing_does_not_assume_full_runtime(self):
+        play = self.play("short-swipe", 98, kind="short", from_history_sync=True)
+        from app.services.youtube_duration import estimate_day
+        seconds, evidence = estimate_day([play], [play], [], {})[play.pk]
+        self.assertIsNone(seconds)
+        self.assertEqual(evidence, ["unknown"])
 
     def test_precise_events_bound_livestream_and_keep_extended_documentary(self):
         first = self.play("short", 30, takeout=True, kind="short")
@@ -174,7 +211,7 @@ class YouTubeDurationTests(TestCase):
         regular = self.play("ordinary", 600, from_history_sync=True, **window)
         stream = self.play("stream", 24 * 3600, kind="live", from_history_sync=True, **window)
         self.reconcile(regular, stream)
-        self.assertEqual([self.duration(p) for p in (regular, stream)], [600, 300])
+        self.assertEqual([self.duration(p) for p in (regular, stream)], [600, None])
 
     def test_large_gap_is_not_elapsed_time(self):
         stream = self.play("stream", 24 * 3600, takeout=True, kind="live")
@@ -232,11 +269,11 @@ class YouTubeDurationTests(TestCase):
         self.assertEqual(self.duration(play), 900)
 
     @patch("app.statistics_cache.invalidate_statistics_days")
-    def test_reported_position_refreshes_statistics_even_when_seconds_match(self, invalidate):
+    def test_position_provenance_does_not_change_totals_when_seconds_match(self, invalidate):
         play = self.play("reported-position", 900, progress=500, estimated_seconds=500,
                          duration_evidence=["profile_gap"])
         self.reconcile(play)
-        invalidate.assert_called_once_with(self.user.pk, {"20260910"}, reason="youtube_duration_evidence")
+        invalidate.assert_not_called()
 
     def sessions(self):
         """Nine earlier sessions of 20 minutes each, with 10 minute gaps."""
