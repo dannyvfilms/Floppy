@@ -33,8 +33,8 @@ export function ManualEntryView({ palette, options, draft, onChange, parent, onS
     query={parent.query} selectedId={parent.selectedId} results={parent.results} state={parent.state}
     palette={palette} onQueryChange={onParentQuery} onSelect={onSelectParent} onRetry={onRetryParent} /> : null;
   const details = [
-    music ? text('new_artist_name', 'New artist name', 'Or enter a new artist name') : null,
-    music ? text('new_album_title', 'New album title', 'Or enter a new album title (optional)') : null,
+    music ? text('new_artist_name', 'New artist name', 'Enter a name') : null,
+    music ? text('new_album_title', 'New album title', 'Optional') : null,
     child ? null : text('title', music ? 'Track title' : 'Title', music ? 'Enter the track title' : 'Enter title'),
     child ? text(episode ? 'episode_number' : 'season_number', episode ? 'Episode Number' : 'Season Number', '', 'number-pad') : null,
     music ? text('track_number', 'Track number', '', 'number-pad') : null,
