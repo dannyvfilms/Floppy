@@ -92,6 +92,7 @@ function assign(url) {
 
 function Adapter({ host, props }) {
   const [palette, setPalette] = useState(readPalette);
+  const [refreshSignal, setRefreshSignal] = useState(0);
   const itemWidth = useShelfCardWidth();
   // The same Home endpoints the Expo app calls, over the page's cookie session.
   const [home] = useState(() => createRemoteHomeActions(createWebRequest({ csrfToken: props.csrfToken })));
@@ -111,6 +112,14 @@ function Adapter({ host, props }) {
       observer.disconnect();
       scheme.removeEventListener('change', update);
     };
+  }, []);
+
+  // The episode save dispatches this after it swaps; an Up Next card then shows
+  // the next queued episode, so its row is read again.
+  useEffect(() => {
+    const saved = () => setRefreshSignal(n => n + 1);
+    window.addEventListener('detail-progress-updated', saved);
+    return () => window.removeEventListener('detail-progress-updated', saved);
   }, []);
 
   function loadRow(rowId, limit) {
@@ -180,6 +189,7 @@ function Adapter({ host, props }) {
     onOpenLink={href => assign(href)}
     onOpenRowTitle={href => assign(href)}
     onLoadRow={loadRow}
+    refreshSignal={refreshSignal}
     watchRow={watchRow}
     rowHeights={rowHeightMemory}
     progressHeight={progressHeight}
