@@ -5,6 +5,7 @@ import { Button, Host, NavigationStack, RNHostView, ScrollView, Toggle, Toolbar,
 import { disabled, ignoreSafeArea, interactiveDismissDisabled, toggleStyle } from '@expo/ui/swift-ui/modifiers';
 import { useVerticalBarEdgeIOS } from 'expo-status-bar';
 import { useDevicePose } from '../data/useDevicePose';
+import { NavigableSheetScrollView } from '../../../frontend/ui/SheetCard';
 
 // The iOS sheet header may place its close control in the Duo's system rail;
 // its body reapplies the app's safe-area insets separately.
@@ -21,7 +22,11 @@ export function SheetContainer({ modifiers = [], dismissGuarded = false, prevent
   return <BottomSheet {...props} modifiers={[horizontal, ...guard, ...modifiers]} />;
 }
 // A SwiftUI scroll view keeps its offset when the sheet changes detents on iOS.
-export function SheetBodyScrollView({ children, contentContainerStyle, testID }) {
+export function SheetBodyScrollView({ children, contentContainerStyle, testID, navigation, back }) {
+  // Navigable Statistics sheets restore the parent offset on Back. SwiftUI's
+  // scroll host does not expose that offset to the React presentation.
+  if (navigation) return <NavigableSheetScrollView back={back} testID={testID} style={{ flex: 1 }}
+    contentContainerStyle={contentContainerStyle} nestedScrollEnabled>{children}</NavigableSheetScrollView>;
   return <Host style={{ flex: 1 }}>
     <ScrollView testID={testID}>
       <RNHostView matchContents={{ vertical: true }}>
