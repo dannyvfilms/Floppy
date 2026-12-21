@@ -2293,34 +2293,39 @@ class BaseWebhookProcessor:
             user,
             MediaTypes.TV.value,
         )
-        if (
-            preferred_source == Sources.TVDB.value
-            and show_tvdb_id
-            and app.providers.tvdb.enabled()
-        ):
-            try:
-                tvdb_show_metadata = app.providers.tvdb.tv_with_seasons(
-                    show_tvdb_id,
-                    [season_number],
-                )
-                tvdb_season_metadata = tvdb_show_metadata.get(f"season/{season_number}")
-            except Exception as exc:  # pragma: no cover - defensive network guard
-                logger.warning(
-                    "TVDB genesis lookup failed for show %s season %s: %s",
-                    show_tvdb_id,
-                    season_number,
-                    exception_summary(exc),
-                )
-            else:
-                if tvdb_season_metadata:
-                    return (
-                        Sources.TVDB.value,
-                        str(show_tvdb_id),
-                        tvdb_show_metadata,
-                        tvdb_season_metadata,
-                    )
+        if preferred_source == Sources.TVDB.value and show_tvdb_id:
+            tvdb_metadata = self._tvdb_season_metadata(show_tvdb_id, season_number)
+            if tvdb_metadata is not None:
+                return (Sources.TVDB.value, str(show_tvdb_id), *tvdb_metadata)
 
         return Sources.TMDB.value, str(media_id), tv_metadata, season_metadata
+
+    @staticmethod
+    def _tvdb_season_metadata(show_tvdb_id, season_number):
+        """Return TVDB ``(show_metadata, season_metadata)``, or None.
+
+        None when TVDB is not configured, the lookup fails, or TVDB has no such
+        season, so callers can fall back to TMDB instead of blocking on TVDB.
+        """
+        if not app.providers.tvdb.enabled():
+            return None
+        try:
+            show_metadata = app.providers.tvdb.tv_with_seasons(
+                show_tvdb_id,
+                [season_number],
+            )
+        except Exception as exc:  # pragma: no cover - defensive network guard
+            logger.warning(
+                "TVDB lookup failed for show %s season %s: %s",
+                show_tvdb_id,
+                season_number,
+                exception_summary(exc),
+            )
+            return None
+        season_metadata = show_metadata.get(f"season/{season_number}")
+        if not season_metadata:
+            return None
+        return show_metadata, season_metadata
 
     def _status_change_reason(self):
         """Label recorded in history when this webhook changes a status."""
@@ -2565,12 +2570,25 @@ class BaseWebhookProcessor:
         if existing_tv_item:
             tv_item = existing_tv_item
             # `tv_metadata`/`season_metadata` were fetched from TMDB above
-            # regardless of the existing item's own source, so the display
-            # data being upserted here is always TMDB's — tag it as such
-            # even when `tv_item.source` is TVDB (a manually-tracked show).
+            # regardless of the existing item's own source. A TVDB-tracked
+            # show's season and episode items are keyed by TVDB ids, and
+            # `get_episode_item` checks the metadata's episode id against the
+            # TVDB episode evidence, so TMDB metadata here rejects every new
+            # episode (#2522). Use the show's own TVDB metadata when TVDB can
+            # supply it; otherwise keep the TMDB data, tagged as TMDB.
             item_source = Sources.TMDB.value
+            item_media_id = media_id
             item_tv_metadata = tv_metadata
             item_season_metadata = season_metadata
+            if tv_item.source == Sources.TVDB.value:
+                tvdb_metadata = self._tvdb_season_metadata(
+                    tv_item.media_id,
+                    season_number,
+                )
+                if tvdb_metadata is not None:
+                    item_source = Sources.TVDB.value
+                    item_media_id = tv_item.media_id
+                    item_tv_metadata, item_season_metadata = tvdb_metadata
             logger.info(
                 "Webhook using existing %s-tracked item for show: %s",
                 tv_item.source,
@@ -2599,7 +2617,7 @@ class BaseWebhookProcessor:
 
             try:
                 resolve_episode_coordinate(
-                    item_media_id if not existing_tv_item else media_id,
+                    item_media_id,
                     item_source,
                     season_number,
                     episode_number,
@@ -2608,7 +2626,7 @@ class BaseWebhookProcessor:
             except InvalidEpisodeCoordinateError:
                 cleanup_episode_history_for_route(
                     user,
-                    item_media_id if not existing_tv_item else media_id,
+                    item_media_id,
                     item_source,
                     season_number,
                     episode_number,

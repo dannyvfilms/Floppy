@@ -53,6 +53,7 @@ _FILE_IMPORTS = {
     "yamtrack": ("import_yamtrack", "Floppy backup or Yamtrack CSV"),
     "trakt-collection": ("import_trakt_collection_csv", "Trakt collection CSV"),
     "trakt-export": ("import_trakt_export", "Trakt data export zip"),
+    "letterboxd": ("import_letterboxd", "Letterboxd data export zip"),
     "hltb": ("import_hltb", "HowLongToBeat CSV"),
     "playnite": ("import_playnite", "Playnite CSV"),
     "grouvee": ("import_grouvee", "Grouvee export (JSON or zip)"),
@@ -118,6 +119,15 @@ class ImportDispatchView(drf_views.APIView):
                 {
                     "detail": import_helpers.TRAKT_EXPORT_UNSUPPORTED_MODE_MESSAGE,
                     "choices": list(import_helpers.TRAKT_EXPORT_MODES),
+                },
+                status=HTTP.BAD_REQUEST,
+            )
+
+        if service == "letterboxd" and mode not in import_helpers.LETTERBOXD_IMPORT_MODES:
+            return Response(
+                {
+                    "detail": import_helpers.LETTERBOXD_IMPORT_UNSUPPORTED_MODE_MESSAGE,
+                    "choices": list(import_helpers.LETTERBOXD_IMPORT_MODES),
                 },
                 status=HTTP.BAD_REQUEST,
             )

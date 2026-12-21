@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { detailYoutubeWatchModel } from './detailSecondaryModel';
 
 const pending = { pending: true };
@@ -8,6 +8,8 @@ const unavailable = {};
 // changes from applying an older game's answer.
 export function useDeferredYoutubeWatch(path, request) {
   const [response, setResponse] = useState(null);
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => setRevision(value => value + 1), []);
   useEffect(() => {
     if (!path || !request) return undefined;
     const controller = new AbortController();
@@ -41,8 +43,9 @@ export function useDeferredYoutubeWatch(path, request) {
       clearTimeout(retry);
       controller.abort();
     };
-  }, [path, request]);
+  }, [path, request, revision]);
   if (!path) return null;
   if (!request) return unavailable;
-  return response?.path === path && response.request === request ? response.watch : pending;
+  const watch = response?.path === path && response.request === request ? response.watch : pending;
+  return watch ? { ...watch, refresh } : watch;
 }

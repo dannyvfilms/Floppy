@@ -191,19 +191,6 @@ def parse_runtime_to_minutes(runtime_str):
         return None
 
 
-def _is_media_in_date_range(media, start_date, end_date):
-    """Check if media is within the specified date range."""
-    if not start_date or not end_date:
-        return True
-
-    if hasattr(media, "end_date") and media.end_date:
-        return start_date <= media.end_date <= end_date
-    if hasattr(media, "start_date") and media.start_date:
-        return start_date <= media.start_date <= end_date
-
-    return False
-
-
 # ---------------------------------------------------------------------------
 # Duration formatting
 # ---------------------------------------------------------------------------

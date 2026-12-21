@@ -90,7 +90,7 @@ def _watch_cache_keys(user, games):
     ]
     for game in games:
         identity = sha256(f"{game.title}\n{game.release_datetime}".encode()).hexdigest()
-        yield game.pk, f"youtube-game-watch:v3:{user.pk}:{game.pk}:{identity}:{viewer_generation}:{tag_generation}"
+        yield game.pk, f"youtube-game-watch:v4:{user.pk}:{game.pk}:{identity}:{viewer_generation}:{tag_generation}"
 
 
 def cached_watched_for_game(user, game_item):
@@ -116,25 +116,31 @@ def cached_watched_for_games(user, games):
     return {pk: stored[key]["watch"] for pk, key in keys.items()}
 
 
-def _tagged_games(games):
+def _tagged_games(games, user):
+    from app.services.video_game_associations import resolve_tag_game
+
     by_title = defaultdict(list)
     by_identity = defaultdict(list)
     for game in games:
         by_title[normalize_title(game.title)].append(game)
         by_identity[game.source, game.media_id].append(game)
-    tags = VideoGameTag.objects.filter(status=VideoGameTag.Status.FOUND).values_list(
-        "item_id", "game_title", "release_year", "game_id",
-    )
-    for item_id, title, year, game_id in tags.iterator():
-        identity = YOUTUBE_GAME_IDENTITIES.get(game_id)
-        candidates = by_identity.get(identity, ()) if identity else by_title.get(normalize_title(title), ())
-        for game in candidates:
-            if tag_matches_game(title, year, game, youtube_game_id=game_id):
-                yield item_id, game.pk
+    tags = VideoGameTag.objects.filter(status=VideoGameTag.Status.FOUND)
+    resolved = {}
+    for tag in tags.iterator():
+        identity = YOUTUBE_GAME_IDENTITIES.get(tag.game_id)
+        candidates = by_identity.get(identity, ()) if identity else by_title.get(normalize_title(tag.game_title), ())
+        if not candidates:
+            continue
+        key = (tag.game_id, tag.game_title, tag.release_year, str(tag.game_signals))
+        if key not in resolved:
+            resolved[key] = resolve_tag_game(tag, user)[0]
+        game = resolved[key]
+        if game and any(candidate.pk == game.pk for candidate in candidates):
+            yield tag.item_id, game.pk
 
 
-def _tagged_item_ids(game_item):
-    return [item_id for item_id, _ in _tagged_games([game_item])]
+def _tagged_item_ids(game_item, user):
+    return [item_id for item_id, _ in _tagged_games([game_item], user)]
 
 
 def _game_backfill_key(user_id, game_id):
@@ -166,7 +172,7 @@ def request_game_backfill(user, game_item):
 def game_backfill_candidates(user_id, game, limit=GAME_BACKFILL_BATCH):
     """Select eligible watches for runtime fill or tag discovery."""
     now = timezone.now()
-    tags = _tagged_item_ids(game)
+    tags = _tagged_item_ids(game, user_id)
     # A title finds candidates only. The tag written from the watch page
     # decides whether they count for this game.
     is_minecraft = game.source == Sources.IGDB.value and game.media_id in {"121", "135400", "204910"}
@@ -227,7 +233,7 @@ def _watched_for_games(user, games):
     # Start from the (few) found tags, not the user's whole video table: walking
     # every video row to reach its tag is one random read per row on a cold disk.
     games_by_item = defaultdict(list)
-    for item_id, game_id in _tagged_games(games):
+    for item_id, game_id in _tagged_games(games, user):
         games_by_item[item_id].append(game_id)
     if games_by_item:
         tagged = videos.filter(item_id__in=games_by_item, game_link__isnull=True)
@@ -243,16 +249,24 @@ def _watched_for_games(user, games):
     reported = defaultdict(int)
     runtime_estimates = defaultdict(int)
     untimed_plays = set()
+    youtube_formats = {
+        pk: kind or tag_kind or "" for pk, kind, tag_kind in Video.objects.filter(
+        pk__in=lengths, item__source="youtube",
+        ).values_list("pk", "item__video_format", "item__video_game_tag__content_format")
+    }
     plays = VideoPlay.objects.filter(video_id__in=lengths).values_list(
         "video_id", "progress", "observed_seconds", "estimated_seconds", "duration_evidence",
+        "window_start", "window_end",
     )
-    for video_id, position, observed, estimated, evidence in plays.iterator():
+    for video_id, position, observed, estimated, evidence, start, end in plays.iterator():
         seconds = video_play_seconds(
             position, lengths[video_id], observed=observed, estimated=estimated, evidence=evidence,
+            youtube=video_id in youtube_formats, youtube_format=youtube_formats.get(video_id, ""),
+            window_start=start, window_end=end,
         )
         if seconds is None:
             untimed_plays.add(video_id)
-        elif position and observed is None and (not evidence or "position" in evidence):
+        elif observed is not None or (video_id not in youtube_formats and position and not evidence):
             reported[video_id] += seconds
         else:
             runtime_estimates[video_id] += seconds
@@ -266,6 +280,8 @@ def _summarize_watches(rows, reported, runtime_estimates, untimed_plays):
     if not rows:
         return None
     by_channel = {}
+    channel_counts = defaultdict(int)
+    channel_untimed = defaultdict(int)
     reported_position_seconds = 0
     runtime_estimate_seconds = 0
     videos_without_time = 0
@@ -275,6 +291,8 @@ def _summarize_watches(rows, reported, runtime_estimates, untimed_plays):
         watched = position_seconds + estimate_seconds
         name = (channel or "").strip()
         by_channel[name] = by_channel.get(name, 0) + watched
+        channel_counts[name] += 1
+        channel_untimed[name] += int(pk in untimed_plays)
         reported_position_seconds += position_seconds
         runtime_estimate_seconds += estimate_seconds
         videos_without_time += int(pk in untimed_plays)
@@ -284,6 +302,8 @@ def _summarize_watches(rows, reported, runtime_estimates, untimed_plays):
             "name": name,
             "seconds": watched,
             "percent": round(watched * 100 / seconds) if seconds else 0,
+            "video_count": channel_counts[name],
+            "videos_without_time": channel_untimed[name],
         }
         for name, watched in sorted(by_channel.items(), key=lambda entry: (-entry[1], entry[0]))
         if name

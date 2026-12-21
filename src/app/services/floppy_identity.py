@@ -208,6 +208,18 @@ def items_with_linked_peers(items, viewer):
     return Item.objects.filter(Q(pk__in=items) | Q(pk__in=peer_ids)).order_by()
 
 
+def group_member_identities(items, viewer):
+    """Return every identity, tombstones included, sharing a title group with items."""
+    identities = FloppyIdentity.objects.annotate(root=_group(viewer))
+    roots = identities.filter(item__in=items).values("root")
+    candidates = Q(pk__in=roots) | Q(shared_group_id__in=roots)
+    if owner := _owner(viewer):
+        candidates |= Q(pk__in=FloppyIdentityMembership.objects.filter(
+            owner_id=owner, group_id__in=roots,
+        ).values("identity_id"))
+    return identities.filter(candidates, root__in=roots)
+
+
 def linked_item_groups(items, viewer):
     """Return live peers for items whose identity relation was loaded with the page."""
     related = [

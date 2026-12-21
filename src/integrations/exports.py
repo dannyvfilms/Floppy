@@ -1,4 +1,5 @@
 import csv
+import gzip
 import json
 import logging
 import os
@@ -6,7 +7,7 @@ import tempfile
 import time
 from collections import defaultdict
 from contextlib import suppress
-from io import StringIO
+from io import StringIO, TextIOWrapper
 from pathlib import Path
 
 from django.apps import apps
@@ -34,12 +35,14 @@ from app.models import (
     Sources,
     Status,
 )
+from integrations.source_sync import JELLYFIN_COPY_SOURCES
 from lists.models import CustomList
 
 logger = logging.getLogger(__name__)
 
 STAGING_PREFIX = ".staging-"
 STAGING_MAX_AGE_SECONDS = 24 * 3600
+BACKUP_EXTENSION = ".csv.gz"
 
 
 class Echo:
@@ -708,6 +711,12 @@ def _collection_identity_map(user):
     """Map entry id -> serialized source identity, for source-linked copies."""
     identity = {}
     for link in CollectionEntrySource.objects.filter(user=user):
+        # One identity per copy: a copy that also has an importer's link
+        # (API, CLZ) keeps that one, which a restore and a repeat import
+        # need. Its Jellyfin link is then not restored, and Jellyfin no
+        # longer updates that copy.
+        if link.source in JELLYFIN_COPY_SOURCES and link.entry_id in identity:
+            continue
         identity[link.entry_id] = json.dumps(
             {
                 "source": link.source,
@@ -739,7 +748,7 @@ def backup_directory(user):
     return directory
 
 
-def _publish_without_overwrite(staged, backup_dir, stem):
+def _publish_without_overwrite(staged, backup_dir, stem, extension=".csv"):
     """Move a finished staging file to a free final name; return its path.
 
     A hard link fails rather than replacing an existing file, so a second
@@ -748,7 +757,7 @@ def _publish_without_overwrite(staged, backup_dir, stem):
     check-then-rename.
     """
     for attempt in range(1000):
-        name = f"{stem}.csv" if attempt == 0 else f"{stem}_{attempt}.csv"
+        name = f"{stem}{extension}" if attempt == 0 else f"{stem}_{attempt}{extension}"
         final = backup_dir / name
         try:
             os.link(staged, final)
@@ -775,11 +784,13 @@ def _remove_stale_staging(backup_dir):
 
 
 def write_backup(user, media_types=None, include_lists=True, include_collection=True):
-    """Write a CSV backup to the configured backup directory.
+    """Write a gzip-compressed CSV backup to the configured backup directory.
 
     The CSV is built in a private hidden staging file and only given its final
     name once complete and flushed, so an interrupted export never leaves a
-    partial floppy_*.csv. Returns the path to the created file.
+    partial floppy_*.csv.gz. Gzip keeps the archive readable with standard
+    tools and lets the Floppy importer accept it without decompressing first.
+    Returns the path to the created file.
     """
     backup_dir = backup_directory(user)
     _remove_stale_staging(backup_dir)
@@ -790,18 +801,33 @@ def write_backup(user, media_types=None, include_lists=True, include_collection=
     fd, staging_name = tempfile.mkstemp(dir=backup_dir, prefix=STAGING_PREFIX)
     staged = Path(staging_name)
     try:
-        with os.fdopen(fd, "w", newline="", encoding="utf-8") as f:
-            f.writelines(
-                generate_rows(
-                    user,
-                    media_types=media_types,
-                    include_lists=include_lists,
-                    include_collection=include_collection,
+        with os.fdopen(fd, "wb") as binary:
+            # mtime=0 keeps identical exports byte-for-byte comparable.
+            with (
+                gzip.GzipFile(fileobj=binary, mode="wb", mtime=0) as compressed,
+                TextIOWrapper(
+                    compressed,
+                    encoding="utf-8",
+                    newline="",
+                ) as f,
+            ):
+                f.writelines(
+                    generate_rows(
+                        user,
+                        media_types=media_types,
+                        include_lists=include_lists,
+                        include_collection=include_collection,
+                    )
                 )
-            )
-            f.flush()
-            os.fsync(f.fileno())
-        filepath = _publish_without_overwrite(staged, backup_dir, stem)
+                f.flush()
+            binary.flush()
+            os.fsync(binary.fileno())
+        filepath = _publish_without_overwrite(
+            staged,
+            backup_dir,
+            stem,
+            extension=BACKUP_EXTENSION,
+        )
     except BaseException:
         with suppress(OSError):
             staged.unlink()
@@ -981,13 +1007,19 @@ def get_tag_fields():
 
 
 def _build_item_tags_map(user):
-    """Map Item id -> tag names, for the CSV item_tags column."""
+    """Map Item id -> tags, for the CSV item_tags column.
+
+    An ordinary tag is its name. The reserved Favorites tag is
+    ``{"kind": "favorites", "name": ...}`` so an import restores the favorite
+    itself, whatever its display name, instead of an ordinary tag of that name.
+    """
     tag_map = defaultdict(list)
-    for item_id, tag_name in ItemTag.objects.filter(tag__user=user).values_list(
-        "item_id",
-        "tag__name",
-    ):
-        tag_map[item_id].append(tag_name)
+    for item_id, tag_name, tag_kind in ItemTag.objects.filter(
+        tag__user=user,
+    ).values_list("item_id", "tag__name", "tag__kind"):
+        tag_map[item_id].append(
+            {"kind": tag_kind, "name": tag_name} if tag_kind else tag_name,
+        )
     return tag_map
 
 
