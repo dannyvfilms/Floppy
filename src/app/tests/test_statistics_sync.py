@@ -271,6 +271,16 @@ class SchemaUpgradeTests(StatisticsSyncTestCase):
             "music_album_details": {"artist_id": 1, "artist_slug": "artist", "album_id": 2, "album_slug": "album"},
             "podcast_show_detail": {"show_id": 3},
             "image_cache": {"token": "token"},
+            "floppy_identity_detail": {"kind": "tv", "public_id": "fe0a0701-dc75-437f-ab50-4e86aa84c301"},
+            **{
+                name: {"source": "tmdb", "media_id": "1", "title": "t", "season_number": 2, **extra}
+                for name, extra in (
+                    ("season_details", {}),
+                    ("anime_season_details", {}),
+                    ("episode_details", {"episode_number": 3}),
+                    ("anime_episode_details", {"episode_number": 3}),
+                )
+            },
             "person_detail": {"source": "openlibrary", "person_id": "OL1A", "name": "author"},
         }
         for name, kwargs in routes.items():
