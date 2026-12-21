@@ -29,7 +29,7 @@ from app.statistics_goal_cards import (
     _rated_titles,
 )
 from app.stats_reading import _extract_item_authors, _fetch_reading_items_with_authors
-from app.stats_utils import _coerce_genre_list
+from app.stats_utils import _coerce_genre_list, franchise_names
 from app.templatetags import app_tags
 
 RANKING_LIMIT = 20
@@ -40,6 +40,7 @@ INTEREST_DIMENSIONS = {
     "genres": gettext_noop("Genres"), "tags": gettext_noop("Tags"),
     "studios": gettext_noop("Studios"), "authors": gettext_noop("Authors"),
     "years": gettext_noop("Release Years"), "decades": gettext_noop("Decades"),
+    "franchises": gettext_noop("Franchises"),
     "countries": gettext_noop("Countries"), "languages": gettext_noop("Languages"),
     "platforms": gettext_noop("Platforms"), "artists": gettext_noop("Artists"),
     "albums": gettext_noop("Albums"), "mediaTypes": gettext_noop("Media Types"),
@@ -119,6 +120,7 @@ def _item_memberships(item, kind, tags, studios, authors):
         "tags": tags.get(item_id, []),
         "years": [str(release.year)] if release else [],
         "decades": [_decade(release.year)] if release else [],
+        "franchises": franchise_names(item),
         "studios": studios.get(item_id, []),
         "authors": authors.get(item_id, []) if kind in READING else [],
         "countries": [_country_label(item["country"])] if item["country"] else [],

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activeDays, activityInsight, formatMinutes, ratingInsight, statusInsight, streakInsight, initialStreakKind, streakDrilldown } from '../frontend/ui/statisticsInsights.mjs';
+import { activeDays, activityInsight, dailyActivityMetric, formatDailyMinutes, formatMinutes, ratingInsight, statusInsight, streakInsight, initialStreakKind, streakDrilldown, timeShare } from '../frontend/ui/statisticsInsights.mjs';
 import { mergeSummary, streaksFromRuns } from '../frontend/ui/statisticsSummaryMerge.mjs';
 
 const rate = (unit, total) => ({ unit, total, per_year: total, per_month: total / 12, per_day: total / 365 });
@@ -28,6 +28,30 @@ test('durations follow the saved format', () => {
 
 test('overlapping activity runs count each day once', () => {
   assert.equal(activeDays(['tv', 'book'], insights.types), 5);
+});
+
+test('daily composition uses the full calendar range for all and selected types', () => {
+  const all = activityInsight(insights, [], { totalMinutes: 1800, rangeDays: 30 });
+  assert.equal(all.daily, '1h');
+  assert.deepEqual(all.mix.map(row => [row.kind, row.daily, row.share]), [
+    ['tv', '40m', '66.7%'], ['book', '20m', '33.3%'],
+  ]);
+  const selected = activityInsight(insights, ['book'], { totalMinutes: 600, rangeDays: 30 });
+  assert.equal(selected.daily, '20m');
+  assert.equal(selected.mix[0].share, '100%');
+  assert.equal(activityInsight(insights, [], { totalMinutes: 0, rangeDays: 0 }).mix.length, 0);
+});
+
+test('fractional daily contributions and small shares remain visible', () => {
+  assert.equal(formatDailyMinutes(0.5), '30s');
+  assert.equal(formatDailyMinutes(59.999), '1h');
+  assert.equal(formatDailyMinutes(0.001), '<1s');
+  assert.equal(timeShare(1, 2000), '<0.1%');
+  const metric = dailyActivityMetric({ minutes: 15 }, 30, 1800);
+  assert.equal(metric.metricLabel, '30s');
+  assert.equal(metric.dailyShare, '0.8%');
+  assert.equal(metric.barValue, 15 / 1800);
+  assert.equal(dailyActivityMetric({ minutes: 15 }, 0, 0).metricLabel, '0m');
 });
 
 test('mixed units fall back to hours, and short ranges drop long periods', () => {

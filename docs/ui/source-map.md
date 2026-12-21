@@ -1,5 +1,17 @@
 # UI source ownership map
 
+Average Daily Activity: `StatisticsInsights.jsx` owns composition and context;
+`StatisticsRankings.jsx` owns the shared interest rows and
+`statisticsInterestRows.js` supplies their merged populations.
+`StatisticsSummary.jsx` owns the sheet state; the PWA summary island and
+`expo/app/screens/StatisticsScreen.jsx` host it. These surfaces are fully React
+owned; the server summary remains a first paint fallback until the PWA page
+owns first paint. The Expo host uses the full detent for the activity sheet.
+Verification: the PWA renders in Chromium at desktop and phone widths; the Expo
+preview renders on an iPhone 16 simulator and an Android API 35 emulator. Native
+frames use the preview fixture. Platform evidence is recorded separately in the
+change review.
+
 For interaction ownership run `npm run ui:find`. The [registry](architecture-registry.json)
 maps each family to the implementation and a live consumer. Follow the
 [selection workflow](../architecture/ui-modernization.md#interaction-contract-required-before-ui-edits)

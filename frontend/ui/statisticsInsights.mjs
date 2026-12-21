@@ -24,6 +24,33 @@ export function formatMinutes(minutes, format = 'hours_minutes') {
     .filter(Boolean).join(' ');
 }
 
+// Daily contributions can be shorter than a minute. Round once, at the
+// second, so small shares remain visible and carries are correct.
+export function formatDailyMinutes(minutes, format = 'hours_minutes') {
+  const seconds = Math.round(Math.max(0, number(minutes)) * 60);
+  if (!seconds) return number(minutes) > 0 ? '<1s' : '0m';
+  const days = format === 'long_units' ? Math.floor(seconds / 86400) : 0;
+  const hours = Math.floor((seconds - days * 86400) / 3600);
+  const mins = Math.floor(seconds % 3600 / 60);
+  const secs = seconds % 60;
+  return [days && `${days}d`, hours && `${hours}h`, mins && `${mins}m`, secs && `${secs}s`]
+    .filter(Boolean).join(' ');
+}
+
+export function timeShare(minutes, total) {
+  if (!(total > 0) || !(minutes > 0)) return '0%';
+  const percent = minutes / total * 100;
+  return percent < 0.1 ? '<0.1%' : `${Number(percent.toFixed(1))}%`;
+}
+
+export function dailyActivityMetric(row, days, total, format) {
+  const daily = days > 0 ? row.minutes / days : 0;
+  const share = timeShare(row.minutes, total);
+  return { ...row, metricLabel: formatDailyMinutes(daily, format), metricWide: true,
+    metricAccessibilityLabel: `${formatDailyMinutes(daily, format)} per day, ${share} of tracked time`,
+    barValue: total > 0 ? row.minutes / total : 0, dailyShare: share };
+}
+
 const amount = value => number(value).toLocaleString(undefined, {
   maximumFractionDigits: number(value) < 10 ? 1 : 0,
 });
@@ -139,14 +166,18 @@ export function activityInsight(insights, selected, { totalMinutes, rangeDays })
     habits.push({ key: 'reading-length', label: 'Average length of a finished read',
       value: `${amount(insights.readingLength)} pages` });
   }
-  const mix = kinds.map(kind => ({
+  const mix = (number(totalMinutes) > 0 && number(rangeDays) > 0 ? kinds : []).map(kind => ({
     kind, label: types[kind].label, color: types[kind].color, minutes: number(types[kind].minutes),
   })).filter(type => type.minutes > 0).sort((a, b) => b.minutes - a.minutes)
-    .map(type => ({ ...type, time: duration(type.minutes) }));
+    .map(type => ({ ...type, time: duration(type.minutes),
+      daily: formatDailyMinutes(number(rangeDays) > 0 ? type.minutes / rangeDays : 0, format),
+      share: timeShare(type.minutes, number(totalMinutes)) }));
   return {
     ...history(kinds, types),
     mix,
     total: duration(totalMinutes),
+    daily: formatDailyMinutes(number(rangeDays) > 0 ? number(totalMinutes) / rangeDays : 0, format),
+    rangeDays: number(rangeDays),
     activeDays: days,
     activeShare: days && number(rangeDays) ? Math.round(days / rangeDays * 100) : null,
     activeDay: days ? duration(number(totalMinutes) / days) : null,

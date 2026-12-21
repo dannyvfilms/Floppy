@@ -1,5 +1,13 @@
 # UI component register
 
+Average Daily Activity is fully React owned by `StatisticsInsights.jsx` and
+`StatisticsRankings.jsx` on the PWA and Expo Statistics screens. The composition
+and activity interest rows use the summary's calendar days; drill-down uses the
+existing sheet header and scroll restoration. Native opens at full height to
+show the breakdown. The server summary remains the first paint fallback until
+the PWA island mounts. Browser, iOS and Android evidence is recorded separately
+in the source map.
+
 Select the canonical interaction with `npm run ui:find` before using the rollout
 entries below. The [interaction contract](../architecture/ui-modernization.md#interaction-contract-required-before-ui-edits)
 governs new work. Coexisting implementations are migration inventory.
