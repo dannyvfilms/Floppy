@@ -31,6 +31,7 @@ from app.history_cache_lifecycle import (
 from app.history_cache_range_prefetch import HistoryRangePrefetch
 from app.history_cache_serialization import (
     _deserialize_history_day,
+    _group_music_history_entries,
     _serialize_history_day,
 )
 from app.history_cache_utils import (
@@ -70,6 +71,7 @@ def get_month_history(
     logging_style_override=None,
     *,
     entry_filter=None,
+    group_music=False,
 ):
     """Get history days for a specific calendar month.
 
@@ -191,6 +193,7 @@ def get_month_history(
                 payload,
                 max_entries=HISTORY_ENTRIES_PER_DAY_PAGE,
                 entry_filter=entry_filter,
+                group_music=group_music,
             )
             history_days.append(cached_days[day_key])
 
@@ -230,6 +233,7 @@ def get_month_history(
                     ),
                     max_entries=HISTORY_ENTRIES_PER_DAY_PAGE,
                     entry_filter=entry_filter,
+                    group_music=group_music,
                 )
             )
         schedule_history_day_cache_coverage(
@@ -259,6 +263,7 @@ def get_cached_history_day(
     entry_offset=0,
     max_entries=None,
     entry_filter=None,
+    group_music=False,
 ):
     """Read one cached history day, repairing only that day on a miss."""
     normalized_day_key = _day_key_from_value(day_key)
@@ -274,6 +279,7 @@ def get_cached_history_day(
             entry_offset=entry_offset,
             max_entries=max_entries,
             entry_filter=entry_filter,
+            group_music=group_music,
         )
 
     logger.warning(
@@ -289,13 +295,14 @@ def get_cached_history_day(
     )
     if day_payload is None:
         return None
-    if max_entries is None and not entry_offset:
+    if max_entries is None and not entry_offset and not group_music:
         return day_payload
     return _window_history_day(
         day_payload,
         entry_offset,
         max_entries,
         entry_filter=entry_filter,
+        group_music=group_music,
     )
 
 
@@ -371,6 +378,7 @@ def get_history_days(
     *,
     cap_entries_per_day=True,
     max_entries_per_day=None,
+    group_music=False,
 ):
     """Build history days directly (used for filtered requests).
 
@@ -401,6 +409,10 @@ def get_history_days(
         date_filters=date_filters,
         logging_style_override=logging_style_override,
     )
+    if group_music:
+        for day in history_days:
+            day["entries"] = _group_music_history_entries(day["entries"])
+            day["entry_count"] = len(day["entries"])
     if cap_entries_per_day:
         entry_cap = (
             max_entries_per_day
@@ -423,6 +435,7 @@ def _window_history_day(
     max_entries=None,
     media_types=None,
     entry_filter=None,
+    group_music=False,
 ):
     """Copy only one entry window while retaining full-day summary metadata."""
     if not day:
@@ -433,7 +446,15 @@ def _window_history_day(
     entry_count = 0
     total_minutes = 0
     filtering = media_types is not None or entry_filter is not None
-    for entry in day.get("entries", []):
+    source_entries = day.get("entries", [])
+    if group_music:
+        source_entries = _group_music_history_entries(
+            entry for entry in source_entries
+            if (media_types is None or entry.get("media_type") in media_types)
+            and (entry_filter is None or entry_filter(entry))
+        )
+        media_types = entry_filter = None
+    for entry in source_entries:
         if media_types is not None and entry.get("media_type") not in media_types:
             continue
         if entry_filter is not None and not entry_filter(entry):
@@ -489,6 +510,7 @@ def get_cached_history_window(
     max_entries_per_day=None,
     date_filters=None,
     allowed_media_types=None,
+    group_music=False,
 ):
     """Read one page of days from indexed/day-cached history payloads.
 
@@ -598,6 +620,7 @@ def get_cached_history_window(
             payload,
             max_entries=entry_cap,
             media_types=requested_media_types,
+            group_music=group_music,
         )
         if requested_media_types is not None:
             if not day_payload["entry_count"]:
@@ -644,6 +667,7 @@ def get_cached_history_window(
             day_payload,
             max_entries=entry_cap,
             media_types=requested_media_types,
+            group_music=group_music,
         )
         if requested_media_types is not None and not windowed["entry_count"]:
             continue

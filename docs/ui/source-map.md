@@ -990,6 +990,8 @@ Status: `Partial / coexisting` — Expo uses shared related cards; browser secti
 - `frontend/ui/HistoryFeed.jsx` sizes cards to each day's measured width;
   the Expo feed turns on recycling, using
   `frontend/ui/historyRecycling.js`, to unmount entries far from the screen.
+- Music History uses `frontend/ui/HistoryFeed.jsx` and `HistoryRow.jsx` through `mountHistoryFeed.jsx` on web and `HistoryScreen.jsx` on native. The cache stores distinct listens. Grid projects album and day cards before pagination, with a play count and one line for the time range. List reads individual plays with timestamps. Web opens `session_history_modal.html` through `ModalHost.web.jsx` for the album or track. Native uses `HistoryActivityDialog` with the same scope. `history_cache_serialization.py` owns the grid projection, and `historyTransportCore.js` maps the native response.
+
 - `expo/app/routes/history-preview.jsx` renders the shared History row with
   measured, estimated and unknown video fixtures for native review.
 
