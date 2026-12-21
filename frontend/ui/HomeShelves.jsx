@@ -251,6 +251,9 @@ export function HomeShelves({
   onSortRow,
   onLoadMore,
   onLoadRow,
+  // Bumped by the platform when an episode save may have advanced an Up Next card:
+  // the rows showing a queued episode are read again.
+  refreshSignal = 0,
   // `watchRow(id, node, onChange)` is the platform's report of where a waiting
   // row sits: it calls `onChange('visible' | 'near' | 'far')` and returns a
   // function that stops watching. Web uses IntersectionObserver, native measures
@@ -513,6 +516,21 @@ export function HomeShelves({
       // A failed reload keeps the row as it stood.
     }
   }, [applyRow]);
+  const refreshRowsRef = useRef(null);
+  refreshRowsRef.current = () => {
+    allRows.map(effectiveRow).forEach(row => {
+      const upNext = (row?.items || []).some(item => (item?.card?.actions || []).some(
+        action => action?.media?.mediaType === 'episode',
+      ));
+      if (upNext) reloadRow(row);
+    });
+  };
+  const seenSignal = useRef(refreshSignal);
+  useEffect(() => {
+    if (seenSignal.current === refreshSignal) return;
+    seenSignal.current = refreshSignal;
+    refreshRowsRef.current();
+  }, [refreshSignal]);
   const rateWithRefresh = useCallback(async (score, item, row) => {
     try {
       await rateHandlersRef.current.onRate?.(score, item, row);
