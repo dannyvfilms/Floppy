@@ -113,7 +113,7 @@ function Metric({ row, denominator, color, palette }) {
   </View>;
 }
 
-export function RankedRows({ rows, palette, onSelect, denominator, narrow, testID, limit = true, supportingText: rowText, canOpen }) {
+export function RankedRows({ rows, palette, onSelect, denominator, narrow, testID, limit = true, supportingText: rowText, canOpen, metricColor }) {
   const items = rows.map((row, index) => {
     const colorKind = row.group ? INTEREST_COLORS[index % INTEREST_COLORS.length] : row.kind;
     const color = (palette.light && LIGHT_TYPE_COLORS[colorKind]) || palette[TYPE_COLORS[colorKind]] || palette.link;
@@ -131,7 +131,7 @@ export function RankedRows({ rows, palette, onSelect, denominator, narrow, testI
       ranking={{
         narrow,
         style: [styles.row, { borderBottomColor: palette.border }, index === rows.length - 1 && styles.lastRow],
-        accessory: <Metric row={row} denominator={denominator} color={color} palette={palette} />,
+        accessory: <Metric row={row} denominator={denominator} color={metricColor || color} palette={palette} />,
       }} />;
   });
   return limit && rows.length > VISIBLE_ROWS
@@ -140,6 +140,42 @@ export function RankedRows({ rows, palette, onSelect, denominator, narrow, testI
 }
 
 const SECTION_GAP = 22;
+
+function StatisticsModeMenu({ Menu, id, title, modes, keys, active, change, palette }) {
+  return <Menu id={id} label={modes[active]} accessibilityLabel={`${title}: ${modes[active]}`} compact align="end"
+    items={keys.map(value => ({ value, label: modes[value], checked: value === active, onPress: () => change(value) }))}
+    closeLabel="Close" palette={palette} />;
+}
+
+export function InterestSection({ data, kinds, mode, onMode, palette, Menu = ToolbarMenu, onSelect, narrow, denominator, rating = false }) {
+  const groups = rating ? data?.ratingInterests : data?.interests;
+  const contributors = rating ? data?.ratingContributorRows : data?.contributorRows;
+  const modes = data?.interestModes || {};
+  const keys = Object.keys(modes).filter(key => kinds.some(kind => groups?.[key]?.[kind]?.length));
+  const active = keys.includes(mode) ? mode : keys[0];
+  if (!active) return null;
+  const rows = interestRows(groups[active], kinds, contributors || {}, active, { rating, scale: data.ratingScale || 10 });
+  const title = rating ? 'Ratings by Interest' : 'Top Interests';
+  const gold = palette.light ? '#805600' : palette.ratingStar;
+  return <View>
+    <StatisticsSectionHeading title={title}
+      subtitle={rating ? 'Highest average personal ratings.' : 'What held your attention this period.'}
+      icon={rating ? 'star' : 'pulse'} tint={rating ? gold : palette.link} palette={palette}
+      menu={<StatisticsModeMenu Menu={Menu} id={rating ? 'rating-interests' : 'top-interests'} title={title}
+        modes={modes} keys={keys} active={active} change={onMode} palette={palette} />} />
+    <RankedRows rows={rows.map(row => ({
+      ...row,
+      typeLabel: active === 'studios' && row.studioCount > 1 ? `${row.studioCount} Studios`
+        : active === 'genres' ? (row.artworkTypeLabel || INTEREST_LABELS.genres)
+        : active === 'platforms' ? platformFamily(row.title) : INTEREST_LABELS[active] || 'Media Type',
+      unit: (INTEREST_UNITS[active] || 'title') + (row.count === 1 ? '' : 's'),
+      ...(rating ? { subtitle: `${row.count.toLocaleString()} rated ${row.count === 1 ? 'title' : 'titles'}` } : {}),
+    }))} palette={palette} narrow={narrow} limit={!rating} testID={rating ? 'stats-rating-interests' : 'stats-top-interests'}
+      canOpen={rating ? () => true : undefined}
+      denominator={rating ? undefined : denominator} metricColor={rating ? gold : undefined}
+      onSelect={row => onSelect(row, active)} />
+  </View>;
+}
 
 export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenItem, renderSheet }) {
   const [contentMode, setContentMode] = useState('overall');
@@ -172,16 +208,12 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
     kinds.some(kind => data.interests?.[key]?.[kind]?.length));
   const activeContent = contentKeys.includes(contentMode) ? contentMode : contentKeys[0];
   const activeInterest = interestKeys.includes(interestMode) ? interestMode : interestKeys[0];
-  const interests = activeInterest ? interestRows(data.interests[activeInterest], kinds, data.contributorRows || {}, activeInterest) : [];
   const total = kinds.reduce((sum, kind) => sum + (data.totals?.[kind] || 0), 0);
   const narrow = width < 370;
-  const modeMenu = (id, title, modes, keys, active, change) => <Menu id={id}
-    label={modes[active]} accessibilityLabel={`${title}: ${modes[active]}`} compact align="end"
-    items={keys.map(value => ({ value, label: modes[value], checked: value === active, onPress: () => change(value) }))}
-    closeLabel="Close" palette={palette} />;
+  const modeMenu = (id, title, modes, keys, active, change) => <StatisticsModeMenu
+    {...{ Menu, id, title, modes, keys, active, change, palette }} />;
   const rangeLabel = model.rankingRange || model.range?.label;
   const contentTitle = 'Top Content';
-  const interestsTitle = 'Top Interests';
   if (!activeContent && !activeInterest) return null;
 
   const sheet = detail && {
@@ -238,17 +270,8 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
         })} />
     </View> : null}
     {activeInterest ? <View style={column}>
-      <StatisticsSectionHeading title={interestsTitle} subtitle="What held your attention this period."
-        icon="pulse" tint={palette.link} palette={palette}
-        menu={modeMenu('top-interests', interestsTitle, data.interestModes, interestKeys, activeInterest, setInterestMode)} />
-      <RankedRows rows={interests.map(row => ({
-        ...row,
-        typeLabel: activeInterest === 'studios' && row.studioCount > 1 ? `${row.studioCount} Studios`
-          : activeInterest === 'genres' ? (row.artworkTypeLabel || INTEREST_LABELS.genres)
-          : activeInterest === 'platforms' ? platformFamily(row.title) : INTEREST_LABELS[activeInterest],
-        unit: (INTEREST_UNITS[activeInterest] || 'title') + (row.count === 1 ? '' : 's'),
-      }))}
-        palette={palette} narrow={narrow} testID="stats-top-interests" denominator={total} onSelect={row => openDetail({
+      <InterestSection {...{ data, kinds, palette, Menu, narrow }} mode={interestMode} onMode={setInterestMode}
+        denominator={total} onSelect={row => openDetail({
           title: row.title,
           heading: 'Top contributing content',
           subtitle: [row.typeLabel, rangeLabel].filter(Boolean).join(' · '),

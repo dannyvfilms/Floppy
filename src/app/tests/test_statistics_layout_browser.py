@@ -195,6 +195,19 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                     "button", name=re.compile(rf"^{re.escape(card)}.*Show details$")
                 ).click()
                 sheet = page.get_by_role("dialog")
+                if card == "Avg. Rating":
+                    expect(sheet.get_by_test_id("stats-insight-rating")).to_be_visible()
+                    expect(
+                        sheet.get_by_role("heading", name="Rating Distribution")
+                    ).to_be_visible()
+                    expect(
+                        sheet.get_by_role(
+                            "button", name=re.compile(r"^Ratings by Interest:")
+                        )
+                    ).to_be_visible()
+                    sheet.get_by_role("button", name="Close").click()
+                    expect(page.get_by_role("dialog")).to_have_count(0)
+                    continue
                 expect(sheet.get_by_test_id("stats-insight-value")).to_be_visible()
                 summary = sheet.get_by_role(
                     "button", name=re.compile(f"expand {label}$")

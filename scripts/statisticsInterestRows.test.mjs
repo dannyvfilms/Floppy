@@ -2,6 +2,23 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { interestRows } from '../frontend/ui/statisticsInterestRows.js';
 
+test('rating groups merge complete sums and rank by unrounded weighted averages', () => {
+  const groups = {
+    game: [{ group: 'shared', title: 'Shared', count: 30, scoreTenths: 2400, rows: ['g'] },
+      { group: 'small', title: 'Small', count: 1, scoreTenths: 85, rows: ['s'] },
+      { group: 'tie', title: 'Tie', count: 2, scoreTenths: 170, rows: [] }],
+    movie: [{ group: 'shared', title: 'Shared', count: 1, scoreTenths: 100, rows: ['m'] }],
+  };
+  const contributors = { g: { key: 'g', title: 'Game', score: 8 },
+    s: { key: 's', title: 'Small', score: 8.5 }, m: { key: 'm', title: 'Movie', score: 10 } };
+  const rows = interestRows(groups, ['game', 'movie'], contributors, 'genres', { rating: true, scale: 5 });
+  assert.deepEqual(rows.map(row => row.title), ['Tie', 'Small', 'Shared']);
+  assert.equal(rows[2].average, 2500 / (31 * 20));
+  assert.deepEqual(rows[2].rows.map(row => row.key), ['m', 'g']);
+  assert.equal(rows[2].count, 31);
+  assert.equal(interestRows(groups, ['movie'], contributors, 'genres', { rating: true })[0].average, 10);
+});
+
 function contributor(key, kind, minutes, extra = {}) {
   return { key, kind, title: key, minutes, count: 1, image: '', href: `/${key}`, ...extra };
 }

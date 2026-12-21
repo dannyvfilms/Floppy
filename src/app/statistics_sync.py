@@ -47,7 +47,7 @@ logger = logging.getLogger(__name__)
 
 # Bump when the shape of a published payload changes; older snapshots are
 # served until the next sync replaces them.
-SNAPSHOT_SCHEMA_VERSION = 35
+SNAPSHOT_SCHEMA_VERSION = 36
 
 # Cheap ranges rebuilt on every sync, in this order.
 HOT_RANGES = (
