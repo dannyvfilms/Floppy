@@ -21,6 +21,7 @@ import re
 import unicodedata
 from collections import Counter, defaultdict
 
+from app import statistics_title_facts
 from app.models import (
     Item,
     Sources,
@@ -202,6 +203,17 @@ def _chunks(values, size=500):
 
 
 def associated_game_franchises(user_id, item_ids):
+    """Return ``{item_id: [franchise names]}``, kept per title between calls."""
+    kept = statistics_title_facts.read_through(
+        statistics_title_facts.games_kind(),
+        list(item_ids),
+        lambda missing: _read_game_franchises(user_id, missing),
+        user_id,
+    )
+    return dict(kept)
+
+
+def _read_game_franchises(user_id, item_ids):
     """Return ``{item_id: [franchise names]}`` for this viewer's game-associated videos.
 
     A viewer's own link wins (an unlink means no game). Without one, YouTube's
