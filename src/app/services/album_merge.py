@@ -107,11 +107,12 @@ def _identity_conflict(source, survivor) -> bool:
     """Return True when both rows carry known ids that say they differ."""
     if _group_id(source) and _group_id(survivor) and _group_id(source) != _group_id(survivor):
         return True
+    # Different releases are editions only inside a known, shared release group.
     return bool(
         _release_id(source)
         and _release_id(survivor)
         and _release_id(source) != _release_id(survivor)
-        and _group_id(source) != _group_id(survivor)
+        and not (_group_id(source) and _group_id(source) == _group_id(survivor)),
     )
 
 
@@ -125,7 +126,7 @@ def _identity_conflict_values(release_id, group_id, album) -> bool:
         release_id
         and other_release
         and release_id != other_release
-        and group_id != other_group,
+        and not (group_id and group_id == other_group),
     )
 
 
@@ -768,6 +769,9 @@ def merge_albums(
             tgt.musicbrainz_release_id = src.musicbrainz_release_id
             updates.add("musicbrainz_release_id")
         if not _group_id(tgt) and _group_id(src):
+            # The (artist, release group) pair is unique, and the source row owns it until it is deleted
+            # below: release it first so the survivor can take it within this transaction.
+            Album.objects.filter(pk=src.pk).update(musicbrainz_release_group_id=None)
             tgt.musicbrainz_release_group_id = src.musicbrainz_release_group_id
             updates.add("musicbrainz_release_group_id")
         if not tgt.release_date and src.release_date:

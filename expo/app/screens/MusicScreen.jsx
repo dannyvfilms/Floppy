@@ -591,7 +591,8 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
   function pickAlbumMerge(side, id) {
     setAlbumMerge(current => {
       if (!current) return current;
-      const next = { ...current, plan: null, error: '' };
+      // busy is cleared too: a preview still in flight for the old pair is ignored below, so it must not hold the sheet busy.
+      const next = { ...current, plan: null, error: '', busy: false };
       if (side === 'source') {
         next.sourceId = id;
         if (next.survivorId === id) next.survivorId = null;
@@ -606,16 +607,19 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
   async function previewAlbumMerge() {
     if (!albumMerge?.sourceId || !albumMerge?.survivorId) return;
     setAlbumMerge(current => (current ? { ...current, busy: true, error: '' } : current));
+    const { sourceId, survivorId } = albumMerge;
     const payload = await run('previewAlbumMerge', {
       artistId: artistRemoteId,
-      sourceAlbumId: albumMerge.sourceId,
-      survivorAlbumId: albumMerge.survivorId,
+      sourceAlbumId: sourceId,
+      survivorAlbumId: survivorId,
     }, 'The merge preview could not be loaded.');
+    // A preview answers only the pair it was asked about; the person may have chosen another while it ran.
+    const current = pair => pair && pair.sourceId === sourceId && pair.survivorId === survivorId;
     if (payload === REQUEST_FAILED) {
-      setAlbumMerge(current => (current ? { ...current, busy: false, error: 'The merge preview could not be loaded.' } : current));
+      setAlbumMerge(now => (current(now) ? { ...now, busy: false, error: 'The merge preview could not be loaded.' } : now));
       return;
     }
-    setAlbumMerge(current => (current ? { ...current, busy: false, plan: mapAlbumMergePlan(payload) } : current));
+    setAlbumMerge(now => (current(now) ? { ...now, busy: false, plan: mapAlbumMergePlan(payload) } : now));
   }
 
   // The commit lives in the sheet toolbar (C-ACTION.5); a filled danger button only appears inside this confirmation.
@@ -1172,7 +1176,7 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
 
     <RatingSheet renderSheet={renderBrowseSheet} open={Boolean(albumMerge)} title="Merge albums" subtitle={artist?.name || ''}
       palette={palette} onClose={() => setAlbumMerge(null)} primaryLabel="Merge" primaryBusy={Boolean(albumMerge?.busy)}
-      primaryDisabled={!albumMerge?.plan?.eligible} onPrimary={askAlbumMerge}>
+      primaryDisabled={!albumMerge?.plan?.eligible || Boolean(albumMerge?.busy)} onPrimary={askAlbumMerge}>
       <AlbumMergePicker palette={palette}
         groups={albumMerge?.groups || []}
         sourceId={albumMerge?.sourceId}

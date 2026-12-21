@@ -53,19 +53,23 @@ function AlbumMergeIsland({ artistId, artistName, title }) {
   }
 
   const pick = side => id => setState(current => {
-    const next = { ...current, plan: null, error: '' };
+    // busy is cleared too: a preview still in flight for the old pair is ignored below.
+    const next = { ...current, plan: null, error: '', busy: false };
     if (side === 'source') { next.sourceId = id; if (next.survivorId === id) next.survivorId = null; }
     else { next.survivorId = id; if (next.sourceId === id) next.sourceId = null; }
     return next;
   });
 
   async function preview() {
+    const { sourceId, survivorId } = state;
     patch({ busy: true, error: '' });
+    // A preview answers only the pair it was asked about; the person may have chosen another while it ran.
+    const stillAsked = now => now && now.sourceId === sourceId && now.survivorId === survivorId;
     try {
-      const plan = mapAlbumMergePlan(await actions.previewAlbumMerge({ artistId, sourceAlbumId: state.sourceId, survivorAlbumId: state.survivorId }));
-      patch({ busy: false, plan });
+      const plan = mapAlbumMergePlan(await actions.previewAlbumMerge({ artistId, sourceAlbumId: sourceId, survivorAlbumId: survivorId }));
+      setState(now => (stillAsked(now) ? { ...now, busy: false, plan } : now));
     } catch {
-      patch({ busy: false, error: 'The merge preview could not be loaded.' });
+      setState(now => (stillAsked(now) ? { ...now, busy: false, error: 'The merge preview could not be loaded.' } : now));
     }
   }
 
@@ -94,7 +98,7 @@ function AlbumMergeIsland({ artistId, artistName, title }) {
       <DropdownItem label="Merge albums" palette={palette} onPress={() => { setMenu(current => ({ ...current, open: false })); open(); }} />
     </DropdownMenu>
     <RatingSheet open={Boolean(state)} title={title} subtitle={artistName} palette={palette} onClose={() => setState(null)}
-      primaryLabel="Merge" primaryBusy={Boolean(state?.busy)} primaryDisabled={!state?.plan?.eligible} onPrimary={() => setAsking(true)}>
+      primaryLabel="Merge" primaryBusy={Boolean(state?.busy)} primaryDisabled={!state?.plan?.eligible || Boolean(state?.busy)} onPrimary={() => setAsking(true)}>
       <AlbumMergePicker palette={palette} groups={state?.groups || []} sourceId={state?.sourceId} survivorId={state?.survivorId}
         plan={state?.plan} busy={Boolean(state?.busy)} error={state?.error || ''}
         onPickSource={pick('source')} onPickSurvivor={pick('survivor')} onPreview={preview} />
@@ -115,6 +119,12 @@ export function initAlbumMerge(scope = document) {
 }
 
 if (typeof document !== 'undefined') {
+  // A boosted navigation swaps in a new root but does not evaluate this module URL again, so a later artist page
+  // would lose its menu; htmx announces each swapped subtree and the window flag keeps the listener single.
+  if (!window.__albumMergeBound) {
+    window.__albumMergeBound = true;
+    document.addEventListener('htmx:load', event => initAlbumMerge(event.detail?.elt || document));
+  }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => initAlbumMerge(), { once: true });
   else initAlbumMerge();
 }

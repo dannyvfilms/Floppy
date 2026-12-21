@@ -49,6 +49,8 @@ from app.services.music_scrobble import (
 GROUP = "11111111-1111-1111-1111-111111111111"
 GROUP_2 = "22222222-2222-2222-2222-222222222222"
 RELEASE = "33333333-3333-3333-3333-333333333333"
+RELEASE_2 = "44444444-4444-4444-4444-444444444444"
+RELEASE_3 = "55555555-5555-5555-5555-555555555555"
 REC_A = "44444444-4444-4444-4444-444444444444"
 REC_B = "55555555-5555-5555-5555-555555555555"
 
@@ -268,6 +270,24 @@ class AlbumMergeServiceTests(TestCase):
             any("release group" in reason for reason in plan["blocked_reasons"]),
         )
         self.assertTrue(automatic_blocked_reasons(other, self.known))
+
+    def test_group_moves_to_an_unidentified_survivor_without_a_unique_clash(self):
+        # The survivor has no release group; the source owns the artist's only claim to it.
+        merge_albums(self.known, self.unknown, actor=self.admin, origin="manual")
+        self.unknown.refresh_from_db()
+        self.assertEqual(self.unknown.musicbrainz_release_group_id, GROUP)
+        self.assertFalse(Album.objects.filter(id=self.known.id).exists())
+
+    def test_different_releases_without_any_group_block_the_merge(self):
+        left = Album.objects.create(
+            title="Plain", artist=self.artist, musicbrainz_release_id=RELEASE_2,
+        )
+        right = Album.objects.create(
+            title="Plain", artist=self.artist, musicbrainz_release_id=RELEASE_3,
+        )
+        plan = plan_album_merge(left, right)
+        self.assertFalse(plan["eligible"])
+        self.assertTrue(automatic_blocked_reasons(left, right))
 
     def test_stale_identity_blocks_commit_after_preview(self):
         plan = plan_album_merge(self.unknown, self.known)
