@@ -169,9 +169,8 @@ def build_insights(data, user):
         "statuses": [
             {
                 "label": row.get("label"),
-                "displayLabel": gettext("No status")
-                if row.get("label") == "No status"
-                else app_tags.media_status_readable(row.get("label")),
+                # Translate the chart's sentence-case label, keeping its key for counts.
+                "displayLabel": gettext(row.get("label") or "No status"),
                 "color": row.get("background_color"),
             }
             for row in status_sets

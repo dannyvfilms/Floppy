@@ -277,6 +277,29 @@ class RussianPresentationTests(SimpleTestCase):
         self.assertIn("readonly", markup)
         self.assertNotIn("<tag>", markup)
 
+    def test_completion_legend_translates_cached_statuses_without_changing_keys(self):
+        from app.statistics_insights import build_insights
+
+        snapshot = {
+            "status_distribution": {
+                "kinds": ["movie"],
+                "datasets": [
+                    {"label": "In progress", "data": [2]},
+                    {"label": "No status", "data": [1]},
+                ],
+            },
+        }
+        user = SimpleNamespace(rating_scale_max=10, duration_format="hours_minutes")
+        cases = (
+            ("ru", ["В процессе", "Без статуса"]),  # noqa: RUF001 — expected Cyrillic text
+            ("en", ["In progress", "No status"]),
+        )
+        for language, labels in cases:
+            with self.subTest(language=language), translation.override(language):
+                model = build_insights(snapshot, user)
+                self.assertEqual([row["displayLabel"] for row in model["statuses"]], labels)
+                self.assertEqual(model["types"]["movie"]["statuses"], {"In progress": 2, "No status": 1})
+
     def test_statistics_use_media_specific_play_counts(self):
         from app.stats_utils import format_statistics_plays
 
