@@ -66,6 +66,21 @@ const statusPalette = STATUS_OPTIONS.reduce((result, option) => {
   return result;
 }, {});
 
+const markdownPalette = {
+  background: palette.background,
+  surface: palette.surface,
+  surfaceStrong: palette.surfaceStrong,
+  border: palette.border,
+  text: palette.text,
+  textSecondary: palette.textSecondary,
+  textMuted: palette.textMuted,
+  accent: palette.accent,
+  link: palette.accent,
+  danger: palette.danger,
+  codeBackground: palette.background,
+  codeText: palette.text,
+};
+
 const markdownLabels = {
   write: 'Write',
   preview: 'Preview',
