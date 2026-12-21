@@ -515,19 +515,6 @@ const v = <Pressable onPress={() => Alert.alert('Delete?')} />;`;
   assert.ok(result.references.action, 'each family reports its design reference status');
 });
 
-test('the inventory lists a GroupedSelectRow that cannot open the iOS system menu as a heuristic candidate', () => {
-  const file = 'frontend/ui/NewForm.jsx';
-  const source = `import { GroupedSelectRow } from './GroupedRows';
-const a = <GroupedSelectRow label="A" options={[]} />;
-const b = <GroupedSelectRow label="B" options={[]} renderPicker={pick} />;
-const c = <GroupedSelectRow label="C" options={[]} {...rest} />;`;
-  const result = JSON.parse(runNode(process.execPath, ['scripts/ui_patterns.mjs', '--inventory'], {
-    input: JSON.stringify({ [file]: source }), encoding: 'utf8',
-  }));
-  assert.deepEqual(result.files[file].candidates.map(c => [c.id, c.line]), [['selection', 2]]);
-  assert.deepEqual(result.files[file].findings, [], 'a candidate is not a rule violation');
-});
-
 test('ui:inventory answers per file with canonical use, debt, replacement and platform reach', () => {
   const file = 'expo/app/screens/ListDetailScreen.jsx';
   const out = JSON.parse(runNode('python3', ['scripts/expo_dashboard.py', '--worktree', '--inventory', '--json', '--file', file], { encoding: 'utf8' }));

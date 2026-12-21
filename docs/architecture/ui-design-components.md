@@ -581,7 +581,7 @@ item's main purpose.
 - Must: on iOS a select row opens the system menu (`renderPicker={renderSelectRowPicker}` on `GroupedSelectRow`); a screen that omits it shows the shared sheet instead.
 - Must: options are plain `{ value, label }`; an option `icon` is an already-rendered node, never an icon spec.
 - Default: segmented controls stop at 4 segments; menu destructive items last, after a divider.
-- Review: Android frames show segmented buttons or chips, not the iOS segmented control. `npm run ui:inventory` lists a `GroupedSelectRow` with no `renderPicker` as a candidate.
+- Review: Android frames show segmented buttons or chips, not the iOS segmented control.
 
 **The menu and selection layout contract in [ui-modernization.md](ui-modernization.md)
 stands** (indicator slots, logos, alignment, native controls). This adds only the
