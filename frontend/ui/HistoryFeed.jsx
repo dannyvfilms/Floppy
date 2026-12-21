@@ -13,6 +13,7 @@ import { Title } from './Title';
 import { Icon } from './Icon';
 import { MediaCard } from './MediaCard.jsx';
 import { HistoryRow } from './HistoryRow';
+import { RecycledRows } from './RecycledRows';
 import { libraryGridLayout } from './mediaCardSizing';
 import { RatingStars } from './RatingStars';
 import { RefreshNotice } from './RefreshNotice';
@@ -340,18 +341,22 @@ export function HistoryEntryCard({
 // The last measured list width: later lists start at the right size.
 let knownListWidth = 0;
 
-function DayList({ entries, labels, palette, onOpen, onOpenActivity, onEdit, onDelete, onAddToList, webActions }) {
+function DayList({ entries, labels, palette, onOpen, onOpenActivity, onEdit, onDelete, onAddToList, webActions, recycle, footer }) {
   // The press-and-hold menu sizes its child to the content, so each row is told the list's width.
   const [width, setWidth] = useState(knownListWidth);
+  const rows = block => block.map(entry => <HistoryRow key={entry.key} entry={entry} dateLabel={entry.dateLine} width={width}
+    palette={palette}
+    actions={cardModel(entry, labels, webActions).actions} onOpen={onOpen}
+    onAction={action => runEntryAction(action, entry, { onOpenActivity, onEdit, onDelete, onAddToList })} />);
   return <View onLayout={event => {
     knownListWidth = event.nativeEvent.layout.width;
     setWidth(knownListWidth);
   }}>
     {/* No rows before the width is known, so none draws once and then reflows. */}
-    {width ? entries.map(entry => <HistoryRow key={entry.key} entry={entry} dateLabel={entry.dateLine} width={width}
-      palette={palette}
-      actions={cardModel(entry, labels, webActions).actions} onOpen={onOpen}
-      onAction={action => runEntryAction(action, entry, { onOpenActivity, onEdit, onDelete, onAddToList })} />) : null}
+    {!width ? null : recycle ? <RecycledRows entries={entries} {...recycle}>{rows}</RecycledRows> : rows(entries)}
+    {/* "Load more" starts watching only once the rows are above it. Before that it sits
+        at the top of an empty list and would fetch the whole day at once. */}
+    {width ? footer : null}
   </View>;
 }
 
@@ -362,11 +367,13 @@ function runEntryAction(action, entry, { onOpenActivity, onEdit, onDelete, onAdd
   else if (action.key === 'delete') onDelete?.(entry);
 }
 
-function DayGrid({ entries, layout, ...cardProps }) {
+function DayGrid({ entries, layout, recycle, ...cardProps }) {
   if (!entries.length) return null;
-  return <View style={[styles.grid, { gap: layout.gap }]}>
-    {entries.map(entry => <HistoryEntryCard key={entry.key} entry={entry} width={layout.width} {...cardProps} />)}
-  </View>;
+  const style = [styles.grid, { gap: layout.gap }];
+  const cards = block => block.map(entry => <HistoryEntryCard key={entry.key} entry={entry} width={layout.width} {...cardProps} />);
+  return recycle ? <RecycledRows entries={entries} {...recycle} itemWidth={layout.width} gap={layout.gap} style={style}>
+    {cards}
+  </RecycledRows> : <View style={style}>{cards(entries)}</View>;
 }
 
 // A waiting day loads itself once the platform reports it on or near the
@@ -453,6 +460,7 @@ export function HistoryDayGroup({
   onLoadDay,
   onRetryDay,
   watchDay,
+  recycleRows = false,
   display = 'grid',
 }) {
   const copy = mergeLabels(labels);
@@ -466,6 +474,9 @@ export function HistoryDayGroup({
     labels: copy, palette: colors, layout, onOpen: onOpenEntry, onOpenActivity,
     onEdit: onEditEntry, onDelete: onDeleteEntry, onAddToList, webActions,
   };
+  const recycle = section => (recycleRows && watchDay ? { watchDay, watchKey: `${day.key}:${section}` } : undefined);
+  const more = day.hasMore ? <MoreOfDay day={day} copy={copy} colors={colors} watchDay={watchDay}
+    onLoadMore={onLoadMore} /> : null;
   // The list reads as one run of rows, so it has no day headings.
   return <View style={asList ? styles.listDay : styles.dayGroup}>
     {asList ? null : <View style={[styles.dayHeader, { borderBottomColor: colors.border }]}>
@@ -488,15 +499,15 @@ export function HistoryDayGroup({
           disabled={day.loading} busy={day.loading} onPress={() => onLoadDay?.(day)} />
       </>}
     </View> : <>
-      {asList ? <DayList entries={entries} {...gridProps} /> : <>
+      {asList ? <DayList entries={entries} {...gridProps} recycle={recycle('list')} footer={more} /> : <>
         <DayGrid entries={entries.filter(entry => !SQUARE_TYPES.has(entry.mediaType) && entry.mediaType !== 'video')}
-          {...gridProps} />
-        <DayGrid entries={entries.filter(entry => SQUARE_TYPES.has(entry.mediaType))} {...gridProps} />
+          {...gridProps} recycle={recycle('posters')} />
+        <DayGrid entries={entries.filter(entry => SQUARE_TYPES.has(entry.mediaType))} {...gridProps}
+          recycle={recycle('squares')} />
         <DayGrid entries={entries.filter(entry => entry.mediaType === 'video')} {...gridProps}
-          layout={libraryGridLayout(viewportWidth, 'comfortable')} />
+          layout={libraryGridLayout(viewportWidth, 'comfortable')} recycle={recycle('videos')} />
       </>}
-      {day.hasMore ? <MoreOfDay day={day} copy={copy} colors={colors} watchDay={watchDay}
-        onLoadMore={onLoadMore} /> : null}
+      {asList ? null : more}
     </>}
   </View>;
 }
@@ -977,6 +988,7 @@ export function HistoryFeed({
   webActions = false,
   onAddToList,
   watchDay,
+  recycleRows = false,
   display = 'grid',
   layoutChoice = false,
   // The platform draws the filters itself (a presentation sheet), so the feed does not.
@@ -1062,7 +1074,7 @@ export function HistoryFeed({
       display={display} palette={colors} onOpenEntry={onOpenEntry} onOpenActivity={onOpenActivity}
       webActions={webActions} onAddToList={onAddToList}
       onEditEntry={onEditEntry} onDeleteEntry={onDeleteEntry} onLoadMore={onLoadMore}
-      onLoadDay={onLoadDay} onRetryDay={onRetryDay} watchDay={watchDay} />)}</View>) : null}
+      onLoadDay={onLoadDay} onRetryDay={onRetryDay} watchDay={watchDay} recycleRows={recycleRows} />)}</View>) : null}
 
     {chrome && model.pagination && model.pagination.pageCount > 1 ? <View style={styles.pagination}>
       <Button label={copy.previousPage} size="sm" tone="surface" palette={buttonPalette(colors)}
