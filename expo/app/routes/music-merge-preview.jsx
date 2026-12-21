@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text } from 'react-native';
 import { AlbumMergePicker, ArtistPage } from '../../../frontend/ui/MusicParts';
-import { SheetModal } from '../components/MusicParts';
+import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { mediaCardPalette, palette } from '../theme';
 
 // Review-only route: the real shared ArtistPage and AlbumMergePicker with
@@ -88,9 +88,8 @@ export default function MusicMergePreview() {
       onHistory={() => {}}
       onMergeAlbums={() => setMergeOpen(true)}
     />
-    <SheetModal open={mergeOpen} title="Merge duplicate albums" subtitle={artist.name}
-      onClose={() => { setMergeOpen(false); setShowPlan(false); }}>
-      <AlbumMergePicker
+    {renderBrowseSheet({ open: mergeOpen, title: 'Merge duplicate albums', subtitle: artist.name, subtitleColor: palette.textMuted,
+      onClose: () => { setMergeOpen(false); setShowPlan(false); }, children: <AlbumMergePicker
         palette={palette}
         groups={groups}
         sourceId={sourceId}
@@ -99,9 +98,6 @@ export default function MusicMergePreview() {
         onPickSource={id => { setSourceId(id); setShowPlan(false); }}
         onPickSurvivor={id => { setSurvivorId(id); setShowPlan(false); }}
         onPreview={() => setShowPlan(true)}
-        onConfirm={() => { setMergeOpen(false); setShowPlan(false); }}
-      />
-      <View style={{ height: 24 }} />
-    </SheetModal>
+        onConfirm={() => { setMergeOpen(false); setShowPlan(false); }} /> })}
   </ScrollView>;
 }

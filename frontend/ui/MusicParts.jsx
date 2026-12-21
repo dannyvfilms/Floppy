@@ -146,7 +146,8 @@ export function AlbumMergePicker({ groups = [], palette, sourceId, survivorId, p
   const ready = sourceId != null && survivorId != null && sourceId !== survivorId && !busy;
   const albumLine = album => [album.releaseType || 'Unknown type', album.year,
     album.trackCount != null ? count(album.trackCount, 'track', 'tracks') : null].filter(Boolean).join(' · ');
-  const options = groups.flatMap(group => group.albums.map(album => ({ value: album.id, label: `${album.title} · ${albumLine(album)}` })));
+  const options = groups.flatMap(group => group.albums.map(album => ({ value: album.id, label: `${albumLine(album)} · ${album.title}` })));
+  // The type/year/tracks come first because duplicates share a title and a trigger truncates its tail.
   // C-SELECT: a long list of albums is a select trigger showing its current value, not a column of radio rows.
   const pickList = (label, selectedId, onPick) => <SelectField label={label} name={label} options={options}
     value={selectedId} placeholder="Choose an album" palette={palette} onChange={event => onPick(event.target.value)} />;

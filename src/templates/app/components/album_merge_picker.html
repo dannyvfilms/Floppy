@@ -19,7 +19,7 @@
           {% for group_title, group_albums in duplicate_groups %}
             <optgroup label="{{ group_title }}">
               {% for album in group_albums %}
-                <option value="{{ album.id }}">
+                <option value="{{ album.id }}"{% if forloop.parentloop.first and forloop.counter == 2 %} selected{% endif %}>
                   {{ album.title }} — {% if album.release_type %}{{ album.release_type }}{% else %}{% translate "Unknown type" %}{% endif %}{% if album.release_date %} ({{ album.release_date.year }}){% endif %} · {{ album.tracklist.count }} {% translate "tracks" %}
                 </option>
               {% endfor %}
