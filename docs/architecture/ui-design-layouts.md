@@ -796,9 +796,10 @@ anatomy (C-ROW web); FormSaveBar only for staged preferences; URLs per destinati
 - Must: one title, one scroll owner, the draft survives failure, actions stay reachable with the keyboard open.
 - Must: the commit is the one primary action in the header toolbar (web: footer), never a button in the body; a destructive commit asks first, and only that confirmation holds a filled danger button.
 - Must: a sheet header with a subtitle keeps the title on the close button's line, with the subtitle hanging below it.
+- Must: the toolbar is one 44 pt line below the grabber (top inset 20, side inset 16): Cancel as a plain text button leading, the title centred, the primary as a capsule trailing, all on the same centre line. A subtitle hangs under the title and never moves the buttons. No control touches the sheet's top edge.
 - Default: action placement per F-PLAT.4.
 - Default: a sheet that picks between items is a RowGroup of one-word select rows with a value-row result group; it shows the result when the choice is valid, so it has no Preview button, no intro paragraph and one short footer (C-ROW.6).
-- Review: a sheet that grows its own navigation, Save in two places, a dialog far wider than its fields, a filled button resting in a sheet body.
+- Review: a sheet that grows its own navigation, Save in two places, a dialog far wider than its fields, a filled button resting in a sheet body, toolbar buttons riding the top edge or off the title's line, a square-cornered primary in a sheet toolbar.
 
 Behaviour and placement stand (ui-modernization interaction contract, sheet and
 tracking families, F-PLAT.4). This adds visual balance.

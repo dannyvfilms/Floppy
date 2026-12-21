@@ -26,6 +26,7 @@ export function Button({
   icon,
   expanded,
   iconOnly = false,
+  shape = 'rounded', // 'pill' is the capsule a sheet toolbar's primary action takes (A-EDITOR)
 }) {
   // Busy is a pending command, even when the caller has no other validation.
   const disabled = unavailable || busy;
@@ -63,7 +64,7 @@ export function Button({
         backgroundColor: pressed ? colors.pressed : hovered ? colors.hovered : colors.background,
         borderColor: colors.border,
         borderWidth: large ? 0 : 1,
-        borderRadius: palette.radius ?? 6,
+        borderRadius: shape === 'pill' ? 999 : palette.radius ?? 6,
         opacity: disabled ? 0.5 : 1,
         paddingVertical: large ? 12 : size === 'sm' ? 6 : 8,
         paddingHorizontal: large ? 16 : width === 'full' ? 12 : 10,

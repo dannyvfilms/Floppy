@@ -21,6 +21,9 @@ function SheetDismissal({ onDismissed }) {
   return null;
 }
 
+const TOOLBAR_LINE = 44;
+const toolbarSlot = { height: TOOLBAR_LINE, justifyContent: 'center' };
+
 const ghostToolbarPalette = palette => ({ ...palette, ghost: {
   background: 'transparent', pressed: palette.surfaceStrong, hovered: palette.surfaceStrong,
   text: palette.textSecondary || palette.text, border: 'transparent',
@@ -62,22 +65,30 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
     onPress: primaryAction.onPress, disabled: Boolean(primaryAction.disabled || primaryAction.busy),
   }] : [];
   const body = typeof children === 'function' ? children({ rail }) : children;
-  const headerTitle = <View style={toolbar ? { flex: 1, alignItems: 'center', marginRight: nativeClose ? 52 : 0, transform: [{ translateY: nativeClose ? -NATIVE_CLOSE_LIFT : 0 }] } : { marginRight: 52, gap: 3, transform: [{ translateY: nativeClose ? -NATIVE_CLOSE_LIFT : 0 }] }}>
-    <Title size="sheet" level={1} numberOfLines={1} color={titleColor} style={toolbar ? { textAlign: 'center' } : undefined}>{title}</Title>
+  // Toolbar header (Apple HIG sheet toolbar): Cancel, title and the primary action share one 44pt line set
+  // below the grabber, and a subtitle hangs under the title. Centring the row on a title-plus-subtitle block
+  // pushed the buttons against the sheet's top edge.
+  const headerTitle = toolbar ? <View style={{ flex: 1, alignItems: 'center', marginRight: nativeClose ? 52 : 0, transform: [{ translateY: nativeClose ? -NATIVE_CLOSE_LIFT : 0 }] }}>
+    <View style={{ height: nativeClose ? undefined : TOOLBAR_LINE, justifyContent: 'center' }}>
+      <Title size="sheet" level={1} numberOfLines={1} color={titleColor} style={{ textAlign: 'center' }}>{title}</Title>
+    </View>
+    {subtitle ? <Text numberOfLines={2} style={{ color: subtitleColor, fontSize: 13, lineHeight: 18, textAlign: 'center' }}>{subtitle}</Text> : null}
+  </View> : <View style={{ marginRight: 52, gap: 3, transform: [{ translateY: nativeClose ? -NATIVE_CLOSE_LIFT : 0 }] }}>
+    <Title size="sheet" level={1} numberOfLines={1} color={titleColor}>{title}</Title>
     {subtitle ? <Text numberOfLines={2} style={{ color: subtitleColor, fontSize: 13, lineHeight: 18 }}>{subtitle}</Text> : null}
   </View>;
   return <SheetContainer snapPoints={snapPoints} showDragIndicator contentPadding={0} dismissGuarded={dismissGuarded} preventInteractiveDismiss={editorToolbar}
     onDismiss={dismissGuarded ? requestClose : (navigationDismiss || onClose)} {...props}>
     <SheetHost nativeClose={nativeClose} onClose={requestClose}
       railItems={rail ? railItems : null} railButtons={railPrimary} railValue={railValue} onRailChange={onRailChange}><RailModalProvider enabled={hostNestedOverlays}><View style={{ flex: 1 }}>
-      {title ? toolbar ? <View style={{ minHeight: 80, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: nativeClose ? 16 : 16 + insets.left, paddingRight: nativeClose ? 16 : 16 + insets.right }}>
+      {title ? toolbar ? <View style={{ minHeight: 80, paddingTop: nativeClose ? 0 : 20, paddingBottom: 8, flexDirection: 'row', alignItems: nativeClose ? 'center' : 'flex-start', gap: 8, paddingLeft: nativeClose ? 16 : 16 + insets.left, paddingRight: nativeClose ? 16 : 16 + insets.right }}>
         {back ? <SheetBackButton label={back.label} onPress={back.onPress} palette={palette} /> : null}
-        {!nativeClose && cancelLabel ? <Button label={cancelLabel} tone="ghost" size="sm"
-          disabled={Boolean(primaryAction?.busy)} onPress={requestClose} palette={ghostToolbarPalette(palette)} /> : null}
+        {!nativeClose && cancelLabel ? <View style={toolbarSlot}><Button label={cancelLabel} tone="ghost" size="base"
+          disabled={Boolean(primaryAction?.busy)} onPress={requestClose} palette={ghostToolbarPalette(palette)} /></View> : null}
         {headerTitle}
-        {!nativeClose && primaryAction ? <Button label={primaryAction.label} pendingLabel={primaryAction.pendingLabel}
-          size="sm" busy={primaryAction.busy} disabled={primaryAction.disabled} onPress={primaryAction.onPress} palette={palette} />
-          : !nativeClose && !cancelLabel && onClose ? <SheetCloseButton onPress={requestClose} color={titleColor} /> : null}
+        {!nativeClose && primaryAction ? <View style={toolbarSlot}><Button label={primaryAction.label} pendingLabel={primaryAction.pendingLabel}
+          size="base" shape="pill" busy={primaryAction.busy} disabled={primaryAction.disabled} onPress={primaryAction.onPress} palette={palette} /></View>
+          : !nativeClose && !cancelLabel && onClose ? <View style={toolbarSlot}><SheetCloseButton onPress={requestClose} color={titleColor} /></View> : null}
       </View> : <View style={{ minHeight: 80, paddingBottom: 8, paddingLeft: 16 + (nativeClose ? 0 : insets.left), paddingRight: 16, justifyContent: subtitle ? 'flex-start' : 'center', paddingTop: subtitle && !nativeClose ? 16 : 0, alignItems: 'flex-start' }}>
         {/* The title line sits on the close button's centre line whether or not a subtitle follows it;
             a subtitle hangs below instead of pushing the title up (a centred block put the title above the X). */}
