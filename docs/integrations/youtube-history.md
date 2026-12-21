@@ -225,9 +225,11 @@ track that day again.
 
 Elapsed playback takes priority over a reported position. A reported position
 supplies the watch-time proxy for an ordinary finite video when no
-earlier playback boundary is known. History marks this as an estimate because
-seeking and rewatching can make position differ from elapsed time. Statistics
-uses the same value. A plausible published runtime counts when no position or
+earlier playback boundary is known. History displays an uncapped position without
+the estimate marker, and Statistics counts it as reported. The evidence remains
+`resume_position` because seeking and rewatching can make position differ from
+elapsed time. A position capped by another boundary remains an estimate. A
+plausible published runtime counts when no position or
 later start is available. For extreme, active live or
 uncertain archived runtimes, use nearby evidence or leave time unknown when the
 evidence is insufficient. Shorts routes, player broadcast flags and an explicit

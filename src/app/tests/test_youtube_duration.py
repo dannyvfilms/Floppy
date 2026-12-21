@@ -203,6 +203,13 @@ class YouTubeDurationTests(TestCase):
         invalidate.assert_not_called()
         self.assertEqual(self.duration(play), 900)
 
+    @patch("app.statistics_cache.invalidate_statistics_days")
+    def test_reported_position_refreshes_statistics_even_when_seconds_match(self, invalidate):
+        play = self.play("reported-position", 900, progress=500, estimated_seconds=500,
+                         duration_evidence=["profile_gap"])
+        self.reconcile(play)
+        invalidate.assert_called_once_with(self.user.pk, {"20260910"}, reason="youtube_duration_evidence")
+
     def sessions(self):
         """Nine earlier sessions of 20 minutes each, with 10 minute gaps."""
         for day in range(1, 10):

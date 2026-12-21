@@ -67,6 +67,7 @@ class VideoStatisticsTests(TestCase):
     def test_reconciled_positions_refresh_history_and_statistics(self):
         from app.history_entry_builders import _build_video_play_entry
         from app.services.youtube_duration import reconcile_days
+        from app.statistics_trends import _read_video_playback
 
         when = timezone.now()
         plays = []
@@ -91,9 +92,28 @@ class VideoStatisticsTests(TestCase):
             self.assertEqual(history["watch_seconds"], expected)
             self.assertEqual(history["resume_seconds"], expected)
             self.assertEqual(history["duration_evidence"], ["resume_position"])
-            self.assertTrue(history["is_estimate"])
+            self.assertFalse(history["is_estimate"])
+        playback = _read_video_playback(self.user.pk, [play.video.item_id for play in plays])
+        for play in plays:
+            self.assertEqual(playback[play.video.item_id], {"observed": 0, "reported": 1, "estimated": 0})
         data = get_statistics_data(self.user, start_date=None, end_date=None)
         self.assertEqual(data["minutes_per_media_type"][MediaTypes.VIDEO.value], 47)
+
+    def test_capped_positions_remain_estimates(self):
+        from app.history_entry_builders import _build_video_play_entry
+        from app.statistics_trends import _read_video_playback
+
+        video = self._video("capped", 600)
+        play = VideoPlay.objects.create(
+            video=video, external_id="youtube:capped", end_date=timezone.now(),
+            progress=500, estimated_seconds=300,
+            duration_evidence=["resume_position", "history_order_window"],
+        )
+        self.assertTrue(_build_video_play_entry(play)["video_history"]["is_estimate"])
+        self.assertEqual(
+            _read_video_playback(self.user.pk, [video.item_id])[video.item_id],
+            {"observed": 0, "reported": 0, "estimated": 1},
+        )
 
     def test_measured_zero_is_not_a_missing_duration(self):
         from app.statistics_day_builder import build_stats_for_day

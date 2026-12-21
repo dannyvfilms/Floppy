@@ -15,6 +15,7 @@ from app.models import Episode, Movie, Sources, VideoPlay
 from app.play_duration import (
     VIDEO_DAY_SECONDS,
     VIDEO_MAX_SYNC_WINDOW,
+    is_reported_video_position,
     tracked_video_play_seconds,
 )
 from app.services.video_format import effective_format
@@ -458,6 +459,7 @@ def reconcile_days(user_id, days, *, metrics=None):
     metrics = Counter() if metrics is None else metrics
     changed_days = set()
     evidence_days = set()
+    confidence_days = set()
     changed_count = 0
     # Coalesce nearby dates, without loading an entire sparse history at once.
     blocks = []
@@ -495,6 +497,7 @@ def reconcile_days(user_id, days, *, metrics=None):
                     if (p.estimated_seconds, p.duration_evidence) == (seconds, evidence):
                         continue
                     before = tracked_video_play_seconds(p)
+                    was_reported = is_reported_video_position(p.progress, before, p.duration_evidence)
                     p.estimated_seconds, p.duration_evidence = seconds, evidence
                     after = tracked_video_play_seconds(p)
                     changed.append(p)
@@ -502,6 +505,8 @@ def reconcile_days(user_id, days, *, metrics=None):
                     if before == after:
                         metrics["evidence_only"] += 1
                         evidence_days.add(history_day_key(p.end_date))
+                        if was_reported != is_reported_video_position(p.progress, after, evidence):
+                            confidence_days.add(history_day_key(p.end_date))
                         continue
                     metrics["effective_changed"] += 1
                     metrics["from_unknown"] += int(before is None)
@@ -523,6 +528,11 @@ def reconcile_days(user_id, days, *, metrics=None):
     if evidence_days - changed_days - {None}:
         invalidate_history_days(user_id, evidence_days - changed_days - {None},
                                 reason="youtube_duration_evidence")
+    if confidence_days - changed_days - {None}:
+        from app.statistics_cache import invalidate_statistics_days
+
+        invalidate_statistics_days(user_id, confidence_days - changed_days - {None},
+                                   reason="youtube_duration_evidence")
     days = sorted(changed_days - {None})
     if days:
         metrics["dates_invalidated"] += len(days)
