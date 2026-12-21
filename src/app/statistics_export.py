@@ -58,7 +58,7 @@ _URLISH_START = re.compile(r"^(https?:)?//")
 
 
 def _urlish(value):
-    """True for a link or a root-relative path; linear-time on any input."""
+    """Report whether a string is a link or root-relative path, in linear time."""
     if _URLISH_START.match(value):
         return True
     return value.startswith("/") and len(value) > 1 and not value[1].isspace() and not any(
@@ -153,7 +153,7 @@ def _excluded_type(path, wanted):
 
 
 def _label_excluded(label, wanted):
-    """A chart point or series named for a media type the user filtered out."""
+    """Report whether a chart point or series is named for a filtered-out media type."""
     if wanted is None:
         return False
     text = str(label).strip().lower()
