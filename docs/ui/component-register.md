@@ -5,8 +5,13 @@
 The existing Activity History displays position observations and estimate reasons
 through its shared history data. Web retains the legacy `fill_history.html`
 presentation. Expo uses `DetailFeatures` in the adaptive sheet. The component
-layouts remain unchanged. Web migration remains tracked with the history modal.
-Browser, iOS and Android rendering require separate runtime verification.
+layouts remain unchanged. This is a partial, coexisting implementation. The web
+modal remains a consumer of the legacy template until its shared replacement
+supports the existing activity and edit actions.
+
+Web runtime was verified with synthetic Activity History data. Android runtime
+was verified in Expo Go with a synthetic response. iOS uses the shared timeline
+response and remains unverified at runtime.
 
 Select the canonical interaction with `npm run ui:find` before using the rollout
 entries below. The [interaction contract](../architecture/ui-modernization.md#interaction-contract-required-before-ui-edits)
