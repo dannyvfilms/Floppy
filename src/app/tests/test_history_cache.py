@@ -584,7 +584,8 @@ class MusicHistoryOwnershipTests(TestCase):
             if entry["media_type"] == MediaTypes.MUSIC.value
         ]
         self.assertEqual(len(music_entries), 1)
-        self.assertEqual(music_entries[0]["title"], "History Album")
+        self.assertEqual(music_entries[0]["title"], "Owned Music")
+        self.assertEqual(music_entries[0]["album"]["title"], "History Album")
         self.assertEqual(music_entries[0]["play_count"], 1)
         self.assertIn(
             self.day_key, history_cache.build_history_index(self.user, "repeats")
