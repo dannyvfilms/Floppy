@@ -44,7 +44,7 @@ class Migration(migrations.Migration):
             name="progress_volumes",
             field=models.PositiveIntegerField(
                 blank=True,
-                help_text="Volumes read, counted separately from chapters. Leave empty if you do not track volumes.",
+                help_text="Counted separately from chapters.",
                 null=True,
             ),
         ),
@@ -65,7 +65,7 @@ class Migration(migrations.Migration):
             name="progress_volumes",
             field=models.PositiveIntegerField(
                 blank=True,
-                help_text="Volumes read, counted separately from chapters. Leave empty if you do not track volumes.",
+                help_text="Counted separately from chapters.",
                 null=True,
             ),
         ),
