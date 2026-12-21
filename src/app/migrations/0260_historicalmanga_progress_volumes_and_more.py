@@ -35,7 +35,7 @@ def _reinstall_item_triggers(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("app", "0244_item_video_format"),
+        ("app", "0259_archive_asset_failed_url"),
     ]
 
     operations = [
