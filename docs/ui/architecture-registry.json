@@ -4436,6 +4436,35 @@
         }
       }
     },
+    "frontend/ui/SeasonPicker.jsx": {
+      "kind": "presentation",
+      "components": [
+        "SeasonPicker"
+      ],
+      "register": "DETAIL",
+      "purpose": "The season page's \"Season N\" title that opens the show's other seasons, shared by the web title block and the native detail headers.",
+      "design": {
+        "kind": "composition",
+        "families": [
+          "selection"
+        ],
+        "reuse": "DropdownMenu and DropdownItem list the show's seasons from a trigger that names the current one."
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Breaking Bad season 5 in desktop Chromium: arrow-only trigger on one line with the dates; the menu lists Specials and seasons 1-5 with the current one checked."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator, Breaking Bad season 2: the picker lists Specials and seasons 1-5, and choosing Season 4 opened that season."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Android runtime has not been exercised."
+        }
+      }
+    },
     "frontend/ui/DetailActivitySubtitle.jsx": {
       "kind": "presentation",
       "components": [
@@ -5641,6 +5670,34 @@
         "android": {
           "status": "unverified",
           "evidence": "Implemented in Expo with React Native primitives and native SVG adapters. Current emulator visual and interaction comparison pending."
+        }
+      }
+    },
+    "frontend/ui/relatedTitleModel.js": {
+      "components": [
+        "RELATED_CATEGORY_ORDER",
+        "RELATED_CATEGORY_LABELS",
+        "STEAM_DLCS_CATEGORY",
+        "relatedCategoryForSection",
+        "relatedModeOptions",
+        "normalizeRelatedMode",
+        "selectRelatedSections",
+        "selectSteamDlcs",
+        "relatedModeLabel"
+      ],
+      "register": "DETAIL-RELATED",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "scripts/relatedTitleModel.test.mjs covers the display-mode rules and the UI bundle build passes; no browser render of the picker was run for #2335."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Same shared logic module consumed through DetailRelated on native; no iOS simulator render was run for #2335."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Same shared logic module consumed through DetailRelated on native; no Android emulator render was run for #2335."
         }
       }
     },
@@ -7802,6 +7859,10 @@
     "frontend/ui/mountDetailTrackSplit.jsx": {
       "register": "DETAIL",
       "purpose": "Mount shared detail tracking controls and bridge actions to the server fallback."
+    },
+    "frontend/ui/mountDetailSeasonPicker.js": {
+      "register": "DETAIL",
+      "purpose": "Mount the shared season picker over the server-rendered season links and open the chosen season."
     },
     "frontend/ui/mountDetailActivitySubtitle.jsx": {
       "register": "DETAIL",
