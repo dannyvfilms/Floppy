@@ -99,6 +99,16 @@ class RefreshGameTagTests(TestCase):
         row = VideoGameTag.objects.get(item=self.item)
         self.assertEqual((row.game_title, row.release_year, row.game_id), ("Minecraft", "2009", ""))
 
+    def test_shorts_player_rate_limit_sets_the_cooldown_and_keeps_the_page_result(self):
+        error = youtube_game.WatchPageRateLimitedError(1800)
+        with (
+            patch("app.services.youtube_game.fetch_reel_games", side_effect=error),
+            patch("app.services.youtube_game.cache_add", return_value=True) as cooldown,
+        ):
+            self.assertEqual(self._refresh(_page(), runtime=63), "rate_limited")
+        cooldown.assert_called_once_with(youtube_game.RATE_LIMIT_KEY, timeout=1800)
+        self.assertEqual(VideoGameTag.objects.get(item=self.item).runtime_seconds, 63)
+
     def test_a_long_video_is_not_sent_to_the_shorts_player(self):
         with patch("app.services.youtube_game.fetch_reel_games") as asked:
             self.assertEqual(self._refresh(_page(), runtime=600), "not_found")

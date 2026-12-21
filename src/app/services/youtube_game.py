@@ -140,10 +140,11 @@ def extract_reel_games(reel_data):
 
 
 def fetch_reel_games(video_id):
-    """Ask the Shorts player for a video's game. Empty on any failure.
+    """Ask the Shorts player for a video's game. Empty on any other failure.
 
     Best effort: the watch page already answered, so a failure here must not mark
-    the video unavailable.
+    the video unavailable. A rate limit is raised so the caller sets the shared
+    cooldown.
     """
     if not VIDEO_ID.match(video_id):
         return []
@@ -168,7 +169,10 @@ def fetch_reel_games(video_id):
             stream=True,
         ) as response:
             if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
-                return []
+                cooldown = RATE_LIMIT_BACKOFF_SECONDS
+                with suppress(ValueError):
+                    cooldown = max(cooldown, int(response.headers.get("Retry-After", "")))
+                raise WatchPageRateLimitedError(cooldown)
             response.raise_for_status()
             raw = response.raw.read(MAX_BYTES + 1, decode_content=True)
         if len(raw) > MAX_BYTES:
@@ -294,8 +298,18 @@ def refresh_game_tag(item_id):
             },
         )
         return status
+    reel_cooldown = None
     if not games and runtime is not None and 0 < runtime <= SHORTS_MAX_SECONDS:
-        games = fetch_reel_games(item.media_id)
+        try:
+            games = fetch_reel_games(item.media_id)
+        except WatchPageRateLimitedError as exc:
+            # Keep what the watch page gave; stop the batch like a watch-page 429.
+            reel_cooldown = exc.args[0]
+            if cache_add(RATE_LIMIT_KEY, timeout=reel_cooldown) is not False:
+                logger.warning(
+                    "youtube_game: shorts player rate limited cooldown_seconds=%s",
+                    reel_cooldown,
+                )
     # The first game is the one the watch page leads with.
     game = games[0] if games else None
     if already_found and not game:
@@ -348,6 +362,8 @@ def refresh_game_tag(item_id):
             days_by_user[user_id].add(history_cache.history_day_key(watched_at))
         for user_id, days in days_by_user.items():
             statistics_sync.mark_days(user_id, days, reason="youtube_runtime")
+    if reel_cooldown is not None:
+        return RATE_LIMITED
     return VideoGameTag.Status.FOUND if game else VideoGameTag.Status.NOT_FOUND
 
 
