@@ -37,6 +37,10 @@ HEADERS = {
     ),
     "Accept-Language": "en-US,en;q=0.9",
 }
+REEL_URL = "https://www.youtube.com/youtubei/v1/reel/reel_item_watch?prettyPrint=false"
+REEL_CLIENT_VERSION = "2.20261217.11.00"
+# Longest a Short can be (3 minutes), plus slack for the stored runtime.
+SHORTS_MAX_SECONDS = 190
 MARKER = "var ytInitialData = "
 PLAYER_MARKER = "var ytInitialPlayerResponse = "
 MAX_RUNTIME_SECONDS = 2**31 - 1
@@ -108,6 +112,70 @@ def extract_games(initial_data):
                     }
                 )
     return games
+
+
+def extract_reel_games(reel_data):
+    """Return the game a Shorts player chip names, from a reel response.
+
+    A Short's watch page leaves the Games section out; the Shorts player has the
+    chip (Gaming icon) and the same title and year in its description panel. That
+    chip opens the creator's channel, so there is no YouTube game id here.
+    """
+    nodes = list(_walk(reel_data))
+    titles = []
+    for node in nodes:
+        chip = node.get("shortsSuggestedActionViewModel")
+        if isinstance(chip, dict) and (chip.get("icon") or {}).get("iconType") == "GAMING":
+            title = ((chip.get("text") or {}).get("content") or "").strip()
+            if title:
+                titles.append(title)
+    years = {}
+    for node in nodes:
+        attribute = node.get("videoAttributeViewModel")
+        if isinstance(attribute, dict):
+            years.setdefault(
+                (attribute.get("title") or "").strip(), str(attribute.get("subtitle") or "")
+            )
+    return [{"title": t, "game_id": "", "year": years.get(t, "")} for t in titles[:1]]
+
+
+def fetch_reel_games(video_id):
+    """Ask the Shorts player for a video's game. Empty on any failure.
+
+    Best effort: the watch page already answered, so a failure here must not mark
+    the video unavailable.
+    """
+    if not VIDEO_ID.match(video_id):
+        return []
+    body = {
+        "context": {
+            "client": {
+                "clientName": "WEB",
+                "clientVersion": REEL_CLIENT_VERSION,
+                "hl": "en",
+                "gl": "US",
+            }
+        },
+        "playerRequest": {"videoId": video_id},
+        "disablePlayerResponse": True,
+    }
+    try:
+        with requests.post(
+            REEL_URL,
+            json=body,
+            headers={**HEADERS, "Origin": "https://www.youtube.com"},
+            timeout=TIMEOUT,
+            stream=True,
+        ) as response:
+            if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
+                return []
+            response.raise_for_status()
+            raw = response.raw.read(MAX_BYTES + 1, decode_content=True)
+        if len(raw) > MAX_BYTES:
+            return []
+        return extract_reel_games(json.loads(raw))
+    except (requests.RequestException, ValueError):
+        return []
 
 
 def fetch_watch_page(video_id):
@@ -226,6 +294,8 @@ def refresh_game_tag(item_id):
             },
         )
         return status
+    if not games and runtime is not None and 0 < runtime <= SHORTS_MAX_SECONDS:
+        games = fetch_reel_games(item.media_id)
     # The first game is the one the watch page leads with.
     game = games[0] if games else None
     if already_found and not game:
