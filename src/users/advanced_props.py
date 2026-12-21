@@ -76,6 +76,31 @@ def _advanced_labels() -> dict[str, object]:
                 "Only a superuser can change this setting or clear the cache."
             ),
             "status": _("Status:"),
+            "archiveForced": _(
+                "LOCAL_ARCHIVE is on, so image caching is forced on even if "
+                "the saved preference is off. Turn the environment variable off "
+                "and restart Floppy to return to the saved setting."
+            ),
+            "archiveTitle": _("Local library archive"),
+            "archiveIntro": _(
+                "Tracked covers and stored metadata are kept under the Floppy "
+                "data directory. Archived artwork is protected from stale "
+                "cleanup and Clear Image Cache while the item stays tracked."
+            ),
+            "archiveTracked": _("Tracked items"),
+            "archiveReady": _("Archived artwork"),
+            "archivePending": _("Pending"),
+            "archiveUnavailable": _("Unavailable"),
+            "archiveMissing": _("Known missing"),
+            "archiveBytes": _("Archive size"),
+            "archiveLastScan": _("Last scan: {when}"),
+            "archiveNever": _("not yet run"),
+            "archiveReconcile": _("Reconcile archive now"),
+            "archiveStorage": _(
+                "Archive storage is not writable. Existing good files are kept; "
+                "new artwork will be retried after storage is repaired."
+            ),
+            "archiveReconcileError": _("Could not queue archive reconciliation."),
         },
         "cache": {
             "title": _("Cache Management"),
@@ -301,8 +326,14 @@ def advanced_props(request, context: dict[str, object]) -> dict[str, object]:
         ),
         "bugReportUrl": _bug_report_url(context),
         "imageEnabled": bool(context.get("image_caching_enabled")),
+        "imageConfigured": bool(
+            context.get("image_caching_configured", context.get("image_caching_enabled")),
+        ),
         "imageCount": (context.get("image_cache_stats") or {}).get("count", 0),
         "imageSize": context.get("image_cache_size") or "0 B",
+        "archiveEnabled": bool(context.get("archive_enabled")),
+        "archive": context.get("archive_stats") or {},
+        "archiveSize": context.get("archive_size") or "0 B",
         "labels": _advanced_labels(),
         "icons": {
             "logs": file_icon("vertical-sliders"),
@@ -332,6 +363,7 @@ def _advanced_urls(is_superuser: bool) -> dict[str, object]:
             "logs": reverse("export_logs"),
             "updateImageCache": reverse("update_image_cache"),
             "clearImageCache": reverse("clear_image_cache"),
+            "reconcileArchive": reverse("reconcile_local_archive"),
         })
     return urls
 
