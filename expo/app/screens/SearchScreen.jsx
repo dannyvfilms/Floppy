@@ -6,6 +6,7 @@ import { Button } from '../../../frontend/ui/Button';
 import { Screen } from '../components/Screen';
 import { palette } from '../theme';
 import { createSearchTransport } from '../data/searchTransport';
+import { renderSelectRowPicker } from '../surfaces/SelectRowPicker';
 import SearchResultsSlot from '../surfaces/SearchResultsSlot';
 
 // The web page has no search field of its own: the header search (ShellSlot)
@@ -122,7 +123,7 @@ function CreateEntry() {
     <Text style={{ color: palette.textMuted }}>{error || 'Loading...'}</Text>
     {error ? <Button label="Try again" onPress={() => setAttempt(value => value + 1)} /> : null}
   </>;
-  return <ManualEntryView palette={palette} options={options} draft={draft} onChange={change}
+  return <ManualEntryView palette={palette} options={options} renderPicker={renderSelectRowPicker} draft={draft} onChange={change}
     parent={parent} onParentQuery={query => setParent({ query, selectedId: null, results: [], state: 'idle' })}
     onSelectParent={row => setParent({ query: row.title, selectedId: row.id, results: [], state: 'idle' })}
     onRetryParent={() => setParentAttempt(value => value + 1)}

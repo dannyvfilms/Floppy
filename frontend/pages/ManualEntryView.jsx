@@ -7,7 +7,7 @@ import { GroupNote, GroupedSelectRow, GroupedTextRow, RowGroup } from '../ui/Gro
 import { ParentPicker } from '../ui/ParentPicker';
 
 // The adapter supplies choices, form values, parent search and save behavior.
-export function ManualEntryView({ palette, options, draft, onChange, parent, onSelectParent, onParentQuery, onRetryParent, artist, album, onArtistQuery, onSelectArtist, onRetryArtist, onAlbumQuery, onSelectAlbum, onRetryAlbum, onSubmit, saving, message, error }) {
+export function ManualEntryView({ palette, options, renderPicker, draft, onChange, parent, onSelectParent, onParentQuery, onRetryParent, artist, album, onArtistQuery, onSelectArtist, onRetryArtist, onAlbumQuery, onSelectAlbum, onRetryAlbum, onSubmit, saving, message, error }) {
   const [imageFailed, setImageFailed] = useState(false);
   useEffect(() => setImageFailed(false), [draft.image]);
   const type = draft.media_type;
@@ -44,7 +44,7 @@ export function ManualEntryView({ palette, options, draft, onChange, parent, onS
     !episode && options.ratings_enabled ? text('score', 'Score', `0-${options.rating_scale_max}`, 'decimal-pad') : null,
     progress ? text('progress', progressLabel, '') : null,
     !episode ? <GroupedSelectRow key="status" label="Status" value={draft.status} options={options.statuses.map(({ value, label }) => ({ value, label }))}
-      palette={rowPalette} onChange={event => onChange('status', event.target.value)} /> : null,
+      palette={rowPalette} renderPicker={renderPicker} onChange={event => onChange('status', event.target.value)} /> : null,
     !episode ? text('notes', 'Notes', 'Add any notes or comments...', undefined, { multiline: true }) : null,
     !episode ? text('synopsis', 'Description', 'Add a description...', undefined, { multiline: true }) : null,
   ].filter(Boolean);
@@ -52,7 +52,7 @@ export function ManualEntryView({ palette, options, draft, onChange, parent, onS
     <Text role="heading" aria-level={1} style={[styles.title, { color: palette.text }]}>Create Custom Entry</Text>
     <Text style={{ color: palette.textMuted }}>Add a custom media entry to your collection if it's not available in the database.</Text>
     <RowGroup palette={rowPalette}>
-      <GroupedSelectRow label="Media Type" value={type} options={options.media_types.map(({ value, label }) => ({ value, label }))} palette={rowPalette}
+      <GroupedSelectRow label="Media Type" value={type} options={options.media_types.map(({ value, label }) => ({ value, label }))} palette={rowPalette} renderPicker={renderPicker}
         onChange={event => onChange('media_type', event.target.value)} />
     </RowGroup>
     {music ? <View style={styles.pickers}>
