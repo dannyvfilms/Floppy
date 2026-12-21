@@ -40,6 +40,7 @@ from app.models import (
 from app.services.floppy_identity import (
     can_view_identity,
     edition_identities,
+    group_member_identities,
     identity_group_expression,
     member_identities,
 )
@@ -236,7 +237,16 @@ def completed_addresses(tv, *, listed=(), focus_season=None):
         related_season__related_tv_id=tv.pk,
         watched_item_id=F("item_id"),
     ).values("watched_item_id")
-    watched = Q(identity_group__in=Subquery(completed.values("history_group")))
+    # Only plays of this show's own title groups can matter; grouping the
+    # viewer's whole history made every call cost the size of the library.
+    target_items = Item.objects.filter(target_catalog)
+    members = group_member_identities(target_items, viewer_id)
+    relevant = completed.filter(
+        Q(watched_item_id__in=target_items.values("pk"))
+        | Q(watched_item_id__in=members.values("item_id"))
+        | Q(addressed_identity__in=members.values("pk"))
+    )
+    watched = Q(identity_group__in=Subquery(relevant.values("history_group")))
     retained_tracker_plays = Q(pk__in=Subquery(retained_tracker_play_items))
     coordinates = list(
         Item.objects.annotate(identity_group=identity_group_expression(viewer_id))
