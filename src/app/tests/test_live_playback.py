@@ -6,6 +6,7 @@ from threading import Barrier
 from unittest import skipUnless
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import close_old_connections, connection
@@ -14,7 +15,7 @@ from django.urls import reverse, set_script_prefix
 from django.utils import timezone
 
 from app import live_playback
-from app.models import Item, MediaTypes, PlaybackProgress, Sources
+from app.models import Item, ItemProviderLink, MediaTypes, PlaybackProgress, Sources
 
 
 class ScrobbleProgressFloorTests(TestCase):
@@ -268,7 +269,74 @@ class ApplyPlaybackEventImageTests(TestCase):
         state = live_playback.get_user_playback_state(self.user.id)
         self.assertEqual(state["image"], "http://img.example/still.jpg")
         self.assertEqual(state["status"], live_playback.PLAYBACK_STATUS_PAUSED)
+        self.assertEqual(
+            state["image_resolver_version"],
+            live_playback.PLAYBACK_IMAGE_RESOLVER_VERSION,
+        )
         mock_resolve.assert_called_once()
+
+    @patch("app.live_playback._resolve_landscape_image")
+    def test_legacy_cached_image_is_resolved_again(self, mock_resolve):
+        mock_resolve.return_value = (
+            "http://img.example/season-backdrop.jpg",
+            "fallback",
+        )
+        self._apply_play()
+        state = live_playback.get_user_playback_state(self.user.id)
+        state["image"] = "http://img.example/old-episode-still.jpg"
+        state.pop("image_resolver_version", None)
+        live_playback.set_user_playback_state(self.user.id, state)
+        mock_resolve.reset_mock()
+
+        self._apply_play(event_type="media.pause", view_offset_seconds=120)
+
+        state = live_playback.get_user_playback_state(self.user.id)
+        self.assertEqual(state["image"], "http://img.example/season-backdrop.jpg")
+        self.assertEqual(state["image_source"], "fallback")
+        self.assertEqual(
+            state["image_resolver_version"],
+            live_playback.PLAYBACK_IMAGE_RESOLVER_VERSION,
+        )
+        mock_resolve.assert_called_once()
+
+    def test_episode_change_does_not_carry_previous_image(self):
+        first_image = "https://images.example.com/ranma-s02e01.jpg"
+        second_image = "https://images.example.com/ranma-s02e02.jpg"
+        for episode_number, image in ((1, first_image), (2, second_image)):
+            Item.objects.create(
+                media_id="451479",
+                source=Sources.TVDB.value,
+                media_type=MediaTypes.EPISODE.value,
+                title=f"Ranma episode {episode_number}",
+                image=image,
+                season_number=2,
+                episode_number=episode_number,
+            )
+
+        self._apply_play(
+            source=Sources.TVDB.value,
+            media_id="451479",
+            rating_key=None,
+            title="Ranma episode 1",
+            episode_title="Ranma episode 1",
+            season_number=2,
+            episode_number=1,
+        )
+        self._apply_play(
+            source=Sources.TVDB.value,
+            media_id="451479",
+            rating_key=None,
+            title="Ranma episode 2",
+            episode_title="Ranma episode 2",
+            season_number=2,
+            episode_number=2,
+            view_offset_seconds=0,
+        )
+
+        state = live_playback.get_user_playback_state(self.user.id)
+        self.assertEqual(state["episode_number"], 2)
+        self.assertEqual(state["image"], second_image)
+        self.assertEqual(state["image_source"], "primary")
 
     @patch("app.live_playback._resolve_landscape_image")
     def test_resolution_failure_leaves_state_usable(self, mock_resolve):
@@ -293,6 +361,539 @@ class ApplyPlaybackEventImageTests(TestCase):
         self.assertEqual(state["image"], "https://example.com/haruhi.jpg")
         self.assertEqual(state["image_source"], "primary")
         mock_resolve.assert_not_called()
+
+    def test_tvdb_episode_uses_show_artwork_when_episode_image_is_placeholder(self):
+        show_image = "https://images.example.com/tvdb-show.jpg"
+        Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Ranma ½ (2024)",
+            image=show_image,
+        )
+        Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            title="Ranmas Schwäche",
+            image=settings.IMG_NONE,
+            season_number=2,
+            episode_number=1,
+        )
+
+        self._apply_play(
+            source=Sources.TVDB.value,
+            media_id="451479",
+            title="Ranmas Schwäche",
+            series_title="Ranma ½ (2024)",
+            episode_title="Ranmas Schwäche",
+            season_number=2,
+            episode_number=1,
+        )
+
+        state = live_playback.get_user_playback_state(self.user.id)
+        self.assertEqual(state["image"], show_image)
+        self.assertEqual(state["image_source"], "fallback")
+
+    @patch(
+        "app.live_playback._fetch_tmdb_season_backdrop",
+        return_value=(None, "none"),
+    )
+    @patch("app.live_playback._fetch_episode_still")
+    @patch("app.helpers.get_tmdb_backdrop_image")
+    def test_tvdb_episode_uses_tmdb_cross_reference_for_artwork(
+        self,
+        mock_backdrop,
+        mock_fetch,
+        _mock_season_backdrop,
+    ):
+        mock_backdrop.return_value = "https://images.example.com/tvdb-backdrop.jpg"
+        Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Ranma ½ (2024)",
+            image=settings.IMG_NONE,
+            provider_external_ids={"tmdb_id": "259140"},
+        )
+        Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            title="Ranmas Schwäche",
+            image=settings.IMG_NONE,
+            season_number=2,
+            episode_number=1,
+        )
+
+        self._apply_play(
+            source=Sources.TVDB.value,
+            media_id="451479",
+            title="Ranmas Schwäche",
+            series_title="Ranma ½ (2024)",
+            episode_title="Ranmas Schwäche",
+            season_number=2,
+            episode_number=1,
+        )
+
+        mock_fetch.assert_not_called()
+        mock_backdrop.assert_called_once_with(MediaTypes.TV.value, "259140")
+        state = live_playback.get_user_playback_state(self.user.id)
+        self.assertEqual(state["image"], "https://images.example.com/tvdb-backdrop.jpg")
+
+    @patch(
+        "app.live_playback._fetch_tmdb_season_backdrop",
+        return_value=(None, "none"),
+    )
+    @patch("app.live_playback._fetch_episode_still")
+    @patch("app.helpers.get_tmdb_backdrop_image", return_value=None)
+    def test_tvdb_series_uses_stored_tmdb_external_id_for_poster(
+        self,
+        mock_backdrop,
+        mock_fetch,
+        _mock_season_backdrop,
+    ):
+        poster = "https://image.tmdb.org/t/p/w500/the-100-poster.jpg"
+        Item.objects.create(
+            media_id="48866",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="The 100",
+            image=poster,
+            provider_external_ids={"tvdb_id": "268592"},
+        )
+        Item.objects.create(
+            media_id="268592",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            title="Lügen und Geflüster",
+            image=settings.IMG_NONE,
+            season_number=4,
+            episode_number=4,
+        )
+
+        self._apply_play(
+            source=Sources.TVDB.value,
+            media_id="268592",
+            title="Lügen und Geflüster",
+            series_title="The 100",
+            season_number=4,
+            episode_number=4,
+        )
+
+        state = live_playback.get_user_playback_state(self.user.id)
+        self.assertEqual(state["image"], poster)
+        self.assertEqual(state["image_source"], "fallback")
+        mock_backdrop.assert_called_once_with(MediaTypes.TV.value, "48866")
+        mock_fetch.assert_not_called()
+
+    @patch(
+        "app.live_playback._fetch_tmdb_season_backdrop",
+        return_value=(None, "none"),
+    )
+    @patch("app.providers.tmdb.tv")
+    @patch("app.live_playback._fetch_episode_still")
+    @patch("app.helpers.get_tmdb_backdrop_image", return_value=None)
+    def test_tvdb_series_uses_provider_link_for_poster(
+        self,
+        mock_backdrop,
+        mock_fetch,
+        mock_tv,
+        _mock_season_backdrop,
+    ):
+        poster = "https://image.tmdb.org/t/p/w500/the-100-poster.jpg"
+        tmdb_show = Item.objects.create(
+            media_id="48866",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="The 100",
+            image=settings.IMG_NONE,
+        )
+        ItemProviderLink.objects.create(
+            item=tmdb_show,
+            provider=Sources.TVDB.value,
+            provider_media_type=MediaTypes.TV.value,
+            provider_media_id="268592",
+        )
+        Item.objects.create(
+            media_id="268592",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            title="Lügen und Geflüster",
+            image=settings.IMG_NONE,
+            season_number=4,
+            episode_number=4,
+        )
+        mock_tv.return_value = {"image": poster}
+
+        self._apply_play(
+            source=Sources.TVDB.value,
+            media_id="268592",
+            title="Lügen und Geflüster",
+            series_title="The 100",
+            season_number=4,
+            episode_number=4,
+        )
+
+        state = live_playback.get_user_playback_state(self.user.id)
+        self.assertEqual(state["image"], poster)
+        self.assertEqual(state["image_source"], "fallback")
+        mock_tv.assert_called_once_with("48866")
+        mock_fetch.assert_not_called()
+
+    @patch("app.live_playback._fetch_tmdb_season_backdrop")
+    @patch("app.providers.tmdb.tv")
+    @patch("app.helpers.get_tmdb_backdrop_image", return_value=None)
+    def test_tvdb_series_with_multiple_tmdb_matches_does_not_guess(
+        self,
+        mock_backdrop,
+        mock_tv,
+        mock_season_backdrop,
+    ):
+        for media_id in ("48866", "99999"):
+            Item.objects.create(
+                media_id=media_id,
+                source=Sources.TMDB.value,
+                media_type=MediaTypes.TV.value,
+                title="Conflicting show",
+                image=f"https://image.tmdb.org/t/p/w500/{media_id}.jpg",
+                provider_external_ids={"tvdb_id": "268592"},
+            )
+        Item.objects.create(
+            media_id="268592",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            title="Lügen und Geflüster",
+            image=settings.IMG_NONE,
+            season_number=4,
+            episode_number=4,
+        )
+
+        self._apply_play(
+            source=Sources.TVDB.value,
+            media_id="268592",
+            title="Lügen und Geflüster",
+            series_title="The 100",
+            season_number=4,
+            episode_number=4,
+        )
+
+        state = live_playback.get_user_playback_state(self.user.id)
+        self.assertIsNone(state.get("image"))
+        mock_backdrop.assert_not_called()
+        mock_tv.assert_not_called()
+        mock_season_backdrop.assert_not_called()
+
+    def test_mapped_tmdb_show_uses_poster_during_plex_playback(self):
+        poster = "https://image.tmdb.org/t/p/w500/the-100-poster.jpg"
+        item = Item.objects.create(
+            media_id="48866",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="The 100",
+            image=settings.IMG_NONE,
+        )
+        payload = {
+            "event": "media.play",
+            "Metadata": {
+                "type": "episode",
+                "grandparentTitle": "The 100",
+                "title": "The 100 S04E04",
+                "parentIndex": 4,
+                "index": 4,
+                "ratingKey": "rk-the-100-s04e04",
+                "duration": 2600000,
+            },
+        }
+
+        def fake_tv(_media_id):
+            from app.providers import services
+
+            services.require_live_provider(Sources.TMDB.value)
+            return {"image": poster}
+
+        with (
+            patch("app.live_playback._fetch_episode_still", return_value=(None, "none")),
+            patch("app.helpers.get_tmdb_backdrop_image", return_value=None),
+            patch("app.providers.tmdb.tv", side_effect=fake_tv),
+        ):
+            live_playback.apply_plex_event(
+                user_id=self.user.id,
+                payload=payload,
+                playback_media_type=MediaTypes.EPISODE.value,
+                media_id="48866",
+                source=Sources.TMDB.value,
+                mapped_item=item,
+                season_number=4,
+                episode_number=4,
+                store_progress=False,
+            )
+
+        state = live_playback.get_user_playback_state(self.user.id)
+        self.assertEqual(state["image"], poster)
+        self.assertEqual(state["image_source"], "fallback")
+
+
+class LandscapeImageFallbackTests(TestCase):
+    """Now-playing artwork falls back when TMDB has no episode still."""
+
+    def test_tmdb_episode_uses_show_poster_when_still_and_backdrop_are_missing(self):
+        poster = "https://image.tmdb.org/t/p/w500/show-poster.jpg"
+        state = {
+            "media_type": MediaTypes.EPISODE.value,
+            "media_id": "259140",
+            "source": Sources.TMDB.value,
+            "series_title": "Ranma ½ (2024)",
+            "season_number": 2,
+            "episode_number": 1,
+        }
+
+        with (
+            patch(
+                "app.providers.tmdb.tv",
+                return_value={"image": poster},
+            ) as mock_tv,
+            patch("app.helpers.get_tmdb_backdrop_image", return_value=None),
+            patch(
+                "app.live_playback._fetch_episode_still",
+                return_value=(None, "none"),
+            ),
+            patch(
+                "app.live_playback._fetch_tmdb_season_backdrop",
+                return_value=(None, "none"),
+            ),
+        ):
+            image, image_source = live_playback._resolve_landscape_image(state, None)
+
+        self.assertEqual(image, poster)
+        self.assertEqual(image_source, "fallback")
+        mock_tv.assert_called_once_with("259140")
+
+
+class TmdbSeasonBackdropTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def tearDown(self):
+        cache.clear()
+        super().tearDown()
+
+    def test_tmdb_episode_prefers_season_backdrop_over_stored_still(self):
+        episode_still = "https://image.tmdb.org/t/p/w500/episode-still.jpg"
+        season_backdrop = "https://image.tmdb.org/t/p/w1280/season-backdrop.jpg"
+        state_item = Item.objects.create(
+            media_id="259140",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            title="Ranmas Schwäche",
+            image=episode_still,
+            season_number=2,
+            episode_number=1,
+        )
+        state = {
+            "media_type": MediaTypes.EPISODE.value,
+            "media_id": "259140",
+            "source": Sources.TMDB.value,
+            "season_number": 2,
+            "episode_number": 1,
+        }
+
+        with (
+            patch(
+                "app.live_playback._fetch_tmdb_season_backdrop",
+                return_value=(season_backdrop, "primary"),
+            ) as mock_season,
+            patch("app.live_playback._fetch_episode_still") as mock_still,
+            patch("app.helpers.get_tmdb_backdrop_image") as mock_backdrop,
+        ):
+            image, image_source = live_playback._resolve_landscape_image(
+                state, state_item
+            )
+
+        self.assertEqual(image, season_backdrop)
+        self.assertEqual(image_source, "primary")
+        mock_season.assert_called_once_with("259140", 2)
+        mock_still.assert_not_called()
+        mock_backdrop.assert_not_called()
+
+    @patch("app.providers.tmdb.carousel_media")
+    def test_season_backdrop_is_shared_and_cached_across_episodes(self, mock_carousel):
+        mock_carousel.return_value = {
+            "backdrop_path": None,
+            "photos": [{"file_path": "/season-2-backdrop.jpg"}],
+        }
+        states = [
+            {
+                "media_type": MediaTypes.EPISODE.value,
+                "media_id": "259140",
+                "source": Sources.TMDB.value,
+                "season_number": 2,
+                "episode_number": episode_number,
+            }
+            for episode_number in (1, 2)
+        ]
+        expected = (
+            "https://image.tmdb.org/t/p/w1280/season-2-backdrop.jpg",
+            "primary",
+        )
+
+        results = [
+            live_playback._resolve_landscape_image(state, None) for state in states
+        ]
+
+        self.assertEqual(results, [expected, expected])
+        mock_carousel.assert_called_once_with(
+            MediaTypes.SEASON.value,
+            "259140",
+            season_number=2,
+        )
+
+    @patch("app.providers.tmdb.carousel_media")
+    def test_missing_season_backdrop_is_negative_cached(self, mock_carousel):
+        mock_carousel.return_value = {"backdrop_path": None, "photos": []}
+
+        first = live_playback._fetch_tmdb_season_backdrop("259140", 2)
+        second = live_playback._fetch_tmdb_season_backdrop("259140", 2)
+
+        self.assertEqual(first, (None, "none"))
+        self.assertEqual(second, first)
+        mock_carousel.assert_called_once()
+
+    def test_tvdb_episode_prefers_tmdb_season_backdrop_over_stored_still(self):
+        episode_still = "https://images.example.com/tvdb-episode-still.jpg"
+        season_backdrop = "https://image.tmdb.org/t/p/w1280/tvdb-season-backdrop.jpg"
+        Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Ranma ½ (2024)",
+            image=settings.IMG_NONE,
+            provider_external_ids={"tmdb_id": "259140"},
+        )
+        state_item = Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            title="Ranmas Schwäche",
+            image=episode_still,
+            season_number=2,
+            episode_number=1,
+        )
+        state = {
+            "media_type": MediaTypes.EPISODE.value,
+            "media_id": "451479",
+            "source": Sources.TVDB.value,
+            "season_number": 2,
+            "episode_number": 1,
+        }
+
+        with (
+            patch(
+                "app.live_playback._fetch_tmdb_season_backdrop",
+                return_value=(season_backdrop, "primary"),
+            ) as mock_season,
+            patch("app.live_playback._fetch_episode_still") as mock_still,
+            patch("app.helpers.get_tmdb_backdrop_image") as mock_backdrop,
+        ):
+            image, image_source = live_playback._resolve_landscape_image(
+                state, state_item
+            )
+
+        self.assertEqual(image, season_backdrop)
+        self.assertEqual(image_source, "primary")
+        mock_season.assert_called_once_with("259140", 2)
+        mock_still.assert_not_called()
+        mock_backdrop.assert_not_called()
+
+    @patch("app.providers.tmdb.carousel_media")
+    def test_tvdb_season_backdrop_is_shared_and_cached_across_episodes(
+        self, mock_carousel
+    ):
+        Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Ranma ½ (2024)",
+            image=settings.IMG_NONE,
+            provider_external_ids={"tmdb_id": "259140"},
+        )
+        mock_carousel.return_value = {
+            "backdrop_path": None,
+            "photos": [{"file_path": "/tvdb-season-2-backdrop.jpg"}],
+        }
+        states = [
+            {
+                "media_type": MediaTypes.EPISODE.value,
+                "media_id": "451479",
+                "source": Sources.TVDB.value,
+                "season_number": 2,
+                "episode_number": episode_number,
+            }
+            for episode_number in (1, 2)
+        ]
+        expected = (
+            "https://image.tmdb.org/t/p/w1280/tvdb-season-2-backdrop.jpg",
+            "primary",
+        )
+
+        results = [
+            live_playback._resolve_landscape_image(state, None) for state in states
+        ]
+
+        self.assertEqual(results, [expected, expected])
+        mock_carousel.assert_called_once_with(
+            MediaTypes.SEASON.value,
+            "259140",
+            season_number=2,
+        )
+
+    def test_tvdb_missing_season_backdrop_uses_show_backdrop_before_episode_still(
+        self,
+    ):
+        episode_still = "https://images.example.com/tvdb-episode-still.jpg"
+        show_backdrop = "https://image.tmdb.org/t/p/w1280/tvdb-show-backdrop.jpg"
+        Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Ranma ½ (2024)",
+            image=settings.IMG_NONE,
+            provider_external_ids={"tmdb_id": "259140"},
+        )
+        state_item = Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            title="Ranmas Schwäche",
+            image=episode_still,
+            season_number=2,
+            episode_number=2,
+        )
+        state = {
+            "media_type": MediaTypes.EPISODE.value,
+            "media_id": "451479",
+            "source": Sources.TVDB.value,
+            "season_number": 2,
+            "episode_number": 2,
+        }
+
+        with (
+            patch(
+                "app.live_playback._fetch_tmdb_season_backdrop",
+                return_value=(None, "none"),
+            ),
+            patch(
+                "app.helpers.get_tmdb_backdrop_image",
+                return_value=show_backdrop,
+            ) as mock_backdrop,
+        ):
+            image, image_source = live_playback._resolve_landscape_image(
+                state, state_item
+            )
+
+        self.assertEqual(image, show_backdrop)
+        self.assertEqual(image_source, "fallback")
+        mock_backdrop.assert_called_once_with(MediaTypes.TV.value, "259140")
 
 
 class FetchEpisodeStillCacheTests(TestCase):
@@ -479,6 +1080,46 @@ class RequestPathPurityTests(TestCase):
 
         self.assertEqual(card["image"], "http://img.example/still.jpg")
         mock_fill.assert_not_called()
+
+    @patch("app.tasks_interactive.resolve_playback_image.delay")
+    @patch(
+        "app.providers.services.api_request",
+        side_effect=AssertionError("provider called from request path"),
+    )
+    def test_cached_tvdb_placeholder_uses_show_artwork(self, _mock_api, mock_fill):
+        show_image = "https://images.example.com/tvdb-show.jpg"
+        Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Ranma ½ (2024)",
+            image=show_image,
+        )
+        Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            title="Ranmas Schwäche",
+            image=settings.IMG_NONE,
+            season_number=2,
+            episode_number=1,
+        )
+        self._seed_episode_state_without_image()
+        state = cache.get(live_playback._cache_key(self.user.id))
+        state.update(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            season_number=2,
+            episode_number=1,
+            image=settings.IMG_NONE,
+        )
+        live_playback.set_user_playback_state(self.user.id, state)
+
+        card = live_playback.build_home_playback_card(self.user)
+
+        self.assertEqual(card["image"], show_image)
+        self.assertEqual(card["image_source"], "fallback")
+        mock_fill.assert_called_once_with(self.user.id, None)
 
     @patch("app.tasks.resolve_playback_image.delay")
     @patch(
@@ -686,6 +1327,48 @@ class ResolveStateImageTaskTests(TestCase):
         state = live_playback.get_user_playback_state(self.user.id)
         self.assertEqual(state["image"], "http://img.example/still.jpg")
 
+    def test_resolve_state_image_with_mapped_item_can_fetch_poster(self):
+        poster = "https://image.tmdb.org/t/p/w500/the-100-poster.jpg"
+        item = Item.objects.create(
+            media_id="48866",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="The 100",
+            image=settings.IMG_NONE,
+        )
+        now_ts = live_playback._now_ts()
+        live_playback.set_user_playback_state(
+            self.user.id,
+            {
+                "media_type": MediaTypes.EPISODE.value,
+                "media_id": "48866",
+                "source": Sources.TMDB.value,
+                "season_number": 4,
+                "episode_number": 4,
+                "mapped_item_id": item.pk,
+                "status": live_playback.PLAYBACK_STATUS_PLAYING,
+                "updated_at_ts": now_ts,
+                "expires_at_ts": now_ts + 3600,
+            },
+        )
+
+        def fake_tv(_media_id):
+            from app.providers import services
+
+            services.require_live_provider(Sources.TMDB.value)
+            return {"image": poster}
+
+        with (
+            patch("app.live_playback._fetch_episode_still", return_value=(None, "none")),
+            patch("app.helpers.get_tmdb_backdrop_image", return_value=None),
+            patch("app.providers.tmdb.tv", side_effect=fake_tv),
+        ):
+            live_playback.resolve_state_image(self.user.id)
+
+        state = live_playback.get_user_playback_state(self.user.id)
+        self.assertEqual(state["image"], poster)
+        self.assertEqual(state["image_source"], "fallback")
+
     @patch("app.live_playback._resolve_landscape_image")
     def test_resolve_state_image_noops_when_image_present(self, mock_resolve):
         now_ts = live_playback._now_ts()
@@ -705,6 +1388,29 @@ class ResolveStateImageTaskTests(TestCase):
         live_playback.resolve_state_image(self.user.id)
 
         mock_resolve.assert_not_called()
+
+    @patch("app.live_playback._resolve_landscape_image")
+    def test_resolve_state_image_retries_placeholder(self, mock_resolve):
+        mock_resolve.return_value = ("http://img.example/still.jpg", "fallback")
+        now_ts = live_playback._now_ts()
+        live_playback.set_user_playback_state(
+            self.user.id,
+            {
+                "media_type": MediaTypes.EPISODE.value,
+                "media_id": "1396",
+                "source": Sources.TMDB.value,
+                "image": settings.IMG_NONE,
+                "status": live_playback.PLAYBACK_STATUS_PLAYING,
+                "updated_at_ts": now_ts,
+                "expires_at_ts": now_ts + 3600,
+            },
+        )
+
+        live_playback.resolve_state_image(self.user.id)
+
+        mock_resolve.assert_called_once()
+        state = live_playback.get_user_playback_state(self.user.id)
+        self.assertEqual(state["image"], "http://img.example/still.jpg")
 
 
 class PlaybackProgressAtomicTests(TestCase):

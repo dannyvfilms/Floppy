@@ -1,0 +1,276 @@
+from contextlib import contextmanager
+from unittest.mock import Mock, patch
+
+from rest_framework.response import Response
+
+from api.fork_views_playback import AmbiguousEpisode, EpisodeAddress
+from app.models import TV, Episode, Item, PlaybackProgress, Season
+
+from .base import FloppyApiTestCase
+
+
+class TvdbScrobbleFallbackTests(FloppyApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.show = Item.objects.create(
+            media_type="tv",
+            source="tvdb",
+            media_id="451479",
+            title="Ranma ½ (2024)",
+            library_media_type="tv",
+            provider_external_ids={"tvdb_id": "451479", "tmdb_id": "259140"},
+        )
+        self.tv = TV.objects.create(
+            user=self.user1,
+            item=self.show,
+            status="In progress",
+        )
+        self.season_item = Item.objects.create(
+            media_type="season",
+            source="tvdb",
+            media_id="451479",
+            title="Ranma ½ (2024)",
+            library_media_type="season",
+            season_number=2,
+        )
+        self.season = Season.objects.create(
+            user=self.user1,
+            item=self.season_item,
+            related_tv=self.tv,
+            status="In progress",
+        )
+        self.episode_item = Item.objects.create(
+            media_type="episode",
+            source="tvdb",
+            media_id="451479",
+            title="Ranmas Schwäche",
+            library_media_type="episode",
+            season_number=2,
+            episode_number=1,
+            provider_episode_id="10862517",
+        )
+
+    def payload(self, ids, coordinate_source=None):
+        data = {
+            "action": "stop",
+            "media_type": "episode",
+            "ids": ids,
+            "series_title": "Ranma ½ (2024)",
+            "title": "Ranmas Schwäche",
+            "season_number": 2,
+            "episode_number": 1,
+            "position_seconds": 100,
+            "duration_seconds": 1200,
+            "completed": True,
+        }
+        if coordinate_source:
+            data["coordinate_source"] = coordinate_source
+        return data
+
+    def post(
+        self, data, direct_origin=None, find_response=None, catalogue_conflict=False
+    ):
+        catalogue = Mock()
+        catalogue.revisions = []
+        catalogue.identity.side_effect = (
+            (lambda _coord, _native_id=None, **_kwargs: (None, True))
+            if catalogue_conflict
+            else (
+                lambda _coord, native_id=None, **_kwargs: (
+                    (native_id, False) if native_id else (None, False)
+                )
+            )
+        )
+        metadata = {
+            "tvdb_id": "451479",
+            "season/2": {
+                "episodes": [
+                    {
+                        "episode_number": 1,
+                        "provider_episode_id": "10862517",
+                    }
+                ]
+            },
+        }
+        if find_response is None:
+            find_response = {"tv_results": [], "tv_episode_results": []}
+        with (
+            patch("app.providers.tmdb.find", return_value=find_response),
+            patch("app.providers.tvdb.enabled", return_value=True),
+            patch("app.providers.tvdb.series_tmdb_id", return_value="259140"),
+            patch("app.providers.tvdb.series_accepts_tmdb_id", return_value=True),
+            patch(
+                "app.providers.tvdb.episode_by_id",
+                return_value=direct_origin,
+            ),
+            patch(
+                "app.providers.tvdb.tv_with_seasons",
+                side_effect=lambda series_id, _seasons, **_kwargs: (
+                    metadata if str(series_id) == "451479" else {}
+                ),
+            ),
+            patch(
+                "app.providers.tmdb.verified_tvdb_series_id",
+                return_value="999999",
+            ),
+            patch(
+                "api.fork_views_playback.EpisodeCatalogue",
+                return_value=catalogue,
+            ),
+            patch("api.fork_views_scrobble.live_playback.apply_playback_event"),
+        ):
+            return self.call_api(
+                "post",
+                "api_scrobble",
+                payload=data,
+                headers=self.auth_headers,
+            )
+
+    def assert_recorded_on_tvdb_episode(self, response):
+        self.assertEqual(response.status_code, 200, response.data)
+        play = Episode.objects.get(
+            related_season=self.season,
+            item=self.episode_item,
+        )
+        self.assertEqual(play.item.source, "tvdb")
+        self.assertEqual(play.item.provider_episode_id, "10862517")
+
+    def test_tvdb_series_id_uses_native_tvdb_v4_episode(self):
+        response = self.post(
+            self.payload({"tvdb": "451479"}, coordinate_source="tvdb"),
+            find_response={
+                "tv_results": [{"id": 259140}],
+                "tv_episode_results": [],
+            },
+        )
+
+        self.assert_recorded_on_tvdb_episode(response)
+
+    def test_tvdb_series_id_ignores_unrelated_tmdb_episode_collision(self):
+        data = self.payload({"tvdb": "451479"}, coordinate_source="tvdb")
+        data.update(
+            {
+                "completed": False,
+                "position_seconds": 240,
+                "duration_seconds": 1464,
+            }
+        )
+        response = self.post(
+            data,
+            find_response={
+                "tv_results": [{"id": 259140}],
+                "tv_episode_results": [
+                    {
+                        "id": 123456,
+                        "show_id": 999999,
+                        "season_number": 9,
+                        "episode_number": 9,
+                    }
+                ],
+            },
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        progress = PlaybackProgress.objects.get(
+            user=self.user1,
+            item=self.episode_item,
+        )
+        self.assertEqual(progress.position_seconds, 240)
+        self.assertFalse(progress.completed)
+        self.assertFalse(Episode.objects.filter(related_season=self.season).exists())
+
+    def test_direct_tvdb_v4_episode_id_uses_native_tvdb_address(self):
+        response = self.post(
+            self.payload({"tvdb": "10862517"}),
+            direct_origin={
+                "episode_id": 10862517,
+                "series_id": 451479,
+                "season_number": 2,
+                "episode_number": 1,
+            },
+        )
+
+        self.assert_recorded_on_tvdb_episode(response)
+
+    def test_tvdb_series_id_creates_missing_episode_item(self):
+        self.episode_item.delete()
+
+        response = self.post(self.payload({"tvdb": "451479"}, coordinate_source="tvdb"))
+
+        self.assertEqual(response.status_code, 200, response.data)
+        item = Item.objects.get(
+            source="tvdb",
+            media_id="451479",
+            media_type="episode",
+            season_number=2,
+            episode_number=1,
+        )
+        self.assertEqual(item.provider_episode_id, "10862517")
+        self.assertTrue(
+            Episode.objects.filter(related_season=self.season, item=item).exists()
+        )
+
+    def test_write_time_conflict_retries_with_native_tvdb_address(self):
+        original = EpisodeAddress("259140", 2, 1, "tmdb-episode")
+        fallback = EpisodeAddress(
+            "451479",
+            2,
+            1,
+            "10862517",
+            source="tvdb",
+        )
+
+        @contextmanager
+        def for_write(address, _user):
+            yield address
+
+        with (
+            patch(
+                "api.fork_views_scrobble._scrobble_episode_address",
+                return_value=original,
+            ),
+            patch.object(EpisodeAddress, "for_write", new=for_write),
+            patch(
+                "api.fork_views_playback.tvdb_fallback_address",
+                return_value=fallback,
+            ) as fallback_resolver,
+            patch(
+                "api.fork_views_scrobble.ScrobbleView._apply_verified_episode",
+                side_effect=[
+                    AmbiguousEpisode,
+                    Response({"detail": "accepted"}, status=200),
+                ],
+            ) as apply_verified,
+        ):
+            response = self.call_api(
+                "post",
+                "api_scrobble",
+                payload=self.payload({"tvdb": "451479"}, coordinate_source="tvdb"),
+                headers=self.auth_headers,
+            )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        fallback_resolver.assert_called_once()
+        self.assertEqual(apply_verified.call_count, 2)
+        self.assertIs(apply_verified.call_args.args[2], fallback)
+
+    def test_conflicting_tvdb_observation_remains_a_conflict(self):
+        response = self.post(
+            self.payload({"tvdb": "451479"}, coordinate_source="tvdb"),
+            catalogue_conflict=True,
+        )
+
+        self.assertEqual(response.status_code, 409, response.data)
+        self.assertFalse(Episode.objects.filter(related_season=self.season).exists())
+
+    def test_additional_tmdb_identity_does_not_bypass_conflict_check(self):
+        response = self.post(
+            self.payload(
+                {"tvdb": "451479", "tmdb": "259140"},
+                coordinate_source="tvdb",
+            )
+        )
+
+        self.assertEqual(response.status_code, 409, response.data)
+        self.assertEqual(response.data["code"], "ambiguous_episode")
+        self.assertFalse(Episode.objects.filter(related_season=self.season).exists())

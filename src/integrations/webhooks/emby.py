@@ -290,6 +290,7 @@ class EmbyWebhookProcessor(BaseWebhookProcessor):
             media_id=media_id,
             source=target.source if target else Sources.TMDB.value,
             mapped_item=target,
+            allow_provider_reads=True,
             rating_key=str(item.get("Id") or "").strip() or None,
             title=item.get("Name"),
             series_title=item.get("SeriesName"),

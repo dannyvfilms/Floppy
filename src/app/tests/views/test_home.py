@@ -726,12 +726,17 @@ class HomeViewTests(TestCase):
         )
         self.assertContains(response, "Local only")
 
+    @patch(
+        "app.live_playback._fetch_tmdb_season_backdrop",
+        return_value=(None, "none"),
+    )
     @patch("app.live_playback._fetch_episode_still")
     @patch("app.helpers.get_tmdb_backdrop_image")
     def test_home_playback_card_uses_backdrop_when_episode_image_is_inherited_poster(
         self,
         mock_get_tmdb_backdrop_image,
         mock_fetch_episode_still,
+        _mock_season_backdrop,
     ):
         show_image = "https://images.example.com/show-poster.jpg"
         backdrop_image = "https://images.example.com/show-backdrop.jpg"

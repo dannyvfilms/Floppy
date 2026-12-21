@@ -289,7 +289,7 @@ def _runtime_minutes(value):
 
 
 def _season_payloads(media_id, source, season_numbers):
-    """Return {season_number: provider payload}, or {} when the provider fails."""
+    """Return season payloads, or {} when the catalogue is unavailable."""
     try:
         with services.interactive_request_scope():
             if season_numbers is None:
@@ -308,6 +308,8 @@ def _season_payloads(media_id, source, season_numbers):
                 source,
                 season_numbers,
             )
+    except services.ProviderCacheMissError:
+        return {}
     except services.ProviderAPIError:
         logger.warning(
             "Progress breakdown could not load episodes for media_id=%s",

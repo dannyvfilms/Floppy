@@ -9,12 +9,13 @@ from django.urls import reverse
 from django.utils import timezone
 
 from app.models import TV, Episode, Item, MediaTypes, Season, Sources, Status
-from app.providers.services import ProviderAPIError
+from app.providers.services import ProviderAPIError, ProviderCacheMissError
 from app.services.episode_ordering import persist_order
 from app.services.progress_breakdown import (
     UNWATCHED,
     UPCOMING,
     WATCHED,
+    _season_payloads,
     build_progress_breakdown,
 )
 
@@ -317,16 +318,40 @@ class BuildProgressBreakdownTests(BreakdownTestCase):
         """When the catalogue is down the modal still lists what was watched."""
         self.watch(self.season(1), 1, 2)
 
-        with patch(
-            "app.providers.services.get_media_metadata",
-            side_effect=ProviderAPIError("tmdb", "boom"),
+        with (
+            patch(
+                "app.providers.services.get_media_metadata",
+                side_effect=ProviderAPIError("tmdb", "boom"),
+            ),
+            patch("app.services.progress_breakdown.logger.warning") as warning,
         ):
             result = build_progress_breakdown(tv=self.tv)
 
+        warning.assert_called_once()
         self.assertTrue(result.catalogue_unavailable)
         self.assertIsNone(result.percent)
         self.assertEqual(result.seasons[0].watched, 2)
         self.assertTrue(result.seasons[0].catalogue_missing)
+
+    def test_cache_miss_is_quiet_for_tmdb_and_tvdb(self):
+        """Stored-only detail reads use the fallback without an outage traceback."""
+        for provider in (Sources.TMDB.value, Sources.TVDB.value):
+            with self.subTest(provider=provider):
+                def fake(media_type, media_id, source, season_numbers=None, **kwargs):
+                    if media_type == "tv":
+                        return {"related": {"seasons": [{"season_number": 1}]}}
+                    raise ProviderCacheMissError(source)
+
+                with (
+                    patch(
+                        "app.providers.services.get_media_metadata",
+                        side_effect=fake,
+                    ),
+                    patch("app.services.progress_breakdown.logger.warning") as warning,
+                ):
+                    self.assertEqual(_season_payloads("1396", provider, None), {})
+
+                warning.assert_not_called()
 
     def test_season_missing_from_catalogue_lists_only_watched(self):
         """A tracked season the provider no longer has keeps its watched list."""

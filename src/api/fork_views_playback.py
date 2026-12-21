@@ -36,6 +36,7 @@ from app.models import (
 )
 from app.models.episode_runtimes import usable_runtime_minutes
 from app.providers import tvdb
+from app.providers.services import ProviderAPIError
 from app.services.episode_evidence import lock_episode_series, provider_manifests
 from app.services.episode_matching import (
     EpisodeCatalogue,
@@ -153,14 +154,24 @@ class EpisodeAddress:
     source: str = "tmdb"
     peer_address: tuple | None = None
     direct_claims: tuple = ()
+    tmdb_series: str | None = None
 
     def local_home(self, user):
         """Use an already tracked provider home only when its episode is proved."""
         if not self.native_id:
             return self
-        homes = Q(item__source="tmdb", item__media_id=self.series)
-        if self.tvdb_series:
-            homes |= Q(item__source="tvdb", item__media_id=self.tvdb_series)
+        if self.source == "tvdb":
+            homes = Q(item__source="tvdb", item__media_id=self.series)
+            if self.tmdb_series:
+                homes |= Q(item__source="tmdb", item__media_id=self.tmdb_series)
+            homes |= Q(
+                item__source="tmdb",
+                item__provider_external_ids__tvdb_id=self.series,
+            )
+        else:
+            homes = Q(item__source="tmdb", item__media_id=self.series)
+            if self.tvdb_series:
+                homes |= Q(item__source="tvdb", item__media_id=self.tvdb_series)
         tracked = list(
             TV.objects.select_for_update()
             .filter(homes, user=user)
@@ -173,6 +184,8 @@ class EpisodeAddress:
         ):
             raise AmbiguousEpisode
         if tracked and tracked[0][0] == "tvdb":
+            if self.source == "tvdb":
+                return self
             if not self.peer_address:
                 raise AmbiguousEpisode
             season, episode, native_id = self.peer_address
@@ -185,6 +198,8 @@ class EpisodeAddress:
                 self.revisions,
                 source="tvdb",
             )
+        if self.source == "tvdb" and tracked:
+            raise AmbiguousEpisode
         return self
 
     def item(self, user, *, create):
@@ -304,7 +319,7 @@ class EpisodeAddress:
             local_address._check_native()
 
 
-def resume_episode_address(
+def _resume_episode_address_via_tmdb(
     ids, season, episode, coordinate_source=None, user=None, *, resolved_series=None
 ):
     """Resolve the supplied order to a series and retain the verified episode pair."""
@@ -394,6 +409,181 @@ def resume_episode_address(
         revisions=revisions,
         peer_address=(season, episode, source.identity((season, episode))[0]),
     )
+
+
+def _tvdb_series_matches_tmdb(series_id, tmdb_id):
+    if str(tvdb.series_tmdb_id(series_id) or "") != str(tmdb_id):
+        return False
+    return tvdb.series_accepts_tmdb_id(series_id, str(tmdb_id))
+
+
+def _native_tvdb_address(tvdb_id, season, episode, user, *, direct=False, tmdb_id=None):
+    """Resolve one TVDB coordinate without requiring a TMDB episode mapping."""
+    if not tvdb.enabled(user):
+        return None
+    if direct:
+        try:
+            origin = tvdb.episode_by_id(tvdb_id)
+        except ProviderAPIError as exc:
+            if exc.status_code == HTTP.NOT_FOUND:
+                return None
+            raise
+        if not isinstance(origin, dict) or (
+            str(origin.get("season_number")) != str(season)
+            or str(origin.get("episode_number")) != str(episode)
+        ):
+            return None
+        series_id = str(origin.get("series_id") or "")
+        native_id = str(origin.get("episode_id") or "")
+        if not series_id or not native_id:
+            return None
+    else:
+        series_id = str(tvdb_id)
+        native_id = None
+
+    if not series_id or (tmdb_id and not _tvdb_series_matches_tmdb(series_id, tmdb_id)):
+        return None
+
+    catalogue = EpisodeCatalogue("tvdb", series_id, "tmdb")
+    if direct:
+        listed, conflict = catalogue.identity((season, episode), native_id)
+        if conflict or listed != native_id:
+            return None
+    else:
+        listed, conflict = catalogue.identity((season, episode))
+        if conflict:
+            return None
+        if not listed:
+            try:
+                with read_only_provider_counts():
+                    metadata = tvdb.tv_with_seasons(series_id, [season])
+            except ProviderAPIError as exc:
+                if exc.status_code == HTTP.NOT_FOUND:
+                    return None
+                raise
+            if not isinstance(metadata, dict):
+                return None
+            season_metadata = metadata.get(f"season/{season}") or {}
+            if not isinstance(season_metadata, dict):
+                return None
+            rows = season_metadata.get("episodes") or []
+            if not isinstance(rows, list):
+                return None
+            matches = [
+                row
+                for row in rows
+                if isinstance(row, dict)
+                and str(row.get("episode_number")) == str(episode)
+            ]
+            if len(matches) != 1:
+                return None
+            native_id = str(matches[0].get("provider_episode_id") or "")
+            if not native_id:
+                return None
+            catalogue = EpisodeCatalogue("tvdb", series_id, "tmdb")
+            listed, conflict = catalogue.identity((season, episode), native_id)
+            if conflict or listed != native_id:
+                return None
+
+    return EpisodeAddress(
+        series_id,
+        season,
+        episode,
+        native_id,
+        revisions=(("tvdb", series_id, tuple(catalogue.revisions)),),
+        source="tvdb",
+        tmdb_series=str(tmdb_id) if tmdb_id else None,
+    )
+
+
+def tvdb_fallback_address(
+    ids, season, episode, coordinate_source, user, resolved_series
+):
+    """Return a verified native TVDB address for an eligible request."""
+    if ids.get("tmdb") or ids.get("imdb") or not ids.get("tvdb"):
+        return None
+    if coordinate_source not in (None, "tvdb"):
+        return None
+
+    tvdb_id = ids["tvdb"]
+    if coordinate_source == "tvdb":
+        address = _native_tvdb_address(
+            tvdb_id,
+            season,
+            episode,
+            user,
+            tmdb_id=resolved_series,
+        )
+        if address:
+            return address
+        return _native_tvdb_address(
+            tvdb_id,
+            season,
+            episode,
+            user,
+            direct=True,
+            tmdb_id=resolved_series,
+        )
+
+    direct = _native_tvdb_address(
+        tvdb_id,
+        season,
+        episode,
+        user,
+        direct=True,
+        tmdb_id=resolved_series,
+    )
+    series = _native_tvdb_address(
+        tvdb_id,
+        season,
+        episode,
+        user,
+        tmdb_id=resolved_series,
+    )
+    if direct and series:
+        direct_identity = (
+            direct.series,
+            direct.season,
+            direct.episode,
+            direct.native_id,
+        )
+        series_identity = (
+            series.series,
+            series.season,
+            series.episode,
+            series.native_id,
+        )
+        if direct_identity != series_identity:
+            raise AmbiguousEpisode
+        return series
+    return direct or series
+
+
+def resume_episode_address(
+    ids, season, episode, coordinate_source=None, user=None, *, resolved_series=None
+):
+    """Resolve an episode, retaining a verified native TVDB fallback."""
+    try:
+        return _resume_episode_address_via_tmdb(
+            ids,
+            season,
+            episode,
+            coordinate_source,
+            user,
+            resolved_series=resolved_series,
+        )
+    except AmbiguousEpisode:
+        address = tvdb_fallback_address(
+            ids,
+            season,
+            episode,
+            coordinate_source,
+            user,
+            resolved_series,
+        )
+        if address is not None:
+            return address
+        raise
 
 
 def _find_existing_item(
