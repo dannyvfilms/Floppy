@@ -176,7 +176,7 @@ The Activity tab lists every run. No browser and no new dependency is involved.
 
 Statistics uses measured playback when available. Takeout does not include watch
 duration, so the shared estimator uses published runtime and surrounding
-evidence to estimate each play. A reported position can bound an estimate.
+evidence to estimate each play. A reported position can bound an estimate. A livestream replay reports a full bar however little of it was played, so its position counts only when the replay is 30 minutes or shorter.
 Videos without sufficient evidence add plays but no minutes. Rankings and
 percentages become more complete as metadata is found. The lookup
 continues in a single chain of bounded batches across all watched videos and
