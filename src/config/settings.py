@@ -318,6 +318,14 @@ else:
         "drf_spectacular",
     ]
 
+NOW_PLAYING_APNS_TEAM_ID = config("NOW_PLAYING_APNS_TEAM_ID", default="")
+NOW_PLAYING_APNS_KEY_ID = config("NOW_PLAYING_APNS_KEY_ID", default="")
+NOW_PLAYING_APNS_KEY_FILE = config("NOW_PLAYING_APNS_KEY_FILE", default="")
+NOW_PLAYING_APNS_BUNDLE_ID = config("NOW_PLAYING_APNS_BUNDLE_ID", default="")
+NOW_PLAYING_APNS_ENVIRONMENT = config("NOW_PLAYING_APNS_ENVIRONMENT", default="production")
+NOW_PLAYING_FCM_PROJECT_ID = config("NOW_PLAYING_FCM_PROJECT_ID", default="")
+NOW_PLAYING_FCM_CREDENTIALS_FILE = config("NOW_PLAYING_FCM_CREDENTIALS_FILE", default="")
+
 REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
@@ -1742,12 +1750,14 @@ else:
     CELERY_IMPORTS = (
         "app.tasks_game_groups",
         "integrations.tasks._change_log",
+        "integrations.tasks._jellyfin_collection",
         "integrations.tasks._jellyfin_pull",
         "integrations.tasks._koito",
         "integrations.tasks._lastfm",
         "integrations.tasks._mal_sync",
         "integrations.tasks._media_imports",
         "integrations.tasks._plex_collection",
+        "integrations.tasks._plex_push",
         "integrations.tasks._plex_sections",
         "integrations.tasks._receipts",
         "integrations.tasks._ratings",
@@ -1890,6 +1900,8 @@ CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_RESULT_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_ROUTES = {
+    "Refresh playback surfaces": {"priority": CELERY_TASK_PRIORITY_INTERACTIVE},
+    "Reconcile playback surfaces": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "app.tasks.populate_*": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "app.tasks.reconcile_*": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "Cleanup task results": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
@@ -1924,6 +1936,13 @@ CELERY_TASK_ROUTES = {
     "Preview sync to MyAnimeList": {"priority": CELERY_TASK_PRIORITY_INTERACTIVE},
     # The game detail is visible while the viewer waits for these lookups.
     "Backfill opened game's YouTube history": {"priority": CELERY_TASK_PRIORITY_INTERACTIVE},
+    # A detail page does not wait on either of these, but the viewer is looking
+    # at the page while they run: the collection card polls for the fetch, and
+    # the genre counts appear on the next view once refreshed. Follow-up
+    # priority keeps them ahead of imports and backfills on the default queue
+    # without occupying the single-slot interactive worker (webhooks).
+    "Fetch collection metadata for item": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
+    "Refresh genre counts": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     # A per-item push is one quick API call that follows a watch or an edit.
     # At default priority it starved behind back-to-back statistics syncs.
     "Sync status to MyAnimeList": {"priority": CELERY_TASK_PRIORITY_INTERACTIVE},
@@ -2152,6 +2171,11 @@ def _scaled(value: int) -> int:
 
 
 CELERY_BEAT_SCHEDULE = {
+    "reconcile_playback_surfaces": {
+        "task": "Reconcile playback surfaces",
+        "schedule": 60,
+        "options": {"expire_seconds": 60},
+    },
     "cleanup_task_results": {
         "task": "Cleanup task results",
         "schedule": 60 * 15,

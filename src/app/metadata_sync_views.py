@@ -66,6 +66,7 @@ from app.services.metadata_sync import (
 from app.services.metadata_sync import (
     catalog_sync_payload,
     enrich_synced_item,
+    refresh_series_episode_titles,
     refresh_synced_episodes,
     season_sync_episode_items,
     sync_podcast_show_from_rss,
@@ -2066,6 +2067,8 @@ def sync_metadata(request, source, media_type, media_id, season_number=None):
                 )
                 for user_id in history_user_ids:
                     history_cache.invalidate_history_cache(user_id, force=True)
+        elif tracking_media_type == MediaTypes.TV.value:
+            refresh_series_episode_titles(item, request.user, language=language)
 
         item.fetch_releases(delay=False)
 

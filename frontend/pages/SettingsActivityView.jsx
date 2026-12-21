@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SettingsCard } from '../settings/SettingsCard';
+import { GroupedRow, RowGroup } from '../ui/GroupedRows';
 import { Button } from '../ui/Button';
 import { Tabs } from '../ui/controls/Navigation';
 import { Dialog } from '../ui/controls/Dialog';
@@ -256,6 +257,11 @@ export function SettingsActivityView({
         <Button label={copy.review} tone="surface" onPress={onOpenReview} palette={buttonPalette} />
       </View>
     </SettingsCard>}
+    {/* Native has no other way into these two screens; web reaches them from its own pages. */}
+    {trackerActivity && onOpenConnections && onOpenReview ? <RowGroup title={copy.syncTitle} palette={palette}>
+      <GroupedRow label={copy.connections} chevron palette={palette} onPress={onOpenConnections} />
+      <GroupedRow label={copy.review} chevron palette={palette} onPress={onOpenReview} />
+    </RowGroup> : null}
   </View>;
 }
 

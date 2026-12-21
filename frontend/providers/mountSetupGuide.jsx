@@ -10,7 +10,7 @@ export function mountSetupGuide(host, guide) {
   const copy = Object.fromEntries(
     [...host.querySelectorAll('input[data-copy-id]')].map(input => [input.dataset.copyId, input.value]),
   );
-  return mountRoot(host, <SetupGuide
+  return mountRoot(host, <SetupGuide grouped
     {...setupGuideProps(guide, copy, guide.labels)}
     palette={readThemePalette()}
     onCopy={copyText}

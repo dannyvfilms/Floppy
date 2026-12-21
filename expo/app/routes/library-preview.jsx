@@ -1,5 +1,7 @@
+import { Screen } from '../components/Screen';
+import { PreviewFrame } from '../components/PreviewFrame';
 import React, { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text } from 'react-native';
 import LibraryGrid from '../surfaces/LibraryGrid';
 import { mediaRowsFromPayload } from '../data/libraryTransportCore';
 import { palette } from '../theme';
@@ -41,10 +43,9 @@ const FIXTURE = [
 
 export default function LibraryPreview() {
   const [rows] = useState(() => mediaRowsFromPayload({ results: FIXTURE }));
-  return <View style={{ flex: 1, backgroundColor: palette.background, padding: 16, paddingTop: 64 }}>
-    <Text style={{ color: palette.textMuted, marginBottom: 8 }}>Library preview: quick progress buttons</Text>
-    <ScrollView>
-      <LibraryGrid rows={rows} showProgress />
-    </ScrollView>
-  </View>;
+  return <PreviewFrame active="library">
+    <Screen chrome={false} renderScroll={scrollProps => <LibraryGrid
+      rows={rows} showProgress scrollProps={scrollProps}
+      header={<Text style={{ color: palette.textMuted, marginBottom: 8 }}>Library preview: quick progress buttons</Text>} />} />
+  </PreviewFrame>;
 }

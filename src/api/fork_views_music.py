@@ -92,6 +92,10 @@ def _serialize_tracker(tracker):
         "start_date": tracker.start_date,
         "end_date": tracker.end_date,
         "notes": tracker.notes,
+        "review_visibility": getattr(tracker, "review_visibility", "private"),
+        "review_contains_spoilers": bool(
+            getattr(tracker, "review_contains_spoilers", False)
+        ),
         "created_at": tracker.created_at,
         "updated_at": tracker.updated_at,
     }

@@ -99,13 +99,6 @@ class ManualMusicEntryTests(TestCase):
         self.assertContains(response, "Example Song")
         self.assertContains(response, "Lone Artist")
 
-        from app.stats_music import _compute_music_top_lists
-
-        stats = _compute_music_top_lists([(music, timezone.now(), 3)])
-        self.assertEqual(stats["top_artists"][0]["name"], "Lone Artist")
-        self.assertEqual(stats["top_tracks"][0]["title"], "Example Song")
-        self.assertEqual(stats["top_albums"], [])
-
         item_id = music.item_id
         history_before = music.history.count()
         play_response = self.client.post(
@@ -120,6 +113,15 @@ class ManualMusicEntryTests(TestCase):
             Item.objects.filter(media_type=MediaTypes.MUSIC.value).count(),
             1,
         )
+        from app import statistics_refresh
+
+        stats = statistics_refresh.refresh_statistics_cache(
+            self.user.id, "All Time",
+        )["music_consumption"]
+        self.assertEqual(stats["top_artists"][0]["name"], "Lone Artist")
+        self.assertEqual(stats["top_tracks"][0]["title"], "Example Song")
+        self.assertEqual(stats["top_albums"], [])
+
         self.assertEqual(self.client.get(reverse("history")).status_code, 200)
         self.assertEqual(self.client.get(reverse("statistics")).status_code, 200)
 

@@ -45,6 +45,7 @@ IMPORTS = {
     "xbox": ("Xbox", "games"),
     "psn": ("PlayStation", "games"),
     "imdb": ("IMDb", "screen"),
+    "letterboxd": ("Letterboxd", "screen"),
     "tvtime": ("TV Time", "screen"),
     "wetrakr": ("WeTrakr", "screen"),
     "goodreads": ("Goodreads", "reading"),
@@ -69,7 +70,7 @@ TRACKING = {
 # These import actions require a user-supplied export and cannot recur.
 FILE_ONLY_IMPORTS = frozenset({
     "clz", "yamtrack_native", "hltb", "playnite", "grouvee", "imdb", "goodreads",
-    "storygraph", "youtube", "tvtime", "listenbrainz",
+    "storygraph", "youtube", "tvtime", "listenbrainz", "letterboxd",
 })
 ONE_TIME_IMPORTS = FILE_ONLY_IMPORTS
 
@@ -167,6 +168,7 @@ IMPORT_MEDIA = {
     "xbox": "game",
     "psn": "game",
     "imdb": "movie tv",
+    "letterboxd": "movie",
     "tvtime": "movie tv",
     "wetrakr": "movie tv",
     "goodreads": "book",
@@ -219,6 +221,7 @@ IMPORT_DESCRIPTIONS = {
     "xbox": "Sync played games and hours from Xbox.",
     "psn": "Sync played games and hours from PlayStation.",
     "imdb": "Import ratings from IMDB.",
+    "letterboxd": "Import watched films, diary entries, ratings, reviews, watchlist and lists from a Letterboxd data export.",
     "tvtime": "Import watch history from a TV Time data export.",
     "wetrakr": "Import history, ratings, notes and lists from WeTrakr.",
     "goodreads": "Import a backup from Goodreads.",
@@ -265,6 +268,7 @@ CARD_DESCRIPTIONS = {
     "igdb": "Find game metadata and artwork.",
     "imdb": "Import your movie and TV ratings.",
     "jellyfin": "Import and track your plays.",
+    "letterboxd": "Import your film diary, ratings and lists.",
     "kapowarr": "Import comics from your collection.",
     "kavita": "Import your reading progress.",
     "kitsu": "Import anime and manga lists.",
@@ -311,6 +315,12 @@ CARD_DESCRIPTIONS = {
     "yamtrack_native": "Import a library from CSV.",
     "youtube": "Sync and import watch history.",
 }
+
+
+# Providers Floppy can send watched history to. The shared provider page draws
+# the same review-then-send flow on each one's Sync tab; a row names the URL
+# prefix of its targets, preview, send and status routes.
+SEND_WATCHED = {"plex": "plex_push"}
 
 
 def catalog():
@@ -366,6 +376,8 @@ def catalog():
                 )
     result["jellyfin"]["import"] = True
     for slug in ("jellyfin", "emby", "kodi"):
+        result[slug]["sync"] = True
+    for slug in SEND_WATCHED:
         result[slug]["sync"] = True
     for slug in ("mal", "tmdb", "wetrakr", "simkl"):
         result[slug]["sync"] = True

@@ -29,7 +29,6 @@
     --color-amber-700: oklch(55.5% 0.163 48.998);
     --color-yellow-300: oklch(90.5% 0.182 98.111);
     --color-yellow-400: oklch(85.2% 0.199 91.936);
-    --color-yellow-600: oklch(68.1% 0.162 75.834);
     --color-lime-400: oklch(84.1% 0.238 128.85);
     --color-lime-500: oklch(76.8% 0.233 130.85);
     --color-green-300: oklch(87.1% 0.15 154.449);
@@ -64,7 +63,6 @@
     --color-indigo-500: oklch(58.5% 0.233 277.117);
     --color-indigo-600: oklch(51.1% 0.262 276.966);
     --color-indigo-700: oklch(45.7% 0.24 277.023);
-    --color-violet-200: oklch(89.4% 0.057 293.283);
     --color-violet-400: oklch(70.2% 0.183 293.541);
     --color-violet-500: oklch(60.6% 0.25 292.717);
     --color-violet-600: oklch(54.1% 0.281 293.009);
@@ -516,6 +514,9 @@
   .row-start-2 {
     grid-row-start: 2;
   }
+  .float-right {
+    float: right;
+  }
   .clear-both {
     clear: both;
   }
@@ -539,9 +540,6 @@
     @media (width >= 96rem) {
       max-width: 96rem;
     }
-  }
-  .-m-1 {
-    margin: calc(var(--spacing) * -1);
   }
   .m-0 {
     margin: calc(var(--spacing) * 0);
@@ -819,9 +817,6 @@
   .h-2 {
     height: calc(var(--spacing) * 2);
   }
-  .h-2\.5 {
-    height: calc(var(--spacing) * 2.5);
-  }
   .h-3 {
     height: calc(var(--spacing) * 3);
   }
@@ -882,9 +877,6 @@
   .h-\[168px\] {
     height: 168px;
   }
-  .h-\[174px\] {
-    height: 174px;
-  }
   .h-dvh {
     height: 100dvh;
   }
@@ -944,6 +936,9 @@
   }
   .min-h-0 {
     min-height: calc(var(--spacing) * 0);
+  }
+  .min-h-11 {
+    min-height: calc(var(--spacing) * 11);
   }
   .min-h-28 {
     min-height: calc(var(--spacing) * 28);
@@ -2197,9 +2192,6 @@
       background-color: color-mix(in oklab, var(--color-amber-400) 10%, transparent);
     }
   }
-  .bg-amber-500 {
-    background-color: var(--color-amber-500);
-  }
   .bg-amber-500\/10 {
     background-color: color-mix(in srgb, oklch(76.9% 0.188 70.08) 10%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
@@ -2374,12 +2366,6 @@
   .bg-emerald-600 {
     background-color: var(--color-emerald-600);
   }
-  .bg-emerald-600\/20 {
-    background-color: color-mix(in srgb, oklch(59.6% 0.145 163.225) 20%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--color-emerald-600) 20%, transparent);
-    }
-  }
   .bg-emerald-600\/90 {
     background-color: color-mix(in srgb, oklch(59.6% 0.145 163.225) 90%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
@@ -2517,12 +2503,6 @@
   }
   .bg-indigo-600 {
     background-color: var(--color-indigo-600);
-  }
-  .bg-indigo-600\/20 {
-    background-color: color-mix(in srgb, oklch(51.1% 0.262 276.966) 20%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--color-indigo-600) 20%, transparent);
-    }
   }
   .bg-indigo-700 {
     background-color: var(--color-indigo-700);
@@ -2751,12 +2731,6 @@
   }
   .bg-white {
     background-color: var(--color-white);
-  }
-  .bg-white\/\[0\.07\] {
-    background-color: color-mix(in srgb, #fff 7.000000000000001%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--color-white) 7.000000000000001%, transparent);
-    }
   }
   .bg-yellow-400 {
     background-color: var(--color-yellow-400);
@@ -4348,6 +4322,13 @@
       }
     }
   }
+  .hover\:text-indigo-400 {
+    &:hover {
+      @media (hover: hover) {
+        color: var(--color-indigo-400);
+      }
+    }
+  }
   .hover\:text-indigo-500 {
     &:hover {
       @media (hover: hover) {
@@ -4836,11 +4817,6 @@
       display: contents;
     }
   }
-  .sm\:flex {
-    @media (width >= 40rem) {
-      display: flex;
-    }
-  }
   .sm\:hidden {
     @media (width >= 40rem) {
       display: none;
@@ -4877,11 +4853,6 @@
       height: calc(var(--spacing) * 5);
     }
   }
-  .sm\:h-6 {
-    @media (width >= 40rem) {
-      height: calc(var(--spacing) * 6);
-    }
-  }
   .sm\:h-8 {
     @media (width >= 40rem) {
       height: calc(var(--spacing) * 8);
@@ -4912,11 +4883,6 @@
       width: calc(var(--spacing) * 5);
     }
   }
-  .sm\:w-6 {
-    @media (width >= 40rem) {
-      width: calc(var(--spacing) * 6);
-    }
-  }
   .sm\:w-8 {
     @media (width >= 40rem) {
       width: calc(var(--spacing) * 8);
@@ -4925,11 +4891,6 @@
   .sm\:w-11 {
     @media (width >= 40rem) {
       width: calc(var(--spacing) * 11);
-    }
-  }
-  .sm\:w-24 {
-    @media (width >= 40rem) {
-      width: calc(var(--spacing) * 24);
     }
   }
   .sm\:w-36 {
@@ -5168,6 +5129,11 @@
       padding: calc(var(--spacing) * 8);
     }
   }
+  .sm\:px-2 {
+    @media (width >= 40rem) {
+      padding-inline: calc(var(--spacing) * 2);
+    }
+  }
   .sm\:px-2\.5 {
     @media (width >= 40rem) {
       padding-inline: calc(var(--spacing) * 2.5);
@@ -5191,11 +5157,6 @@
   .sm\:py-4 {
     @media (width >= 40rem) {
       padding-block: calc(var(--spacing) * 4);
-    }
-  }
-  .sm\:py-16 {
-    @media (width >= 40rem) {
-      padding-block: calc(var(--spacing) * 16);
     }
   }
   .sm\:py-32 {
@@ -5236,12 +5197,6 @@
   .sm\:text-right {
     @media (width >= 40rem) {
       text-align: right;
-    }
-  }
-  .sm\:text-2xl {
-    @media (width >= 40rem) {
-      font-size: var(--text-2xl);
-      line-height: var(--tw-leading, var(--text-2xl--line-height));
     }
   }
   .sm\:text-lg {
@@ -5860,11 +5815,6 @@
       left: calc(var(--spacing) * 64);
     }
   }
-  .lg\:col-span-1 {
-    @media (width >= 64rem) {
-      grid-column: span 1 / span 1;
-    }
-  }
   .lg\:col-span-2 {
     @media (width >= 64rem) {
       grid-column: span 2 / span 2;
@@ -6176,35 +6126,26 @@ html[data-safari-rail] .detail-mobile-hero__backdrop {
     transform: translateY(var(--rail-scroll));
   }
 }
-/* IS THIS A DUO? The one definition for the web (docs/architecture/device-poses.md).
-   A status rail is an inset too big to be a notch (the iPhone Duo reports 84 at a
-   side and 61 on top, other iPhones up to 68 at the sides and 62 on top). Each
-   --rail-* is the rail's width, and 0 on every other screen. Registering them lets
-   scripts read the answer in pixels instead of repeating these numbers. */
 @property --rail-left {
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;
 }
-
 @property --rail-right {
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;
 }
-
 @property --rail-top {
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;
 }
-
 :root {
   --rail-left: min(var(--safe-left), max(0px, (var(--safe-left) - 72px) * 100));
   --rail-right: min(var(--safe-right), max(0px, (var(--safe-right) - 72px) * 100));
   --rail-top: 0px;
 }
-
 .fixed.inset-0, .fixed.right-0.left-0.pointer-events-none, body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) {
   border-left: var(--rail-left) solid transparent;
   border-right: var(--rail-right) solid transparent;
@@ -6214,12 +6155,9 @@ body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="ancho
   margin-right: calc(-1 * var(--rail-right));
 }
 @media (min-width: 600px) and (max-width: 767.98px) and (orientation: portrait) {
-  /* A tall inset on a phone is a notch or Dynamic Island, so the top rail also needs
-     the Duo's unfolded, upright width. */
   :root {
     --rail-top: min(var(--safe-top), max(0px, (var(--safe-top) - 48px) * 100));
   }
-
   .fixed.inset-0, body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) {
     border-top: var(--rail-top) solid transparent;
   }
@@ -6230,9 +6168,6 @@ body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="ancho
 :root {
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  /* The header shares the Duo's top status row when open and upright, so
-     it drops the top inset by exactly the top rail (0 everywhere else).
-     The 600-767.98px rules below still zero it for first paint. */
   --header-safe-top: calc(var(--safe-top) - var(--rail-top));
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
@@ -7343,6 +7278,7 @@ html.light .theme-toggle-icon-moon {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas: "poster" "header" "chips" "synopsis";
+  margin-bottom: 0.5rem;
 }
 .detail-carousel-grid__poster {
   grid-area: poster;
@@ -8053,6 +7989,7 @@ html.light .theme-toggle-icon-moon {
     row-gap: 1rem;
     grid-template-columns: 250px minmax(0, 1fr);
     grid-template-areas: "poster header" "poster chips" "poster synopsis";
+    margin-bottom: 2rem;
   }
   .detail-carousel-grid__header {
     margin-top: 0;
@@ -10061,6 +9998,173 @@ button.tier-label:hover .tier-label-edit, button.tier-label:focus-visible .tier-
   inset: 3px 0 calc(var(--card-body-h, 0px) - 0.75rem - 4px) 0;
   z-index: 11;
 }
+html[data-viewport-inset] {
+  background-color: var(--color-sidebar);
+}
+@media (min-width: 600px) and (max-width: 767.98px) and (orientation: portrait) and (display-mode: standalone) {
+  html[data-pose="open-vertical"] {
+    --header-safe-top: 1.375rem;
+  }
+  html[data-pose="open-vertical"] .app-topbar__inner {
+    padding-right: max(1rem, var(--safe-right), 15rem);
+  }
+}
+.app-topbar {
+  transition: padding-top 200ms ease-out;
+}
+.app-topbar__inner {
+  transition: top 200ms ease-out, padding-right 200ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-topbar, .app-topbar__inner {
+    transition: none;
+  }
+}
+@property --viewport-lvh {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+:root {
+  --viewport-lvh: 100lvh;
+}
+.floppy-article {
+  max-width: 68ch;
+  font-size: clamp(1rem, 0.96rem + 0.18vw, 1.125rem);
+  line-height: 1.7;
+  color: var(--color-text-secondary);
+  overflow-wrap: break-word;
+}
+.floppy-article > :first-child {
+  margin-top: 0;
+}
+.floppy-article > :last-child {
+  margin-bottom: 0;
+}
+.floppy-article p {
+  margin: 0 0 1.25em;
+}
+.floppy-article h1, .floppy-article h2, .floppy-article h3, .floppy-article h4, .floppy-article h5, .floppy-article h6 {
+  color: var(--color-text);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  margin: 1.6em 0 0.6em;
+}
+.floppy-article h1 {
+  font-size: 1.9em;
+}
+.floppy-article h2 {
+  font-size: 1.55em;
+}
+.floppy-article h3 {
+  font-size: 1.3em;
+}
+.floppy-article h4 {
+  font-size: 1.15em;
+}
+.floppy-article h5 {
+  font-size: 1em;
+}
+.floppy-article h6 {
+  font-size: 0.9em;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.floppy-article a {
+  color: var(--color-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+.floppy-article a:hover {
+  color: var(--color-link-hover, var(--color-link));
+}
+.floppy-article strong {
+  color: var(--color-text);
+  font-weight: 700;
+}
+.floppy-article ul, .floppy-article ol {
+  margin: 0 0 1.25em;
+  padding-left: 1.6em;
+}
+.floppy-article ul {
+  list-style-type: disc;
+}
+.floppy-article ol {
+  list-style-type: decimal;
+}
+.floppy-article li {
+  margin: 0.3em 0;
+}
+.floppy-article li > ul, .floppy-article li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0;
+}
+.floppy-article blockquote {
+  margin: 1.5em 0;
+  padding-left: 1em;
+  border-left: 3px solid var(--color-surface-border);
+  color: var(--color-text-muted);
+}
+.floppy-article img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1.5em auto;
+  border-radius: 0.5rem;
+}
+.floppy-article hr {
+  border: 0;
+  border-top: 1px solid var(--color-surface-border);
+  margin: 2em 0;
+}
+.floppy-article code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  background-color: var(--color-surface-dim);
+  color: var(--color-text);
+  padding: 0.15em 0.35em;
+  border-radius: 0.375rem;
+  overflow-wrap: anywhere;
+}
+.floppy-article pre {
+  margin: 1.5em 0;
+  padding: 1em 1.25em;
+  background-color: var(--color-surface-dim);
+  border: 1px solid var(--color-surface-border);
+  border-radius: 0.5rem;
+  overflow-x: auto;
+}
+.floppy-article pre code {
+  background-color: transparent;
+  padding: 0;
+  overflow-wrap: normal;
+}
+.floppy-article .floppy-article-table {
+  overflow-x: auto;
+  margin: 1.5em 0;
+}
+.floppy-article table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.92em;
+  line-height: 1.5;
+}
+.floppy-article th, .floppy-article td {
+  border: 1px solid var(--color-surface-border);
+  padding: 0.55em 0.8em;
+  text-align: left;
+  vertical-align: top;
+}
+.floppy-article th {
+  background-color: var(--color-surface-dim);
+  color: var(--color-text);
+  font-weight: 600;
+}
+.floppy-article del {
+  text-decoration-line: line-through;
+}
 @property --tw-translate-x {
   syntax: "*";
   inherits: false;
@@ -10399,6 +10503,12 @@ button.tier-label:hover .tier-label-edit, button.tier-label:focus-visible .tier-
 }
 @layer properties {
   @supports ((-webkit-hyphens: none) and (not (margin-trim: inline))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {
+    :root, :host {
+      --rail-left: 0px;
+      --rail-right: 0px;
+      --rail-top: 0px;
+      --viewport-lvh: 0px;
+    }
     *, ::before, ::after, ::backdrop {
       --tw-translate-x: 0;
       --tw-translate-y: 0;

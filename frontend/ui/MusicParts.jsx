@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { GroupedRow, RowGroup } from './GroupedRows';
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from './Button';
 import { Badge } from './Badge';
@@ -123,14 +124,10 @@ export function ArtistPage({ artist, albums = [], palette, cardPalette, formatDa
           <MusicRelationGrid relations={relations} palette={cardPalette} onOpen={onOpenArtist} />
         </Section> : null)}
       {artist.standaloneTracks?.length ? <Section title="Tracks without an album" palette={palette}>
-        <View style={[styles.rows, { backgroundColor: palette.surface }]}>
-          {artist.standaloneTracks.map(track => <Pressable key={track.id} accessibilityRole="button"
-            accessibilityLabel={track.title} onPress={() => onOpenTrack?.(track)}
-            style={[styles.trackRow, { borderBottomColor: palette.border }]}>
-            <Text style={[styles.body, { color: palette.text }]}>{track.title}</Text>
-            <Text style={[styles.body, { color: palette.textMuted }]}>{track.duration || ''}</Text>
-          </Pressable>)}
-        </View>
+        <RowGroup palette={palette}>
+          {artist.standaloneTracks.map(track => <GroupedRow key={track.id} label={track.title} value={track.duration || undefined}
+            palette={palette} chevron onPress={() => onOpenTrack?.(track)} />)}
+        </RowGroup>
       </Section> : null}
       <Section title="Discography" palette={palette}>
         {(artist.discography || []).map(group => <View key={group.label} style={styles.section}>
@@ -268,7 +265,6 @@ const styles = StyleSheet.create({
   section: { gap: 16 }, headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   heading: { fontSize: 20, lineHeight: 28, fontWeight: '700' }, largeHeading: { fontSize: 24, lineHeight: 32 },
   groupHeading: { fontSize: 18, lineHeight: 28, fontWeight: '600' }, more: { flexDirection: 'row', justifyContent: 'center', alignSelf: 'stretch' }, rows: { borderRadius: 8, overflow: 'hidden' },
-  trackRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 12, borderBottomWidth: 1 },
   historyRow: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 16, borderBottomWidth: 1 }, historyText: { flex: 1 },
   empty: { padding: 16 }, stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginBottom: 24 },
   stat: { padding: 12, borderRadius: 8, alignItems: 'center' }, statLabel: { fontSize: 12, lineHeight: 16, fontWeight: '600', marginBottom: 4 },

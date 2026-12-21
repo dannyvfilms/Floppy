@@ -1,7 +1,10 @@
-import { Modal } from './Modal';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { DropdownMenu, DropdownSeparator } from './DropdownMenu';
 import { RatingStars } from './RatingStars';
+import { FavoriteButton, favoriteColor, favoriteLabel } from './FavoriteButton';
+import { IconButton } from './IconButton';
+import { actionIcons } from './actionIcons';
 
 const fallbackPalette = {
   lit: '#facc15',
@@ -29,6 +32,11 @@ const fallbackPalette = {
   compactValue: '#fcd34d',
   compactFontSize: 12,
   compactIconSize: 14,
+  favorite: '#fb7185',
+  textMuted: '#a1a1aa',
+  surfaceMuted: '#3f3f46',
+  overlay: 'rgba(0, 0, 0, 0.5)',
+  danger: '#f87171',
   focusStyle: {},
   fontSize: 14,
   chipHeight: 32,
@@ -51,6 +59,9 @@ const defaultLabels = {
   yourRating: 'Your rating',
   close: 'Close',
   prompt: 'Rate this item',
+  favorite: 'Add to favorites',
+  unfavorite: 'Remove from favorites',
+  favoriteRow: 'Favorite',
 };
 
 /**
@@ -76,6 +87,10 @@ export function RatingChip({
   // A custom rating scale: the chip opens the criteria sheet instead of the star popup.
   scale = null,
   onOpenSheet,
+  favorited = false,
+  onFavoriteToggle,
+  favoritePending = false,
+  favoriteError = '',
 }) {
   const [showCoverage, setShowCoverage] = useState(false);
   const colors = { ...fallbackPalette, ...palette };
@@ -93,21 +108,21 @@ export function RatingChip({
 
   const toggle = () => (scale ? onOpenSheet?.() : onOpenChange?.(!open));
 
-  const popup = <Modal visible={open} transparent animationType="none" onRequestClose={close}>
-    <View style={styles.modalRoot}>
-      <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />
-      <View style={[styles.popup, {
-        width: colors.popupWidth,
-        borderRadius: colors.popupRadius,
-        padding: colors.popupPadding,
-        backgroundColor: colors.surface,
-        borderColor: colors.border,
-      }, anchor ? { position: 'absolute', left: anchor.left, top: anchor.top } : null]}>
-        <RatingStars scaleMax={scaleMax} value={value} label={text.rate}
-          renderStar={renderStar} onSelect={choose} palette={colors} />
-      </View>
+  // Favoriting is independent of the score: it has its own labelled row under the stars, keeps the popup
+  // open and never writes a rating, so it works for an unrated item and on every scale.
+  const popup = <DropdownMenu open={open} onClose={close} palette={colors} closeLabel={text.close}
+    anchor={anchor ? { x: anchor.left, y: anchor.top, width: 0, height: 0 } : null} align="start"
+    preferredWidth={colors.popupWidth} estimatedHeight={onFavoriteToggle ? 120 : 64}>
+    <View style={{ padding: colors.popupPadding }}>
+      <RatingStars scaleMax={scaleMax} value={value} label={text.rate}
+        renderStar={renderStar} onSelect={choose} palette={colors} />
     </View>
-  </Modal>;
+    {onFavoriteToggle ? <>
+      <DropdownSeparator palette={colors} />
+      <FavoriteButton favorited={favorited} onToggle={onFavoriteToggle} labels={text} palette={colors}
+        pending={favoritePending} error={favoriteError} />
+    </> : null}
+  </DropdownMenu>;
 
   if (layout === 'compact') {
     return <View style={styles.root}>
@@ -179,6 +194,14 @@ export function RatingChip({
               palette={{ ...colors, unlit: colors.cardUnlit || colors.unlit }}
               showLabels={false} />
           </>}
+        {/* An unrated card has no popup to open, so Favorite keeps its own small button on the card. */}
+        {onFavoriteToggle && !rated ? <View style={styles.cardFavorite}>
+          <IconButton icon={favorited ? actionIcons.heartFilled : actionIcons.heart}
+            label={favoriteLabel(favorited, text)} size={28} busy={favoritePending}
+            disabled={favoritePending} onPress={() => onFavoriteToggle(!favorited)}
+            palette={{ ...colors, surface: 'transparent', surfaceHover: colors.cardBorder,
+              text: favorited ? favoriteColor(colors) : colors.textSecondary }} />
+        </View> : null}
       </View>
       {popup}
     </View>;
@@ -260,14 +283,13 @@ const styles = StyleSheet.create({
   action: { fontWeight: '500' },
   card: { width: '100%', justifyContent: 'center', gap: 6.4, borderWidth: 1 },
   cardPrompt: { fontWeight: '500', lineHeight: 21 },
+  cardFavorite: { position: 'absolute', top: 6, right: 6 },
   cardButton: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   cardButtonActive: {},
   cardValue: { fontWeight: '600' },
   cardMeta: { flexShrink: 1, fontWeight: '500' },
   compactButton: { alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   compactValue: { fontWeight: '700' },
-  modalRoot: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  popup: { borderWidth: 1, overflow: 'hidden' },
   // Two rows like the provider score cards beside it: the value, then its label.
   stackText: { flexShrink: 1 },
   stackValue: { fontSize: 18, lineHeight: 24, fontWeight: '600' },

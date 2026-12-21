@@ -60,6 +60,7 @@ def invalidate_all_statistics_days(user_id: int, reason: str | None = None) -> i
     start_day, end_day = _get_activity_bounds(user)
     days = set(_iter_day_range(start_day, end_day))
     days.update(_movie_play_days(user))
+    days.update(_get_sparse_activity_days(user))
     day_keys = [_day_cache_key(user_id, day) for day in days]
 
     if day_keys:
@@ -413,6 +414,25 @@ def _get_sparse_activity_days(user):
                 continue
             activity_dt = end_dt or start_dt or row.get("created_at")
             _add_day(activity_dt)
+        historical = apps.get_model("app", f"Historical{model.__name__}")
+        history_days = (
+            historical.objects.filter(
+                id__in=model.objects.filter(user=user).values("id")
+            )
+            .annotate(day=TruncDate("history_date", tzinfo=tz))
+            .values_list("day", flat=True)
+            .distinct()
+        )
+        days.update(day for day in history_days if day)
+        if media_type == MediaTypes.BOOK.value:
+            listening_days = (
+                apps.get_model("app", "BookListeningSession")
+                .objects.filter(book__user=user)
+                .annotate(day=TruncDate("started_at", tzinfo=tz))
+                .values_list("day", flat=True)
+                .distinct()
+            )
+            days.update(day for day in listening_days if day)
 
     return sorted(days)
 

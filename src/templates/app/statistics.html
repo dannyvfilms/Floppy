@@ -11,10 +11,6 @@
 
 {% block content %}
   <style>
-    .hm { aspect-ratio: 1; width: 100%; border-radius: 0.125rem; transition: background-color 0.2s; }
-    :where(.hm) { background: var(--color-surface-muted); }
-    .hm:not(.hm-f):hover { box-shadow: 0 0 0 2px #fff; }
-    .hm-f { cursor: default; }
     /* Custom scrollbar styling for statistics cards */
     .statistics-card-scroll::-webkit-scrollbar {
       width: 6px;
@@ -297,15 +293,6 @@
         right: auto;
       }
     }
-    /* Duo displays have room for compact desktop cards in both orientations. */
-    @media (min-width: 900px) and (max-width: 1023.98px) {
-      .stats-hour-charts {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-      .stats-hour-charts > div:last-child {
-        grid-column: 1 / -1;
-      }
-    }
     @media (min-width: 1024px) {
     }
   </style>
@@ -519,146 +506,7 @@
         {% endif %}
       {% endwith %}
       </div>
-      <!-- Activity Rhythm -->
-      {{ statistics_react_props.charts.overview|json_script:"statistics-charts-overview" }}
-      <div data-statistics-charts-root data-props-id="statistics-charts-overview">
-      <div class="grid grid-cols-1 gap-3 sm:gap-4">
-    <!-- Activity Rhythm -->
-    <div class="bg-[var(--color-surface)] rounded-lg p-4 sm:p-6">
-      <div class="flex items-center justify-between mb-3">
-        <div>
-          <h2 class="text-base font-semibold text-[var(--color-text)] mb-0.5">{% translate "Activity Rhythm" %}</h2>
-          <p class="text-xs text-[var(--color-text-muted)]">{% translate "Each cell is one day. Brighter means more." %}</p>
-        </div>
-        <div id="activityRhythmLegend" class="flex-shrink-0 flex items-center gap-1.5 ml-3"></div>
       </div>
-      <div id="activityRhythmContainer" class="w-full"></div>
-    </div>
-  </div>
-      </div>
-      </div>
-
-  <!-- Activity History Section -->
-  {% if user.activity_history_view != 'stacked' %}
-  {{ statistics_react_props.charts.heatmap|json_script:"statistics-charts-heatmap" }}
-  <div data-statistics-charts-root data-props-id="statistics-charts-heatmap">
-  {# Translated tooltip templates for the media-type filter; the script swaps in the date and count. #}
-  <div id="activityHistory" class="bg-[var(--color-surface)] rounded-lg p-4 sm:p-6 w-full overflow-hidden mb-4"
-       data-title-0="{% blocktranslate with date='__DATE__' count count=0 %}{{ date }}: {{ count }} activity{% plural %}{{ date }}: {{ count }} activities{% endblocktranslate %}"
-       data-title-1="{% blocktranslate with date='__DATE__' count count=1 %}{{ date }}: {{ count }} activity{% plural %}{{ date }}: {{ count }} activities{% endblocktranslate %}"
-       data-title-2="{% blocktranslate with date='__DATE__' count count=2 %}{{ date }}: {{ count }} activity{% plural %}{{ date }}: {{ count }} activities{% endblocktranslate %}">
-        <div class="flex items-center justify-between mb-3">
-          <div>
-            <h2 class="text-base font-semibold text-[var(--color-text)] mb-0.5">{% translate "Activity History" %}</h2>
-            <p class="text-xs text-[var(--color-text-muted)]">{% translate "Each cell is one day. Brighter means more activity." %}</p>
-          </div>
-          <div class="flex-shrink-0 flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
-            <span>{% translate "Less" %}</span>
-            <div class="w-3 h-3 rounded-sm bg-[var(--color-surface-muted)]"></div>
-            <div class="w-3 h-3 rounded-sm bg-indigo-700"></div>
-            <div class="w-3 h-3 rounded-sm bg-indigo-600"></div>
-            <div class="w-3 h-3 rounded-sm bg-indigo-500"></div>
-            <div class="w-3 h-3 rounded-sm bg-indigo-400"></div>
-            <span>{% translate "More" %}</span>
-          </div>
-        </div>
-        <div class="w-full overflow-x-auto overflow-y-hidden scrollbar-hidden">
-
-          <div class="w-full" x-ref="graphContainer">
-            <!-- Months row: same grid tracks as the weeks grid below, so each label sits on its first week column -->
-            <div class="grid gap-1 mb-2 pl-[37px]"
-                 style="grid-template-columns: repeat({{ activity_data.calendar_weeks|length }}, minmax(1rem, 20px))">
-              {% for month, week_count in activity_data.months %}
-                <div class="text-xs text-[var(--color-text-muted)] min-w-0 whitespace-nowrap {% if not forloop.first %}border-l{% endif %}"
-                     style="grid-column: span {{ week_count }}{% if not forloop.first %}; border-color: var(--color-border); padding-left: 0.25rem{% endif %}">{{ month|month_abbreviation }}</div>
-              {% endfor %}
-            </div>
-
-            <!-- Graph wrapper -->
-            <div class="flex">
-              <!-- Weekday labels: gap-1 + flex-1 items tracks responsive cell height -->
-              <div class="flex flex-col gap-1 pr-2 text-sm text-[var(--color-text-muted)] flex-shrink-0" style="width:37px">
-                {% for label in activity_data.weekday_labels %}
-                  {% if forloop.counter|divisibleby:2 %}
-                    <div class="flex-1"></div>
-                  {% else %}
-                    <div class="flex-1 flex items-center justify-end">{% translate label %}</div>
-                  {% endif %}
-                {% endfor %}
-              </div>
-
-              <!-- Weeks grid: columns grow to fill width, capped at 20px -->
-              <div class="grid gap-1 flex-1 min-w-0" data-heatmap-grid data-heatmap-start="{{ activity_data.calendar_weeks.0.0.date }}"
-                   style="grid-template-columns: repeat({{ activity_data.calendar_weeks|length }}, minmax(1rem, 20px))">
-                {% comment %}Compact on purpose: all-time history can be thousands of weeks. Dates and titles are derived from the cell's position on hover (statistics-charts.js).{% endcomment %}
-                {% for week in activity_data.calendar_weeks %}<div class="flex flex-col gap-1 min-w-4">{% for day in week %}<div class="hm{% if day.future %} hm-f{% elif day.level == 1 %} bg-indigo-700{% elif day.level == 2 %} bg-indigo-600{% elif day.level == 3 %} bg-indigo-500{% elif day.level == 4 %} bg-indigo-400{% endif %}"{% if not day.future and day.by_type %} data-heatmap-counts="{% for media_type, n in day.by_type.items %}{{ media_type }}:{{ n }}{% if not forloop.last %},{% endif %}{% endfor %}"{% endif %}></div>{% endfor %}</div>{% endfor %}
-              </div>
-            </div>
-          </div>
-
-        </div>
-    </div>
-  </div>
-  {% endif %}
-
-  <!-- Combined Hours charts -->
-  {{ statistics_react_props.charts.hours|json_script:"statistics-charts-hours" }}
-  <div data-statistics-charts-root data-props-id="statistics-charts-hours">
-  <div class="stats-hour-charts grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4" style="margin-bottom:1rem">
-    <div class="bg-[var(--color-surface)] rounded-lg p-4 sm:p-6">
-      <h2 class="text-base font-semibold text-[var(--color-text)] mb-3">{% translate "Hours by Month" %}</h2>
-      <div id="combinedPlaysByMonthContainer" class="h-64">
-        <canvas id="combinedPlaysByMonthChart"></canvas>
-      </div>
-    </div>
-    <div class="bg-[var(--color-surface)] rounded-lg p-4 sm:p-6">
-      <h2 class="text-base font-semibold text-[var(--color-text)] mb-3">{% translate "Hours by Day of Week" %}</h2>
-      <div id="combinedPlaysByWeekdayContainer" class="h-64">
-        <canvas id="combinedPlaysByWeekdayChart"></canvas>
-      </div>
-    </div>
-    <div class="bg-[var(--color-surface)] rounded-lg p-4 sm:p-6">
-      <h2 class="text-base font-semibold text-[var(--color-text)] mb-3">{% translate "Hours by Time of Day" %}</h2>
-      <div id="combinedPlaysByTimeContainer" class="h-64">
-        <canvas id="combinedPlaysByTimeChart"></canvas>
-      </div>
-    </div>
-  </div>
-  </div>
-
-    <!-- Copied: Score Distribution by Media Type (placed under Activity History) -->
-    {% if user.activity_history_view != 'heatmap' %}
-    <div id="scoreCopyWrapper" class="bg-[var(--color-surface)] rounded-lg p-4 sm:p-6 stat-scroll-safe mt-0">
-      <h2 class="text-xl font-semibold mb-3 sm:mb-4 text-center">{% translate "Played Hours by Media Type" %}</h2>
-
-        {% if daily_hours_by_media_type.labels and daily_hours_by_media_type.datasets %}
-          <div class="flex justify-center items-stretch min-h-[320px] sm:min-h-[380px]" id="scoreCopyCanvasWrapper">
-            <canvas id="scoreStackedChartCopy" class="w-full h-full min-h-[320px] sm:min-h-[380px]" style="width:100%;height:100%;"></canvas>
-          </div>
-        {% else %}
-          <div class="flex flex-col items-center justify-center py-16">
-            <div class="bg-[var(--color-surface-strong)] rounded-full p-4 w-16 h-16 mx-auto mb-4 flex items-center justify-center">
-              <svg xmlns="http://www.w3.org/2000/svg"
-                   width="24"
-                   height="24"
-                   viewBox="0 0 24 24"
-                   fill="none"
-                   stroke="currentColor"
-                   stroke-width="2"
-                   stroke-linecap="round"
-                   stroke-linejoin="round"
-                   class="w-8 h-8 text-[var(--color-text-muted)]">
-                <path d="m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526">
-                </path>
-                <circle cx="12" cy="8" r="6"></circle>
-              </svg>
-            </div>
-            <h3 class="text-lg font-medium mb-2">{% translate "No content logged" %}</h3>
-            <p class="text-[var(--color-text-muted)] text-center max-w-md">{% translate "No media items were logged during the selected time period." %}</p>
-          </div>
-        {% endif %}
-      </div>
-    {% endif %}
 
       {% comment %}
         Talent section loads asynchronously so the page
@@ -699,7 +547,6 @@
   <div data-statistics-preferences-root
        data-save-url="{% url 'update_statistics_preferences' %}"
        data-csrf="{{ csrf_token }}"
-       data-activity-history-view="{{ user.activity_history_view|default:'heatmap' }}"
        data-duration-format="{{ user.duration_format|default:'hours_minutes' }}"
        data-week-start-day="{{ user.week_start_day|default:'monday' }}"
        data-rating-scale="{{ user.rating_scale|default:'10' }}"
@@ -774,10 +621,6 @@
 
   <!-- JSON data for charts -->
   {{ date_format_values|json_script:"date_format_values" }}
-  {{ weekday_hour_chart_data|json_script:"weekday_hour_chart_data" }}
-  {{ combined_plays_charts|json_script:"combined_plays_charts" }}
-  {{ score_distribution|json_script:"score_distribution" }}
-  {{ daily_hours_by_media_type|json_script:"daily_hours_by_media_type" }}
 {{ summary_stats_by_type|json_script:"summary_stats_by_type" }}
   {{ start_date|date:"c"|default_if_none:""|json_script:"stats_start_date" }}
   {{ end_date|date:"c"|default_if_none:""|json_script:"stats_end_date" }}

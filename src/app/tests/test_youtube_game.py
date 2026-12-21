@@ -344,6 +344,8 @@ class LookupDueTests(TestCase):
         """A tag added long after anyone watched is not worth a weekly fetch, forever."""
         self._play(timedelta(days=45))
         self._tag("not_found", timedelta(days=8))
+        # Its one-time category and keyword read has already happened.
+        VideoGameTag.objects.update(metadata_checked_at=timezone.now())
         self.assertFalse(youtube_game.lookup_due(self.item))
         with patch("app.services.youtube_game.fetch_watch_page") as fetch:
             self.assertEqual(youtube_game.backfill_due_items(), 0)

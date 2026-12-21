@@ -238,6 +238,17 @@ Every routed fork view is listed, generated from the URL resolver and
 additionally requires a session for password/authenticator/recovery actions and
 omits pending credentials for bearer reads. Provider detail responses omit
 protected guide/copy URLs for bearer credentials without denying configuration.
+The IGDB game-group reads (`/franchises/{source}/{group_id}/`,
+`/franchises/{source}/{group_id}/games/`, and the `collections` twins) return
+one provider entity plus a page of its games — tracked and untracked alike,
+with the viewer's card state on tracked rows. Query params: `page` (default 1),
+`limit` (default 60, max 200), `sort` (`release_asc` default, `release_desc`,
+`title`, `title_desc`), and `library_only=true` to keep only tracked games.
+Responses carry `entity` (kind/source/id/name/slug/source_url, catalogue and
+library counts), localized `labels`, the shared `filterBar` state/options,
+`pagination`, and credit-shaped `results` with shared media cards. Unknown
+groups are 404, bad params 400, and an unconfigured/unavailable IGDB is 502
+naming the provider and its settings path. Reads never write trackers.
 
 | Path | Methods | Scope |
 |---|---|---|
@@ -251,6 +262,8 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/collection/seasons/{season_item_id}/` | DELETE | `watchlist:write` |
 | `/api/v1/collection/status/{item_id}/` | GET | `watchlist:read` |
 | `/api/v1/collection/{entry_id}/` | DELETE GET PATCH | DELETE `watchlist:write`; GET `watchlist:read`; PATCH `watchlist:write` |
+| `/api/v1/collections/{source}/{group_id}/` | GET | `catalog:read` |
+| `/api/v1/collections/{source}/{group_id}/games/` | GET | `catalog:read` |
 | `/api/v1/connections/` | GET | NEVER |
 | `/api/v1/connections/device/` | GET POST | GET NEVER; POST SESSION_ONLY |
 | `/api/v1/connections/{binding_id}/direction/` | POST | NEVER |
@@ -273,6 +286,8 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/floppy/{kind}/{public_id}/unlink/` | POST | `metadata:write` |
 | `/api/v1/floppy/{kind}/{public_id}/watch/` | POST | `watchlist:write` |
 | `/api/v1/floppy/{kind}/{public_id}/watch/{play_type}/{play_id}/` | DELETE PATCH | `watchlist:write` |
+| `/api/v1/franchises/{source}/{group_id}/` | GET | `catalog:read` |
+| `/api/v1/franchises/{source}/{group_id}/games/` | GET | `catalog:read` |
 | `/api/v1/history/` | GET | `watchlist:read` |
 | `/api/v1/history/days/{day_key}/` | GET | `watchlist:read` |
 | `/api/v1/history/entries/{media_type}/{instance_id}/` | DELETE PATCH | `watchlist:write` |
@@ -289,6 +304,7 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/imports/{service}/` | POST | `imports:write` |
 | `/api/v1/library/activity/` | GET | `watchlist:read` |
 | `/api/v1/library/bulk/collection/` | POST | `watchlist:write` |
+| `/api/v1/library/bulk/delete/` | POST | `watchlist:write` |
 | `/api/v1/library/bulk/plays/` | POST | `watchlist:write` |
 | `/api/v1/library/bulk/plays/{operation_id}/` | GET | `watchlist:read` |
 | `/api/v1/library/bulk/status/` | POST | `watchlist:write` |
@@ -316,6 +332,7 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/lists/{list_id}/smart-rules/` | GET PUT | GET `lists:read`; PUT `lists:write` |
 | `/api/v1/lists/{list_id}/smart-rules/options/` | GET | `lists:read` |
 | `/api/v1/lists/{list_id}/smart-sync/` | POST | `lists:write` |
+| `/api/v1/lists/{list_id}/sort-default/` | GET PUT DELETE | GET `lists:read`; PUT/DELETE `lists:write` |
 | `/api/v1/lists/{list_id}/tiers/` | GET PUT | GET `lists:read`; PUT `lists:write` |
 | `/api/v1/lists/{list_id}/tiers/fill/` | POST | `lists:write` |
 | `/api/v1/lists/{list_id}/tiers/fill/undo/` | POST | `lists:write` |

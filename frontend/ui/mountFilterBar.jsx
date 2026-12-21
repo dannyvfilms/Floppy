@@ -187,9 +187,19 @@ function writeIntent(data, intent, props) {
   }
 }
 
+function csrfToken() {
+  const field = document.querySelector('[name="csrfmiddlewaretoken"]');
+  if (field?.value) return field.value;
+  const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]*)/);
+  return match ? decodeURIComponent(match[1]) : '';
+}
+
 function Adapter({ host, props }) {
   const [filters, setFilters] = useState(() => readFilters(host, props));
   const [reorder, setReorder] = useState(() => readReorder(host, props));
+  // The server-rendered saved-sort state, refreshed in place after a save so
+  // the Sort menu keeps telling the truth without a page reload (#1761).
+  const [sortDefault, setSortDefault] = useState(() => props.options?.sortDefault || null);
 
   useEffect(() => {
     let runner = null;
@@ -220,6 +230,32 @@ function Adapter({ host, props }) {
   }, [host, props]);
 
   function commit(intent) {
+    // Saving a default sort is not a filter change: persist it and update
+    // the menu state, but never refetch the items already on screen.
+    if (intent.type === 'sortDefault') {
+      const saveUrl = props.options?.sortDefault?.saveUrl;
+      if (!saveUrl) return;
+      fetch(saveUrl, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
+        body: JSON.stringify({ scope: intent.scope, sort: intent.sort, direction: intent.direction }),
+      }).then(async (response) => {
+        if (!response.ok) throw new Error(`Sort default save failed (${response.status})`);
+        const data = await response.json();
+        setSortDefault({
+          saveUrl,
+          saved: data.effective,
+          source: data.source,
+          global: data.global,
+          override: data.override,
+          smartRule: data.smart_rule,
+        });
+      }).catch((error) => {
+        console.error('Could not save the default sort.', error);
+      });
+      return;
+    }
     if (intent.type === 'savedView') {
       writeIntent(null, intent, props);
       return;
@@ -252,7 +288,7 @@ function Adapter({ host, props }) {
     }, 0);
   }
 
-  return <FilterBar variant="toolbar" showClear={false} filters={filters} options={props.options} labels={props.labels}
+  return <FilterBar variant="toolbar" showClear={false} filters={filters} options={{ ...props.options, sortDefault }} labels={props.labels}
     palette={props.palette || menuPalette} busy={props.busy} disabled={props.disabled}
     resultCount={props.resultCount} reorder={reorder} onChange={commit} />;
 }

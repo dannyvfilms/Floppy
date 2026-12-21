@@ -10,6 +10,7 @@ from . import (
     fork_views_consumption_batch,
     fork_views_detail,
     fork_views_discover,
+    fork_views_game_groups,
     fork_views_history,
     fork_views_identity,
     fork_views_integrations,
@@ -22,6 +23,7 @@ from . import (
     fork_views_onboarding,
     fork_views_people,
     fork_views_playback,
+    fork_views_playback_surface,
     fork_views_podcast,
     fork_views_progress_changes,
     fork_views_progress_page,
@@ -133,6 +135,11 @@ urlpatterns = [
         r"^library/bulk/tags/?$",
         fork_views_library.LibraryBulkTagView.as_view(),
         name="api_library_bulk_tags",
+    ),
+    re_path(
+        r"^library/bulk/delete/?$",
+        fork_views_library.LibraryBulkDeleteView.as_view(),
+        name="api_library_bulk_delete",
     ),
     re_path(
         r"^library/bulk/video-game/?$",
@@ -412,9 +419,19 @@ urlpatterns = [
         name="api_history_record",
     ),
     re_path(
+        r"^items/(?P<item_id>\d+)/favorite/?$",
+        fork_views_tracking.ItemFavoriteView.as_view(),
+        name="api_item_favorite",
+    ),
+    re_path(
         r"^tags/?$",
         fork_views_tracking.TagsView.as_view(),
         name="api_tags",
+    ),
+    re_path(
+        r"^tags/(?P<tag_id>\d+)/people/?$",
+        fork_views_tracking.TagPeopleView.as_view(),
+        name="api_tag_people",
     ),
     re_path(
         r"^tags/(?P<tag_id>\d+)/?$",
@@ -687,6 +704,11 @@ urlpatterns = [
         name="api_list_smart_sync",
     ),
     re_path(
+        r"^lists/(?P<list_id>\d+)/sort-default/?$",
+        fork_views_lists.ListSortDefaultView.as_view(),
+        name="api_list_sort_default",
+    ),
+    re_path(
         r"^lists/(?P<list_id>\d+)/collaborators/?$",
         fork_views_lists.ListCollaboratorsView.as_view(),
         name="api_list_collaborators",
@@ -772,6 +794,21 @@ urlpatterns = [
         name="api_person",
     ),
     re_path(
+        r"^people/(?P<source>[^/]+)/(?P<person_id>[^/]+)/favorite/?$",
+        fork_views_people.PersonFavoriteView.as_view(),
+        name="api_person_favorite",
+    ),
+    re_path(
+        r"^people/(?P<source>[^/]+)/(?P<person_id>[^/]+)/tags/?$",
+        fork_views_people.PersonTagsView.as_view(),
+        name="api_person_tags",
+    ),
+    re_path(
+        r"^people/(?P<source>[^/]+)/(?P<person_id>[^/]+)/tags/(?P<tag_id>\d+)/?$",
+        fork_views_people.PersonTagDetailView.as_view(),
+        name="api_person_tag_detail",
+    ),
+    re_path(
         r"^people/(?P<source>[^/]+)/(?P<person_id>[^/]+)/lists/?$",
         fork_views_people.PersonListsView.as_view(),
         name="api_person_lists",
@@ -785,6 +822,26 @@ urlpatterns = [
         r"^studios/(?P<source>[^/]+)/(?P<studio_id>[^/]+)/?$",
         fork_views_people.StudioView.as_view(),
         name="api_studio",
+    ),
+    re_path(
+        r"^franchises/(?P<source>[^/]+)/(?P<group_id>[^/]+)/?$",
+        fork_views_game_groups.FranchiseView.as_view(),
+        name="api_franchise",
+    ),
+    re_path(
+        r"^franchises/(?P<source>[^/]+)/(?P<group_id>[^/]+)/games/?$",
+        fork_views_game_groups.FranchiseGamesView.as_view(),
+        name="api_franchise_games",
+    ),
+    re_path(
+        r"^collections/(?P<source>[^/]+)/(?P<group_id>[^/]+)/?$",
+        fork_views_game_groups.CollectionView.as_view(),
+        name="api_game_collection",
+    ),
+    re_path(
+        r"^collections/(?P<source>[^/]+)/(?P<group_id>[^/]+)/games/?$",
+        fork_views_game_groups.CollectionGamesView.as_view(),
+        name="api_game_collection_games",
     ),
     re_path(
         r"^discover/status/?$",
@@ -1088,6 +1145,26 @@ urlpatterns = [
         name="api_playback_home_cards",
     ),
     re_path(
+        r"^playback/surfaces/devices/?$",
+        fork_views_playback_surface.SurfaceRegistrationView.as_view(),
+        name="api_playback_surface_registration",
+    ),
+    path(
+        "playback/surfaces/devices/<uuid:device_id>/",
+        fork_views_playback_surface.SurfaceDeviceView.as_view(),
+        name="api_playback_surface_device",
+    ),
+    path(
+        "playback/surfaces/devices/<uuid:device_id>/actions/",
+        fork_views_playback_surface.SurfaceActionView.as_view(),
+        name="api_playback_surface_action",
+    ),
+    path(
+        "playback/surfaces/devices/<uuid:device_id>/artwork/",
+        fork_views_playback_surface.SurfaceArtworkView.as_view(),
+        name="api_playback_surface_artwork",
+    ),
+    re_path(
         r"^scrobble/?$",
         fork_views_scrobble.ScrobbleView.as_view(),
         name="api_scrobble",
@@ -1237,6 +1314,11 @@ urlpatterns = [
         r"^providers/(?P<slug>[a-z0-9_-]+)/sync/?$",
         fork_views_providers.ProviderSyncView.as_view(),
         name="api_provider_sync",
+    ),
+    re_path(
+        r"^providers/(?P<slug>[a-z0-9_-]+)/send/(?P<step>[a-z]+)/?$",
+        fork_views_providers.ProviderSendStepView.as_view(),
+        name="api_provider_send_step",
     ),
     re_path(
         r"^providers/(?P<slug>[a-z0-9_-]+)/import/?$",

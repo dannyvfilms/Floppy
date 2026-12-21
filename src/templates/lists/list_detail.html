@@ -74,6 +74,34 @@
     canEdit: {% if can_edit %}true{% else %}false{% endif %},
     sort: '{{ current_sort }}',
     direction: '{{ current_direction|default:'desc' }}',
+    sortDefaultSaved: { sort: '{{ sort_default_state.sort|default:'' }}', direction: '{{ sort_default_state.direction|default:'' }}' },
+    sortDefaultOverride: { sort: '{{ sort_default_state.override.sort|default:'' }}', direction: '{{ sort_default_state.override.direction|default:'' }}' },
+    sortDefaultGlobal: { sort: '{{ sort_default_state.global.sort|default:'' }}', direction: '{{ sort_default_state.global.direction|default:'' }}' },
+    sortDefaultSource: '{{ sort_default_state.source|default:'' }}',
+    pairLabel(pair) {
+      return pair && pair.sort ? (this.sortLabels[pair.sort] || pair.sort) + ' ' + (pair.direction === 'asc' ? '↑' : '↓') : '';
+    },
+    sortDefaultStatus() {
+      if (this.sortDefaultOverride.sort) return '{% translate "Saved for this list" %}';
+      if (this.sortDefaultSource === 'smart_rule') return '{% translate "Own list order" %}';
+      return '{% translate "Using your global default" %}';
+    },
+    saveSortDefault(scope) {
+      fetch('{% url "list_sort_default" custom_list.id %}', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]')?.value || '',
+        },
+        body: JSON.stringify({ scope, sort: this.sort, direction: this.direction }),
+      }).then(response => response.ok ? response.json() : Promise.reject(new Error(String(response.status))))
+        .then(data => {
+          this.sortDefaultSaved = data.effective;
+          this.sortDefaultOverride = data.override || { sort: '', direction: '' };
+          this.sortDefaultGlobal = data.global || { sort: '', direction: '' };
+          this.sortDefaultSource = data.source;
+        }).catch(() => {});
+    },
     layout: '{{ current_layout|default:'grid' }}',
     renderedLayout: '{{ current_layout|default:'grid' }}',
     query: '{{ request.GET.q|default:''|escapejs }}',
@@ -265,8 +293,8 @@
           {# Sort by #}
           <div class="relative filter-control"
                x-show="layout !== 'tiers'"
-               x-data="{ sortOpen: false }"
-               @click.outside="sortOpen = false">
+               x-data="{ sortOpen: false, sortDefaultOpen: false }"
+               @click.outside="sortOpen = false; sortDefaultOpen = false">
             <button class="h-10 flex items-center gap-2 px-4 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors cursor-pointer"
                     x-cloak
                     x-show="sort === 'custom' && canEdit && isOrderEditing"
@@ -321,6 +349,7 @@
                  x-transition:leave-end="transform opacity-0 scale-95">
               {% for value, label in sort_choices %}
                 <button hx-get="{% url 'list_detail' custom_list.public_reference %}"
+                        x-show="!sortDefaultOpen"
                         hx-target="#items-view"
                         hx-include="#filter-form"
                         hx-indicator="#loading-indicator"
@@ -331,9 +360,47 @@
               {% endfor %}
               <button class="block w-full px-4 py-2 text-left text-sm border-t border-gray-700 text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
                       x-cloak
-                      x-show="sort === 'custom' && canEdit"
+                      x-show="sort === 'custom' && canEdit && !sortDefaultOpen"
                       @click="isOrderEditing = true; sortOpen = false"
                       type="button">{% translate "Edit Item Order" %}</button>
+              {% if sort_default_state %}
+                <button class="block w-full px-4 py-2 text-left text-sm border-t border-gray-700 text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+                        x-show="!sortDefaultOpen"
+                        @click="sortDefaultOpen = true"
+                        type="button">
+                  {% translate "Save as default" %}
+                  <span class="float-right text-xs" x-text="pairLabel(sortDefaultSaved)"></span>
+                </button>
+                <div x-cloak x-show="sortDefaultOpen">
+                  <button class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+                          @click="sortDefaultOpen = false"
+                          type="button">‹ {% translate "Save as default" %}</button>
+                  <div class="px-4 py-1 text-xs font-semibold text-[var(--color-text-muted)]" x-text="(sortLabels[sort] || sort) + ' · ' + (direction === 'asc' ? '{% translate "ascending" %}' : '{% translate "descending" %}')"></div>
+                  <button class="flex w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+                          @click="saveSortDefault('list'); sortOpen = false; sortDefaultOpen = false"
+                          type="button">
+                    <span>{% translate "For this list" %}</span>
+                    <span class="ml-auto text-xs" x-text="pairLabel(sortDefaultOverride)"></span>
+                  </button>
+                  <button class="flex w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+                          @click="saveSortDefault('global'); sortOpen = false; sortDefaultOpen = false"
+                          type="button">
+                    <span>{% translate "For all lists" %}</span>
+                    <span class="ml-auto text-xs" x-text="pairLabel(sortDefaultGlobal)"></span>
+                  </button>
+                  <button class="flex w-full px-4 py-2 text-left text-sm border-t border-gray-700 text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors cursor-pointer disabled:opacity-50"
+                          :disabled="!sortDefaultOverride.sort"
+                          @click="saveSortDefault('clear'); sortOpen = false; sortDefaultOpen = false"
+                          type="button">
+                    <span>{% translate "Use global default" %}</span>
+                    <span class="ml-auto text-xs" x-text="pairLabel(sortDefaultGlobal)"></span>
+                  </button>
+                  <div class="px-4 py-2 text-xs text-[var(--color-text-muted)]">
+                    <span x-text="sortDefaultStatus()"></span>
+                    <span class="float-right" x-text="pairLabel(sortDefaultSaved)"></span>
+                  </div>
+                </div>
+              {% endif %}
             </div>
           </div>
 
