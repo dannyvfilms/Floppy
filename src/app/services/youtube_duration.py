@@ -301,7 +301,15 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
         ):
             position = min(p.progress, runtime)
             if gap is None or gap >= runtime:
-                results[p.pk] = (position, ["resume_position"])
+                evidence = ["resume_position"]
+                # A replay's position is a proxy, so a media-server play that
+                # started first still ends it, as for any other replay.
+                index = bisect_right(interruptions, start) if kind == "archive" and start else None
+                if index is not None and index < len(interruptions):
+                    available = int((interruptions[index] - start).total_seconds())
+                    if available < position:
+                        position, evidence = available, [*evidence, "other_video"]
+                results[p.pk] = (position, evidence)
                 positions.add(p.pk)
                 continue
         position_conflict = (
