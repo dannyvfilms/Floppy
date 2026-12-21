@@ -96,6 +96,8 @@ class InlineExtractionTests(unittest.TestCase):
                 "const labels = uiLabels({title: 'Title', nested: ['One', 'Two']});\n"
                 "const view = <Text>{uiText(flag ? 'Save' : 'Done')}</Text>;\n"
                 "uiCount('One file', 'Many files', count);\n"
+                "uiCount('One play', 'Many plays', count, 'listening');\n"
+                "uiCount('Private', 'More', count, user.name);\n"
                 "uiMessage('Name: %(value_1)s', 'Private');\n"
                 "uiText(user.name); uiText(`Dynamic ${value}`);",
                 encoding="utf-8",
@@ -117,6 +119,7 @@ class InlineExtractionTests(unittest.TestCase):
                     'gettext("Title");', 'gettext("One");', 'gettext("Two");',
                     'gettext("Save");', 'gettext("Done");',
                     'ngettext("One file", "Many files", 2);',
+                    'npgettext("listening", "One play", "Many plays", 2);',
                     'gettext("Name: %(value_1)s");',
                 ],
             )

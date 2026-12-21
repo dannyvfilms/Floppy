@@ -14601,11 +14601,11 @@ msgstr "Свернуть"
 msgid "Watch time unknown"
 msgstr "Время просмотра неизвестно"
 
-#: inline_translation_extraction/frontend/ui/HistoryRow.jsx.js:2 inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:3
+#: inline_translation_extraction/frontend/ui/HistoryRow.jsx.js:2 inline_translation_extraction/frontend/ui/statisticsHighlightScope.js.js:2 inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:3
 msgid "%(value_1)sh"
 msgstr "%(value_1)s ч"
 
-#: inline_translation_extraction/frontend/ui/HistoryRow.jsx.js:3 inline_translation_extraction/frontend/ui/People.jsx.js:57
+#: inline_translation_extraction/frontend/ui/HistoryRow.jsx.js:3 inline_translation_extraction/frontend/ui/People.jsx.js:57 inline_translation_extraction/frontend/ui/statisticsHighlightScope.js.js:3
 msgid "%(value_1)sm"
 msgstr "%(value_1)s мин"
 
@@ -14664,7 +14664,7 @@ msgstr "Средняя оценка"
 msgid "Streaks"
 msgstr "Серии активности"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:6 inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:36
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:6 inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:38
 msgid "%(count)s rated title"
 msgid_plural "%(count)s rated titles"
 msgstr[0] "%(count)s произведение с оценкой"
@@ -14852,61 +14852,77 @@ msgstr "Показать ещё произведения из рейтинга"
 msgid "Highlight"
 msgstr "Лидеры"
 
-#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:21
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:19
+msgctxt "board game"
+msgid "%(count)s play"
+msgid_plural "%(count)s plays"
+msgstr[0] "%(count)s партия"
+msgstr[1] "%(count)s партии"
+msgstr[2] "%(count)s партий"
+
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:20
+msgctxt "listening"
+msgid "%(count)s play"
+msgid_plural "%(count)s plays"
+msgstr[0] "%(count)s прослушивание"
+msgstr[1] "%(count)s прослушивания"
+msgstr[2] "%(count)s прослушиваний"
+
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:23
 msgid "%(count)s chapter"
 msgid_plural "%(count)s chapters"
 msgstr[0] "%(count)s глава"
 msgstr[1] "%(count)s главы"
 msgstr[2] "%(count)s глав"
 
-#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:22
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:24
 msgid "%(count)s issue"
 msgid_plural "%(count)s issues"
 msgstr[0] "%(count)s выпуск"
 msgstr[1] "%(count)s выпуска"
 msgstr[2] "%(count)s выпусков"
 
-#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:23
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:25
 msgid "%(count)s page"
 msgid_plural "%(count)s pages"
 msgstr[0] "%(count)s страница"
 msgstr[1] "%(count)s страницы"
 msgstr[2] "%(count)s страниц"
 
-#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:24
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:26
 msgid "%(count)s session"
 msgid_plural "%(count)s sessions"
 msgstr[0] "%(count)s сеанс"
 msgstr[1] "%(count)s сеанса"
 msgstr[2] "%(count)s сеансов"
 
-#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:25
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:27
 msgid "%(count)s game"
 msgid_plural "%(count)s games"
 msgstr[0] "%(count)s игра"
 msgstr[1] "%(count)s игры"
 msgstr[2] "%(count)s игр"
 
-#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:31
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:33
 msgid "Ratings by Interest"
 msgstr "Оценки по интересам"
 
-#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:33
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:35
 msgid "Highest average personal ratings."
 msgstr "Сначала самые высокие средние оценки."
 
-#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:35
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:37
 msgid "%(count)s Studio"
 msgid_plural "%(count)s Studios"
 msgstr[0] "%(count)s студия"
 msgstr[1] "%(count)s студии"
 msgstr[2] "%(count)s студий"
 
-#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:42
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:44
 msgid "Top contributing content"
 msgstr "На что ушло больше всего времени"
 
-#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:43
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:45
 msgid "Top ranked content"
 msgstr "Лидеры рейтинга"
 
@@ -15009,6 +15025,10 @@ msgstr "Связанная манга"
 #: inline_translation_extraction/frontend/ui/relatedTitleModel.js.js:18
 msgid "Related games"
 msgstr "Связанные игры"
+
+#: inline_translation_extraction/frontend/ui/statisticsHighlightScope.js.js:1
+msgid "<1m"
+msgstr "<1 мин"
 
 #: inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:5
 msgid "Finished reads"

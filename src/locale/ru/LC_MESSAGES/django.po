@@ -24979,31 +24979,41 @@ msgstr "Произведение для связи не найдено."
 msgid "This media is already associated with that target."
 msgstr "Такая связь уже есть."
 
+#: app/statistics_goal_cards.py:281 app/stats_utils.py:241
+#, python-format
+msgid "%(value)sh"
+msgstr "%(value)s ч"
+
+#: app/statistics_goal_cards.py:283
+#, python-format
+msgid "%(value)sm"
+msgstr "%(value)s мин"
+
 #: app/statistics_insights.py:97
 msgid "Channels"
 msgstr "Каналы"
 
-#: app/statistics_trends.py:3846
+#: app/statistics_trends.py:3843
 #, python-format
 msgid "Videos mentioning %(subject)s"
 msgstr "Видео с упоминанием «%(subject)s»"
 
-#: app/statistics_trends.py:3848
+#: app/statistics_trends.py:3845
 #, python-format
 msgid "%(media)s in the %(subject)s franchise"
 msgstr "%(media)s из серии «%(subject)s»"
 
-#: app/statistics_trends.py:4101
+#: app/statistics_trends.py:4099
 #, python-format
 msgid "%(period)s: A Seasonal Interest in %(subject)s"
 msgstr "%(period)s — сезонный интерес к теме «%(subject)s»"
 
-#: app/statistics_trends.py:4176
+#: app/statistics_trends.py:4174
 #, python-format
 msgid "%(subjectPhrase)s came back around the same time of year in %(seasonalYears)s, %(amount)s this %(periodUnit)s, led by %(contributors)s."
 msgstr "%(subjectPhrase)s. Уже %(seasonalYears)s вы возвращаетесь к этой теме в одно и то же время года. За %(periodUnit)s — %(amount)s. На первом месте — %(contributors)s."
 
-#: app/statistics_trends.py:4264
+#: app/statistics_trends.py:4262
 #, python-format
 msgid "%(count)s year"
 msgid_plural "%(count)s years"
@@ -25046,22 +25056,26 @@ msgstr "Рост на %(value)s%%"
 msgid "Down %(value)s%%"
 msgstr "Снижение на %(value)s%%"
 
-#: app/stats_utils.py:228
+#: app/stats_utils.py:232
+#, python-format
+msgctxt "listening"
+msgid "%(count)s play"
+msgid_plural "%(count)s plays"
+msgstr[0] "%(count)s прослушивание"
+msgstr[1] "%(count)s прослушивания"
+msgstr[2] "%(count)s прослушиваний"
+
+#: app/stats_utils.py:239
 #, python-format
 msgid "%(value)smo"
 msgstr "%(value)s мес."
 
-#: app/stats_utils.py:229
+#: app/stats_utils.py:240
 #, python-format
 msgid "%(value)sd"
 msgstr "%(value)s дн."
 
-#: app/stats_utils.py:230
-#, python-format
-msgid "%(value)sh"
-msgstr "%(value)s ч"
-
-#: app/stats_utils.py:231
+#: app/stats_utils.py:242
 #, python-format
 msgid "%(value)smin"
 msgstr "%(value)s мин"

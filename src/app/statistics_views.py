@@ -26,7 +26,11 @@ from app.statistics_talent import (
     _aggregate_top_talent,
     _normalize_talent_media_types,
 )
-from app.stats_utils import MEDIA_TYPE_HOURS_ORDER, format_statistics_duration
+from app.stats_utils import (
+    MEDIA_TYPE_HOURS_ORDER,
+    format_statistics_duration,
+    format_statistics_plays,
+)
 from app.templatetags import app_tags
 from users.models import (
     DateFormatChoices,
@@ -368,7 +372,7 @@ def _format_statistics_total_for_media_type(
 ):
     if media_type == MediaTypes.BOARDGAME.value:
         rounded_total = round(total or 0)
-        return npgettext("board game", "%(count)s play", "%(count)s plays", rounded_total) % {"count": rounded_total}
+        return format_statistics_plays(rounded_total, media_type)
     return format_statistics_duration(total or 0, duration_format)
 
 

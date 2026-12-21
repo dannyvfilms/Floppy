@@ -1,3 +1,5 @@
+import { uiMessage, uiText } from './uiText.js';
+
 const CREDITED_ROLES = new Set(['movie', 'tv', 'anime']);
 const STANDOUTS = new Set(['platform', 'album']);
 const TITLE_GOALS = new Set(['engagement', 'rated']);
@@ -18,11 +20,12 @@ function best(rows, rank) {
 }
 
 function duration(minutes) {
-  if (minutes < 1) return '<1m';
+  if (minutes < 1) return uiText('<1m');
   const total = Math.trunc(minutes);
   const hours = Math.trunc(total / 60);
   const remainder = total % 60;
-  return [hours && `${hours}h`, remainder && `${remainder}m`].filter(Boolean).join(' ');
+  return [hours && uiMessage('%(value_1)sh', hours), remainder && uiMessage('%(value_1)sm', remainder)]
+    .filter(Boolean).join(' ');
 }
 
 function genreWinner(genres) {

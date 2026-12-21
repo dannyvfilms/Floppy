@@ -89,10 +89,13 @@ function mediaTypeRows(data, kinds) {
   }).sort(timeOrder);
 }
 
-function countLabel({ count, unit }) {
+function countLabel({ count, unit, kind }) {
   if (!unit || !(count > 0)) return '';
   switch (unit.replace(/s$/, '')) {
-    case 'play': return uiCount('%(count)s play', '%(count)s plays', count);
+    case 'play':
+      if (kind === 'boardgame') return uiCount('%(count)s play', '%(count)s plays', count, 'board game');
+      if (kind === 'music' || kind === 'podcast') return uiCount('%(count)s play', '%(count)s plays', count, 'listening');
+      return uiCount('%(count)s play', '%(count)s plays', count);
     case 'episode': return uiCount('%(count)s episode', '%(count)s episodes', count);
     case 'chapter': return uiCount('%(count)s chapter', '%(count)s chapters', count);
     case 'issue': return uiCount('%(count)s issue', '%(count)s issues', count);

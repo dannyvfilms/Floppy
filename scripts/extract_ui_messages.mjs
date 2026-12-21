@@ -35,7 +35,10 @@ function messages(source) {
       const [first, second] = node.arguments;
       if (['uiText', 'uiMessage', 'uiLabels'].includes(node.callee.name)) label(first);
       if (node.callee.name === 'uiCount' && literal(first) && literal(second)) {
-        calls.add(`ngettext(${JSON.stringify(literal(first))}, ${JSON.stringify(literal(second))}, 2);`);
+        const context = literal(node.arguments[3]);
+        const forms = `${JSON.stringify(literal(first))}, ${JSON.stringify(literal(second))}, 2`;
+        if (context) calls.add(`npgettext(${JSON.stringify(context)}, ${forms});`);
+        else if (!node.arguments[3]) calls.add(`ngettext(${forms});`);
       }
     }
     for (const child of Object.values(node)) {

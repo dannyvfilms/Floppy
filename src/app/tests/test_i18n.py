@@ -277,6 +277,15 @@ class RussianPresentationTests(SimpleTestCase):
         self.assertIn("readonly", markup)
         self.assertNotIn("<tag>", markup)
 
+    def test_statistics_use_media_specific_play_counts(self):
+        from app.stats_utils import format_statistics_plays
+
+        with translation.override("ru"):
+            self.assertEqual(format_statistics_plays(1, "movie"), "1 просмотр")
+            self.assertEqual(format_statistics_plays(2, "boardgame"), "2 партии")
+            self.assertEqual(format_statistics_plays(5, "music"), "5 прослушиваний")
+            self.assertEqual(format_statistics_plays(21, "podcast"), "21 прослушивание")
+
     def test_progress_units_and_import_counts(self):
         from users.templatetags.user_tags import translate_import_summary
 
@@ -331,3 +340,5 @@ class RussianPreferencesTests(TestCase):
         )
         self.assertEqual(messages["Today"], "Сегодня")
         self.assertEqual(messages["All Types"], "Все типы")  # noqa: RUF001 — expected Cyrillic text
+        self.assertEqual(messages["board game\x04%(count)s play"][1], "%(count)s партии")
+        self.assertEqual(messages["listening\x04%(count)s play"][2], "%(count)s прослушиваний")

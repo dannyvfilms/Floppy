@@ -30,8 +30,9 @@ load compiled catalogs.
 
 The update script uses Node and the project’s Babel parser to read JavaScript,
 TypeScript, JSX, TSX and `.mjs` files under `frontend/`. It extracts literal
-`uiText` messages, the format string in
-`uiMessage`, nested defaults in `uiLabels` and both forms passed to `uiCount`.
+`uiText` messages, the format string in `uiMessage`, nested defaults in `uiLabels`
+and both forms passed to `uiCount`. A literal fourth argument gives `uiCount`
+a gettext context. For example, a play can mean a board game or a listen.
 The parser never runs components or reads values supplied by users. Generated
 JavaScript exists only during extraction. Keep the labels static where possible
 and interpolate values after translation.

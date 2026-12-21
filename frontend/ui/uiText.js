@@ -14,10 +14,10 @@ export function uiLabels(defaults) {
   return Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, localize(value)]));
 }
 
-export function uiCount(one, many, count) {
-  const format = typeof ngettext === 'function'
-    ? ngettext(one, many, count)
-    : (count === 1 ? one : many);
+export function uiCount(one, many, count, context) {
+  let format = count === 1 ? one : many;
+  if (context && typeof npgettext === 'function') format = npgettext(context, one, many, count);
+  else if (typeof ngettext === 'function') format = ngettext(one, many, count);
   return format.replace('%(count)s', count.toLocaleString());
 }
 

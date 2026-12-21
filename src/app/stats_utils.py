@@ -9,7 +9,7 @@ import datetime
 import re
 
 from django.utils import timezone
-from django.utils.translation import gettext, gettext_noop
+from django.utils.translation import gettext, gettext_noop, ngettext, npgettext
 
 from app.models import MediaTypes
 
@@ -222,6 +222,17 @@ def _format_long_units(total_minutes):
     if mins or not parts:
         parts.append(f"{mins}min")
     return " ".join(parts)
+
+
+def format_statistics_plays(count, kind):
+    """Keep the saved play count independent of its media-specific wording."""
+    if kind == "boardgame":
+        label = npgettext("board game", "%(count)s play", "%(count)s plays", count)
+    elif kind in {"music", "podcast"}:
+        label = npgettext("listening", "%(count)s play", "%(count)s plays", count)
+    else:
+        label = ngettext("%(count)s play", "%(count)s plays", count)
+    return label % {"count": count}
 
 
 _DURATION_UNITS = {

@@ -65,6 +65,7 @@ from app.stats_utils import (
     MEDIA_TYPE_HOURS_ORDER,
     _coerce_genre_list,
     format_statistics_duration,
+    format_statistics_plays,
 )
 from app.templatetags import app_tags
 
@@ -3393,12 +3394,8 @@ def _format_count_phrase(count, unit, kind=None):
         }
     if unit == "issues":
         return ngettext("%(count)s issue", "%(count)s issues", count) % {"count": count}
-    if kind == "boardgame" and unit == "plays":
-        return npgettext("board game", "%(count)s play", "%(count)s plays", count) % {
-            "count": count
-        }
     if unit == "plays":
-        return ngettext("%(count)s play", "%(count)s plays", count) % {"count": count}
+        return format_statistics_plays(count, kind)
     if unit == "titles":
         return ngettext("%(count)s title", "%(count)s titles", count) % {"count": count}
     return ngettext("%(count)s unit", "%(count)s units", count) % {"count": count}
@@ -4041,8 +4038,9 @@ def format_observation_text(observation, duration_format="hours_minutes"):
         observation.get("cardSubtitleTemplate") or "duration_compact"
     )
     subject = variables.get("subject") or ""
-    period_unit = variables.get("periodUnit") or "month"
-    period_unit_title = variables.get("periodUnitTitle") or gettext("Month")
+    # A cached observation may have been written in another UI language.
+    granularity = observation.get("granularity") or variables.get("periodUnit") or "month"
+    period_unit_title, period_unit = _period_unit_words(granularity)
     count_phrase = _format_count_phrase(
         variables.get("count") or 0,
         variables.get("unit") or "plays",
