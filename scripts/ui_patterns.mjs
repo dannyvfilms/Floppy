@@ -277,6 +277,11 @@ export function candidates(program, file, patterns) {
       const name = raw.get(n.name.name);
       found.push({ id: RAW_PRIMITIVES[name], reason: 'bare ' + name, line: n.loc.start.line });
     }
+    // C-SELECT: iOS opens the system menu only when the row is given `renderPicker`. A spread may carry it.
+    if (n.type === 'JSXOpeningElement' && n.name.name === 'GroupedSelectRow'
+        && !n.attributes.some(a => a.type === 'JSXSpreadAttribute' || a.name?.name === 'renderPicker')) {
+      found.push({ id: 'selection', reason: 'GroupedSelectRow without renderPicker (no iOS system menu)', line: n.loc.start.line });
+    }
     if (n.type === 'CallExpression' && n.callee.object?.name === 'Alert' && n.callee.property?.name === 'alert') {
       found.push({ id: 'confirmation', reason: 'bare Alert.alert', line: n.loc.start.line });
     }
