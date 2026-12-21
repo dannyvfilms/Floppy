@@ -796,6 +796,7 @@ anatomy (C-ROW web); FormSaveBar only for staged preferences; URLs per destinati
 - Must: one title, one scroll owner, the draft survives failure, actions stay reachable with the keyboard open.
 - Default: action placement per F-PLAT.4.
 - Review: a sheet that grows its own navigation, Save in two places, a dialog far wider than its fields.
+- Read-only sheets (insights, rankings, export previews) follow C-SHEET-NAV "Read-only sheet header and actions": one-line friendly subtitle, actions at the bottom (the Duo rail group, a bottom bar, or the web footer), Copy above Share.
 
 Behaviour and placement stand (ui-modernization interaction contract, sheet and
 tracking families, F-PLAT.4). This adds visual balance.
