@@ -275,6 +275,7 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
     )
     results = {}
     uncertain = set()
+    positions = set()
     # How long this viewer's sittings run, never less than the session limit.
     sitting = max(MAX_SESSION_GAP, profile.get(("session_span", "youtube"), {}).get("p80", 0))
     for p in plays:
@@ -285,6 +286,18 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
         if p.observed_seconds is not None:
             results[p.pk] = (p.observed_seconds, ["observed"])
             continue
+        # A reported position is more specific than a viewing profile. Keep a
+        # real earlier boundary when one exists, and never count a live edge as
+        # elapsed playback. Position remains a proxy for watch time.
+        if (
+            p.progress and runtime and 0 < runtime < DAY_SECONDS
+            and kind in ("regular", "short", "unknown")
+        ):
+            position = min(p.progress, runtime)
+            if gap is None or gap >= runtime:
+                results[p.pk] = (position, ["resume_position"])
+                positions.add(p.pk)
+                continue
         position_conflict = (
             p.progress and not p.from_progress_report and gap is not None
             and gap <= MAX_SESSION_GAP and p.progress > gap
@@ -370,7 +383,7 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
             width = int((end - start).total_seconds())
             ids = [p.pk for p in group[i:j] if p.pk in results]
             if ids and 0 < width <= MAX_SESSION_GAP:
-                _share_budget(results, ids, uncertain, width, "history_order_window")
+                _share_budget(results, ids, uncertain | positions, width, "history_order_window")
 
     windows = defaultdict(list)
     for p in plays:

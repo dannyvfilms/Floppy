@@ -82,6 +82,46 @@ class YouTubeDurationTests(TestCase):
         self.assertEqual(video.progress, 750)
         self.assertEqual(video.duration_evidence, ["takeout_interval"])
 
+    def test_recorded_positions_replace_profile_estimates_after_sync(self):
+        completed = self.play(
+            "completed", 1928, from_history_sync=True, progress=1928,
+            estimated_seconds=460, duration_evidence=["profile_gap"],
+            window_start=self.start, window_end=self.start + timedelta(minutes=15),
+        )
+        partial = self.play(
+            "partial", 1801, from_history_sync=True, progress=612,
+            estimated_seconds=482, duration_evidence=["profile_gap"],
+        )
+        self.assertEqual(self.reconcile(completed, partial), 2)
+        self.assertEqual([self.duration(p) for p in (completed, partial)], [1928, 612])
+        self.assertEqual(completed.duration_evidence, ["resume_position"])
+        self.assertEqual(partial.duration_evidence, ["resume_position"])
+        self.assertEqual(self.reconcile(completed, partial), 0)
+
+    def test_reconciled_position_ignores_sync_window(self):
+        play = self.play(
+            "long", 1928, from_history_sync=True, progress=1928,
+            window_start=self.start, window_end=self.start + timedelta(minutes=15),
+        )
+        self.reconcile(play)
+        self.assertEqual(self.duration(play), 1928)
+        self.assertEqual(play.duration_evidence, ["resume_position"])
+
+    def test_recorded_position_respects_anchored_history_order(self):
+        observation = {
+            "history_observed_at": self.start + timedelta(hours=2),
+            "history_day": timezone.localtime(self.start).date(),
+            "from_history_sync": True,
+        }
+        first = self.play("first", 60, history_order=3, observed_started_at=self.start,
+                          observed_seconds=10, **observation)
+        middle = self.play("middle", 1800, 60, progress=1000, history_order=2, **observation)
+        last = self.play("last", 60, 120, history_order=1, observed_seconds=1,
+                         observed_started_at=self.start + timedelta(seconds=120), **observation)
+        self.reconcile(first, middle, last)
+        self.assertEqual(self.duration(middle), 110)
+        self.assertEqual(middle.duration_evidence, ["resume_position", "history_order_window"])
+
     def test_observed_zero_and_overlap_have_priority_over_runtime(self):
         first = self.play("overlap", 1800, observed_seconds=3100, progress=99, takeout=True)
         zero = self.play("zero", 60, 30, observed_seconds=0, takeout=True)

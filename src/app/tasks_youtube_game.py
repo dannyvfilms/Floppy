@@ -146,7 +146,7 @@ def reconcile_youtube_watch_durations():
     from app.services.youtube_duration import _youtube_plays, reconcile_days
 
     key = "youtube-watch-duration"
-    state = reconcile_state.should_run(key, 3)
+    state = reconcile_state.should_run(key, 4)
     if state is None:
         return
     try:

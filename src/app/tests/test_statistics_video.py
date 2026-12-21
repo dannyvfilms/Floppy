@@ -6,7 +6,7 @@ from django.core.cache import cache
 from django.test import TestCase
 from django.utils import timezone
 
-from app.models import Item, MediaTypes, Sources, Status, Video, VideoGameTag
+from app.models import Item, MediaTypes, Sources, Status, Video, VideoGameTag, VideoPlay
 from app.statistics_cache import get_statistics_data
 
 
@@ -63,6 +63,37 @@ class VideoStatisticsTests(TestCase):
         data = get_statistics_data(self.user, start_date=None, end_date=None)
 
         self.assertEqual(data["minutes_per_media_type"][MediaTypes.VIDEO.value], 45)
+
+    def test_reconciled_positions_refresh_history_and_statistics(self):
+        from app.history_entry_builders import _build_video_play_entry
+        from app.services.youtube_duration import reconcile_days
+
+        when = timezone.now()
+        plays = []
+        for name, runtime, position, old_seconds in (
+            ("corridor", 1928, 1928, 460),
+            ("element", 280, 280, 53),
+            ("legal", 1801, 612, 482),
+        ):
+            video = self._video(name, runtime)
+            plays.append(VideoPlay.objects.create(
+                video=video, external_id=f"youtube:{name}:{timezone.localdate(when)}",
+                end_date=when, progress=position, from_history_sync=True,
+                estimated_seconds=old_seconds, duration_evidence=["profile_gap"],
+            ))
+
+        get_statistics_data(self.user, start_date=None, end_date=None)
+        with self.captureOnCommitCallbacks(execute=True):
+            reconcile_days(self.user.pk, {timezone.localdate(when)})
+        for play, expected in zip(plays, (1928, 280, 612), strict=True):
+            play.refresh_from_db()
+            history = _build_video_play_entry(play)["video_history"]
+            self.assertEqual(history["watch_seconds"], expected)
+            self.assertEqual(history["resume_seconds"], expected)
+            self.assertEqual(history["duration_evidence"], ["resume_position"])
+            self.assertTrue(history["is_estimate"])
+        data = get_statistics_data(self.user, start_date=None, end_date=None)
+        self.assertEqual(data["minutes_per_media_type"][MediaTypes.VIDEO.value], 47)
 
     def test_measured_zero_is_not_a_missing_duration(self):
         from app.statistics_day_builder import build_stats_for_day

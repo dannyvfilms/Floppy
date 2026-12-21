@@ -223,8 +223,12 @@ discovered plays. Synthetic display timestamps never train the profile.
 Importers skip video-days recorded as deleted. A new direct playback report can
 track that day again.
 
-Elapsed playback takes priority over a reported position. A plausible published
-runtime counts when no later start cut it short and stronger evidence is absent. For extreme, active live or
+Elapsed playback takes priority over a reported position. A reported position
+supplies the watch-time proxy for an ordinary finite video when no
+earlier playback boundary is known. History marks this as an estimate because
+seeking and rewatching can make position differ from elapsed time. Statistics
+uses the same value. A plausible published runtime counts when no position or
+later start is available. For extreme, active live or
 uncertain archived runtimes, use nearby evidence or leave time unknown when the
 evidence is insufficient. Shorts routes, player broadcast flags and an explicit
 broadcast end distinguish known content formats without an additional request.
