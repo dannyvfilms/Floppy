@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { mountRoot } from '../settings/root';
@@ -150,7 +151,7 @@ function FloppyIdentityAdapter({ model, props }) {
     linkProps={url => ({ href: url })} onOpen={navigate}
     onSaveField={async (field, value) => {
       const req = metadataFieldRequest(model.metadata_field_url_template, field, value);
-      if (!req) throw new Error('Invalid metadata field action.');
+      if (!req) throw new Error(uiText('Invalid metadata field action.'));
       await linkRequest({ url: req.path, method: req.method, csrf: props.csrf, values: req.body });
       window.location.reload();
     }}

@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useEffect, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { BulkActionBar } from './BulkActionBar';
@@ -42,13 +43,13 @@ function Toolbar({ config }) {
       const response = await fetch(`${config.selectAllUrl}&${params}`);
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !Array.isArray(data.item_ids)) {
-        throw new Error(data.error || 'Could not select the matching items.');
+        throw new Error(data.error || uiText('Could not select the matching items.'));
       }
       window.dispatchEvent(new CustomEvent('bulk-selection-select-all', {
         detail: { ids: data.item_ids },
       }));
     } catch (error) {
-      notify(error.message || 'Could not select the matching items.', 'error');
+      notify(error.message || uiText('Could not select the matching items.'), 'error');
     } finally {
       setSelecting(false);
     }
@@ -64,11 +65,11 @@ function Toolbar({ config }) {
       Object.entries(fields).forEach(([key, value]) => body.append(key, value));
       const response = await fetch(url, { method: 'POST', headers: { 'X-CSRFToken': config.csrfToken }, body });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok || data.success === false) throw new Error(data.error || 'The bulk action failed.');
-      notify(data.message || 'Bulk action completed.');
+      if (!response.ok || data.success === false) throw new Error(data.error || uiText('The bulk action failed.'));
+      notify(data.message || uiText('Bulk action completed.'));
       window.dispatchEvent(new CustomEvent('bulk-actions-done'));
     } catch (error) {
-      notify(error.message || 'The bulk action failed.', 'error');
+      notify(error.message || uiText('The bulk action failed.'), 'error');
     } finally {
       setBusy(false);
     }
@@ -76,15 +77,15 @@ function Toolbar({ config }) {
 
   const locked = none || busy;
   const actions = [
-    { key: 'status', icon: 'status', label: 'Update Status', items: [
-      { heading: 'Changes status only. Completed on a show also adds plays dated today.' },
+    { key: 'status', icon: 'status', label: uiText('Update Status'), items: [
+      { heading: uiText('Changes status only. Completed on a show also adds plays dated today.') },
       ...config.statuses.map(status => ({ label: status.label, onSelect: () => open({ kind: 'status', status: status.value, statusLabel: status.label }) })),
     ] },
-    { key: 'list', icon: 'list', label: 'Add to List', empty: 'No editable lists.',
+    { key: 'list', icon: 'list', label: uiText('Add to List'), empty: uiText('No editable lists.'),
       items: config.lists.map(list => ({ label: list.label, onSelect: () => run(config.listUrl, { custom_list_id: list.id }) })) },
-    { key: 'collection', icon: 'collection', label: 'Add to Collection',
+    { key: 'collection', icon: 'collection', label: uiText('Add to Collection'),
       onSelect: () => run(config.collectionUrl, {}) },
-    { key: 'tag', icon: 'tag', label: 'Apply Tag', empty: 'No tags yet.',
+    { key: 'tag', icon: 'tag', label: uiText('Apply Tag'), empty: uiText('No tags yet.'),
       onSelect: () => open({
         kind: 'tag',
         tagUrl: config.tagUrl,
@@ -92,15 +93,15 @@ function Toolbar({ config }) {
         tags: config.tagOptions || config.tags.map(name => ({ id: name, name })),
       }) },
     ...(config.videoGameUrl ? [{
-      key: 'game', icon: 'game', label: 'Assign game', showLabel: true,
+      key: 'game', icon: 'game', label: uiText('Assign game'), showLabel: true,
       onSelect: () => open({ kind: 'game', url: config.videoGameUrl, csrfToken: config.csrfToken }),
     }] : []),
-    { key: 'more', icon: 'more', label: 'More actions',
-      items: [{ label: 'Add Plays to History', onSelect: () => open({ kind: 'plays' }) }] },
+    { key: 'more', icon: 'more', label: uiText('More actions'),
+      items: [{ label: uiText('Add Plays to History'), onSelect: () => open({ kind: 'plays' }) }] },
     // Library pages pass a delete URL; list pages leave it empty (see
     // build_bulk_action_data), so the action only appears in the library.
     ...(config.deleteUrl ? [{
-      key: 'delete', icon: 'trash', label: 'Delete selected',
+      key: 'delete', icon: 'trash', label: uiText('Delete selected'),
       onSelect: () => open({ kind: 'delete', deleteUrl: config.deleteUrl, csrfToken: config.csrfToken }),
     }] : []),
   ];

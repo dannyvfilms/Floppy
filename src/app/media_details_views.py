@@ -606,7 +606,7 @@ def media_details(
                     "Failed to enrich podcast from provider metadata: %s",
                     exception_summary(e),  # noqa: TRY401  # exception_summary() is the project's sanitised rendering
                 )
-                messages.error(request, f"Failed to load podcast details: {e}")
+                messages.error(request, gettext("Failed to load podcast details: %(value_1)s") % {"value_1": e})
                 # Fall through to empty metadata
 
         if show:

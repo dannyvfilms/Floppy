@@ -46,7 +46,7 @@
       {% if entry_source_labels or show_inline_quality and inline_quality %}
         <p class="mt-1 text-xs tracking-wide text-[var(--color-text-muted)] uppercase">
           {% if entry_source_labels %}
-            {% translate "Source" %}{% if entry_source_labels|length != 1 %}{% translate "s" %}{% endif %}: {{ entry_source_labels|join:" • " }}
+            {% blocktranslate count count=entry_source_labels|length context "collection" %}Source{% plural %}Sources{% endblocktranslate %}: {{ entry_source_labels|join:" • " }}
           {% endif %}
           {% if show_inline_quality and inline_quality %}
             {% if entry_source_labels %} • {% endif %}

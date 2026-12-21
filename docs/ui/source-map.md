@@ -140,6 +140,8 @@ Issue #2477: `Modal.web.jsx` renders the react-native-web Modal only once it has
 - `src/static/js/i18n/de.js`
 - `src/static/js/i18n/en.js`
 - `src/static/js/i18n/fr.js`
+- `src/static/js/i18n/ru.js`
+- `frontend/ui/uiText.js`
 - `src/static/js/keepPopupsOnScreen.js`
 - `src/static/js/libraries/jquery-3.7.1.min.js`
 - `src/static/js/libraries/select2-4.1.0.min.js`
@@ -209,7 +211,10 @@ Portable Button presentation also supports opt-in palette sizing for native prov
 - `frontend/ui/Button.native.jsx`
 - `frontend/ui/Button.web.jsx`
 
-- `frontend/ui/mountButton.jsx`
+- `frontend/ui/mountSettingsField.jsx` and `src/templates/users/components/settings_field.html`
+  (settings and provider form controls, with form values owned by Django)
+- `src/users/templatetags/ui_tags.py` (Django button, settings field and credential fallbacks)
+- `frontend/ui/mountButton.jsx` (shared actions, including markdown link, podcast tracking and sidebar reordering)
   - 2026-12-15 (#2495): takes optional `icon` and `alpine` props for the episode row eye and cube buttons (`src/app/templatetags/app_tags.py` `episode_track_button`, `episode_collection_button`; `ui_tags.icon_button`).
 - `src/templates/users/components/button.html`
 - `src/users/templatetags/ui_tags.py` (`{% button %}`)
@@ -1025,7 +1030,7 @@ The shared `StatisticsToolbar` renders a busy indicator from adapter-supplied re
 
 - `StatisticsMediaTypeOverview` is shared by web overview islands and the native Statistics screen; its stacked list panels constrain their width and truncate long titles. Server overview fragments remain fallbacks. Browser phone and desktop layouts and an iOS Expo Go preview were inspected; Android capture did not respond.
 - `frontend/ui/InsightFrame.jsx`, `frontend/ui/InsightFrame.native.jsx` and `frontend/ui/InsightFrame.web.jsx` frame a summary card that opens a sheet; only the web file draws the hover outline.
-- `frontend/ui/StatisticsInsights.jsx` (summary card detail sheets, each section a `BreakdownCard` from `GroupedRows.jsx`; the Streak sheet adds the shared `StreakHeadline`, By Media Type `BreakdownCard` rows and a media-type drill-down with back navigation, Longest/Current selection (`SelectField`), music track/album/artist and video/channel groupings and load-more; consumer: `StatisticsSummary.jsx` on the web summary island and Expo `StatisticsView`), `frontend/ui/statisticsInsights.mjs` (their view models, including `streakInsight`), `frontend/ui/statisticsSummaryMerge.mjs` (media-type selection and shared calendar-day/live-range streak merge for the summary card and opened sheet). Server data: `src/app/statistics_insights.py` and `src/app/statistics_streaks.py` (per-day `streak_activity` attribution and cached range `streaks`, also projected by the API `media_type` filter). Overview islands now serve video games only. Streak rows reuse `StatisticsRankings.jsx`'s exported `RankedRows`/`Metric` and `GroupedRows.jsx`'s `BreakdownRow` on web and Expo. Verification: Chromium desktop/phone against a seeded server (overview, drill-down, rank menu, back, close); Expo Go iOS 18.6 Simulator (overview sheet via `expo/app/routes/statistics-preview.jsx` review route) and Expo Go Android API 35 emulator (overview and drill-down); shared component logic also covered by `scripts/statisticsInsights.test.mjs`.
+- `frontend/ui/StatisticsInsights.jsx` (summary card detail sheets, each section a `BreakdownCard` from `GroupedRows.jsx`; the Streak sheet adds the shared `StreakHeadline`, By Media Type `BreakdownCard` rows and a media-type drill-down with back navigation, Longest/Current selection (`SelectField`), music track/album/artist and video/channel groupings and load-more; consumer: `StatisticsSummary.jsx` on the web summary island and Expo `StatisticsView`), `frontend/ui/statisticsInsights.mjs` (their view models, including `streakInsight`), `frontend/ui/statisticsSummaryMerge.mjs` (media-type selection and shared calendar-day/live-range streak merge for the summary card and opened sheet). Server data: `src/app/statistics_insights.py` and `src/app/statistics_streaks.py` (per-day `streak_activity` attribution and cached range `streaks`, also projected by the API `media_type` filter). Overview islands now serve video games only. Streak rows reuse `StatisticsRankings.jsx`'s exported `RankedRows`/`Metric` and `GroupedRows.jsx`'s `BreakdownRow` on web and Expo. Verification: Chromium desktop/phone against a seeded server (overview, drill-down, rank menu, back, close); Expo Go iOS 18.6 Simulator (overview sheet via `expo/app/routes/statistics-preview.jsx` review route) and Expo Go Android API 35 emulator (overview and drill-down); shared component logic also covered by `scripts/statisticsInsights.test.mjs`. The shared statistics model uses `uiText` and `uiCount` for labels and count forms. The server refreshes generated category labels on each read so a language change also updates cached rating groups.
 
 Status: `Partial / coexisting` — shared React islands and native presentation coexist with the server sources below.
 
@@ -1197,6 +1202,7 @@ Status: `Partial / coexisting`
 Status: `Web Migrated`
 
 - `frontend/settings/HomeScreenEditor.jsx` (web and Expo): one flat, globally ordered row list (#2356) — no media-type sections. Add Row / Add List are page-level; creation chooses the media type (then row kind) in the menu. Each row shows its media-type label; label colours live in a "Label colors" block. `homeScreenModel.savePayload(rows)` emits the flat list, and `newRow` stamps the chosen `media_type`.
+  List search uses `TextField`. The editor owns the query, focus changes and suggestion selection.
 - `frontend/settings/homeScreenModel.js`
 - `frontend/settings/HomeReorderList.jsx`, `frontend/settings/HomeReorderList.web.jsx`, `frontend/settings/HomeReorderList.native.jsx`
 - `frontend/settings/HomeColorInput.jsx`, `frontend/settings/HomeColorInput.web.jsx`, `frontend/settings/HomeColorInput.native.jsx`
@@ -1639,8 +1645,8 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/ArtworkImage.web.jsx`
 - `frontend/ui/Badge.jsx`
 - `frontend/ui/BadgeTheme.web.jsx`
-- `frontend/ui/BulkActionBar.native.jsx`
-- `frontend/ui/BulkActionBar.web.jsx`
+- `frontend/ui/BulkActionBar.native.jsx` uses `uiCount` for the item selection message.
+- `frontend/ui/BulkActionBar.web.jsx` uses `uiCount` for the item selection message.
 - `frontend/ui/BulkEpisodeForm.jsx`
 - `frontend/ui/BulkJobDock.native.jsx`
 - `frontend/ui/BulkJobDock.web.jsx`
@@ -1750,7 +1756,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/Spinner.jsx`
 - `frontend/ui/SpinnerTheme.web.jsx`
 - `frontend/ui/StatisticsActivity.jsx` (the activity row below Your Media Story on web and Expo: Activity Trends and Activity Overview, using the shared section heading and dropdown)
-- `frontend/ui/statisticsActivityData.js` (its data shaping: media-type combining, trend takeaways, daily-hour grouping, calendar captions)
+- `frontend/ui/statisticsActivityData.js` (its data shaping: media-type combining, trend takeaways, daily-hour grouping, localized counts and calendar captions)
 - `frontend/ui/StatisticsCharts.jsx`
   - Shared Statistics bar charts size their vertical axis to its labels and bound the number of scale ticks for large totals; bars narrow with their slot so neighbours never overlap. Web islands and Expo `StatisticsView` consume the same presentation; the web Chart.js fallback remains until the fallback retirement conditions in the component register are met.
 - `frontend/ui/StatisticsSections.jsx`
@@ -1838,7 +1844,8 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/mountSearchResults.jsx`
 - `frontend/ui/mountShell.jsx`
 - `frontend/ui/mountStatisticsSections.jsx`
-- `frontend/ui/mountStatisticsSummary.jsx`
+- `frontend/ui/mountStatisticsSummary.jsx` localizes combined counts and weekdays
+  after `statisticsSummaryMerge.mjs` calculates the selected totals.
 - `frontend/ui/mountStremioConfig.jsx`
 - `frontend/ui/mountTags.jsx`
 - `frontend/ui/mountTrackForm.jsx`

@@ -6,7 +6,7 @@ from django.templatetags.static import static
 from django.utils import formats, timezone
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
-from django.utils.translation import gettext, gettext_noop, ngettext
+from django.utils.translation import gettext, gettext_noop, ngettext, npgettext
 
 from users import currency
 from users.appearance import (
@@ -83,11 +83,11 @@ def translate_import_summary(value):
         labels = _IMPORT_MEDIA_LABELS.get(english_label)
         if labels is None:
             labels = _IMPORT_MEDIA_LABELS.get(english_label.removesuffix("s"))
-        label = (
-            gettext(labels[0 if count == 1 else 1])
-            if labels
-            else gettext(english_label)
-        )
+        label = gettext(english_label)
+        if labels:
+            label = npgettext("import summary", labels[0], labels[1], count)
+            if label in labels:
+                label = gettext(labels[0 if count == 1 else 1])
         translated.append(f"{count} {label}")
 
     if len(translated) > 1:

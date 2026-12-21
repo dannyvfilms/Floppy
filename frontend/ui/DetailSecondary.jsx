@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from './uiText';
 import React from 'react';
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { MarkdownPreview } from './MarkdownPreview';
@@ -37,14 +38,17 @@ function factIcon(key) {
 }
 
 // The server labels some facts in capitals (RUNTIME); rows read better in title case.
-const factLabel = label => (label && label === label.toUpperCase()
-  ? label.toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase()) : label);
+function factLabel(label) {
+  if (!label || label !== label.toUpperCase()) return label;
+  if (/[А-ЯЁ]/.test(label)) return label[0] + label.slice(1).toLowerCase();
+  return label.toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase());
+}
 
 // Platform opens the Summary-style breakdown: each platform with how many of the viewer's other
 // games are collected on it. The collected platform for this game leads the list.
 function PlatformsRow({ names, collected, counts, palette }) {
   const all = [...new Set([...collected, ...names])];
-  return <ExpandableRow icon={actionIcons.monitor} label="Platform" palette={palette}
+  return <ExpandableRow icon={actionIcons.monitor} label={uiText("Platform")} palette={palette}
     items={all.map(name => ({ key: name, label: name, count: counts[name] }))} />;
 }
 
@@ -58,7 +62,7 @@ function FoldedRow({ fact, palette, onOpenLink, onOpenPerson }) {
   return <ExpandableRow icon={FOLDED_FACTS[fact.key]} label={factLabel(fact.label)} palette={palette} items={items} />;
 }
 
-export function DetailMetadata({ facts = [], title = 'Details', emptyLabel = 'No details available',
+export function DetailMetadata({ facts = [], title = uiText('Details'), emptyLabel = uiText('No details available'),
   palette, onOpenLink, onOpenPerson, promoted = false, variant, collectedPlatforms = [], platformCounts = {},
   videoGame, onVideoGameSearch, onVideoGameChange, onOpenGame, relatedMedia, onPersonalAction, children }) {
   const rows = promoted ? facts.filter(fact => !fact.promoted) : facts;
@@ -85,6 +89,11 @@ export function DetailMetadata({ facts = [], title = 'Details', emptyLabel = 'No
   </View>;
 }
 
+const associationTypes = uiLabels({
+  movie: 'Movie', tv: 'TV Show', anime: 'Anime', game: 'Game',
+  book: 'Book', manga: 'Manga', comic: 'Comic', boardgame: 'Board Game',
+});
+
 // The editor retains its search and existing links if a write fails.
 export function RelatedMediaRow({ initial, palette, onAction }) {
   const [rows, setRows] = React.useState(initial.rows || []);
@@ -106,7 +115,7 @@ export function RelatedMediaRow({ initial, palette, onAction }) {
     const timer = setTimeout(() => {
       Promise.all(['item', 'person'].map(type => onAction('search', source, { type, query: query.trim() })))
         .then(values => { if (current) setResults(values.flatMap(value => value.results || [])); })
-        .catch(cause => { if (current) setError(cause.detail || cause.message || 'Search failed.'); })
+        .catch(cause => { if (current) setError(cause.detail || cause.message || uiText('Search failed.')); })
         .finally(() => { if (current) setSearching(false); });
     }, 250);
     return () => { current = false; clearTimeout(timer); };
@@ -117,27 +126,27 @@ export function RelatedMediaRow({ initial, palette, onAction }) {
       const result = await onAction(action, source, data);
       setRows(old => action === 'add' ? [...old, result] : old.filter(row => row.id !== data.id));
       if (action === 'add') { setQuery(''); setResults([]); }
-    } catch (cause) { setError(cause.detail || cause.message || 'Could not update related media.'); }
+    } catch (cause) { setError(cause.detail || cause.message || uiText('Could not update related media.')); }
     finally { setBusy(false); }
   }
-  const label = row => row.target_item?.title || row.target_person?.name || 'Unknown';
+  const label = row => row.target_item?.title || row.target_person?.name || uiText('Unknown');
   return <>
-    <GroupedRow icon={actionIcons.link || actionIcons.info} label="Related Media" value={rows.length ? String(rows.length) : 'None'}
+    <GroupedRow icon={actionIcons.link || actionIcons.info} label={uiText('Related Media')} value={rows.length ? String(rows.length) : uiText('None')}
       palette={palette} onPress={() => { setError(''); setOpen(true); }} chevron />
-    {open ? <Dialog open title="Related Media" palette={palette} onClose={busy ? undefined : () => setOpen(false)}>
-      <RowGroup title="Linked to this media" palette={palette}>
+    {open ? <Dialog open title={uiText('Related Media')} palette={palette} onClose={busy ? undefined : () => setOpen(false)}>
+      <RowGroup title={uiText('Linked to this media')} palette={palette}>
         {rows.length ? rows.map(row => <GroupedRow key={row.id} label={label(row)} palette={palette}
-          accessory={<Button label="Remove" tone="surface" disabled={busy} palette={palette} onPress={() => change('remove', row)} />} />)
-          : <GroupedRow label="No related media" palette={palette} />}
+          accessory={<Button label={uiText('Remove')} tone="surface" disabled={busy} palette={palette} onPress={() => change('remove', row)} />} />)
+          : <GroupedRow label={uiText('No related media')} palette={palette} />}
       </RowGroup>
-      <TextField label="Search titles or people" value={query} maxLength={120} palette={palette}
+      <TextField label={uiText('Search titles or people')} value={query} maxLength={120} palette={palette}
         onChangeText={value => { setError(''); setQuery(value); }} />
-      {searching ? <Text style={{ color: palette.textMuted }}>Searching…</Text>
-        : query.trim().length >= 2 && !results.length && !error ? <Text style={{ color: palette.textMuted }}>No matching titles or people.</Text> : null}
-      {results.length ? <RowGroup title="Search results" palette={palette}>
+      {searching ? <Text style={{ color: palette.textMuted }}>{uiText('Searching…')}</Text>
+        : query.trim().length >= 2 && !results.length && !error ? <Text style={{ color: palette.textMuted }}>{uiText('No matching titles or people.')}</Text> : null}
+      {results.length ? <RowGroup title={uiText('Search results')} palette={palette}>
         {results.map(row => <GroupedRow key={`${row.target_type}:${row.target_item?.source || row.target_person?.source}:${row.target_item?.media_id || row.target_person?.source_person_id}`}
-          label={label(row)} detail={row.target_type === 'person' ? 'Person' : row.target_item?.media_type}
-          palette={palette} accessory={<Button label="Add" tone="surface" disabled={busy} palette={palette} onPress={() => change('add', row)} />} />)}
+          label={label(row)} detail={row.target_type === 'person' ? uiText('Person') : associationTypes[row.target_item?.media_type] || row.target_item?.media_type}
+          palette={palette} accessory={<Button label={uiText('Add')} tone="surface" disabled={busy} palette={palette} onPress={() => change('add', row)} />} />)}
       </RowGroup> : null}
       {error ? <Text accessibilityRole="alert" style={{ color: palette.danger }}>{error}</Text> : null}
     </Dialog> : null}
@@ -151,11 +160,11 @@ function VideoGameRow({ initial, palette, onSearch, onChange, onOpenGame }) {
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState('');
   const search = React.useCallback(query => onSearch?.(query), [onSearch]);
-  const provenance = { youtube: 'Tagged by YouTube', manual: 'Linked by you', inferred: 'Inferred from series' };
-  const detail = game.lookup_status === 'rejected' ? 'Not about a game'
-    : game.game ? provenance[game.source] : game.lookup_status === 'ambiguous' ? 'Conflicting YouTube tags'
-      : game.lookup_status === 'unresolved' ? `Unresolved${game.youtube_tag?.title ? ` · ${game.youtube_tag.title}` : ''}`
-        : game.lookup_status === 'unchecked' ? 'Not yet checked' : 'Not linked';
+  const provenance = uiLabels({ youtube: 'Tagged by YouTube', manual: 'Linked by you', inferred: 'Inferred from series' });
+  const detail = game.lookup_status === 'rejected' ? uiText('Not about a game')
+    : game.game ? provenance[game.source] : game.lookup_status === 'ambiguous' ? uiText('Conflicting YouTube tags')
+      : game.lookup_status === 'unresolved' ? [uiText('Unresolved'), game.youtube_tag?.title].filter(Boolean).join(' · ')
+        : game.lookup_status === 'unchecked' ? uiText('Not yet checked') : uiText('Not linked');
   async function change(mode, choice) {
     setBusy(true);
     setError('');
@@ -164,7 +173,7 @@ function VideoGameRow({ initial, palette, onSearch, onChange, onOpenGame }) {
       setGame({ ...next, video: game.video });
       setDialog('');
     } catch (cause) {
-      setError(cause?.message || 'Could not update the game.');
+      setError(cause?.message || uiText('Could not update the game.'));
       if (mode !== 'link') setDialog('manage');
       if (mode === 'link') throw cause;
     } finally {
@@ -173,29 +182,32 @@ function VideoGameRow({ initial, palette, onSearch, onChange, onOpenGame }) {
   }
   const open = game.game && onOpenGame ? () => onOpenGame(game.game.href, game.game) : undefined;
   const manage = onChange && onSearch ? () => { setError(''); setDialog('manage'); } : undefined;
+  const gameLabel = uiText('Game');
+  const value = game.game?.title || uiText('Not linked');
+  const action = game.game ? uiText('Change game') : uiText('Link game');
   return <>
-    <GroupedRow icon={actionIcons.info} iconHint={detail} label="Game" value={game.game?.title || 'Not linked'} singleLineValue
-      palette={palette} onPress={manage || open} accessibilityLabel={['Game', game.game?.title || 'Not linked', detail].filter(Boolean).join(', ')} />
-    {dialog === 'manage' ? <Dialog open title="Game" palette={palette} onClose={busy ? undefined : () => setDialog('')}>
+    <GroupedRow icon={actionIcons.info} iconHint={detail} label={gameLabel} value={value} singleLineValue
+      palette={palette} onPress={manage || open} accessibilityLabel={[gameLabel, value, detail].filter(Boolean).join(', ')} />
+    {dialog === 'manage' ? <Dialog open title={gameLabel} palette={palette} onClose={busy ? undefined : () => setDialog('')}>
       <RowGroup palette={palette}>
-        {open ? <GroupedRow label="View game" palette={palette} disabled={busy} chevron
+        {open ? <GroupedRow label={uiText('View game')} palette={palette} disabled={busy} chevron
           onPress={() => { setDialog(''); open(); }} /> : null}
-        <GroupedRow label={game.game ? 'Change game' : 'Link game'} palette={palette} disabled={busy}
+        <GroupedRow label={action} palette={palette} disabled={busy}
           onPress={() => { setError(''); setDialog('pick'); }} chevron />
-        {game.operations?.reject ? <GroupedRow label="Not about a game" palette={palette} disabled={busy}
+        {game.operations?.reject ? <GroupedRow label={uiText('Not about a game')} palette={palette} disabled={busy}
           onPress={() => change('reject')} /> : null}
-        {game.operations?.reset ? <GroupedRow label="Reset to automatic" palette={palette} disabled={busy}
+        {game.operations?.reset ? <GroupedRow label={uiText('Reset to automatic')} palette={palette} disabled={busy}
           onPress={() => change('auto')} /> : null}
       </RowGroup>
       {error ? <Text accessibilityRole="alert" style={{ color: palette.danger }}>{error}</Text> : null}
     </Dialog> : null}
-    {dialog === 'pick' ? <BulkGameDialog title={game.game ? 'Change game' : 'Link game'}
-      description="Choose a known game for this video." palette={palette} onSearch={search}
+    {dialog === 'pick' ? <BulkGameDialog title={action}
+      description={uiText('Choose a known game for this video.')} palette={palette} onSearch={search}
       onAssign={(_, choice) => change('link', choice)} onClose={() => setDialog('')} /> : null}
   </>;
 }
 
-export function DetailWatchProviders({ providers, region, title = 'Streaming', emptyLabel = 'No watch providers', palette, variant }) {
+export function DetailWatchProviders({ providers, region, title = uiText('Streaming'), emptyLabel = uiText('No watch providers'), palette, variant }) {
   if (region === 'UNSET' || providers === null || providers === undefined) return null;
   return <RowGroup title={title} palette={palette} variant={variant}>
     <GroupedRow icon={actionIcons.play} label={providers.length ? '' : emptyLabel} palette={palette} multiline>
@@ -233,7 +245,7 @@ export function DetailStudios({ studios = [], title = 'Studios', palette, onOpen
   if (!studios.length) return null;
   return <RowGroup title={title} palette={palette} variant={variant}>
     {studios.slice(0, 12).map((studio, index) => <GroupedRow key={studio.studio_id || index} icon={actionIcons.building}
-      image={studio.logo || undefined} label={studio.name || 'Unknown Studio'} palette={palette}
+      image={studio.logo || undefined} label={studio.name || uiText('Unknown Studio')} palette={palette}
       onPress={onOpenStudio ? () => onOpenStudio(studio) : studio.href && onOpenLink ? () => onOpenLink(studio.href, studio) : undefined}
       chevron={!!(onOpenStudio || (studio.href && onOpenLink))} />)}
   </RowGroup>;
@@ -259,13 +271,13 @@ export function DetailMediumExtras({ gameLengths, youtubeWatch, playedLabel, lab
 export function DetailGenres({ genres = [], title = 'Genres', palette, variant }) {
   if (!genres.length) return null;
   return <RowGroup title={title} palette={palette} variant={variant}>
-    <ExpandableRow key="genres" icon={actionIcons.tag} label="Genre" palette={palette}
+    <ExpandableRow key="genres" icon={actionIcons.tag} label={uiText("Genre")} palette={palette}
       items={genres.map((genre, index) => ({ key: `${genre.label}-${index}`, label: genre.label, count: genre.count }))} />
   </RowGroup>;
 }
 
 export function DetailTrackingHistory({ entries = [], count = entries.length + 1, hasMore = false,
-  title = 'Your History', repeatsLabel = 'Show Repeats', palette, onEdit, onOpenHistory, variant }) {
+  title = uiText('Your History'), repeatsLabel = uiText('Show Repeats'), palette, onEdit, onOpenHistory, variant }) {
   const [expanded, setExpanded] = React.useState(false);
   if (count < 2) return null;
   return <View style={styles.stack}>
@@ -278,15 +290,15 @@ export function DetailTrackingHistory({ entries = [], count = entries.length + 1
       </GroupedRow>
     </RowGroup>
     {expanded ? entries.map(entry => <RowGroup key={entry.id} palette={palette} variant={variant}>
-      <GroupedRow icon={actionIcons.star} label={entry.scoreLabel || 'Not rated'} palette={palette}
+      <GroupedRow icon={actionIcons.star} label={entry.scoreLabel || uiText('Not rated')} palette={palette}
         onPress={entry.editable && onEdit ? () => onEdit(entry) : undefined} chevron={!!(entry.editable && onEdit)}
-        accessibilityLabel={entry.editable && onEdit ? 'Edit tracking entry' : undefined} />
+        accessibilityLabel={entry.editable && onEdit ? uiText('Edit tracking entry') : undefined} />
       {[[entry.statusLabel, actionIcons.pulse], [entry.progressLabel, actionIcons.list],
         [entry.startedLabel, actionIcons.calendar], [entry.finishedLabel, actionIcons.circleCheck]]
         .filter(([line]) => line).map(([line, icon]) => <GroupedRow key={line} icon={icon} label={line} palette={palette} />)}
       {entry.notes ? <View key="notes" style={styles.historyNotes}><MarkdownPreview markdown={entry.notes} palette={palette} /></View> : null}
     </RowGroup>) : null}
-    {expanded && hasMore && onOpenHistory ? <Button label="View all history" tone="surface" palette={palette} onPress={onOpenHistory} /> : null}
+    {expanded && hasMore && onOpenHistory ? <Button label={uiText("View all history")} tone="surface" palette={palette} onPress={onOpenHistory} /> : null}
   </View>;
 }
 

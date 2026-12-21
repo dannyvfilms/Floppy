@@ -1,9 +1,10 @@
 import React from 'react';
+import { uiLabels, uiText } from '../ui/uiText';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Chip } from '../settings/Chip';
 import { ErrorReportPanel } from './ErrorReportPanel';
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   copy: 'Copy',
   copied: 'Copied',
   reportIssue: 'Report the issue',
@@ -15,7 +16,7 @@ const defaultLabels = {
   reportNote: 'Copy this block when opening a ticket so the traceback and request details are preserved.',
   bugPrefix: 'If you believe this was a bug, please',
   bugLink: 'report the issue.',
-};
+});
 
 const statusColors = {
   400: '#ff6900',
@@ -80,7 +81,7 @@ function ReverseProxyNote({ support, palette }) {
     </Text>
     {example
       ? <Text style={[styles.checkLine, { color: palette.textMuted, marginTop: 8 }]}>
-        For example, <InlineCode palette={palette}>{exampleValue}</InlineCode>.
+        {uiText('For example,')}{' '}<InlineCode palette={palette}>{exampleValue}</InlineCode>.
       </Text>
       : null}
   </View>;

@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from '../ui/uiText';
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { Button } from '../ui/Button';
@@ -40,7 +41,7 @@ const DEFAULT_BUTTON_PALETTE = {
   radius: 6,
 };
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   loading: 'Loading import activity…',
   loadError: 'Could not load import activity.',
   retry: 'Retry',
@@ -85,7 +86,7 @@ const DEFAULT_LABELS = {
   deleteAllConfirm: 'Permanently delete all items of this media type imported from AniList? This cannot be undone.',
   detailsTitle: 'Import details',
   close: 'Close',
-};
+});
 
 function resolveLabels(defaults, model, labels, t) {
   const translate = typeof t === 'function' ? t : text => model?.labels?.[text] ?? text;
@@ -168,7 +169,7 @@ function ScheduleEditDialog({ schedule, frequencies, csrf, returnTo, copy, color
       if (result === false) return;
       onSaved?.();
       onClose();
-    } catch (reason) { setError(reason?.message || 'The request failed. Try again.'); }
+    } catch (reason) { setError(reason?.message || uiText('The request failed. Try again.')); }
     finally { setBusy(false); }
   }
   return <Dialog open title={copy.editScheduleTitle} onClose={onClose} palette={colors}
@@ -250,7 +251,7 @@ export function ProviderActivityView({
       try {
         const next = await loader({ page, signal: controller.signal });
         if (controller.signal.aborted) return;
-        if (!next) throw new Error('Activity response missing');
+        if (!next) throw new Error(uiText('Activity response missing'));
         setData(next);
         setError(false);
         if (next.active) timer = setTimeout(load, pollInterval);
@@ -301,7 +302,7 @@ export function ProviderActivityView({
 
   async function copyDetails(result) {
     try {
-      if (typeof onCopy !== 'function') throw new Error('Clipboard adapter missing');
+      if (typeof onCopy !== 'function') throw new Error(uiText('Clipboard adapter missing'));
       await onCopy(result.errors);
       setCopied(result.id);
       clearTimeout(copyTimer.current);
@@ -440,7 +441,7 @@ export function ProviderActivityView({
             style={[styles.cleanupRow, nativeRow, colors.pageCards && { gap: 12 }]}>
             {colors.pageCards ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1 }}>
               {showSources ? <Source row={row} colors={colors} /> : null}
-              <Text style={{ color: colors.textSecondary, fontSize: 14, lineHeight: 20 }}>{row.mediaLabel} · {row.count} {row.count === 1 ? 'item' : 'items'}</Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 14, lineHeight: 20 }}>{row.mediaLabel} · {row.count} {row.count === 1 ? uiText('item') : uiText('items')}</Text>
             </View> : <>
               {showSources ? <Source row={row} colors={colors} /> : null}
               <Text style={[styles.copy, { color: colors.textSecondary }]}>{row.mediaLabel} · {row.count}</Text>

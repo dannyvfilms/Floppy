@@ -1,3 +1,4 @@
+import { uiLabels, uiMessage, uiText } from './uiText';
 import { Modal, ModalCloseButton } from './Modal';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -53,7 +54,7 @@ const DEFAULT_PALETTE = {
   },
 };
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   history: 'History',
   previousYear: 'Go back one year',
   previousMonth: 'Go to previous month',
@@ -145,20 +146,20 @@ const DEFAULT_LABELS = {
   nextPage: 'Next page',
   page: 'Page',
   clear: 'Clear',
-};
+});
 
 const DEFAULT_MEDIA_TYPES = [
-  { value: 'tv', label: 'TV Show' },
-  { value: 'movie', label: 'Movie' },
-  { value: 'anime', label: 'Anime' },
-  { value: 'game', label: 'Game' },
-  { value: 'music', label: 'Music' },
-  { value: 'book', label: 'Book' },
-  { value: 'manga', label: 'Manga' },
-  { value: 'comic', label: 'Comic' },
-  { value: 'podcast', label: 'Podcast' },
-  { value: 'video', label: 'Video' },
-  { value: 'boardgame', label: 'Board Game' },
+  { value: 'tv', label: uiText('TV Show') },
+  { value: 'movie', label: uiText('Movie') },
+  { value: 'anime', label: uiText('Anime') },
+  { value: 'game', label: uiText('Game') },
+  { value: 'music', label: uiText('Music') },
+  { value: 'book', label: uiText('Book') },
+  { value: 'manga', label: uiText('Manga') },
+  { value: 'comic', label: uiText('Comic') },
+  { value: 'podcast', label: uiText('Podcast') },
+  { value: 'video', label: uiText('Video') },
+  { value: 'boardgame', label: uiText('Board Game') },
 ];
 
 function mergeLabels(labels) {
@@ -251,8 +252,8 @@ function durationLabel(minutes) {
   if (!minutes) return '';
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  if (!hours) return `${rest}min`;
-  return rest ? `${hours}h ${rest}min` : `${hours}h`;
+  if (!hours) return uiMessage("%(value_1)smin", rest);
+  return rest ? uiMessage("%(value_1)sh %(value_2)smin", hours, rest) : `${hours}h`;
 }
 
 const SQUARE_TYPES = new Set(['music', 'podcast']);
@@ -559,7 +560,7 @@ export function HistoryFilterPanel({
 
   function selectRow({ name, label, icon, choices, multiple = false }) {
     const value = state[name];
-    const summary = multiple && value.length > 1 ? `${value.length} selected` : undefined;
+    const summary = multiple && value.length > 1 ? uiMessage("%(value_1)s selected", value.length) : undefined;
     const pickerOptions = multiple ? [{ value: '', label: copy.allTypes }, ...choices] : choices;
     const pickerValue = multiple && !value.length ? [''] : value;
     const renderPicker = !multiple ? renderSelectPicker : renderMultiSelectPicker && (props =>
@@ -587,7 +588,7 @@ export function HistoryFilterPanel({
     : [{ key: 'all', label: copy.allMedia, names: [...new Set([...legacyGenres, ...legacyImplied])] }].filter(group => group.names.length);
   const selectedGenres = new Set([...state.genreAny, ...state.genres, ...state.impliedGenres].map(name => name.toLowerCase()));
   const currentGroup = groups.find(group => group.key === genreMenu);
-  const genreSummary = selectedGenres.size ? `${selectedGenres.size} selected` : copy.allGenres;
+  const genreSummary = selectedGenres.size ? uiMessage("%(value_1)s selected", selectedGenres.size) : copy.allGenres;
   const hasNativeGenreMenu = Boolean(renderMultiSelectPicker && groups.length);
 
   function clearGenreGroup(group) {
@@ -770,7 +771,7 @@ function ScoreStars({ entry, copy, colors, onSelect }) {
 export function HistoryActivityCalendar({ sessions, activityIntensity, selectedDay, onSelectDay, palette }) {
   const dates = sessions.map(session => session.date).filter(Boolean);
   return <View>
-    <Text style={{ color: palette.text }}>Select a day to view its activity.</Text>
+    <Text style={{ color: palette.text }}>{uiText("Select a day to view its activity.")}</Text>
     <DateTimePicker inline value={selectedDay} initialViewDate={sessions[0]?.date}
       markerDays={dates} selectableDays={dates} activityIntensity={activityIntensity}
       palette={palette} onChange={onSelectDay} />
@@ -889,9 +890,9 @@ export function HistoryEditDialog({ entry, labels, palette, onClose, onSave, onD
       {hasField('status') ? <View>
         <Text style={[styles.dialogLabel, { color: colors.textMuted }]}>{copy.status}</Text>
         <View style={styles.chipRow}>
-          {EDIT_STATUSES.map(item => <Badge key={item} label={item} size="sm"
+          {EDIT_STATUSES.map(item => <Badge key={item} label={uiText(item)} size="sm"
             tone={status === item ? 'indigo' : 'outline'} palette={chipPalette(colors)}
-            accessibilityLabel={item}
+            accessibilityLabel={uiText(item)}
             onPress={() => setStatus(current => current === item ? '' : item)} />)}
         </View>
       </View> : null}

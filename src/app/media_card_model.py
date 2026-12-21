@@ -249,8 +249,7 @@ def _progress_text(ctx, media_type):
         if media_type == MediaTypes.TV.value:
             unit = " " + ngettext("episode", "episodes", count)
         elif app_tags.long_unit(media.item.media_type):
-            base = app_tags.long_unit(media.item.media_type).lower()
-            unit = " " + (_(base) if _safe(media, "max_progress") == 1 else _(base + "s"))
+            unit = " " + app_tags.progress_unit_label(media.item.media_type, count).lower()
         return f"• {value or 0} / {max_value_}{unit}"
     if media_type == MediaTypes.MOVIE.value:
         if aggregated:

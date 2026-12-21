@@ -1,3 +1,4 @@
+import { uiLabels, uiMessage, uiText } from '../ui/uiText';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { FormSaveBar } from '../ui/FormSaveBar';
@@ -25,7 +26,7 @@ const defaultButtonPalette = {
   radius: 6,
 };
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   mediaCards: 'Media Cards',
   cardActions: 'Card actions',
   cardActionsHelp: 'Applies to every media type. Desktop hover actions stay available.',
@@ -87,7 +88,7 @@ const defaultLabels = {
   validationError: 'Some card settings need attention.',
   lineError: 'Each line needs one to three properties.',
   progressError: 'Progress must be on its own line.',
-};
+});
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
@@ -462,8 +463,8 @@ export function CardsEditor({
         id="cards-touch-actions"
         label={copy.hoverActions}
         options={[
-          { value: 'off', label: 'Show actions on touch devices' },
-          { value: 'on', label: 'Hide actions on touch devices' },
+          { value: 'off', label: uiText('Show actions on touch devices') },
+          { value: 'on', label: uiText('Hide actions on touch devices') },
         ]}
         value={touchActions ? 'on' : 'off'}
         disabled={disabled}
@@ -475,7 +476,7 @@ export function CardsEditor({
     <View style={styles.section}>
       <View style={styles.sectionHeading}>
         <Text role="heading" aria-level={3} style={[styles.sectionTitle, { color: colors.text }]}>{copy.mediaCards}</Text>
-        <Text style={[styles.help, { color: colors.textMuted }]}>Choose how cards look for each media type. Add properties below; up to three can share a line.</Text>
+        <Text style={[styles.help, { color: colors.textMuted }]}>{uiText("Choose how cards look for each media type. Add properties below; up to three can share a line.")}</Text>
       </View>
       <SelectField
         id="cards-media-type"
@@ -522,7 +523,7 @@ export function CardsEditor({
         <Text style={[styles.label, { color: colors.textMuted }]}>{copy.preview}</Text>
         {renderPreview ? renderPreview({ type: currentType, saved }) : <View style={[styles.previewCard, { borderColor: colors.border, backgroundColor: colors.surface }]}>
           <View style={[styles.previewPoster, { backgroundColor: colors.surfaceStrong }]}>
-            <Text style={[styles.previewPosterText, { color: colors.textMuted }]}>Floppy</Text>
+            <Text style={[styles.previewPosterText, { color: colors.textMuted }]}>{uiText("Floppy")}</Text>
           </View>
           <Text
             numberOfLines={profile.options?.title?.lines === 'all' ? undefined : Number(profile.options?.title?.lines || 1)}
@@ -644,7 +645,7 @@ export function CardsEditor({
             const lineAvailable = available.filter(field => !field.unmatched && field.id !== 'progress' && !line.fields.includes(field.id) && !line.fields.includes('progress') && line.fields.length < 3);
             return <View key={`line-${lineIndex}`} style={[styles.line, { borderColor: colors.border, backgroundColor: colors.background }]}>
               <View style={styles.lineHeader}>
-                <Text style={[styles.lineTitle, { color: colors.text }]}>{`Line ${lineIndex + 1}`}</Text>
+                <Text style={[styles.lineTitle, { color: colors.text }]}>{uiMessage("Line %(value_1)s", lineIndex + 1)}</Text>
                 <View style={styles.moveRow}>
                   <Pressable
                     accessibilityRole="button"

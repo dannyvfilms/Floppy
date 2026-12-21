@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import { Modal } from './Modal';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -90,7 +91,7 @@ function repeatActionsFor(model, onSaveAsNew, onRewatch, onSecondaryAction) {
     actions.push({
       key: 'save-as-new',
       tone: 'primary',
-      label: repeat.saveAsNewLabel || 'Save as new entry',
+      label: repeat.saveAsNewLabel || uiText('Save as new entry'),
       onPress: values => onSaveAsNew?.(values),
     });
   }

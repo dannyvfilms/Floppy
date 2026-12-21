@@ -1,3 +1,4 @@
+import { uiLabels, uiMessage, uiText } from './uiText';
 import React, { useMemo, useState } from 'react';
 import {
   Image,
@@ -33,7 +34,7 @@ const DEFAULT_PALETTE = {
   featuredShows: '#34d399',
 };
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   hoursTitle: 'Hours by Media Type',
   hoursCopy: 'Where your hours go.',
   hoursTotal: 'total',
@@ -66,7 +67,7 @@ const DEFAULT_LABELS = {
   loading: 'Loading charts...',
   loadingCopy: 'Calculated on the server from your tracked history.',
   retry: 'Try again',
-};
+});
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const AXIS_MUTED = '#6b7280';
@@ -103,7 +104,7 @@ function withAlpha(hex, alpha) {
 
 function formatChartHours(hours) {
   const minutes = Math.round(numberValue(hours) * 60);
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}min`;
+  return uiMessage("%(value_1)sh %(value_2)smin", Math.floor(minutes / 60), minutes % 60);
 }
 
 export function niceStep(max) {
@@ -322,7 +323,7 @@ export function StatisticsFeaturedRepeat({ model = {}, labels, palette, onSelect
     { label: copy.featuredShows, value: numberValue(featured?.uniqueShows), color: colors.featuredShows },
   ].filter(Boolean);
   const summary = featured
-    ? `${featured.name}, featured in ${formatNumber(featured.uniqueTitles)} titles, ${pct} percent of titles. `
+    ? uiMessage("%(value_1)s, featured in %(value_2)s titles, %(value_3)s percent of titles. ", featured.name, formatNumber(featured.uniqueTitles), pct)
       + split.map(item => `${item.label} ${formatNumber(item.value)}`).join(', ')
     : copy.featuredEmpty;
   return <View style={[styles.featuredCard, {
@@ -358,8 +359,8 @@ export function StatisticsFeaturedRepeat({ model = {}, labels, palette, onSelect
             <View style={styles.featuredRing}>
               <RingChart
                 segments={[
-                  { key: 'featured', label: 'Featured', value: pct, color: colors.accent },
-                  { key: 'other', label: 'Other', value: 100 - pct, color: 'rgba(255,255,255,0.08)' },
+                  { key: 'featured', label: uiText('Featured'), value: pct, color: colors.accent },
+                  { key: 'other', label: uiText('Other'), value: 100 - pct, color: 'rgba(255,255,255,0.08)' },
                 ]}
                 size={96} thickness={14} palette={colors}
                 accessibilityLabel={`${featured.name}: ${pct}% ${copy.featuredOfTitles}`}

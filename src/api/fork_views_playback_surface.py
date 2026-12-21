@@ -8,6 +8,7 @@ from django.db import transaction
 from django.http import HttpResponse
 from django.utils import timezone
 from django.utils.decorators import method_decorator
+from django.utils.translation import gettext
 from django.views.decorators.cache import never_cache
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -34,19 +35,19 @@ class SurfaceDeviceAuthentication(authentication.BaseAuthentication):
         if not header or header[0].lower() != b"playbacksurface":
             return None
         if len(header) != AUTH_HEADER_PARTS:
-            msg = "Invalid device credential."
+            msg = gettext("Invalid device credential.")
             raise exceptions.AuthenticationFailed(msg)
         try:
             credential = header[1].decode("ascii")
         except UnicodeDecodeError as error:
-            msg = "Invalid device credential."
+            msg = gettext("Invalid device credential.")
             raise exceptions.AuthenticationFailed(msg) from error
         device = PlaybackSurfaceDevice.objects.select_related("user").filter(
             credential_hash=playback_surface.digest(credential),
             expires_at__gt=timezone.now(), user__is_active=True,
         ).first()
         if not device:
-            msg = "Invalid device credential."
+            msg = gettext("Invalid device credential.")
             raise exceptions.AuthenticationFailed(msg)
         return device.user, device
 
@@ -79,7 +80,7 @@ class DeviceUpdate(serializers.Serializer):
     def validate(self, attrs):
         """Require an activity ID with an activity token."""
         if bool(attrs.get("activityToken")) != bool(attrs.get("activityId")):
-            msg = "Activity ID and token must be supplied together."
+            msg = gettext("Activity ID and token must be supplied together.")
             raise serializers.ValidationError(msg)
         return attrs
 
@@ -164,7 +165,7 @@ class SurfaceRegistrationView(views.APIView):
         with transaction.atomic():
             device = PlaybackSurfaceDevice.objects.select_for_update().filter(pk=data["deviceId"]).first()
             if device and (device.user_id != request.user.pk or device.platform != data["platform"]):
-                return Response({"detail": "Device registration belongs to another account."}, status=HTTPStatus.CONFLICT)
+                return Response({"detail": gettext("Device registration belongs to another account.")}, status=HTTPStatus.CONFLICT)
             if not device:
                 device = PlaybackSurfaceDevice(id=data["deviceId"], user=request.user, platform=data["platform"])
             device.os_major = data["osMajor"]
@@ -202,7 +203,7 @@ class SurfaceDeviceView(views.APIView):
                 pk=device_id, credential_hash=request.auth.credential_hash,
             ).first()
             if not device:
-                msg = "Invalid device credential."
+                msg = gettext("Invalid device credential.")
                 raise exceptions.AuthenticationFailed(msg)
             _apply_tokens(device, form.validated_data)
             device.save()
@@ -244,7 +245,7 @@ class SurfaceActionView(views.APIView):
         except checkin.CheckInError as error:
             return Response({"detail": error.message}, status=HTTPStatus.BAD_REQUEST)
         if not applied:
-            return Response({"detail": "This check-in has changed."}, status=HTTPStatus.CONFLICT)
+            return Response({"detail": gettext("This check-in has changed.")}, status=HTTPStatus.CONFLICT)
         playback_surface.queue_refresh(request.user.pk)
         return _snapshot(request.auth)
 

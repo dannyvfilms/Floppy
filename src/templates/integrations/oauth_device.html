@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% load ui_tags %}
+{% load ui_tags i18n %}
 
 {% block title %}
-  Authorise Application - Floppy
+  {% translate "Authorise Application - Floppy" %}
 {% endblock title %}
 
 {% block content %}
@@ -10,16 +10,17 @@
   <div data-device-approval-root data-props-id="device-approval-props">
   <div class="mx-auto max-w-2xl space-y-6">
     <div>
-      <h1 class="text-3xl font-bold">Authorise Application</h1>
+      <h1 class="text-3xl font-bold">{% translate "Authorise Application" %}</h1>
       <p class="text-[var(--color-text-muted)] mt-2 text-sm">
-        Enter the code shown on your device, then review the permissions before allowing access.
+        {% translate "Enter the code shown on your device, then review the permissions before allowing access." %}
       </p>
     </div>
 
     <div class="bg-[var(--color-surface)] rounded-lg p-6 space-y-6">
       <form method="get" class="space-y-3">
-        <label for="user_code" class="block text-sm font-medium">Device code</label>
+        <label for="user_code" class="block text-sm font-medium">{% translate "Device code" %}</label>
         <div class="flex flex-col sm:flex-row gap-3">
+          {# The example mirrors the device protocol. Only the field label is localized. #}
           <input id="user_code"
                  name="user_code"
                  value="{{ user_code }}"
@@ -28,59 +29,59 @@
                  class="flex-1 rounded-md border border-[var(--color-border)] bg-[var(--color-surface-strong)] px-3 py-2 font-mono uppercase tracking-wider"
                  placeholder="ABCD-EFGH"
                  required>
-          {% button "Continue" "primary" "base" submit=True %}
+          {% button _("Continue") "primary" "base" submit=True %}
         </div>
       </form>
 
       {% if error %}
         <div class="rounded-md border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm">
-          {{ error }}
+          {% translate error %}
         </div>
       {% endif %}
 
       {% if success %}
         <div class="rounded-md border border-green-400/28 bg-green-400/10 px-4 py-3 text-sm">
-          {{ success }} You can return to your device.
+          {% translate success %} {% translate "You can return to your device." %}
         </div>
       {% endif %}
 
       {% if authorization and not error and not success %}
         {% if authorization.approved_at %}
           <div class="rounded-md border border-green-400/28 bg-green-400/10 px-4 py-3 text-sm">
-            This application has already been authorised. You can return to your device.
+            {% translate "This application has already been authorised. You can return to your device." %}
           </div>
         {% elif authorization.denied_at %}
           <div class="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-4 py-3 text-sm">
-            This application request has already been denied.
+            {% translate "This application request has already been denied." %}
           </div>
         {% else %}
           <div class="border-t border-[var(--color-border)] pt-6 space-y-4">
             <div>
-              <p class="text-sm text-[var(--color-text-muted)]">Application</p>
-              <h2 class="text-xl font-semibold mt-1">{{ authorization.client.name }}</h2>
+              <p class="text-sm text-[var(--color-text-muted)]">{% translate "Application" %}</p>
+              <h2 class="text-xl font-semibold mt-1">{% if authorization.client.is_first_party %}{% translate authorization.client.name %}{% else %}{{ authorization.client.name }}{% endif %}</h2>
             </div>
 
             {% if full_account %}
               <div class="rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm space-y-2">
                 <p>
-                  <strong>Approving signs the Floppy app into your account with full access.</strong>
-                  It can do everything you can do when signed in, including changing your account, connections and tokens.
+                  <strong>{% translate "Approving signs the Floppy app into your account with full access." %}</strong>
+                  {% translate "It can do everything you can do when signed in, including changing your account, connections and tokens." %}
                 </p>
-                <p>Only approve if you started this sign-in from the Floppy app yourself.</p>
+                <p>{% translate "Only approve if you started this sign-in from the Floppy app yourself." %}</p>
               </div>
             {% else %}
               <div class="rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
-                <strong>Unverified application.</strong>
-                Floppy cannot check who made it. The name above is whatever the app chose for itself.
+                <strong>{% translate "Unverified application." %}</strong>
+                {% translate "Floppy cannot check who made it. The name above is whatever the app chose for itself." %}
               </div>
 
               <div>
-                <h3 class="font-medium mb-3">Requested permissions</h3>
+                <h3 class="font-medium mb-3">{% translate "Requested permissions" %}</h3>
                 <div class="space-y-3">
                   {% for item in scope_details %}
                     <div class="rounded-md bg-[var(--color-surface-strong)] p-3">
-                      <div class="font-medium text-sm">{{ item.label }}</div>
-                      <div class="text-[var(--color-text-muted)] text-xs mt-1">{{ item.description }}</div>
+                      <div class="font-medium text-sm">{% translate item.label %}</div>
+                      <div class="text-[var(--color-text-muted)] text-xs mt-1">{% translate item.description %}</div>
                     </div>
                   {% endfor %}
                 </div>
@@ -90,12 +91,12 @@
             <form method="post" class="flex flex-wrap gap-3 pt-2">
               {% csrf_token %}
               <input type="hidden" name="user_code" value="{{ user_code }}">
-              {% button "Allow" "primary" "base" submit=True name="action" value="approve" %}
+              {% button _("Allow") "primary" "base" submit=True name="action" value="approve" %}
               <button type="submit"
                       name="action"
                       value="deny"
                       class="px-4 py-2 rounded-md border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-muted)] transition-colors cursor-pointer">
-                Deny
+                {% translate "Deny" %}
               </button>
             </form>
           </div>
@@ -104,7 +105,7 @@
     </div>
 
     <p class="text-xs text-[var(--color-text-muted)]">
-      Only approve a code you requested from a device or application you recognise. Floppy never gives the application your password.
+      {% translate "Only approve a code you requested from a device or application you recognise. Floppy never gives the application your password." %}
     </p>
   </div>
   </div>

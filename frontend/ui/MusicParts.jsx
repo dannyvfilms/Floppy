@@ -1,7 +1,9 @@
+import { uiMessage, uiText } from './uiText';
 import React, { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from './Button';
 import { Badge } from './Badge';
+import { DetailActionBar } from './DetailPage';
 import { DetailMetadata } from './DetailSecondary';
 import { DetailSynopsis } from './DetailComposition';
 import { MusicAlbumGrid } from './MusicAlbumCard';
@@ -9,10 +11,6 @@ import { MusicRelationGrid } from './MusicRelationCard';
 
 function fact(key, label, value) {
   return value == null || value === '' ? null : { key, label, values: [{ text: String(value) }] };
-}
-
-function count(value, singular, plural) {
-  return `${value} ${value === 1 ? singular : plural}`;
 }
 
 function dates(first, last, formatDate) {
@@ -66,19 +64,15 @@ export function MusicDetailLayout({ sidebar, children }) {
   </View>;
 }
 
-function Actions({ children }) {
-  return <View style={styles.actions}>{children}</View>;
-}
-
 function Notes({ value, palette, renderNotes, onOpenNotes }) {
   if (!value && !onOpenNotes) return null;
-  return <Section title="Notes" palette={palette} action={onOpenNotes ? <Button label="Edit notes" tone="surface" onPress={onOpenNotes} /> : null}>
+  return <Section title={uiText("Notes")} palette={palette} action={onOpenNotes ? <Button label={uiText("Edit notes")} tone="surface" onPress={onOpenNotes} palette={palette} /> : null}>
     {value ? renderNotes ? renderNotes(value) : <Text style={[styles.body, { color: palette.textSecondary }]}>{value}</Text> : null}
   </Section>;
 }
 
 function Genres({ values, palette }) {
-  return values?.length ? <Section title="Genres" palette={palette}>
+  return values?.length ? <Section title={uiText("Genres")} palette={palette}>
     <View style={styles.actions}>{values.map(value => <Badge key={value} label={value} size="tag" tone="outline"
       palette={{ outline: { color: palette.textSecondary, borderColor: palette.border, borderWidth: 1 } }} />)}</View>
   </Section> : null;
@@ -87,17 +81,17 @@ function Genres({ values, palette }) {
 export function ArtistPage({ artist, albums = [], palette, cardPalette, formatDate, renderScore, renderProviderScore,
   renderNotes, onOpenAlbum, onOpenArtist, onTrack, onHistory, onRate, onSyncMembers, onOpenNotes, onMoreAlbums }) {
   const collection = artist.collection || {};
-  const facts = [fact('type', 'TYPE', artist.type), fact('origin', 'ORIGIN', artist.origin),
-    fact('formed', artist.type === 'Group' ? 'FORMED' : 'BORN', artist.formed),
-    fact('ended', artist.type === 'Group' ? 'DISBANDED' : 'DIED', artist.ended),
-    fact('releases', 'RELEASES', artist.totalReleases ?? albums.length)].filter(Boolean);
+  const facts = [fact('type', uiText('TYPE'), artist.type), fact('origin', uiText('ORIGIN'), artist.origin),
+    fact('formed', artist.type === 'Group' ? uiText('FORMED') : uiText('BORN'), artist.formed),
+    fact('ended', artist.type === 'Group' ? uiText('DISBANDED') : uiText('DIED'), artist.ended),
+    fact('releases', uiText('RELEASES'), artist.totalReleases ?? albums.length)].filter(Boolean);
   const collectionFacts = [
     collection.albums != null && collection.totalAlbums != null
-      ? fact('albums', 'COLLECTED ALBUMS', `${collection.albums} / ${collection.totalAlbums}`) : null,
+      ? fact('albums', uiText('COLLECTED ALBUMS'), `${collection.albums} / ${collection.totalAlbums}`) : null,
     collection.tracks != null && collection.totalTracks != null
-      ? fact('tracks', 'COLLECTED TRACKS', `${collection.tracks} / ${collection.totalTracks}`) : null,
+      ? fact('tracks', uiText('COLLECTED TRACKS'), `${collection.tracks} / ${collection.totalTracks}`) : null,
   ].filter(Boolean);
-  const activity = [artist.totalPlays ? count(artist.totalPlays, 'play', 'plays') : '',
+  const activity = [artist.totalPlays ? uiMessage('Listens: %(value_1)s', artist.totalPlays) : '',
     dates(artist.firstListened, artist.lastListened, formatDate)].filter(Boolean).join(' • ');
   return <View>
     <MusicDetailHero image={artist.image} title={artist.name} poster palette={palette} subtitle={activity} onSubtitle={onHistory}>
@@ -105,31 +99,31 @@ export function ArtistPage({ artist, albums = [], palette, cardPalette, formatDa
         {renderProviderScore?.(artist.musicbrainz?.rating, artist.musicbrainz?.votes)}
         {renderScore(artist.score, onRate)}
       </View>
-      <Actions>
-        <Button label={artist.status || 'Add to Library'} onPress={onTrack} />
-        <Button label="Activity history" tone="surface" onPress={onHistory} />
-        {onSyncMembers ? <Button label="Sync members" tone="surface" onPress={onSyncMembers} /> : null}
-      </Actions>
+      <DetailActionBar palette={palette} primary={{ label: artist.status ? uiText(artist.status) : uiText('Add to Library'), onPress: onTrack }}
+        quick={[
+          { key: 'history', icon: 'history', label: uiText("Activity history"), onPress: onHistory },
+          ...(onSyncMembers ? [{ key: 'members', icon: 'sync', label: uiText("Sync members"), onPress: onSyncMembers }] : []),
+        ]} />
       {artist.bio ? <DetailSynopsis model={{ synopsis: { text: artist.bio, previewLines: 3 } }} palette={palette} /> : null}
     </MusicDetailHero>
     <MusicDetailLayout sidebar={<>
-      <DetailMetadata facts={facts} palette={palette} />
+      <DetailMetadata title={uiText("Details")} facts={facts} palette={palette} />
       <Genres values={artist.genres} palette={palette} />
-      {collectionFacts.length ? <DetailMetadata title="Collection" facts={collectionFacts} palette={palette} /> : null}
+      {collectionFacts.length ? <DetailMetadata title={uiText("Collection")} facts={collectionFacts} palette={palette} /> : null}
     </>}>
       <Notes value={artist.notes} palette={palette} renderNotes={renderNotes} onOpenNotes={onOpenNotes} />
-      {[['Members', artist.relations?.members], ['Also In', artist.relations?.alsoIn]].map(([title, relations]) => relations?.length
+      {[[uiText('Members'), artist.relations?.members], [uiText('Also In'), artist.relations?.alsoIn]].map(([title, relations]) => relations?.length
         ? <Section key={title} title={title} palette={palette}>
           <MusicRelationGrid relations={relations} palette={cardPalette} onOpen={onOpenArtist} />
         </Section> : null)}
-      <Section title="Discography" palette={palette}>
+      <Section title={uiText("Discography")} palette={palette}>
         {(artist.discography || []).map(group => <View key={group.label} style={styles.section}>
           <Text accessibilityRole="header" style={[styles.groupHeading, { color: palette.text }]}>{group.label}</Text>
           <MusicAlbumGrid albums={group.albums} palette={cardPalette} onOpen={onOpenAlbum} />
           {onMoreAlbums && group.nextOffset != null && group.count > group.albums.length
             ? <View style={styles.more}>
-              <Button label={`Show more (${group.count - group.albums.length} remaining)`} tone="surface"
-                onPress={() => onMoreAlbums(group)} />
+              <Button label={uiMessage("Show more (%(value_1)s remaining)", group.count - group.albums.length)} tone="surface"
+                onPress={() => onMoreAlbums(group)} palette={palette} />
             </View>
             : null}
         </View>)}
@@ -140,30 +134,30 @@ export function ArtistPage({ artist, albums = [], palette, cardPalette, formatDa
 
 export function AlbumPage({ album, palette, formatDate, renderScore, renderTrack, renderNotes,
   onBack, onOpenTrack, onTrack, onHistory, onRate, onAction, onTrackRate, onSyncMetadata, onChooseRelease, onOpenNotes }) {
-  const facts = [fact('format', 'FORMAT', album.format), fact('released', 'RELEASE DATE', album.releaseDate ? formatDate(album.releaseDate) : ''),
-    fact('tracks', 'TRACKS', album.totalTracks ?? album.tracks.length), fact('runtime', 'TOTAL RUNTIME', album.runtime)].filter(Boolean);
+  const facts = [fact('format', uiText('FORMAT'), album.format), fact('released', uiText('RELEASE DATE'), album.releaseDate ? formatDate(album.releaseDate) : ''),
+    fact('tracks', uiText('TRACKS'), album.totalTracks ?? album.tracks.length), fact('runtime', uiText('TOTAL RUNTIME'), album.runtime)].filter(Boolean);
   const collectionFacts = album.libraryTracks != null && album.totalTracks != null
-    ? [fact('tracks', 'COLLECTED TRACKS', `${album.libraryTracks} / ${album.totalTracks}`)] : [];
-  const subtitle = [album.title, album.totalTracks != null ? `Progress: ${album.libraryTracks ?? 0}/${album.totalTracks}` : '',
+    ? [fact('tracks', uiText('COLLECTED TRACKS'), `${album.libraryTracks} / ${album.totalTracks}`)] : [];
+  const subtitle = [album.title, album.totalTracks != null ? uiMessage('Progress: %(value_1)s/%(value_2)s', album.libraryTracks ?? 0, album.totalTracks) : '',
     dates(album.firstListened, album.lastListened, formatDate)].filter(Boolean).join(' • ');
   return <View>
-    <MusicDetailHero image={album.image} title={album.artistName || 'Unknown Artist'} onTitle={onBack}
+    <MusicDetailHero image={album.image} title={album.artistName || uiText('Unknown Artist')} onTitle={onBack}
       subtitle={subtitle} onSubtitle={onHistory} palette={palette}>
       <View style={styles.scores}>{renderScore(album.score, onRate)}</View>
-      <Actions>
-        <Button label={album.status || 'Add to Library'} onPress={onTrack} />
-        <Button label="Activity history" tone="surface" onPress={onHistory} />
-        {onSyncMetadata ? <Button label="Sync metadata" tone="surface" onPress={onSyncMetadata} /> : null}
-        {onChooseRelease ? <Button label="Choose release" tone="surface" onPress={onChooseRelease} /> : null}
-      </Actions>
+      <DetailActionBar palette={palette} primary={{ label: album.status ? uiText(album.status) : uiText('Add to Library'), onPress: onTrack }}
+        quick={[
+          { key: 'history', icon: 'history', label: uiText("Activity history"), onPress: onHistory },
+          ...(onSyncMetadata ? [{ key: 'metadata', icon: 'sync', label: uiText("Sync metadata"), onPress: onSyncMetadata }] : []),
+          ...(onChooseRelease ? [{ key: 'release', icon: 'disc', label: uiText("Choose release"), onPress: onChooseRelease }] : []),
+        ]} />
     </MusicDetailHero>
     <MusicDetailLayout sidebar={<>
-      <DetailMetadata facts={facts} palette={palette} />
+      <DetailMetadata title={uiText("Details")} facts={facts} palette={palette} />
       <Genres values={album.genres} palette={palette} />
-      {collectionFacts.length ? <DetailMetadata title="Collection" facts={collectionFacts} palette={palette} /> : null}
+      {collectionFacts.length ? <DetailMetadata title={uiText("Collection")} facts={collectionFacts} palette={palette} /> : null}
     </>}>
       <Notes value={album.notes} palette={palette} renderNotes={renderNotes} onOpenNotes={onOpenNotes} />
-      <Section title="Tracks" palette={palette}>
+      <Section title={uiText("Tracks")} palette={palette}>
         <View style={[styles.rows, { backgroundColor: palette.surface }]}>
           {album.tracks.map(track => renderTrack(track, album, {
             onOpen: () => onOpenTrack(track), onAction: (key, target) => onAction(key, album, target), onRate: onTrackRate,
@@ -177,26 +171,28 @@ export function AlbumPage({ album, palette, formatDate, renderScore, renderTrack
 export function TrackPage({ album, track, palette, formatDate, formatListenDate, renderScore, renderNotes,
   onBack, onRate, onAddListen, onOpenNotes, onDeleteListen, onOpenHistory }) {
   const listens = track.listens || [];
-  const facts = [fact('track', 'TRACK', track.number ? `${track.number}${track.disc > 1 ? ` (Disc ${track.disc})` : ''}` : ''),
-    fact('duration', 'DURATION', track.duration), fact('released', 'RELEASE DATE', album.releaseDate ? formatDate(album.releaseDate) : '')].filter(Boolean);
+  const trackNumber = track.number && track.disc > 1
+    ? uiMessage('%(value_1)s (Disc %(value_2)s)', track.number, track.disc) : track.number;
+  const facts = [fact('track', uiText('TRACK'), trackNumber),
+    fact('duration', uiText('DURATION'), track.duration), fact('released', uiText('RELEASE DATE'), album.releaseDate ? formatDate(album.releaseDate) : '')].filter(Boolean);
   return <View>
     <MusicDetailHero image={album.image} title={track.title} palette={palette}
       subtitle={[album.artistName, album.title].filter(Boolean).join(' • ')} onSubtitle={onBack}>
       <View style={styles.scores}>{renderScore(track.score, onRate)}</View>
-      <Actions>
-        <Button label="Add listen" onPress={onAddListen} />
-        <Button label="Notes" tone="surface" onPress={onOpenNotes} />
-        <Button label="Activity history" tone="surface" onPress={onOpenHistory} />
-      </Actions>
+      <DetailActionBar palette={palette} primary={{ label: uiText("Add listen"), onPress: onAddListen }}
+        quick={[
+          { key: 'notes', icon: 'page', label: uiText("Notes"), onPress: onOpenNotes },
+          { key: 'history', icon: 'history', label: uiText("Activity history"), onPress: onOpenHistory },
+        ]} />
     </MusicDetailHero>
-    <MusicDetailLayout sidebar={<><DetailMetadata facts={facts} palette={palette} /><Genres values={track.genres || album.genres} palette={palette} /></>}>
+    <MusicDetailLayout sidebar={<><DetailMetadata title={uiText("Details")} facts={facts} palette={palette} /><Genres values={track.genres || album.genres} palette={palette} /></>}>
       <Notes value={track.notes} palette={palette} renderNotes={renderNotes} onOpenNotes={onOpenNotes} />
-      <Section title="Play history" palette={palette}>
+      <Section title={uiText("Play history")} palette={palette}>
         <View style={[styles.rows, { backgroundColor: palette.surface }]}>
           {listens.length ? listens.map(entry => <View key={entry.id} style={[styles.historyRow, { borderBottomColor: palette.border }]}>
             <Text style={[styles.body, styles.historyText, { color: palette.textSecondary }]}>{formatListenDate(entry)}</Text>
-            <Button label="Delete" tone="ghost-danger" onPress={() => onDeleteListen(entry.id)} />
-          </View>) : <Text style={[styles.body, styles.empty, { color: palette.textMuted }]}>No plays recorded yet.</Text>}
+            <Button label={uiText("Delete")} tone="ghost-danger" palette={palette} onPress={() => onDeleteListen(entry.id)} />
+          </View>) : <Text style={[styles.body, styles.empty, { color: palette.textMuted }]}>{uiText("No plays recorded yet.")}</Text>}
         </View>
       </Section>
     </MusicDetailLayout>
@@ -208,38 +204,40 @@ export function ShowPage({ show, episodes = [], episodeTotal, episodeFilter, pal
   const total = episodeTotal ?? show.episodeTotal ?? episodes.length;
   const listened = show.listenedCount ?? episodes.filter(episode => episode.played && !episode.inProgress).length;
   const filters = [
-    { value: 'all', label: 'All', count: total },
-    { value: 'unplayed', label: 'Unplayed' },
-    { value: 'in_progress', label: 'In progress' },
-    { value: 'played', label: 'Played' },
+    { value: 'all', label: uiText('All'), count: total },
+    { value: 'unplayed', label: uiText('Not listened to') },
+    { value: 'in_progress', label: uiText('In progress') },
+    { value: 'played', label: uiText('Listened') },
   ];
+  const stats = [[uiText("PODCAST EPISODES"), total], [uiText("LISTENED"), listened]];
+  if (show.totalMinutes) stats.push([uiText("TIME"), uiMessage("%(value_1)smin", show.totalMinutes)]);
   const filtered = episodes.filter(episode => episodeFilter === 'played' ? episode.played && !episode.inProgress
     : episodeFilter === 'in_progress' ? episode.inProgress : episodeFilter === 'unplayed' ? !episode.played : true);
   return <View>
-    <MusicDetailHero image={show.image} title={show.title} subtitle={show.author ? `by ${show.author}` : ''} palette={palette}
-      coverAction={<Button label={show.status || 'Add to Library'} onPress={onTrack} />}>
+    <MusicDetailHero image={show.image} title={show.title} subtitle={show.author ? uiMessage('by %(value_1)s', show.author) : ''} palette={palette}
+      coverAction={<Button label={show.status ? uiText(show.status) : uiText('Add to Library')} onPress={onTrack} size="lg" palette={palette} />}>
       <Genres values={show.genres} palette={palette} />
       {onVisitWebsite ? <Pressable accessibilityRole="link" onPress={onVisitWebsite}>
-        <Text style={[styles.website, { color: palette.textSecondary }]}>Visit show website</Text>
+        <Text style={[styles.website, { color: palette.textSecondary }]}>{uiText("Visit show website")}</Text>
       </Pressable> : null}
       <View style={styles.stats}>
-        {[["EPISODES", total], ["LISTENED", listened], ...(show.totalMinutes ? [["TIME", `${show.totalMinutes}m`]] : [])].map(([label, value]) => <View key={label} style={[styles.stat, { backgroundColor: palette.surface }]}>
+        {stats.map(([label, value]) => <View key={label} style={[styles.stat, { backgroundColor: palette.surface }]}>
           <Text style={[styles.statLabel, { color: palette.textMuted }]}>{label}</Text>
           <Text style={[styles.statValue, { color: palette.text }]}>{value}</Text>
         </View>)}
         {renderScore(show.score, onRate)}
       </View>
-      <Actions><Button label="Activity history" tone="surface" onPress={onHistory} /></Actions>
+      <Button label={uiText("Activity history")} tone="surface" onPress={onHistory} palette={palette} />
     </MusicDetailHero>
-    <Section title="Episodes" large palette={palette} action={onManageEpisodes ? <Button label="Manage episodes" onPress={onManageEpisodes} /> : null}>
+    <Section title={uiText("Podcast episodes")} large palette={palette} action={onManageEpisodes ? <Button label={uiText("Manage podcast episodes")} tone="surface" onPress={onManageEpisodes} palette={palette} /> : null}>
       {renderFilters(filters, episodeFilter, onFilter)}
       <View style={[styles.rows, { backgroundColor: palette.surface }]}>
         {filtered.map(episode => renderEpisode(episode, show, {
           onOpen: () => onAction('play', episode), onRate: onRateEpisode, onAction,
         }))}
-        {!filtered.length ? <Text style={[styles.body, styles.empty, { color: palette.textMuted }]}>No episodes match this filter.</Text> : null}
+        {!filtered.length ? <Text style={[styles.body, styles.empty, { color: palette.textMuted }]}>{uiText("No podcast episodes match this filter.")}</Text> : null}
       </View>
-      {hasMore ? <Button label={loadingEpisodes ? 'Loading…' : 'Load more'} tone="surface" onPress={onLoadMore} /> : null}
+      {hasMore ? <Button label={uiText('Load more')} busy={loadingEpisodes} pendingLabel={uiText('Loading…')} tone="surface" onPress={onLoadMore} palette={palette} /> : null}
     </Section>
   </View>;
 }

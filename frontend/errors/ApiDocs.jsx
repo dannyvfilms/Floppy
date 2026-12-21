@@ -1,3 +1,4 @@
+import { uiLabels } from '../ui/uiText';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Chip } from '../settings/Chip';
@@ -5,7 +6,7 @@ import { SettingsCard } from '../settings/SettingsCard';
 import { Button } from '../ui/Button';
 import { CopyBlock } from '../ui/CopyBlock';
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   copy: 'Copy',
   copied: 'Copied',
   open: 'Open',
@@ -18,7 +19,7 @@ const defaultLabels = {
   glossary: 'Domain model',
   schemas: 'API schemas',
   footer: 'Floppy API reference.',
-};
+});
 
 function cardPalette(palette) {
   return {

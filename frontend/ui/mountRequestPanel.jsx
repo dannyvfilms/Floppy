@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useEffect, useMemo, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { RequestPanel } from './IntegrationPanels';
@@ -8,7 +9,7 @@ import { createWebRequest } from './webRequest.web';
 function createCall(csrfToken) {
   const request = createWebRequest({ csrfToken });
   return (url, body) => request(url, body === undefined ? {} : { method: 'POST', body }).catch(error => {
-    throw new Error(error.detail || 'Could not load. Try again shortly.');
+    throw new Error(error.detail || uiText('Could not load. Try again shortly.'));
   });
 }
 

@@ -1,3 +1,5 @@
+import { uiLabels } from '../ui/uiText.js';
+
 // Row rules for the Home screen editor: titles, summaries, filter choices,
 // new-row defaults and the save payload. No React, so Node can test it.
 
@@ -39,6 +41,25 @@ export function mediaSubviewLabel(row, option) {
   return (option.subviews || []).find(choice => choice.value === value)?.label || '';
 }
 
+// A collapsed row may arrive before the full field descriptions are loaded.
+// Only humanize and translate known option identifiers. Tags and provider names
+// are supplied by the library and must never be treated as translation keys.
+const filterNames = uiLabels({
+  status: 'Status', progress: 'Progress', subview: 'Subview', rating: 'Rating', collection: 'Collection',
+  genre: 'Genre', year: 'Year', release: 'Release', source: 'Source', language: 'Language',
+  country: 'Country', platform: 'Platform', origin: 'Origin', format: 'Format', author: 'Author', provider: 'Provider',
+});
+const builtInChoices = uiLabels({
+  status: { 'In progress': 'In progress', Planning: 'Planning', Completed: 'Completed', Paused: 'Paused', Dropped: 'Dropped' },
+  progress: { not_caught_up: 'Not caught up', caught_up: 'Caught up' },
+  subview: { tracks: 'Tracks', albums: 'Albums', artists: 'Artists', episodes: 'Episodes', shows: 'Shows' },
+});
+function fallbackOption(key, value) {
+  const choices = builtInChoices[key];
+  if (!choices) return String(value);
+  return Object.hasOwn(choices, value) ? choices[value] : humanize(value);
+}
+
 export function filterPills(section, row, copy) {
   if (row.row_type !== 'library_query') return [];
   const pills = [];
@@ -47,8 +68,8 @@ export function filterPills(section, row, copy) {
     const field = fieldFor(section, key);
     pills.push({
       key,
-      label: field?.label || humanize(key),
-      value: values.map(value => (field ? optionLabel(section, key, value, copy) : humanize(value))).join(', '),
+      label: field?.label || filterNames[key] || humanize(key),
+      value: values.map(value => (field ? optionLabel(section, key, value, copy) : fallbackOption(key, value))).join(', '),
     });
   };
   if (section.media_type === 'all') {

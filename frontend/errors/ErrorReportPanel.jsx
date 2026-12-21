@@ -1,14 +1,15 @@
+import { uiLabels } from '../ui/uiText';
 import React from 'react';
 import { View } from 'react-native';
 import { SettingsCard } from '../settings/SettingsCard';
 import { CopyBlock } from '../ui/CopyBlock';
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   copy: 'Copy',
   copied: 'Copied',
   traceback: 'Traceback',
   reportNote: 'Copy this block when opening a ticket so the traceback and request details are preserved.',
-};
+});
 
 function cardPalette(palette) {
   return {

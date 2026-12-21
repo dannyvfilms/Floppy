@@ -1,6 +1,7 @@
+import { uiLabels, uiText } from '../ui/uiText';
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
-import { Modal } from '../ui/Modal';
+import { StyleSheet, Text, View, useColorScheme } from 'react-native';
+import { Dialog } from '../ui/controls/Dialog';
 import { Button } from '../ui/Button';
 import { Chip } from '../settings/Chip';
 import { GroupNote, GroupedSelectRow, GroupedTextRow, GroupedRow, RowGroup } from '../ui/GroupedRows';
@@ -30,11 +31,10 @@ const defaultPalette = {
 const defaultButtonPalette = {
   primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
   surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
   radius: 6,
 };
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   save: 'Save',
   saving: 'Saving…',
   saved: 'Credentials saved',
@@ -59,7 +59,7 @@ const defaultLabels = {
   your: 'Your',
   environment: 'Environment',
   bundled: 'Bundled default',
-};
+});
 
 function statusPalette(colors, tone) {
   if (tone === 'success') return { ...colors, badgeBorder: colors.success, badgeBackground: 'rgba(16, 185, 129, 0.15)', badgeText: toneText(colors, 'success') };
@@ -168,7 +168,7 @@ export function ConnectionSettings({
     }
   }
 
-  const keyLabel = (model.getKeyLabel || labels.getKey).replace('{name}', model.providerLabel || model.label || 'the provider');
+  const keyLabel = (model.getKeyLabel || labels.getKey || defaultLabels.getKey).replace('{name}', model.providerLabel || model.label || uiText('the provider'));
 
   return <View style={styles.settings}>
     {/* The key link is its own row above both groups, not a chip over the status chip (C-LABEL), and
@@ -186,7 +186,7 @@ export function ConnectionSettings({
     </RowGroup> : null}
     <View style={styles.cardGrid}>
     <View style={styles.cardColumn}>
-      <RowGroup title={model.title || 'Provider credentials'} palette={colors}
+      <RowGroup title={model.title || uiText('Provider credentials')} palette={colors}
         accessory={<Chip label={status} palette={badge} testID="settings-card-badge"
           onPress={!editable ? () => setHelpOpen(true) : undefined}
           accessibilityLabel={!editable ? labels.readOnlyHelp : undefined}
@@ -198,18 +198,18 @@ export function ConnectionSettings({
           colors={colors} labels={labels} />)}
       </RowGroup>
       {editable ? <View style={styles.actions}>
-        <Button label={pending === 'instance' ? labels.saving : labels.save} busy={pending === 'instance'} width="full"
+        <Button label={labels.save} pendingLabel={labels.saving} busy={pending === 'instance'} width="full"
           disabled={Boolean(pending)} onPress={() => submit('instance')} palette={buttons} />
-        {model.canClear ? <Button label={labels.remove} tone="danger-solid" width="full"
+        {model.canClear ? <Button label={labels.remove} tone="ghost-danger" width="full" busy={pending === 'clear'}
           disabled={Boolean(pending)} onPress={clear} palette={buttons} /> : null}
       </View> : null}
       {notice?.kind === 'instance' ? <GroupNote tone="success" palette={colors}>{notice.text}</GroupNote> : null}
       {error?.kind === 'instance' ? <GroupNote tone="danger" palette={colors}>{error.text}</GroupNote> : null}
     </View>
     {model.personalFields?.length ? <View style={styles.cardColumn}>
-      <RowGroup title={model.personalTitle || 'Personal credentials'} palette={colors} note={labels.personalHelp}>
+      <RowGroup title={model.personalTitle || uiText('Personal credentials')} palette={colors} note={labels.personalHelp}>
         {model.personalFields.map(field => <FieldRow key={field.name}
-          field={{ ...field, label: `${labels.your || 'Your'} ${field.label}`, disabled: false,
+          field={{ ...field, label: `${labels.your || defaultLabels.your} ${field.label}`, disabled: false,
             environment: false, usingDefault: false, fallback: false, help: undefined,
             placeholder: field.placeholder === labels.fallback ? undefined : field.placeholder }}
           value={personalValues[field.name]} disabled={false}
@@ -217,7 +217,7 @@ export function ConnectionSettings({
           colors={colors} labels={labels} />)}
       </RowGroup>
       <View style={styles.actions}>
-        <Button label={pending === 'personal' ? labels.personalSaving : labels.personalSave} width="full"
+        <Button label={labels.personalSave} pendingLabel={labels.personalSaving} width="full"
           busy={pending === 'personal'} disabled={Boolean(pending)} onPress={() => submit('personal')}
           palette={buttons} />
       </View>
@@ -232,17 +232,10 @@ export function ConnectionSettings({
           onPress={() => onSetDefault?.(item)} palette={buttons} />)}
       </View>
     </View> : null}
-    <Modal transparent visible={helpOpen} animationType="fade" accessibilityViewIsModal
-      onRequestClose={() => setHelpOpen(false)}>
-      <View style={styles.backdrop}>
-        <View role="dialog" accessibilityLabel={labels.readOnlyDialogTitle || 'Instance credential access'}
-          style={[styles.dialog, { borderColor: colors.surfaceMuted, backgroundColor: colors.surface }]}>
-          <Text role="heading" aria-level={2} style={[styles.dialogTitle, { color: colors.text }]}>{labels.readOnlyDialogTitle || 'Instance credential access'}</Text>
-          <Text style={[styles.copy, { color: colors.textSecondary }]}>{model.readOnlyReason}</Text>
-          <Button label={labels.close} tone="surface" onPress={() => setHelpOpen(false)} palette={buttons} />
-        </View>
-      </View>
-    </Modal>
+    <Dialog open={helpOpen} title={labels.readOnlyDialogTitle || uiText('Instance credential access')}
+      closeLabel={labels.close} onClose={() => setHelpOpen(false)} palette={colors}>
+      <Text style={[styles.copy, { color: colors.textSecondary }]}>{model.readOnlyReason}</Text>
+    </Dialog>
   </View>;
 }
 
@@ -254,7 +247,4 @@ const styles = StyleSheet.create({
   defaultActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   copy: { fontSize: 12, lineHeight: 17 },
   actions: { flexDirection: 'column', alignItems: 'stretch', gap: 8 },
-  backdrop: { flex: 1, justifyContent: 'center', padding: 16, backgroundColor: 'rgba(0, 0, 0, 0.55)' },
-  dialog: { gap: 12, borderWidth: 1, borderRadius: 10, padding: 16 },
-  dialogTitle: { fontSize: 16, fontWeight: '600' },
 });

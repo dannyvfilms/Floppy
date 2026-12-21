@@ -7,6 +7,7 @@ import { palette } from './mountCollectionCopyFields';
 import { DetailGameGroups, DetailGenres, DetailMetadata, DetailStudios, DetailWatchProviders } from './DetailSecondary';
 import { detailSecondaryModel, personalMediaRequest, videoGamePath, videoGameRequest } from './detailSecondaryModel';
 import { createWebRequest } from './webRequest.web';
+import { uiText } from './uiText';
 
 // The legacy CSS hides promoted facts and the genre card once the hero carousel shows them.
 const CAROUSEL_ACTIVE = '.detail-carousel-grid:has(#detail-carousel-wrap:not(:empty))';
@@ -33,7 +34,7 @@ function openLink(href) {
 
 async function searchVideoGames(query) {
   const response = await fetch(`/api/v1/library/bulk/video-game/?q=${encodeURIComponent(query)}`);
-  if (!response.ok) throw new Error('Could not search for games.');
+  if (!response.ok) throw new Error(uiText('Could not search for games.'));
   return response.json();
 }
 
@@ -45,7 +46,7 @@ async function changeVideoGame(video, mode, choice) {
     'Content-Type': 'application/json', 'X-CSRFToken': csrf,
   }, body: body ? JSON.stringify(body) : undefined });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || 'Could not update the game.');
+  if (!response.ok) throw new Error(data.detail || uiText('Could not update the game.'));
   return data;
 }
 

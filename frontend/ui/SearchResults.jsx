@@ -1,5 +1,7 @@
+import { uiLabels, uiText } from './uiText';
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Button } from './Button';
 import { HomeShelves } from './HomeShelves';
 import { Spinner } from './Spinner';
 import { mergeSearchRowPage, useStreamedRows } from './searchRows';
@@ -20,7 +22,7 @@ const defaultPalette = {
   radius: 8,
 };
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   title: 'Search results',
   emptyTitle: 'No results found',
   emptyBody: 'Try checking your spelling or using different keywords.',
@@ -30,7 +32,7 @@ const defaultLabels = {
   errorTitle: 'Search could not load',
   errorBody: 'Please try again.',
   retry: 'Try again',
-};
+});
 
 // One row opened from its title: every loaded card in the shared card renderer, wrapped
 // at the shelf card width, with the row's own paging behind "Load more".
@@ -56,11 +58,10 @@ function RowGrid({ row, renderCard, itemWidth, onLoadMore, palette, labels }) {
     <View style={styles.gridCards}>
       {items.map(item => <View key={item.id} style={{ width: itemWidth }}>{renderCard(item, current)}</View>)}
     </View>
-    {canLoadMore ? <Pressable accessibilityRole="button" onPress={loadMore} disabled={loading}
-      style={[styles.retry, styles.loadMore, { backgroundColor: palette.surfaceStrong || palette.surface }]}>
-      {loading ? <Spinner size={16} color={palette.accent} />
-        : <Text style={[styles.retryText, { color: palette.text }]}>{labels.loadMore || 'Load more'}</Text>}
-    </Pressable> : null}
+    {canLoadMore ? <View style={styles.loadMore}>
+      <Button tone="surface" width="full" size="base" label={labels.loadMore || uiText('Load more')}
+        onPress={loadMore} busy={loading} palette={palette} />
+    </View> : null}
   </View>;
 }
 
@@ -133,10 +134,9 @@ export function SearchResults({
     {state === 'error' ? <View style={styles.state}>
       <Text role="heading" aria-level={2} style={[styles.stateTitle, { color: palette.text }]}>{copy.errorTitle}</Text>
       <Text style={[styles.stateText, { color: palette.textMuted }]}>{copy.errorBody}</Text>
-      <Pressable accessibilityRole="button" onPress={onRetry}
-        style={[styles.retry, { backgroundColor: palette.accentStrong || palette.accent }]}>
-        <Text style={[styles.retryText, { color: palette.accentText }]}>{copy.retry}</Text>
-      </Pressable>
+      <View>
+        <Button label={copy.retry} palette={palette} size="base" onPress={onRetry} />
+      </View>
     </View> : null}
     {state === 'empty' || (state === 'ready' && !rows.length && !pending)
       ? <EmptyState empty={empty} palette={palette} labels={copy} /> : null}
@@ -186,8 +186,6 @@ const styles = StyleSheet.create({
   state: { alignItems: 'center', justifyContent: 'center', gap: 12, paddingVertical: 48 },
   stateTitle: { fontSize: 18, fontWeight: '600' },
   stateText: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
-  retry: { borderRadius: 8, paddingHorizontal: 16, paddingVertical: 10 },
-  retryText: { fontSize: 14, fontWeight: '600' },
   empty: { borderRadius: 12, alignItems: 'center', gap: 8, paddingVertical: 40, paddingHorizontal: 24 },
   emptyTitle: { fontSize: 18, fontWeight: '600', textAlign: 'center' },
   emptyBody: { fontSize: 14, lineHeight: 20, textAlign: 'center' },

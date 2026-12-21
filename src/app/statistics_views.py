@@ -12,7 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.utils.timesince import timesince
-from django.utils.translation import gettext, gettext_noop
+from django.utils.translation import gettext, gettext_noop, npgettext, pgettext
 from django.views.decorators.http import require_GET, require_POST
 
 from app import config, statistics_cache, stats_cast_crew
@@ -26,7 +26,11 @@ from app.statistics_talent import (
     _aggregate_top_talent,
     _normalize_talent_media_types,
 )
-from app.stats_utils import MEDIA_TYPE_HOURS_ORDER
+from app.stats_utils import (
+    MEDIA_TYPE_HOURS_ORDER,
+    format_statistics_duration,
+    format_statistics_plays,
+)
 from app.templatetags import app_tags
 from users.models import (
     DateFormatChoices,
@@ -148,9 +152,9 @@ STATISTICS_COMPARE_PREVIOUS_PERIOD = "previous_period"
 STATISTICS_COMPARE_LAST_YEAR = "last_year"
 STATISTICS_COMPARE_NONE = "none"
 STATISTICS_COMPARE_LABELS = {
-    STATISTICS_COMPARE_PREVIOUS_PERIOD: "Previous period",
-    STATISTICS_COMPARE_LAST_YEAR: "Last year",
-    STATISTICS_COMPARE_NONE: "No comparison",
+    STATISTICS_COMPARE_PREVIOUS_PERIOD: gettext_noop("Previous period"),
+    STATISTICS_COMPARE_LAST_YEAR: gettext_noop("Last year"),
+    STATISTICS_COMPARE_NONE: gettext_noop("No comparison"),
 }
 STATISTICS_CARD_LAST_YEAR_LABELS = {
     "This Year": gettext_noop("last year"),
@@ -173,7 +177,7 @@ def _statistics_day_boundary(day_value: date | None, *, end_of_day: bool = False
 
 def _format_statistics_range_label(user, start_date, end_date):
     if not start_date or not end_date:
-        return "All Time"
+        return gettext("All Time")
 
     local_start = timezone.localdate(start_date)
     local_end = timezone.localdate(end_date)
@@ -186,7 +190,7 @@ def _format_statistics_range_label(user, start_date, end_date):
 
 def _get_statistics_card_range_label(user, selected_range_name, start_date, end_date):
     if selected_range_name:
-        return selected_range_name
+        return gettext(selected_range_name)
     return _format_statistics_range_label(user, start_date, end_date)
 
 
@@ -203,9 +207,11 @@ def _get_statistics_card_comparison_suffix(
     if compare_mode == STATISTICS_COMPARE_LAST_YEAR:
         card_label = STATISTICS_CARD_LAST_YEAR_LABELS.get(selected_range_name)
         if card_label:
-            return card_label
+            return pgettext("statistics comparison", "last year")
 
-    return f"in {_format_statistics_range_label(user, comparison_start_date, comparison_end_date)}"
+    return gettext("in %(period)s") % {
+        "period": _format_statistics_range_label(user, comparison_start_date, comparison_end_date),
+    }
 
 
 def _get_statistics_card_tooltip_labels(selected_range_name, compare_mode):
@@ -219,13 +225,22 @@ def _get_statistics_card_tooltip_labels(selected_range_name, compare_mode):
     else:
         comparison_label = STATISTICS_COMPARE_LABELS.get(compare_mode, "")
 
-    return current_label, comparison_label.title()
+    return gettext(current_label), gettext(comparison_label.title())
 
 
 def _statistics_activity_period_label(range_name, compare_mode):
     if compare_mode != STATISTICS_COMPARE_PREVIOUS_PERIOD:
         return gettext(STATISTICS_COMPARE_LABELS[compare_mode]).lower()
     if range_name and range_name.lower().startswith("last "):
+        previous = {
+            "Last 7 Days": gettext("previous 7 days"),
+            "Last 30 Days": gettext("previous 30 days"),
+            "Last 90 Days": gettext("previous 90 days"),
+            "Last 6 Months": gettext("previous 6 months"),
+            "Last 12 Months": gettext("previous 12 months"),
+        }
+        if range_name in previous:
+            return previous[range_name]
         return gettext("previous %(period)s") % {"period": range_name[5:].lower()}
     return {
         "Today": gettext("yesterday"),
@@ -357,8 +372,8 @@ def _format_statistics_total_for_media_type(
 ):
     if media_type == MediaTypes.BOARDGAME.value:
         rounded_total = round(total or 0)
-        return f"{rounded_total} play{'s' if rounded_total != 1 else ''}"
-    return stats._format_hours_minutes(total or 0, duration_format)
+        return format_statistics_plays(rounded_total, media_type)
+    return format_statistics_duration(total or 0, duration_format)
 
 
 def _format_statistics_percent_change(delta_percent):
@@ -382,7 +397,7 @@ def _build_hours_per_media_type_comparison(
                 "badge_state": "none",
                 "badge_short": "",
                 "badge_classes": "",
-                "details": "No comparison selected",
+                "details": gettext("No comparison selected"),
                 "details_classes": "text-[var(--color-text-muted)]",
                 "tooltip": None,
             }
@@ -415,43 +430,46 @@ def _build_hours_per_media_type_comparison(
 
         if previous_total <= 0:
             comparisons[media_type] = {
-                "badge": "New",
+                "badge": pgettext("statistics comparison", "New"),
                 "badge_state": "new",
-                "badge_short": "New",
+                "badge_short": pgettext("statistics comparison", "New"),
                 "badge_classes": "stats-metric-delta-badge stats-metric-delta-badge-positive",
-                "details": f"No activity {comparison_suffix}".strip(),
+                "details": (gettext("No activity %(period)s") % {"period": comparison_suffix}).strip(),
                 "details_classes": "text-gray-400",
                 "tooltip": tooltip,
             }
             continue
 
+        details = (gettext("vs %(value)s %(period)s") % {
+            "value": previous_display, "period": comparison_suffix,
+        }).strip()
         delta_percent = ((current_total - previous_total) / previous_total) * 100
 
         if abs(delta_percent) < NO_CHANGE_DELTA_PERCENT_THRESHOLD:
             comparisons[media_type] = {
-                "badge": "No change",
+                "badge": gettext("No change"),
                 "badge_state": "neutral",
-                "badge_short": "No change",
+                "badge_short": gettext("No change"),
                 "badge_classes": "stats-metric-delta-badge stats-metric-delta-badge-neutral",
-                "details": f"vs {previous_display} {comparison_suffix}".strip(),
+                "details": details,
                 "details_classes": "text-gray-400",
                 "tooltip": tooltip,
             }
             continue
 
         is_positive = delta_percent > 0
-        direction = "Up" if is_positive else "Down"
+        direction = gettext("Up %(value)s%%") if is_positive else gettext("Down %(value)s%%")
         tone_class = (
             "stats-metric-delta-badge stats-metric-delta-badge-positive"
             if is_positive
             else "stats-metric-delta-badge stats-metric-delta-badge-negative"
         )
         comparisons[media_type] = {
-            "badge": f"{direction} {_format_statistics_percent_change(delta_percent)}%",
-            "badge_state": direction.lower(),
+            "badge": direction % {"value": _format_statistics_percent_change(delta_percent)},
+            "badge_state": "up" if is_positive else "down",
             "badge_short": f"{_format_statistics_percent_change(delta_percent)}%",
             "badge_classes": tone_class,
-            "details": f"vs {previous_display} {comparison_suffix}".strip(),
+            "details": details,
             "details_classes": "text-gray-400",
             "tooltip": tooltip,
         }
@@ -518,6 +536,7 @@ def _statistics_comparison(badge_data, period_label):
 
 def _statistics_summary_model(media_type, row, comparison, period_label):
     total_minutes = float(row.get("total_minutes") or 0)
+    type_label = STATISTICS_TYPE_LABELS.get(media_type, "titles")
     start = row.get("longest_streak_start")
     end = row.get("longest_streak_end")
     streak_dates = ""
@@ -541,7 +560,7 @@ def _statistics_summary_model(media_type, row, comparison, period_label):
         ),
         "hasScore": bool(row.get("has_score")),
         "mostActiveDay": row.get("most_active_day") or "",
-        "mostActiveDayLabel": row.get("most_active_day") or "",
+        "mostActiveDayLabel": gettext(row["most_active_day"]) if row.get("most_active_day") else "",
         "mostActiveDayPercentage": round(
             float(row.get("most_active_day_percentage") or 0)
         ),
@@ -556,8 +575,10 @@ def _statistics_summary_model(media_type, row, comparison, period_label):
         "activeDayCount": row.get("active_day_count", 0),
         "streakLive": bool(row.get("streak_live")),
         "streakRangeEndDay": row.get("streak_range_end_day"),
-        "typeLabel": STATISTICS_TYPE_LABELS.get(media_type, "titles"),
-        "typeFlavor": STATISTICS_TYPE_FLAVORS.get(media_type, "stories, ideas, and worlds"),
+        "typeLabel": npgettext(
+            "statistics total", type_label.removesuffix("s"), type_label, row.get("total", 0),
+        ),
+        "typeFlavor": gettext(STATISTICS_TYPE_FLAVORS.get(media_type, "stories, ideas, and worlds")),
         "comparison": _statistics_comparison(comparison, period_label),
     }
 
@@ -652,15 +673,17 @@ def _statistics_heatmap_model(activity_data, media_type):
             })
         weeks.append({"days": days})
     months = [
-        {"label": label, "span": span}
+        {"label": app_tags.month_abbreviation(label), "span": span}
         for label, span in activity_data.get("months", [])
         if label
     ]
     return {
         "weeks": weeks,
         "monthLabels": months,
-        "weekdayLabels": activity_data.get("weekday_labels") or [
-            "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"
+        "weekdayLabels": [
+            gettext(day) for day in (
+                activity_data.get("weekday_labels") or ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+            )
         ],
     }
 
@@ -714,7 +737,7 @@ def _build_statistics_react_props(user, context, statistics_data):
             matrix = [[0 for _ in range(24)] for _ in range(7)]
         return {
             "matrix": matrix,
-            "weekdayLabels": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+            "weekdayLabels": [gettext(day) for day in ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")],
         }
 
     def chart_model(media_type=None):
@@ -865,7 +888,7 @@ def _statistics_comparison_section(user, context, statistics_data):
         copy = gettext("Hours in this range. Choose a period to compare.")
     else:
         copy = gettext("Hours in this range compared with %(period)s.") % {
-            "period": comparison_label.lower(),
+            "period": gettext(comparison_label).lower(),
         }
     return {
         "title": gettext("Comparison"),

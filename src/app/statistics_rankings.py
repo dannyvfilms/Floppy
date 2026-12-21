@@ -170,7 +170,7 @@ def _ordinary_rows(acc, items, tags, studios, authors):
 
 
 def _decade(year):
-    return f"{year // 10 * 10}s"
+    return gettext("%(year)ss") % {"year": year // 10 * 10}
 
 
 INCIDENTAL_STUDIO_ROLES = ("porting", "supporting")
@@ -686,17 +686,30 @@ def build_statistics_rankings(acc, user, platforms, start, end, reading=None, *,
 
 
 def refresh_ranking_artwork(data):
-    """Pick up background artwork after the statistics snapshot was built."""
+    """Update artwork and localize cached headings for the current request."""
     rankings = data.get("rankings") or {}
     if rankings.get("interestModes"):
-        rankings["interestModes"].update(
-            countries=gettext("Countries"), languages=gettext("Languages")
-        )
+        rankings["interestModes"].update({key: gettext(label) for key, label in INTEREST_DIMENSIONS.items()})
+    # The snapshot can outlive a language change. Only the media-type dimension
+    # uses generated titles. Keep names supplied by the library in other groups.
+    type_groups = (rankings.get("ratingInterests") or {}).get("mediaTypes") or {}
+    labels = rankings.get("typeLabels") or {}
+    for kind in labels.keys() | type_groups.keys():
+        if kind in MediaTypes.values:
+            title = app_tags.media_type_readable_plural(kind)
+            if kind in labels:
+                labels[kind] = title
+            for group in type_groups.get(kind, []):
+                group["title"] = title
     rows = list(rankings.get("contributorRows", {}).values())
     rows.extend(rankings.get("ratingContributorRows", {}).values())
     for group in ("content", "rated"):
         for entries in rankings.get(group, {}).values():
             rows.extend(entries)
+    type_labels = {kind: app_tags.media_type_readable(kind) for kind in MediaTypes.values}
+    for row in rows:
+        if row.get("kind") in type_labels:
+            row["typeLabel"] = type_labels[row["kind"]]
     entries = [
         (row, {"item": {"id": row["artItemId"]}, "media_type": row["kind"]})
         for row in rows

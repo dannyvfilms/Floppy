@@ -1635,6 +1635,7 @@ def _build_status_distribution(acc, active_types):
         status_distribution[media_type] = status_counts
 
     status_distribution_payload = {
+        "kinds": list(status_distribution),
         "labels": [app_tags.media_type_readable(x) for x in status_distribution],
         "datasets": [
             {
@@ -1849,6 +1850,7 @@ def _build_scores_and_top_rated(acc, distribution_types, score_scale_max, row_me
         "labels": [str(score) for score in score_range],
         "datasets": [
             {
+                "kind": media_type,
                 "label": app_tags.media_type_readable(media_type),
                 "data": [
                     score_distribution[media_type][score] for score in score_range

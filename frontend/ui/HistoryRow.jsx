@@ -3,6 +3,7 @@ import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'r
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
 import { ArtworkImage } from './ArtworkImage';
+import { uiMessage, uiText } from './uiText';
 // Use the universal implementation because the platform card adapters only export MediaCard.
 import { CornerChip } from './MediaCard.jsx';
 import { getCardMenu } from './cardMenuHost';
@@ -24,13 +25,16 @@ function videoClock(seconds) {
 }
 
 function videoWatchLabel(history) {
-  if (history.watch_seconds == null) return history.unknown_label || 'Watch time unknown';
+  if (history.watch_seconds == null) return history.unknown_label || uiText('Watch time unknown');
   const total = Math.max(0, Math.floor(history.watch_seconds));
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor(total / 60) % 60;
   const seconds = total % 60;
-  const duration = [hours && `${hours}h`, minutes && `${minutes}m`, (seconds || !total) && `${seconds}s`]
-    .filter(Boolean).join(' ');
+  const duration = [
+    hours && uiMessage('%(value_1)sh', hours),
+    minutes && uiMessage('%(value_1)sm', minutes),
+    (seconds || !total) && uiMessage('%(value_1)ss', seconds),
+  ].filter(Boolean).join(' ');
   const runtime = history.published_runtime_seconds;
   const percent = runtime > 0 ? ` (${Math.round(total / runtime * 100)}%)` : '';
   return `${history.is_estimate ? '~' : ''}${duration}${percent}`;

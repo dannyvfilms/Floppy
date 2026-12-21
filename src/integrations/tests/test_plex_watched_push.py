@@ -494,6 +494,37 @@ class PlexPushViewTests(TestCase):
         other = self.client.get(url + "?tab=import")
         self.assertNotIn("send", other.context["provider_page"])
 
+    def test_russian_sync_preserves_client_placeholders_and_plex_titles(self):
+        self.user.ui_language = "ru"
+        self.user.save(update_fields=["ui_language"])
+        url = reverse("provider_detail", args=["plex"])
+        labels = self.client.get(url + "?tab=sync").context["provider_page"]["send"][
+            "labels"
+        ]
+        self.assertEqual(labels["title"], "Отправить историю просмотров в Plex")
+        self.assertEqual(labels["send"], "Отметить как просмотренное ({count})")
+        for value in ("Plex", "{count}", "{user}"):
+            self.assertIn(value, labels["confirm"])
+        self.assertEqual(
+            self.client.get(reverse("plex_push_targets")).json(),
+            {"error": "Сначала подключите Plex."},
+        )
+
+        # A background worker stores the reason in English. A title can also
+        # match a message in the catalog but must always keep its original text.
+        key = plex_watched_push.status_key(self.user.pk)
+        result = plex_watched_push.PushResult(
+            skipped=[("Server", "Already watched in Plex")]
+        )
+        cache.set(key, {"done": True, "result": result})
+        self.addCleanup(cache.delete, key)
+        status = self.client.get(reverse("plex_push_status")).json()
+        self.assertEqual(
+            status["result"]["skipped"],
+            [{"title": "Server", "reason": "Уже отмечено как просмотренное в Plex"}],
+        )
+        self.assertEqual(cache.get(key)["result"].skipped, result.skipped)
+
     def test_the_api_serves_the_same_flow_to_the_app(self):
         url = reverse("api_provider_send_step", args=["plex", "targets"])
         self.assertEqual(self.client.get(url).json(), {"error": "Connect Plex first."})

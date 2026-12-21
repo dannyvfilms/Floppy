@@ -7,6 +7,7 @@ from http import HTTPStatus as HTTP  # noqa: N814
 from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
+from django.utils.translation import gettext
 from drf_spectacular.utils import OpenApiTypes, extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -91,7 +92,7 @@ class VideoPlayView(APIView):
         """List the caller's plays of this video, newest first."""
         video = _tracked_video(request, source, media_id)
         if video is None:
-            return Response({"detail": "Video not found"}, status=HTTP.NOT_FOUND)
+            return Response({"detail": gettext("Video not found")}, status=HTTP.NOT_FOUND)
         plays = video.plays.select_related("video__item__video_game_tag").order_by("-end_date", "-id")
         return Response(
             {
@@ -277,14 +278,14 @@ class VideoPlayDetailView(APIView):
         """
         video = _tracked_video(request, source, media_id)
         if video is None:
-            return Response({"detail": "Video not found"}, status=HTTP.NOT_FOUND)
+            return Response({"detail": gettext("Video not found")}, status=HTTP.NOT_FOUND)
         with transaction.atomic():
             Video.objects.select_for_update().filter(pk=video.pk).first()
             deleted, _ = VideoPlay.objects.filter(
                 video=video, external_id=external_id
             ).delete()
             if not deleted:
-                return Response({"detail": "Play not found"}, status=HTTP.NOT_FOUND)
+                return Response({"detail": gettext("Play not found")}, status=HTTP.NOT_FOUND)
             latest = (
                 video.plays.order_by("-end_date")
                 .values_list("end_date", flat=True)
@@ -312,7 +313,7 @@ class VideoGameView(APIView):
         """Return YouTube's game tag and the caller's link for this video."""
         video = _tracked_video(request, source, media_id)
         if video is None:
-            return Response({"detail": "Video not found"}, status=HTTP.NOT_FOUND)
+            return Response({"detail": gettext("Video not found")}, status=HTTP.NOT_FOUND)
         return Response(_game_payload(video))
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
@@ -320,7 +321,7 @@ class VideoGameView(APIView):
         """Link (or relink) the video to a game Floppy already knows."""
         video = _tracked_video(request, source, media_id)
         if video is None:
-            return Response({"detail": "Video not found"}, status=HTTP.NOT_FOUND)
+            return Response({"detail": gettext("Video not found")}, status=HTTP.NOT_FOUND)
         game_source = str(request.data.get("source") or "").strip()
         game_id = str(request.data.get("mediaId") or request.data.get("media_id") or "")
         game = video_game_associations.visible_games(request.user).filter(
@@ -328,7 +329,7 @@ class VideoGameView(APIView):
             media_id=game_id.strip(),
         ).first()
         if game is None:
-            return Response({"detail": "Game not found"}, status=HTTP.NOT_FOUND)
+            return Response({"detail": gettext("Game not found")}, status=HTTP.NOT_FOUND)
         video_game_associations.set_video_games([video], game)
         return Response(_game_payload(video))
 
@@ -337,7 +338,7 @@ class VideoGameView(APIView):
         """Unlink the video, so YouTube's tag no longer counts for the caller."""
         video = _tracked_video(request, source, media_id)
         if video is None:
-            return Response({"detail": "Video not found"}, status=HTTP.NOT_FOUND)
+            return Response({"detail": gettext("Video not found")}, status=HTTP.NOT_FOUND)
         video_game_associations.set_video_games([video], None)
         return Response(_game_payload(video))
 
@@ -346,8 +347,8 @@ class VideoGameView(APIView):
         """Reset a personal choice to the stored automatic evidence."""
         video = _tracked_video(request, source, media_id)
         if video is None:
-            return Response({"detail": "Video not found"}, status=HTTP.NOT_FOUND)
+            return Response({"detail": gettext("Video not found")}, status=HTTP.NOT_FOUND)
         if request.data.get("mode") != "auto":
-            return Response({"detail": "Choose automatic association."}, status=HTTP.BAD_REQUEST)
+            return Response({"detail": gettext("Choose automatic association.")}, status=HTTP.BAD_REQUEST)
         video_game_associations.reset_video_game(video)
         return Response(_game_payload(video))

@@ -1,9 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+{% load i18n %}
+{% get_current_language as LANGUAGE_CODE %}
+<html lang="{{ LANGUAGE_CODE }}">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Floppy API setup and schema reference.">
+    <meta name="description" content="{% translate 'Floppy API setup and schema reference.' %}">
     <meta name="keywords" content="Floppy, API, OpenAPI">
     <title>Floppy API</title>
     <style>
@@ -225,151 +227,152 @@
     </style>
   </head>
   <body>
-    <a class="skip-link" href="#main-content">Skip to content</a>
+    <a class="skip-link" href="#main-content">{% translate "Skip to content" %}</a>
     <header>
-      <nav aria-label="Application navigation" class="top-nav">
-        <a href="{% url 'about' %}" class="back-link">&larr; Back to Floppy (Settings)</a>
+      <nav aria-label="{% translate 'Application navigation' %}" class="top-nav">
+        <a href="{% url 'about' %}" class="back-link">&larr; {% translate "Back to Floppy (Settings)" %}</a>
       </nav>
       <h1>Floppy API</h1>
-      <p>A read-only index for API setup and schema review.</p>
+      <p>{% translate "A read-only index for API setup and schema review." %}</p>
     </header>
     <main id="main-content">
       <section aria-labelledby="tasks-heading">
-        <h2 id="tasks-heading">Start with a task</h2>
-        <nav aria-label="API tasks">
+        <h2 id="tasks-heading">{% translate "Start with a task" %}</h2>
+        <nav aria-label="{% translate 'API tasks' %}">
           <ul>
             <li>
-              <a href="#domain-model">Understand the domain model</a>
+              <a href="#domain-model">{% translate "Understand the domain model" %}</a>
             </li>
             <li>
-              <a href="#first-request">Make the first request</a>
+              <a href="#first-request">{% translate "Make the first request" %}</a>
             </li>
             <li>
-              <a href="{% url 'schema' %}">Open the full diagnostic schema</a>
+              <a href="{% url 'schema' %}">{% translate "Open the full diagnostic schema" %}</a>
             </li>
             <li>
-              <a href="{% url 'openapi-contract' %}">Open the verified API schema</a>
+              <a href="{% url 'openapi-contract' %}">{% translate "Open the verified API schema" %}</a>
             </li>
           </ul>
         </nav>
       </section>
       <section id="first-request" aria-labelledby="first-request-heading">
-        <h2 id="first-request-heading">First request</h2>
-        <h3>Check the connection</h3>
-        <p>This public connectivity check needs no API token.</p>
+        <h2 id="first-request-heading">{% translate "First request" %}</h2>
+        <h3>{% translate "Check the connection" %}</h3>
+        <p>{% translate "This public connectivity check needs no API token." %}</p>
         <pre><code id="connection-command">curl --request GET "{{ info_url }}"</code></pre>
-        <h3>Authenticated request</h3>
+        <h3>{% translate "Authenticated request" %}</h3>
         <p>
-          Copy your API Token in <a href="{% url 'access_tokens' %}">Settings -&gt; Access &amp; Tokens</a>.
+          {% url 'access_tokens' as access_tokens_url %}
+          {% blocktranslate trimmed %}Copy your API Token in <a href="{{ access_tokens_url }}">Settings -&gt; Access &amp; Tokens</a>.{% endblocktranslate %}
         </p>
-        <p>This read-only request returns your preferences.</p>
+        <p>{% translate "This read-only request returns your preferences." %}</p>
         <pre><code id="authenticated-command">curl --request GET --header "X-API-Key: YOUR_API_TOKEN" "{{ preferences_url }}"</code></pre>
 
-        <h4>Core integration workflows</h4>
-        <p>Common recipes for searching, tracking, scrobbling, and connecting AI coding assistants.</p>
+        <h4>{% translate "Core integration workflows" %}</h4>
+        <p>{% translate "Common recipes for searching, tracking, scrobbling, and connecting AI coding assistants." %}</p>
 
-        <h5>1. Search media catalog</h5>
+        <h5>{% translate "1. Search media catalog" %}</h5>
         <pre><code>curl --request GET \
   --header "X-API-Key: YOUR_API_TOKEN" \
   "https://YOUR_FLOPPY_HOST/api/v1/search/movie/?search=Dune"</code></pre>
 
-        <h5>2. Track or update media</h5>
+        <h5>{% translate "2. Track or update media" %}</h5>
         <pre><code>curl --request POST \
   --header "X-API-Key: YOUR_API_TOKEN" \
   --header "Content-Type: application/json" \
   --data '{"title": "Dune", "status": 1, "score": 9}' \
   "https://YOUR_FLOPPY_HOST/api/v1/media/movie/"</code></pre>
 
-        <h5>3. Scrobble music listen (ListenBrainz standard)</h5>
+        <h5>{% translate "3. Scrobble music listen (ListenBrainz standard)" %}</h5>
         <pre><code>curl --request POST \
   --header "Authorization: Token YOUR_API_TOKEN" \
   --header "Content-Type: application/json" \
   --data '{"listen_type": "single", "payload": [{"listened_at": 1700000000, "track_metadata": {"artist_name": "Pink Floyd", "track_name": "Time", "release_name": "The Dark Side of the Moon"}}]}' \
   "https://YOUR_FLOPPY_HOST/apis/listenbrainz/1/submit-listens/"</code></pre>
 
-        <h5>4. Connect AI Assistant via FastMCP</h5>
+        <h5>{% translate "4. Connect AI Assistant via FastMCP" %}</h5>
         <pre><code>claude mcp add floppy -- docker exec -i -e FLOPPY_TOKEN="YOUR_API_TOKEN" floppy uv run --no-sync python -m floppy_mcp</code></pre>
 
-        <h4>Reference cheat sheet</h4>
+        <h4>{% translate "Reference cheat sheet" %}</h4>
         <div style="overflow-x: auto; max-width: 100%;">
           <table>
             <thead>
               <tr>
-                <th scope="col">Category</th>
-                <th scope="col">Path</th>
-                <th scope="col">Description</th>
+                <th scope="col">{% translate "Category" %}</th>
+                <th scope="col">{% translate "Path" %}</th>
+                <th scope="col">{% translate "Description" %}</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td>System Info</td>
+                <td>{% translate "System Info" %}</td>
                 <td><code>GET /api/v1/info/</code></td>
-                <td>Instance version, status, and configuration</td>
+                <td>{% translate "Instance version, status, and configuration" %}</td>
               </tr>
               <tr>
-                <td>Media Entries</td>
+                <td>{% translate "Media Entries" %}</td>
                 <td><code>GET, POST /api/v1/media/{type}/</code></td>
-                <td>Query or create user media tracking records</td>
+                <td>{% translate "Query or create user media tracking records" %}</td>
               </tr>
               <tr>
-                <td>Item Detail</td>
+                <td>{% translate "Item Detail" %}</td>
                 <td><code>GET, PATCH, DELETE /api/v1/media/{type}/{source}/{id}/</code></td>
-                <td>Manage individual item status, score, progress</td>
+                <td>{% translate "Manage individual item status, score, progress" %}</td>
               </tr>
               <tr>
-                <td>Search</td>
+                <td>{% translate "Search" %}</td>
                 <td><code>GET /api/v1/search/{type}/?search=...</code></td>
-                <td>Query provider catalog metadata</td>
+                <td>{% translate "Query provider catalog metadata" %}</td>
               </tr>
               <tr>
-                <td>History</td>
+                <td>{% translate "History" %}</td>
                 <td><code>GET /api/v1/history/</code></td>
-                <td>Chronological consumption events & scrobbles</td>
+                <td>{% translate "Chronological consumption events & scrobbles" %}</td>
               </tr>
               <tr>
-                <td>Lists</td>
+                <td>{% translate "Lists" %}</td>
                 <td><code>GET, POST /api/v1/lists/</code></td>
-                <td>Custom smart lists and curated collections</td>
+                <td>{% translate "Custom smart lists and curated collections" %}</td>
               </tr>
               <tr>
-                <td>List membership</td>
+                <td>{% translate "List membership" %}</td>
                 <td><code>PUT, DELETE /api/v1/media/{type}/{source}/{id}/lists/{list_id}/</code></td>
-                <td>Add or remove a title by provider id; unknown titles are created</td>
+                <td>{% translate "Add or remove a title by provider id; unknown titles are created" %}</td>
               </tr>
               <tr>
-                <td>Collection</td>
+                <td>{% translate "Collection" %}</td>
                 <td><code>GET, POST /api/v1/collection/</code></td>
-                <td>Physical & digital media inventory tracking</td>
+                <td>{% translate "Physical & digital media inventory tracking" %}</td>
               </tr>
               <tr>
-                <td>Collection by provider id</td>
+                <td>{% translate "Collection by provider id" %}</td>
                 <td><code>PUT, DELETE /api/v1/media/{type}/{source}/{id}/collection/</code></td>
-                <td>Mark a movie as owned; episodes use <code>/media/tv/{source}/{id}/{season}/episodes/{episode}/collection/</code></td>
+                <td>{% translate "Mark a movie as owned; episodes use" %} <code>/media/tv/{source}/{id}/{season}/episodes/{episode}/collection/</code></td>
               </tr>
               <tr>
-                <td>Music Plays</td>
+                <td>{% translate "Music Plays" %}</td>
                 <td><code>POST /api/v1/music/bulk-plays/</code></td>
-                <td>Batch log album tracks and plays</td>
+                <td>{% translate "Batch log album tracks and plays" %}</td>
               </tr>
               <tr>
-                <td>Webhooks</td>
+                <td>{% translate "Webhooks" %}</td>
                 <td><code>POST /integrations/{service}/webhook/</code></td>
-                <td>Plex, Jellyfin, Emby, Kodi, and Seerr sync (service: <code>plex</code>, <code>jellyfin</code>, <code>emby</code>, <code>kodi</code>, <code>seerr</code>)</td>
+                <td>{% translate "Plex, Jellyfin, Emby, Kodi, and Seerr sync" %} (service: <code>plex</code>, <code>jellyfin</code>, <code>emby</code>, <code>kodi</code>, <code>seerr</code>)</td>
               </tr>
             </tbody>
           </table>
         </div>
 
-        <h5>Tracking status codes</h5>
+        <h5>{% translate "Tracking status codes" %}</h5>
         <p>
-          <code>0</code> = Planning &bull;
-          <code>1</code> = In progress &bull;
-          <code>2</code> = Paused &bull;
-          <code>3</code> = Completed &bull;
-          <code>4</code> = Dropped
+          <code>0</code> = {% translate "Planning" %} &bull;
+          <code>1</code> = {% translate "In progress" %} &bull;
+          <code>2</code> = {% translate "Paused" %} &bull;
+          <code>3</code> = {% translate "Completed" %} &bull;
+          <code>4</code> = {% translate "Dropped" %}
         </p>
 
-        <h5>Media type slugs</h5>
+        <h5>{% translate "Media type slugs" %}</h5>
         <p>
           <code>movie</code> &bull;
           <code>tv</code> &bull;
@@ -384,53 +387,53 @@
         </p>
       </section>
       <section id="domain-model" aria-labelledby="domain-model-heading">
-        <h2 id="domain-model-heading">Domain model</h2>
-        <p>Use these terms when you read schema names and API responses.</p>
+        <h2 id="domain-model-heading">{% translate "Domain model" %}</h2>
+        <p>{% translate "Use these terms when you read schema names and API responses." %}</p>
         <dl>
           {% for row in glossary_terms %}
             <div id="term-{{ row.key }}" class="glossary-row">
               <dt>{{ row.term }}</dt>
               <dd>
-                {{ row.definition }}
+                {% translate row.definition %}
               </dd>
             </div>
           {% endfor %}
         </dl>
       </section>
       <section aria-labelledby="schemas-heading">
-        <h2 id="schemas-heading">API schemas</h2>
+        <h2 id="schemas-heading">{% translate "API schemas" %}</h2>
         <article id="dynamic-schema" class="schema-entry">
           <h3>
-            <a href="{% url 'schema' %}">Full diagnostic schema</a>
-            <span class="badge">Live</span>
+            <a href="{% url 'schema' %}">{% translate "Full diagnostic schema" %}</a>
+            <span class="badge">{% translate "Live" %}</span>
           </h3>
-          <p>The full schema is generated dynamically from this running Floppy instance. Use it for diagnostics.</p>
+          <p>{% translate "The full schema is generated dynamically from this running Floppy instance. Use it for diagnostics." %}</p>
         </article>
         <article id="committed-schema" class="schema-entry">
           <h3>
-            <a href="{% url 'openapi-contract' %}">Verified API subset</a>
+            <a href="{% url 'openapi-contract' %}">{% translate "Verified API subset" %}</a>
             <span class="badge">YAML</span>
           </h3>
-          <p>The reviewed, committed, versioned subset contains 41 operations for supported integrations and MCP grounding.</p>
+          <p>{% translate "The reviewed, committed, versioned subset contains 41 operations for supported integrations and MCP grounding." %}</p>
         </article>
         <article id="domain-context" class="schema-entry">
           <h3>
-            <a href="{% url 'jsonld-context' %}">Domain context (JSON-LD)</a>
+            <a href="{% url 'jsonld-context' %}">{% translate "Domain context (JSON-LD)" %}</a>
             <span class="badge">JSON-LD 1.1</span>
           </h3>
-          <p>The JSON-LD 1.1 context types Floppy's domain nouns and maps them to schema.org where an equivalent exists.</p>
+          <p>{% translate "The JSON-LD 1.1 context types Floppy's domain nouns and maps them to schema.org where an equivalent exists." %}</p>
         </article>
         <article id="asyncapi-channels" class="schema-entry">
           <h3>
-            <a href="{% url 'asyncapi-contract' %}">Asynchronous channels (AsyncAPI)</a>
+            <a href="{% url 'asyncapi-contract' %}">{% translate "Asynchronous channels (AsyncAPI)" %}</a>
             <span class="badge">AsyncAPI 3.0</span>
           </h3>
-          <p>The AsyncAPI 3.0 contract documents verified inbound message routes and Celery queue ownership across resource tiers.</p>
+          <p>{% translate "The AsyncAPI 3.0 contract documents verified inbound message routes and Celery queue ownership across resource tiers." %}</p>
         </article>
       </section>
     </main>
     <footer>
-      <p>Floppy API reference.</p>
+      <p>{% translate "Floppy API reference." %}</p>
     </footer>
   </body>
 </html>

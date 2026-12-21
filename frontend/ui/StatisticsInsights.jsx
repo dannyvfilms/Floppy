@@ -1,3 +1,4 @@
+import { uiCount, uiLabels, uiMessage, uiText } from './uiText';
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
@@ -17,14 +18,15 @@ import {
 // these pure helpers rather than from inside the body.
 export { initialStreakKind, streakDrilldown } from './statisticsInsights.mjs';
 
-export const INSIGHT_TITLES = {
+export const INSIGHT_TITLES = uiLabels({
   activity: 'Average Daily Activity',
   rating: 'Average Rating',
   status: 'Completion',
   streak: 'Streaks',
-};
+});
 
-const count = (value, one, many) => `${value.toLocaleString()} ${value === 1 ? one : many}`;
+const titleCount = value => uiCount('%(count)s title', '%(count)s titles', value);
+const ratedCount = value => uiCount('%(count)s rated title', '%(count)s rated titles', value);
 const sum = rows => rows.reduce((total, row) => total + (Number(row) || 0), 0);
 
 function Headline({ value, caption, palette }) {
@@ -55,51 +57,51 @@ function Activity({ insights, selected, summary, rangeDays, palette, variant }) 
   const model = activityInsight(insights, selected, { totalMinutes: summary.totalMinutes, rangeDays });
   const shared = { palette, variant };
   const typed = (values, columns) => values.map((entry, index) => columns[index] === 'Hours'
-    ? entry : `${entry} ${columns[index].toLowerCase()}`);
+    ? entry : uiMessage('%(value_1)s %(value_2)s', entry, uiText(columns[index]).toLowerCase()));
   const monthly = model.rows.find(row => row.key === 'per_month') || model.rows[0];
   const finished = model.reading.filter(row => row.finished);
   const years = model.years;
   return <>
-    {monthly ? <Section title="Consumption Rates" {...shared}>
-      <Card {...shared} label="rates and media types"
+    {monthly ? <Section title={uiText("Consumption Rates")} {...shared}>
+      <Card {...shared} label={uiText("rates and media types")}
         title={`${typed(monthly.values, model.columns)[0]} ${monthly.label.replace('Per', 'a')}`}
         meta={typed(monthly.values, model.columns)[1]}
         segments={model.mix.map(type => ({ key: type.kind, value: type.minutes, color: type.color }))}
-        caption={`${model.total} tracked`}
+        caption={uiMessage("%(value_1)s tracked", model.total)}
         rows={[
           ...model.rows.map(row => ({ key: row.key, label: row.label, value: typed(row.values, model.columns).join(' · ') })),
           { key: 'media-types', divider: true },
           ...model.mix.map(type => ({ key: type.kind, label: type.label, value: type.time, swatch: type.color })),
         ]} />
     </Section> : null}
-    {years ? <Section title="By Year" {...shared}>
-      <Card {...shared} label="years"
-        title={`${years.rows[0].values[0]} ${years.columns[0].toLowerCase()} in ${years.rows[0].label}`}
+    {years ? <Section title={uiText("By Year")} {...shared}>
+      <Card {...shared} label={uiText("years")}
+        title={uiMessage('%(value_1)s in %(value_2)s', typed(years.rows[0].values, years.columns)[0], years.rows[0].label)}
         segments={[...years.rows].reverse().map((row, index) => ({ key: row.key,
           value: Number(String(row.values[0]).replace(/\D/g, '')) || 0, color: SWATCHES[index % SWATCHES.length] }))}
-        caption={count(years.rows.length, 'year', 'years')}
+        caption={uiCount('%(count)s year', '%(count)s years', years.rows.length)}
         rows={years.rows.map((row, index) => ({ key: row.key, label: row.label,
           swatch: SWATCHES[(years.rows.length - 1 - index) % SWATCHES.length],
-          value: row.values.map((entry, column) => `${entry} ${years.columns[column].toLowerCase()}`).join(' · ') }))} />
+          value: typed(row.values, years.columns).join(' · ') }))} />
     </Section> : null}
-    {model.habits.length ? <Section title="Activity Habits" {...shared}>
-      <Card {...shared} label="habits"
-        title={model.activeDays ? count(model.activeDays, 'active day', 'active days') : model.habits[0].value}
+    {model.habits.length ? <Section title={uiText("Activity Habits")} {...shared}>
+      <Card {...shared} label={uiText("habits")}
+        title={model.activeDays ? uiCount('%(count)s active day', '%(count)s active days', model.activeDays) : model.habits[0].value}
         meta={model.activeShare === null ? null : `${model.activeShare}%`}
         segments={model.activeShare === null ? null : [{ key: 'active', value: 1, color: SWATCHES[2] }]}
         fill={model.activeShare ?? 0}
-        caption={model.activeDay ? `${model.activeDay} on an active day` : model.habits[0].label}
+        caption={model.activeDay ? uiMessage("%(value_1)s on an active day", model.activeDay) : model.habits[0].label}
         rows={model.habits} />
     </Section> : null}
-    {model.reading.length ? <Section title="Reading" {...shared}>
-      <Card {...shared} label="reading"
-        title={finished.length ? `${sum(finished.map(row => row.finished)).toLocaleString()} finished` : model.reading[0].value}
+    {model.reading.length ? <Section title={uiText("Reading")} {...shared}>
+      <Card {...shared} label={uiText("reading")}
+        title={finished.length ? uiMessage("%(value_1)s finished", sum(finished.map(row => row.finished)).toLocaleString()) : model.reading[0].value}
         segments={finished.length ? finished.map(row => ({ key: row.key, value: row.finished, color: row.color })) : null}
         caption={finished.length ? null : model.reading[0].label}
         rows={model.reading.map(row => ({ key: row.key, label: row.label, value: row.value, swatch: row.color }))} />
     </Section> : null}
-    {model.longest.length ? <Section title="Longest Podcast Episodes" {...shared}>
-      <Card {...shared} label="episodes" title={model.longest[0].duration} caption={model.longest[0].title}
+    {model.longest.length ? <Section title={uiText("Longest Podcast Episodes")} {...shared}>
+      <Card {...shared} label={uiText("episodes")} title={model.longest[0].duration} caption={model.longest[0].title}
         segments={null}
         rows={model.longest.map((row, index) => ({ key: `${index}:${row.title}`,
           label: [row.title, row.show].filter(Boolean).join(' · '), value: row.duration }))} />
@@ -118,7 +120,7 @@ function Rating({ model, palette, Menu, detail, onDetail, onSelectHighlight }) {
   const bars = insight.bars.map(bar => {
     const name = formatRating(bar.value, 2);
     return { name, short: name, value: bar.count,
-      accessibilityLabel: `${name} out of ${scale}, ${count(bar.count, 'title', 'titles')}` };
+      accessibilityLabel: uiMessage('%(value_1)s out of %(value_2)s, %(value_3)s', name, scale, titleCount(bar.count)) };
   });
   const leader = bars.reduce((best, bar, index) => bar.value > (bars[best]?.value || 0) ? index : best, 0);
   const picked = bars[active ?? leader];
@@ -126,29 +128,29 @@ function Rating({ model, palette, Menu, detail, onDetail, onSelectHighlight }) {
   if (detail) return <View testID="stats-rating-detail" style={styles.body}>
     <Text style={[styles.value, { color }]}>{formatRating(detail.average)} / {scale}</Text>
     <Text style={[styles.caption, { color: palette.textMuted }]}>
-      Average personal rating · {count(detail.count, 'rated title', 'rated titles')}
+      {uiText('Average personal rating')} · {ratedCount(detail.count)}
     </Text>
-    <StatisticsSectionHeading title="Contributing titles" subtitle="Highest personal rating first." palette={palette} />
+    <StatisticsSectionHeading title={uiText('Contributing titles')} subtitle={uiText('Highest personal rating first.')} palette={palette} />
     <RankedRows rows={detail.rows.map(row => ({ ...row, scoreLabel: `${formatRating(row.score, 2)}/${scale}` }))}
       palette={palette} metricColor={color} narrow limit={false} testID="stats-rating-contributors"
       canOpen={row => Boolean(row.href)} onSelect={onSelectHighlight} />
     {detail.count > detail.rows.length ? <Text style={[styles.caption, { color: palette.textMuted }]}>
-      Showing the highest rated {detail.rows.length.toLocaleString()} of {detail.count.toLocaleString()} titles.
+      {uiMessage('Showing the highest rated %(value_1)s of %(value_2)s titles.', detail.rows.length.toLocaleString(), detail.count.toLocaleString())}
     </Text> : null}
   </View>;
   const kinds = (model.rankings?.available || []).filter(kind => !selected.length || selected.includes(kind));
   return <View testID="stats-insight-rating" style={styles.body}>
     <View style={styles.section}>
-      <StatisticsSectionHeading title="Rating Distribution" subtitle="Number of titles at each personal rating."
+      <StatisticsSectionHeading title={uiText('Rating Distribution')} subtitle={uiText('Number of titles at each personal rating.')}
         icon="star" tint={color} palette={palette} />
       {insight.scored && picked ? <>
         <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: palette.textSecondary }]}>
-          {picked.name} / {scale}: {count(picked.value, 'title', 'titles')} ({formatRating(share)}%)
+          {picked.name} / {scale}: {titleCount(picked.value)} ({formatRating(share)}%)
         </Text>
         <TrendBars bars={bars} leader={leader} active={active} onPick={setActive} color={color} palette={palette}
           minSlotWidth={24} labelEvery={slot => slot < 40 ? 2 : 1} hoverOnMove testID="stats-rating-bar" />
       </> : <Text style={[styles.caption, { color: palette.textMuted }]}>
-        {insight.scored ? 'Rating distribution is updating.' : 'No rated titles in this period.'}
+        {insight.scored ? uiText('Rating distribution is updating.') : uiText('No rated titles in this period.')}
       </Text>}
     </View>
     <InterestSection data={model.rankings} kinds={kinds} mode={mode} onMode={setMode} palette={palette}
@@ -161,35 +163,38 @@ function Status({ insights, selected, palette, variant }) {
   const shared = { palette, variant };
   const total = sum(model.statuses.map(status => status.count));
   const rows = statuses => statuses.map(status => ({
-    key: status.label, label: status.label, swatch: status.color,
+    key: status.label, label: status.displayLabel || status.label, swatch: status.color,
     value: `${status.count.toLocaleString()} · ${status.percent ?? Math.round(status.count / Math.max(1, total) * 100)}%`,
   }));
   const bar = statuses => statuses.map(status => ({ key: status.label, value: status.count, color: status.color }));
   return <>
-    <Section title="Status" {...shared}>
-      <Card {...shared} label="statuses" title={count(total, 'title', 'titles')}
+    <Section title={uiText("Status")} {...shared}>
+      <Card {...shared} label={uiText("statuses")} title={uiCount('%(count)s title', '%(count)s titles', total)}
         segments={bar(model.statuses)} rows={rows(model.statuses)}
-        caption={model.statuses.map(status => `${status.count.toLocaleString()} ${status.label.toLowerCase()}`).join(' · ')} />
+        caption={model.statuses.map(status => uiMessage('%(value_1)s %(value_2)s',
+          status.count.toLocaleString(), (status.displayLabel || status.label).toLowerCase())).join(' · ')} />
     </Section>
-    {model.types.length > 1 ? <Section title="By Media Type" {...shared}>
-      {model.types.map(type => <Card key={type.kind} {...shared} label="statuses" title={type.label} meta={`${type.percent}%`}
+    {model.types.length > 1 ? <Section title={uiText("By Media Type")} {...shared}>
+      {model.types.map(type => <Card key={type.kind} {...shared} label={uiText("statuses")} title={type.label} meta={`${type.percent}%`}
         segments={bar(type.statuses)} rows={rows(type.statuses)}
-        caption={`${type.completed.toLocaleString()} of ${type.total.toLocaleString()} completed`} />)}
+        caption={uiMessage("%(value_1)s of %(value_2)s completed", type.completed.toLocaleString(), type.total.toLocaleString())} />)}
     </Section> : null}
   </>;
 }
 
 // --- Streaks -------------------------------------------------------------
 
-const dayCount = value => `${Number(value) || 0} ${Number(value) === 1 ? 'day' : 'days'}`;
+const dayUnit = value => uiCount('day', 'days', Number(value) || 0);
+const dayCount = value => `${Number(value) || 0} ${dayUnit(value)}`;
+const streakDate = new Intl.DateTimeFormat(uiText('en-US'), {
+  month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+});
 
 function prettyDate(value) {
   if (!value) return '';
   const date = new Date(`${String(value).slice(0, 10)}T00:00:00Z`);
   if (Number.isNaN(date.getTime())) return String(value).slice(0, 10);
-  return date.toLocaleDateString(undefined, {
-    month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
-  });
+  return streakDate.format(date);
 }
 
 function prettyRange(start, end) {
@@ -212,7 +217,7 @@ function StreakFact({ label, value, detail, palette, testID }) {
 // and a media-type drill-down. The sheet header already names the screen, so there is no title here.
 function StreakHeadline({ streak, palette }) {
   const currentDates = streak.currentStart ? prettyRange(streak.currentStart, streak.currentEnd) : '';
-  const status = streak.live ? 'Current streak' : 'Streak at end of period';
+  const status = streak.live ? uiText('Current streak') : uiText('Streak at end of period');
   const longestDates = streak.longestStart ? prettyRange(streak.longestStart, streak.longestEnd) : '';
   const hasMeta = Boolean(streak.latest || streak.activeDays);
   return <View testID="stats-streak-headline" style={styles.streakHeadline}>
@@ -222,18 +227,18 @@ function StreakHeadline({ streak, palette }) {
         style={styles.figures}>
         <Text style={[textRoles.display, { color: palette.link }]}>{Number(streak.current) || 0}</Text>
         <Text style={[textRoles.cardTitle, { color: palette.textSecondary }]}>
-          {` ${Number(streak.current) === 1 ? 'day' : 'days'}`}
+          {` ${dayUnit(streak.current)}`}
         </Text>
       </Text>
       {currentDates ? <Text style={[textRoles.secondary, { color: palette.textMuted }]}>{currentDates}</Text> : null}
     </View>
     <View style={[styles.streakFacts, { borderTopColor: palette.border }]}>
-      <StreakFact testID="stats-insight-streak-longest" label="Longest streak" value={dayCount(streak.longest)}
+      <StreakFact testID="stats-insight-streak-longest" label={uiText('Longest streak')} value={dayCount(streak.longest)}
         detail={longestDates} palette={palette} />
       {hasMeta ? <View testID="stats-insight-streak-meta" style={styles.streakFactRow}>
-        {streak.activeDays ? <StreakFact label="Active days" value={Number(streak.activeDays).toLocaleString()}
+        {streak.activeDays ? <StreakFact label={uiText('Active days')} value={Number(streak.activeDays).toLocaleString()}
           palette={palette} /> : null}
-        {streak.latest ? <StreakFact label="Latest activity" value={prettyDate(streak.latest)} palette={palette} /> : null}
+        {streak.latest ? <StreakFact label={uiText('Latest activity')} value={prettyDate(streak.latest)} palette={palette} /> : null}
       </View> : null}
     </View>
   </View>;
@@ -245,23 +250,12 @@ function compactRange(start, end) {
   const first = new Date(`${String(start).slice(0, 10)}T00:00:00Z`);
   const last = new Date(`${String(end).slice(0, 10)}T00:00:00Z`);
   if (Number.isNaN(first.getTime()) || Number.isNaN(last.getTime())) return `${start} – ${end}`;
-  const sameYear = first.getUTCFullYear() === last.getUTCFullYear();
-  if (!sameYear) return `${prettyDate(start)} – ${prettyDate(end)}`;
-  const firstPart = first.toLocaleDateString(undefined, {
-    month: 'short', day: 'numeric', timeZone: 'UTC',
-  });
-  if (first.getUTCMonth() === last.getUTCMonth()) {
-    return `${firstPart}–${last.getUTCDate()}, ${first.getUTCFullYear()}`;
-  }
-  const lastPart = last.toLocaleDateString(undefined, {
-    month: 'short', day: 'numeric', timeZone: 'UTC',
-  });
-  return `${firstPart} – ${lastPart}, ${first.getUTCFullYear()}`;
+  return first <= last && streakDate.formatRange ? streakDate.formatRange(first, last) : prettyRange(start, end);
 }
 
 // A ranked row says one thing per line: the dates of the streak it is ranked by, then the other
 // streak. The Current word follows the period: a finished period reports its end, not "current".
-const currentWord = live => live ? 'Current' : 'At period end';
+const currentWord = live => live ? uiText('Current') : uiText('At period end');
 
 function streakRowSubtitle(row, sort) {
   const byCurrent = sort === 'current';
@@ -270,8 +264,8 @@ function streakRowSubtitle(row, sort) {
     : (row.longestStart ? compactRange(row.longestStart, row.longestEnd) : '');
   // A finished streak has nothing to say for "Current", so leave it out.
   const other = byCurrent
-    ? `Longest ${dayCount(row.longest)}`
-    : row.current > 0 ? `${currentWord(row.live)} ${dayCount(row.current)}` : '';
+    ? uiMessage('Longest %(value_1)s', dayCount(row.longest))
+    : row.current > 0 ? uiMessage(row.live ? 'Current %(value_1)s' : 'At period end %(value_1)s', dayCount(row.current)) : '';
   return [dates, other].filter(Boolean).join('\n');
 }
 
@@ -282,8 +276,9 @@ function streakMetricRow(row, sort, maxValue, { grouped = false } = {}) {
     // Inside one media type the type name repeats on every row; the grouping's own detail (an
     // artist, a show) takes its place. The overview mixes types, so it keeps both.
     typeLabel: grouped ? row.detail : [row.typeLabel, row.detail].filter(Boolean).join(' · '),
-    metricLabel: `${value}d`,
-    metricAccessibilityLabel: `${sort === 'current' ? currentWord(row.live) : 'Longest'} streak: ${dayCount(value)}`,
+    metricLabel: uiMessage('%(value_1)sd', value),
+    metricAccessibilityLabel: uiMessage(sort !== 'current' ? 'Longest streak: %(value_1)s'
+      : row.live ? 'Current streak: %(value_1)s' : 'Streak at end of period: %(value_1)s', dayCount(value)),
     barValue: maxValue > 0 ? value / maxValue : null,
   };
 }
@@ -302,32 +297,33 @@ function StreakOverview({ insight, palette, variant, onSelectHighlight, onPick }
   const typeRows = insight.types.map(type => ({
     key: `type:${type.kind}`,
     label: type.label,
-    value: `${dayCount(type.current)} current · ${dayCount(type.longest)} longest`,
+    value: uiMessage('%(value_1)s current · %(value_2)s longest', dayCount(type.current), dayCount(type.longest)),
     swatch: type.color,
     icon: TYPE_ICONS[type.kind] || 'image',
     onPress: () => onPick(type.kind),
     accessibilityRole: 'button',
-    accessibilityLabel: `${type.label}: current streak ${dayCount(type.current)}, longest streak ${dayCount(type.longest)}. Show rankings`,
+    accessibilityLabel: uiMessage('%(value_1)s: current streak %(value_2)s, longest streak %(value_3)s. Show rankings',
+      type.label, dayCount(type.current), dayCount(type.longest)),
     testID: `stats-streak-type-${type.kind}`,
   }));
   const topRows = insight.topContent;
   const maxLongest = Math.max(0, ...topRows.map(row => row.longest));
   return <>
     <StreakHeadline streak={insight.overall} palette={palette} />
-    {typeRows.length ? <Section title="By Media Type" {...shared}>
-      <Card {...shared} label="media types" title={`${typeRows.length} ${typeRows.length === 1 ? 'media type' : 'media types'}`}
-        segments={null} caption="Open a media type for its complete ranked list." defaultExpanded rows={typeRows} />
+    {typeRows.length ? <Section title={uiText('By Media Type')} {...shared}>
+      <Card {...shared} label={uiText('media types')} title={uiCount('%(count)s media type', '%(count)s media types', typeRows.length)}
+        segments={null} caption={uiText('Open a media type for its complete ranked list.')} defaultExpanded rows={typeRows} />
     </Section> : null}
     {topRows.length ? <View style={styles.section}>
-      <StatisticsSectionHeading testID="stats-streak-top-content-heading" title="Top Streaks"
-        subtitle="Longest streaks across media types." icon="trophy" tint={palette.ratingStar} palette={palette} />
+      <StatisticsSectionHeading testID="stats-streak-top-content-heading" title={uiText('Top Streaks')}
+        subtitle={uiText('Longest streaks across media types.')} icon="trophy" tint={palette.ratingStar} palette={palette} />
       <RankedRows rows={topRows.map(row => streakMetricRow(row, 'longest', maxLongest))} palette={palette}
         narrow testID="stats-streak-top-content" limit={false}
         onSelect={row => onSelectHighlight?.(row)} canOpen={row => Boolean(row.href)}
         supportingText={row => streakRowSubtitle(row, 'longest')} />
     </View> : null}
     {!typeRows.length ? <Text style={[textRoles.secondary, { color: palette.textMuted }]}>
-      No qualifying activity in this range yet.
+      {uiText('No qualifying activity in this range yet.')}
     </Text> : null}
   </>;
 }
@@ -344,28 +340,30 @@ function StreakDrilldown({ type, palette, onSelectHighlight, Menu }) {
   const maxValue = Math.max(0, ...sorted.map(row => sort === 'current' ? row.current : row.longest));
   const shown = sorted.slice(0, visible).map(row => streakMetricRow(row, sort, maxValue, { grouped: true }));
   const current = currentWord(type.live);
-  const sortOptions = [{ value: 'longest', label: 'Longest' }, { value: 'current', label: current }];
+  const sortOptions = [{ value: 'longest', label: uiText('Longest') }, { value: 'current', label: current }];
   const sortLabel = sortOptions.find(option => option.value === sort).label;
   // One grouping ranks the type's own titles; several name what is ranked (Tracks, Albums, Artists).
   const things = type.groupings.length > 1 ? groupingOption?.label || type.label : type.label;
   // S-HEAD-SELECT: Rank by is the heading's trailing selector; a grouping choice (Music, Video)
   // sits on the heading's own secondary line.
-  const rankMenu = <Menu id="streak-sort" label={sortLabel} accessibilityLabel={`Rank by: ${sortLabel}`}
-    compact align="end" closeLabel="Close" palette={palette}
+  const rankMenu = <Menu id="streak-sort" label={sortLabel} accessibilityLabel={uiMessage('Rank by: %(value_1)s', sortLabel)}
+    compact align="end" closeLabel={uiText('Close')} palette={palette}
     items={sortOptions.map(option => ({ value: option.value, label: option.label, checked: option.value === sort,
       onPress: () => { setSort(option.value); setVisible(20); } }))} />;
-  const groupMenu = type.groupings.length > 1 ? <Menu id="streak-grouping" label={groupingOption?.label || 'Group'}
-    accessibilityLabel={`Group by: ${groupingOption?.label || 'Group'}`} compact align="end" closeLabel="Close"
+  const groupLabel = groupingOption?.label || uiText('Group');
+  const groupMenu = type.groupings.length > 1 ? <Menu id="streak-grouping" label={groupLabel}
+    accessibilityLabel={uiMessage('Group by: %(value_1)s', groupLabel)} compact align="end" closeLabel={uiText('Close')}
     palette={palette}
     items={type.groupings.map(group => ({ value: group.id, label: group.label, checked: group.id === activeGrouping,
       onPress: () => { setGrouping(group.id); setVisible(20); } }))} /> : null;
   return <>
     <StreakHeadline streak={type} palette={palette} />
     <View style={styles.section}>
-      <StatisticsSectionHeading testID="stats-streak-ranking-heading" title="Ranked Streaks"
-        subtitle={`${things} by ${sort === 'current' ? current.toLowerCase() : 'longest'} streak`}
+      <StatisticsSectionHeading testID="stats-streak-ranking-heading" title={uiText('Ranked Streaks')}
+        subtitle={uiMessage(sort === 'longest' ? '%(value_1)s by longest streak'
+          : type.live ? '%(value_1)s by current streak' : '%(value_1)s by streak at period end', things)}
         icon="flame" tint={palette.streak} palette={palette} menu={rankMenu}
-        secondaryMenu={groupMenu} secondaryLabel="Group by" />
+        secondaryMenu={groupMenu} secondaryLabel={uiText('Group by')} />
       <View testID="stats-streak-rankings">
         <RankedRows rows={shown} palette={palette} narrow testID="stats-streak-ranking-list" limit={false}
           onSelect={row => onSelectHighlight?.(row)} canOpen={row => Boolean(row.href)}
@@ -373,7 +371,7 @@ function StreakDrilldown({ type, palette, onSelectHighlight, Menu }) {
       </View>
     </View>
     {sorted.length > visible ? <View testID="stats-streak-load-more">
-      <Button label={`Show more (${sorted.length - visible})`} accessibilityLabel="Show more ranked titles"
+      <Button label={uiMessage('Show more (%(value_1)s)', sorted.length - visible)} accessibilityLabel={uiText('Show more ranked titles')}
         size="sm" tone="surface" palette={palette} onPress={() => setVisible(value => value + 20)} />
     </View> : null}
   </>;

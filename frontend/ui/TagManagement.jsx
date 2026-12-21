@@ -1,3 +1,4 @@
+import { uiMessage, uiText } from './uiText';
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { BulkActionDialog, BulkOptionRow } from './BulkActions';
@@ -32,8 +33,8 @@ const FALLBACK_PALETTE = {
 };
 
 const SORTS = [
-  { value: 'name', label: 'Name' },
-  { value: 'count', label: 'Most used' },
+  { value: 'name', label: uiText('Name') },
+  { value: 'count', label: uiText('Most used') },
 ];
 
 function mergePalette(palette) {
@@ -70,18 +71,18 @@ function previewChipPalette(colors, tone) {
 }
 
 function deleteMessage(tag) {
-  return `Delete the "${tag.name}" tag from your library? This removes it from every item and person.`;
+  return uiMessage("Delete the \"%(value_1)s\" tag from your library? This removes it from every item and person.", tag.name);
 }
 
 function TagDeleteDialog({ tag, palette, busy = false, onCancel, onConfirm }) {
   const colors = mergePalette(palette);
   return <ConfirmDialog
     visible={!!tag}
-    title="Delete tag"
+    title={uiText("Delete tag")}
     message={tag ? deleteMessage(tag) : ''}
-    warning={tag ? 'This removes the tag from every item and person that uses it.' : ''}
-    confirmLabel="Delete tag"
-    cancelLabel="Keep tag"
+    warning={tag ? uiText('This removes the tag from every item and person that uses it.') : ''}
+    confirmLabel={uiText("Delete tag")}
+    cancelLabel={uiText("Keep tag")}
     busy={busy}
     palette={colors}
     onCancel={onCancel}
@@ -92,7 +93,7 @@ function TagTypeChips({ tag, palette, onOpenType }) {
   const colors = mergePalette(palette);
   const types = tag.types || [];
   if (!types.length) {
-    return <Text style={[styles.muted, { color: colors.textMuted }]}>Not used yet</Text>;
+    return <Text style={[styles.muted, { color: colors.textMuted }]}>{uiText("Not used yet")}</Text>;
   }
   return <View style={styles.chipRow}>
     {types.map(type => <Chip
@@ -108,7 +109,7 @@ function TagTypeChips({ tag, palette, onOpenType }) {
         focusStyle: {},
       }}
       onPress={onOpenType ? () => onOpenType(tag, type) : undefined}
-      accessibilityLabel={onOpenType ? `Open ${type.label} filtered by ${tag.name}` : undefined} />)}
+      accessibilityLabel={onOpenType ? uiMessage("Open %(value_1)s filtered by %(value_2)s", type.label, tag.name) : undefined} />)}
   </View>;
 }
 
@@ -121,22 +122,22 @@ function pressAnchor(event) {
 function TagRow({ tag, palette, onDelete, onOpenType }) {
   const colors = mergePalette(palette);
   const [menu, setMenu] = useState(null);
-  const total = tag.count === 1 ? '1 item' : `${tag.count} items`;
+  const total = tag.count === 1 ? '1 item' : uiMessage("%(value_1)s items", tag.count);
   return <View style={styles.indexRow}>
     <View style={styles.indexHead}>
       <View style={styles.tagBody}>
         <Text numberOfLines={1} style={[styles.tagName, { color: colors.text }]}>{tag.name}</Text>
         <Text style={[styles.count, { color: colors.textMuted }]}>{total}</Text>
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`More actions for ${tag.name}`} hitSlop={4}
+      <Pressable accessibilityRole="button" accessibilityLabel={uiMessage("More actions for %(value_1)s", tag.name)} hitSlop={4}
         onPress={event => setMenu(pressAnchor(event) || {})} style={({ pressed }) => [styles.choiceMore, { opacity: pressed ? 0.6 : 1 }]}>
         <Icon spec={actionIcons.ellipsis} color={colors.textMuted} size={20} />
       </Pressable>
     </View>
     <TagTypeChips tag={tag} palette={colors} onOpenType={onOpenType} />
-    <DropdownMenu open={!!menu} anchor={menu?.x == null ? undefined : menu} align="end" onClose={() => setMenu(null)} palette={colors} closeLabel="Close menu">
+    <DropdownMenu open={!!menu} anchor={menu?.x == null ? undefined : menu} align="end" onClose={() => setMenu(null)} palette={colors} closeLabel={uiText("Close menu")}>
       <DropdownHeading palette={colors}>{tag.name}</DropdownHeading>
-      <DropdownItem label="Delete tag" danger palette={colors}
+      <DropdownItem label={uiText("Delete tag")} danger palette={colors}
         onPress={() => { setMenu(null); onDelete?.(tag); }} />
     </DropdownMenu>
   </View>;
@@ -149,8 +150,8 @@ export function TagIndex({
   palette,
   variant: requested,
   showControls = true,
-  emptyText = 'No tags yet. Add tags to items from their detail page to see them here.',
-  searchPlaceholder = 'Search tags...',
+  emptyText = uiText('No tags yet. Add tags to items from their detail page to see them here.'),
+  searchPlaceholder = uiText('Search tags...'),
   onQueryChange,
   onSortChange,
   onDelete,
@@ -161,11 +162,11 @@ export function TagIndex({
   return <View style={styles.stack}>
     {showControls ? <>
       <TextField
-        label="Search tags"
+        label={uiText("Search tags")}
         labelHidden
         value={query}
         placeholder={searchPlaceholder}
-        accessibilityLabel="Search tags"
+        accessibilityLabel={uiText("Search tags")}
         onChangeText={onQueryChange}
         palette={colors} />
       <View style={styles.chipRow}>
@@ -174,7 +175,7 @@ export function TagIndex({
           label={option.label}
           palette={chipPalette(colors, sort === option.value)}
           pressed={sort === option.value}
-          accessibilityLabel={`Sort tags by ${option.label}`}
+          accessibilityLabel={uiMessage("Sort tags by %(value_1)s", option.label)}
           onPress={() => onSortChange?.(option.value)} />)}
       </View>
     </> : null}
@@ -191,7 +192,7 @@ export function TagMediaFilter({
   options = [],
   active = 'all',
   allLabel = 'All',
-  prompt = 'Browse by media type:',
+  prompt = uiText('Browse by media type:'),
   summary = true,
   palette,
   onSelect,
@@ -212,7 +213,7 @@ export function TagMediaFilter({
         onPress={() => onSelect?.(option.key)} />)}
     </View>
     {summary ? <Text style={[styles.filterSummary, { color: colors.textMuted }]}>
-      {`Showing ${selected.label}.`}
+      {uiMessage("Showing %(value_1)s.", selected.label)}
     </Text> : null}
   </View>;
 }
@@ -329,7 +330,7 @@ export function TagAssignmentDialog({
           disabled={locked} palette={colors} onPress={() => toggle(tag)}
           icon={pending ? <Spinner size={16} color={colors.textMuted} /> : null} />
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`More actions for ${tag.name}`} hitSlop={4}
+      <Pressable accessibilityRole="button" accessibilityLabel={uiMessage("More actions for %(value_1)s", tag.name)} hitSlop={4}
         disabled={busy || tag.owned === false} onPress={event => setMenuTag({ tag, anchor: pressAnchor(event) })}
         style={({ pressed }) => [styles.choiceMore, { opacity: pressed || busy ? 0.6 : 1 }]}>
         <Icon spec={actionIcons.ellipsis} color={colors.textMuted} size={20} />
@@ -338,24 +339,24 @@ export function TagAssignmentDialog({
   });
 
   const panel = <View style={[styles.assign, variant !== 'web' && (embedded || plain) && styles.assignNative]}>
-    <TextField label="Search or create a tag" labelHidden value={query} maxLength={50}
-      placeholder="Search or create a tag" accessibilityLabel="Search or create a tag"
+    <TextField label={uiText("Search or create a tag")} labelHidden value={query} maxLength={50}
+      placeholder={uiText("Search or create a tag")} accessibilityLabel={uiText("Search or create a tag")}
       onChangeText={setQuery} onSubmitEditing={createTag} error={error} palette={colors} />
     {canCreate || pendingId === 'new' ? <RowGroup palette={groupColors} variant={variant}>
-      <GroupedRow icon={actionIcons.plus} tone="accent" label={`Create tag "${name}"`}
+      <GroupedRow icon={actionIcons.plus} tone="accent" label={uiMessage("Create tag \"%(value_1)s\"", name)}
         disabled={busy} onPress={createTag} palette={groupColors}>
         {pendingId === 'new' && busy ? <Spinner size={16} color={colors.textMuted} /> : null}
       </GroupedRow>
     </RowGroup> : null}
     {rows.length ? <RowGroup palette={groupColors} variant={variant}>{rows}</RowGroup>
       : <Text style={[styles.empty, { color: colors.textSecondary }]}>
-        {tags.length ? 'No tags match. Create one above.' : 'No tags yet. Type a name to create your first.'}
+        {tags.length ? uiText('No tags match. Create one above.') : uiText('No tags yet. Type a name to create your first.')}
       </Text>}
   </View>;
 
-  const menu = <DropdownMenu open={!!menuTag} anchor={menuTag?.anchor || undefined} align="end" onClose={() => setMenuTag(null)} palette={colors} closeLabel="Close menu">
+  const menu = <DropdownMenu open={!!menuTag} anchor={menuTag?.anchor || undefined} align="end" onClose={() => setMenuTag(null)} palette={colors} closeLabel={uiText("Close menu")}>
     <DropdownHeading palette={colors}>{menuTag?.tag.name}</DropdownHeading>
-    <DropdownItem label="Delete tag from library" danger palette={colors}
+    <DropdownItem label={uiText("Delete tag from library")} danger palette={colors}
       onPress={() => { setDeleteTarget(menuTag.tag); setMenuTag(null); }} />
   </DropdownMenu>;
 
@@ -367,8 +368,8 @@ export function TagAssignmentDialog({
 
   if (embedded || plain) return <>{panel}{tail}</>;
   return <>
-    <RatingSheet open={open} title="Tags" subtitle={item?.title ? `${item.title}${item.subtitle ? ` · ${item.subtitle}` : ''}` : undefined}
-      palette={colors} closeLabel="Done" onClose={close}>{panel}</RatingSheet>
+    <RatingSheet open={open} title={uiText("Tags")} subtitle={item?.title ? `${item.title}${item.subtitle ? ` · ${item.subtitle}` : ''}` : undefined}
+      palette={colors} closeLabel={uiText("Done")} onClose={close}>{panel}</RatingSheet>
     {tail}
   </>;
 }
@@ -393,40 +394,40 @@ export function TagBulkDialog({
   const count = selectedItems.length || itemCount;
   return <BulkActionDialog
     open={open}
-    title="Apply Tag"
-    description={`Choose one tag for ${count} selected ${count === 1 ? 'item' : 'items'}.`}
-    confirmLabel={action === 'add' ? 'Add tag' : 'Remove tag'}
-    cancelLabel="Cancel"
+    title={uiText("Apply Tag")}
+    description={uiMessage("Choose one tag for the selected items (%(value_1)s).", count)}
+    confirmLabel={action === 'add' ? uiText('Add tag') : uiText('Remove tag')}
+    cancelLabel={uiText("Cancel")}
     busy={busy}
     confirmDisabled={!selectedTag || count === 0}
     palette={colors}
     onConfirm={onApply}
     onClose={onClose}>
     {selectedItems.length ? <View style={styles.bulkBlock}>
-      <Text style={[styles.bulkHeading, { color: colors.textMuted }]}>Selected items</Text>
+      <Text style={[styles.bulkHeading, { color: colors.textMuted }]}>{uiText("Selected items")}</Text>
       {selectedItems.map(item => <Text key={item.id} numberOfLines={1}
         style={[styles.bulkItem, { color: colors.textSecondary }]}>
         {item.title}{item.detail ? ` · ${item.detail}` : ''}
       </Text>)}
     </View> : null}
     <View style={styles.bulkBlock}>
-      <Text style={[styles.bulkHeading, { color: colors.textMuted }]}>Action</Text>
-      {[{ value: 'add', label: 'Add tag' }, { value: 'remove', label: 'Remove tag' }].map(option =>
+      <Text style={[styles.bulkHeading, { color: colors.textMuted }]}>{uiText("Action")}</Text>
+      {[{ value: 'add', label: uiText('Add tag') }, { value: 'remove', label: uiText('Remove tag') }].map(option =>
         <BulkOptionRow key={option.value} label={option.label} selected={action === option.value}
           palette={colors} onPress={() => onActionChange?.(option.value)} />)}
     </View>
     <View style={styles.bulkBlock}>
-      <Text style={[styles.bulkHeading, { color: colors.textMuted }]}>Tag</Text>
+      <Text style={[styles.bulkHeading, { color: colors.textMuted }]}>{uiText("Tag")}</Text>
       {tags.length ? tags.map(entry => <BulkOptionRow key={entry.id} label={entry.name}
         detail={Number.isFinite(entry.count)
           ? `${entry.count} ${entry.count === 1 ? 'item' : 'items'}`
           : undefined}
         selected={selectedTag === entry.name} palette={colors}
         onPress={() => onSelectTag?.(entry.name)} />) : <Text style={[styles.muted, { color: colors.textMuted }]}>
-        No tags yet. Create a tag from an item first.
+        {uiText('No tags yet. Create a tag from an item first.')}
       </Text>}
       {tag ? <Text style={[styles.bulkNote, { color: colors.textMuted }]}>
-        {`${action === 'add' ? 'Add' : 'Remove'} "${tag.name}" ${action === 'add' ? 'to' : 'from'} ${count} selected ${count === 1 ? 'item' : 'items'}.`}
+        {uiMessage("%(value_1)s tag \"%(value_2)s\" for selected items (%(value_3)s).", action === 'add' ? uiText('Add') : uiText('Remove'), tag.name, count)}
       </Text> : null}
       {error ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
     </View>

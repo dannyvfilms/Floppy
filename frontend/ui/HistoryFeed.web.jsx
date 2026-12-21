@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from './uiText';
 import React, { useEffect, useRef, useState } from 'react';
 import { SearchResultCard } from './SearchResultCard';
 import { Button } from './Button';
@@ -17,7 +18,7 @@ import {
 const SQUARE_TYPES = new Set(['music', 'podcast']);
 const NON_POSTER_TYPES = new Set(['music', 'podcast', 'video']);
 
-const FALLBACK_LABELS = {
+const FALLBACK_LABELS = uiLabels({
   loadMore: 'Load more',
   releases: 'releases',
   releaseOne: 'release',
@@ -28,7 +29,7 @@ const FALLBACK_LABELS = {
   altTitle: 'Show alternative title',
   nextEpisode: 'Jump to next episode',
   noStatus: 'No Status',
-};
+});
 
 function copyLabels(labels) {
   return { ...FALLBACK_LABELS, ...(labels || {}) };
@@ -131,9 +132,9 @@ function DayOverflow({ day, labels, onLoadMore }) {
 function ListEntry({ entry, palette, labels, onOpenEntry, onEditEntry, onAddToList, onOpenActivity }) {
   const [open, setOpen] = useState(false);
   const actions = [
-    entry.canEdit && { label: labels?.editTracking || 'Edit tracking', onPress: onEditEntry },
-    entry.listAction && { label: labels?.addToLists || 'Add to custom lists', onPress: onAddToList },
-    entry.canViewActivity && { label: labels?.viewYourActivity || 'View your activity history', onPress: onOpenActivity },
+    entry.canEdit && { label: labels?.editTracking || uiText('Edit tracking'), onPress: onEditEntry },
+    entry.listAction && { label: labels?.addToLists || uiText('Add to custom lists'), onPress: onAddToList },
+    entry.canViewActivity && { label: labels?.viewYourActivity || uiText('View your activity history'), onPress: onOpenActivity },
   ].filter(Boolean);
   return <div className="flex items-center gap-2">
     <div className="min-w-0 flex-1">

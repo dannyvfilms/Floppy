@@ -23,6 +23,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 import requests
+from django.utils.translation import gettext, gettext_noop
 
 from integrations.imports.helpers import ConnectionAuthError, MediaImportError
 
@@ -92,7 +93,7 @@ MONTHS = (
     "nov",
     "dec",
 )
-PICK_REQUEST = (
+PICK_REQUEST = gettext_noop(
     "With Network open, reload youtube.com/feed/history signed in. Use Copy as "
     "cURL on the successful youtubei/v1/guide XHR/Fetch request."
 )
@@ -233,7 +234,7 @@ def _curl_cookie(command):
     try:
         words = _curl_words(command)
     except ValueError:
-        msg = f"Floppy couldn't read that cURL command. {PICK_REQUEST}"
+        msg = gettext("Floppy couldn't read that cURL command. %(hint)s") % {"hint": gettext(PICK_REQUEST)}
         raise MediaImportError(msg) from None
     for flag, word in pairwise(words):
         if flag in ("-b", "--cookie"):
@@ -248,12 +249,12 @@ def _cookie_text(text):
     if '^"' in text:  # Windows "Copy as cURL (cmd)" escapes with carets.
         text = re.sub(r"\^(.)", r"\1", text, flags=re.DOTALL)
     if text.lower().startswith(("http://", "https://")):
-        msg = f"A link doesn't carry your sign-in. {PICK_REQUEST}"
+        msg = gettext("A link doesn't carry your sign-in. %(hint)s") % {"hint": gettext(PICK_REQUEST)}
         raise MediaImportError(msg)
     if text.lower().startswith("curl"):
         found = _curl_cookie(text)
         if found is None:
-            msg = f"That cURL copy contains no Cookie header. {PICK_REQUEST}"
+            msg = gettext("That cURL copy contains no Cookie header. %(hint)s") % {"hint": gettext(PICK_REQUEST)}
             raise MediaImportError(msg)
         return found
     for line in text.splitlines():
@@ -276,7 +277,7 @@ def parse_cookie_header(raw):
         if separator and name in COOKIE_NAMES and value:
             cookies[name] = value
     if not is_signed_in_cookie_set(cookies):
-        msg = f"No YouTube sign-in found in that. {PICK_REQUEST}"
+        msg = gettext("No YouTube sign-in found in that. %(hint)s") % {"hint": gettext(PICK_REQUEST)}
         raise MediaImportError(msg)
     return cookies
 

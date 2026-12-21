@@ -12,14 +12,15 @@ import { Icon } from './Icon';
  * Presentation only. The caller owns the intent, the busy state and the colours
  * (`palette.surface`, `surfaceHover`, `text`, `danger`, `focusStyle`).
  */
-export function IconButton({ icon, label, tone = 'default', busy = false, disabled = false, dimmed = false, size = 32, palette = {}, glyph, toggled, onPress, shape = 'round', iconSize = 16, style, hitSlop }) {
+export function IconButton({ icon, label, expanded, children, thumbnailWidth, tone = 'default', busy = false, disabled = false, dimmed = false, size = 32, palette = {}, glyph, toggled, onPress, shape = 'round', iconSize = 16, style, hitSlop }) {
   const color = tone === 'danger' ? palette.danger : palette.text;
   return <Pressable accessibilityRole="button" accessibilityLabel={label}
-    accessibilityState={{ busy, disabled }} aria-pressed={toggled}
+    accessibilityState={{ busy, disabled, ...(expanded === undefined ? {} : { expanded }) }} aria-pressed={toggled}
     hitSlop={hitSlop ?? (size < 44 ? (44 - size) / 2 : undefined)} disabled={disabled} onPress={onPress}
     style={({ pressed, hovered, focused }) => [
       styles.button,
-      { width: size, height: size, borderRadius: shape === 'square' ? 0 : size / 2,
+      { width: thumbnailWidth || size, height: size, borderRadius: thumbnailWidth ? 6 : shape === 'square' ? 0 : size / 2,
+        overflow: thumbnailWidth ? 'hidden' : 'visible',
         backgroundColor: pressed || hovered ? palette.surfaceHover : palette.surface,
         opacity: dimmed ? 0.5 : 1 },
       focused && palette.focusStyle,
@@ -27,8 +28,8 @@ export function IconButton({ icon, label, tone = 'default', busy = false, disabl
     ]}>
     {busy
       ? <Text accessible={false} style={[styles.busy, { color }]}>…</Text>
-      : glyph ? <Text accessible={false} style={[styles.textGlyph, { color }]}>{glyph}</Text>
-        : <Icon spec={icon} color={color} size={iconSize} style={[styles.glyph, { color }]} />}
+      : children ?? (glyph ? <Text accessible={false} style={[styles.textGlyph, { color }]}>{glyph}</Text>
+        : <Icon spec={icon} color={color} size={iconSize} style={[styles.glyph, { color }]} />)}
   </Pressable>;
 }
 

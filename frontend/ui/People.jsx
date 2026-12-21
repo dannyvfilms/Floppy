@@ -1,3 +1,4 @@
+import { uiCount, uiLabels, uiMessage, uiText } from './uiText';
 import { Modal, ModalCloseButton } from './Modal';
 import React, { useState } from 'react';
 import {
@@ -47,7 +48,7 @@ const DEFAULT_PALETTE = {
   radiusSmall: 6,
 };
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   showMore: 'Show more',
   showLess: 'Show less',
   viewReads: 'View Reads in History',
@@ -102,7 +103,7 @@ const DEFAULT_LABELS = {
   noBibliography: 'No bibliography available.',
   noWatched: 'No watched titles yet.',
   noRead: 'No read titles yet.',
-};
+});
 
 export function mergePalette(palette) {
   return { ...DEFAULT_PALETTE, ...(palette || {}) };
@@ -244,7 +245,7 @@ export function CreditCard({ entry = {}, palette, onOpen }) {
 
 export function PersonalMediaList({ items = [], palette, variant, onOpen }) {
   if (!items.length) return null;
-  return <RowGroup title="Personal Media" palette={palette} variant={variant}>
+  return <RowGroup title={uiText('Personal Media')} palette={palette} variant={variant}>
     {items.map(item => <GroupedRow key={item.association_id} label={item.title} detail={item.channel}
       palette={palette} onPress={onOpen ? () => onOpen(item) : undefined} chevron={!!onOpen} />)}
   </RowGroup>;
@@ -401,13 +402,12 @@ export function MediumExtras({
         .map(channel => {
           const minutes = Math.floor(channel.seconds / 60);
           const hours = Math.floor(minutes / 60);
-          const duration = minutes
-            ? `${hours ? `${hours}h ` : ''}${minutes % 60}m`
-            : `${channel.seconds}s`;
+          const duration = hours ? uiMessage('%(value_1)sh %(value_2)sm', hours, minutes % 60)
+            : minutes ? uiMessage('%(value_1)sm', minutes) : uiMessage('%(value_1)ss', channel.seconds);
           const time = !channel.seconds && channel.videos_without_time ? copy.youtubeTimeUnavailable : duration;
           const count = channel.video_count;
           return { key: channel.name, label: channel.name, swatch: false,
-            value: [count != null ? `${count} ${count === 1 ? 'video' : 'videos'}` : '', time].filter(Boolean).join(' · ') };
+            value: [count != null ? uiCount('%(count)s video', '%(count)s videos', count) : '', time].filter(Boolean).join(' · ') };
         });
       // The Collection Summary's disclosure: the total stays visible, the channel split opens inline.
       if (channels.length) {

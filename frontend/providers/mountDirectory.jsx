@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { mountRoot } from '../settings/root';
 import { ProviderDirectoryView } from './ProviderDirectoryView';
@@ -23,7 +24,7 @@ export function mountDirectory(host, model) {
     url.searchParams.set('format', 'json');
     return fetch(url, { signal, credentials: 'same-origin', headers: { Accept: 'application/json' } })
       .then(response => {
-        if (!response.ok) throw new Error('Directory request failed');
+        if (!response.ok) throw new Error(uiText('Directory request failed'));
         return response.json();
       });
   }
@@ -48,7 +49,7 @@ export function mountDirectory(host, model) {
       headers: { 'X-CSRFToken': model.csrf, Accept: 'application/json' },
       body: new URLSearchParams({ provider: item.slug, pinned: item.pinned ? '0' : '1' }),
     });
-    if (!response.ok) throw new Error('Pin update failed');
+    if (!response.ok) throw new Error(uiText('Pin update failed'));
     return response.json();
   }
 

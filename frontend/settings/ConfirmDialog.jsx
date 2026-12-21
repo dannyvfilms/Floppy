@@ -1,10 +1,9 @@
+import { uiMessage, uiText } from '../ui/uiText';
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-// The platform Modal (not React Native's directly) so a confirmation over a
-// presentation sheet registers with the sheet host and paints inside its
-// canvas on every platform, instead of presenting behind the sheet.
-import { Modal } from '../ui/Modal';
+import { StyleSheet, Text } from 'react-native';
 import { Button } from '../ui/Button';
+import { Dialog } from '../ui/controls/Dialog';
+import { TextField } from '../ui/TextField';
 import { hasSystemConfirm, systemConfirm } from '../ui/systemConfirm';
 
 const defaultPalette = {
@@ -32,11 +31,11 @@ const defaultButtonPalette = {
 
 export function ConfirmDialog({
   visible = false,
-  title = 'Are you sure?',
+  title = uiText('Are you sure?'),
   message,
   warning,
-  confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
+  confirmLabel = uiText('Confirm'),
+  cancelLabel = uiText('Cancel'),
   requirePhrase,
   phraseLabel,
   phrasePlaceholder,
@@ -60,52 +59,37 @@ export function ConfirmDialog({
   const ready = !requirePhrase || phrase === requirePhrase;
   // A sheet paints its own dialogs inside itself, so they cannot dim the sheet's system buttons.
   // A yes/no prompt that answers at once uses the system alert on a phone. Web has no system alert.
-  const system = systemAlert && hasSystemConfirm;
+  const system = systemAlert && hasSystemConfirm && !requirePhrase;
   useEffect(() => {
     if (system && visible) systemConfirm({ title, message, cancelLabel, confirmLabel, onCancel, onConfirm });
   }, [system, visible]);
   if (system) return null;
 
-  return <Modal transparent visible={visible} animationType="fade" accessibilityViewIsModal onRequestClose={() => { if (!busy) onCancel?.(); }}>
-    <View style={[styles.overlay, { backgroundColor: colors.overlay }]}>
-      <View style={[styles.dialog, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: colors.radius }]}>
-        <Text role="heading" aria-level={2} style={[styles.title, { color: colors.text }]}>{title}</Text>
-        {message ? <Text style={[styles.copy, { color: colors.textSecondary }]}>{message}</Text> : null}
-        {warning ? <Text style={[styles.warning, { color: colors.warning }]}>{warning}</Text> : null}
-        {requirePhrase ? <View style={styles.field}>
-          <Text style={[styles.label, { color: colors.textMuted }]}>{phraseLabel || `Type ${requirePhrase} to confirm.`}</Text>
-          <TextInput
-            accessibilityLabel={phraseLabel || `Type ${requirePhrase} to confirm`}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            editable={!busy}
-            onChangeText={setPhrase}
-            placeholder={phrasePlaceholder || requirePhrase}
-            placeholderTextColor={colors.textMuted}
-            value={phrase}
-            style={[styles.input, { backgroundColor: colors.surfaceStrong, borderColor: colors.border, color: colors.text }]}
-          />
-        </View> : null}
-        {children}
-        {error ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
-        <View style={styles.actions}>
-          <Button label={cancelLabel} tone="surface" disabled={busy} onPress={onCancel} palette={buttons} />
-          <Button label={confirmLabel} tone="danger-solid" busy={busy} disabled={!ready} onPress={onConfirm} palette={buttons} />
-        </View>
-      </View>
-    </View>
-  </Modal>;
+  return <Dialog open={visible} title={title} onClose={onCancel} busy={busy} maxWidth={440}
+    palette={{ ...colors, surfaceStrong: colors.surface }}
+    actions={<>
+      <Button label={cancelLabel} tone="surface" disabled={busy} onPress={onCancel} palette={buttons} />
+      <Button label={confirmLabel} tone="danger-solid" busy={busy} disabled={!ready} onPress={onConfirm} palette={buttons} />
+    </>}>
+    {message ? <Text style={[styles.copy, { color: colors.textSecondary }]}>{message}</Text> : null}
+    {warning ? <Text style={[styles.warning, { color: colors.warning }]}>{warning}</Text> : null}
+    {requirePhrase ? <TextField
+      label={phraseLabel || uiMessage('Type %(value_1)s to confirm.', requirePhrase)}
+      accessibilityLabel={phraseLabel || uiMessage('Type %(value_1)s to confirm', requirePhrase)}
+      inputProps={{ autoCapitalize: 'characters' }}
+      disabled={busy}
+      onChangeText={setPhrase}
+      placeholder={phrasePlaceholder || requirePhrase}
+      value={phrase}
+      palette={{ ...colors, inputBackground: colors.surfaceStrong, textSecondary: colors.text }}
+    /> : null}
+    {children}
+    {error ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
+  </Dialog>;
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: 'center', padding: 16 },
-  dialog: { borderWidth: 1, padding: 18, gap: 12, maxWidth: 440, width: '100%', alignSelf: 'center' },
-  title: { fontSize: 17, fontWeight: '700' },
   copy: { fontSize: 13, lineHeight: 19 },
   warning: { fontSize: 13, lineHeight: 19, fontWeight: '600' },
-  field: { gap: 4 },
-  label: { fontSize: 12, fontWeight: '600' },
-  input: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 9, fontSize: 14 },
   error: { fontSize: 12, lineHeight: 17 },
-  actions: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8 },
 });

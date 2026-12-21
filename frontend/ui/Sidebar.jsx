@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   Image,
@@ -35,7 +36,7 @@ const defaultPalette = {
   navIconSize: 20,
 };
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   logo: 'Floppy',
   explore: 'Explore',
   logout: 'Logout',
@@ -52,7 +53,7 @@ const defaultLabels = {
   savedViews: 'Saved %(name)s views',
   viewOptions: 'Options for %(name)s',
   confirmDelete: 'Delete the saved view \u201c%(name)s\u201d?',
-};
+});
 
 const controlGlyphs = {
   chevron: '\u2304',

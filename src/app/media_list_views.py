@@ -20,6 +20,7 @@ from django.middleware.csrf import get_token
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import gettext
 from django.views.decorators.http import require_POST
 
 from app import cache_utils, helpers, history_cache
@@ -3945,7 +3946,7 @@ def media_list(request, media_type):
             context["is_artist_list"] = False
             context["is_album_list"] = True
             context["filter_data"] = filter_data
-            context["media_type_plural"] = "albums"
+            context["media_type_plural"] = gettext("Albums").lower()
             context["alphabet_other_initial"] = first_other_initial(
                 AlbumTracker.objects.filter(user=request.user), name_field="album__title"
             )
@@ -3953,7 +3954,7 @@ def media_list(request, media_type):
         elif music_subview == "tracks":
             context["is_artist_list"] = False
             context["is_album_list"] = False
-            context["media_type_plural"] = "tracks"
+            context["media_type_plural"] = gettext("Tracks").lower()
 
         if music_subview == "artists":
             context.update(

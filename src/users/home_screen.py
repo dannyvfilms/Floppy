@@ -1108,9 +1108,9 @@ _SUMMARY_STATIC_FILTER_LABELS = {
 def _summary_filter_label(key: str, value: str) -> str:
     label = _SUMMARY_STATIC_FILTER_LABELS.get(key, {}).get(value)
     if label:
-        return label
+        return gettext(label)
     if key == "year" and value == "unknown":
-        return "Unknown Year"
+        return gettext("Unknown Year")
     return value
 
 
@@ -1144,18 +1144,18 @@ def describe_library_query(filters: dict, user, media_type: str) -> str:
     status_values = [value for value in (normalized.get("status") or []) if value]
     status_labels = dict(Status.choices)
     if status_values:
-        parts = [" & ".join(status_labels.get(value, value) for value in status_values)]
+        parts = [" & ".join(gettext(status_labels.get(value, value)) for value in status_values)]
     else:
-        parts = ["Library"]
+        parts = [gettext("Library")]
 
     if media_type in SUBVIEWS_BY_MEDIA_TYPE:
         subview_label = SUBVIEWS_BY_MEDIA_TYPE[media_type][1][
             _canonical_subview(normalized.get("subview"), media_type)
         ]
-        if parts[0] == "Library":
-            parts[0] = subview_label
+        if not status_values:
+            parts[0] = gettext(subview_label)
         else:
-            parts.insert(1, subview_label)
+            parts.insert(1, gettext(subview_label))
 
     if media_type == HOME_ALL_MEDIA_TYPE:
         for family in _all_media_type_selection(user, filters):
@@ -1189,10 +1189,10 @@ def describe_library_query(filters: dict, user, media_type: str) -> str:
     tag_values = [value for value in (normalized.get("tag") or []) if value]
     if tag_values and len(parts) < MIN_TAG_PARTS:
         tag_mode = normalized.get("tag_mode", "or")
-        joined = " & " if tag_mode == "and" else " or "
+        joined = " & " if tag_mode == "and" else gettext(" or ")
         tag_label = joined.join(tag_values)
         if tag_mode == "not":
-            tag_label = f"Not tagged {tag_label}"
+            tag_label = gettext("Not tagged ") + tag_label
         parts.append(tag_label)
 
     return " • ".join(parts)
@@ -1229,7 +1229,7 @@ def settings_editor_labels() -> dict[str, str]:
         "recentlyUnrated": gettext("Recently Played - Not Rated"),
         "statusCount": ngettext("%s status", "%s Statuses", 5),
         "tagCount": ngettext("%s tag", "%s Tags", 5),
-        "typeCount": "%s " + gettext("Types"),
+        "typeCount": gettext("%s Types"),
         "tags": gettext("Tags"),
         "notTagged": gettext("Not tagged"),
         "notTaggedPrefix": gettext("Not tagged "),

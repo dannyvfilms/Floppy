@@ -20,6 +20,7 @@ from dataclasses import field as dataclass_field
 
 from django.conf import settings
 from django.core.cache import cache
+from django.utils.translation import gettext_noop
 
 from app.log_safety import redact_secrets
 
@@ -382,12 +383,12 @@ REGISTRY: dict[str, ProviderCredentialSpec] = {
             user_scope=True,
             validator=_validate_youtube,
             label="YouTube",
-            description=(
+            description=gettext_noop(
                 "Optional. Adds video topics and languages to Statistics. "
                 "Videos work without it."
             ),
             docs_url="https://developers.google.com/youtube/v3/getting-started",
-            setup_hint=(
+            setup_hint=gettext_noop(
                 "Create a project in the Google Cloud Console, enable the "
                 "YouTube Data API v3 and create an API key. The free daily "
                 "quota (10,000 units) is far more than Floppy uses: one unit "

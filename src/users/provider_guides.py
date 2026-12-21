@@ -7,6 +7,7 @@ never serialized; the server fallback renders them and the browser reads them fr
 
 from django.urls import reverse
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_noop
 
 from app import helpers as app_helpers
 
@@ -121,15 +122,15 @@ def _youtube_guide(account):
     guide, copy = _guide(
         _("Get your sign-in"),
         _("Copy a successful signed-in YouTube guide request. Treat the copy like a password."), [
-            [_t("Open a private window and sign in to"), _b("youtube.com"), _t("with the channel you want to sync.")],
-            [_t("In Safari, enable Settings > Advanced > Show features for web developers if needed, then choose Develop > Show Web Inspector. In Chrome, choose More Tools > Developer Tools. Open Network.")],
-            [_t("With Network open, navigate to"), _code("youtube.com/feed/history"), _t("or reload the page.")],
-            [_t("Filter for"), _code("youtubei"), _t("and select a successful"), _b("XHR/Fetch"),
-             _t("request to"), _code("youtubei/v1/guide"), _t(". Check that its request headers include Cookie.")],
-            [_t("Right-click the request and choose"), _b("Copy as cURL"),
-             _t(". In Chrome, open Copy first. Paste the full copy into the cURL field below and select"),
-             _b("Connect YouTube"), _t(".")],
-            [_t("Close the private window without signing out.")],
+            [_t(gettext_noop("Open a private window and sign in to")), _b("youtube.com"), _t(gettext_noop("with the channel you want to sync."))],
+            [_t(gettext_noop("In Safari, enable Settings > Advanced > Show features for web developers if needed, then choose Develop > Show Web Inspector. In Chrome, choose More Tools > Developer Tools. Open Network."))],
+            [_t(gettext_noop("With Network open, navigate to")), _code("youtube.com/feed/history"), _t(gettext_noop("or reload the page."))],
+            [_t(gettext_noop("Filter for")), _code("youtubei"), _t(gettext_noop("and select a successful")), _b("XHR/Fetch"),
+             _t(gettext_noop("request to")), _code("youtubei/v1/guide"), _t(gettext_noop(". Check that its request headers include Cookie."))],
+            [_t(gettext_noop("Right-click the request and choose")), _b(gettext_noop("Copy as cURL")),
+             _t(gettext_noop(". In Chrome, open Copy first. Paste the full copy into the cURL field below and select")),
+             _b(gettext_noop("Connect YouTube")), _t(".")],
+            [_t(gettext_noop("Close the private window without signing out."))],
         ], {},
         notes=[
             _("If no guide request appears, reload with Network open."),

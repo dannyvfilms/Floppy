@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { DiscoverScreen } from '../discover/DiscoverScreen';
@@ -8,10 +9,10 @@ import { DiscoverScreen } from '../discover/DiscoverScreen';
 // inside its Alpine-owned chrome; the native screen renders this view whole.
 
 export const discoverLabels = {
-  title: 'Discover',
-  subtitle: '[UNDER CONSTRUCTION] Recommendations powered by global trends and your local activity.',
-  retry: 'Try again',
-  error: 'Discover could not be loaded.',
+  title: uiText('Discover'),
+  subtitle: uiText('[UNDER CONSTRUCTION] Recommendations powered by global trends and your local activity.'),
+  retry: uiText('Try again'),
+  error: uiText('Discover could not be loaded.'),
 };
 
 export function DiscoverView({

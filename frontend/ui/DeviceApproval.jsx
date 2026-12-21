@@ -1,5 +1,9 @@
+import { uiText } from './uiText';
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Button } from './Button';
+import { EditorActions } from './MediaCardFormControls';
+import { TextField } from './TextField';
 
 const DEFAULT_PALETTE = {
   surface: '#27272a',
@@ -9,8 +13,6 @@ const DEFAULT_PALETTE = {
   text: '#fafafa',
   textSecondary: '#d4d4d8',
   textMuted: '#a1a1aa',
-  accent: '#4f46e5',
-  accentContrast: '#ffffff',
   dangerTint: 'rgba(239, 68, 68, 0.1)',
   dangerBorder: 'rgba(239, 68, 68, 0.4)',
   successTint: 'rgba(74, 222, 128, 0.1)',
@@ -25,25 +27,6 @@ function Notice({ tone, colors, children }) {
   return <View style={[styles.notice, { backgroundColor: colors[`${tone}Tint`], borderColor: colors[`${tone}Border`] }]}>
     {children}
   </View>;
-}
-
-function Action({ label, kind, colors, onPress, disabled, stretch }) {
-  const primary = kind === 'primary';
-  return <Pressable
-    accessibilityRole="button"
-    disabled={disabled}
-    onPress={onPress}
-    style={({ focused }) => [
-      styles.action,
-      primary
-        ? { backgroundColor: colors.accent, borderColor: 'transparent' }
-        : { backgroundColor: 'transparent', borderColor: colors.border },
-      stretch && styles.stretch,
-      disabled && { opacity: 0.5 },
-      focused && colors.focusStyle,
-    ]}>
-    <Text style={[styles.actionLabel, { color: primary ? colors.accentContrast : colors.textSecondary }]}>{label}</Text>
-  </Pressable>;
 }
 
 /**
@@ -66,38 +49,36 @@ export function DeviceApprovalCard({
   const [code, setCode] = useState(userCode);
   const stacked = useWindowDimensions().width < 640;
   const pending = authorization && !error && !success;
-  const submitCode = () => onContinue?.(code.trim());
+  const deciding = pending && authorization.state === 'pending';
+  const submitCode = () => {
+    if (!busy && code.trim()) onContinue?.(code.trim());
+  };
   return <View style={styles.page}>
     <View>
-      <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>Authorise Application</Text>
-      <Text style={[styles.lede, { color: colors.textMuted }]}>
-        Enter the code shown on your device, then review the permissions before allowing access.
-      </Text>
+      <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>{uiText("Authorise Application")}</Text>
+      <Text style={[styles.lede, { color: colors.textMuted }]}>{uiText('Enter the code shown on your device, then review the permissions before allowing access.')}</Text>
     </View>
 
     <View style={[styles.card, { backgroundColor: colors.surface }]}>
       <View style={styles.codeBlock}>
-        <Text style={[styles.label, { color: colors.text }]}>Device code</Text>
+        <Text style={[styles.label, { color: colors.text }]}>{uiText("Device code")}</Text>
         <View style={[styles.codeRow, stacked ? styles.stacked : styles.inline]}>
-          <TextInput
-            accessibilityLabel="Device code"
-            autoCapitalize="characters"
+          <TextField
+            labelHidden
+            accessibilityLabel={uiText('Device code')}
             autoComplete="one-time-code"
-            autoCorrect={false}
-            spellCheck={false}
+            inputProps={{ autoCapitalize: 'characters', spellCheck: false }}
+            disabled={busy}
             onChangeText={setCode}
             onSubmitEditing={submitCode}
-            placeholder="ABCD-EFGH"
-            placeholderTextColor={colors.textMuted}
+            placeholder={uiText('ABCD-EFGH')}
             value={code}
-            style={[styles.input, !stacked && styles.inputGrow, {
-              backgroundColor: colors.surfaceStrong,
-              borderColor: colors.border,
-              color: colors.text,
-              fontFamily: colors.mono,
-            }]}
+            palette={{ ...colors, inputBackground: colors.surfaceStrong, textSecondary: colors.text }}
+            fieldStyle={!stacked && styles.inputGrow}
+            inputStyle={[styles.input, { fontFamily: colors.mono }]}
           />
-          <Action label="Continue" kind="primary" colors={colors} onPress={submitCode} disabled={busy || !code.trim()} stretch={stacked} />
+          <Button label={uiText('Continue')} tone={deciding ? 'surface' : 'primary'} size="base"
+            palette={colors} onPress={submitCode} disabled={busy || !code.trim()} width={stacked ? 'full' : 'auto'} />
         </View>
       </View>
 
@@ -106,38 +87,36 @@ export function DeviceApprovalCard({
       </Notice> : null}
 
       {success ? <Notice tone="success" colors={colors}>
-        <Text style={[styles.noticeText, { color: colors.text }]}>{success} You can return to your device.</Text>
+        <Text style={[styles.noticeText, { color: colors.text }]}>{success} {uiText("You can return to your device.")}</Text>
       </Notice> : null}
 
       {pending && authorization.state === 'approved' ? <Notice tone="success" colors={colors}>
-        <Text style={[styles.noticeText, { color: colors.text }]}>This application has already been authorised. You can return to your device.</Text>
+        <Text style={[styles.noticeText, { color: colors.text }]}>{uiText("This application has already been authorised. You can return to your device.")}</Text>
       </Notice> : null}
 
       {pending && authorization.state === 'denied' ? <View style={[styles.notice, { backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}>
-        <Text style={[styles.noticeText, { color: colors.text }]}>This application request has already been denied.</Text>
+        <Text style={[styles.noticeText, { color: colors.text }]}>{uiText("This application request has already been denied.")}</Text>
       </View> : null}
 
-      {pending && authorization.state === 'pending' ? <View style={[styles.decision, { borderTopColor: colors.border }]}>
+      {deciding ? <View style={[styles.decision, { borderTopColor: colors.border }]}>
         <View>
-          <Text style={[styles.small, { color: colors.textMuted }]}>Application</Text>
+          <Text style={[styles.small, { color: colors.textMuted }]}>{uiText("Application")}</Text>
           <Text style={[styles.client, { color: colors.text }]}>{authorization.clientName}</Text>
         </View>
 
         {authorization.fullAccount ? <Notice tone="warning" colors={colors}>
           <Text style={[styles.noticeText, { color: colors.text }]}>
-            <Text style={styles.bold}>Approving signs the Floppy app into your account with full access.</Text>
-            {' '}It can do everything you can do when signed in, including changing your account, connections and tokens.
-          </Text>
-          <Text style={[styles.noticeText, styles.noticeGap, { color: colors.text }]}>Only approve if you started this sign-in from the Floppy app yourself.</Text>
+            <Text style={styles.bold}>{uiText("Approving signs the Floppy app into your account with full access.")}</Text>
+            {' '}{uiText('It can do everything you can do when signed in, including changing your account, connections and tokens.')}</Text>
+          <Text style={[styles.noticeText, styles.noticeGap, { color: colors.text }]}>{uiText("Only approve if you started this sign-in from the Floppy app yourself.")}</Text>
         </Notice> : <>
           <Notice tone="warning" colors={colors}>
             <Text style={[styles.noticeText, { color: colors.text }]}>
-              <Text style={styles.bold}>Unverified application.</Text>
-              {' '}Floppy cannot check who made it. The name above is whatever the app chose for itself.
-            </Text>
+              <Text style={styles.bold}>{uiText("Unverified application.")}</Text>
+              {' '}{uiText('Floppy cannot check who made it. The name above is whatever the app chose for itself.')}</Text>
           </Notice>
           <View>
-            <Text accessibilityRole="header" style={[styles.permissions, { color: colors.text }]}>Requested permissions</Text>
+            <Text accessibilityRole="header" style={[styles.permissions, { color: colors.text }]}>{uiText("Requested permissions")}</Text>
             <View style={styles.scopeList}>
               {(authorization.scopes || []).map(item => <View key={item.label} style={[styles.scope, { backgroundColor: colors.surfaceStrong }]}>
                 <Text style={[styles.scopeLabel, { color: colors.text }]}>{item.label}</Text>
@@ -147,16 +126,12 @@ export function DeviceApprovalCard({
           </View>
         </>}
 
-        <View style={styles.actions}>
-          <Action label="Allow" kind="primary" colors={colors} disabled={busy} onPress={() => onDecide?.('approve')} />
-          <Action label="Deny" kind="secondary" colors={colors} disabled={busy} onPress={() => onDecide?.('deny')} />
-        </View>
+        <EditorActions label={uiText('Allow')} cancelLabel={uiText('Deny')} busy={busy} palette={colors}
+          onSubmit={() => onDecide?.('approve')} onCancel={() => onDecide?.('deny')} />
       </View> : null}
     </View>
 
-    <Text style={[styles.footer, { color: colors.textMuted }]}>
-      Only approve a code you requested from a device or application you recognise. Floppy never gives the application your password.
-    </Text>
+    <Text style={[styles.footer, { color: colors.textMuted }]}>{uiText('Only approve a code you requested from a device or application you recognise. Floppy never gives the application your password.')}</Text>
   </View>;
 }
 
@@ -170,11 +145,8 @@ const styles = StyleSheet.create({
   codeRow: { gap: 12 },
   stacked: { flexDirection: 'column' },
   inline: { flexDirection: 'row', alignItems: 'center' },
-  input: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8, fontSize: 16, lineHeight: 24, letterSpacing: 0.8, textTransform: 'uppercase' },
-  inputGrow: { flex: 1 },
-  stretch: { alignSelf: 'stretch' },
-  action: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 15, paddingVertical: 7, alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start' },
-  actionLabel: { fontSize: 16, lineHeight: 24, fontWeight: '400' },
+  input: { paddingVertical: 8, fontSize: 16, lineHeight: 24, letterSpacing: 0.8, textTransform: 'uppercase' },
+  inputGrow: { flex: 1, minWidth: 0 },
   notice: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 16, paddingVertical: 12 },
   noticeText: { fontSize: 14, lineHeight: 20 },
   noticeGap: { marginTop: 8 },
@@ -187,6 +159,5 @@ const styles = StyleSheet.create({
   scope: { borderRadius: 6, padding: 12 },
   scopeLabel: { fontSize: 14, lineHeight: 20, fontWeight: '500' },
   scopeText: { fontSize: 12, lineHeight: 16, marginTop: 4 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingTop: 8 },
   footer: { fontSize: 12, lineHeight: 16 },
 });

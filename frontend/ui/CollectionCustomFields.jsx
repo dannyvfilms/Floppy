@@ -1,6 +1,8 @@
+import { uiLabels, uiMessage, uiText } from './uiText';
 import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button } from './Button';
+import { CheckboxField } from './SelectField';
 import { FormError, FormField, FormSelect, FormTextField } from './MediaCardFormControls';
 
 const DEFAULT_PALETTE = {
@@ -22,7 +24,7 @@ const DEFAULT_PALETTE = {
   focusStyle: {},
 };
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   title: 'Custom Fields',
   manage: 'Manage custom fields',
   noFields: 'No custom fields for this media type yet.',
@@ -48,17 +50,18 @@ const DEFAULT_LABELS = {
   edit: 'Edit custom field values',
   done: 'Done',
   yes: 'Yes',
+  no: 'No',
   select: 'Select',
   emptyOption: '-',
   required: 'This field is required.',
-};
+});
 
 const FIELD_TYPE_LABELS = {
-  text: 'Text',
-  number: 'Number',
-  date: 'Date',
-  select: 'Select',
-  checkbox: 'Checkbox',
+  text: uiText('Text'),
+  number: uiText('Number'),
+  date: uiText('Date'),
+  select: uiText('Select'),
+  checkbox: uiText('Checkbox'),
 };
 
 function mergePalette(palette) {
@@ -97,27 +100,6 @@ function updateField(groups, groupIndex, fieldIndex, patch) {
   });
 }
 
-function ValueCheckbox({ field, value, editable, palette, onChange }) {
-  return <FormField label={field.label} palette={palette}>
-    <Pressable accessibilityRole="checkbox" accessibilityLabel={field.label}
-      accessibilityState={{ checked: !!value, disabled: !editable }}
-      disabled={!editable} onPress={() => onChange?.(!value)}
-      style={({ pressed }) => [styles.checkboxRow, {
-        borderColor: value ? palette.accent : palette.border,
-        backgroundColor: value ? `${palette.accent}22` : palette.surfaceStrong,
-        opacity: editable ? (pressed ? 0.7 : 1) : 0.6,
-      }]}>
-      <View style={[styles.checkboxBox, {
-        borderColor: value ? palette.accent : palette.border,
-        backgroundColor: value ? palette.accent : 'transparent',
-      }]}>
-        {value ? <Text style={[styles.checkboxCheck, { color: palette.accentContrast }]}>✓</Text> : null}
-      </View>
-      <Text style={[styles.checkboxLabel, { color: palette.textSecondary }]}>{value ? DEFAULT_LABELS.yes : 'No'}</Text>
-    </Pressable>
-  </FormField>;
-}
-
 export function CollectionFieldValueInputs({
   groups = [],
   values = {},
@@ -147,8 +129,10 @@ export function CollectionFieldValueInputs({
               onChange={next => { if (canEdit) onChange?.(key, next); }} />;
           }
           if (fieldType === 'checkbox') {
-            return <ValueCheckbox key={key} field={field} value={value} editable={canEdit}
-              palette={palette} onChange={next => onChange?.(key, next)} />;
+            return <FormField key={key} label={field.label} palette={palette}>
+              <CheckboxField label={field.label} valueLabel={value ? labels.yes : labels.no}
+                value={value} disabled={!canEdit} palette={palette} onChange={next => onChange?.(key, next)} />
+            </FormField>;
           }
           return <FormTextField key={key} label={field.label}
             value={value ?? ''}
@@ -309,11 +293,11 @@ export function CollectionFieldManager({
           selectionColor={palette.accent}
           style={[styles.inlineInput, styles.groupInput, { color: palette.text, borderColor: palette.border }]} />
         <View style={styles.reorderRow}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`${labels.moveUp} group`}
+          <Pressable accessibilityRole="button" accessibilityLabel={uiMessage("%(value_1)s group", labels.moveUp)}
             onPress={() => moveGroup(groupIndex, -1)} style={styles.smallButton}>
             <Text style={[styles.smallGlyph, { color: palette.textSecondary }]}>↑</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={`${labels.moveDown} group`}
+          <Pressable accessibilityRole="button" accessibilityLabel={uiMessage("%(value_1)s group", labels.moveDown)}
             onPress={() => moveGroup(groupIndex, 1)} style={styles.smallButton}>
             <Text style={[styles.smallGlyph, { color: palette.textSecondary }]}>↓</Text>
           </Pressable>
@@ -350,10 +334,6 @@ const styles = StyleSheet.create({
   groupHeading: { fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase' },
   valueGrid: { gap: 14 },
   empty: { fontSize: 12, lineHeight: 17 },
-  checkboxRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 8, minHeight: 44, paddingHorizontal: 10 },
-  checkboxBox: { width: 18, height: 18, borderWidth: 1, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
-  checkboxCheck: { fontSize: 12, fontWeight: '700' },
-  checkboxLabel: { fontSize: 13, fontWeight: '600' },
   manager: { gap: 12 },
   managerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   sectionTitle: { fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase' },

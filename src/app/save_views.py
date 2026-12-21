@@ -16,7 +16,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.translation import gettext, pgettext
+from django.utils.translation import gettext, ngettext, pgettext
 from django.views.decorators.http import require_GET, require_POST
 
 from app import cache_utils, fork_services_episode, helpers, history_cache
@@ -1337,10 +1337,10 @@ def episode_save(request):
                 },
                 "showToast": {
                     "message": (
-                        f"Updated episode {episode_number}."
+                        gettext("Updated episode %(number)s.")
                         if instance_id
-                        else f"Added watch for episode {episode_number}."
-                    ),
+                        else gettext("Added watch for episode %(number)s.")
+                    ) % {"number": episode_number},
                     "type": "success",
                 },
             },
@@ -1652,22 +1652,23 @@ def episode_bulk_save(request):
         media_id,
     )
 
+    message = ngettext(
+        "Adding plays to %(count)s episode.",
+        "Adding plays to %(count)s episodes.",
+        episode_count,
+    ) % {"count": episode_count}
     if request.headers.get("HX-Request"):
-        plural = "s" if episode_count != 1 else ""
         response = HttpResponse(status=204)
         response["HX-Trigger"] = json.dumps(
             {
                 "closeModal": {},
                 "showToast": {
-                    "message": f"Adding plays to {episode_count} episode{plural}.",
+                    "message": message,
                     "type": "info",
                 },
             }
         )
         return response
 
-    messages.info(
-        request,
-        gettext("Adding plays to %(value_1)s episodes.") % {"value_1": episode_count},
-    )
+    messages.info(request, message)
     return redirect(helpers.safe_return_url(request, request.POST.get("return_url")))

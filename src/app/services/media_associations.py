@@ -12,6 +12,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.urls import reverse
 from django.utils.text import slugify
+from django.utils.translation import gettext
 
 from app.models import Sources
 from app.models.credits import Person
@@ -44,31 +45,31 @@ def user_tracks_item(user, item):
 def _validate_target(user, source_item, target_kind, target_item, target_person):
     if target_kind == MediaAssociation.TargetKind.ITEM:
         if target_person is not None or target_item is None:
-            message = "An item association needs exactly one title target."
+            message = gettext("An item association needs exactly one title target.")
             raise AssociationError(message)
         if target_item.media_type not in TARGET_ITEM_TYPES:
-            message = "That kind of title cannot be an association target."
+            message = gettext("That kind of title cannot be an association target.")
             raise AssociationError(message)
         if target_item.pk == source_item.pk:
-            message = "Media cannot be associated with itself."
+            message = gettext("Media cannot be associated with itself.")
             raise AssociationError(message)
     elif target_kind == MediaAssociation.TargetKind.PERSON:
         if target_item is not None or target_person is None:
-            message = "A person association needs exactly one person target."
+            message = gettext("A person association needs exactly one person target.")
             raise AssociationError(message)
     else:
-        message = "Unknown association target type."
+        message = gettext("Unknown association target type.")
         raise AssociationError(message)
 
 
 def add_association(user, source_item, target_kind, target_item=None, target_person=None):
     """Link the caller's tracked ``source_item`` to one target, once."""
     if not user_tracks_item(user, source_item):
-        message = "Track this media before associating it."
+        message = gettext("Track this media before associating it.")
         raise AssociationError(message, code="not_found")
     _validate_target(user, source_item, target_kind, target_item, target_person)
     if target_item and target_item.source == Sources.MANUAL.value and not user_tracks_item(user, target_item):
-        message = "Target title not found."
+        message = gettext("Target title not found.")
         raise AssociationError(message, code="not_found")
     try:
         with transaction.atomic():
@@ -80,7 +81,7 @@ def add_association(user, source_item, target_kind, target_item=None, target_per
                 target_person=target_person,
             )
     except IntegrityError as exc:
-        message = "This media is already associated with that target."
+        message = gettext("This media is already associated with that target.")
         raise AssociationError(message, code="duplicate") from exc
 
 

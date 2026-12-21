@@ -12,6 +12,7 @@ from celery import shared_task
 from celery.exceptions import SoftTimeLimitExceeded
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.utils.translation import gettext_noop
 
 from integrations import plex as plex_api
 from integrations import plex_watched_push
@@ -43,7 +44,7 @@ def send_plex_watched_push(user_id, user_uuid, machine_identifier, selected, loc
         user = get_user_model().objects.filter(pk=user_id).first()
         account = PlexAccount.objects.filter(user_id=user_id).first()
         if user is None or account is None or not account.plex_token:
-            status["error"] = "Connect Plex first."
+            status["error"] = gettext_noop("Connect Plex first.")
             return
         session = plex_watched_push.open_session(
             account,
@@ -81,10 +82,14 @@ def send_plex_watched_push(user_id, user_uuid, machine_identifier, selected, loc
     ) as error:
         status["error"] = describe_error(error)
     except SoftTimeLimitExceeded:
-        status["error"] = "The send ran out of time. Check again to send the rest."
+        status["error"] = gettext_noop(
+            "The send ran out of time. Check again to send the rest."
+        )
     finally:
         if status["result"] is None and not status["error"]:
-            status["error"] = "The send failed. Check again to see what is left."
+            status["error"] = gettext_noop(
+                "The send failed. Check again to see what is left."
+            )
         cache.set(status_key(user_id), status, STATUS_SECONDS)
         if cache.get(lock_key(user_id)) == lock_token:
             cache.delete(lock_key(user_id))

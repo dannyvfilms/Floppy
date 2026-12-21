@@ -1,3 +1,4 @@
+import { uiMessage, uiText } from './uiText';
 import React from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { MarkdownPreview } from './MarkdownPreview';
@@ -6,7 +7,8 @@ import { IconButton } from './IconButton';
 import { MediaCard } from './MediaCard';
 import { relatedCardModel } from './cardModels';
 import { ProviderLogo } from './ProviderLogo';
-import { Modal } from './Modal';
+import { Dialog } from './controls/Dialog';
+import { Button } from './Button';
 import { actionIcons } from './actionIcons';
 import { RowGroup, GroupedRow, GroupHeading } from './GroupedRows';
 import { DetailTrackSplit } from './DetailTrackSplit';
@@ -84,7 +86,7 @@ function ScoreChip({ chip, palette, onPress, compact }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={`${chip.label} ${chip.value}`} onPress={onPress} style={style}>{body}</Pressable>;
 }
 
-export function DetailScoreRow({ children, chips = [], progressSlot, palette, graphs, graphTitle = 'Series Graph', onOpenLink, ratingWide = false, compact = false }) {
+export function DetailScoreRow({ children, chips = [], progressSlot, palette, graphs, graphTitle = uiText('Series Graph'), onOpenLink, ratingWide = false, compact = false }) {
   const [graphKey, setGraphKey] = React.useState('');
   if (!children && !chips.length && !progressSlot) return null;
   // The web row scrolls sideways: progress card, then each source's card, then the viewer's rating.
@@ -102,38 +104,29 @@ export function DetailScoreRow({ children, chips = [], progressSlot, palette, gr
 export function DetailSeriesGraph({ graph, title, palette, onClose }) {
   if (!graph) return null;
   const columns = graph.seasons || [];
-  return <Modal transparent animationType="fade" visible onRequestClose={onClose}>
-    <View style={[styles.graphScrim, { backgroundColor: palette.overlay }]}>
-      <View style={[styles.graphCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-        <View style={styles.blockHeader}>
-          <Text accessibilityRole="header" style={[styles.blockTitle, { color: palette.text }]}>{graph.title || title}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.roundButton}>
-            <Icon spec={actionIcons.close || actionIcons.x} size={18} color={palette.textMuted} />
-          </Pressable>
-        </View>
-        <ScrollView horizontal><ScrollView style={styles.graphScroll}>
-          <View style={styles.graphRow}>
-            <Text style={[styles.graphCorner, { color: palette.textMuted }]}>{graph.row_label || ''}</Text>
-            {columns.map(column => <Text key={column.label} style={[styles.graphHead, { color: palette.textMuted }]}>{column.label}</Text>)}
-          </View>
-          {(graph.episode_rows || []).map(row => <View key={row.ep} style={styles.graphRow}>
-            <Text style={[styles.graphCorner, { color: palette.textMuted }]}>{row.ep}</Text>
-            {row.cells.map((cell, index) => <View key={index} accessible
-              accessibilityLabel={cell.score == null ? 'No rating' : `${cell.score}`}
-              style={[styles.graphCell, { backgroundColor: cell.score == null ? palette.surfaceMuted : cell.color }]}>
-              <Text style={[styles.graphCellText, { color: palette.accentContrast }]}>{cell.score == null ? '' : String(cell.score)}</Text>
-            </View>)}
-          </View>)}
-        </ScrollView></ScrollView>
-        <View style={styles.graphLegend}>
-          {(graph.legend || []).map(entry => <View key={entry.label} style={styles.graphLegendItem}>
-            <View style={[styles.graphSwatch, { backgroundColor: entry.color }]} />
-            <Text style={[styles.scoreLabel, { color: palette.textMuted }]}>{entry.label}</Text>
-          </View>)}
-        </View>
+  return <Dialog open title={graph.title || title} closeLabel={uiText('Close')} onClose={onClose}
+    maxWidth={560} palette={palette}>
+    <ScrollView horizontal><View>
+      <View style={styles.graphRow}>
+        <Text style={[styles.graphCorner, { color: palette.textMuted }]}>{graph.row_label || ''}</Text>
+        {columns.map(column => <Text key={column.label} style={[styles.graphHead, { color: palette.textMuted }]}>{column.label}</Text>)}
       </View>
+      {(graph.episode_rows || []).map(row => <View key={row.ep} style={styles.graphRow}>
+        <Text style={[styles.graphCorner, { color: palette.textMuted }]}>{row.ep}</Text>
+        {row.cells.map((cell, index) => <View key={index} accessible
+          accessibilityLabel={cell.score == null ? uiText('No rating') : `${cell.score}`}
+          style={[styles.graphCell, { backgroundColor: cell.score == null ? palette.surfaceMuted : cell.color }]}>
+          <Text style={[styles.graphCellText, { color: palette.accentContrast }]}>{cell.score == null ? '' : String(cell.score)}</Text>
+        </View>)}
+      </View>)}
+    </View></ScrollView>
+    <View style={styles.graphLegend}>
+      {(graph.legend || []).map(entry => <View key={entry.label} style={styles.graphLegendItem}>
+        <View style={[styles.graphSwatch, { backgroundColor: entry.color }]} />
+        <Text style={[styles.scoreLabel, { color: palette.textMuted }]}>{entry.label}</Text>
+      </View>)}
     </View>
-  </Modal>;
+  </Dialog>;
 }
 
 const PHONE_HERO_MAX = 768;
@@ -230,7 +223,7 @@ function EpisodeCard({ episode, palette, labels, renderRating, onOpen, onAction,
       <Text numberOfLines={1} style={[styles.linkText, { color: palette.text }]}>{episode.title}</Text>
       <Text numberOfLines={1} style={[styles.activity, { color: palette.textMuted }]}>{episode.subtitle}</Text>
     </Pressable>
-    <Pressable accessibilityRole="button" accessibilityLabel="Track Episode" onPress={() => onAction?.('track', episode)} style={pill}>
+    <Pressable accessibilityRole="button" accessibilityLabel={uiText("Track Episode")} onPress={() => onAction?.('track', episode)} style={pill}>
       <DetailActivitySubtitle text={watchedLabel} style={styles.linkText} color={palette.text} />
     </Pressable>
   </View>;
@@ -285,14 +278,14 @@ function EpisodeCard({ episode, palette, labels, renderRating, onOpen, onAction,
       {nativeAnime ? <View>
         <Text numberOfLines={nativeAnime && !expanded ? 3 : undefined} style={[styles.noteText, { color: palette.textSecondary }]}>{episode.overview}</Text>
         {nativeAnime && episode.overview?.length > 126 ? <Pressable accessibilityRole="button" onPress={() => setExpanded(value => !value)}>
-          <Text style={{ color: palette.accent, fontSize: 13, fontWeight: '600' }}>{expanded ? 'Show less' : 'Read more'}</Text>
+          <Text style={{ color: palette.accent, fontSize: 13, fontWeight: '600' }}>{expanded ? uiText('Show less') : uiText('Read more')}</Text>
         </Pressable> : null}
       </View> : <Text style={[styles.noteText, { color: palette.textSecondary }]}>{episode.overview}</Text>}
       {episode.watched && episode.endedLabel ? <Text style={[styles.activity, { color: palette.textMuted }]}>
         {episode.endedLabel}
       </Text> : null}
       <View style={styles.episodeFooter}>
-        {nativeAnime ? <Pressable accessibilityRole="button" accessibilityLabel="Track Episode" onPress={() => onAction?.('track', episode)} style={pill}>
+        {nativeAnime ? <Pressable accessibilityRole="button" accessibilityLabel={uiText("Track Episode")} onPress={() => onAction?.('track', episode)} style={pill}>
           <DetailActivitySubtitle text={watchedLabel} style={styles.linkText} color={palette.text} />
         </Pressable> : <View style={pill}><DetailActivitySubtitle text={watchedLabel} style={styles.linkText} color={palette.text} /></View>}
         {/* The cube button, as on the web rows: accent once collected, quiet until then. */}
@@ -340,12 +333,12 @@ export function DetailEpisodeCards({ title, count, order, orderLabel, onOrderCha
     <View style={styles.blockHeader}>
       <Text accessibilityRole="header" style={[styles.blockTitle, { color: palette.text }]}>{title}</Text>
       {nativeAnime ? <View style={styles.railControls}>
-        {[['grid', 'fourSquare', 'Card view'], ['list', 'list', 'List view']].map(([value, icon, label]) => <Pressable key={value}
+        {[['grid', 'fourSquare', uiText('Card view')], ['list', 'list', uiText('List view')]].map(([value, icon, label]) => <Pressable key={value}
           accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: layout === value }}
           onPress={() => setLayout(value)} style={[styles.roundButton, { backgroundColor: layout === value ? palette.accentStrong : palette.surface }]}>
           <Icon spec={actionIcons[icon]} size={16} color={layout === value ? palette.accentContrast : palette.textMuted} />
         </Pressable>)}
-        <Pressable accessibilityRole="button" accessibilityLabel="Toggle section" accessibilityState={{ expanded: !collapsed }}
+        <Pressable accessibilityRole="button" accessibilityLabel={uiText("Toggle section")} accessibilityState={{ expanded: !collapsed }}
           onPress={() => setCollapsed(value => !value)} style={styles.railControl}>
           <View style={collapsed ? null : styles.flipped}><Icon spec={actionIcons.chevronDown} size={16} color={palette.textMuted} /></View>
         </Pressable>
@@ -360,16 +353,16 @@ export function DetailEpisodeCards({ title, count, order, orderLabel, onOrderCha
       {episodes.map(episode => <EpisodeCard key={episode.key} episode={episode} palette={palette} labels={labels}
         nativeAnime={nativeAnime} list={layout === 'list'}
         renderRating={renderRating} onOpen={onOpen} onAction={onAction} onRate={onRate} />)}
-      {loadMore ? <Pressable accessibilityRole="button" disabled={loadingMore} onPress={onMore}
-        style={[styles.linkButton, { alignSelf: 'center', backgroundColor: palette.surfaceStrong }]}>
-        <Text style={[styles.linkText, { color: palette.text }]}>{loadingMore ? 'Loading…' : `Show ${loadMore.label}`}</Text>
-      </Pressable> : null}
+      {loadMore ? <View style={{ alignSelf: 'center' }}>
+        <Button palette={palette} tone="surface" busy={loadingMore} onPress={onMore}
+          pendingLabel={uiText('Loading…')} label={uiMessage("Show %(value_1)s", loadMore.label)} />
+      </View> : null}
     </>}
   </View>;
 }
 
 /** The web related-media grid (franchise collection, DLC): three cards a row, current title outlined. */
-export function DetailRelatedGrid({ title, items, palette, onOpen, current, moreLabel = 'Show more', lessLabel = 'Show less' }) {
+export function DetailRelatedGrid({ title, items, palette, onOpen, current, moreLabel = uiText('Show more'), lessLabel = uiText('Show less') }) {
   const [all, setAll] = React.useState(false);
   if (!items.length) return null;
   const shown = all ? items : items.slice(0, 6);
@@ -401,9 +394,9 @@ export function DetailIssueCards({ title = 'Issues', rows, total, loading, error
     <View style={styles.blockHeader}>
       <Text accessibilityRole="header" style={[styles.blockTitle, { color: palette.text }]}>{title}</Text>
       <View style={styles.railControls}>
-        {toggle('grid', 'fourSquare', 'Card view')}
-        {toggle('list', 'list', 'List view')}
-        <Pressable accessibilityRole="button" accessibilityLabel="Toggle section" accessibilityState={{ expanded: !collapsed }}
+        {toggle('grid', 'fourSquare', uiText('Card view'))}
+        {toggle('list', 'list', uiText('List view'))}
+        <Pressable accessibilityRole="button" accessibilityLabel={uiText("Toggle section")} accessibilityState={{ expanded: !collapsed }}
           onPress={() => setCollapsed(value => !value)} style={styles.railControl}>
           <View style={collapsed ? null : styles.flipped}><Icon spec={actionIcons.chevronDown} size={18} color={palette.text} /></View>
         </Pressable>
@@ -439,7 +432,7 @@ export function DetailIssueCards({ title = 'Issues', rows, total, loading, error
       {loading ? <ActivityIndicator color={palette.accent} /> : null}
       {error ? <Text style={[styles.empty, { color: palette.danger }]}>{error}</Text> : null}
       {rows.length < total ? <Pressable accessibilityRole="button" onPress={onMore} style={styles.showMore}>
-        <Text style={[styles.linkText, { color: palette.link }]}>{`Show ${Math.min(20, total - rows.length)} more`}</Text>
+        <Text style={[styles.linkText, { color: palette.link }]}>{uiMessage("Show %(value_1)s more", Math.min(20, total - rows.length))}</Text>
       </Pressable> : null}
     </>}
   </View>;
@@ -476,9 +469,6 @@ const styles = StyleSheet.create({
   scoreText: { flex: 1, minWidth: 0, gap: 2 },
   scoreBrand: { fontSize: 9, fontWeight: '800', letterSpacing: 1 },
   scoreValue: { fontSize: 18, lineHeight: 24, fontWeight: '600' },
-  graphScrim: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
-  graphCard: { width: '100%', maxWidth: 560, maxHeight: '85%', borderWidth: 1, borderRadius: 16, padding: 16, gap: 12 },
-  graphScroll: { maxHeight: 420 },
   graphRow: { flexDirection: 'row', alignItems: 'center', gap: 2, marginBottom: 2 },
   graphCorner: { width: 28, fontSize: 11, textAlign: 'center' },
   graphHead: { width: 40, fontSize: 11, fontWeight: '700', textAlign: 'center' },

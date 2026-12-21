@@ -1,7 +1,7 @@
+import { uiText } from './uiText';
 import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GroupedRow, separatorStyle } from './GroupedRows';
-import { Icon } from './Icon';
 import { IconButton } from './IconButton';
 import { actionIcons } from './actionIcons';
 import { systemFillColor } from './separatorColor';
@@ -68,8 +68,8 @@ export function NumberStepper({ value, min, max, step, label, onChange, palette,
         style={[styles.fieldInput, { backgroundColor: palette.surfaceStrong,
           borderColor: error ? palette.danger : (palette.inputBorder || palette.border), color: palette.text }, inputStyle]} />
       <View style={styles.fieldStepper}>
-        {button(1, chevronUp, labels.increase || 'Increase')}
-        {button(-1, actionIcons.chevronDown, labels.decrease || 'Decrease')}
+        {button(1, chevronUp, labels.increase || uiText('Increase'))}
+        {button(-1, actionIcons.chevronDown, labels.decrease || uiText('Decrease'))}
       </View>
     </View>;
   }
@@ -85,16 +85,16 @@ export function NumberStepper({ value, min, max, step, label, onChange, palette,
     <Text style={[styles.glyph, { color: palette.textSecondary }]}>{glyph}</Text>
   </Pressable>;
   return <View style={styles.stepper}>
-    {button(-1, '-', 'decrease')}
+    {button(-1, '-', uiText('decrease'))}
     <NumberInput value={number === null ? '' : formatScore(number)} min={min} max={max} decimal label={label}
       onChange={next => onChange(next)} palette={palette} width={88} align="center" />
-    {button(1, '+', 'increase')}
+    {button(1, '+', uiText('increase'))}
   </View>;
 }
 
 export function NumberPickerRow({
   label, icon, value, min, max, step = 1, open = false, onOpenChange, onChange, onClear,
-  placeholder = 'Not set', error, palette, renderWheel, startAt, inline = false, decimal = false, display,
+  placeholder = uiText('Not set'), error, palette, renderWheel, startAt, inline = false, decimal = false, display,
   variant, field, labels, inputRef, inputStyle,
 }) {
   if (variant === 'field') return <NumberStepper variant="field" field={field} value={value}
@@ -118,11 +118,9 @@ export function NumberPickerRow({
   return <View>
     <GroupedRow icon={icon} label={label} palette={palette}>
       <View style={styles.pills}>
-        {open && filled && onClear ? <Pressable accessibilityRole="button" accessibilityLabel={`${label}: clear`}
-          onPress={() => { onClear(); onOpenChange?.(false); }}
-          style={({ pressed }) => [styles.clear, { backgroundColor: fill, opacity: pressed ? 0.72 : 1 }]}>
-          <Icon spec={actionIcons.x} size={14} color={palette.textMuted} />
-        </Pressable> : null}
+        {open && filled && onClear ? <IconButton icon={actionIcons.x} label={`${label}: ${uiText('clear')}`}
+          size={30} iconSize={14} palette={{ ...palette, text: palette.textMuted, surface: fill, surfaceHover: fill }}
+          onPress={() => { onClear(); onOpenChange?.(false); }} /> : null}
         <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${shown || placeholder}`}
           accessibilityState={{ expanded: open }} onPress={() => onOpenChange?.(!open)}
           style={({ pressed }) => [styles.pill, { backgroundColor: fill, opacity: pressed ? 0.72 : 1 }]}>
@@ -143,7 +141,6 @@ const styles = StyleSheet.create({
   pills: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, minWidth: 0 },
   pill: { borderRadius: 17, paddingHorizontal: 12, paddingVertical: 6, minWidth: 48, alignItems: 'center' },
   pillText: { fontSize: 17 },
-  clear: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   panel: { alignItems: 'center', paddingVertical: 14 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   stepButton: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },

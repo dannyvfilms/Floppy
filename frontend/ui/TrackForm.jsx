@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from './uiText';
 import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Button } from './Button';
@@ -31,7 +32,7 @@ import { EDITION_REQUIRED_MESSAGE } from './floppyIdentity';
 
 const MOBILE_WEB_MAX_WIDTH = 1024;
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   title: 'Tracking',
   close: 'Close',
   loading: 'Loading',
@@ -46,7 +47,7 @@ const DEFAULT_LABELS = {
   maximum: 'Must be at most %s.',
   dateOrder: 'End date must be on or after the start date.',
   dateTime: {},
-};
+});
 
 const DEFAULT_PALETTE = {
   text: '#fafafa',
@@ -295,9 +296,9 @@ export function TrackForm({
     label: labels.presets || 'Presets', placeholder: labels.choosePreset || 'Choose', value: activePreset,
     onSelect: applyPreset,
     options: [
-      { value: 'start-now', label: labels.startNow || 'Start Now' },
-      ...(presetSource.suggestionDate ? [{ value: 'release-date', label: labels.releaseDate || 'Release Date' }] : []),
-      { value: 'just-finished', label: labels.justFinished || 'Just Finished' },
+      { value: 'start-now', label: labels.startNow || uiText('Start Now') },
+      ...(presetSource.suggestionDate ? [{ value: 'release-date', label: labels.releaseDate || uiText('Release Date') }] : []),
+      { value: 'just-finished', label: labels.justFinished || uiText('Just Finished') },
       { value: 'ended', label: labels.ended || 'Ended' },
     ],
   };
@@ -369,7 +370,7 @@ export function TrackForm({
     if (field.name === 'score' && field.ratingScale) {
       const summary = overallSummary(field.ratingScale, values);
       return <RatingScaleButton key={field.name} grouped icon={icon} label={field.label} error={error} palette={palette}
-        placeholder={labels.addRating || 'Add Rating'} value={summary.shown}
+        placeholder={labels.addRating || uiText('Add Rating')} value={summary.shown}
         onPress={openRating} />;
     }
     if (type === 'select') {
@@ -397,7 +398,7 @@ export function TrackForm({
     // a decimal comma reads as a point. A whole-number picker could not hold 7.5.
     if (field.name === 'score' && type === 'number') {
       return <ScoreRow key={field.name} field={field} value={value} icon={icon} error={error}
-        placeholder={labels.addRating || 'Add Rating'} palette={palette}
+        placeholder={labels.addRating || uiText('Add Rating')} palette={palette}
         onChange={next => change(field.name, next)} />;
     }
     // Number and text fields are one inline input; the stepper buttons are a web control.
@@ -429,7 +430,7 @@ export function TrackForm({
       const summary = overallSummary(field.ratingScale, values);
       control = <FormField label={field.label} required={field.required} help={field.help}
         error={fieldErrors[field.name]} palette={palette}>
-        <RatingScaleButton label={field.label} palette={inputPalette} placeholder={labels.addRating || 'Add Rating'}
+        <RatingScaleButton label={field.label} palette={inputPalette} placeholder={labels.addRating || uiText('Add Rating')}
           value={summary.shown} error={fieldErrors[field.name]}
           onPress={openRating} />
       </FormField>;
@@ -488,7 +489,7 @@ export function TrackForm({
   const notes = (model?.fields || []).filter(field => field.name === 'notes').map(field => <MarkdownNotes
     key={field.name} label={field.label} value={values[field.name] == null ? '' : values[field.name]}
     onChangeText={next => change(field.name, next)} hint={field.help}
-    placeholder={labels.notesPlaceholder || 'Add any notes or comments...'}
+    placeholder={labels.notesPlaceholder || uiText('Add any notes or comments...')}
     grouped={groupedRows} Preview={MarkdownRenderer}
     error={fieldErrors[field.name]} palette={groupedRows ? palette : inputPalette} />);
   const [shareState, setShareState] = useState('');
@@ -502,7 +503,7 @@ export function TrackForm({
       .then(result => setShareState(result === 'copied' ? 'copied' : ''))
       .catch(() => setShareState('failed')) : undefined}
     labels={{ ...labels.review, ...(shareState ? { share: shareState === 'copied'
-      ? (labels.review?.copied || 'Link copied') : (labels.review?.shareFailed || "Couldn't share") } : {}) }}
+      ? (labels.review?.copied || uiText('Link copied')) : (labels.review?.shareFailed || uiText("Couldn't share")) } : {}) }}
     disabled={busy} palette={palette} renderPicker={renderSelectPicker} /> : null;
   const deleteButton = model?.deleteAction && onDelete
     ? <Button label={labels.delete} tone="danger-solid" disabled={busy}

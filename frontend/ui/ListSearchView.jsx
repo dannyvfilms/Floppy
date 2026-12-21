@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import { Modal } from './Modal';
 import React from 'react';
 import {
@@ -35,7 +36,7 @@ const DEFAULT_PALETTE = {
   focusStyle: {},
 };
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   addTitle: 'Add an Item',
   recommendTitle: 'Recommend an Item',
   addSubtitle: 'Search for media to add directly to this list.',
@@ -79,7 +80,7 @@ const DEFAULT_LABELS = {
   smart: 'Smart lists update from their rules and do not support manual additions.',
   back: 'Back',
   closePreview: 'Close details',
-};
+});
 
 function mergePalette(palette) {
   return { ...DEFAULT_PALETTE, ...(palette || {}) };

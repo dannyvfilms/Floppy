@@ -160,9 +160,7 @@ def _most_engaged(data, media_type):
                     _duration(minutes),
                     image=row.get("album_image") or row.get("image") or "",
                     href=href,
-                    subtitle=_count(
-                        row.get("plays", 0), "%(count)s play", "%(count)s plays"
-                    ),
+                    subtitle=stats_utils.format_statistics_plays(row.get("plays", 0), media_type),
                 )
     ranked = data.get("top_played") or {}
     timed_boardgames = (
@@ -195,12 +193,12 @@ def _most_engaged(data, media_type):
         elif media_type in LISTENING:
             label = gettext("Most Listened")
         plays = row.get("play_count", 0)
-        unit = (
-            ("%(count)s session", "%(count)s sessions")
-            if media_type == "game"
-            else ("%(count)s play", "%(count)s plays")
-        )
-        secondary = _count(plays, *unit) if plays else ""
+        if media_type == "game":
+            secondary = _count(plays, "%(count)s session", "%(count)s sessions")
+        else:
+            secondary = stats_utils.format_statistics_plays(plays, media_type)
+        if not plays:
+            secondary = ""
     count_only = media_type == "boardgame" and not timed_boardgames
     metric = secondary if count_only else _duration(minutes)
     return (0 if count_only else minutes), _card(
@@ -278,11 +276,12 @@ def _duration(minutes):
     if minutes < 1:
         return gettext("<1m")
     hours, mins = divmod(int(minutes), 60)
-    return " ".join(
-        part
-        for part in (f"{hours}h" if hours else "", f"{mins}m" if mins else "")
-        if part
-    )
+    parts = []
+    if hours:
+        parts.append(gettext("%(value)sh") % {"value": hours})
+    if mins:
+        parts.append(gettext("%(value)sm") % {"value": mins})
+    return " ".join(parts)
 
 
 def _rank(card, *rank):
@@ -436,9 +435,7 @@ def _music_card(row, key, label, href):
             _duration(row["minutes"]),
             image=row.get("image") or "",
             href=href(row),
-            subtitle=_count(count, "%(count)s play", "%(count)s plays")
-            if count
-            else "",
+            subtitle=stats_utils.format_statistics_plays(count, "music") if count else "",
         ),
         row["minutes"],
         count,

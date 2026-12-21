@@ -1,3 +1,4 @@
+import { uiMessage } from './uiText';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { actionIcons } from './actionIcons';
@@ -11,7 +12,7 @@ import { Button } from './Button';
 export function SheetBackButton({ label, onPress, palette }) {
   const tint = palette.link || palette.text;
   return <View style={styles.slot}>
-    <Button label={label} icon={actionIcons.chevronLeft} accessibilityLabel={`Back to ${label}`}
+    <Button label={label} icon={actionIcons.chevronLeft} accessibilityLabel={uiMessage('Back to %(value_1)s', label)}
       size="sm" tone="ghost" onPress={onPress}
       palette={{ ...palette, ghost: {
         background: 'transparent', pressed: palette.surfaceStrong, hovered: palette.surfaceStrong,

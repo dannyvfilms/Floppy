@@ -11,6 +11,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.http import urlencode
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_noop
 from django.views.decorators.http import require_GET, require_POST
 
 from app.log_safety import redact_secrets
@@ -172,7 +173,7 @@ ACCOUNT_CONNECTIONS = {
                                               ("password", "Password", "password", "Your Pocket Casts password", True))),
     "tautulli": ("Connect Tautulli", (("base_url", "Tautulli URL", "url", "http://tautulli:8181", True),
                                       ("api_key", "API Key", "password", "Tautulli API key", True))),
-    "youtube": ("Connect YouTube", (("cookie", "cURL", "password", "Paste the copied cURL command", True),)),
+    "youtube": ("Connect YouTube", (("cookie", "cURL", "password", gettext_noop("Paste the copied cURL command"), True),)),
     "koito": ("Connect Koito", (("base_url", "Koito Server URL", "url", "https://koito.example.com", True),
                                 ("api_key", "API Key", "password", "Koito API key", True))),
     "lastfm": ("Connect Last.fm", (("lastfm_username", "Last.fm Username", "text", "Your Last.fm username", True),)),
@@ -298,7 +299,7 @@ def provider_detail(request, slug):
             attention=any(row.last_error_message for row in instances),
             fields=[{"name": "name", "label": _("Label (optional)"), "type": "text", "placeholder": _("Label (optional)"), "required": False},
                     {"name": "base_url", "label": _("Server URL"), "type": "url", "placeholder": url_hint},
-                    {"name": "api_key", "label": key_label, "type": "password", "placeholder": key_label}],
+                    {"name": "api_key", "label": _(key_label), "type": "password", "placeholder": _(key_label)}],
             messages={"disconnected": _(first) % {"name": label}, "connected": _(another) % {"name": label},
                       "attention": _(another) % {"name": label}},
             follow_up=None, connect_url=reverse(f"{slug}_connect"), disconnect_url=reverse(f"{slug}_disconnect"),

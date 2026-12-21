@@ -1,10 +1,12 @@
+import { uiLabels, uiMessage, uiText } from '../ui/uiText';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button } from '../ui/Button';
 import { DeviceConnectCard } from '../ui/DeviceConnect';
 import { GroupNote, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
+import { EditorActions } from '../ui/MediaCardFormControls';
 
-export const providerLinkCopy = {
+export const providerLinkCopy = uiLabels({
   title: 'Connect your account',
   copy: 'Sign in to this service from the app. You approve Floppy on the service, then return here.',
   deviceCopy: 'Enter this code on the service to approve Floppy.',
@@ -14,7 +16,7 @@ export const providerLinkCopy = {
   redirectWaiting: 'Finish signing in in your browser, then return to Floppy.',
   redirectDone: 'Check connection',
   failed: 'Could not start the connection. Try again.',
-};
+});
 
 /**
  * Connect a provider that signs in through a device code or a browser redirect.
@@ -101,17 +103,15 @@ export function ProviderLinkCard({
 
   if (phase === 'device' && device) {
     return <DeviceConnectCard code={device.userCode} state={wait.state} error={wait.error}
-      title={label ? `Connect ${label}` : copy.title} description={copy.deviceCopy}
+      title={label ? uiMessage("Connect %(value_1)s", label) : copy.title} description={copy.deviceCopy}
       palette={palette} onCopy={onCopy} onOpen={() => onOpenUrl?.(device.openUrl || device.verificationUrl)}
       onCancel={cancel} onRetry={start} />;
   }
   if (phase === 'redirect') {
     return <View style={styles.section}>
       <RowGroup title={copy.title} palette={palette} note={copy.redirectWaiting} />
-      <View style={styles.row}>
-        <Button label={copy.redirectDone} onPress={() => onConnected?.()} palette={buttonPalette} />
-        <Button label="Cancel" tone="surface" onPress={() => setPhase('idle')} palette={buttonPalette} />
-      </View>
+      <EditorActions label={copy.redirectDone} cancelLabel={uiText("Cancel")}
+        onSubmit={() => onConnected?.()} onCancel={() => setPhase('idle')} palette={{ ...palette, ...buttonPalette }} />
     </View>;
   }
   if (renderIdle) return renderIdle({ onConnect: start, busy: phase === 'starting', error });
@@ -121,12 +121,11 @@ export function ProviderLinkCard({
         autoComplete="off" autoCapitalize="none" value={serverUrl} onChangeText={setServerUrl} palette={palette} /> : null}
     </RowGroup>
     {error ? <GroupNote tone="danger" palette={palette}>{error}</GroupNote> : null}
-    <Button label={phase === 'starting' ? copy.starting : copy.action} busy={phase === 'starting'} width="full"
+    <Button label={copy.action} pendingLabel={copy.starting} busy={phase === 'starting'} width="full"
       disabled={phase === 'starting' || (needsServerUrl && !serverUrl.trim())} onPress={start} palette={buttonPalette} />
   </View>;
 }
 
 const styles = StyleSheet.create({
   section: { gap: 10 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

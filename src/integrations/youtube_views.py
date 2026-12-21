@@ -7,6 +7,7 @@ import logging
 
 from django.contrib import messages
 from django.urls import reverse
+from django.utils.translation import gettext
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_POST
 
@@ -76,7 +77,7 @@ def youtube_connect(request):
         )
         is not False
     ):
-        messages.success(request, "Connected YouTube. Syncing recent history.")
+        messages.success(request, gettext("Connected YouTube. Syncing recent history."))
     return _redirect(request, connected_slug="youtube")
 
 
@@ -84,7 +85,7 @@ def youtube_connect(request):
 def import_youtube_history(request):
     """Sync now, or also bring in all older history."""
     if not YouTubeAccount.objects.filter(user=request.user).exists():
-        messages.error(request, "Connect a YouTube account first.")
+        messages.error(request, gettext("Connect a YouTube account first."))
         return _redirect(request)
     full = request.POST.get("full") == "on"
     if (
@@ -116,7 +117,6 @@ def youtube_disconnect(request):
     _run_with_lock_retry("disconnect YouTube", _disconnect)
     messages.info(
         request,
-        "Disconnected YouTube. To end the session itself, sign it out in your "
-        "Google account's device list.",
+        gettext("Disconnected YouTube. To end the session itself, sign it out in your Google account's device list."),
     )
     return _redirect(request)

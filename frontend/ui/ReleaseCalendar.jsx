@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from './uiText';
 import { Modal, ModalCloseButton } from './Modal';
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -38,7 +39,7 @@ const DEFAULT_PALETTE = {
   overlay: 'rgba(24, 24, 27, 0.78)',
 };
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   filters: 'Filters',
   all: 'All',
   none: 'None',
@@ -60,16 +61,16 @@ const DEFAULT_LABELS = {
   nextMonth: 'Next month',
   filterCalendar: 'Filter calendar by media type',
   preferences: 'Preferences',
-};
+});
 
 const MENU_LABELS = {
-  menu: 'Calendar Actions',
-  today: 'Go to Today',
-  fetch: 'Fetch New Releases',
-  download: 'Download Calendar',
-  weekStart: 'Week starts on',
-  monday: 'Monday',
-  sunday: 'Sunday',
+  menu: uiText('Calendar Actions'),
+  today: uiText('Go to Today'),
+  fetch: uiText('Fetch New Releases'),
+  download: uiText('Download Calendar'),
+  weekStart: uiText('Week starts on'),
+  monday: uiText('Monday'),
+  sunday: uiText('Sunday'),
 };
 
 function groupFor(mediaType) {
@@ -524,7 +525,7 @@ export function ReleaseCalendar({
             <Text style={styles.navText}>‹</Text>
           </Pressable>
           <Text style={styles.monthTitle}>{monthName} {year}</Text>
-          {monthLoading ? <ActivityIndicator size="small" color={colors.textMuted} accessibilityLabel="Loading calendar" /> : null}
+          {monthLoading ? <ActivityIndicator size="small" color={colors.textMuted} accessibilityLabel={uiText("Loading calendar")} /> : null}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={copy.nextMonth}
@@ -614,7 +615,7 @@ export function ReleaseCalendar({
           <View style={styles.agendaHeading}>
             <View style={styles.mobileDateLine}>
               <Text style={styles.agendaTitle}>{dayLabels[String(activeDay)] ? `${monthName} ${activeDay}, ${year}` : copy.agenda}</Text>
-              {monthLoading ? <ActivityIndicator size="small" color={colors.textMuted} accessibilityLabel="Loading calendar" /> : null}
+              {monthLoading ? <ActivityIndicator size="small" color={colors.textMuted} accessibilityLabel={uiText("Loading calendar")} /> : null}
             </View>
             <Text style={styles.agendaCount}>{initialLoading ? ' ' : `${selectedReleases.length} ${selectedReleases.length === 1 ? copy.release : copy.releases}`}</Text>
           </View>

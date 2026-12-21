@@ -1,3 +1,4 @@
+import { uiMessage, uiText } from './uiText';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { FormStatus } from './MediaCardFormControls';
@@ -44,16 +45,16 @@ function Insight({ headline, sentence, color, palette, large }) {
   </View>;
 }
 
-function Empty({ palette, text = 'Nothing logged in this period.' }) {
+function Empty({ palette, text = uiText('Nothing logged in this period.') }) {
   return <View style={styles.empty}><FormStatus message={text} palette={palette} /></View>;
 }
 
 function Scale({ color, palette, unit }) {
   return <View style={styles.scale}>
-    <Text style={[styles.axis, { color: palette.textMuted }]}>Fewer</Text>
+    <Text style={[styles.axis, { color: palette.textMuted }]}>{uiText("Fewer")}</Text>
     {LEVEL_OPACITY.map((opacity, level) => <View key={level}
       style={[styles.swatch, { opacity, backgroundColor: level ? color : palette.surfaceStrong }]} />)}
-    <Text style={[styles.axis, { color: palette.textMuted }]}>More {unit}</Text>
+    <Text style={[styles.axis, { color: palette.textMuted }]}>{unit === 'plays' ? uiText('More plays') : uiText('More activity')}</Text>
   </View>;
 }
 
@@ -122,7 +123,7 @@ function TrendCard({ kind, series, paired, palette }) {
   const picked = model.bars[active];
   return <View style={styles.body}>
     <Insight large headline={model.headline} color={color} palette={palette}
-      sentence={picked ? `${picked.name}: ${picked.value > 0 ? hoursText(picked.value) : 'nothing logged'}.` : model.sentence} />
+      sentence={picked ? `${picked.name}: ${picked.value > 0 ? hoursText(picked.value) : uiText('nothing logged')}.` : model.sentence} />
     <TrendBars bars={model.bars} leader={model.leader} active={active} onPick={setActive} color={color}
       palette={palette} paired={paired} keepLeader labelEvery={slot => kind === 'time' ? 1 : slot > 0 && slot < 30 ? 2 : 1} />
   </View>;
@@ -181,13 +182,13 @@ function RhythmChart({ chart, width, palette }) {
   const columns = Array.from({ length: HOURS }, (_, hour) => matrix.map(counts => (
     { count: counts[hour], level: intensity(counts[hour], peak.count) })));
   const sentence = picked
-    ? `${DAYS[picked.row]} at ${hourName(picked.column)}: ${plural(picked.cell.count || 0, 'play')}.`
-    : `Your liveliest slot, with ${plural(peak.count, 'play')}. Tap any square.`;
+    ? uiMessage('%(value_1)s at %(value_2)s: %(value_3)s.', uiText(DAYS[picked.row]), hourName(picked.column), plural(picked.cell.count || 0, 'play'))
+    : uiMessage("Your liveliest slot, with %(value_1)s. Tap any square.", plural(peak.count, 'play'));
   return <View style={styles.body}>
-    <Insight headline={`${DAYS[peak.day]}s at ${hourName(peak.hour)}`} sentence={sentence} color={color} palette={palette} />
+    <Insight headline={uiMessage('%(value_1)ss at %(value_2)s', uiText(DAYS[peak.day]), hourName(peak.hour))} sentence={sentence} color={color} palette={palette} />
     <SquareGrid columns={columns} size={size} color={color} picked={picked} palette={palette} onPick={setPicked}
       captions={HOUR_TICKS.map(tick => ({ index: tick, label: hourName(tick) }))} captionWidth={44}
-      label={`Plays by weekday and hour, Monday to Sunday. Busiest: ${DAYS[peak.day]} at ${hourName(peak.hour)}.`} />
+      label={uiMessage("Plays by weekday and hour, Monday to Sunday. Busiest: %(value_1)s at %(value_2)s.", uiText(DAYS[peak.day]), hourName(peak.hour))} />
     <Scale color={color} palette={palette} unit="plays" />
   </View>;
 }
@@ -195,7 +196,7 @@ function RhythmChart({ chart, width, palette }) {
 function heatmapWhen(key, unit) {
   if (unit === 'month') return shortDate(`${key}-01`, { month: 'long', year: 'numeric' });
   const day = shortDate(key, { ...(unit === 'day' ? { weekday: 'short' } : {}), month: 'short', day: 'numeric', year: 'numeric' });
-  return unit === 'week' ? `Week of ${day}` : day;
+  return unit === 'week' ? uiMessage("Week of %(value_1)s", day) : day;
 }
 
 function HeatmapChart({ chart, width, unit, palette }) {
@@ -209,12 +210,12 @@ function HeatmapChart({ chart, width, unit, palette }) {
   const captionWidth = unit === 'month' ? 16 : 44;
   const sentence = picked
     ? `${heatmapWhen(picked.cell.key, unit)}: ${plural(picked.cell.count, 'activity', 'activities')}.`
-    : `${plural(model.activities, 'activity', 'activities')} logged in this period. Tap any square.`;
+    : uiMessage("%(value_1)s logged in this period. Tap any square.", plural(model.activities, 'activity', 'activities'));
   return <View style={styles.body}>
     <Insight headline={plural(model.activeDays, 'active day')} sentence={sentence} color={color} palette={palette} />
     <SquareGrid testID="stats-activity-heatmap" columns={columns} size={size} color={color} picked={picked} palette={palette}
       onPick={setPicked} captions={spacedCaptions(captions, size, unit === 'month' ? 9 : 36)} captionWidth={captionWidth}
-      label={`Calendar of activity, one square per ${unit}: ${plural(model.activeDays, 'active day')}.`} />
+      label={uiMessage("Calendar of activity, one square per %(value_1)s: %(value_2)s.", uiText(unit), plural(model.activeDays, 'active day'))} />
     <Scale color={color} palette={palette} unit="activity" />
   </View>;
 }
@@ -231,15 +232,15 @@ function MediaHoursChart({ daily, selectedTypes, palette }) {
   const picked = model.buckets[active];
   const sentence = picked
     ? `${picked.name}: ${picked.total > 0 ? model.series.map((item, index) => picked.values[index] > 0
-      ? `${item.label} ${hoursText(picked.values[index])}` : '').filter(Boolean).join(', ') : 'nothing logged'}.`
-    : `${leading.label} leads with ${hoursText(leading.total)}.`;
+      ? `${item.label} ${hoursText(picked.values[index])}` : '').filter(Boolean).join(', ') : uiText('nothing logged')}.`
+    : uiMessage("%(value_1)s leads with %(value_2)s.", leading.label, hoursText(leading.total));
   const slot = width / model.buckets.length;
   const every = slot > 0 ? Math.max(1, Math.ceil(52 / slot)) : 1;
   const unit = { day: 'Each bar is a day.', week: 'Each bar is a week.', month: 'Each bar is a month.', year: 'Each bar is a year.' }[model.unit];
   return <View style={styles.body}>
     <Insight headline={hoursText(model.total)} sentence={sentence} color={tintFor(palette, ['link', '#3546a3'])} palette={palette} />
     <View onLayout={event => setWidth(event.nativeEvent.layout.width)}>
-      <Text style={[styles.axis, { color: palette.textMuted }]}>{unit} Tallest: {hoursText(model.peak)}.</Text>
+      <Text style={[styles.axis, { color: palette.textMuted }]}>{uiText(unit)} {uiText("Tallest:")} {hoursText(model.peak)}.</Text>
       <View style={[styles.hoursBars, { height: BAR_HEIGHT, borderColor: palette.border }]}>
         {model.buckets.map((bucket, index) => <Pressable key={bucket.key} testID="stats-activity-hours-bar"
           accessibilityRole="button" accessibilityLabel={`${bucket.name}, ${hoursText(bucket.total)}`}
@@ -294,26 +295,26 @@ export function StatisticsActivity({ activity, selectedTypes = [], palette, Menu
   // Exact widths: iOS does not keep flex shares at one third and two thirds.
   // flexShrink keeps both cards on screen while a fold or rotation is measured.
   const column = share => (paired ? { width: Math.floor((width - CARD_GAP) * share / 3), flexShrink: 1 } : null);
-  const menu = (id, title, options, value, change, key, short = options) => <Menu id={id} label={short[value]}
-    accessibilityLabel={`${title}: ${options[value]}`} compact align="end" closeLabel="Close" palette={palette}
-    items={Object.entries(options).map(([option, label]) => ({ value: option, label, checked: option === value,
+  const menu = (id, title, options, value, change, key, short = options) => <Menu id={id} label={uiText(short[value])}
+    accessibilityLabel={`${title}: ${uiText(options[value])}`} compact align="end" closeLabel={uiText("Close")} palette={palette}
+    items={Object.entries(options).map(([option, label]) => ({ value: option, label: uiText(label), checked: option === value,
       onPress: () => { change(option); onPreference?.(key, option); } }))} />;
   const card = [styles.card, { backgroundColor: palette.surface, borderColor: palette.border }];
 
   return <View testID="stats-activity" onLayout={event => setWidth(event.nativeEvent.layout.width)}
     style={[styles.sections, paired && styles.sideBySide]}>
     <View testID="stats-activity-trends" style={[styles.column, column(1)]}>
-      <StatisticsSectionHeading title="Activity Trends" subtitle="Your busiest times."
+      <StatisticsSectionHeading title={uiText("Activity Trends")} subtitle={uiText("Your busiest times.")}
         icon="calendar" tint={palette.ratingStar} palette={palette}
-        menu={menu('activity-trend', 'Activity Trends', TREND_OPTIONS, trend, setTrend, 'statistics_activity_trend', TREND_SHORT)} />
+        menu={menu('activity-trend', uiText('Activity Trends'), TREND_OPTIONS, trend, setTrend, 'statistics_activity_trend', TREND_SHORT)} />
       <View style={card}>
         <TrendCard kind={trend} series={charts[TREND_SERIES[trend]]} paired={paired} palette={palette} />
       </View>
     </View>
     <View testID="stats-activity-overview" style={[styles.column, column(2)]}>
-      <StatisticsSectionHeading title="Activity Overview" subtitle={view === 'heatmap' ? `One square per ${unit}.` : VIEW_COPY[view]}
+      <StatisticsSectionHeading title={uiText("Activity Overview")} subtitle={view === 'heatmap' ? uiMessage("One square per %(value_1)s.", uiText(unit)) : uiText(VIEW_COPY[view])}
         icon="pulse" tint={palette.link} palette={palette}
-        menu={menu('activity-view', 'Activity Overview', VIEW_OPTIONS, view, setView, 'statistics_activity_view')} />
+        menu={menu('activity-view', uiText('Activity Overview'), VIEW_OPTIONS, view, setView, 'statistics_activity_view')} />
       <View style={card}>
         <View style={styles.body} onLayout={event => setOverviewWidth(event.nativeEvent.layout.width)}>
           {!overviewWidth ? null : view === 'rhythm'

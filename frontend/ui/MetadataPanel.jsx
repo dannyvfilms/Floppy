@@ -5,6 +5,7 @@ import { Button } from './Button';
 import { RowGroup, GroupedRow, GroupHeading, GroupedSelectRow, GroupedTextRow } from './GroupedRows';
 import { DateTimePicker } from './DateTimePicker';
 import { RelatedMediaRow } from './DetailSecondary';
+import { uiText } from './uiText';
 
 // One section of the Tracking window's Metadata tab, built from the same grouped-card rows as
 // the Collection tab and the Media Details sidebar. Props only: the platform adapter owns the
@@ -26,7 +27,7 @@ export function MetadataSection({
     }
     if (spec.type === 'association') {
       control = <GroupedRow icon={icon} label={spec.label} value={spec.value} palette={palette} wrap
-        accessory={<Button label={spec.removeLabel || 'Remove'} tone="surface" palette={palette}
+        accessory={<Button label={spec.removeLabel || uiText('Remove')} tone="surface" palette={palette}
           disabled={busy} onPress={() => onRemoveAssociation?.(spec)} />} />;
     } else if (spec.type === 'value') {
       control = <GroupedRow icon={icon} label={spec.label} value={spec.value} palette={palette} />;
@@ -70,7 +71,7 @@ export function MetadataSection({
     {model.search ? <>
       {model.search.help ? <Text style={[styles.help, muted]}>{model.search.help}</Text> : null}
       <RowGroup palette={palette} variant={variant}>
-        <GroupedTextRow label={model.search.label || 'Search'} value={query} onChangeText={onQuery}
+        <GroupedTextRow label={model.search.label || uiText('Search')} value={query} onChangeText={onQuery}
           onFocus={onSearchFocus} placeholder={model.search.placeholder} palette={palette} />
       </RowGroup>
       {results}

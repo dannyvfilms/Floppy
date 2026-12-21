@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Icon } from './Icon';
@@ -6,7 +7,7 @@ import { FormError, FormStatus, FormTextField } from './MediaCardFormControls';
 import { SelectField } from './SelectField';
 import { GroupedTabBody } from './TrackTabsGrouped';
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   general: 'General',
   loading: 'Loading',
   loadFailed: "Couldn't load this tab.",
@@ -37,7 +38,7 @@ const DEFAULT_LABELS = {
   hide: 'Hide from Discover',
   unhide: 'Show in Discover',
   discoverFailed: "Couldn't update Discover.",
-};
+});
 
 const DEFAULT_PALETTE = {
   text: '#fafafa',

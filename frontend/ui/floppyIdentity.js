@@ -1,7 +1,9 @@
+import { uiLabels } from './uiText.js';
+
 export const FLOPPY_KINDS = ['movie', 'show', 'season', 'episode'];
 export const FLOPPY_UUID_PATTERN = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 
-export const METADATA_FIELDS = {
+export const METADATA_FIELDS = uiLabels({
   title: 'Title',
   description: 'Description',
   poster: 'Poster',
@@ -9,7 +11,7 @@ export const METADATA_FIELDS = {
   logo: 'Logo',
   episode_thumbnail: 'Episode thumbnail',
   release_date: 'Release date',
-};
+});
 
 export const METADATA_PROVIDERS = {
   tmdb: 'TMDB',

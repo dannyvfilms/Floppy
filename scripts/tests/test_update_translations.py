@@ -83,6 +83,47 @@ class InlineExtractionTests(unittest.TestCase):
             ["gettext('No libraries available');", "gettext('Still present');"],
         )
 
+    @unittest.skipUnless(
+        shutil.which("node") and (SCRIPT.parents[1] / "node_modules/@babel/parser").is_dir(),
+        "The frontend dependencies are required",
+    )
+    def test_react_extraction_only_includes_static_messages(self):
+        """Extract JSX, nested labels and plurals without evaluating user data."""
+        with tempfile.TemporaryDirectory() as temporary:
+            project = Path(temporary)
+            (project / "frontend").mkdir()
+            (project / "frontend/Demo.jsx").write_text(
+                "const labels = uiLabels({title: 'Title', nested: ['One', 'Two']});\n"
+                "const view = <Text>{uiText(flag ? 'Save' : 'Done')}</Text>;\n"
+                "uiCount('One file', 'Many files', count);\n"
+                "uiCount('One play', 'Many plays', count, 'listening');\n"
+                "uiCount('Private', 'More', count, user.name);\n"
+                "uiMessage('Name: %(value_1)s', 'Private');\n"
+                "uiText(user.name); uiText(`Dynamic ${value}`);",
+                encoding="utf-8",
+            )
+            (project / "frontend/insights.mjs").write_text(
+                "uiCount('One day', 'Many days', count);",
+                encoding="utf-8",
+            )
+            generated = project / "generated"
+            translations.write_ui_sources(project / "src", generated)
+            self.assertEqual(
+                (generated / "frontend/insights.mjs.js").read_text("utf-8").strip(),
+                'ngettext("One day", "Many days", 2);',
+            )
+            output = (generated / "frontend/Demo.jsx.js").read_text("utf-8")
+            self.assertCountEqual(
+                output.splitlines(),
+                [
+                    'gettext("Title");', 'gettext("One");', 'gettext("Two");',
+                    'gettext("Save");', 'gettext("Done");',
+                    'ngettext("One file", "Many files", 2);',
+                    'npgettext("listening", "One play", "Many plays", 2);',
+                    'gettext("Name: %(value_1)s");',
+                ],
+            )
+
     def test_cleanup_on_failed_django_command(self):
         """A failed catalog refresh cannot leave generated sources in the tree."""
         with tempfile.TemporaryDirectory() as temporary:
@@ -164,11 +205,16 @@ class InlineExtractionTests(unittest.TestCase):
                 js_catalog.replace(
                     'msgid "Inline message"\nmsgstr ""',
                     'msgid "Inline message"\nmsgstr "Inline-Nachricht"',
-                ),
+                )
+                + '\n# Runtime label.\nmsgctxt "menu"\nmsgid "Remote"\nmsgstr "Fern"\n'
+                + '\nmsgid "Removed"\nmsgstr "Entfernt"\n',
                 encoding="utf-8",
             )
             translations.update_catalogs(root, ["de"])
-            self.assertIn('msgstr "Inline-Nachricht"', js_path.read_text("utf-8"))
+            updated = js_path.read_text("utf-8")
+            self.assertIn('msgstr "Inline-Nachricht"', updated)
+            self.assertIn('\nmsgctxt "menu"\nmsgid "Remote"\nmsgstr "Fern"', updated)
+            self.assertIn('#~ msgid "Removed"', updated)
             self.assertFalse((root / "inline_translation_extraction").exists())
 
     @unittest.skipUnless(shutil.which("xgettext"), "GNU gettext is not installed")

@@ -27,6 +27,7 @@ import uuid
 
 from django.core.cache import cache
 from django.utils import timezone
+from django.utils.translation import gettext
 
 from app import helpers, live_playback
 from app.checkin import SETTLE_DELAY_SECONDS, SOURCE_LABEL, CheckInError
@@ -285,11 +286,11 @@ def _elapsed(record):
 def pause(user, source, media_type, media_id):
     """Pause a game without ending its entry or counting time spent paused."""
     if media_type != MediaTypes.GAME.value:
-        msg = "This check-in cannot be paused."
+        msg = gettext("This check-in cannot be paused.")
         raise CheckInError(msg)
     record = _active_record(user, source, media_type, media_id)
     if record.get("paused_at_ts") is not None:
-        msg = "This check-in is already paused."
+        msg = gettext("This check-in is already paused.")
         raise CheckInError(msg)
     elapsed = _elapsed(record)
     minutes = math.ceil(elapsed / 60)
@@ -307,11 +308,11 @@ def pause(user, source, media_type, media_id):
 def resume(user, source, media_type, media_id):
     """Resume the same game entry with its previously measured time."""
     if media_type != MediaTypes.GAME.value:
-        msg = "This check-in cannot be resumed."
+        msg = gettext("This check-in cannot be resumed.")
         raise CheckInError(msg)
     record = _active_record(user, source, media_type, media_id)
     if record.get("paused_at_ts") is None:
-        msg = "This check-in is already running."
+        msg = gettext("This check-in is already running.")
         raise CheckInError(msg)
     now = _now_ts()
     remaining = max(1, SESSION_TIMEOUT_SECONDS - record.get("elapsed_seconds", 0))

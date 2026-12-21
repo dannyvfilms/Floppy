@@ -1,3 +1,4 @@
+import { uiLabels, uiMessage, uiText } from './uiText';
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from './Button';
@@ -6,7 +7,7 @@ import { sectionSpacing } from './sectionSpacing';
 import { FormError, FormHeader, FormSelect, FormStatus, FormTextField } from './MediaCardFormControls';
 import { ALL_LISTS, listsCount, listsCountLabel, visibleLists } from './mediaCardForms';
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   title: 'Lists',
   close: 'Close',
   loading: 'Loading',
@@ -28,7 +29,7 @@ const DEFAULT_LABELS = {
   createSubmit: 'Create',
   createFailed: "Couldn't create this list. Please try again.",
   cancel: 'Cancel',
-};
+});
 
 const DEFAULT_PALETTE = {
   text: '#fafafa',
@@ -47,9 +48,9 @@ function text(labels, key, value = '') {
 
 // Single destination picker. The full membership editor below also supports removal and creation.
 export function ListDestinationRows({ lists, loading, error, savingId, palette, onChoose, onRetry }) {
-  if (loading) return <FormStatus message="Loading lists…" tone="loading" palette={palette} />;
+  if (loading) return <FormStatus message={uiText("Loading lists…")} tone="loading" palette={palette} />;
   if (!error && !lists.length) return <FormStatus palette={palette}
-    message="You have no lists you can add to yet. Create one from the Lists page." />;
+    message={uiText("You have no lists you can add to yet. Create one from the Lists page.")} />;
   return <View style={styles.stack}>
     <FormError message={error} palette={palette} />
     {lists.length ? <RowGroup variant="inset" palette={palette}>
@@ -58,10 +59,10 @@ export function ListDestinationRows({ lists, loading, error, savingId, palette, 
         const saving = savingId === list.id;
         return <GroupedRow key={list.id} label={list.name} palette={palette} multiline
           value={saving ? 'Adding…' : `${count} ${count === 1 ? 'item' : 'items'}`}
-          accessibilityLabel={saving ? `Adding to ${list.name}` : `Add to ${list.name}`}
+          accessibilityLabel={saving ? uiMessage("Adding to %(value_1)s", list.name) : uiMessage("Add to %(value_1)s", list.name)}
           disabled={savingId != null} onPress={() => onChoose(list)} />;
       })}
-    </RowGroup> : onRetry ? <Button label="Retry" tone="surface" palette={palette} onPress={onRetry} /> : null}
+    </RowGroup> : onRetry ? <Button label={uiText("Retry")} tone="surface" palette={palette} onPress={onRetry} /> : null}
   </View>;
 }
 

@@ -1,3 +1,4 @@
+import { uiCount, uiLabels, uiMessage, uiText } from './uiText';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { actionIcons } from './actionIcons';
@@ -9,7 +10,7 @@ import { ToolbarMenu } from './StatisticsToolbar';
 
 const ROW_HEIGHT = 76;
 const VISIBLE_ROWS = 6;
-const CONTENT_MODES = { overall: 'Highlight', time: 'Combined', rated: 'Rated', types: 'Media Types' };
+const CONTENT_MODES = uiLabels({ overall: 'Highlight', time: 'Combined', rated: 'Rated', types: 'Media Types' });
 const TYPE_COLORS = {
   movie: 'warning', tv: 'success', anime: 'link', game: 'ratingStar',
   podcast: 'link', music: 'streak', book: 'success', manga: 'streak',
@@ -24,22 +25,22 @@ export const TYPE_ICONS = {
   podcast: 'audioLines', music: 'disc', book: 'book', manga: 'book', comic: 'book',
 };
 const INTEREST_LABELS = {
-  genres: 'Genre', tags: 'Tag', studios: 'Studio', authors: 'Author', years: 'Release Year', decades: 'Decade', countries: 'Country',
-  languages: 'Language', platforms: 'Platform', artists: 'Artist', albums: 'Album',
+  genres: uiText('Genre'), tags: uiText('Tag'), studios: uiText('Studio'), authors: uiText('Author'), years: uiText('Release Year'), decades: uiText('Decade'), countries: uiText('Country'),
+  languages: uiText('Language'), platforms: uiText('Platform'), artists: uiText('Artist'), albums: uiText('Album'),
 };
 const INTEREST_UNITS = { platforms: 'game', artists: 'track', albums: 'track' };
 const duration = minutes => {
   const total = Math.round(minutes || 0);
   const hours = Math.floor(total / 60);
   const rest = total % 60;
-  return hours ? `${hours}h ${String(rest).padStart(2, '0')}min` : `${rest}min`;
+  return hours ? uiMessage("%(value_1)sh %(value_2)smin", hours, String(rest).padStart(2, '0')) : uiMessage("%(value_1)smin", rest);
 };
 const platformFamily = title => {
   if (/playstation|\bps[1-5pv]\b/i.test(title)) return 'PlayStation';
   if (/nintendo|\bwii\b|\bgame\s?boy\b|\b(?:snes|nes|3ds|ds)\b/i.test(title)) return 'Nintendo';
   if (/xbox/i.test(title)) return 'Xbox';
   if (/sega|dreamcast|genesis|mega drive/i.test(title)) return 'Sega';
-  return 'Platform';
+  return uiText('Platform');
 };
 
 // S-HEAD-SELECT: the heading line is [badge] title + subtitle, with the section's one primary
@@ -78,7 +79,7 @@ function mediaTypeRows(data, kinds) {
       key: `type:${kind}`,
       kind,
       title: label,
-      typeLabel: 'Media Type',
+      typeLabel: uiText('Media Type'),
       minutes: data.totals[kind],
       count: total?.count || 0,
       unit: total?.count === 1 ? total.unit.replace(/s$/, '') : total?.unit,
@@ -88,10 +89,29 @@ function mediaTypeRows(data, kinds) {
   }).sort(timeOrder);
 }
 
+function countLabel({ count, unit, kind }) {
+  if (!unit || !(count > 0)) return '';
+  switch (unit.replace(/s$/, '')) {
+    case 'play':
+      if (kind === 'boardgame') return uiCount('%(count)s play', '%(count)s plays', count, 'board game');
+      if (kind === 'music' || kind === 'podcast') return uiCount('%(count)s play', '%(count)s plays', count, 'listening');
+      return uiCount('%(count)s play', '%(count)s plays', count);
+    case 'episode': return uiCount('%(count)s episode', '%(count)s episodes', count);
+    case 'chapter': return uiCount('%(count)s chapter', '%(count)s chapters', count);
+    case 'issue': return uiCount('%(count)s issue', '%(count)s issues', count);
+    case 'page': return uiCount('%(count)s page', '%(count)s pages', count);
+    case 'session': return uiCount('%(count)s session', '%(count)s sessions', count);
+    case 'game': return uiCount('%(count)s game', '%(count)s games', count);
+    case 'track': return uiCount('%(count)s track', '%(count)s tracks', count);
+    case 'title': return uiCount('%(count)s title', '%(count)s titles', count);
+    default: return `${count.toLocaleString()} ${unit}`;
+  }
+}
+
 function supportingText(row) {
   return [
     row.minutes > 0 ? duration(row.minutes) : '',
-    row.count > 0 && row.unit ? `${row.count.toLocaleString()} ${row.unit}` : '',
+    countLabel(row),
   ].filter(Boolean).join(' · ');
 }
 
@@ -103,7 +123,7 @@ function Metric({ row, denominator, color, palette }) {
   const value = row.metricLabel ?? row.scoreLabel ?? (percent === 0 ? '<1%' : `${percent}%`);
   return <View style={styles.metric}>
     <Text accessibilityLabel={row.metricAccessibilityLabel ?? (percent == null ? undefined
-      : `${percent === 0 ? 'Less than one' : percent} percent of tracked time`)}
+      : uiMessage('%(value_1)s percent of tracked time', percent === 0 ? uiText('Less than one') : percent))}
       style={[styles.metricValue, { color: palette.text }]}>
       {value}
     </Text>
@@ -144,7 +164,7 @@ const SECTION_GAP = 22;
 function StatisticsModeMenu({ Menu, id, title, modes, keys, active, change, palette }) {
   return <Menu id={id} label={modes[active]} accessibilityLabel={`${title}: ${modes[active]}`} compact align="end"
     items={keys.map(value => ({ value, label: modes[value], checked: value === active, onPress: () => change(value) }))}
-    closeLabel="Close" palette={palette} />;
+    closeLabel={uiText("Close")} palette={palette} />;
 }
 
 export function InterestSection({ data, kinds, mode, onMode, palette, Menu = ToolbarMenu, onSelect, narrow, denominator, rating = false }) {
@@ -155,21 +175,21 @@ export function InterestSection({ data, kinds, mode, onMode, palette, Menu = Too
   const active = keys.includes(mode) ? mode : keys[0];
   if (!active) return null;
   const rows = interestRows(groups[active], kinds, contributors || {}, active, { rating, scale: data.ratingScale || 10 });
-  const title = rating ? 'Ratings by Interest' : 'Top Interests';
+  const title = rating ? uiText('Ratings by Interest') : uiText('Top Interests');
   const gold = palette.light ? '#805600' : palette.ratingStar;
   return <View>
     <StatisticsSectionHeading title={title}
-      subtitle={rating ? 'Highest average personal ratings.' : 'What held your attention this period.'}
+      subtitle={rating ? uiText('Highest average personal ratings.') : uiText('What held your attention this period.')}
       icon={rating ? 'star' : 'pulse'} tint={rating ? gold : palette.link} palette={palette}
       menu={<StatisticsModeMenu Menu={Menu} id={rating ? 'rating-interests' : 'top-interests'} title={title}
         modes={modes} keys={keys} active={active} change={onMode} palette={palette} />} />
     <RankedRows rows={rows.map(row => ({
       ...row,
-      typeLabel: active === 'studios' && row.studioCount > 1 ? `${row.studioCount} Studios`
+      typeLabel: active === 'studios' && row.studioCount > 1 ? uiCount('%(count)s Studio', '%(count)s Studios', row.studioCount)
         : active === 'genres' ? (row.artworkTypeLabel || INTEREST_LABELS.genres)
-        : active === 'platforms' ? platformFamily(row.title) : INTEREST_LABELS[active] || 'Media Type',
+        : active === 'platforms' ? platformFamily(row.title) : INTEREST_LABELS[active] || uiText('Media Type'),
       unit: (INTEREST_UNITS[active] || 'title') + (row.count === 1 ? '' : 's'),
-      ...(rating ? { subtitle: `${row.count.toLocaleString()} rated ${row.count === 1 ? 'title' : 'titles'}` } : {}),
+      ...(rating ? { subtitle: uiCount('%(count)s rated title', '%(count)s rated titles', row.count) } : {}),
     }))} palette={palette} narrow={narrow} limit={!rating} testID={rating ? 'stats-rating-interests' : 'stats-top-interests'}
       canOpen={rating ? () => true : undefined}
       denominator={rating ? undefined : denominator} metricColor={rating ? gold : undefined}
@@ -213,7 +233,7 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
   const modeMenu = (id, title, modes, keys, active, change) => <StatisticsModeMenu
     {...{ Menu, id, title, modes, keys, active, change, palette }} />;
   const rangeLabel = model.rankingRange || model.range?.label;
-  const contentTitle = 'Top Content';
+  const contentTitle = uiText('Top Content');
   if (!activeContent && !activeInterest) return null;
 
   const sheet = detail && {
@@ -226,11 +246,11 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
       {detail.summary ? <Text style={[styles.detailTotal, { color: palette.link }]}>{detail.summary}</Text> : null}
       {detail.person && onOpenItem ? <Pressable testID="stats-author-profile" accessibilityRole="link"
         onPress={() => { setDetailOpen(false); onOpenItem({ person: detail.person, href: detail.person.href }); }}>
-        <Text style={[styles.profileLink, { color: palette.link }]}>View author {'\u2192'}</Text>
+        <Text style={[styles.profileLink, { color: palette.link }]}>{uiText("View author")} {'\u2192'}</Text>
       </Pressable> : null}
       {detail.studios?.length > 1 ? <>
         <Text accessibilityRole="header"
-          style={[styles.headingTitle, { color: palette.text }]}>Studios</Text>
+          style={[styles.headingTitle, { color: palette.text }]}>{uiText("Studios")}</Text>
         <Text style={{ color: palette.textSecondary }}>{detail.studios.join(' · ')}</Text>
       </> : null}
       {detail.rows.length ? <Text accessibilityRole="header"
@@ -238,7 +258,7 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
       <RankedRows rows={detail.rows} palette={palette} narrow testID="stats-ranking-detail" limit={false}
         denominator={detail.denominator} onSelect={onOpenItem && (row => { setDetailOpen(false); onOpenItem(row); })} />
       {detail.count > detail.rows.length ? <Text style={{ color: palette.textMuted }}>
-        {detail.count.toLocaleString()} contributing {detail.count === 1 ? 'title' : 'titles'}
+        {uiMessage('Titles counted: %(value_1)s', detail.count.toLocaleString())}
       </Text> : null}
     </>,
   };
@@ -250,20 +270,20 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
   return <View testID="stats-rankings" onLayout={event => setWidth(event.nativeEvent.layout.width)}
     style={[styles.sections, width >= 840 && styles.sideBySide]}>
     {activeContent ? <View style={column}>
-      <StatisticsSectionHeading title={contentTitle} subtitle="Leaders for this period." singleLine
+      <StatisticsSectionHeading title={contentTitle} subtitle={uiText("Leaders for this period.")} singleLine
         icon="trophy" tint={palette.ratingStar} palette={palette}
         menu={modeMenu('top-content', contentTitle, CONTENT_MODES, contentKeys, activeContent, setContentMode)} />
       <RankedRows rows={content[activeContent]} palette={palette} narrow={narrow} testID="stats-top-content"
         denominator={total} onSelect={row => openDetail(activeContent === 'types' ? {
           title: row.title,
-          heading: 'Top contributing content',
+          heading: uiText('Top contributing content'),
           subtitle: rangeLabel,
           summary: supportingText(row),
           rows: data.content?.[row.kind] || [],
           denominator: row.minutes,
         } : {
           title: row.typeLabel,
-          heading: 'Top ranked content',
+          heading: uiText('Top ranked content'),
           subtitle: [CONTENT_MODES[activeContent], rangeLabel].filter(Boolean).join(' · '),
           rows: (activeContent === 'rated' ? data.rated : data.content)[row.kind] || [],
           denominator: activeContent === 'rated' ? null : total,
@@ -273,7 +293,7 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
       <InterestSection {...{ data, kinds, palette, Menu, narrow }} mode={interestMode} onMode={setInterestMode}
         denominator={total} onSelect={row => openDetail({
           title: row.title,
-          heading: 'Top contributing content',
+          heading: uiText('Top contributing content'),
           subtitle: [row.typeLabel, rangeLabel].filter(Boolean).join(' · '),
           summary: row.minutes > 0 ? duration(row.minutes) : '',
           count: row.count,

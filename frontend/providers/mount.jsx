@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { mountRoot } from '../settings/root';
 import { ProviderPageView } from './ProviderPageView';
@@ -91,7 +92,7 @@ export function mountProvider(host, model) {
   const moveEntries = ({ action }) => post(action);
 
   async function fetchActivity({ page, signal }) {
-    if (!model.activityUrl) throw new Error('Activity is not available.');
+    if (!model.activityUrl) throw new Error(uiText('Activity is not available.'));
     const separator = model.activityUrl.includes('?') ? '&' : '?';
     const response = await fetch(`${model.activityUrl}${separator}page=${page}`, {
       signal,
@@ -99,7 +100,7 @@ export function mountProvider(host, model) {
       headers: { Accept: 'application/json' },
     });
     if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {
-      throw new Error('Activity unavailable');
+      throw new Error(uiText('Activity unavailable'));
     }
     return response.json();
   }

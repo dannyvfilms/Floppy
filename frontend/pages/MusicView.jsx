@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../ui/Button';
@@ -30,9 +31,9 @@ function MusicTabs({ tabs, active, onChange }) {
 }
 
 const musicLabels = {
-  loading: 'Loading music…',
-  retry: 'Try again',
-  error: 'The music detail could not be loaded.',
+  loading: uiText('Loading music…'),
+  retry: uiText('Try again'),
+  error: uiText('The music detail could not be loaded.'),
 };
 
 function StateNotice({ message, tone, palette: colors, actionLabel, onAction }) {

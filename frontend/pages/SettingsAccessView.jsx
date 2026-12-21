@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import {
@@ -9,8 +10,8 @@ import {
 import { SettingsPage } from './SettingsView';
 
 export const settingsAccessCopy = {
-  title: 'Access & Tokens',
-  copy: 'Manage credentials and applications allowed to access your Floppy account.',
+  title: uiText('Access & Tokens'),
+  copy: uiText('Manage credentials and applications allowed to access your Floppy account.'),
 };
 
 // Account token, application tokens, install credentials and OAuth grants.
@@ -38,7 +39,7 @@ export function SettingsAccessView({
       <Text style={{ color: palette.textMuted, fontSize: 14, lineHeight: 20 }}>{copy.copy}</Text>
     </> : null}
     {!applicationsOnly && onOpenApplications ? <Pressable accessibilityRole="link" onPress={onOpenApplications}>
-      <Text style={{ color: palette.link, fontSize: 16, lineHeight: 24, textDecorationLine: 'underline' }}>Authorized applications</Text>
+      <Text style={{ color: palette.link, fontSize: 16, lineHeight: 24, textDecorationLine: 'underline' }}>{uiText("Authorized applications")}</Text>
     </Pressable> : null}
     {!applicationsOnly ? <>
     <AccessTokenCard {...accountToken} palette={palette} buttonPalette={buttonPalette} />

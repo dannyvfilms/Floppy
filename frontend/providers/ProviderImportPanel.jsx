@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from '../ui/uiText';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '../ui/Button';
@@ -5,13 +6,13 @@ import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { GroupNote, GroupedRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
 
 const USERNAME_LABELS = {
-  mal: 'MyAnimeList Username',
-  anilist: 'AniList Username',
-  kitsu: 'Kitsu User ID',
+  mal: uiText('MyAnimeList Username'),
+  anilist: uiText('AniList Username'),
+  kitsu: uiText('Kitsu User ID'),
   steam: 'Steam ID',
 };
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   importTitle: 'Import options',
   syncTitle: 'Sync now',
   syncCopy: 'Import the latest data from your connected account.',
@@ -31,7 +32,7 @@ const DEFAULT_LABELS = {
   activityTitle: 'Recent activity',
   noActivity: 'No import activity in the last seven days.',
   queued: 'Request sent.',
-};
+});
 
 function formatWhen(value) {
   if (!value) return '';
@@ -80,7 +81,7 @@ export function ProviderImportPanel({
       const result = await action();
       setNotice(result?.messages?.[result.messages.length - 1] || copy.queued);
     } catch (reason) {
-      setError(reason?.message || 'The request failed. Try again.');
+      setError(reason?.message || uiText('The request failed. Try again.'));
     } finally {
       setPending('');
     }

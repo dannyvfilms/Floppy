@@ -440,7 +440,8 @@ def song_save(request):
             {
                 "closeModal": {},
                 "showToast": {
-                    "message": f"Added listen for {track.title if track else 'track'}.",
+                    "message": gettext("Added listen for %(title)s.")
+                    % {"title": track.title if track else gettext("track")},
                     "type": "success",
                 },
             },

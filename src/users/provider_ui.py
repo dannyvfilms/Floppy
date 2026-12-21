@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import urlencode
 from django.utils.translation import gettext as _
-from django.utils.translation import ngettext
+from django.utils.translation import gettext_noop, ngettext
 from django_celery_beat.models import PeriodicTask
 from django_celery_results.models import TaskResult
 
@@ -492,7 +492,7 @@ def directory_page(context, request):
             "openLabel": _("Open %(name)s") % {"name": item["label"]},
         } for item in context["providers"]],
         "labels": {text: _(text) for text in (
-            "Run guided setup", "Capabilities", "Media types",
+            "Run guided setup", gettext_noop("Capabilities"), "Media types",
             "Search providers", "Search providers...", "Filter by capability", "Filter by media type",
             "No providers match these filters.", "Could not load providers. Try again.", "Retry",
             "Could not update the pinned provider. Try again.",
@@ -819,7 +819,7 @@ def anilist_activity(user, page=1, *, all_sources=False, activity=None):
         "cleanup": [{
             "source": row["source"], "sourceLabel": SOURCES_CONFIG.get(row["source"], {}).get("name", row["source"]),
             "sourceLogo": SOURCES_CONFIG.get(row["source"], {}).get("logo", ""),
-            "confirm": (_("Permanently delete all %(media)s items imported from this source?") % {"media": row["media_type"]}
+            "confirm": (_("Permanently delete all %(media)s items imported from this source?") % {"media": str(media_type_readable(row["media_type"]))}
                 + (" " + _("Artists and albums left with no tracks are removed from your library too.") if row["media_type"] == "music" else "")
                 + " " + _("This cannot be undone.")) if all_sources else "",
             "mediaType": row["media_type"], "mediaLabel": str(media_type_readable(row["media_type"])), "count": row["count"],
@@ -830,9 +830,9 @@ def anilist_activity(user, page=1, *, all_sources=False, activity=None):
 
 CREDENTIAL_LABELS = (
     "Provider credentials", "Get a key from {name}", "Get a key", "Instance credentials", "Public API", "Editable", "Read-only",
-    "Read-only: explain instance credential access", "Shared by everyone. Blank keeps the fallback.", "(optional)",
+    "Read-only: explain instance credential access", gettext_noop("Shared by everyone. Blank keeps the fallback."), "(optional)",
     "Environment", "Bundled default", "Stored", "Not set", "Leave a field blank to keep the current fallback.", "Save",
-    "Remove stored credentials", "Personal credentials", "Only for you. Avoids shared rate limits.", "Your",
+    "Remove stored credentials", "Personal credentials", gettext_noop("Only for you. Avoids shared rate limits."), "Your",
     "Save personal key", "Make this the default provider for", "Close", "Instance credential access",
 )
 CREDENTIAL_ACCESS_LABELS = (
@@ -988,7 +988,7 @@ def provider_page(request, provider, tab, credential_context=None):
             "The default cannot be changed. Imported titles keep their original source.",
             "This provider supplies metadata for its imported items; library defaults apply to new searches.",
             "This provider adds metadata alongside the primary source; it does not replace it.",
-            "No additional settings", "Inactive",
+            gettext_noop("No additional settings"), gettext_noop("Inactive"),
             "Existing entries on another provider or format", "Moving preserves history when supported; entries that cannot be moved safely are left unchanged.",
             "Converting rebuilds entries. Moving to MyAnimeList drops per-episode history; unsafe conversions are left unchanged.",
             "Move existing shows", "Convert existing anime", "Route TMDB requests through an HTTP or SOCKS5 proxy. Leave blank and save to remove it.",

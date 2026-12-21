@@ -1,3 +1,4 @@
+import { uiLabels, uiMessage, uiText } from './uiText';
 import { Modal } from './Modal';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -14,7 +15,7 @@ import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { BreakdownRow, GroupSurface, RowGroup, GroupedRow, GroupedSwitchRow, GroupedSelectRow, GroupedTextRow, BreakdownCard, GroupSection, groupPalette, SWATCHES } from './GroupedRows';
 import { groupedVariant } from './groupedVariant';
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   title: 'Collection Entry',
   existing: 'Existing Entries',
   addCopy: 'Add Copy',
@@ -54,7 +55,7 @@ const DEFAULT_LABELS = {
   discardMessage: 'Your changes have not been saved.',
   discardConfirm: 'Discard Changes',
   keepEditing: 'Keep Editing',
-};
+});
 
 function mergeLabels(labels) {
   return { ...DEFAULT_LABELS, ...(labels || {}) };
@@ -72,7 +73,7 @@ export function CollectionShowMore({ expanded, onPress, remaining, palette: supp
     onPress={onPress} style={[styles.copyMore,
       // Web's server-rendered final row has no bottom margin; the other rows do.
       variant === 'web' && expanded && { paddingTop: 24 }]}>
-    <Text style={[styles.contextMore, { color: palette.accent }]}>{expanded ? 'Show less' : `Show ${remaining} more`}</Text>
+    <Text style={[styles.contextMore, { color: palette.accent }]}>{expanded ? uiText('Show less') : uiMessage("Show %(value_1)s more", remaining)}</Text>
   </Pressable>;
 }
 
@@ -98,7 +99,7 @@ export function CollectionEpisodeList({ episodes = [], palette: suppliedPalette,
 export function CollectionEpisodeToggle({ expanded = false, onPress, palette: suppliedPalette, label = 'episodes' }) {
   const palette = groupPalette(suppliedPalette);
   return <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
-    accessibilityLabel={`${expanded ? 'Hide' : 'Show'} ${label}`} onPress={onPress} style={styles.iconButton}>
+    accessibilityLabel={`${expanded ? uiText('Hide') : uiText('Show')} ${label}`} onPress={onPress} style={styles.iconButton}>
     <View style={expanded ? { transform: [{ rotate: '180deg' }] } : undefined}><Icon spec={actionIcons.chevronDown} color={palette.textMuted} size={18} /></View>
   </Pressable>;
 }
@@ -109,7 +110,7 @@ function CopyRow({ copy, labels, palette, canMutate, onEdit, onRemove, separator
   return <View style={[separator ? { borderTopWidth: StyleSheet.hairlineWidth, borderColor: palette.border } : undefined,
     focused ? { backgroundColor: palette.surfaceStrong } : undefined]}>
     <CardRow first={!separator} trailing={(canMutate || copy.episodes?.length) ? <View style={styles.copyActions}>
-      {copy.episodes?.length ? <CollectionEpisodeToggle expanded={expanded} onPress={onToggle} palette={palette} label={`episodes for ${copy.label}`} /> : null}
+      {copy.episodes?.length ? <CollectionEpisodeToggle expanded={expanded} onPress={onToggle} palette={palette} label={uiMessage("episodes for %(value_1)s", copy.label)} /> : null}
       {canMutate && onEdit ? <Pressable accessibilityRole="button" accessibilityLabel={`${labels.edit} ${copy.label || labels.copyLabel}`}
         onPress={() => onEdit(copy)} style={styles.iconButton}>
         <Icon spec={actionIcons.edit} color={palette.accent} size={16} style={[styles.iconText, { color: palette.accent }]}>{'✎'}</Icon>
@@ -127,7 +128,7 @@ function CopyRow({ copy, labels, palette, canMutate, onEdit, onRemove, separator
             outline: { color: palette.warning, borderColor: palette.border, borderWidth: 1 },
           }} /> : null}
       </View>
-      {copy.sourceLabels?.length ? <Text style={[styles.copyMeta, { color: palette.textMuted }]}>{`Source: ${copy.sourceLabels.join(' · ')}`}</Text> : null}
+      {copy.sourceLabels?.length ? <Text style={[styles.copyMeta, { color: palette.textMuted }]}>{uiMessage("Source: %(value_1)s", copy.sourceLabels.join(' · '))}</Text> : null}
       {copy.qualityLabel || detail ? <Text style={[styles.copyDetail, { color: palette.textSecondary }]}>{copy.qualityLabel || detail}</Text> : null}
       {copy.customSummary ? <Text style={[styles.copyMeta, { color: palette.textMuted }]}>{copy.customSummary}</Text> : null}
       {copy.purchasePrice || copy.purchaseLocation ? <Text style={[styles.copyMeta, { color: palette.textMuted }]}>
@@ -266,7 +267,7 @@ export function CollectionSeasonCascade({
   ];
   const seasonOptions = seasons.map(season => ({
     value: String(season.number),
-    label: season.label || `Season ${season.number}`,
+    label: season.label || uiMessage("Season %(value_1)s", season.number),
   }));
   const note = scope === 'season' ? labels.cascadeSeason
     : scope === 'episodes' ? labels.cascadeEpisodes
@@ -333,32 +334,32 @@ export function CollectionContextCard({ context, palette: suppliedPalette, varia
   const totalEpisodes = stats?.total_episodes || 0;
   const percent = totalEpisodes ? Math.min(100, Math.floor((stats.collected_episodes || 0) / totalEpisodes * 100)) : null;
   const title = stats?.total_seasons != null
-    ? `${stats.collected_seasons || 0} of ${stats.total_seasons} seasons`
+    ? uiMessage("%(value_1)s of %(value_2)s seasons", stats.collected_seasons || 0, stats.total_seasons)
     : `${copies.length} ${copies.length === 1 ? 'copy' : 'copies'}`;
   const showItems = [...items.values()].some(item => item.copies.length > 1)
     || [...itemRows.values()].some(row => row.resolutions.length > 1);
-  return <GroupSection title="Summary" palette={palette} variant={variant}>
-    <BreakdownCard palette={palette} variant={variant} label="collection breakdown"
-      title={context?.error ? 'Collection unavailable' : context ? title : 'Loading collection…'}
+  return <GroupSection title={uiText("Summary")} palette={palette} variant={variant}>
+    <BreakdownCard palette={palette} variant={variant} label={uiText("collection breakdown")}
+      title={context?.error ? uiText('Collection unavailable') : context ? title : uiText('Loading collection…')}
       meta={percent != null ? `${percent}%` : null}
       fill={percent ?? (copies.length ? 100 : 0)}
       segments={[...groups].map(([name, count], index) => ({ key: name, value: count, color: colors[index % colors.length] }))}
-      caption={totalEpisodes ? `${stats.collected_episodes || 0} of ${totalEpisodes} episodes collected` : `${copies.length} ${copies.length === 1 ? 'copy' : 'copies'} collected`}>
-        {!copies.length ? <Text style={[styles.contextMeta, { color: palette.textMuted }]}>No owned copies recorded.</Text> : null}
+      caption={totalEpisodes ? uiMessage("%(value_1)s of %(value_2)s episodes collected", stats.collected_episodes || 0, totalEpisodes) : uiMessage("Copies collected: %(value_1)s", copies.length)}>
+        {!copies.length ? <Text style={[styles.contextMeta, { color: palette.textMuted }]}>{uiText("No owned copies recorded.")}</Text> : null}
         {[...groups].map(([name, count], index) => <BreakdownRow key={name} label={name} count={count}
           swatch={colors[index % colors.length]} palette={palette} />)}
         {totalEpisodes > 0 ? <View style={styles.contextRow}>
           <View style={[styles.contextSwatch, { backgroundColor: palette.surfaceStrong }]} />
-          <Text style={[styles.contextRowLabel, { color: palette.text }]}>Missing</Text>
+          <Text style={[styles.contextRowLabel, { color: palette.text }]}>{uiText("Missing")}</Text>
           <Text style={[styles.contextMeta, { color: palette.textMuted }]}>{Math.max(0, totalEpisodes - (stats.collected_episodes || 0))}</Text>
         </View> : null}
-        {showItems && totalEpisodes > 0 ? <Text style={[styles.contextMeta, { color: palette.textMuted }]}>Resolution reflects the latest copy of each episode.</Text> : null}
+        {showItems && totalEpisodes > 0 ? <Text style={[styles.contextMeta, { color: palette.textMuted }]}>{uiText("Resolution reflects the latest copy of each episode.")}</Text> : null}
         {showItems ? <View style={styles.contextItems}>
           <View style={[styles.contextDivider, { backgroundColor: palette.textMuted }]} />
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: itemsExpanded }}
-            accessibilityLabel={`${itemsExpanded ? 'Hide' : 'Show'} ${copies.length} collected items`}
+            accessibilityLabel={uiMessage("Collected items: %(value_1)s", itemsExpanded ? uiText('Hide') : uiText('Show'))}
             onPress={() => setItemsExpanded(value => !value)} style={styles.contextHeader}>
-            <Text style={[styles.contextRowLabel, { color: palette.text }]}>Collected items</Text>
+            <Text style={[styles.contextRowLabel, { color: palette.text }]}>{uiText("Collected items")}</Text>
             <View style={styles.contextDisclosure}>
               <Text style={[styles.contextMeta, { color: palette.textMuted }]}>{copies.length}</Text>
               <View style={itemsExpanded ? { transform: [{ rotate: '180deg' }] } : undefined}>
@@ -373,7 +374,7 @@ export function CollectionContextCard({ context, palette: suppliedPalette, varia
             </View>)}
             {sortedItems.length > 5 ? <Pressable accessibilityRole="button"
               onPress={() => setShowAllItems(value => !value)}>
-              <Text style={[styles.contextMore, { color: palette.accent }]}>{showAllItems ? 'Show less' : `Show ${sortedItems.length - 5} more`}</Text>
+              <Text style={[styles.contextMore, { color: palette.accent }]}>{showAllItems ? uiText('Show less') : uiMessage("Show %(value_1)s more", sortedItems.length - 5)}</Text>
             </Pressable> : null}
           </> : null}
         </View> : null}

@@ -251,3 +251,161 @@ class ItalianPlaceholderTests(SimpleTestCase):
                     rendered = localized % values
                     for value in expected:
                         self.assertIn(value, rendered)
+
+
+class RussianPresentationTests(SimpleTestCase):
+    """Cover both the Russian plural rule and labels that depend on context."""
+
+    def test_token_lifetime_translates_labels_and_keeps_form_values(self):
+        from users.templatetags.ui_tags import settings_field
+
+        with translation.override("ru"):
+            markup = settings_field("expires_in_days", "Срок действия", value="30")
+        for value, label in (("", "Никогда"), ("30", "30 дней"), ("90", "90 дней"), ("365", "1 год")):
+            with self.subTest(value=value):
+                self.assertIn(f'value="{value}"', markup)
+                self.assertIn(label, markup)
+        self.assertRegex(markup, r'value="30"[^>]* checked')
+        self.assertEqual(markup.count('name="expires_in_days"'), 4)
+
+    def test_one_time_value_is_escaped_and_rendered_once(self):
+        from users.templatetags.ui_tags import credential_input
+
+        markup = credential_input("copy-me", "Код", 'example"<tag>')
+        self.assertEqual(markup.count("example"), 1)
+        self.assertIn("example&quot;&lt;tag&gt;", markup)
+        self.assertIn("readonly", markup)
+        self.assertNotIn("<tag>", markup)
+
+    def test_related_heading_keeps_english_title_case_and_russian_wording(self):
+        from django.template import Context
+
+        from users.templatetags.ui_tags import detail_related
+
+        item = {"media_id": "102", "title": "Test Expansion", "media_type": "game", "source": "igdb"}
+        related = {"standalone_expansions": [{"item": item}]}
+        context = Context({"media": {"media_type": "game", "related": related}})
+        for language, heading in (("en", "Standalone Expansions"), ("ru", "Самостоятельные дополнения")):
+            with self.subTest(language=language), translation.override(language):
+                markup = detail_related(context)
+                self.assertIn(f">{heading}</h2>", markup)
+                self.assertIn(">Test Expansion</p>", markup)
+
+    def test_statistics_filter_keeps_translated_columns_and_counts_aligned(self):
+        from app.statistics_insights import build_insights
+        from app.statistics_scope import scope_statistics_data
+
+        snapshot = {
+            "status_distribution": {
+                "kinds": ["tv", "movie"],
+                "labels": ["TV Show", "Movie"],
+                "datasets": [{"label": "Completed", "data": [5, 2]}],
+            },
+            "score_distribution": {
+                "datasets": [
+                    {"kind": "tv", "label": "TV Show", "data": [5]},
+                    {"kind": "movie", "label": "Movie", "data": [2]},
+                ],
+            },
+            "media_count": {"tv": 5, "movie": 2},
+        }
+        user = SimpleNamespace(rating_scale_max=10, duration_format="hours_minutes")
+        with translation.override("ru"):
+            filtered = scope_statistics_data(snapshot, "movie")
+            insights = build_insights(filtered, user)
+        self.assertEqual(filtered["status_distribution"]["kinds"], ["movie"])
+        self.assertEqual(filtered["status_distribution"]["labels"], ["Фильм"])
+        self.assertEqual(set(insights["types"]), {"movie"})
+        self.assertEqual(insights["types"]["movie"]["completed"], 2)
+        self.assertEqual(insights["types"]["movie"]["distribution"], [2])
+        self.assertEqual(snapshot["status_distribution"]["kinds"], ["tv", "movie"])
+        self.assertEqual(snapshot["score_distribution"]["datasets"][1]["label"], "Movie")
+
+    def test_completion_legend_translates_cached_statuses_without_changing_keys(self):
+        from app.statistics_insights import build_insights
+
+        snapshot = {
+            "status_distribution": {
+                "kinds": ["movie"],
+                "datasets": [
+                    {"label": "In progress", "data": [2]},
+                    {"label": "No status", "data": [1]},
+                ],
+            },
+        }
+        user = SimpleNamespace(rating_scale_max=10, duration_format="hours_minutes")
+        cases = (
+            ("ru", ["В процессе", "Без статуса"]),  # noqa: RUF001 — expected Cyrillic text
+            ("en", ["In progress", "No status"]),
+        )
+        for language, labels in cases:
+            with self.subTest(language=language), translation.override(language):
+                model = build_insights(snapshot, user)
+                self.assertEqual([row["displayLabel"] for row in model["statuses"]], labels)
+                self.assertEqual(model["types"]["movie"]["statuses"], {"In progress": 2, "No status": 1})
+
+    def test_statistics_use_media_specific_play_counts(self):
+        from app.stats_utils import format_statistics_plays
+
+        with translation.override("ru"):
+            self.assertEqual(format_statistics_plays(1, "movie"), "1 просмотр")
+            self.assertEqual(format_statistics_plays(2, "boardgame"), "2 партии")
+            self.assertEqual(format_statistics_plays(5, "music"), "5 прослушиваний")
+            self.assertEqual(format_statistics_plays(21, "podcast"), "21 прослушивание")
+
+    def test_progress_units_and_import_counts(self):
+        from users.templatetags.user_tags import translate_import_summary
+
+        cases = (
+            (1, "серия", "фильм"),
+            (2, "серии", "фильма"),
+            (5, "серий", "фильмов"),
+            (11, "серий", "фильмов"),
+            (12, "серий", "фильмов"),
+            (21, "серия", "фильм"),
+            (22, "серии", "фильма"),
+            (111, "серий", "фильмов"),
+        )
+        with translation.override("ru"):
+            for count, episodes, movies in cases:
+                with self.subTest(count=count):
+                    self.assertEqual(progress_unit_label(MediaTypes.SEASON, count), episodes)
+                    name = "Movie" if count == 1 else "Movies"
+                    self.assertEqual(
+                        translate_import_summary(f"Imported {count} {name}."),
+                        f"Импортировано {count} {movies}.",
+                    )
+
+    def test_context_and_media_labels(self):
+        with translation.override("ru"):
+            self.assertEqual(media_type_readable_plural(MediaTypes.TV), "Сериалы")
+            self.assertEqual(media_type_readable_plural(MediaTypes.SEASON), "Сезоны")
+            self.assertEqual(media_status_readable(Status.PLANNING), "В планах")  # noqa: RUF001 — expected Cyrillic text
+            self.assertEqual(translation.gettext("Track Episode"), "Отметить серию")
+            self.assertEqual(translation.pgettext("podcast", "Track Episode"), "Отметить выпуск")
+            self.assertEqual(translation.pgettext("confirmation instruction", "Type"), "Введите")
+            self.assertEqual(translation.gettext("Type"), "Тип")
+        self.assertEqual(Status.PLANNING.value, "Planning")
+
+
+class RussianPreferencesTests(TestCase):
+    """A saved language must control both server-rendered and interactive labels."""
+
+    def test_saved_russian_overrides_an_english_browser(self):
+        user = get_user_model().objects.create_user(username="russian-test")
+        self.client.force_login(user)
+        response = self.client.post(reverse("preferences"), {"ui_language": "ru"})
+        self.assertEqual(response.status_code, 302)
+        user.refresh_from_db()
+        self.assertEqual(user.ui_language, "ru")
+        response = self.client.get(reverse("preferences"), HTTP_ACCEPT_LANGUAGE="en")
+        self.assertContains(response, '<html lang="ru"')
+        self.assertContains(response, "Настройки")
+        catalog = self.client.get(reverse("javascript-catalog"), HTTP_ACCEPT_LANGUAGE="en")
+        messages = json.loads(
+            re.search(r"const newcatalog = (\{.*?\});", catalog.text, re.DOTALL)[1],
+        )
+        self.assertEqual(messages["Today"], "Сегодня")
+        self.assertEqual(messages["All Types"], "Все типы")  # noqa: RUF001 — expected Cyrillic text
+        self.assertEqual(messages["board game\x04%(count)s play"][1], "%(count)s партии")
+        self.assertEqual(messages["listening\x04%(count)s play"][2], "%(count)s прослушиваний")

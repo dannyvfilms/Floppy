@@ -1,3 +1,4 @@
+import { uiMessage } from './uiText';
 import React, { useEffect, useMemo, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { HomeView } from '../pages/HomeView';
@@ -146,7 +147,7 @@ function Adapter({ host, props }) {
       headers: { 'X-CSRFToken': csrfToken, 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ score: String(values.score), toggle: 'true' }),
     }).then(response => {
-      if (!response.ok) throw new Error(`Rating failed (${response.status})`);
+      if (!response.ok) throw new Error(uiMessage('Rating failed (%(value_1)s)', response.status));
       return response;
     });
   }

@@ -3,6 +3,7 @@
 import logging
 
 from django.conf import settings
+from django.utils.translation import gettext, gettext_noop
 
 from app import helpers
 from app.models import Item, MediaTypes, Sources
@@ -16,24 +17,24 @@ logger = logging.getLogger(__name__)
 # a TMDB collection name); those normalize to ``series``/``collections`` here
 # so the viewer's per-media-type display mode never keys off a heading.
 RELATED_CATEGORY_LABELS = {
-    "series": "Series",
-    "other_editions": "Other Editions",
-    "collections": "Collections",
-    "sequels": "Sequels",
-    "prequels": "Prequels",
-    "parent_game": "Parent game",
-    "expansions": "Expansions",
-    "standalone_expansions": "Standalone expansions",
-    "expanded_games": "Expanded games",
-    "dlcs": "DLCs",
-    "remakes": "Remakes",
-    "remasters": "Remasters",
-    "soundtracks": "Soundtracks",
-    "similar": "Similar media",
-    "related": "Related media",
-    "related_anime": "Related anime",
-    "related_manga": "Related manga",
-    "related_games": "Related games",
+    "series": gettext_noop("Series"),
+    "other_editions": gettext_noop("Other Editions"),
+    "collections": gettext_noop("Collections"),
+    "sequels": gettext_noop("Sequels"),
+    "prequels": gettext_noop("Prequels"),
+    "parent_game": gettext_noop("Parent game"),
+    "expansions": gettext_noop("Expansions"),
+    "standalone_expansions": gettext_noop("Standalone expansions"),
+    "expanded_games": gettext_noop("Expanded games"),
+    "dlcs": gettext_noop("DLCs"),
+    "remakes": gettext_noop("Remakes"),
+    "remasters": gettext_noop("Remasters"),
+    "soundtracks": gettext_noop("Soundtracks"),
+    "similar": gettext_noop("Similar media"),
+    "related": gettext_noop("Related media"),
+    "related_anime": gettext_noop("Related anime"),
+    "related_manga": gettext_noop("Related manga"),
+    "related_games": gettext_noop("Related games"),
 }
 RELATED_CATEGORY_ORDER = tuple(RELATED_CATEGORY_LABELS)
 
@@ -163,9 +164,9 @@ def enrich_detail_seasons(
                     if detailed_title and detailed_title != show_title:
                         season["season_title"] = detailed_title
                     elif season_number == 0:
-                        season["season_title"] = "Specials"
+                        season["season_title"] = gettext("Specials")
                     elif season_number is not None:
-                        season["season_title"] = f"Season {season_number}"
+                        season["season_title"] = gettext("Season %(number)s") % {"number": season_number}
 
                     payload_details = season_payload.get("details") or {}
                     if season.get("episode_count") in (None, ""):
@@ -269,9 +270,9 @@ def enrich_detail_related_cards(
                         season_number = None
 
                     if season_number == 0:
-                        enriched_item["card_title"] = "Specials"
+                        enriched_item["card_title"] = gettext("Specials")
                     elif season_number is not None:
-                        enriched_item["card_title"] = f"Season {season_number}"
+                        enriched_item["card_title"] = gettext("Season %(number)s") % {"number": season_number}
 
             # For anime shows, tag season items so media_url routes to anime season URLs
             if section_name == "seasons" and media_type == MediaTypes.ANIME.value:

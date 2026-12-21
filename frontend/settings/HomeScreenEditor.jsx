@@ -1,6 +1,8 @@
+import { uiLabels } from '../ui/uiText';
 import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SelectField } from '../ui/SelectField';
+import { TextField } from '../ui/TextField';
 import { ToggleChip } from '../ui/ToggleChip';
 import { DropdownBackItem, DropdownField, DropdownItem, DropdownMenu, DropdownSeparator } from '../ui/DropdownMenu';
 import { Icon } from '../ui/Icon';
@@ -29,7 +31,7 @@ const defaultButtonPalette = {
   radius: 6,
 };
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   title: 'Home screen',
   copy: 'These are the rows on the home screen, in order. Drag to reorder, click to edit.',
   reorderRow: 'Reorder row',
@@ -57,7 +59,7 @@ const defaultLabels = {
   labelAppearance: 'Label appearance', save: 'Save Home Screen', apply: 'Apply',
   colorError: 'Enter a six-digit hex color.', saveError: 'Check the highlighted rows and try again.',
   listError: 'Choose a list for each List row.',
-};
+});
 
 const MENU_WIDTHS = { filter: 240, sort: 192, recent: 224, add: 208, addList: 208 };
 const CARET_DOWN = { viewBox: '0 0 20 20', root: { fill: 'currentColor' }, children: [{ tag: 'path', attrs: { d: 'M10 14 L4.5 7 H15.5 Z' }, children: [] }] };
@@ -304,14 +306,21 @@ export function HomeScreenEditor({
     return <View style={[styles.listEditor, { backgroundColor: colors.editorBackground, borderTopColor: colors.surfaceStrong }]}>
       <Text role="heading" aria-level={5} style={[styles.panelTitle, { color: colors.text }]}>{copy.listSelection}</Text>
       <Text style={[styles.body, { color: colors.textMuted }]}>{copy.listHelp}</Text>
-      <TextInput accessibilityLabel={copy.searchLists} placeholder={copy.searchLists} placeholderTextColor={colors.textMuted}
-        editable={!disabled} value={listQueries[row.client_id] ?? row.custom_list_name ?? ''}
-        onFocus={() => { setMenu(null); findLists(section, row, listQueries[row.client_id] || ''); }}
+      <TextField label={copy.searchLists} labelHidden placeholder={copy.searchLists}
+        disabled={disabled} palette={colors} value={listQueries[row.client_id] ?? row.custom_list_name ?? ''}
         onChangeText={text => findLists(section, row, text)}
-        // Delayed so a press on a suggestion lands before the list closes.
-        onBlur={() => { blurTimer.current = setTimeout(() => setSuggest(current => (current?.clientId === row.client_id ? null : current)), 200); }}
-        onKeyPress={event => { if (event.nativeEvent.key === 'Escape') setSuggest(null); }}
-        style={[styles.field, { color: colors.text, borderColor: colors.surfaceHover, backgroundColor: colors.panel }]} />
+        inputProps={{
+          onFocus: () => { setMenu(null); findLists(section, row, listQueries[row.client_id] || ''); },
+          onBlur: () => {
+            // Leave time for the suggestion press. A modal can move focus
+            // twice, so keep only one timer for the next search to cancel.
+            clearTimeout(blurTimer.current);
+            blurTimer.current = setTimeout(() => setSuggest(current =>
+              current?.clientId === row.client_id ? null : current), 200);
+          },
+          onKeyPress: event => { if (event.nativeEvent.key === 'Escape') setSuggest(null); },
+        }}
+        inputStyle={[styles.field, { color: colors.text, borderColor: colors.surfaceHover, backgroundColor: colors.panel }]} />
       {open ? <View style={[styles.suggestions, { borderColor: colors.surfaceHover, backgroundColor: colors.panel }]}>
         {suggest.results.map(result => <Pressable key={result.id} accessibilityRole="button"
           onPress={() => chooseList(section, row, result)}

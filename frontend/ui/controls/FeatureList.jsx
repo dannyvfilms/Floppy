@@ -1,3 +1,4 @@
+import { uiText } from '../uiText';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -32,11 +33,11 @@ const STATUS_GLYPHS = {
 };
 
 const TONE_LABELS = {
-  success: 'Active',
-  warning: 'Needs attention',
-  danger: 'Error',
-  info: 'Information',
-  neutral: 'Inactive',
+  success: uiText('Active'),
+  warning: uiText('Needs attention'),
+  danger: uiText('Error'),
+  info: uiText('Information'),
+  neutral: uiText('Inactive'),
 };
 
 const MEDIA_GLYPHS = {
@@ -54,17 +55,17 @@ const MEDIA_GLYPHS = {
 };
 
 const MEDIA_LABELS = {
-  tv: 'TV',
-  movie: 'Movie',
-  anime: 'Anime',
-  book: 'Book',
-  manga: 'Manga',
-  comic: 'Comic',
-  game: 'Game',
-  boardgame: 'Board game',
-  music: 'Music',
-  podcast: 'Podcast',
-  video: 'Video',
+  tv: uiText('TV'),
+  movie: uiText('Movie'),
+  anime: uiText('Anime'),
+  book: uiText('Book'),
+  manga: uiText('Manga'),
+  comic: uiText('Comic'),
+  game: uiText('Game'),
+  boardgame: uiText('Board game'),
+  music: uiText('Music'),
+  podcast: uiText('Podcast'),
+  video: uiText('Video'),
 };
 
 function resolvePalette(palette) {

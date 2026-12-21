@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import { Modal } from './Modal';
 import React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -27,7 +28,7 @@ const DEFAULT_PALETTE = {
   focusStyle: {},
 };
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   title: 'Recommendations',
   subtitle: 'Review and manage item recommendations for this list.',
   close: 'Close recommendations',
@@ -42,7 +43,7 @@ const DEFAULT_LABELS = {
   error: 'Recommendations could not load. Please try again in a moment.',
   permission: 'You do not have permission to manage recommendations for this list.',
   note: 'Note',
-};
+});
 
 function mergePalette(palette) {
   return { ...DEFAULT_PALETTE, ...(palette || {}) };

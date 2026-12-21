@@ -1,3 +1,4 @@
+import { uiCount, uiMessage, uiText } from '../ui/uiText';
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Chip } from '../settings/Chip';
@@ -7,8 +8,8 @@ import { SelectField } from '../ui/SelectField';
 import { TextField } from '../ui/TextField';
 
 export const connectionsCopy = {
-  title: 'Connections',
-  copy: 'Linked services, watched-state sync and applications waiting for approval.',
+  title: uiText('Connections'),
+  copy: uiText('Linked services, watched-state sync and applications waiting for approval.'),
   accountsTitle: 'Connected services',
   noAccounts: 'No services are connected yet. Open Providers to connect one.',
   syncTitle: 'Watched-state sync',
@@ -60,12 +61,12 @@ function DeviceApproval({ device, copy, palette, buttonPalette }) {
       const result = await action();
       setState({ busy: '', error: '', done: result?.done || '' });
     } catch (reason) {
-      setState({ busy: '', error: reason?.message || 'The request failed. Try again.', done: '' });
+      setState({ busy: '', error: reason?.message || uiText('The request failed. Try again.'), done: '' });
     }
   }
 
   if (device.sessionRequired) return <SettingsCard title={copy.deviceTitle} palette={{ ...palette, background: palette.surface ?? palette.background }}>
-    <Text style={[styles.copy, { color: palette.textMuted }]}>Sign in with your username and password to manage this.</Text>
+    <Text style={[styles.copy, { color: palette.textMuted }]}>{uiText("Sign in with your username and password to manage this.")}</Text>
   </SettingsCard>;
 
   return <SettingsCard title={copy.deviceTitle} palette={{ ...palette, background: palette.surface ?? palette.background }}>
@@ -104,16 +105,16 @@ function SyncRow({ row, copy, palette, buttonPalette, onDirection, onPause }) {
     setError('');
     setSaved(false);
     setBusy(true);
-    try { await action(); setSaved(true); } catch (reason) { setError(reason?.message || 'The request failed. Try again.'); }
+    try { await action(); setSaved(true); } catch (reason) { setError(reason?.message || uiText('The request failed. Try again.')); }
     finally { setBusy(false); }
   }
   const card = { ...palette, background: palette.surface ?? palette.background };
   return <SettingsCard title={row.label} badge={row.kill_switch ? copy.paused : row.is_operational ? copy.active : row.status} palette={card}>
     <Text style={[styles.copy, { color: palette.textMuted }]}>
       {row.last_reconciled_label ? `${copy.lastChecked} ${row.last_reconciled_label}` : copy.notChecked}
-      {row.pending_deliveries ? ` · ${row.pending_deliveries} pending` : ''}
-      {row.failed_deliveries ? ` · ${row.failed_deliveries} failed` : ''}
-      {row.open_conflicts ? ` · ${row.open_conflicts} to decide` : ''}
+      {row.pending_deliveries ? uiMessage(" · %(value_1)s pending", row.pending_deliveries) : ''}
+      {row.failed_deliveries ? uiMessage(" · %(value_1)s failed", row.failed_deliveries) : ''}
+      {row.open_conflicts ? uiMessage(" · %(value_1)s to decide", row.open_conflicts) : ''}
     </Text>
     {row.last_error_message ? <Text style={[styles.copy, { color: palette.danger }]}>{row.last_error_message}</Text> : null}
     <SelectField id={`direction-${row.id}`} name="direction" label={copy.direction} palette={palette}
@@ -128,8 +129,8 @@ function SyncRow({ row, copy, palette, buttonPalette, onDirection, onPause }) {
       {row.capabilities.map(capability => <Text key={capability.code} style={[styles.copy, {
         color: capability.unavailable ? palette.warning : capability.approved ? palette.success : palette.textMuted,
       }]}>
-        {capability.unavailable ? 'Unavailable' : capability.approved ? 'On' : capability.supported ? 'Off' : 'Not supported'}
-        {` · ${capability.label}${capability.unavailable ? ' (not verified for this provider yet)' : ''}`}
+        {capability.unavailable ? uiText('Unavailable') : capability.approved ? 'On' : capability.supported ? 'Off' : uiText('Not supported')}
+        {` · ${capability.label}${capability.unavailable ? uiText(' (not verified for this provider yet)') : ''}`}
       </Text>)}
     </View>
     <Notice error palette={palette}>{error}</Notice>
@@ -175,19 +176,19 @@ export function ConnectionsView({
   const { accounts = [], sync = [], conflicts = [] } = data || {};
   return <View style={styles.page} testID="connections-view">
     {head}
-    {conflicts.length ? <SettingsCard title={`${conflicts.length} ${conflicts.length === 1 ? 'item needs' : 'items need'} your decision`} palette={card}>
+    {conflicts.length ? <SettingsCard title={uiCount('%(count)s item needs your decision', '%(count)s items need your decision', conflicts.length)} palette={card}>
       <Text style={[styles.copy, { color: palette.textMuted }]}>{copy.conflictsCopy}</Text>
       {conflicts.map(conflict => <View key={conflict.id} style={styles.stack}>
         <Text style={[styles.title, { color: palette.text }]} numberOfLines={2}>{conflict.title}</Text>
         <Text style={[styles.copy, { color: palette.textSecondary }]}>
-          {conflict.client_label || conflict.client_kind} says {conflict.remote?.watched ? 'watched' : 'unwatched'}; Floppy says {conflict.local?.watched ? 'watched' : 'unwatched'}.
+          {conflict.client_label || conflict.client_kind} — {conflict.remote?.watched ? uiText('Watched') : uiText('Unwatched')}; Floppy — {conflict.local?.watched ? uiText('Watched') : uiText('Unwatched')}.
         </Text>
         <View style={styles.row}>
           {[true, false].map(watched => <Button key={String(watched)} tone="surface" label={watched ? copy.watched : copy.unwatched}
             palette={buttonPalette}
             onPress={async () => {
               setConflictError('');
-              try { await onResolve(conflict, watched); } catch (reason) { setConflictError(reason?.message || 'The request failed. Try again.'); }
+              try { await onResolve(conflict, watched); } catch (reason) { setConflictError(reason?.message || uiText('The request failed. Try again.')); }
             }} />)}
         </View>
       </View>)}

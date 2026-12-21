@@ -952,7 +952,7 @@ def editor_catalog():
             fields.append(
                 {
                     "id": field_id,
-                    "label": spec["label"],
+                    "label": _(spec["label"]),
                     "extra": spec["cost"] == _EXTRA,
                 }
             )

@@ -13,6 +13,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.shortcuts import redirect
 from django.utils import timezone
+from django.utils.translation import gettext
 from django.views.decorators.http import require_POST
 
 from integrations.imports import helpers as import_helpers
@@ -88,7 +89,7 @@ def mdblist_connect(request):
         sync_frequency = "24h"
 
     if not api_key:
-        messages.error(request, "An MDBList API key is required.")
+        messages.error(request, gettext("An MDBList API key is required."))
         return redirect("lists")
 
     try:
@@ -96,7 +97,7 @@ def mdblist_connect(request):
     except import_helpers.MediaImportError:
         messages.error(
             request,
-            "Could not validate the MDBList API key. Check it and try again.",
+            gettext("Could not validate the MDBList API key. Check it and try again."),
         )
         return redirect("lists")
 
@@ -113,7 +114,7 @@ def mdblist_connect(request):
     list_tasks.import_mdblist_lists_task.delay(request.user.id)
     messages.success(
         request,
-        "MDBList connected. Your lists are being imported in the background.",
+        gettext("MDBList connected. Your lists are being imported in the background."),
     )
     return redirect("lists")
 
@@ -126,7 +127,7 @@ def mdblist_disconnect(request):
     MDBListAccount.objects.filter(user=request.user).delete()
     messages.success(
         request,
-        "MDBList disconnected. Imported lists were kept but will no longer sync.",
+        gettext("MDBList disconnected. Imported lists were kept but will no longer sync."),
     )
     return redirect("lists")
 
@@ -137,7 +138,7 @@ def mdblist_sync_now(request):
     """Queue an immediate MDBList sync."""
     account = MDBListAccount.objects.filter(user=request.user).first()
     if not account:
-        messages.error(request, "Connect your MDBList account first.")
+        messages.error(request, gettext("Connect your MDBList account first."))
         return redirect("lists")
 
     if account.connection_broken:
@@ -146,7 +147,7 @@ def mdblist_sync_now(request):
         account.save(update_fields=["connection_broken", "last_error_message"])
     _ensure_mdblist_schedule(request.user, account)
     list_tasks.import_mdblist_lists_task.delay(request.user.id)
-    messages.info(request, "MDBList sync started in the background.")
+    messages.info(request, gettext("MDBList sync started in the background."))
     return redirect("lists")
 
 
@@ -156,13 +157,13 @@ def mdblist_import_url(request):
     """Import a single public MDBList list by URL or ID."""
     reference = request.POST.get("list_reference", "").strip()
     if not reference:
-        messages.error(request, "Provide an MDBList list URL or ID.")
+        messages.error(request, gettext("Provide an MDBList list URL or ID."))
         return redirect("lists")
 
     if not MDBListAccount.objects.filter(user=request.user).exists():
-        messages.error(request, "Connect your MDBList account first.")
+        messages.error(request, gettext("Connect your MDBList account first."))
         return redirect("lists")
 
     list_tasks.import_mdblist_list_by_reference_task.delay(request.user.id, reference)
-    messages.info(request, "MDBList list import started in the background.")
+    messages.info(request, gettext("MDBList list import started in the background."))
     return redirect("lists")

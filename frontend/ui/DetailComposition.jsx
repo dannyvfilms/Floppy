@@ -1,5 +1,8 @@
+import { uiLabels, uiMessage, uiText } from './uiText';
 import React, { useEffect, useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Dialog } from './controls/Dialog';
+import { IconButton } from './IconButton';
 import { Badge } from './Badge';
 import { Button } from './Button';
 import { DetailBackdrop } from './DetailBackdrop';
@@ -7,13 +10,13 @@ import { DetailActivitySubtitle } from './DetailActivitySubtitle';
 import { detailHeroLayout } from './detailHeroLayout';
 import { SeasonPicker } from './SeasonPicker';
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   altTitle: 'Show alternative title',
   publicView: 'Public view',
   readMore: 'Read more',
   showLess: 'Show less',
   noSynopsis: 'No synopsis available.',
-};
+});
 
 const defaultPalette = {
   background: '#18181b',
@@ -125,40 +128,41 @@ export function DetailHero({ model, palette, onOpenVideo }) {
   const backdrop = artwork.backdrop || gallery.hero?.url || gallery.overview?.url;
   const logo = artwork.logo || gallery.overview?.logo_url || gallery.hero?.logo_url;
   if (!backdrop && !logo && !photos.length && !gallery.video) return null;
+  const thumbnailPalette = { ...colors, surface: colors.surfaceStrong, surfaceHover: colors.surfaceMuted || colors.surfaceStrong };
   return <View style={styles.hero}>
     <Pressable accessibilityRole={backdrop ? 'button' : undefined}
-      accessibilityLabel={model?.title ? `${model.title} artwork` : 'Detail artwork'}
+      accessibilityLabel={model?.title ? uiMessage("%(value_1)s artwork", model.title) : uiText('Detail artwork')}
       disabled={!backdrop} onPress={() => backdrop && setSelected({ url: backdrop })}
       style={[styles.heroBackdrop, { height: Math.min(320, Math.max(190, width * 0.46)), backgroundColor: colors.surfaceStrong }]}>
       {backdrop ? <Image source={{ uri: backdrop }} resizeMode="cover" style={StyleSheet.absoluteFill}
         accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" /> : null}
       <View style={[StyleSheet.absoluteFill, styles.heroScrim]} />
-      {logo ? <Image source={{ uri: logo }} resizeMode="contain" accessibilityLabel={`${model?.title || 'Media'} logo`}
+      {logo ? <Image source={{ uri: logo }} resizeMode="contain" accessibilityLabel={uiMessage("%(value_1)s logo", model?.title || 'Media')}
         style={styles.heroLogo} /> : <Text accessibilityRole="header" style={[styles.heroTitle, { color: colors.text }]}>{model?.title || ''}</Text>}
     </Pressable>
     {photos.length || gallery.video ? <ScrollView horizontal showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.heroRail} accessibilityLabel="Artwork gallery">
-      {gallery.video ? <Pressable accessibilityRole="button" accessibilityLabel="Play trailer"
-        onPress={() => onOpenVideo?.(gallery.video)} style={[styles.heroThumb, styles.heroVideoThumb, { backgroundColor: colors.surfaceStrong }]}>
-        <Text style={{ color: colors.text }}>▶ Trailer</Text>
-      </Pressable> : null}
-      {photos.map((photo, index) => <Pressable key={`${photo.url}-${index}`} accessibilityRole="button"
-        accessibilityLabel={`Open artwork ${index + 1}`} onPress={() => setSelected(photo)}
-        style={[styles.heroThumb, { backgroundColor: colors.surfaceStrong }]}>
+      contentContainerStyle={styles.heroRail} accessibilityLabel={uiText("Artwork gallery")}>
+      {gallery.video ? <IconButton label={uiText("Play trailer")} size={60} thumbnailWidth={120}
+        palette={thumbnailPalette} onPress={() => onOpenVideo?.(gallery.video)}>
+        <Text style={{ color: colors.text }}>{uiText("▶ Trailer")}</Text>
+      </IconButton> : null}
+      {photos.map((photo, index) => <IconButton key={`${photo.url}-${index}`}
+        label={uiMessage("Open artwork %(value_1)s", index + 1)} onPress={() => setSelected(photo)}
+        size={60} thumbnailWidth={104} palette={thumbnailPalette}>
         <Image source={{ uri: photo.thumb_url || photo.url }} resizeMode="cover" style={StyleSheet.absoluteFill}
           accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
-      </Pressable>)}
+      </IconButton>)}
     </ScrollView> : null}
-    <Modal visible={Boolean(selected)} transparent animationType="fade" onRequestClose={() => setSelected(null)}>
+    <Dialog fullScreen open={Boolean(selected)} title={uiText('Artwork gallery')} onClose={() => setSelected(null)}>
       <View style={styles.lightbox}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close artwork"
+        <Pressable accessibilityRole="button" accessibilityLabel={uiText("Close artwork")}
           onPress={() => setSelected(null)} style={styles.lightboxClose}>
           <Text style={{ color: '#fff', fontSize: 18 }}>×</Text>
         </Pressable>
         {selected?.url ? <Image source={{ uri: selected.url }} resizeMode="contain" style={styles.lightboxImage}
-          accessibilityLabel={`${model?.title || 'Media'} artwork`} /> : null}
+          accessibilityLabel={uiMessage("%(value_1)s artwork", model?.title || 'Media')} /> : null}
       </View>
-    </Modal>
+    </Dialog>
   </View>;
 }
 
@@ -183,7 +187,7 @@ export function DetailMobileHero({ model, palette, onOpenItem, onOpenTitle, acti
         const titleNode = logo ? <Image source={{ uri: logo }} resizeMode="contain"
           style={{ width: layout.logoWidth, height: layout.logoHeight, marginBottom: 4 }}
           onLoad={event => { const size = event.nativeEvent?.source; if (size?.width && size?.height) setLogoAspect(size.width / size.height); }}
-          accessibilityLabel={`${model.title} logo`} /> :
+          accessibilityLabel={uiMessage("%(value_1)s logo", model.title)} /> :
           <Text accessibilityRole="header" style={[styles.mobileHeroTitle, { minHeight: 70 }]}>{model.title}</Text>;
         return onOpenTitle ? <Pressable accessibilityRole="link" accessibilityLabel={model.title} onPress={onOpenTitle}
           style={styles.mobileHeroLogoLink}>{titleNode}</Pressable> : titleNode;
@@ -199,11 +203,11 @@ export function DetailMobileHero({ model, palette, onOpenItem, onOpenTitle, acti
 export function DetailChips({ chips = [], palette, onOpen }) {
   const colors = resolvePalette(palette);
   if (!chips.length) return null;
-  return <View style={styles.chipRail} accessibilityLabel="Ratings and detail tags">
+  return <View style={styles.chipRail} accessibilityLabel={uiText("Ratings and detail tags")}>
     {chips.map((chip, index) => {
       const content = <>
       {chip.logo_src ? <Image source={{ uri: chip.logo_src }} resizeMode="contain" style={styles.chipLogo}
-        accessibilityLabel={`${chip.label} logo`} /> : null}
+        accessibilityLabel={uiMessage("%(value_1)s logo", chip.label)} /> : null}
       <Text style={[styles.chipLabel, { color: colors.textMuted }]}>{chip.text || chip.label}</Text>
       {chip.text ? null : <Text style={[styles.chipValue, { color: colors.text }]}>{chip.value ?? chip.rating ?? chip.score ?? chip.tier ?? ''}</Text>}
       </>;
@@ -344,8 +348,6 @@ const styles = StyleSheet.create({
   heroLogo: { width: '72%', height: '62%', maxWidth: 420 },
   heroTitle: { fontSize: 26, fontWeight: '700', textAlign: 'center', padding: 20 },
   heroRail: { gap: 8, paddingVertical: 2 },
-  heroThumb: { width: 104, height: 60, overflow: 'hidden', borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
-  heroVideoThumb: { width: 120 },
   lightbox: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.96)', alignItems: 'center', justifyContent: 'center', padding: 16 },
   lightboxImage: { width: '100%', height: '86%' },
   lightboxClose: { position: 'absolute', top: 32, right: 20, zIndex: 1, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

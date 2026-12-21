@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useEffect, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { DeviceConnectCard } from './DeviceConnect';
@@ -50,7 +51,7 @@ function Adapter({ props }) {
           setError('');
         }
       } catch (pollError) {
-        if (active) setError('Could not reach Floppy. Checking again shortly.');
+        if (active) setError(uiText('Could not reach Floppy. Checking again shortly.'));
       } finally {
         polling = false;
       }

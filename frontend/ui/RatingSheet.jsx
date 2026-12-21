@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
@@ -17,8 +18,8 @@ import { ModalSheet } from './Modal';
 // editor's delete block), rendered inside the scroll/body in every host.
 export function RatingSheet({
   renderSheet, open, title, subtitle, onClose, onRequestClose, dismissGuarded = false, children, footer, palette,
-  closeLabel = 'Close', fitContent = false, back,
-  primaryLabel, primaryPendingLabel, onPrimary, primaryBusy = false, primaryDisabled = false, cancelLabel = 'Cancel', danger,
+  closeLabel = uiText('Close'), fitContent = false, back,
+  primaryLabel, primaryPendingLabel, onPrimary, primaryBusy = false, primaryDisabled = false, cancelLabel = uiText('Cancel'), danger,
 }) {
   const requestClose = onRequestClose || onClose;
   // Editor path: exactly the toolbar contract the canonical presenters accept. The bounded scroll

@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import { MetadataFieldPreferences } from './MetadataFields';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View, useColorScheme } from 'react-native';
@@ -76,8 +77,8 @@ function SourceSettings({
   return <View testID="metadata-source-row">
     <GroupedRow label={source.title} detail={source.currentLabel} multiline palette={colors}
       after={<MediaIcon type={source.key} palette={colors} renderIcon={renderIcon} />}>
-      <Button label={t(open ? 'Close' : 'Configure')} tone="surface" size="sm"
-        accessibilityLabel={`${t(open ? 'Close' : 'Configure')} ${source.title}`}
+      <Button label={t(open ? uiText('Close') : uiText('Configure'))} tone="surface" size="sm"
+        accessibilityLabel={`${t(open ? uiText('Close') : uiText('Configure'))} ${source.title}`}
         onPress={() => setOpen(current => !current)} palette={buttons} />
     </GroupedRow>
 
@@ -122,12 +123,12 @@ function SourceSettings({
               onPress={onOpenLink ? () => onOpenLink(choice.connectionUrl) : undefined}
               palette={colors} />
             : <Chip label={t(!choice.configured
-              ? 'Not configured'
+              ? uiText('Not configured')
               : choice.value === source.current
-                ? 'Default'
+                ? uiText('Default')
                 : choice.imported
-                  ? 'Imported items'
-                  : source.action ? 'Ready' : 'Available')}
+                  ? uiText('Imported items')
+                  : source.action ? uiText('Ready') : uiText('Available'))}
               palette={chipPalette(colors, choice.configured && choice.value === source.current ? 'info' : 'neutral')} />}
         </View>)}
       </View>
@@ -140,10 +141,10 @@ function SourceSettings({
       <Text style={[styles.copy, { color: colors.textMuted }]}>
         {t(source.key === 'tv'
           ? 'Moving preserves history when supported; entries that cannot be moved safely are left unchanged.'
-          : 'Converting rebuilds entries. Moving to MyAnimeList drops per-episode history; unsafe conversions are left unchanged.')}
+          : uiText('Converting rebuilds entries. Moving to MyAnimeList drops per-episode history; unsafe conversions are left unchanged.'))}
       </Text>
       {source.moveAction ? <Button
-        label={t(source.key === 'tv' ? 'Move existing shows' : 'Convert existing anime')}
+        label={t(source.key === 'tv' ? uiText('Move existing shows') : uiText('Convert existing anime'))}
         tone="surface"
         onPress={() => onMove?.({ key: source.key, action: source.moveAction })}
         palette={buttons} /> : null}
@@ -214,7 +215,7 @@ export function ProviderMetadataView({
       <View style={styles.cardColumn}>{metadata.proxy ? <>
         <RowGroup title={t('TMDB Proxy')} palette={colors}
           intro={t('Route TMDB requests through an HTTP or SOCKS5 proxy. Leave blank and save to remove it.')}
-          accessory={<Chip label={t(metadata.proxy.configured ? 'Configured' : 'Not configured')}
+          accessory={<Chip label={t(metadata.proxy.configured ? uiText('Configured') : uiText('Not configured'))}
             palette={chipPalette(colors, metadata.proxy.configured ? 'info' : 'neutral')} />}>
           <GroupedTextRow id="tmdb-proxy-url" label={t('Proxy URL')} keyboardType="url"
             placeholder="socks5://user:pass@host:port" autoComplete="off" autoCapitalize="none"

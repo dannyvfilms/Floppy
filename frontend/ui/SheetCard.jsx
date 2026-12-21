@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Icon } from './Icon';
@@ -27,7 +28,7 @@ export function NavigableSheetScrollView({ back, children, ...props }) {
 }
 
 export function SheetCard({
-  open, title, subtitle, back, closeLabel = 'Close', onClose, palette, fitContent = false, footer, children, CloseButton,
+  open, title, subtitle, back, closeLabel = uiText('Close'), onClose, palette, fitContent = false, footer, children, CloseButton,
 }) {
   const { width, height } = useWindowDimensions();
   const mobile = width < MOBILE_MAX_WIDTH;

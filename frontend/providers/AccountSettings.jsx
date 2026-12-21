@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from '../ui/uiText';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { Button } from '../ui/Button';
@@ -33,7 +34,7 @@ const defaultButtonPalette = {
   radius: 6,
 };
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   connect: 'Connect',
   reconnect: 'Reconnect',
   addInstance: 'Add instance',
@@ -55,7 +56,7 @@ const defaultLabels = {
   disconnectedMessage: 'Connect an account to start syncing.',
   attentionMessage: 'The saved connection needs attention. Reconnect to continue.',
   close: 'Close',
-};
+});
 
 function statusPalette(colors, tone) {
   if (tone === 'success') return { ...colors, badgeBorder: colors.success, badgeBackground: 'rgba(16, 185, 129, 0.15)', badgeText: toneText(colors, 'success') };
@@ -178,7 +179,7 @@ export function AccountSettings({
   const summary = [model.summary?.url, model.summary?.lastSync].filter(Boolean).join(' • ');
 
   return <View style={styles.stack}>
-    <RowGroup title={model.title || 'Account connection'} palette={colors} intro={[model.description, model.instances?.length ? '' : message].filter(Boolean).join(' ') || null}
+    <RowGroup title={model.title || uiText('Account connection')} palette={colors} intro={[model.description, model.instances?.length ? '' : message].filter(Boolean).join(' ') || null}
       accessory={<Chip label={status} palette={statusPalette(colors, tone)} />}>
       {model.badges?.length ? <GroupBody key="badges" style={styles.badges}>{model.badges.map(badge =>
         <Chip key={badge.label} label={badge.label} palette={statusPalette(colors, badge.tone)} />)}</GroupBody> : null}

@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from './uiText';
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
@@ -22,7 +23,7 @@ const DEFAULT_PALETTE = {
   focusStyle: {},
 };
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   copy: 'Copy code',
   copied: 'Copied!',
   open: 'Open activation page',
@@ -32,7 +33,7 @@ const DEFAULT_LABELS = {
   error: 'The authorization could not be completed. Try again.',
   cancel: 'Cancel',
   retry: 'Start again',
-};
+});
 
 function mergePalette(palette) {
   return { ...DEFAULT_PALETTE, ...(palette || {}) };
@@ -67,7 +68,7 @@ export function DeviceConnectCard({
   code = '',
   state = 'waiting',
   error = '',
-  title = 'Connect Trakt',
+  title = uiText('Connect Trakt'),
   description = '',
   labels = {},
   palette = {},

@@ -1,3 +1,4 @@
+import { uiLabels, uiMessage, uiText } from '../ui/uiText';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SettingsCard } from '../settings/SettingsCard';
@@ -38,7 +39,7 @@ const defaultButtonPalette = {
   focusStyle: {},
 };
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   profileTitle: 'Profile Information',
   username: 'Username',
   saveChanges: 'Save Changes',
@@ -87,7 +88,7 @@ const defaultLabels = {
   cancel: 'Cancel',
   codeHint: 'Recovery codes are shown once after they are generated. Store them somewhere safe.',
   sessionRequired: 'Sign in with your username and password to manage this.',
-};
+});
 
 function StateMessage({ tone = 'error', palette, children }) {
   const color = tone === 'success' ? palette.success : tone === 'warning' ? palette.warning : palette.danger;
@@ -220,7 +221,7 @@ export function AuthenticatorCard({
         <View style={styles.setupCopy}>
           <Text style={[styles.copy, { color: colors.textSecondary }]}>{copy.scanQr}</Text>
           <Text style={[styles.help, { color: colors.textMuted }]}>{copy.manualSecret}</Text>
-          {secretSlot || <Text style={[styles.code, { color: colors.textSecondary, backgroundColor: colors.surfaceStrong }]}>Shown only in the secure setup adapter</Text>}
+          {secretSlot || <Text style={[styles.code, { color: colors.textSecondary, backgroundColor: colors.surfaceStrong }]}>{uiText("Shown only in the secure setup adapter")}</Text>}
         </View>
       </View>
       <Text style={[styles.copy, { color: colors.textSecondary }]}>{copy.verifyIntro}</Text>
@@ -327,7 +328,7 @@ export function ConnectionsCard({
         onPress={onApproveDevice} palette={buttons} />
     </View>
     <Text style={[styles.help, { color: colors.textMuted }]}>
-      {`${providerCount} connected provider${providerCount === 1 ? '' : 's'} available.`}
+      {uiMessage("Available providers: %(value_1)s.", providerCount)}
     </Text>
   </SettingsCard>;
 }
@@ -375,7 +376,7 @@ export function DeleteAccountCard({
         : <TextField id="delete-account-username" name="confirmUsername"
           label={`${copy.deleteUsername} (${account.username})`} value={confirmUsername}
           autoComplete="off" disabled={busy} palette={colors} onChangeText={setConfirmUsername} />}
-      <ToggleChip label={copy.deleteConfirm} value={confirmDelete} offLabel="Not confirmed"
+      <ToggleChip label={copy.deleteConfirm} value={confirmDelete} offLabel={uiText('Not confirmed')}
         onLabel={copy.deleteConfirm} palette={colors} disabled={busy}
         onChange={setConfirmDelete} />
       {error ? <StateMessage palette={colors}>{error}</StateMessage> : null}
@@ -383,7 +384,7 @@ export function DeleteAccountCard({
         disabled={busy || !ready} onPress={() => setDialogOpen(true)} palette={buttons} />
     </View>}
     <ConfirmDialog visible={dialogOpen} title={copy.dialogTitle} message={copy.dialogMessage}
-      warning={account.username ? `Deleting ${account.username}` : undefined}
+      warning={account.username ? uiMessage("Deleting %(value_1)s", account.username) : undefined}
       confirmLabel={copy.dialogConfirm} cancelLabel={copy.cancel}
       busy={busy} palette={colors} buttonPalette={buttons}
       onCancel={() => setDialogOpen(false)} onConfirm={submit} />

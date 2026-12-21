@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Rail } from './Rail';
@@ -10,7 +11,7 @@ import {
   selectRelatedSections, selectSteamDlcs,
 } from './relatedTitleModel';
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   showMore: 'Show more',
   showLess: 'Show less',
   dlcs: 'DLCs',
@@ -25,7 +26,7 @@ const DEFAULT_LABELS = {
   relatedAll: 'All',
   relatedNone: 'Nothing in this category for this title.',
   relatedCategories: {},
-};
+});
 
 const DEFAULT_PALETTE = {
   card: '#27272a',
