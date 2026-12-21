@@ -289,10 +289,15 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
             continue
         # A reported position is more specific than a viewing profile. Keep a
         # real earlier boundary when one exists, and never count a live edge as
-        # elapsed playback. Position remains a proxy for watch time.
+        # elapsed playback. Position remains a proxy for watch time. A livestream
+        # replay reports a full bar however little of it was played, so only a
+        # replay short enough for one sitting may use its position.
         if (
             p.progress and runtime and 0 < runtime < DAY_SECONDS
-            and kind in ("regular", "short", "unknown")
+            and (
+                kind in ("regular", "short", "unknown")
+                or (kind == "archive" and runtime <= MAX_SESSION_GAP)
+            )
         ):
             position = min(p.progress, runtime)
             if gap is None or gap >= runtime:
