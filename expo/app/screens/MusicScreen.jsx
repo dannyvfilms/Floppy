@@ -575,10 +575,12 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
       setAlbumMerge(current => (current ? { ...current, busy: false, error: 'Duplicate albums could not be loaded.' } : current));
       return;
     }
+    const groups = mapAlbumMergeCandidates(payload);
+    // The first two same-title albums are the likeliest pair, so Preview works on open (same as web).
     setAlbumMerge({
-      groups: mapAlbumMergeCandidates(payload),
-      sourceId: null,
-      survivorId: null,
+      groups,
+      sourceId: groups[0]?.albums[1]?.id ?? null,
+      survivorId: groups[0]?.albums[0]?.id ?? null,
       plan: null,
       busy: false,
       error: '',

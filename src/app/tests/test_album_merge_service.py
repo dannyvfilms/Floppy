@@ -478,7 +478,7 @@ class TrackMappingRuleTests(TestCase):
 
 
 class ManualMergeWebTests(TestCase):
-    """The artist-page picker, preview and commit endpoints."""
+    """The artist page offers the merge action to superusers only."""
 
     def setUp(self):
         self.admin = get_user_model().objects.create_superuser(
@@ -498,35 +498,24 @@ class ManualMergeWebTests(TestCase):
         self.known.tracklist.create(title="One", track_number=1)
         self.unknown.tracklist.create(title="One", track_number=1)
 
-    def test_picker_preview_and_commit_for_admin(self):
+    def _artist_page(self):
+        return self.client.get(
+            reverse(
+                "music_artist_details",
+                args=[self.artist.id, "web-merge-artist"],
+            ),
+        )
+
+    def test_admin_page_mounts_the_merge_island(self):
         self.client.force_login(self.admin)
-        picker = self.client.get(
-            reverse("artist_album_merge_picker", args=[self.artist.id]),
-        )
-        self.assertEqual(picker.status_code, 200)
-        self.assertContains(picker, "Duplicate LP")
+        page = self._artist_page()
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "data-album-merge-root")
+        self.assertContains(page, "ui/album-merge-island.js")
 
-        preview = self.client.post(
-            reverse("artist_album_merge_preview", args=[self.artist.id]),
-            {"source_album_id": self.unknown.id, "survivor_album_id": self.known.id},
-        )
-        self.assertEqual(preview.status_code, 200)
-        self.assertContains(preview, "Tracks matched")
-
-        commit = self.client.post(
-            reverse("artist_album_merge_commit", args=[self.artist.id]),
-            {"source_album_id": self.unknown.id, "survivor_album_id": self.known.id},
-        )
-        self.assertEqual(commit.status_code, 204)
-        self.assertEqual(commit["HX-Refresh"], "true")
-        self.assertFalse(Album.objects.filter(id=self.unknown.id).exists())
-
-    def test_non_superuser_and_demo_are_refused(self):
+    def test_non_superuser_and_demo_never_see_the_island(self):
         self.client.force_login(self.user)
-        refused = self.client.get(
-            reverse("artist_album_merge_picker", args=[self.artist.id]),
-        )
-        self.assertEqual(refused.status_code, 403)
+        self.assertNotContains(self._artist_page(), "data-album-merge-root")
 
         demo_admin = get_user_model().objects.create_superuser(
             username="web-demo-admin",
@@ -535,8 +524,5 @@ class ManualMergeWebTests(TestCase):
             is_demo=True,
         )
         self.client.force_login(demo_admin)
-        refused = self.client.get(
-            reverse("artist_album_merge_picker", args=[self.artist.id]),
-        )
-        self.assertEqual(refused.status_code, 403)
+        self.assertNotContains(self._artist_page(), "data-album-merge-root")
         self.assertTrue(Album.objects.filter(id=self.unknown.id).exists())
