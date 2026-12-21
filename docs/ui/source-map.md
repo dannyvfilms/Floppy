@@ -987,6 +987,9 @@ Status: `Partial / coexisting` — Expo uses shared related cards; browser secti
 
 ## HISTORY
 
+- `frontend/ui/HistoryFeed.jsx` sizes cards to each day's measured width;
+  the Expo feed turns on recycling, using
+  `frontend/ui/historyRecycling.js`, to unmount entries far from the screen.
 - `expo/app/routes/history-preview.jsx` renders the shared History row with
   measured, estimated and unknown video fixtures for native review.
 

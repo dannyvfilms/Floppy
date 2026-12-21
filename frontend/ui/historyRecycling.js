@@ -1,5 +1,5 @@
 // Which History entries share one recycled block, and when a block may be
-// emptied. Pure logic for RecycledRows.
+// emptied. Pure logic for the recycled rows in HistoryFeed.
 
 // Rows of cards (or list rows) in one block.
 export const ROWS_PER_BLOCK = 6;
