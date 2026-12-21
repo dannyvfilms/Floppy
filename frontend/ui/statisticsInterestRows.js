@@ -1,4 +1,5 @@
 import { distinctArtwork } from './statisticsHighlightScope.js';
+import { formatRating } from './statisticsInsights.mjs';
 
 export const timeOrder = (a, b) =>
   b.minutes - a.minutes || b.count - a.count || a.title.localeCompare(b.title);
@@ -22,7 +23,7 @@ function studioFingerprint(row) {
   const keys = row.titleKeys?.size
     ? [...row.titleKeys]
     : row.rows.map(entry => `${entry.kind}:${entry.key}`);
-  return `${row.minutes}\u0000${[...new Set(keys)].sort().join('\u0000')}`;
+  return `${row.scoreTenths ?? row.minutes}\u0000${[...new Set(keys)].sort().join('\u0000')}`;
 }
 
 function consolidateStudios(rows) {
@@ -54,7 +55,7 @@ function consolidateStudios(rows) {
   });
 }
 
-export function interestRows(groups, kinds, contributors, dimension) {
+export function interestRows(groups, kinds, contributors, dimension, { rating = false, scale = 10 } = {}) {
   const studios = dimension === 'studios';
   const merged = new Map();
   for (const kind of kinds) {
@@ -62,11 +63,13 @@ export function interestRows(groups, kinds, contributors, dimension) {
       if (!merged.has(row.group)) {
         merged.set(row.group, {
           ...row, key: row.group, minutes: 0, count: 0, rows: [], titleKeys: new Set(),
+          ...(rating ? { scoreTenths: 0 } : {}),
         });
       }
       const match = merged.get(row.group);
-      match.minutes += row.minutes;
+      match.minutes += row.minutes || 0;
       match.count += row.count;
+      if (rating) match.scoreTenths += row.scoreTenths;
       match.rows.push(...row.rows.map(key => contributors[key]).filter(Boolean));
       if (studios) {
         for (const titleKey of row.titleKeys || []) match.titleKeys.add(titleKey);
@@ -76,11 +79,16 @@ export function interestRows(groups, kinds, contributors, dimension) {
     }
   }
   const pooled = studios ? consolidateStudios([...merged.values()]) : [...merged.values()];
-  const ranked = pooled.sort(timeOrder).slice(0, 20).map(row => {
-    const rows = row.rows.sort(timeOrder).slice(0, 20);
+  const ratingOrder = (a, b) => b.scoreTenths * a.count - a.scoreTenths * b.count
+    || b.count - a.count || byCasefold(a.title, b.title) || a.key.localeCompare(b.key);
+  const rowOrder = rating ? (a, b) => b.score - a.score || byCasefold(a.title, b.title) || a.key.localeCompare(b.key) : timeOrder;
+  const ranked = pooled.sort(rating ? ratingOrder : timeOrder).slice(0, 20).map(row => {
+    const rows = row.rows.sort(rowOrder).slice(0, 20);
     const artworkChoices = rows.filter(entry => entry.image);
     const { titleKeys, ...entry } = row;
-    return { ...entry, rows, artworkChoices, image: artworkChoices[0]?.image, href: artworkChoices[0]?.href };
+    const average = rating ? row.scoreTenths / (row.count * (scale === 5 ? 20 : 10)) : null;
+    return { ...entry, rows, artworkChoices, image: artworkChoices[0]?.image, href: artworkChoices[0]?.href,
+      ...(rating ? { average, metricLabel: `${formatRating(average)}/${scale}`, barValue: average / scale } : {}) };
   });
   return distinctArtwork(ranked).map(row => {
     const selected = row.artworkChoices.find(choice => choice.image === row.image && choice.href === row.href);

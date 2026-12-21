@@ -1,0 +1,31 @@
+{% load i18n %}
+{% load app_tags %}
+{% load user_tags %}
+{# Season picker island. The shared React picker replaces this on load; the links are its options and the no-script fallback. #}
+<span data-detail-season-picker-root
+      data-label="{{ media.season_header_title|default:media.title }}"
+      data-select-label="{% translate "Select season" %}"
+      data-close-label="{% translate "Close" %}"
+      class="inline-flex shrink-0">
+  <details class="relative">
+    <summary class="inline-flex cursor-pointer list-none items-center gap-1 text-sm font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)]" aria-label="{% translate "Select season" %}">
+      <span>{{ media.season_header_title|default:media.title }}</span>
+      <span class="h-4 w-4">{% include "app/icons/chevron-down.svg" with classes="w-full h-full" %}</span>
+    </summary>
+    <div class="absolute left-0 top-full z-10 mt-2 max-h-[300px] w-64 overflow-y-auto rounded-md bg-[var(--color-surface)] shadow-lg">
+      {% for tv_season in tv.related.seasons %}
+        {% if parent_media_type == MediaTypes.ANIME.value %}{% url 'anime_season_details' source=media.source media_id=media.media_id title=media.title|slug season_number=tv_season.season_number as season_url %}{% else %}{% url 'season_details' source=media.source media_id=media.media_id title=media.title|slug season_number=tv_season.season_number as season_url %}{% endif %}
+        {% if tv_season.max_progress|safe_count %}{% blocktranslate trimmed with value_1=tv_season.max_progress|safe_count count count=tv_season.max_progress|safe_count asvar episodes_label %}{{ value_1 }} Episode{% plural %}{{ value_1 }} Episodes{% endblocktranslate %}{% else %}{% translate "? episodes" as episodes_label %}{% endif %}
+        <a href="{{ season_url }}"
+           hx-boost="true"
+           data-season-option
+           data-key="{{ tv_season.season_number }}"
+           data-number="{{ tv_season.season_number }}"
+           data-title="{{ tv_season.season_title|default:tv_season.title }}"
+           data-detail="{{ episodes_label }}{% if tv_season.first_air_date %} • {{ tv_season.first_air_date|user_date_format:user }}{% endif %}"
+           data-current="{% if tv_season.season_number == media.season_number %}true{% else %}false{% endif %}"
+           class="block px-4 py-3 text-sm hover:bg-[var(--color-surface-hover)]">{{ tv_season.season_title|default:tv_season.title }}</a>
+      {% endfor %}
+    </div>
+  </details>
+</span>

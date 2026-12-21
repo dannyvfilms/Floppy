@@ -13,6 +13,8 @@ import { FilterBar } from './FilterBar';
 import { applyGameGroupFilterIntent, gameGroupHref } from './gameGroupFilters';
 import { createPersonTagActions, createPersonTagStore } from './personTagsCore';
 import { usePersonTags } from './usePersonTags';
+import { videoGamePath, videoGameRequest } from './detailSecondaryModel';
+import { PersonalMediaList } from './People';
 
 const request = createWebRequest();
 
@@ -40,6 +42,10 @@ function personTagStore(props) {
 function csrfFromCookie() {
   const match = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
   return match ? decodeURIComponent(match[1]) : '';
+}
+
+function rejectVideoGame(video, mode) {
+  return createWebRequest({ csrfToken: csrfFromCookie() })(videoGamePath(video), videoGameRequest(mode));
 }
 
 const canvas = document.createElement('canvas');
@@ -188,6 +194,7 @@ function Adapter({ props }) {
       playedLabel={props.playedLabel}
       labels={props.labels}
       palette={palette}
+      onOpenVideo={item => openInternal(item.href)} onRejectVideo={rejectVideoGame}
       onOpenSource={openExternal} />;
   }
 
@@ -301,5 +308,7 @@ const tagPalette = {
 };
 
 export function mountPeople(host, props) {
+  if (Array.isArray(props)) return mountRoot(host, <PersonalMediaList items={props} palette={readPalette()}
+    variant="web" onOpen={item => window.location.assign(item.href)} />);
   return mountRoot(host, <Adapter props={props} />);
 }

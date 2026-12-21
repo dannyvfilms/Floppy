@@ -291,7 +291,8 @@ Subtitle, one line (optional)             ────────────�
 #### Card
 
 - Use: a heading with a selector or filter that changes only this section.
-- Default: quiet in-row trigger (C-SELECT.2), never a filled toolbar trigger; on compact it moves to its own line.
+- Default: the section trigger (C-SELECT.2): the compact `ToolbarMenu`, which is `StatisticsMenu` (system Liquid Glass menu) on iOS, never a filled toolbar trigger or a local pill; on compact it moves to its own line.
+- Must: Statistics sections (Top Content, Top Interests) and the Related titles picker use that one component, with the same props and theme palette, so they look and act the same.
 - Must: a selector that changes the whole page is a view toolbar (C-TOOLBAR), and the title is never shrunk to fit.
 
 Used by Home shelves ("In Progress · Recent ▾"), detail child lists (sort), statistics
@@ -321,6 +322,7 @@ sections.
   `compact` the primary trigger also drops to its own line when it does not fit
   beside the title, and the title is never shrunk or truncated to make room.
 - Build it with the shared heading's accessory props, not with a local row.
+- Placement: the trigger sits at the trailing end of the heading line, aligned `end`. Related titles on a detail page is this heading (`Related titles` + the category picker) above its shelves.
 
 ## S-SHELF — Media shelves and related content
 
@@ -329,6 +331,7 @@ sections.
 - Use: media shelves and related content.
 - Default: heading plus one rail of the existing media card at fixed widths per width class; last card cut off on touch.
 - Must: an empty Home shelf is hidden; related content reuses the same card design.
+- Must: related content is a horizontal rail per category, picked with the section trigger (S-HEAD-SELECT), never a grid.
 - Review: web rails are keyboard scrollable with arrows on hover.
 
 - Shelf = S-HEAD (or S-HEAD-SELECT) + one horizontal rail of media cards (C-MEDIA-CARD).
@@ -341,6 +344,7 @@ sections.
 - First card starts on the content edge; the rail scrolls to the screen edge.
 - Empty shelf: hide the shelf entirely on Home; on a detail page show S-OPTIONAL.
 - Related content on detail pages uses the same shelf, never a different card design.
+- Must: related content on a detail page is one shelf per category, each a horizontal `Rail` (web `Rail.web`, native windowed rail) of `MediaCard`s at the shelf step; never a wrapped grid with Show more. Steam DLCs are a 16:9 shelf of the same kind. The category picker follows S-HEAD-SELECT.
 
 ## S-IDENTITY — Artwork with metadata, ratings and actions
 

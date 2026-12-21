@@ -3,8 +3,8 @@ import { Pressable, StyleSheet, Text } from 'react-native';
 import { Icon } from './Icon';
 
 /**
- * A round icon-only button: Now Playing's Pause, Stop and Cancel today, any
- * small round control tomorrow.
+ * An icon-only button for small controls. Round by default, with a square
+ * shape for controls embedded in fields.
  *
  * `glyph` draws a text mark instead of an icon. `toggled` sets aria-pressed on web; give an on/off
  * button a label that names the action (Pin, Unpin), which is what native screen readers read.
@@ -12,22 +12,23 @@ import { Icon } from './Icon';
  * Presentation only. The caller owns the intent, the busy state and the colours
  * (`palette.surface`, `surfaceHover`, `text`, `danger`, `focusStyle`).
  */
-export function IconButton({ icon, label, tone = 'default', busy = false, disabled = false, dimmed = false, size = 32, palette = {}, glyph, toggled, onPress }) {
+export function IconButton({ icon, label, tone = 'default', busy = false, disabled = false, dimmed = false, size = 32, palette = {}, glyph, toggled, onPress, shape = 'round', iconSize = 16, style, hitSlop }) {
   const color = tone === 'danger' ? palette.danger : palette.text;
   return <Pressable accessibilityRole="button" accessibilityLabel={label}
     accessibilityState={{ busy, disabled }} aria-pressed={toggled}
-    hitSlop={size < 44 ? (44 - size) / 2 : undefined} disabled={disabled} onPress={onPress}
+    hitSlop={hitSlop ?? (size < 44 ? (44 - size) / 2 : undefined)} disabled={disabled} onPress={onPress}
     style={({ pressed, hovered, focused }) => [
       styles.button,
-      { width: size, height: size, borderRadius: size / 2,
+      { width: size, height: size, borderRadius: shape === 'square' ? 0 : size / 2,
         backgroundColor: pressed || hovered ? palette.surfaceHover : palette.surface,
         opacity: dimmed ? 0.5 : 1 },
       focused && palette.focusStyle,
+      style,
     ]}>
     {busy
       ? <Text accessible={false} style={[styles.busy, { color }]}>…</Text>
       : glyph ? <Text accessible={false} style={[styles.textGlyph, { color }]}>{glyph}</Text>
-        : <Icon spec={icon} color={color} size={16} style={[styles.glyph, { color }]} />}
+        : <Icon spec={icon} color={color} size={iconSize} style={[styles.glyph, { color }]} />}
   </Pressable>;
 }
 

@@ -216,7 +216,7 @@ export function BulkActionDialog({
   </Modal>;
 }
 
-export function BulkGameDialog({ count, palette, onSearch, onAssign, onClose }) {
+export function BulkGameDialog({ count = 1, title = 'Assign game', description, palette, onSearch, onAssign, onClose }) {
   const [query, setQuery] = useState('');
   const [matches, setMatches] = useState(null);
   const [choice, setChoice] = useState(null);
@@ -242,7 +242,7 @@ export function BulkGameDialog({ count, palette, onSearch, onAssign, onClose }) 
     setBusy(true);
     setError('');
     try {
-      await onAssign(choice.id);
+      await onAssign(choice.id, choice);
     } catch (cause) {
       setError(cause?.message || 'Could not assign the game.');
     } finally {
@@ -251,8 +251,8 @@ export function BulkGameDialog({ count, palette, onSearch, onAssign, onClose }) 
   }
 
   const colors = mergePalette(palette);
-  return <BulkActionDialog open title="Assign game" confirmLabel="Assign game"
-    description={`Choose the game that should receive watch time from ${pluralize(count, 'selected video')}.`}
+  return <BulkActionDialog open title={title} confirmLabel={title}
+    description={description || `Choose the game that should receive watch time from ${pluralize(count, 'selected video')}.`}
     confirmDisabled={!count || !choice} busy={busy} palette={palette}
     onConfirm={assign} onClose={busy ? undefined : onClose}>
     <TextField label="Search for a game" placeholder="Search known games" value={query} maxLength={120}

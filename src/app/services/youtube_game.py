@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 VIDEO_ID = re.compile(r"^[\w-]{11}$")
 MAX_BYTES = 6_000_000
 MAX_DEPTH = 40
+MAX_SIGNALS = 10
 TIMEOUT = (5, 15)
 HEADERS = {
     "User-Agent": (
@@ -68,12 +69,20 @@ class WatchPageRateLimitedError(WatchPageUnavailableError):
     """YouTube asked this worker to pause rather than retry another video."""
 
 
+# Panels that describe other videos: the related-videos column, and the
+# lockups inside recommendations. A game shown there belongs to that other
+# video, so it must not become this video's game (#2203).
+OTHER_VIDEO_KEYS = frozenset({"secondaryResults", "relatedItems", "compactVideoRenderer"})
+
+
 def _walk(node, depth=0):
     if depth > MAX_DEPTH:
         return
     if isinstance(node, dict):
         yield node
-        for child in node.values():
+        for key, child in node.items():
+            if key in OTHER_VIDEO_KEYS:
+                continue
             yield from _walk(child, depth + 1)
     elif isinstance(node, list):
         for child in node:
@@ -99,14 +108,13 @@ def extract_games(initial_data):
             title = (attribute.get("title") or "").strip()
             endpoint = (attribute.get("onTap") or {}).get("innertubeCommand") or {}
             game_id = (endpoint.get("browseEndpoint") or {}).get("browseId") or ""
-            if title:
-                games.append(
-                    {
-                        "title": title,
-                        "game_id": game_id,
-                        "year": str(attribute.get("subtitle") or ""),
-                    }
-                )
+            signal = {
+                "title": title,
+                "game_id": game_id,
+                "year": str(attribute.get("subtitle") or ""),
+            }
+            if title and signal not in games:
+                games.append(signal)
     return games
 
 
@@ -240,6 +248,13 @@ def refresh_game_tag(item_id):
         item=item,
         defaults={
             "status": VideoGameTag.Status.FOUND if game else VideoGameTag.Status.NOT_FOUND,
+            # Every game the primary video's panel listed is kept, not only the
+            # first, so inference can see a conflict instead of a silent pick.
+            "game_signals": (
+                games[:MAX_SIGNALS]
+                if games
+                else (existing.game_signals if already_found and existing else [])
+            ),
             "game_title": game["title"][:255] if game else "",
             "game_id": game["game_id"][:64] if game else "",
             "release_year": game["year"][:8] if game else "",
@@ -278,7 +293,23 @@ def refresh_game_tag(item_id):
             days_by_user[user_id].add(history_cache.history_day_key(watched_at))
         for user_id, days in days_by_user.items():
             statistics_sync.mark_days(user_id, days, reason="youtube_runtime")
+    _infer_series_games(item)
     return VideoGameTag.Status.FOUND if game else VideoGameTag.Status.NOT_FOUND
+
+
+def _infer_series_games(item):
+    """Let this lookup's result inform untagged episodes of the same series.
+
+    Local reads only. A fault here must not undo the lookup that just
+    succeeded, so it is logged and left for the next lookup.
+    """
+    from app.services import youtube_game_inference
+
+    try:
+        if youtube_game_inference.infer_for_item(item):
+            _mark_watched_days(item, "youtube_game_inference")
+    except Exception:
+        logger.exception("youtube_game: inference failed item=%s", item.pk)
 
 
 def _mark_watched_days(item, reason):
