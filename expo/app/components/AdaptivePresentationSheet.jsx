@@ -78,12 +78,16 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
         {!nativeClose && primaryAction ? <Button label={primaryAction.label} pendingLabel={primaryAction.pendingLabel}
           size="sm" busy={primaryAction.busy} disabled={primaryAction.disabled} onPress={primaryAction.onPress} palette={palette} />
           : !nativeClose && !cancelLabel && onClose ? <SheetCloseButton onPress={requestClose} color={titleColor} /> : null}
-      </View> : <View style={{ minHeight: 80, paddingBottom: 8, paddingLeft: 16 + (nativeClose ? 0 : insets.left), paddingRight: 16, justifyContent: 'center', alignItems: 'flex-start' }}>
-        <View style={{ marginRight: 52, gap: 3, transform: [{ translateY: nativeClose ? -NATIVE_CLOSE_LIFT : 0 }] }}>
-          <Title size="sheet" level={1} numberOfLines={1} color={titleColor}>{title}</Title>
+      </View> : <View style={{ minHeight: 80, paddingBottom: 8, paddingLeft: 16 + (nativeClose ? 0 : insets.left), paddingRight: 16, justifyContent: subtitle ? 'flex-start' : 'center', paddingTop: subtitle && !nativeClose ? 16 : 0, alignItems: 'flex-start' }}>
+        {/* The title line sits on the close button's centre line whether or not a subtitle follows it;
+            a subtitle hangs below instead of pushing the title up (a centred block put the title above the X). */}
+        <View style={{ marginRight: 52, alignSelf: 'stretch', alignItems: 'flex-start', ...(subtitle ? null : { transform: [{ translateY: nativeClose ? -NATIVE_CLOSE_LIFT : 0 }] }) }}>
+          <View style={{ height: 40, justifyContent: 'center' }}>
+            <Title size="sheet" level={1} numberOfLines={1} color={titleColor}>{title}</Title>
+          </View>
           {subtitle ? <Text numberOfLines={2} style={{ color: subtitleColor, fontSize: 13, lineHeight: 18 }}>{subtitle}</Text> : null}
         </View>
-        {onClose && !nativeClose ? <View style={{ position: 'absolute', right: 16 }}><SheetCloseButton onPress={onClose} color={titleColor} /></View> : null}
+        {onClose && !nativeClose ? <View style={{ position: 'absolute', right: 16, ...(subtitle ? { top: 16, height: 40, justifyContent: 'center' } : null) }}><SheetCloseButton onPress={onClose} color={titleColor} /></View> : null}
       </View> : null}
       <View style={{ flex: 1, paddingLeft: nativeClose ? 0 : insets.left, paddingRight: nativeClose ? 0 : insets.right,
         // The native rail reserves its full width; the sheet body previously extended 16pt into it.

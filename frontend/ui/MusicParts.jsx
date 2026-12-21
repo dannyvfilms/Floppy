@@ -1,8 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from './Button';
 import { Badge } from './Badge';
-import { SelectField } from './SelectField';
+import { DropdownItem, DropdownMenu } from './DropdownMenu';
+import { actionIcons } from './actionIcons';
+import { GroupedRow, GroupedSelectRow, RowGroup } from './GroupedRows';
+import { IconButton } from './IconButton';
 import { DetailMetadata } from './DetailSecondary';
 import { DetailSynopsis } from './DetailComposition';
 import { MusicAlbumGrid } from './MusicAlbumCard';
@@ -105,6 +108,7 @@ export function ArtistPage({ artist, albums = [], palette, cardPalette, formatDa
       <View style={styles.scores}>
         {renderProviderScore?.(artist.musicbrainz?.rating, artist.musicbrainz?.votes)}
         {renderScore(artist.score, onRate)}
+        {onMergeAlbums ? <ArtistMoreMenu palette={palette} onMergeAlbums={onMergeAlbums} /> : null}
       </View>
       <Actions>
         <Button label={artist.status || 'Add to Library'} onPress={onTrack} />
@@ -123,8 +127,7 @@ export function ArtistPage({ artist, albums = [], palette, cardPalette, formatDa
         ? <Section key={title} title={title} palette={palette}>
           <MusicRelationGrid relations={relations} palette={cardPalette} onOpen={onOpenArtist} />
         </Section> : null)}
-      <Section title="Discography" palette={palette}
-        action={onMergeAlbums ? <Button label="Merge albums" tone="surface" onPress={onMergeAlbums} /> : null}>
+      <Section title="Discography" palette={palette}>
         {(artist.discography || []).map(group => <View key={group.label} style={styles.section}>
           <Text accessibilityRole="header" style={[styles.groupHeading, { color: palette.text }]}>{group.label}</Text>
           <MusicAlbumGrid albums={group.albums} palette={cardPalette} onOpen={onOpenAlbum} />
@@ -143,39 +146,52 @@ export function ArtistPage({ artist, albums = [], palette, cardPalette, formatDa
 /** Duplicate-album picker content; the host screen supplies the modal chrome. */
 export function AlbumMergePicker({ groups = [], palette, sourceId, survivorId, plan, busy = false, error,
   onPickSource, onPickSurvivor, onPreview, onConfirm }) {
-  const ready = sourceId != null && survivorId != null && sourceId !== survivorId && !busy;
+  const ready = sourceId != null && survivorId != null && sourceId !== survivorId;
+  // Preview as soon as a valid pair is chosen, so the sheet needs no separate Preview button.
+  useEffect(() => { if (ready && !plan && !error) onPreview?.(); }, [sourceId, survivorId]); // eslint-disable-line react-hooks/exhaustive-deps
   const albumLine = album => [album.releaseType || 'Unknown type', album.year,
     album.trackCount != null ? count(album.trackCount, 'track', 'tracks') : null].filter(Boolean).join(' · ');
-  const options = groups.flatMap(group => group.albums.map(album => ({ value: album.id, label: `${albumLine(album)} · ${album.title}` })));
-  // The type/year/tracks come first because duplicates share a title and a trigger truncates its tail.
-  // C-SELECT: a long list of albums is a select trigger showing its current value, not a column of radio rows.
-  const pickList = (label, selectedId, onPick) => <SelectField label={label} name={label} options={options}
-    value={selectedId} placeholder="Choose an album" palette={palette} onChange={event => onPick(event.target.value)} />;
+  // Duplicates share a title, so a row names type, year and tracks; the title is added only when groups differ.
+  const options = groups.flatMap(group => group.albums.map(album => ({
+    value: album.id, label: groups.length > 1 ? `${albumLine(album)} · ${group.title}` : albumLine(album) })));
+  const pick = (label, value, onPick) => <GroupedSelectRow label={label} name={label} options={options} value={value}
+    placeholder="Choose" palette={palette} onChange={event => onPick(event.target.value)} />;
+  const notes = plan ? [...(plan.warnings || []), ...(plan.blockedReasons || [])] : [];
   return <View style={styles.section}>
-    <Text style={[styles.body, { color: palette.textSecondary }]}>
-      Pick the duplicate to remove and the album to keep. Merging is permanent and affects every user's library for these albums.
-    </Text>
     {error ? <Text accessibilityRole="alert" style={[styles.body, { color: palette.danger || palette.textSecondary }]}>{error}</Text> : null}
     {!groups.length
-      ? <Text style={[styles.body, { color: palette.textMuted }]}>No duplicate albums for this artist. Albums sharing a title will appear here.</Text>
+      ? <Text style={[styles.body, { color: palette.textMuted }]}>No duplicate albums for this artist.</Text>
       : <>
-        {pickList('Album to remove', sourceId, onPickSource)}
-        {pickList('Album to keep', survivorId, onPickSurvivor)}
-        {plan ? <View style={styles.section}>
-          <Text accessibilityRole="header" style={[styles.groupHeading, { color: palette.text }]}>Preview</Text>
-          <Text style={[styles.body, { color: palette.textSecondary }]}>
-            {`Remove “${plan.source?.title || ''}” and keep “${plan.survivor?.title || ''}”. `}
-            {`${count(plan.counts.matchedTracks, 'track', 'tracks')} matched, ${count(plan.counts.movedTracks, 'track', 'tracks')} moved over; `}
-            {`${count(plan.viewer.sourceListens, 'play of yours is', 'plays of yours are')} on the removed album.`}
-          </Text>
-          {(plan.warnings || []).map(warning => <Text key={warning} style={[styles.body, { color: palette.textSecondary }]}>{warning}</Text>)}
-          {(plan.blockedReasons || []).map(reason => <Text key={reason} style={[styles.body, { color: palette.textSecondary }]}>{reason}</Text>)}
-          {plan.eligible
-            ? <Button label="Merge albums" tone="danger-solid" busy={busy} disabled={busy} onPress={onConfirm} />
-            : <Text style={[styles.body, { color: palette.textSecondary }]}>This merge is blocked; nothing has been changed.</Text>}
-        </View>
-          : <Button label="Preview merge" tone="surface" busy={busy} disabled={!ready} onPress={onPreview} />}
+        <RowGroup palette={palette} note="Permanent. Affects every user's library.">
+          {pick('Remove', sourceId, onPickSource)}
+          {pick('Keep', survivorId, onPickSurvivor)}
+        </RowGroup>
+        {plan ? <RowGroup palette={palette} title="Result" note={notes.length ? notes.join(' ') : undefined}>
+          <GroupedRow label="Tracks matched" value={String(plan.counts.matchedTracks)} palette={palette} />
+          <GroupedRow label="Tracks moved over" value={String(plan.counts.movedTracks)} palette={palette} />
+          <GroupedRow label="Your plays moved" value={String(plan.viewer.sourceListens)} palette={palette} />
+        </RowGroup> : null}
+        {plan?.eligible
+          ? <Button label="Merge albums" tone="danger-solid" busy={busy} disabled={busy} onPress={onConfirm} />
+          : plan ? <Text style={[styles.body, { color: palette.textSecondary }]}>Blocked. Nothing was changed.</Text> : null}
       </>}
+  </View>;
+}
+
+export function ArtistMoreMenu({ palette, onMergeAlbums, triggerStyle }) {
+  const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState(null);
+  const trigger = useRef(null);
+  function show() {
+    if (trigger.current?.measureInWindow) {
+      trigger.current.measureInWindow((x, y, width, height) => { setAnchor({ x, y, width, height }); setOpen(true); });
+    } else { setAnchor(null); setOpen(true); }
+  }
+  return <View ref={trigger} collapsable={false}>
+    <IconButton icon={actionIcons.ellipsis} label="More actions" size={44} palette={palette} style={triggerStyle} onPress={show} />
+    <DropdownMenu open={open} anchor={anchor} palette={palette} closeLabel="Close menu" onClose={() => setOpen(false)}>
+      <DropdownItem label="Merge albums" palette={palette} onPress={() => { setOpen(false); onMergeAlbums?.(); }} />
+    </DropdownMenu>
   </View>;
 }
 

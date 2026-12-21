@@ -7974,10 +7974,10 @@
       "purpose": "Browser adapter for the superuser-only Merge albums action: mounts the shared AlbumMergePicker in a modal over the artist page and calls the same /api/v1 album-merge endpoints as the app, with the session cookie and CSRF token.",
       "design": {
         "families": [
-          "action"
+          "selection"
         ],
         "kind": "composition",
-        "reuse": "Button opens the shared AlbumMergePicker in ModalSheet; no new control"
+        "reuse": "ArtistMoreMenu opens the shared AlbumMergePicker in ModalSheet; DropdownMenu and DropdownItem carry the command, no new control"
       }
     },
     "frontend/ui/mountMarkdownIslands.jsx": {

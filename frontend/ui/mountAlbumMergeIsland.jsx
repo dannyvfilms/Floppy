@@ -1,7 +1,10 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { View } from 'react-native';
 import { mountRoot } from '../settings/root';
-import { Button } from './Button';
 import { ModalSheet } from './Modal';
+import { actionIcons } from './actionIcons';
+import { DropdownItem, DropdownMenu } from './DropdownMenu';
+import { IconButton } from './IconButton';
 import { AlbumMergePicker } from './MusicParts';
 import { palette } from './mountCollectionCopyFields';
 import { createRemoteMusicActions, mapAlbumMergeCandidates, mapAlbumMergePlan } from '../../expo/app/data/musicTransportCore';
@@ -31,8 +34,10 @@ function firstPair(groups) {
   return { sourceId: albums[1]?.id ?? null, survivorId: albums[0]?.id ?? null };
 }
 
-function AlbumMergeIsland({ artistId, artistName, label, title }) {
+function AlbumMergeIsland({ artistId, artistName, title }) {
   const [state, setState] = useState(null);
+  const [menu, setMenu] = useState({ open: false, anchor: null });
+  const trigger = useRef(null);
   const patch = values => setState(current => (current ? { ...current, ...values } : current));
 
   async function open() {
@@ -73,7 +78,19 @@ function AlbumMergeIsland({ artistId, artistName, label, title }) {
   }
 
   return <>
-    <Button label={label} tone="surface" onPress={open} />
+    <View ref={trigger} collapsable={false}>
+      <IconButton icon={actionIcons.ellipsis} label="More actions" size={44} palette={palette}
+        style={{ borderRadius: 12, borderWidth: 1, borderColor: palette.border }}
+        onPress={() => {
+          if (trigger.current?.measureInWindow) {
+            trigger.current.measureInWindow((x, y, width, height) => setMenu({ open: true, anchor: { x, y, width, height } }));
+          } else setMenu({ open: true, anchor: null });
+        }} />
+    </View>
+    <DropdownMenu open={menu.open} anchor={menu.anchor} palette={palette} closeLabel="Close menu"
+      onClose={() => setMenu(current => ({ ...current, open: false }))}>
+      <DropdownItem label="Merge albums" palette={palette} onPress={() => { setMenu(current => ({ ...current, open: false })); open(); }} />
+    </DropdownMenu>
     <ModalSheet open={Boolean(state)} title={title} subtitle={artistName} palette={palette} onClose={() => setState(null)}>
       <AlbumMergePicker palette={palette} groups={state?.groups || []} sourceId={state?.sourceId} survivorId={state?.survivorId}
         plan={state?.plan} busy={Boolean(state?.busy)} error={state?.error || ''}
@@ -87,7 +104,7 @@ export function initAlbumMerge(scope = document) {
     if (host.dataset.albumMergeMounted === 'true') return;
     host.dataset.albumMergeMounted = 'true';
     mountRoot(host, <AlbumMergeIsland artistId={host.dataset.artistId} artistName={host.dataset.artistName}
-      label={host.dataset.label} title={host.dataset.title} />);
+      title={host.dataset.title} />);
   });
 }
 
