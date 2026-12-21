@@ -154,5 +154,6 @@ class CollectionQuickAddTest(TestCase):
             },
         )
         self.assertContains(response, track_url)
-        self.assertContains(response, '"is_create": "1"', html=False)
+        # The row button is the shared React button; its fallback markup carries the values HTML-escaped.
+        self.assertContains(response, "&quot;is_create&quot;: &quot;1&quot;", html=False)
         self.assertNotContains(response, self.episode_url)

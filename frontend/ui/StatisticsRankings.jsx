@@ -1,4 +1,4 @@
-import { uiMessage, uiText } from './uiText';
+import { uiCount, uiLabels, uiMessage, uiText } from './uiText';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { actionIcons } from './actionIcons';
@@ -10,7 +10,7 @@ import { ToolbarMenu } from './StatisticsToolbar';
 
 const ROW_HEIGHT = 76;
 const VISIBLE_ROWS = 6;
-const CONTENT_MODES = { overall: 'Highlight', time: 'Combined', rated: 'Rated', types: 'Media Types' };
+const CONTENT_MODES = uiLabels({ overall: 'Highlight', time: 'Combined', rated: 'Rated', types: 'Media Types' });
 const TYPE_COLORS = {
   movie: 'warning', tv: 'success', anime: 'link', game: 'ratingStar',
   podcast: 'link', music: 'streak', book: 'success', manga: 'streak',
@@ -20,7 +20,7 @@ const LIGHT_TYPE_COLORS = {
   podcast: '#6341ab', music: '#a52a5a', book: '#087253', manga: '#a52a5a',
 };
 const INTEREST_COLORS = ['game', 'podcast', 'tv', 'movie', 'music', 'anime'];
-const TYPE_ICONS = {
+export const TYPE_ICONS = {
   movie: 'monitor', tv: 'monitor', anime: 'monitor', video: 'play', game: 'gamepad', boardgame: 'cube',
   podcast: 'audioLines', music: 'disc', book: 'book', manga: 'book', comic: 'book',
 };
@@ -40,21 +40,31 @@ const platformFamily = title => {
   if (/nintendo|\bwii\b|\bgame\s?boy\b|\b(?:snes|nes|3ds|ds)\b/i.test(title)) return 'Nintendo';
   if (/xbox/i.test(title)) return 'Xbox';
   if (/sega|dreamcast|genesis|mega drive/i.test(title)) return 'Sega';
-  return 'Platform';
+  return uiText('Platform');
 };
 
-export function StatisticsSectionHeading({ title, subtitle, icon, tint, palette, menu, testID, singleLine }) {
-  return <View testID={testID} style={styles.heading}>
-    <View style={[styles.badge, { backgroundColor: palette.surface }]}>
-      {icon ? <Icon spec={actionIcons[icon]} size={15} color={tint} />
-        : <Text style={{ color: palette.link, fontSize: 13 }}>{'\u2726'}</Text>}
+// S-HEAD-SELECT: the heading line is [badge] title + subtitle, with the section's one primary
+// selector in the trailing slot (`menu`). A section that needs a second selector passes it as
+// `secondaryMenu` with the `secondaryLabel` that names it: it sits on its own line under the
+// heading, trailing-aligned, so no page lays out a second control beside the first on its own.
+export function StatisticsSectionHeading({ title, subtitle, icon, tint, palette, menu, secondaryMenu, secondaryLabel, testID, singleLine }) {
+  return <View testID={testID} style={styles.headingBlock}>
+    <View style={styles.heading}>
+      <View style={[styles.badge, { backgroundColor: palette.surface }]}>
+        {icon ? <Icon spec={actionIcons[icon]} size={15} color={tint} />
+          : <Text style={{ color: palette.link, fontSize: 13 }}>{'\u2726'}</Text>}
+      </View>
+      <View style={styles.headingCopy}>
+        <Text accessibilityRole="header" style={[styles.headingTitle, { color: palette.text }]}>{title}</Text>
+        {subtitle ? <Text numberOfLines={singleLine ? 1 : undefined}
+          style={[styles.headingSubtitle, { color: palette.textMuted }]}>{subtitle}</Text> : null}
+      </View>
+      {menu}
     </View>
-    <View style={styles.headingCopy}>
-      <Text accessibilityRole="header" style={[styles.headingTitle, { color: palette.text }]}>{title}</Text>
-      <Text numberOfLines={singleLine ? 1 : undefined}
-        style={[styles.headingSubtitle, { color: palette.textMuted }]}>{subtitle}</Text>
-    </View>
-    {menu}
+    {secondaryMenu ? <View testID={testID ? `${testID}-secondary` : undefined} style={styles.headingSecondary}>
+      {secondaryLabel ? <Text style={[styles.headingSubtitle, { color: palette.textMuted }]}>{secondaryLabel}</Text> : null}
+      {secondaryMenu}
+    </View> : null}
   </View>;
 }
 
@@ -69,7 +79,7 @@ function mediaTypeRows(data, kinds) {
       key: `type:${kind}`,
       kind,
       title: label,
-      typeLabel: 'Media Type',
+      typeLabel: uiText('Media Type'),
       minutes: data.totals[kind],
       count: total?.count || 0,
       unit: total?.count === 1 ? total.unit.replace(/s$/, '') : total?.unit,
@@ -79,32 +89,52 @@ function mediaTypeRows(data, kinds) {
   }).sort(timeOrder);
 }
 
+function countLabel({ count, unit }) {
+  if (!unit || !(count > 0)) return '';
+  switch (unit.replace(/s$/, '')) {
+    case 'play': return uiCount('%(count)s play', '%(count)s plays', count);
+    case 'episode': return uiCount('%(count)s episode', '%(count)s episodes', count);
+    case 'chapter': return uiCount('%(count)s chapter', '%(count)s chapters', count);
+    case 'issue': return uiCount('%(count)s issue', '%(count)s issues', count);
+    case 'page': return uiCount('%(count)s page', '%(count)s pages', count);
+    case 'session': return uiCount('%(count)s session', '%(count)s sessions', count);
+    case 'game': return uiCount('%(count)s game', '%(count)s games', count);
+    case 'track': return uiCount('%(count)s track', '%(count)s tracks', count);
+    case 'title': return uiCount('%(count)s title', '%(count)s titles', count);
+    default: return `${count.toLocaleString()} ${unit}`;
+  }
+}
+
 function supportingText(row) {
   return [
     row.minutes > 0 ? duration(row.minutes) : '',
-    row.count > 0 && row.unit ? `${row.count.toLocaleString()} ${row.unit}` : '',
+    countLabel(row),
   ].filter(Boolean).join(' · ');
 }
 
 function Metric({ row, denominator, color, palette }) {
   const share = denominator > 0 && row.minutes > 0 ? Math.min(1, row.minutes / denominator) : null;
-  if (row.scoreLabel == null && share == null) return null;
+  if (row.scoreLabel == null && share == null && row.metricLabel == null) return null;
   const percent = share == null ? null : Math.round(share * 100);
+  const bar = row.barValue == null ? null : Math.max(0, Math.min(1, Number(row.barValue) || 0));
+  const value = row.metricLabel ?? row.scoreLabel ?? (percent === 0 ? '<1%' : `${percent}%`);
   return <View style={styles.metric}>
-    <Text accessibilityLabel={percent == null ? undefined : uiMessage("%(value_1)s percent of tracked time", percent === 0 ? uiText('Less than one') : percent)}
+    <Text accessibilityLabel={row.metricAccessibilityLabel ?? (percent == null ? undefined
+      : uiMessage('%(value_1)s percent of tracked time', percent === 0 ? uiText('Less than one') : percent))}
       style={[styles.metricValue, { color: palette.text }]}>
-      {row.scoreLabel ?? (percent === 0 ? '<1%' : `${percent}%`)}
+      {value}
     </Text>
-    {share == null ? null : <View style={[styles.track, { backgroundColor: palette.border }]}>
-      <View style={[styles.track, { backgroundColor: color, width: `${share * 100}%` }]} />
+    {(bar ?? share) == null ? null : <View style={[styles.track, { backgroundColor: palette.border }]}>
+      <View style={[styles.track, { backgroundColor: color, width: `${(bar ?? share) * 100}%` }]} />
     </View>}
   </View>;
 }
 
-function RankedRows({ rows, palette, onSelect, denominator, narrow, testID, limit = true }) {
+export function RankedRows({ rows, palette, onSelect, denominator, narrow, testID, limit = true, supportingText: rowText, canOpen }) {
   const items = rows.map((row, index) => {
     const colorKind = row.group ? INTEREST_COLORS[index % INTEREST_COLORS.length] : row.kind;
     const color = (palette.light && LIGHT_TYPE_COLORS[colorKind]) || palette[TYPE_COLORS[colorKind]] || palette.link;
+    const openable = onSelect && (canOpen ? canOpen(row) : (limit || row.href));
     return <HistoryRow key={row.key} entry={{
       ...row,
       image: { src: row.image },
@@ -113,8 +143,8 @@ function RankedRows({ rows, palette, onSelect, denominator, narrow, testID, limi
       testID: `${testID}-row-${index}`,
       typeColor: color,
       typeIcon: row.group ? 'tag' : TYPE_ICONS[row.kind],
-      subtitle: supportingText(row),
-    }} palette={palette} onOpen={onSelect && (limit || row.href) ? () => onSelect(row) : undefined}
+      subtitle: rowText ? rowText(row) : row.subtitle || supportingText(row),
+    }} palette={palette} onOpen={openable ? () => onSelect(row) : undefined}
       ranking={{
         narrow,
         style: [styles.row, { borderBottomColor: palette.border }, index === rows.length - 1 && styles.lastRow],
@@ -211,14 +241,14 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
       <RankedRows rows={content[activeContent]} palette={palette} narrow={narrow} testID="stats-top-content"
         denominator={total} onSelect={row => openDetail(activeContent === 'types' ? {
           title: row.title,
-          heading: 'Top contributing content',
+          heading: uiText('Top contributing content'),
           subtitle: rangeLabel,
           summary: supportingText(row),
           rows: data.content?.[row.kind] || [],
           denominator: row.minutes,
         } : {
           title: row.typeLabel,
-          heading: 'Top ranked content',
+          heading: uiText('Top ranked content'),
           subtitle: [CONTENT_MODES[activeContent], rangeLabel].filter(Boolean).join(' · '),
           rows: (activeContent === 'rated' ? data.rated : data.content)[row.kind] || [],
           denominator: activeContent === 'rated' ? null : total,
@@ -237,7 +267,7 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
       }))}
         palette={palette} narrow={narrow} testID="stats-top-interests" denominator={total} onSelect={row => openDetail({
           title: row.title,
-          heading: 'Top contributing content',
+          heading: uiText('Top contributing content'),
           subtitle: [row.typeLabel, rangeLabel].filter(Boolean).join(' · '),
           summary: row.minutes > 0 ? duration(row.minutes) : '',
           count: row.count,
@@ -256,7 +286,9 @@ const styles = StyleSheet.create({
   sideBySide: { flexDirection: 'row' },
   section: { minWidth: 0 },
   column: { minWidth: 0, flexGrow: 0, flexShrink: 0 },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  headingBlock: { marginBottom: 12, gap: 8 },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headingSecondary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
   badge: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   headingCopy: { flex: 1, minWidth: 0 },
   headingTitle: { fontSize: 15, lineHeight: 19, fontWeight: '700' },

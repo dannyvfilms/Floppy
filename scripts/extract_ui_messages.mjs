@@ -8,7 +8,7 @@ function* files(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const file = join(dir, entry.name);
     if (entry.isDirectory()) yield* files(file);
-    else if (entry.isFile() && /\.[jt]sx?$/.test(file)) yield file;
+    else if (entry.isFile() && /\.(?:[jt]sx?|mjs)$/.test(file)) yield file;
   }
 }
 

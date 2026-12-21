@@ -198,6 +198,11 @@ function mapEntries(day, dayIndex) {
       subtitle: entry.episode_label || entry.episode_code || entry.show?.title || '',
       runtime,
       runtimeMinutes: entry.runtime_minutes || 0,
+      ...(entry.video_history ? {
+        videoHistory: entry.video_history,
+        dateLine: date ? new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+          .format(new Date(`${date}T12:00:00`)) : '',
+      } : {}),
       score: entry.score ?? null,
       status: entry.status || null,
       genres: entry.genres || entry.item?.genres || [],

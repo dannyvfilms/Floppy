@@ -6,6 +6,7 @@ import { SheetBodyScrollView, SheetContainer, SheetHost, useNativeSheetClose } f
 import { useSheetInsets } from './useSheetInsets';
 import { Title } from '../../../frontend/ui/Title';
 import { Button } from '../../../frontend/ui/Button';
+import { SheetBackButton } from '../../../frontend/ui/SheetBackButton';
 import { RailModalHost, RailModalProvider } from '../../../frontend/ui/Modal';
 
 // The system places the rail's close button at the sheet's top inset, this far above the centre of the 80pt header row.
@@ -46,13 +47,16 @@ const ghostToolbarPalette = palette => ({ ...palette, ghost: {
 export function AdaptivePresentationSheet({ children, title, subtitle, onClose, onRequestClose, titleColor = '#fff',
   subtitleColor = titleColor, snapPoints = ['half', 'full'],
   railItems, railValue, onRailChange, onDismissed, hostNestedOverlays = true,
-  cancelLabel, primaryAction, dismissGuarded = false, onDismiss: navigationDismiss, ...props }) {
+  cancelLabel, primaryAction, dismissGuarded = false, back, onDismiss: navigationDismiss, ...props }) {
   const insets = useSheetInsets();
   const railEdge = useNativeSheetClose(insets);
   const nativeClose = Boolean(railEdge && title && onClose);
   const rail = nativeClose && Boolean(railItems?.length);
   const requestClose = onRequestClose || onClose;
-  const toolbar = Boolean(cancelLabel || primaryAction);
+  // An editor toolbar (Cancel / primary) also holds the sheet open against swipes; `back` (C-SHEET-NAV)
+  // uses the same three-slot header but is read-only, so interactive dismissal stays on.
+  const editorToolbar = Boolean(cancelLabel || primaryAction);
+  const toolbar = editorToolbar || Boolean(back);
   const railPrimary = toolbar && nativeClose && primaryAction ? [{
     key: 'primary', label: primaryAction.label, systemImage: 'checkmark',
     onPress: primaryAction.onPress, disabled: Boolean(primaryAction.disabled || primaryAction.busy),
@@ -62,18 +66,19 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
     <Title size="sheet" level={1} numberOfLines={1} color={titleColor} style={toolbar ? { textAlign: 'center' } : undefined}>{title}</Title>
     {subtitle ? <Text numberOfLines={2} style={{ color: subtitleColor, fontSize: 13, lineHeight: 18 }}>{subtitle}</Text> : null}
   </View>;
-  return <SheetContainer snapPoints={snapPoints} showDragIndicator contentPadding={0} dismissGuarded={dismissGuarded} preventInteractiveDismiss={toolbar}
+  return <SheetContainer snapPoints={snapPoints} showDragIndicator contentPadding={0} dismissGuarded={dismissGuarded} preventInteractiveDismiss={editorToolbar}
     onDismiss={dismissGuarded ? requestClose : (navigationDismiss || onClose)} {...props}>
     <SheetHost nativeClose={nativeClose} onClose={requestClose}
       railItems={rail ? railItems : null} railButtons={railPrimary} railValue={railValue} onRailChange={onRailChange}><RailModalProvider enabled={hostNestedOverlays}><View style={{ flex: 1 }}>
-      {title ? toolbar ? <View style={{ height: 80, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: nativeClose ? 16 : 16 + insets.left, paddingRight: nativeClose ? 16 : 16 + insets.right }}>
+      {title ? toolbar ? <View style={{ minHeight: 80, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: nativeClose ? 16 : 16 + insets.left, paddingRight: nativeClose ? 16 : 16 + insets.right }}>
+        {back ? <SheetBackButton label={back.label} onPress={back.onPress} palette={palette} /> : null}
         {!nativeClose && cancelLabel ? <Button label={cancelLabel} tone="ghost" size="sm"
           disabled={Boolean(primaryAction?.busy)} onPress={requestClose} palette={ghostToolbarPalette(palette)} /> : null}
         {headerTitle}
         {!nativeClose && primaryAction ? <Button label={primaryAction.label} pendingLabel={primaryAction.pendingLabel}
           size="sm" busy={primaryAction.busy} disabled={primaryAction.disabled} onPress={primaryAction.onPress} palette={palette} />
           : !nativeClose && !cancelLabel && onClose ? <SheetCloseButton onPress={requestClose} color={titleColor} /> : null}
-      </View> : <View style={{ height: 80, paddingLeft: 16 + (nativeClose ? 0 : insets.left), paddingRight: 16, justifyContent: 'center', alignItems: 'flex-start' }}>
+      </View> : <View style={{ minHeight: 80, paddingBottom: 8, paddingLeft: 16 + (nativeClose ? 0 : insets.left), paddingRight: 16, justifyContent: 'center', alignItems: 'flex-start' }}>
         <View style={{ marginRight: 52, gap: 3, transform: [{ translateY: nativeClose ? -NATIVE_CLOSE_LIFT : 0 }] }}>
           <Title size="sheet" level={1} numberOfLines={1} color={titleColor}>{title}</Title>
           {subtitle ? <Text numberOfLines={2} style={{ color: subtitleColor, fontSize: 13, lineHeight: 18 }}>{subtitle}</Text> : null}
@@ -95,10 +100,10 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
 // scroll view and need the full detent when a field takes focus; they pass
 // cancelLabel/primaryAction for the toolbar contract and dismissGuarded
 // while a dirty or pending draft must not be lost to a gesture.
-export function renderBrowseSheet({ open, title, subtitle, subtitleColor, onClose, onRequestClose, cancelLabel, primaryAction, dismissGuarded = false, children, editor = false }) {
+export function renderBrowseSheet({ open, title, subtitle, subtitleColor, onClose, onRequestClose, cancelLabel, primaryAction, dismissGuarded = false, back, children, editor = false }) {
   return <AdaptivePresentationSheet isPresented={open} title={title} subtitle={subtitle} subtitleColor={subtitleColor} titleColor={palette.text}
     containerColor={palette.sidebar} onClose={onClose} onRequestClose={onRequestClose}
-    cancelLabel={cancelLabel} primaryAction={primaryAction} dismissGuarded={dismissGuarded}
+    cancelLabel={cancelLabel} primaryAction={primaryAction} dismissGuarded={dismissGuarded} back={back}
     snapPoints={editor ? ['full'] : ['half', 'full']}>
     {editor ? children : <SheetBodyScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16, gap: 12 }}>
       {children}

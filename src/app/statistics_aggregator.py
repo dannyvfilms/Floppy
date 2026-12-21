@@ -35,6 +35,12 @@ from app.statistics_highlights import (
     _select_history_entry_for_day,
 )
 from app.statistics_rankings import RANKING_LIMIT, build_statistics_rankings
+from app.statistics_streaks import (
+    append_day_run,
+    build_streak_payload,
+    range_context,
+    streak_from_runs,
+)
 from app.statistics_talent import (
     STATISTICS_TOP_N,
     STATISTICS_TOP_RATED_OVERALL,
@@ -837,6 +843,9 @@ class _RangeAccumulators:
         "plays_by_type",
         "podcast_rollups",
         "reading_genres",
+        "streak_all_runs",
+        "streak_item_runs",
+        "streak_type_runs",
         "top_played_by_type",
         "trend_collector",
         "tv_decades",
@@ -939,6 +948,9 @@ class _RangeAccumulators:
         self.game_rollups = {}
         self.activity_counts = {}
         self.activity_counts_by_type = {}
+        self.streak_all_runs = []
+        self.streak_type_runs = defaultdict(list)
+        self.streak_item_runs = defaultdict(dict)
 
 
 # --- Day walk -------------------------------------------------------------
@@ -1139,6 +1151,49 @@ def _group_catalog_statistics(acc, user, pass_memo):
             for pk, entry in entries.items():
                 merge(table, kind, aliases.get(pk, pk), entry)
 
+    # Consolidate streak attribution for the same canonical title aliases:
+    # only duplicate representations of one catalog item are merged, never
+    # distinct titles that happen to have the same streak.
+    representative_by_group = {}
+    for pk in sorted(ids):
+        representative_by_group.setdefault(groups.get(pk), pk)
+    streak_runs = getattr(acc, "streak_item_runs", None)
+    if streak_runs:
+        for kind in kinds:
+            entries = streak_runs.get(kind) or {}
+            if not entries:
+                continue
+            merged = {}
+            for key, entry in entries.items():
+                if not key.startswith("item:"):
+                    merged[key] = entry
+                    continue
+                try:
+                    pk = int(key.split(":", 1)[1])
+                except (TypeError, ValueError):
+                    merged[key] = entry
+                    continue
+                group = groups.get(pk)
+                representative = representative_by_group.get(group, pk) if group else pk
+                target_key = f"item:{representative}"
+                target = merged.get(target_key)
+                if target is None:
+                    merged[target_key] = {
+                        "runs": [list(run) for run in entry["runs"]],
+                        "meta": dict(entry.get("meta") or {}),
+                    }
+                    continue
+                target["runs"] = _union_runs(target["runs"], entry["runs"])
+                if entry.get("meta"):
+                    target["meta"].update(entry["meta"])
+            streak_runs[kind] = merged
+
+
+def _union_runs(first, second):
+    from app.statistics_streaks import merge_runs
+
+    return merge_runs(first, second)
+
 
 _MUSIC_FILL_FIELDS = (
     "name",
@@ -1323,6 +1378,24 @@ def _merge_day(acc, day, day_stats):
         acc.day_reading_units[media_type][day_iso] = units
 
     _merge_rollups(acc, day_stats)
+
+    streak_activity = day_stats.get("streak_activity") or {}
+    if streak_activity:
+        epoch_day = (day - _EPOCH_DAY).days
+        append_day_run(acc.streak_all_runs, epoch_day)
+        for media_type, entries in streak_activity.items():
+            if not entries:
+                continue
+            append_day_run(acc.streak_type_runs[media_type], epoch_day)
+            bucket = acc.streak_item_runs[media_type]
+            for key, meta in entries.items():
+                item = bucket.get(key)
+                if item is None:
+                    item = {"runs": [], "meta": {}}
+                    bucket[key] = item
+                if meta:
+                    item["meta"].update(meta)
+                append_day_run(item["runs"], epoch_day)
 
     daily_minutes = day_stats.get("daily_minutes_by_type", {}) or {}
     reading_units = day_stats.get("daily_reading_units", {}) or {}
@@ -1564,6 +1637,7 @@ def _build_status_distribution(acc, active_types):
         status_distribution[media_type] = status_counts
 
     status_distribution_payload = {
+        "kinds": list(status_distribution),
         "labels": [app_tags.media_type_readable(x) for x in status_distribution],
         "datasets": [
             {
@@ -1774,6 +1848,7 @@ def _build_scores_and_top_rated(acc, distribution_types, score_scale_max, row_me
         "labels": [str(score) for score in score_range],
         "datasets": [
             {
+                "kind": media_type,
                 "label": app_tags.media_type_readable(media_type),
                 "data": [
                     score_distribution[media_type][score] for score in score_range
@@ -2872,6 +2947,31 @@ def _score_totals_by_type(items_by_type, active_types, score_scale_max):
     return average_score_by_type, score_count_by_type, score_sum_by_type
 
 
+def _streak_summary_fields(streak, context):
+    """Map one shared streak model onto the summary-card raw fields."""
+    end_day_num = context["end_day_num"]
+    if streak.get("current_streak"):
+        streak_end_day = (date_type.fromisoformat(streak["current_streak_end"]) - _EPOCH_DAY).days
+    elif context["live"]:
+        streak_end_day = end_day_num - 1
+    else:
+        streak_end_day = end_day_num
+    return {
+        "current_streak": streak.get("current_streak", 0),
+        "current_streak_start": streak.get("current_streak_start"),
+        "current_streak_end": streak.get("current_streak_end"),
+        "longest_streak": streak.get("longest_streak", 0),
+        "longest_streak_start": streak.get("longest_streak_start"),
+        "longest_streak_end": streak.get("longest_streak_end"),
+        "latest_activity": streak.get("latest_activity"),
+        "active_day_count": streak.get("active_days", 0),
+        "active_runs": streak.get("runs") or [],
+        "streak_live": context["live"],
+        "streak_end_day": streak_end_day,
+        "streak_range_end_day": end_day_num,
+    }
+
+
 def _build_summary_stats_by_type(
     acc,
     *,
@@ -2885,17 +2985,13 @@ def _build_summary_stats_by_type(
     average_score,
     total_scored,
     activity_data,
+    streak_context,
+    overall_streak,
+    type_streaks,
 ):
     """Build the summary cards: one for all types, one per active type."""
     average_score_by_type, score_count_by_type, score_sum_by_type = (
         _score_totals_by_type(acc.items_by_type, active_types, score_scale_max)
-    )
-
-    end_date_for_streak = end_date.date() if hasattr(end_date, "date") else end_date
-    end_epoch_day = (
-        (end_date_for_streak - _EPOCH_DAY).days
-        if end_date_for_streak is not None
-        else None
     )
     day_list_iso = {day.isoformat() for day in day_list}
 
@@ -2908,7 +3004,6 @@ def _build_summary_stats_by_type(
     }
     activity_stats = activity_data["stats"]
 
-    # "all" bucket mirrors the already-computed activity_data.stats values
     summary_stats_by_type = {
         "all": {
             "completed": status_distribution_payload["total_completed"],
@@ -2920,25 +3015,19 @@ def _build_summary_stats_by_type(
             "most_active_day_percentage": activity_stats.get(
                 "most_active_day_percentage", 0
             ),
-            "current_streak": activity_stats.get("current_streak", 0),
-            "longest_streak": activity_stats.get("longest_streak", 0),
-            "longest_streak_start": _date_to_iso(
-                activity_stats.get("longest_streak_start")
-            ),
-            "longest_streak_end": _date_to_iso(
-                activity_stats.get("longest_streak_end")
-            ),
+            **_streak_summary_fields(overall_streak, streak_context),
         }
     }
-    for media_type, day_map in acc.day_minutes_by_type.items():
-        type_date_counts = {
-            date_type.fromisoformat(d): 1 for d, m in day_map.items() if m > 0
-        }
+    summary_types = list(
+        dict.fromkeys([*acc.day_minutes_by_type.keys(), *type_streaks.keys()])
+    )
+    for media_type in summary_types:
+        day_map = acc.day_minutes_by_type.get(media_type, {})
         type_most_active, type_day_pct = stats.calculate_most_active_weekday(
             {media_type: day_map}, day_list
         )
-        type_streaks = stats.calculate_streak_details(
-            type_date_counts, end_date_for_streak
+        type_streak = type_streaks.get(media_type) or streak_from_runs(
+            [], streak_context
         )
         summary_stats_by_type[media_type] = {
             "completed": status_distribution.get(media_type, {}).get(
@@ -2950,18 +3039,11 @@ def _build_summary_stats_by_type(
             "has_score": average_score_by_type.get(media_type) is not None,
             "most_active_day": type_most_active,
             "most_active_day_percentage": type_day_pct,
-            "current_streak": type_streaks.get("current_streak", 0),
-            "longest_streak": type_streaks.get("longest_streak", 0),
-            "longest_streak_start": _date_to_iso(
-                type_streaks.get("longest_streak_start")
-            ),
-            "longest_streak_end": _date_to_iso(type_streaks.get("longest_streak_end")),
             # Raw pieces so the page can merge several media types exactly.
             "score_count": score_count_by_type.get(media_type, 0),
             "score_sum": round(score_sum_by_type.get(media_type, 0.0), 4),
             "weekday_minutes": _weekday_minutes(day_map, day_list_iso),
-            "active_runs": _active_day_runs(day_map),
-            "streak_end_day": end_epoch_day,
+            **_streak_summary_fields(type_streak, streak_context),
         }
     return summary_stats_by_type
 
@@ -3222,6 +3304,8 @@ def _aggregate_statistics_from_days(
     """
     clock = _PhaseClock(timings)
     pass_memo = {} if pass_memo is None else pass_memo
+    day_list = sorted(day_list)
+    streak_context = range_context(start_date, end_date)
     is_all_time_query = start_date is None and end_date is None
     try:
         credit_backfill_hints = int(credit_backfill_hints or 0)
@@ -3252,6 +3336,12 @@ def _aggregate_statistics_from_days(
         acc, user, active_types, start_date, end_date, is_all_time_query
     )
     _group_catalog_statistics(acc, user, pass_memo)
+    overall_streak = streak_from_runs(acc.streak_all_runs, streak_context)
+    type_streaks = {
+        media_type: streak_from_runs(runs, streak_context)
+        for media_type, runs in acc.streak_type_runs.items()
+        if not active_types or media_type in active_types
+    }
     clock.mark("undated")
 
     media_count, distribution_types, status_distribution, status_payload = (
@@ -3284,6 +3374,18 @@ def _aggregate_statistics_from_days(
     ) = _build_activity_charts(
         acc, user, day_list, start_date, end_date, media_count, status_payload
     )
+    activity_data = {
+        **activity_data,
+        "stats": {
+            **activity_data.get("stats", {}),
+            "current_streak": overall_streak["current_streak"],
+            "current_streak_start": overall_streak["current_streak_start"],
+            "current_streak_end": overall_streak["current_streak_end"],
+            "longest_streak": overall_streak["longest_streak"],
+            "longest_streak_start": overall_streak["longest_streak_start"],
+            "longest_streak_end": overall_streak["longest_streak_end"],
+        },
+    }
     plays = _build_play_consumptions(acc, start_date, end_date)
     clock.mark("charts")
 
@@ -3314,6 +3416,9 @@ def _aggregate_statistics_from_days(
         average_score=average_score,
         total_scored=total_scored,
         activity_data=activity_data,
+        streak_context=streak_context,
+        overall_streak=overall_streak,
+        type_streaks=type_streaks,
     )
     clock.mark("summary")
 
@@ -3354,6 +3459,15 @@ def _aggregate_statistics_from_days(
         reading,
     )
     clock.mark("rankings")
+    streaks = build_streak_payload(
+        acc,
+        user,
+        None,
+        None,
+        active_types,
+        context=streak_context,
+    )
+    clock.mark("streaks")
 
     try:
         media_story = build_media_story(
@@ -3396,6 +3510,7 @@ def _aggregate_statistics_from_days(
         "history_highlights_by_type": history_highlights_by_type,
         "highlight_artwork": highlight_artwork,
         "rankings": rankings,
+        "streaks": streaks,
         "media_story": media_story,
         "summary_stats_by_type": summary_stats_by_type,
         "consumption_stats_by_type": consumption_stats_by_type,

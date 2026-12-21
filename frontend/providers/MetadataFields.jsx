@@ -1,4 +1,4 @@
-import { uiMessage, uiText } from '../ui/uiText';
+import { uiCount, uiLabels, uiText } from '../ui/uiText';
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { actionIcons } from '../ui/actionIcons';
@@ -15,7 +15,12 @@ import {
 } from '../ui/floppyIdentity';
 
 const FIELD_OPTIONS = Object.entries(FIELDS).map(([value, label]) => ({ value, label }));
-const RANKS = ['First', 'Second', 'Third'].slice(0, CATALOGS.length);
+const RANKS = [
+  uiText('First provider'), uiText('Second provider'), uiText('Third provider'),
+].slice(0, CATALOGS.length);
+const ORIGIN_LABELS = uiLabels({
+  manual: 'Your override', shared: 'Shared value', unknown: 'Source unknown', unavailable: 'Unavailable',
+});
 
 export function Disclosure({ label, open, onPress, colors, style, textStyle }) {
   return <Pressable role="button" aria-expanded={open} accessibilityState={{ expanded: open }} onPress={onPress}
@@ -61,16 +66,18 @@ export function MetadataFieldPreferences({ colors, buttons, load, save }) {
   const order = (target === 'default' ? preferences?.default_order : preferences?.field_orders?.[target]) || [];
   const options = [{ value: '', label: uiText('None') }, ...CATALOGS.map(value => ({ value, label: PROVIDERS[value] }))];
   const orderForm = {
-    id: `field-order-${target}`, submit: 'Save provider order',
+    id: `field-order-${target}`, submit: uiText('Save provider order'),
     intro: target === 'default' ? uiText('Floppy tries these providers in order.') : uiText('Leave all positions empty to use your default order.'),
-    fields: RANKS.map((label, index) => ({ name: String(index), type: 'select', label: uiMessage("%(value_1)s provider", label), options, value: order[index] || '' })),
+    fields: RANKS.map((label, index) => ({ name: String(index), type: 'select', label, options, value: order[index] || '' })),
   };
   const ratingsForm = {
-    id: 'rating-visibility', title: uiText('Provider ratings'), submit: 'Save rating visibility',
+    id: 'rating-visibility', title: uiText('Provider ratings'), submit: uiText('Save rating visibility'),
     fields: RATING_PROVIDERS.map(name => ({ name, label: PROVIDERS[name], type: 'toggle', value: preferences?.rating_visibility?.[name] !== false })),
   };
   return <View style={styles.section}>
-    <Disclosure label={uiText("Metadata field preferences")} open={open} onPress={toggle} colors={colors} />
+    <RowGroup palette={colors}>
+      <DisclosureRow label={uiText("Metadata field preferences")} open={open} onPress={toggle} palette={colors} />
+    </RowGroup>
     {open ? <View style={styles.section}>
       {!preferences && !error ? <Text style={{ color: colors.textSecondary }}>{uiText("Loading preferences…")}</Text> : null}
       {preferences ? <>
@@ -98,8 +105,7 @@ export function MetadataFieldPreferences({ colors, buttons, load, save }) {
 }
 
 function originLabel(selection, key, kind) {
-  const names = { manual: 'Your override', shared: 'Shared value', unknown: 'Source unknown', unavailable: 'Unavailable' };
-  const origin = names[selection.origin] || PROVIDERS[selection.provider] || selection.provider || uiText('Source unknown');
+  const origin = ORIGIN_LABELS[selection.origin] || PROVIDERS[selection.provider] || selection.provider || ORIGIN_LABELS.unknown;
   const source = selection.source_kind === 'show' && kind !== 'show' && ['backdrop', 'logo', 'episode_thumbnail', 'poster'].includes(key) ? uiText('Show artwork') : '';
   return [origin, selection.language, source].filter(Boolean).join(' · ');
 }
@@ -118,7 +124,7 @@ function FieldOverride({ field, selection, archived, colors, buttons, onSave }) 
   return <View style={styles.section}>
     {!archived ? <><GroupedTextRow label={uiText("Your value")} value={value} onChangeText={setValue} palette={colors}
       multiline={field === 'description'} maxLength={field === 'description' ? 50000 : 2000}
-      placeholder={field === 'release_date' ? 'YYYY-MM-DD' : undefined} />
+      placeholder={field === 'release_date' ? uiText('YYYY-MM-DD') : undefined} />
     <Text style={{ color: colors.textSecondary }}>{uiText("Save an empty value to leave this field blank.")}</Text>
     </> : null}
     <View style={styles.actions}>
@@ -168,7 +174,7 @@ export function MetadataFieldDetails({ model, colors, buttons, onSave, variant =
         <Text role="heading" aria-level={3} style={[styles.label, { color: colors.text }]}>{uiText("Provider ratings")}</Text>
         {ratings.map(([provider, rating]) => <Text key={provider} style={{ color: colors.textSecondary }}>
           {PROVIDERS[provider] || provider} · {rating.score}/{rating.scale} · {rating.vote_count == null
-            ? uiText('Vote count unavailable') : `${rating.vote_count} ${rating.vote_count === 1 ? 'vote' : 'votes'}`}
+            ? uiText('Vote count unavailable') : uiCount('%(count)s vote', '%(count)s votes', rating.vote_count)}
         </Text>)}
       </View> : null}
       {canEdit ? <>

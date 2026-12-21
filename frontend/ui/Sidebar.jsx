@@ -419,9 +419,9 @@ export function Sidebar({
   const [rootHeight, setRootHeight] = useState(0);
   const [bottomHeight, setBottomHeight] = useState(0);
   const [exploreContentHeight, setExploreContentHeight] = useState(0);
-  const hasUnpinned = model.pinKeys.some(key => !pins.isPinned(key));
-  const unpinned = model.secondary.filter(item => !pins.isPinned(item.pinKey));
-  const pinned = model.secondary.filter(item => pins.isPinned(item.pinKey));
+  const hasUnpinned = model?.pinKeys.some(key => !pins.isPinned(key)) || false;
+  const unpinned = (model?.secondary || []).filter(item => !pins.isPinned(item.pinKey));
+  const pinned = (model?.secondary || []).filter(item => pins.isPinned(item.pinKey));
   const secondaryVisible = pinned.length > 0;
 
   useEffect(() => {
@@ -449,7 +449,7 @@ export function Sidebar({
         palette={palette} labels={labels} icons={model.icons} renderIcon={renderIcon} /> : null} />;
   };
 
-  const logo = model.logo || {};
+  const logo = model?.logo || {};
 
   const overlayTop = showLogo ? 64 : 0;
   const overlayHeight = Math.max(rootHeight - bottomHeight - overlayTop, 0);
@@ -463,7 +463,7 @@ export function Sidebar({
           style={logo.mono ? styles.logoMono : styles.logo} />
         : <Text style={[styles.logoText, { color: palette.text }]}>{logo.text || labels.logo}</Text>}
     </View> : null}
-    <ScrollView style={styles.primary}
+    {model ? <><ScrollView style={styles.primary}
       aria-hidden={navOpen}
       accessibilityElementsHidden={navOpen}
       importantForAccessibility={navOpen ? 'no-hide-descendants' : 'auto'}
@@ -496,10 +496,10 @@ export function Sidebar({
           </ScrollView>
         </View>
       </Reveal>
-    </View>
+    </View></> : <View style={styles.primary} />}
     <View onLayout={event => setBottomHeight(event.nativeEvent.layout.height)}>
       <View style={[styles.bottom, { borderTopColor: palette.border }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={labels.explore}
+        {model ? <><Pressable accessibilityRole="button" accessibilityLabel={labels.explore}
           aria-expanded={navOpen}
           accessibilityState={{ expanded: navOpen, disabled: !hasUnpinned }}
           onPress={hasUnpinned ? toggleNav : undefined}
@@ -513,15 +513,15 @@ export function Sidebar({
           <Text style={[styles.linkText, { color: palette.textMuted, fontSize: palette.navFontSize }]}>{labels.explore}</Text>
         </Pressable>
         <BottomLink item={model.bottom.settings} palette={palette}
-          renderIcon={renderIcon} onNavigate={onNavigate} />
-        <Pressable {...(model.bottom.logoutPlatformProps || {})}
-          accessibilityRole={model.bottom.logoutPlatformProps?.href ? 'link' : 'button'}
+          renderIcon={renderIcon} onNavigate={onNavigate} /></> : null}
+        <Pressable {...(model?.bottom?.logoutPlatformProps || {})}
+          accessibilityRole={model?.bottom?.logoutPlatformProps?.href ? 'link' : 'button'}
           accessibilityLabel={labels.logout} onPress={onLogout}
           style={({ pressed, hovered, focused }) => [styles.bottomLink, { borderTopLeftRadius: palette.radius, borderTopRightRadius: palette.radius,
           borderBottomLeftRadius: palette.radius, borderBottomRightRadius: palette.radius, minHeight: palette.navRowHeight },
             (pressed || hovered) && { backgroundColor: palette.hoverDim },
             focused && palette.focusStyle]}>
-          <IconSlot spec={model.bottom.logoutIcon} glyph={model.bottom.logoutGlyph}
+          <IconSlot spec={model?.bottom?.logoutIcon} glyph={model?.bottom?.logoutGlyph || '\u21e5'}
             renderIcon={renderIcon} size={palette.navIconSize} color={palette.textMuted} />
           <Text style={[styles.linkText, { color: palette.textMuted, fontSize: palette.navFontSize }]}>{labels.logout}</Text>
         </Pressable>

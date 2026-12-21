@@ -1,13 +1,13 @@
 import { uiLabels, uiText } from '../ui/uiText';
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
-import { ActivityList } from '../ui/controls/ActivityList';
 import { Button } from '../ui/Button';
 import { Chip } from '../settings/Chip';
 import { Dialog } from '../ui/controls/Dialog';
 import { Form, useForm } from '../ui/controls/Form';
 import { SelectField } from '../ui/SelectField';
 import { SettingsCard } from '../settings/SettingsCard';
+import { RowGroup } from '../ui/GroupedRows';
 import { TextField } from '../ui/TextField';
 import { Icon } from '../ui/Icon';
 import { isLightTheme, toneText } from '../settings/statusTones';
@@ -116,6 +116,9 @@ function progressPercent(current, total) {
 }
 
 function Section({ title, description, colors, children, headingLevel, icon }) {
+  // On a provider tab each section is a grouped list; the Settings Activity page keeps its cards.
+  if (!colors.pageCards) return <RowGroup title={title} intro={description || null} palette={colors}
+    headingLevel={headingLevel}>{children}</RowGroup>;
   return <SettingsCard title={title} palette={colors} headingLevel={headingLevel}
     icon={icon ? <Icon spec={icon} color={colors.link || colors.accent} size={24} /> : null}>
     {description ? <Text style={[styles.description, { color: colors.textMuted }, colors.pageCards && { fontSize: 14, lineHeight: 20, marginBottom: 4 }]}>{description}</Text> : null}
@@ -315,10 +318,9 @@ export function ProviderActivityView({
   const cleanup = data?.cleanup || [];
   const paging = page > 1 || Boolean(data?.hasMore);
   const pagingLocked = openDetails.size > 0;
-  const List = colors.pageCards ? View : ActivityList;
-  const listProps = colors.pageCards ? { role: 'list', style: { gap: 12 } } : { palette: colors };
+  const list = rows => colors.pageCards ? <View role="list" style={{ gap: 12 }}>{rows}</View> : rows;
   const nativeRow = colors.pageCards ? { paddingVertical: 16, paddingHorizontal: 16, gap: 4, backgroundColor: colors.surfaceStrong, borderRadius: colors.radius } : null;
-  const nativeEmpty = colors.pageCards ? { padding: 24, gap: 4, backgroundColor: colors.surfaceStrong, borderRadius: colors.radius, alignItems: 'center' } : { gap: 4 };
+  const nativeEmpty = colors.pageCards ? { padding: 24, gap: 4, backgroundColor: colors.surfaceStrong, borderRadius: colors.radius, alignItems: 'center' } : { gap: 4, paddingVertical: 14 };
 
   return <View testID="provider-activity" style={[styles.container, colors.pageCards && { gap: 24 }]}>
     {error ? <View accessibilityRole="alert" style={[styles.alert, { borderColor: colors.danger }]}>
@@ -331,9 +333,9 @@ export function ProviderActivityView({
 
     {data ? <>
       <Section title={copy.schedulesTitle} description={copy.schedulesCopy} colors={colors} headingLevel={headingLevel} icon={icons.schedules}>
-        {schedules.length ? <List {...listProps}>
-          {schedules.map((schedule, index) => <View key={schedule.id}
-            style={[styles.row, nativeRow, !colors.pageCards && index > 0 && { borderTopWidth: 1, borderTopColor: colors.border }]}>
+        {schedules.length ? list(
+          schedules.map((schedule, index) => <View key={schedule.id}
+            style={[styles.row, nativeRow]}>
             <View style={styles.rowHeading}>
               {showSources ? <Source row={schedule} colors={colors} /> : null}
               <Text style={[styles.rowTitle, { color: colors.text }]}>{schedule.schedule}</Text>
@@ -353,17 +355,16 @@ export function ProviderActivityView({
             <Text style={[styles.copy, { color: colors.textMuted }]}>{copy.mode}: {schedule.mode}</Text>
             <Text style={[styles.copy, { color: colors.textMuted }]}>{copy.lastImport}: {schedule.lastRun || '-'}</Text>
             <Text style={[styles.copy, { color: colors.textMuted }]}>{copy.nextImport}: {schedule.nextRun || '-'}</Text>
-          </View>)}
-        </List> : <View style={nativeEmpty}>
+          </View>)) : <View style={nativeEmpty}>
           <Text style={[styles.copy, { color: colors.textMuted }, colors.pageCards && { fontSize: 14, lineHeight: 20, textAlign: 'center' }]}>{copy.noSchedules}</Text>
           {copy.noSchedulesHint ? <Text style={[styles.meta, { color: colors.textMuted }, colors.pageCards && { lineHeight: 16, textAlign: 'center' }]}>{copy.noSchedulesHint}</Text> : null}
         </View>}
       </Section>
 
       <Section title={copy.historyTitle} description={copy.historyWindow} colors={colors} headingLevel={headingLevel} icon={icons.history}>
-        {results.length ? <List {...listProps}>
-          {results.map((result, index) => <View key={result.id}
-            style={[styles.row, nativeRow, !colors.pageCards && index > 0 && { borderTopWidth: 1, borderTopColor: colors.border }]}>
+        {results.length ? list(
+          results.map((result, index) => <View key={result.id}
+            style={[styles.row, nativeRow]}>
             <View style={styles.rowHeading}>
               <Chip label={result.statusLabel} palette={chipPalette(colors, statusTone(result.status))} />
               {showSources ? <Source row={result} colors={colors} /> : null}
@@ -392,8 +393,7 @@ export function ProviderActivityView({
               <Button label={result.status === 'FAILURE' ? copy.showTraceback : copy.showDetails}
                 tone="surface" onPress={() => openDetail(result)} palette={buttons} />
             </View> : null}
-          </View>)}
-        </List> : <View style={nativeEmpty}>
+          </View>)) : <View style={nativeEmpty}>
           <Text style={[styles.copy, { color: colors.textMuted }, colors.pageCards && { fontSize: 14, lineHeight: 20, textAlign: 'center' }]}>{copy.noHistory}</Text>
           {copy.noHistoryHint ? <Text style={[styles.meta, { color: colors.textMuted }, colors.pageCards && { lineHeight: 16, textAlign: 'center' }]}>{copy.noHistoryHint}</Text> : null}
         </View>}
@@ -410,9 +410,8 @@ export function ProviderActivityView({
       </Section>
 
       {runs.length ? <Section title={copy.runsTitle} description={copy.runsWindow} colors={colors} headingLevel={headingLevel} icon={icons.runs}>
-        <List {...listProps}>
-          {runs.map((run, index) => <View key={run.id}
-            style={[styles.row, nativeRow, colors.pageCards && { gap: 0 }, !colors.pageCards && index > 0 && { borderTopWidth: 1, borderTopColor: colors.border }]}>
+        {list(runs.map((run, index) => <View key={run.id}
+            style={[styles.row, nativeRow, colors.pageCards && { gap: 0 }]}>
             <View style={colors.pageCards ? { gap: 8, marginBottom: 8 } : undefined}>
             <View style={[styles.rowHeading, colors.pageCards && { justifyContent: 'flex-start', gap: 12 }]}>
               {colors.pageCards && run.status === 'completed' ? <Text style={{ color: colors.importRunCompletedText,
@@ -434,14 +433,12 @@ export function ProviderActivityView({
               <SubmitButton label={run.status === 'running' ? copy.cancelImport : copy.undoImport}
                 tone="danger-solid" palette={buttons} textOnly={Boolean(colors.pageCards)} />
             </Form></View>
-          </View>)}
-        </List>
+          </View>))}
       </Section> : null}
 
       {cleanup.length ? <Section title={copy.cleanupTitle} description={copy.cleanupWindow} colors={colors} headingLevel={headingLevel} icon={icons.cleanup}>
-        <List {...listProps}>
-          {cleanup.map((row, index) => <View key={`${row.source || ''}-${row.mediaType}`}
-            style={[styles.cleanupRow, nativeRow, colors.pageCards && { gap: 12 }, !colors.pageCards && index > 0 && { borderTopWidth: 1, borderTopColor: colors.border }]}>
+        {list(cleanup.map((row, index) => <View key={`${row.source || ''}-${row.mediaType}`}
+            style={[styles.cleanupRow, nativeRow, colors.pageCards && { gap: 12 }]}>
             {colors.pageCards ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1 }}>
               {showSources ? <Source row={row} colors={colors} /> : null}
               <Text style={{ color: colors.textSecondary, fontSize: 14, lineHeight: 20 }}>{row.mediaLabel} · {row.count} {row.count === 1 ? uiText('item') : uiText('items')}</Text>
@@ -453,8 +450,7 @@ export function ProviderActivityView({
               confirm={row.confirm || copy.deleteAllConfirm} onSubmit={onSubmit} onConfirm={onConfirm}>
               <SubmitButton label={copy.deleteAll} tone="danger-solid" palette={buttons} textOnly={Boolean(colors.pageCards)} />
             </Form>
-          </View>)}
-        </List>
+          </View>))}
       </Section> : null}
     </> : null}
 
@@ -487,7 +483,7 @@ const styles = StyleSheet.create({
   description: { fontSize: 12, lineHeight: 17 },
   copy: { fontSize: 12, lineHeight: 17 },
   meta: { fontSize: 12, lineHeight: 17 },
-  row: { gap: 4, paddingVertical: 10, paddingHorizontal: 4 },
+  row: { gap: 4, paddingVertical: 12 },
   rowHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   rowTitle: { flexShrink: 1, fontSize: 14, fontWeight: '600' },
   progressBlock: { gap: 4, paddingTop: 2 },
@@ -496,6 +492,6 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 2 },
   pagination: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, paddingTop: 4 },
   pageLabel: { fontSize: 12 },
-  cleanupRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingVertical: 10, paddingHorizontal: 4 },
+  cleanupRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingVertical: 12 },
   errorText: { fontSize: 12, lineHeight: 18 },
 });

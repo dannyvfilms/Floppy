@@ -3,6 +3,7 @@
 import logging
 
 from django.conf import settings
+from django.utils.translation import gettext, gettext_noop
 
 from app import helpers
 from app.models import Item, MediaTypes, Sources
@@ -10,6 +11,63 @@ from app.providers import services
 from app.services import metadata_resolution
 
 logger = logging.getLogger(__name__)
+
+# Stable presentation categories for Related Titles (#2335). Providers return
+# relationship keys that are sometimes display names (a Hardcover series name,
+# a TMDB collection name); those normalize to ``series``/``collections`` here
+# so the viewer's per-media-type display mode never keys off a heading.
+RELATED_CATEGORY_LABELS = {
+    "series": gettext_noop("Series"),
+    "other_editions": gettext_noop("Other Editions"),
+    "collections": gettext_noop("Collections"),
+    "sequels": gettext_noop("Sequels"),
+    "prequels": gettext_noop("Prequels"),
+    "parent_game": gettext_noop("Parent game"),
+    "expansions": gettext_noop("Expansions"),
+    "standalone_expansions": gettext_noop("Standalone expansions"),
+    "expanded_games": gettext_noop("Expanded games"),
+    "dlcs": gettext_noop("DLCs"),
+    "remakes": gettext_noop("Remakes"),
+    "remasters": gettext_noop("Remasters"),
+    "soundtracks": gettext_noop("Soundtracks"),
+    "similar": gettext_noop("Similar media"),
+    "related": gettext_noop("Related media"),
+    "related_anime": gettext_noop("Related anime"),
+    "related_manga": gettext_noop("Related manga"),
+    "related_games": gettext_noop("Related games"),
+}
+RELATED_CATEGORY_ORDER = tuple(RELATED_CATEGORY_LABELS)
+
+_KNOWN_RELATED_KEYS = frozenset(RELATED_CATEGORY_LABELS) | {"recommendations"}
+
+_SUPPORTED_RELATED_CATEGORIES = {
+    MediaTypes.BOOK.value: ("series", "other_editions"),
+    MediaTypes.MANGA.value: ("related_manga", "series"),
+    MediaTypes.COMIC.value: ("series", "related"),
+    MediaTypes.MOVIE.value: ("collections", "sequels", "prequels", "similar", "related", "remakes"),
+    MediaTypes.TV.value: ("similar", "related", "sequels", "prequels"),
+    MediaTypes.ANIME.value: ("related_anime", "similar", "related"),
+    MediaTypes.GAME.value: (
+        "parent_game", "expansions", "standalone_expansions", "expanded_games", "dlcs",
+        "remakes", "remasters", "soundtracks", "collections", "sequels",
+    ),
+    MediaTypes.SEASON.value: ("similar", "related"),
+}
+
+
+def related_category(name, media_type=None):
+    """Map a provider relationship key to its stable presentation category."""
+    key = str(name or "")
+    if key in _KNOWN_RELATED_KEYS:
+        return key
+    if media_type == MediaTypes.MOVIE.value:
+        return "collections"
+    return "series"
+
+
+def supported_related_categories(media_type):
+    """Categories a media type can carry, even when this title has none."""
+    return list(_SUPPORTED_RELATED_CATEGORIES.get(str(media_type or ""), ()))
 
 
 def enrich_detail_seasons(
@@ -106,9 +164,9 @@ def enrich_detail_seasons(
                     if detailed_title and detailed_title != show_title:
                         season["season_title"] = detailed_title
                     elif season_number == 0:
-                        season["season_title"] = "Specials"
+                        season["season_title"] = gettext("Specials")
                     elif season_number is not None:
-                        season["season_title"] = f"Season {season_number}"
+                        season["season_title"] = gettext("Season %(number)s") % {"number": season_number}
 
                     payload_details = season_payload.get("details") or {}
                     if season.get("episode_count") in (None, ""):
@@ -212,9 +270,9 @@ def enrich_detail_related_cards(
                         season_number = None
 
                     if season_number == 0:
-                        enriched_item["card_title"] = "Specials"
+                        enriched_item["card_title"] = gettext("Specials")
                     elif season_number is not None:
-                        enriched_item["card_title"] = f"Season {season_number}"
+                        enriched_item["card_title"] = gettext("Season %(number)s") % {"number": season_number}
 
             # For anime shows, tag season items so media_url routes to anime season URLs
             if section_name == "seasons" and media_type == MediaTypes.ANIME.value:

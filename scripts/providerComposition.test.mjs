@@ -13,7 +13,6 @@ const root = resolve(import.meta.dirname, '..');
 
 const nativeStub = `
   import React from 'react';
-  export { AccessibilityInfo, Animated, Easing } from ${JSON.stringify(join(root, 'scripts/test-support/reactNativeStub.mjs'))};
   const flat = style => Array.isArray(style) ? Object.assign({}, ...style.map(flat)) : style || {};
   const host = name => React.forwardRef(function Host({ children, style, testID, role }, ref) {
     const resolved = typeof style === 'function' ? style({ pressed: false, focused: false }) : style;
@@ -21,7 +20,10 @@ const nativeStub = `
       typeof children === 'function' ? children({ pressed: false, focused: false }) : children);
   });
   export const View = host('div'), Text = host('span'), Pressable = host('button'), ScrollView = host('div'),
-    Image = host('img'), TextInput = host('input'), Modal = host('div');
+    Image = host('img'), TextInput = host('input'), Modal = host('div'), Switch = host('input'),
+    ActivityIndicator = host('span');
+  // Only imported by the grouped rows' menus and spinners; nothing here renders them.
+  export const Animated = { View: host('div'), Value: class {}, timing: () => ({}) }, Easing = {}, AccessibilityInfo = {};
   export const StyleSheet = { create: styles => styles, flatten: flat, hairlineWidth: 1, absoluteFill: {}, absoluteFillObject: {} };
   export const Platform = { OS: 'web', select: map => map.web ?? map.default };
   export const useColorScheme = () => 'dark';

@@ -556,9 +556,16 @@ def _statistics_summary_model(media_type, row, comparison, period_label):
             float(row.get("most_active_day_percentage") or 0)
         ),
         "currentStreak": row.get("current_streak", 0),
+        "currentStreakStart": row.get("current_streak_start") or "",
+        "currentStreakEnd": row.get("current_streak_end") or "",
         "longestStreak": row.get("longest_streak", 0),
         "longestStreakStart": start or "",
+        "longestStreakEnd": end or "",
         "longestStreakDates": streak_dates,
+        "latestActivity": row.get("latest_activity") or "",
+        "activeDayCount": row.get("active_day_count", 0),
+        "streakLive": bool(row.get("streak_live")),
+        "streakRangeEndDay": row.get("streak_range_end_day"),
         "typeLabel": npgettext(
             "statistics total", type_label.removesuffix("s"), type_label, row.get("total", 0),
         ),

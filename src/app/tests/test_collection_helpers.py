@@ -678,6 +678,41 @@ class CollectionHelpersTest(TestCase):
 
         self.assertIsNone(metadata)
 
+    def test_get_season_collection_metadata_query_count_is_flat(self):
+        """Season metadata reads collection entries once, however many fields it reports."""
+        season = Item.objects.create(
+            media_id=self.tv_item.media_id,
+            source=self.tv_item.source,
+            media_type=MediaTypes.SEASON.value,
+            season_number=1,
+            title="Season 1",
+            image="http://example.com/s1.jpg",
+        )
+        for number, resolution in ((1, "1080p"), (2, "1080p"), (3, "4K")):
+            episode = Item.objects.create(
+                media_id=self.tv_item.media_id,
+                source=self.tv_item.source,
+                media_type=MediaTypes.EPISODE.value,
+                season_number=1,
+                episode_number=number,
+                title=f"Episode {number}",
+                image="http://example.com/e.jpg",
+            )
+            CollectionEntry.objects.create(
+                user=self.user,
+                item=episode,
+                media_type="digital",
+                resolution=resolution,
+                bitrate=1000,
+            )
+
+        with self.assertNumQueries(2):
+            metadata = get_season_collection_metadata(self.user, season)
+
+        self.assertEqual(metadata["resolution"], "1080p")
+        self.assertEqual(metadata["bitrate"], 1000)
+        self.assertFalse(metadata["is_3d"])
+
     def test_get_season_collection_stats_survives_duplicate_tv_bucket_items(self):
         """A stray second TV-media-type Item in another bucket must not crash stats."""
         Item.objects.create(

@@ -95,6 +95,9 @@ export function Button({
       ...(tone === 'surface' && !iconOnly ? { borderColor: 'var(--color-surface-border)' } : {}),
       ...(tone === 'ghost' && iconOnly ? { borderColor: 'transparent' } : {}),
       ...(palette?.radius ? { borderRadius: palette.radius } : {}),
+      // A palette's own ghost tokens win over the stylesheet's bordered ghost, as they do on native.
+      ...(tone === 'ghost' && palette?.ghost?.border ? { borderColor: palette.ghost.border } : {}),
+      ...(tone === 'ghost' && palette?.ghost?.text ? { color: palette.ghost.text } : {}),
     }
     : undefined;
   const common = {

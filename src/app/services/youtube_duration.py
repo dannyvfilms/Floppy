@@ -12,15 +12,21 @@ from django.db.models import F, Q
 from django.utils import timezone
 
 from app.models import Episode, Movie, Sources, VideoPlay
-from app.play_duration import video_play_seconds
+from app.play_duration import (
+    VIDEO_DAY_SECONDS,
+    VIDEO_MAX_SYNC_WINDOW,
+    is_reported_video_position,
+    tracked_video_play_seconds,
+)
 from app.services.video_format import effective_format
 
-DAY_SECONDS = 24 * 60 * 60
+DAY_SECONDS = VIDEO_DAY_SECONDS
 # Provisional eligibility cutoffs. Long gaps remain upper bounds, not samples.
 MAX_SESSION_GAP = 30 * 60
 MAX_SHORT_GAP = 3 * 60
-MAX_SYNC_WINDOW = 30 * 60
+MAX_SYNC_WINDOW = VIDEO_MAX_SYNC_WINDOW
 MIN_SAMPLES = 8
+CHANNEL_PRIOR_SAMPLES = 16
 PROFILE_SAMPLE = 4096
 PROFILE_TTL = 5 * 60
 RELIABLE_VIDEO_SOURCES = ("plex", "jellyfin", "emby", "kodi", "scrobble")
@@ -103,9 +109,9 @@ def _contexts(plays, events, formats):
     return contexts
 
 
-def _distribution(values):
+def _distribution(values, *, minimum=MIN_SAMPLES):
     """Summarize a sample once; use an empirical ceiling for skewed data."""
-    if len(values) < MIN_SAMPLES:
+    if len(values) < minimum:
         return None
     values = sorted(values)
     center = median(values)
@@ -114,7 +120,7 @@ def _distribution(values):
     return {
         "count": len(values),
         "median": center,
-        "mean_plus_sd": mean(values) + stdev(values),
+        "mean_plus_sd": mean(values) + (stdev(values) if len(values) > 1 else 0),
         "mad": mad,
         "p80": p80,
     }
@@ -140,6 +146,8 @@ def build_profile(user_id):
         for key in _content_keys(p, formats, contexts.get(p.pk)):
             if key:
                 samples["duration", key].append(duration)
+        if formats[p.pk] in ("live", "archive"):
+            samples["duration", ("live_replay",)].append(duration)
         runtime = _runtime(p)
         if runtime and duration <= runtime:
             samples["completion", formats[p.pk]].append(duration / runtime)
@@ -173,7 +181,12 @@ def build_profile(user_id):
             samples["short_run_span", "short"].append((a - short_start).total_seconds())
             short_start, short_count = None, 0
     samples["daily_observed", "youtube"] = list(days.values())
-    return {key: value for key, rows in samples.items() if (value := _distribution(rows))}
+    return {
+        key: value for key, rows in samples.items()
+        if (value := _distribution(
+            rows, minimum=1 if key[0] in ("duration", "gap") and key[1][0] == "channel" else MIN_SAMPLES,
+        ))
+    }
 
 
 # Position is not elapsed playback and fabricated sync timestamps are not events.
@@ -184,16 +197,47 @@ FILTER_PROFILE = (
 
 def _typical(profile, play, formats, context, runtime, *, allow_gap):
     keys = _content_keys(play, formats, context)
+    sparse = None
+    sparse_gap = None
     for key in keys:
-        if key and (sample := profile.get(("duration", key))):
+        if (
+            key == ("youtube",) and formats[play.pk] in ("live", "archive")
+            and (sample := profile.get(("duration", ("live_replay",))))
+        ):
+            if sparse:
+                count = sparse["count"]
+                value = (sparse["p80"] * count + sample["p80"] * CHANNEL_PRIOR_SAMPLES) / (count + CHANNEL_PRIOR_SAMPLES)
+                return int(value), "profile_duration"
             return int(sample["p80"]), "profile_duration"
-        if allow_gap and key != ("youtube",) and key and (sample := profile.get(("gap", key))):
+        if key and (sample := profile.get(("duration", key))):
+            if key[0] == "channel" and sample["count"] < MIN_SAMPLES:
+                sparse = sample
+                continue
+            if sparse:
+                count = sparse["count"]
+                value = (sparse["p80"] * count + sample["p80"] * CHANNEL_PRIOR_SAMPLES) / (count + CHANNEL_PRIOR_SAMPLES)
+                return int(value), "profile_duration"
+            return int(sample["p80"]), "profile_duration"
+        if not sparse and allow_gap and key != ("youtube",) and key and (sample := profile.get(("gap", key))):
             # Navigation and idle time may be inside the interval. Use the
             # typical interval as a proxy and keep its distinct provenance.
+            if key[0] == "channel" and sample["count"] < MIN_SAMPLES:
+                sparse_gap = sample
+                continue
+            if sparse_gap:
+                count = sparse_gap["count"]
+                value = (sparse_gap["median"] * count + sample["median"] * CHANNEL_PRIOR_SAMPLES) / (count + CHANNEL_PRIOR_SAMPLES)
+                return int(value), "profile_gap"
             return int(sample["median"]), "profile_gap"
     completion = profile.get(("completion", formats[play.pk]))
     if runtime and completion:
         return int(runtime * completion["median"]), "profile_completion"
+    if sparse:
+        return int(sparse["p80"]), "profile_duration"
+    if sparse_gap:
+        return int(sparse_gap["median"]), "profile_gap"
+    if formats[play.pk] in ("live", "archive") and (sample := profile.get(("duration", ("live_replay",)))):
+        return int(sample["p80"]), "profile_duration"
     return None, None
 
 
@@ -232,6 +276,7 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
     )
     results = {}
     uncertain = set()
+    positions = set()
     # How long this viewer's sittings run, never less than the session limit.
     sitting = max(MAX_SESSION_GAP, profile.get(("session_span", "youtube"), {}).get("p80", 0))
     for p in plays:
@@ -242,13 +287,22 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
         if p.observed_seconds is not None:
             results[p.pk] = (p.observed_seconds, ["observed"])
             continue
+        # A reported position is more specific than a viewing profile. Keep a
+        # real earlier boundary when one exists, and never count a live edge as
+        # elapsed playback. Position remains a proxy for watch time.
+        if (
+            p.progress and runtime and 0 < runtime < DAY_SECONDS
+            and kind in ("regular", "short", "unknown")
+        ):
+            position = min(p.progress, runtime)
+            if gap is None or gap >= runtime:
+                results[p.pk] = (position, ["resume_position"])
+                positions.add(p.pk)
+                continue
         position_conflict = (
             p.progress and not p.from_progress_report and gap is not None
             and gap <= MAX_SESSION_GAP and p.progress > gap
         )
-        if p.progress and not position_conflict:
-            results[p.pk] = (video_play_seconds(p.progress, runtime), ["position"])
-            continue
         # A runtime which closely fits a real interval can support an extended
         # watch. A long silence or a synthetic history date cannot do so.
         fits = runtime and gap and runtime <= gap <= runtime + MAX_SESSION_GAP
@@ -260,7 +314,7 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
             and (not extreme or gap <= sitting)
         )
         archive = kind == "archive" and not fits
-        if runtime and not position_conflict and not overrun and (
+        if runtime and not p.progress and not position_conflict and not overrun and (
             fits or not (extreme or archive)
         ):
             results[p.pk] = (runtime, ["runtime"])
@@ -279,11 +333,22 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
             if gap is not None and seconds is not None:
                 seconds = min(seconds, gap)
                 evidence.append(interval)
-        if runtime:
+        if runtime and kind != "live":
             if seconds is not None:
                 seconds = min(seconds, runtime)
-            elif archive and not extreme and runtime <= MAX_SESSION_GAP:
+            elif (
+                not position_conflict and not overrun and not (extreme or archive)
+            ) or (archive and not extreme and runtime <= MAX_SESSION_GAP):
                 seconds, evidence = runtime, ["runtime"]
+        # A resume position can bound a plausible estimate for a finite video.
+        # Live positions may be at the broadcast edge and carry no elapsed time.
+        if (
+            p.progress and runtime and kind in ("regular", "short", "unknown")
+            and seconds is not None and p.progress < seconds
+            and evidence[0] in ("runtime", "profile_duration", "profile_gap", "profile_completion")
+        ):
+            seconds = p.progress
+            evidence.append("position_bound")
         if start and (extreme or archive or overrun or not runtime):
             index = bisect_right(interruptions, start)
             if index < len(interruptions):
@@ -302,6 +367,24 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
         measured = overrun and gap <= MAX_SESSION_GAP
         if results[p.pk][1] != ["runtime"] and not measured:
             uncertain.add(p.pk)
+
+    # History order is useful only within one provider observation. Real starts
+    # can bound the group between them; the fetch time is never a playback time.
+    ordered = defaultdict(list)
+    for p in neighbors:
+        if p.history_order is not None and p.history_observed_at and p.history_day:
+            ordered[p.history_observed_at, p.history_day].append(p)
+    for group in ordered.values():
+        group.sort(key=lambda p: p.history_order, reverse=True)
+        times = defaultdict(list)
+        for when, pk in _events(group):
+            times[pk].append(when)
+        anchors = [(i, times[p.pk][0]) for i, p in enumerate(group) if len(times[p.pk]) == 1]
+        for (i, start), (j, end) in pairwise(anchors):
+            width = int((end - start).total_seconds())
+            ids = [p.pk for p in group[i:j] if p.pk in results]
+            if ids and 0 < width <= MAX_SESSION_GAP:
+                _share_budget(results, ids, uncertain | positions, width, "history_order_window")
 
     windows = defaultdict(list)
     for p in plays:
@@ -358,12 +441,13 @@ def _interruptions(user_id, lower, upper):
 
 def profile_key(user_id):
     """Cache key of the viewing habits estimates are made from."""
-    return f"youtube-duration-profile:v1:{user_id}"
+    return f"youtube-duration-profile:v2:{user_id}"
 
 
 def reconcile_days(user_id, days, *, metrics=None):
     """Persist estimates in date blocks, and invalidate effective duration changes."""
     from app.history_cache import history_day_key
+    from app.history_cache_lifecycle import invalidate_history_days
     from app.services.youtube_game_watch import invalidate_watch_summaries
     from app.signals import _handle_media_cache_change, _history_specs
 
@@ -374,6 +458,8 @@ def reconcile_days(user_id, days, *, metrics=None):
         cache.set(key, profile, PROFILE_TTL)
     metrics = Counter() if metrics is None else metrics
     changed_days = set()
+    evidence_days = set()
+    confidence_days = set()
     changed_count = 0
     # Coalesce nearby dates, without loading an entire sparse history at once.
     blocks = []
@@ -410,20 +496,17 @@ def reconcile_days(user_id, days, *, metrics=None):
                     metrics["previously_unreconciled"] += int(not p.duration_evidence)
                     if (p.estimated_seconds, p.duration_evidence) == (seconds, evidence):
                         continue
-                    runtime = _runtime(p)
-                    before = video_play_seconds(
-                        p.progress, runtime, observed=p.observed_seconds,
-                        estimated=p.estimated_seconds, evidence=p.duration_evidence,
-                    )
-                    after = video_play_seconds(
-                        p.progress, runtime, observed=p.observed_seconds,
-                        estimated=seconds, evidence=evidence,
-                    )
+                    before = tracked_video_play_seconds(p)
+                    was_reported = is_reported_video_position(p.progress, before, p.duration_evidence)
                     p.estimated_seconds, p.duration_evidence = seconds, evidence
+                    after = tracked_video_play_seconds(p)
                     changed.append(p)
                     metrics.update(f"evidence_{reason}" for reason in evidence)
                     if before == after:
                         metrics["evidence_only"] += 1
+                        evidence_days.add(history_day_key(p.end_date))
+                        if was_reported != is_reported_video_position(p.progress, after, evidence):
+                            confidence_days.add(history_day_key(p.end_date))
                         continue
                     metrics["effective_changed"] += 1
                     metrics["from_unknown"] += int(before is None)
@@ -442,6 +525,14 @@ def reconcile_days(user_id, days, *, metrics=None):
             if changed:
                 VideoPlay.objects.bulk_update(changed, ["estimated_seconds", "duration_evidence"])
                 changed_count += len(changed)
+    if evidence_days - changed_days - {None}:
+        invalidate_history_days(user_id, evidence_days - changed_days - {None},
+                                reason="youtube_duration_evidence")
+    if confidence_days - changed_days - {None}:
+        from app.statistics_cache import invalidate_statistics_days
+
+        invalidate_statistics_days(user_id, confidence_days - changed_days - {None},
+                                   reason="youtube_duration_evidence")
     days = sorted(changed_days - {None})
     if days:
         metrics["dates_invalidated"] += len(days)

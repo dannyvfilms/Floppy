@@ -1687,10 +1687,6 @@ msgid "Type RESTORE to confirm."
 msgstr "Для подтверждения введите RESTORE."
 
 #. Resolved at runtime.
-msgid "no rating."
-msgstr "без оценки."
-
-#. Resolved at runtime.
 msgid "Watched"
 msgstr "Просмотрено"
 
@@ -4344,16 +4340,6 @@ msgstr "Личный ключ удалён"
 #: ../frontend/providers/ConnectionSettings.jsx
 msgid "Could not save the personal key. Try again."
 msgstr "Не удалось сохранить личный ключ. Повторите попытку."
-
-#. Resolved at runtime.
-#: ../frontend/providers/ConnectionSettings.jsx
-msgid "These credentials are shared across the instance."
-msgstr "Эти учётные данные общие для всех пользователей сервера."
-
-#. Resolved at runtime.
-#: ../frontend/providers/ConnectionSettings.jsx
-msgid "Your key may avoid shared instance or bundled rate limits."
-msgstr "Личный ключ поможет избежать ограничений на частоту запросов для общего или встроенного ключа."
 
 #. Resolved at runtime.
 #: ../frontend/providers/ConnectionSettings.jsx
@@ -11741,11 +11727,6 @@ msgstr "нет записей"
 
 #. Resolved at runtime.
 #: ../frontend/ui/StatisticsActivity.jsx
-msgid "active day"
-msgstr "активный день"
-
-#. Resolved at runtime.
-#: ../frontend/ui/StatisticsActivity.jsx
 msgid "Tallest:"
 msgstr "Максимум:"
 
@@ -11936,11 +11917,6 @@ msgstr "привычки"
 
 #. Resolved at runtime.
 #: ../frontend/ui/StatisticsInsights.jsx
-msgid "active days"
-msgstr "дн. с активностью"
-
-#. Resolved at runtime.
-#: ../frontend/ui/StatisticsInsights.jsx
 msgid "Reading"
 msgstr "Чтение"
 
@@ -11958,26 +11934,6 @@ msgstr "Самые длинные выпуски подкастов"
 #: ../frontend/ui/StatisticsInsights.jsx
 msgid "scores"
 msgstr "оценки"
-
-#. Resolved at runtime.
-#: ../frontend/ui/StatisticsInsights.jsx
-msgid "rated title"
-msgstr "запись с оценкой"
-
-#. Resolved at runtime.
-#: ../frontend/ui/StatisticsInsights.jsx
-msgid "rated titles"
-msgstr "с оценкой"
-
-#. Resolved at runtime.
-#: ../frontend/ui/StatisticsInsights.jsx
-msgid "title has"
-msgstr "запись пока"
-
-#. Resolved at runtime.
-#: ../frontend/ui/StatisticsInsights.jsx
-msgid "titles have"
-msgstr "пока"
 
 #. Resolved at runtime.
 #: ../frontend/ui/StatisticsInsights.jsx
@@ -12194,16 +12150,6 @@ msgstr "дн."
 #: ../frontend/ui/StatisticsSummary.jsx
 msgid ". Keep exploring."
 msgstr ". Открывайте новое!"
-
-#. Resolved at runtime.
-#: ../frontend/ui/StatisticsSummary.jsx
-msgid "day"
-msgstr "день"
-
-#. Resolved at runtime.
-#: ../frontend/ui/StatisticsSummary.jsx
-msgid "days"
-msgstr "дн."
 
 #. Resolved at runtime.
 #: ../frontend/ui/StatisticsSummary.jsx
@@ -13528,10 +13474,6 @@ msgid "Connect %(value_1)s"
 msgstr "Подключить %(value_1)s"
 
 #. Resolved at runtime.
-msgid "%(value_1)s provider"
-msgstr "Сервис · %(value_1)s"
-
-#. Resolved at runtime.
 msgid " · %(value_1)s pending"
 msgstr " · в очереди — %(value_1)s"
 
@@ -14470,3 +14412,639 @@ msgid_plural "%(count)s items selected"
 msgstr[0] "Выбрана %(count)s запись"
 msgstr[1] "Выбраны %(count)s записи"
 msgstr[2] "Выбрано %(count)s записей"
+
+#: inline_translation_extraction/frontend/providers/ConnectionSettings.jsx.js:10
+msgid "Shared by everyone. Blank keeps the fallback."
+msgstr "Общие для всех пользователей. Оставьте поле пустым, чтобы использовать резервные данные."
+
+#: inline_translation_extraction/frontend/providers/ConnectionSettings.jsx.js:11
+msgid "Only for you. Avoids shared rate limits."
+msgstr "Личный ключ позволяет пользоваться сервисом без общего лимита запросов."
+
+#: inline_translation_extraction/frontend/providers/MetadataFields.jsx.js:1
+msgid "First provider"
+msgstr "Первый источник"
+
+#: inline_translation_extraction/frontend/providers/MetadataFields.jsx.js:2
+msgid "Second provider"
+msgstr "Второй источник"
+
+#: inline_translation_extraction/frontend/providers/MetadataFields.jsx.js:3
+msgid "Third provider"
+msgstr "Третий источник"
+
+#: inline_translation_extraction/frontend/providers/MetadataFields.jsx.js:4
+msgid "Your override"
+msgstr "Ваше значение"
+
+#: inline_translation_extraction/frontend/providers/MetadataFields.jsx.js:5
+msgid "Shared value"
+msgstr "Общее значение"
+
+#: inline_translation_extraction/frontend/providers/MetadataFields.jsx.js:11
+msgid "Save provider order"
+msgstr "Сохранить порядок источников"
+
+#: inline_translation_extraction/frontend/providers/MetadataFields.jsx.js:15
+msgid "Save rating visibility"
+msgstr "Сохранить настройки показа рейтингов"
+
+#: inline_translation_extraction/frontend/providers/MetadataFields.jsx.js:26
+msgid "YYYY-MM-DD"
+msgstr "ГГГГ-ММ-ДД"
+
+#: inline_translation_extraction/frontend/providers/MetadataFields.jsx.js:36
+msgid "%(count)s vote"
+msgid_plural "%(count)s votes"
+msgstr[0] "%(count)s голос"
+msgstr[1] "%(count)s голоса"
+msgstr[2] "%(count)s голосов"
+
+#: inline_translation_extraction/frontend/providers/ProviderDirectoryView.jsx.js:2
+msgid "Capabilities"
+msgstr "Возможности"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:45
+msgid "LOCAL_ARCHIVE is on, so image caching is forced on even if the saved preference is off. Turn the environment variable off and restart Floppy to return to the saved setting."
+msgstr "Пока включён LOCAL_ARCHIVE, изображения всегда сохраняются в кеше. Чтобы вернуться к сохранённой настройке, отключите эту переменную окружения и перезапустите Floppy."
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:46
+msgid "Local library archive"
+msgstr "Локальный архив медиатеки"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:47
+msgid "Tracked covers and stored metadata are kept under the Floppy data directory. Archived artwork is protected from stale cleanup and Clear Image Cache while the item stays tracked."
+msgstr "Floppy хранит обложки и метаданные отслеживаемых записей в папке данных. Пока вы отслеживаете запись, её изображения остаются в архиве даже после автоматической или ручной очистки кеша."
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:48
+msgid "Tracked items"
+msgstr "Отслеживаемые записи"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:49
+msgid "Archived artwork"
+msgstr "Изображения в архиве"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:52
+msgid "Known missing"
+msgstr "Не найдено"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:53
+msgid "Archive size"
+msgstr "Размер архива"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:54
+msgid "Last scan: {when}"
+msgstr "Последняя проверка — {when}"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:55
+msgid "not yet run"
+msgstr "ещё не проводилась"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:56
+msgid "Reconcile archive now"
+msgstr "Сверить архив с медиатекой"
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:57
+msgid "Archive storage is not writable. Existing good files are kept; new artwork will be retried after storage is repaired."
+msgstr "Запись в архив недоступна. Исправные файлы сохранены. Когда запись снова станет доступна, Floppy повторит загрузку новых изображений."
+
+#: inline_translation_extraction/frontend/settings/AdvancedSettings.jsx.js:58
+msgid "Could not queue archive reconciliation."
+msgstr "Не удалось поставить сверку архива в очередь."
+
+#: inline_translation_extraction/frontend/settings/HomeScreenEditor.jsx.js:48
+msgid "Not Yet Rated"
+msgstr "Просмотрено без оценки"
+
+#: inline_translation_extraction/frontend/ui/BulkActions.jsx.js:37
+msgid "%(value_1)s %(value_2)s of %(value_3)s"
+msgstr "%(value_1)s %(value_2)s из %(value_3)s"
+
+#: inline_translation_extraction/frontend/ui/DetailRelated.jsx.js:13
+msgid "Nothing in this category for this title."
+msgstr "Для этого произведения в выбранной категории ничего нет."
+
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:12
+msgid "Search failed."
+msgstr "Не удалось выполнить поиск."
+
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:13
+msgid "Could not update related media."
+msgstr "Не удалось обновить связи."
+
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:15
+msgid "Related Media"
+msgstr "Связанные материалы"
+
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:17
+msgid "Linked to this media"
+msgstr "Связи этой записи"
+
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:19
+msgid "No related media"
+msgstr "Связей пока нет"
+
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:20
+msgid "Search titles or people"
+msgstr "Поиск по названию или имени"
+
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:22
+msgid "No matching titles or people."
+msgstr "По этому запросу не найдено ни произведений, ни персон."
+
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:26
+msgid "Tagged by YouTube"
+msgstr "Указано на YouTube"
+
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:27
+msgid "Linked by you"
+msgstr "Игру указали вы"
+
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:28
+msgid "Inferred from series"
+msgstr "Определено по серии видео"
+
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:29
+msgid "Not about a game"
+msgstr "Видео не об игре"
+
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:30
+msgid "Conflicting YouTube tags"
+msgstr "На YouTube указаны разные игры"
+
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:31
+msgid "Unresolved"
+msgstr "Не удалось определить игру"
+
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:32
+msgid "Not yet checked"
+msgstr "Ещё не проверено"
+
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:33
+msgid "Not linked"
+msgstr "Игра не указана"
+
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:34 inline_translation_extraction/frontend/ui/mountDetailSidebarCard.jsx.js:2
+msgid "Could not update the game."
+msgstr "Не удалось изменить привязку игры."
+
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:35
+msgid "Change game"
+msgstr "Сменить игру"
+
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:36
+msgid "Link game"
+msgstr "Привязать игру"
+
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:37
+msgid "View game"
+msgstr "Открыть игру"
+
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:38
+msgid "Reset to automatic"
+msgstr "Вернуть автоопределение"
+
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:39
+msgid "Choose a known game for this video."
+msgstr "Выберите для этого видео игру из каталога."
+
+#: inline_translation_extraction/frontend/ui/DetailSecondary.jsx.js:40
+msgid "Streaming"
+msgstr "Где смотреть"
+
+#: inline_translation_extraction/frontend/ui/GroupedRows.jsx.js:1
+msgid "Less"
+msgstr "Свернуть"
+
+#: inline_translation_extraction/frontend/ui/HistoryRow.jsx.js:1
+msgid "Watch time unknown"
+msgstr "Время просмотра неизвестно"
+
+#: inline_translation_extraction/frontend/ui/HistoryRow.jsx.js:2 inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:3
+msgid "%(value_1)sh"
+msgstr "%(value_1)s ч"
+
+#: inline_translation_extraction/frontend/ui/HistoryRow.jsx.js:3 inline_translation_extraction/frontend/ui/People.jsx.js:57
+msgid "%(value_1)sm"
+msgstr "%(value_1)s мин"
+
+#: inline_translation_extraction/frontend/ui/HistoryRow.jsx.js:4 inline_translation_extraction/frontend/ui/People.jsx.js:58
+msgid "%(value_1)ss"
+msgstr "%(value_1)s с"
+
+#: inline_translation_extraction/frontend/ui/NumberPickerRow.jsx.js:1
+msgid "Increase"
+msgstr "Увеличить"
+
+#: inline_translation_extraction/frontend/ui/NumberPickerRow.jsx.js:2
+msgid "Decrease"
+msgstr "Уменьшить"
+
+#: inline_translation_extraction/frontend/ui/NumberPickerRow.jsx.js:3
+msgid "decrease"
+msgstr "уменьшить"
+
+#: inline_translation_extraction/frontend/ui/NumberPickerRow.jsx.js:4
+msgid "increase"
+msgstr "увеличить"
+
+#: inline_translation_extraction/frontend/ui/NumberPickerRow.jsx.js:6
+msgid "clear"
+msgstr "очистить"
+
+#: inline_translation_extraction/frontend/ui/People.jsx.js:55
+msgid "Personal Media"
+msgstr "Мои материалы"
+
+#: inline_translation_extraction/frontend/ui/People.jsx.js:56
+msgid "%(value_1)sh %(value_2)sm"
+msgstr "%(value_1)s ч %(value_2)s мин"
+
+#: inline_translation_extraction/frontend/ui/People.jsx.js:59
+msgid "%(count)s video"
+msgid_plural "%(count)s videos"
+msgstr[0] "%(count)s видео"
+msgstr[1] "%(count)s видео"
+msgstr[2] "%(count)s видео"
+
+#: inline_translation_extraction/frontend/ui/SheetBackButton.jsx.js:1
+msgid "Back to %(value_1)s"
+msgstr "Назад к разделу «%(value_1)s»"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:1
+msgid "Average Daily Activity"
+msgstr "Средняя активность за день"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:2
+msgid "Average Rating"
+msgstr "Средняя оценка"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:4
+msgid "Streaks"
+msgstr "Серии активности"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:5
+msgid "%(count)s rated title"
+msgid_plural "%(count)s rated titles"
+msgstr[0] "%(count)s произведение с оценкой"
+msgstr[1] "%(count)s произведения с оценкой"
+msgstr[2] "%(count)s произведений с оценкой"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:6
+msgid "%(value_1)s %(value_2)s"
+msgstr "%(value_2)s — %(value_1)s"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:12
+msgid "%(value_1)s in %(value_2)s"
+msgstr "%(value_1)s за %(value_2)s год"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:13
+msgid "%(count)s year"
+msgid_plural "%(count)s years"
+msgstr[0] "%(count)s год"
+msgstr[1] "%(count)s года"
+msgstr[2] "%(count)s лет"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:25
+msgid "%(count)s title has no rating."
+msgid_plural "%(count)s titles have no rating."
+msgstr[0] "%(count)s произведение без оценки."
+msgstr[1] "%(count)s произведения без оценки."
+msgstr[2] "%(count)s произведений без оценки."
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:32 inline_translation_extraction/frontend/ui/StatisticsSummary.jsx.js:28
+msgid "day"
+msgid_plural "days"
+msgstr[0] "день"
+msgstr[1] "дня"
+msgstr[2] "дней"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:34
+msgid "Current streak"
+msgstr "Текущая серия"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:35
+msgid "Streak at end of period"
+msgstr "Серия на конец периода"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:38
+msgid "Latest activity"
+msgstr "Последняя активность"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:40
+msgid "At period end"
+msgstr "На конец периода"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:41
+msgid "Longest %(value_1)s"
+msgstr "Рекорд — %(value_1)s"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:42
+msgid "Current %(value_1)s"
+msgstr "Текущая серия — %(value_1)s"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:43
+msgid "At period end %(value_1)s"
+msgstr "На конец периода — %(value_1)s"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:44 inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:2
+msgid "%(value_1)sd"
+msgstr "%(value_1)s дн."
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:45
+msgid "Longest streak: %(value_1)s"
+msgstr "Самая длинная серия — %(value_1)s"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:46
+msgid "Current streak: %(value_1)s"
+msgstr "Текущая серия — %(value_1)s"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:47
+msgid "Streak at end of period: %(value_1)s"
+msgstr "Серия на конец периода — %(value_1)s"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:48
+msgid "%(value_1)s current · %(value_2)s longest"
+msgstr "Сейчас — %(value_1)s · рекорд — %(value_2)s"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:49
+msgid "%(value_1)s: current streak %(value_2)s, longest streak %(value_3)s. Show rankings"
+msgstr "%(value_1)s. Текущая серия — %(value_2)s, рекорд — %(value_3)s. Показать рейтинг"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:51
+msgid "%(count)s media type"
+msgid_plural "%(count)s media types"
+msgstr[0] "%(count)s тип медиа"
+msgstr[1] "%(count)s типа медиа"
+msgstr[2] "%(count)s типов медиа"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:52
+msgid "Open a media type for its complete ranked list."
+msgstr "Выберите тип медиа, чтобы увидеть полный рейтинг."
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:53
+msgid "Top Streaks"
+msgstr "Самые длинные серии"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:54
+msgid "Longest streaks across media types."
+msgstr "Самые длинные серии среди всех типов медиа."
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:55
+msgid "No qualifying activity in this range yet."
+msgstr "За выбранный период нет активности, которую можно учесть."
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:56
+msgid "Longest"
+msgstr "Рекордная"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:57
+msgid "Rank by: %(value_1)s"
+msgstr "Сортировка: %(value_1)s"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:59
+msgid "Group"
+msgstr "Группа"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:60
+msgid "Group by: %(value_1)s"
+msgstr "Группировка: %(value_1)s"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:61
+msgid "Ranked Streaks"
+msgstr "Рейтинг серий"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:62
+msgid "%(value_1)s by longest streak"
+msgstr "%(value_1)s по длине рекордной серии"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:63
+msgid "%(value_1)s by current streak"
+msgstr "%(value_1)s по длине текущей серии"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:64
+msgid "%(value_1)s by streak at period end"
+msgstr "%(value_1)s по длине серии на конец периода"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:65
+msgid "Group by"
+msgstr "Группировка"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:66
+msgid "Show more (%(value_1)s)"
+msgstr "Показать ещё (%(value_1)s)"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:67
+msgid "Show more ranked titles"
+msgstr "Показать ещё произведения из рейтинга"
+
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:1
+msgid "Highlight"
+msgstr "Лидеры"
+
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:21
+msgid "%(count)s chapter"
+msgid_plural "%(count)s chapters"
+msgstr[0] "%(count)s глава"
+msgstr[1] "%(count)s главы"
+msgstr[2] "%(count)s глав"
+
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:22
+msgid "%(count)s issue"
+msgid_plural "%(count)s issues"
+msgstr[0] "%(count)s выпуск"
+msgstr[1] "%(count)s выпуска"
+msgstr[2] "%(count)s выпусков"
+
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:23
+msgid "%(count)s page"
+msgid_plural "%(count)s pages"
+msgstr[0] "%(count)s страница"
+msgstr[1] "%(count)s страницы"
+msgstr[2] "%(count)s страниц"
+
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:24
+msgid "%(count)s session"
+msgid_plural "%(count)s sessions"
+msgstr[0] "%(count)s сеанс"
+msgstr[1] "%(count)s сеанса"
+msgstr[2] "%(count)s сеансов"
+
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:25
+msgid "%(count)s game"
+msgid_plural "%(count)s games"
+msgstr[0] "%(count)s игра"
+msgstr[1] "%(count)s игры"
+msgstr[2] "%(count)s игр"
+
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:37
+msgid "Top contributing content"
+msgstr "На что ушло больше всего времени"
+
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:38
+msgid "Top ranked content"
+msgstr "Лидеры рейтинга"
+
+#: inline_translation_extraction/frontend/ui/StatisticsSummary.jsx.js:26
+msgid "%(value_1)s: %(value_2)s. Show details"
+msgstr "%(value_1)s: %(value_2)s. Показать подробности"
+
+#: inline_translation_extraction/frontend/ui/StatisticsSummary.jsx.js:27
+msgid "%(value_1)s of %(value_2)s"
+msgstr "%(value_1)s из %(value_2)s"
+
+#: inline_translation_extraction/frontend/ui/StatisticsSummary.jsx.js:32
+msgid "Current streak."
+msgstr "Текущая серия."
+
+#: inline_translation_extraction/frontend/ui/floppyIdentity.js.js:3
+msgid "Poster"
+msgstr "Постер"
+
+#: inline_translation_extraction/frontend/ui/floppyIdentity.js.js:4
+msgid "Backdrop"
+msgstr "Фоновое изображение"
+
+#: inline_translation_extraction/frontend/ui/floppyIdentity.js.js:5
+msgid "Logo"
+msgstr "Логотип"
+
+#: inline_translation_extraction/frontend/ui/floppyIdentity.js.js:6
+msgid "Episode thumbnail"
+msgstr "Миниатюра серии"
+
+#: inline_translation_extraction/frontend/ui/mountHome.jsx.js:1
+msgid "Rating failed (%(value_1)s)"
+msgstr "Не удалось сохранить оценку (код %(value_1)s)"
+
+#: inline_translation_extraction/frontend/ui/relatedTitleModel.js.js:1
+msgid "Series"
+msgstr "Серии"
+
+#: inline_translation_extraction/frontend/ui/relatedTitleModel.js.js:2
+msgid "Other Editions"
+msgstr "Другие издания"
+
+#: inline_translation_extraction/frontend/ui/relatedTitleModel.js.js:3
+msgid "Collections"
+msgstr "Коллекции"
+
+#: inline_translation_extraction/frontend/ui/relatedTitleModel.js.js:4
+msgid "Sequels"
+msgstr "Продолжения"
+
+#: inline_translation_extraction/frontend/ui/relatedTitleModel.js.js:5
+msgid "Prequels"
+msgstr "Приквелы"
+
+#: inline_translation_extraction/frontend/ui/relatedTitleModel.js.js:6
+msgid "Parent game"
+msgstr "Основная игра"
+
+#: inline_translation_extraction/frontend/ui/relatedTitleModel.js.js:7
+msgid "Expansions"
+msgstr "Дополнения"
+
+#: inline_translation_extraction/frontend/ui/relatedTitleModel.js.js:8
+msgid "Standalone expansions"
+msgstr "Самостоятельные дополнения"
+
+#: inline_translation_extraction/frontend/ui/relatedTitleModel.js.js:9
+msgid "Expanded games"
+msgstr "Расширенные издания игр"
+
+#: inline_translation_extraction/frontend/ui/relatedTitleModel.js.js:11
+msgid "Remakes"
+msgstr "Ремейки"
+
+#: inline_translation_extraction/frontend/ui/relatedTitleModel.js.js:12
+msgid "Remasters"
+msgstr "Ремастеры"
+
+#: inline_translation_extraction/frontend/ui/relatedTitleModel.js.js:13
+msgid "Soundtracks"
+msgstr "Саундтреки"
+
+#: inline_translation_extraction/frontend/ui/relatedTitleModel.js.js:14
+msgid "Similar media"
+msgstr "Похожие произведения"
+
+#: inline_translation_extraction/frontend/ui/relatedTitleModel.js.js:16
+msgid "Related anime"
+msgstr "Связанные аниме"
+
+#: inline_translation_extraction/frontend/ui/relatedTitleModel.js.js:17
+msgid "Related manga"
+msgstr "Связанная манга"
+
+#: inline_translation_extraction/frontend/ui/relatedTitleModel.js.js:18
+msgid "Related games"
+msgstr "Связанные игры"
+
+#: inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:5
+msgid "Finished reads"
+msgstr "Прочитано до конца"
+
+#: inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:6
+msgid "%(value_1)s: %(value_2)s read"
+msgstr "%(value_1)s · прочитано (%(value_2)s)"
+
+#: inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:8
+msgid "%(value_1)s: audiobook listening"
+msgstr "%(value_1)s · прослушивание аудиокниг"
+
+#: inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:10
+msgid "%(value_1)s finished at %(value_2)s %(value_3)s"
+msgstr "%(value_1)s · прочитано до конца (%(value_3)s — %(value_2)s)"
+
+#: inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:11
+msgid "Per year"
+msgstr "в год"
+
+#: inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:12
+msgid "Per month"
+msgstr "в месяц"
+
+#: inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:13
+msgid "Per day"
+msgstr "в день"
+
+#: inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:14
+msgid "Total plays"
+msgstr "Всего воспроизведений"
+
+#: inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:15
+msgid "Average length of a play"
+msgstr "Средняя длительность воспроизведения"
+
+#: inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:16
+msgid "Days with activity"
+msgstr "Дни с активностью"
+
+#: inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:17
+msgid "%(value_1)s of %(value_2)s (%(value_3)s)"
+msgstr "%(value_1)s из %(value_2)s (%(value_3)s)"
+
+#: inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:18
+msgid "Average on an active day"
+msgstr "В среднем за день с активностью"
+
+#: inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:19
+msgid "Average on a day you played games"
+msgstr "В среднем за день с играми"
+
+#: inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:20
+msgid "Average length of a finished read"
+msgstr "Средний объём прочитанных произведений"
+
+#: inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:21
+msgid "%(value_1)s pages"
+msgstr "%(value_1)s стр."
+
+#: inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:22
+msgid "%(value_1)s Streaks"
+msgstr "Серии активности · %(value_1)s"
+
+#: inline_translation_extraction/frontend/ui/webRequest.web.js.js:1
+msgid "Request failed: %(value_1)s"
+msgstr "Не удалось выполнить запрос (код %(value_1)s)"

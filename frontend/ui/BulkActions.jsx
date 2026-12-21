@@ -219,7 +219,7 @@ export function BulkActionDialog({
   </Modal>;
 }
 
-export function BulkGameDialog({ count, palette, onSearch, onAssign, onClose }) {
+export function BulkGameDialog({ count = 1, title = uiText('Assign game'), description, palette, onSearch, onAssign, onClose }) {
   const [query, setQuery] = useState('');
   const [matches, setMatches] = useState(null);
   const [choice, setChoice] = useState(null);
@@ -245,7 +245,7 @@ export function BulkGameDialog({ count, palette, onSearch, onAssign, onClose }) 
     setBusy(true);
     setError('');
     try {
-      await onAssign(choice.id);
+      await onAssign(choice.id, choice);
     } catch (cause) {
       setError(cause?.message || uiText('Could not assign the game.'));
     } finally {
@@ -254,8 +254,8 @@ export function BulkGameDialog({ count, palette, onSearch, onAssign, onClose }) 
   }
 
   const colors = mergePalette(palette);
-  return <BulkActionDialog open title={uiText("Assign game")} confirmLabel={uiText("Assign game")}
-    description={uiMessage("Choose the game that should receive watch time from %(value_1)s.", pluralize(count, 'selected video'))}
+  return <BulkActionDialog open title={title} confirmLabel={title}
+    description={description || uiMessage("Choose the game that should receive watch time from %(value_1)s.", pluralize(count, 'selected video'))}
     confirmDisabled={!count || !choice} busy={busy} palette={palette}
     onConfirm={assign} onClose={busy ? undefined : onClose}>
     <TextField label={uiText("Search for a game")} placeholder={uiText("Search known games")} value={query} maxLength={120}
@@ -283,7 +283,7 @@ export function BulkJobProgress({ label, done, total = 0, palette, labels }) {
   const copy = mergeLabels(labels);
   const known = total > 0 && Number.isFinite(done);
   const percent = known ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : 0;
-  const text = known ? `${label} ${done.toLocaleString()} of ${pluralize(total, 'show')}` : label;
+  const text = known ? uiMessage('%(value_1)s %(value_2)s of %(value_3)s', label, done.toLocaleString(), pluralize(total, 'show')) : label;
   return <View accessibilityRole="progressbar" accessibilityLabel={text}
     accessibilityValue={known ? { min: 0, max: total, now: done } : undefined}
     style={styles.progress}>

@@ -4,10 +4,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '../ui/Button';
 import { FilePicker } from '../ui/controls/FilePicker';
 import { Form, useForm } from '../ui/controls/Form';
-import { SelectField } from '../ui/SelectField';
-import { TextField } from '../ui/TextField';
 import { Chip } from '../settings/Chip';
-import { SettingsCard } from '../settings/SettingsCard';
+import { Explanation, GroupBody, GroupedSelectRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
 
 const defaultPalette = {
   background: '#18181b',
@@ -140,21 +138,48 @@ function FileImportBody({
 
   // A source that needs something first, such as a connection, only links to it.
   if (model.href) {
-    return <View style={styles.body}>
+    return <GroupBody>
       <Text style={[styles.copy, { color: colors.textSecondary }]}>{model.description}</Text>
       <View style={styles.actions}>
         <Button label={model.submitLabel} width="full" palette={buttons}
           onPress={() => (onOpenHref || onOpenUrl)?.(model.href, model)} />
       </View>
-    </View>;
+    </GroupBody>;
   }
 
-  return <View style={styles.body}>
+  // Choices and typed values are rows; the upload control and its explanation share one body.
+  const inputs = [
+    model.mediaTypes?.length ? <GroupedSelectRow key="media"
+      id="file-import-media-type"
+      name={model.mediaField}
+      label={model.fieldLabel}
+      value={form.values[model.mediaField] ?? ''}
+      options={model.mediaTypes}
+      palette={colors}
+      onChange={event => form.setValue(model.mediaField, event.target.value)} /> : null,
+    ...(model.textFields || []).map(field => <GroupedTextRow
+      key={field.name}
+      id={`file-import-${field.name}`}
+      label={field.label}
+      secure={field.type === 'password'}
+      keyboardType={field.type === 'url' ? 'url' : undefined}
+      placeholder={field.placeholder}
+      editable={!blocked}
+      autoComplete="off"
+      autoCapitalize="none"
+      value={form.values[field.name] ?? ''}
+      palette={colors}
+      onChangeText={value => form.setValue(field.name, value)} />),
+  ].filter(Boolean);
+
+  return <View>
+    <GroupBody>
     {model.oneTime && preferences.frequency !== 'once' ? <View style={styles.chipRow}>
       <Chip label={model.oneTime.label} pill palette={chips}
         accessibilityHint={model.oneTime.title} />
     </View> : null}
-    <Text style={[styles.copy, { color: colors.textSecondary }]}>
+    <Explanation style={[styles.copy, { color: colors.textSecondary }]} moreColor={colors.link}
+      length={[model.intro, model.sourceLabel, model.description, model.docs?.label].filter(Boolean).join(' ').length}>
       {model.sourceLabel ? <>
         {model.intro ? `${model.intro} ` : ''}
         <Text
@@ -174,28 +199,10 @@ function FileImportBody({
           onPress={onOpenUrl && model.docs.url ? () => onOpenUrl(model.docs.url) : undefined}
           style={[styles.link, { color: colors.link }]}>{model.docs.label}</Text> : null}
       </>}
-    </Text>
-    {model.mediaTypes?.length ? <SelectField
-      id="file-import-media-type"
-      name={model.mediaField}
-      label={model.fieldLabel}
-      value={form.values[model.mediaField] ?? ''}
-      options={model.mediaTypes}
-      palette={colors}
-      onChange={event => form.setValue(model.mediaField, event.target.value)} /> : null}
-    {model.textFields?.map(field => <TextField
-      key={field.name}
-      id={`file-import-${field.name}`}
-      name={field.name}
-      label={field.label}
-      type={field.type}
-      placeholder={field.placeholder}
-      required={field.required}
-      disabled={blocked}
-      autoComplete="off"
-      value={form.values[field.name] ?? ''}
-      palette={colors}
-      onChangeText={value => form.setValue(field.name, value)} />)}
+    </Explanation>
+    </GroupBody>
+    {inputs}
+    <GroupBody>
     {model.note ? <Text style={[styles.copy, { color: colors.textMuted }]}>{model.note}</Text> : null}
     {files.filter(file => file.field).map((file, index) => <View key={file.field || `file-${index}`} style={styles.fileBlock}>
       {file.label ? <Text style={[styles.copy, { color: colors.textMuted }]}>{file.label}</Text> : null}
@@ -222,6 +229,7 @@ function FileImportBody({
     {blocked ? <Text accessibilityRole="alert" style={[styles.copy, { color: colors.textMuted }]}>
       {model.blockedLabel || copy.blocked}
     </Text> : null}
+    </GroupBody>
   </View>;
 }
 
@@ -253,8 +261,8 @@ function SourcedImport(props) {
   const [opened, setOpened] = useState(() => [model.default]);
   const active = model.sources.find(item => item.value === source) || model.sources[0];
   const id = model.id || 'import';
-  const content = <View style={styles.body}>
-    {model.sources.length > 1 ? <SelectField
+  const content = <View>
+    {model.sources.length > 1 ? <GroupedSelectRow
       id={`${id}-source`}
       label={model.sourcesLabel}
       value={active.value}
@@ -265,7 +273,7 @@ function SourcedImport(props) {
         setSource(next);
         setOpened(list => (list.includes(next) ? list : [...list, next]));
       }} /> : null}
-    {model.sources.filter(item => item.value === active.value || opened.includes(item.value)).map(item => <View
+    <View key="source-body">{model.sources.filter(item => item.value === active.value || opened.includes(item.value)).map(item => <View
       key={item.value}
       style={item.value === active.value ? null : styles.hidden}>
       <SingleImport {...props}
@@ -273,11 +281,11 @@ function SourcedImport(props) {
         preferences={preferences ?? model.values}
         model={{ ...item.model, id: `${id}-${item.value}`, title: undefined }}
         onSubmit={payload => onSubmit?.(payload, item.model)} />
-    </View>)}
+    </View>)}</View>
   </View>;
   const heading = title || model.title;
   return heading
-    ? <View style={styles.stack}><SettingsCard title={heading} palette={colors}>{content}</SettingsCard></View>
+    ? <RowGroup title={heading} palette={colors}>{content}</RowGroup>
     : content;
 }
 
@@ -338,13 +346,11 @@ function SingleImport({
 
   const heading = title || model.title;
   return heading
-    ? <View style={styles.stack}><SettingsCard title={heading} palette={colors}>{content}</SettingsCard></View>
+    ? <RowGroup title={heading} palette={colors}>{content}</RowGroup>
     : content;
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: 12 },
-  body: { gap: 12 },
   hidden: { display: 'none' },
   copy: { fontSize: 12, lineHeight: 17 },
   link: { textDecorationLine: 'underline' },

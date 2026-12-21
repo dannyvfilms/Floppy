@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { SheetCard } from './SheetCard';
 import { Modal as NativeModal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { DialogHost as SharedDialogHost } from './Modal.jsx';
 
@@ -62,6 +63,13 @@ export function DialogHost(props) {
 export function ModalCloseButton(props) {
   const rail = useContext(RailModalContext);
   return rail?.enabled ? null : <Pressable {...props} />;
+}
+
+// The read-only sheet presentation (A-EDITOR, C-SHEET-NAV): the shared card, hosted in this platform's Modal.
+export function ModalSheet({ open, onClose, ...card }) {
+  return <Modal visible={Boolean(open)} transparent animationType="fade" onRequestClose={onClose}>
+    <SheetCard open={open} onClose={onClose} CloseButton={ModalCloseButton} {...card} />
+  </Modal>;
 }
 
 export function RailModalHost() {

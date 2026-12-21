@@ -4,6 +4,7 @@ from django.test import SimpleTestCase
 
 from app import statistics_aggregator
 from app.models import MediaTypes, Status
+from app.statistics_streaks import range_context, streak_from_runs
 
 
 class StatisticsCompletionTests(SimpleTestCase):
@@ -24,6 +25,7 @@ class StatisticsCompletionTests(SimpleTestCase):
             statistics_aggregator._build_status_distribution(acc, active)
         )
 
+        streak_context = range_context(None, None)
         summary = statistics_aggregator._build_summary_stats_by_type(
             acc,
             active_types=active,
@@ -36,6 +38,9 @@ class StatisticsCompletionTests(SimpleTestCase):
             average_score=None,
             total_scored=0,
             activity_data={"stats": {}},
+            streak_context=streak_context,
+            overall_streak=streak_from_runs([], streak_context),
+            type_streaks={},
         )
 
         for key in ("all", MediaTypes.TV.value):

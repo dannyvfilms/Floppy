@@ -7,6 +7,7 @@ never serialized; the server fallback renders them and the browser reads them fr
 
 from django.urls import reverse
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_noop
 
 from app import helpers as app_helpers
 
@@ -120,17 +121,20 @@ def _tautulli_guide(request, account):
 def _youtube_guide(account):
     guide, copy = _guide(
         _("Get your sign-in"),
-        _("Floppy needs one copied request from YouTube."), [
-            [_t("In a private window, sign in to"), _b("youtube.com"), _t(".")],
-            [_t("Right-click the page, choose"), _b("Inspect"), _t("and open"), _b("Network"), _t(".")],
-            [_t("With it open, type"), _code("youtube.com/feed/history"), _t("in the address bar.")],
-            [_t("Find the"), _b("Document"), _t("request called"), _b("history"), _t(".")],
-            [_t("Right-click it, choose"), _b("Copy as cURL"), _t("and paste it below.")],
-            [_t("Close the private window.")],
+        _("Copy a successful signed-in YouTube guide request. Treat the copy like a password."), [
+            [_t(gettext_noop("Open a private window and sign in to")), _b("youtube.com"), _t(gettext_noop("with the channel you want to sync."))],
+            [_t(gettext_noop("In Safari, enable Settings > Advanced > Show features for web developers if needed, then choose Develop > Show Web Inspector. In Chrome, choose More Tools > Developer Tools. Open Network."))],
+            [_t(gettext_noop("With Network open, navigate to")), _code("youtube.com/feed/history"), _t(gettext_noop("or reload the page."))],
+            [_t(gettext_noop("Filter for")), _code("youtubei"), _t(gettext_noop("and select a successful")), _b("XHR/Fetch"),
+             _t(gettext_noop("request to")), _code("youtubei/v1/guide"), _t(gettext_noop(". Check that its request headers include Cookie."))],
+            [_t(gettext_noop("Right-click the request and choose")), _b(gettext_noop("Copy as cURL")),
+             _t(gettext_noop(". In Chrome, open Copy first. Paste the full copy into the cURL field below and select")),
+             _b(gettext_noop("Connect YouTube")), _t(".")],
+            [_t(gettext_noop("Close the private window without signing out."))],
         ], {},
         notes=[
-            _("No history request? Under XHR/Fetch, search youtubei and copy any request."),
-            _("In Safari, first turn on Settings > Advanced > Show features for web developers."),
+            _("If no guide request appears, reload with Network open."),
+            _("The history Document can be served by a service worker without cookies. Keep the copy private and never share it."),
         ],
     )
     guide["collapsed"] = bool(account and account.is_connected)

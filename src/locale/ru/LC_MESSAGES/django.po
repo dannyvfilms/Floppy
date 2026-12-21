@@ -7804,10 +7804,6 @@ msgstr "Прокрутить миниатюры вправо"
 msgid "Edit collection data"
 msgstr "Изменить сведения об экземпляре"
 
-#: templates/app/components/detail_episode_collection_button.html:12
-msgid "Uncollected"
-msgstr "Нет в коллекции"
-
 #: templates/app/components/detail_episode_hero_track_button.html:21
 msgid "Mark Watched"
 msgstr "Отметить как просмотренное"
@@ -15719,10 +15715,6 @@ msgstr "Сервисы — Floppy"
 msgid "Run guided setup"
 msgstr "Запустить мастер настройки"
 
-#: templates/users/providers.html:16
-msgid "Find services and their available settings."
-msgstr "Найдите сервис и посмотрите, какие настройки для него доступны."
-
 #: templates/users/providers.html:20 templates/users/providers.html:35
 msgid "Search providers"
 msgstr "Поиск сервисов"
@@ -18070,18 +18062,6 @@ msgstr "Запросов пока нет"
 #: users/provider_guides.py:122
 msgid "Get your sign-in"
 msgstr "Получение данных для входа"
-
-#: users/provider_guides.py:123
-msgid "Floppy needs one copied request from YouTube."
-msgstr "Чтобы подключить YouTube к Floppy, скопируйте один запрос из YouTube."
-
-#: users/provider_guides.py:132
-msgid "No history request? Under XHR/Fetch, search youtubei and copy any request."
-msgstr "Нет запроса истории? В разделе XHR/Fetch найдите youtubei и скопируйте любой из найденных запросов."
-
-#: users/provider_guides.py:133
-msgid "In Safari, first turn on Settings > Advanced > Show features for web developers."
-msgstr "В Safari сначала включите параметр «Настройки» → «Дополнения» → «Показывать функции для веб-разработчиков»."
 
 #: users/provider_guides.py:201 users/provider_guides.py:265
 msgid "Needs update"
@@ -20431,18 +20411,6 @@ msgstr ". На этой странице будет видно, когда пр�
 
 # Runtime label.
 #. Resolved at runtime.
-#: users/provider_guides.py:124
-msgid "In a private window, sign in to"
-msgstr "Откройте приватное окно браузера и войдите в аккаунт на"
-
-# Runtime label.
-#. Resolved at runtime.
-#: users/provider_guides.py:125
-msgid "Right-click the page, choose"
-msgstr "Щёлкните правой кнопкой мыши по странице, выберите"
-
-# Runtime label.
-#. Resolved at runtime.
 #: users/provider_guides.py:125
 msgid "Inspect"
 msgstr "«Просмотреть код» (Inspect)"
@@ -20458,12 +20426,6 @@ msgstr "и откройте вкладку"
 #: users/provider_guides.py:125
 msgid "Network"
 msgstr "«Сеть» (Network)"
-
-# Runtime label.
-#. Resolved at runtime.
-#: users/provider_guides.py:126
-msgid "With it open, type"
-msgstr "Не закрывая вкладку, введите"
 
 # Runtime label.
 #. Resolved at runtime.
@@ -20485,12 +20447,6 @@ msgstr "«Документ» (Document)"
 
 # Runtime label.
 #. Resolved at runtime.
-#: users/provider_guides.py:127
-msgid "request called"
-msgstr "с именем"
-
-# Runtime label.
-#. Resolved at runtime.
 #: users/provider_guides.py:128
 msgid "Right-click it, choose"
 msgstr "Щёлкните по нему правой кнопкой мыши, выберите"
@@ -20506,12 +20462,6 @@ msgstr "«Копировать как cURL» (Copy as cURL)"
 #: users/provider_guides.py:128
 msgid "and paste it below."
 msgstr "и вставьте скопированную команду ниже."
-
-# Runtime label.
-#. Resolved at runtime.
-#: users/provider_guides.py:129
-msgid "Close the private window."
-msgstr "Закройте приватное окно."
 
 # Runtime label.
 #. Resolved at runtime.
@@ -24844,3 +24794,417 @@ msgstr "Изменилось после проверки"
 #: users/provider_ui.py:940
 msgid "Check again"
 msgstr "Проверить ещё раз"
+
+#: api/fork_views_media_associations.py:54 api/fork_views_media_associations.py:171
+msgid "target_type must be 'item' or 'person'."
+msgstr "В поле target_type укажите 'item' или 'person'."
+
+#: api/fork_views_media_associations.py:67 api/fork_views_media_associations.py:78 api/fork_views_media_associations.py:133
+msgid "Media not found"
+msgstr "Запись не найдена"
+
+#: api/fork_views_media_associations.py:91
+msgid "Target title not found"
+msgstr "Произведение для связи не найдено"
+
+#: api/fork_views_media_associations.py:102
+msgid "Target person not found"
+msgstr "Персона для связи не найдена"
+
+#: api/fork_views_media_associations.py:138
+msgid "Association not found"
+msgstr "Связь не найдена"
+
+#: api/fork_views_playback_surface.py:38 api/fork_views_playback_surface.py:43 api/fork_views_playback_surface.py:50 api/fork_views_playback_surface.py:206
+msgid "Invalid device credential."
+msgstr "Данные для входа с этого устройства недействительны."
+
+#: api/fork_views_playback_surface.py:83
+msgid "Activity ID and token must be supplied together."
+msgstr "Укажите и идентификатор активности, и токен."
+
+#: api/fork_views_playback_surface.py:168
+msgid "Device registration belongs to another account."
+msgstr "Устройство зарегистрировано в другой учётной записи."
+
+#: api/fork_views_playback_surface.py:248
+msgid "This check-in has changed."
+msgstr "Состояние сеанса изменилось."
+
+#: api/fork_views_video.py:95 api/fork_views_video.py:281 api/fork_views_video.py:316 api/fork_views_video.py:324 api/fork_views_video.py:341 api/fork_views_video.py:350
+msgid "Video not found"
+msgstr "Видео не найдено"
+
+#: api/fork_views_video.py:288
+msgid "Play not found"
+msgstr "Просмотр не найден"
+
+#: api/fork_views_video.py:332
+msgid "Game not found"
+msgstr "Игра не найдена"
+
+#: api/fork_views_video.py:352
+msgid "Choose automatic association."
+msgstr "Выберите автоматическую привязку."
+
+#: app/checkin_session.py:289
+msgid "This check-in cannot be paused."
+msgstr "Этот сеанс нельзя приостановить."
+
+#: app/checkin_session.py:293
+msgid "This check-in is already paused."
+msgstr "Сеанс уже приостановлен."
+
+#: app/checkin_session.py:311
+msgid "This check-in cannot be resumed."
+msgstr "Этот сеанс нельзя возобновить."
+
+#: app/checkin_session.py:315
+msgid "This check-in is already running."
+msgstr "Сеанс уже идёт."
+
+#: app/detail_related.py:21
+msgid "Other Editions"
+msgstr "Другие издания"
+
+#: app/detail_related.py:22
+msgid "Collections"
+msgstr "Коллекции"
+
+#: app/detail_related.py:23
+msgid "Sequels"
+msgstr "Продолжения"
+
+#: app/detail_related.py:24
+msgid "Prequels"
+msgstr "Приквелы"
+
+#: app/detail_related.py:25
+msgid "Parent game"
+msgstr "Основная игра"
+
+#: app/detail_related.py:26
+msgid "Expansions"
+msgstr "Дополнения"
+
+#: app/detail_related.py:27
+msgid "Standalone expansions"
+msgstr "Самостоятельные дополнения"
+
+#: app/detail_related.py:28
+msgid "Expanded games"
+msgstr "Расширенные издания игр"
+
+#: app/detail_related.py:30
+msgid "Remakes"
+msgstr "Ремейки"
+
+#: app/detail_related.py:31
+msgid "Remasters"
+msgstr "Ремастеры"
+
+#: app/detail_related.py:32
+msgid "Soundtracks"
+msgstr "Саундтреки"
+
+#: app/detail_related.py:33
+msgid "Similar media"
+msgstr "Похожие произведения"
+
+#: app/detail_related.py:34
+msgid "Related media"
+msgstr "Связанные произведения"
+
+#: app/detail_related.py:35
+msgid "Related anime"
+msgstr "Связанные аниме"
+
+#: app/detail_related.py:36
+msgid "Related manga"
+msgstr "Связанная манга"
+
+#: app/detail_related.py:37
+msgid "Related games"
+msgstr "Связанные игры"
+
+#: app/history_entry_builders.py:581
+msgid "Watch time unknown"
+msgstr "Время просмотра неизвестно"
+
+#: app/metadata_panel.py:411
+msgid "Related Media"
+msgstr "Связанные материалы"
+
+#: app/metadata_panel.py:412
+msgid "Link this media to titles or people. Only you can see these links."
+msgstr "Свяжите эту запись с произведениями или персонами. Эти связи видны только вам."
+
+#: app/providers/credentials.py:387
+msgid "Optional. Adds video topics and languages to Statistics. Videos work without it."
+msgstr "Ключ нужен, чтобы видеть темы и языки видео в статистике. Сами видео доступны и без него."
+
+#: app/providers/credentials.py:392
+msgid "Create a project in the Google Cloud Console, enable the YouTube Data API v3 and create an API key. The free daily quota (10,000 units) is far more than Floppy uses: one unit looks up 50 videos."
+msgstr "Создайте проект в Google Cloud Console, включите YouTube Data API v3 и создайте ключ API. Бесплатной квоты в 10 000 единиц в сутки достаточно с запасом. На получение данных о 50 видео Floppy тратит одну единицу."
+
+#: app/services/media_associations.py:48
+msgid "An item association needs exactly one title target."
+msgstr "Для связи с произведением выберите ровно одно произведение."
+
+#: app/services/media_associations.py:51
+msgid "That kind of title cannot be an association target."
+msgstr "Нельзя создать связь с произведением этого типа."
+
+#: app/services/media_associations.py:54
+msgid "Media cannot be associated with itself."
+msgstr "Нельзя связать запись с самой собой."
+
+#: app/services/media_associations.py:58
+msgid "A person association needs exactly one person target."
+msgstr "Для связи с персоной выберите ровно одного человека."
+
+#: app/services/media_associations.py:61
+msgid "Unknown association target type."
+msgstr "Неизвестный тип связи."
+
+#: app/services/media_associations.py:68
+msgid "Track this media before associating it."
+msgstr "Чтобы добавить связь, сначала начните отслеживать эту запись."
+
+#: app/services/media_associations.py:72
+msgid "Target title not found."
+msgstr "Произведение для связи не найдено."
+
+#: app/services/media_associations.py:84
+msgid "This media is already associated with that target."
+msgstr "Такая связь уже есть."
+
+#: app/statistics_insights.py:97
+msgid "Channels"
+msgstr "Каналы"
+
+#: app/statistics_trends.py:3846
+#, python-format
+msgid "Videos mentioning %(subject)s"
+msgstr "Видео с упоминанием «%(subject)s»"
+
+#: app/statistics_trends.py:3848
+#, python-format
+msgid "%(media)s in the %(subject)s franchise"
+msgstr "%(media)s из серии «%(subject)s»"
+
+#: app/statistics_trends.py:4101
+#, python-format
+msgid "%(period)s: A Seasonal Interest in %(subject)s"
+msgstr "%(period)s — сезонный интерес к теме «%(subject)s»"
+
+#: app/statistics_trends.py:4176
+#, python-format
+msgid "%(subjectPhrase)s came back around the same time of year in %(seasonalYears)s, %(amount)s this %(periodUnit)s, led by %(contributors)s."
+msgstr "%(subjectPhrase)s. Уже %(seasonalYears)s вы возвращаетесь к этой теме в одно и то же время года. За %(periodUnit)s — %(amount)s. На первом месте — %(contributors)s."
+
+#: app/statistics_trends.py:4264
+#, python-format
+msgid "%(count)s year"
+msgid_plural "%(count)s years"
+msgstr[0] "%(count)s год"
+msgstr[1] "%(count)s года"
+msgstr[2] "%(count)s лет"
+
+#: integrations/youtube_history_api.py:97
+msgid "With Network open, reload youtube.com/feed/history signed in. Use Copy as cURL on the successful youtubei/v1/guide XHR/Fetch request."
+msgstr "Откройте вкладку «Сеть» (Network) и обновите страницу youtube.com/feed/history, войдя в аккаунт. Выберите успешный запрос XHR/Fetch к youtubei/v1/guide и скопируйте его как cURL."
+
+#: integrations/youtube_history_api.py:237
+#, python-format
+msgid "Floppy couldn't read that cURL command. %(hint)s"
+msgstr "Floppy не удалось распознать команду cURL. %(hint)s"
+
+#: integrations/youtube_history_api.py:252
+#, python-format
+msgid "A link doesn't carry your sign-in. %(hint)s"
+msgstr "В ссылке нет данных для входа. %(hint)s"
+
+#: integrations/youtube_history_api.py:257
+#, python-format
+msgid "That cURL copy contains no Cookie header. %(hint)s"
+msgstr "В скопированной команде cURL нет заголовка Cookie. %(hint)s"
+
+#: integrations/youtube_history_api.py:280
+#, python-format
+msgid "No YouTube sign-in found in that. %(hint)s"
+msgstr "Не найдены данные для входа в YouTube. %(hint)s"
+
+#: templates/app/components/personal_media_section.html:5 templates/app/components/personal_media_section.html:6
+msgid "Personal Media"
+msgstr "Мои материалы"
+
+#: templates/app/create_entry.html:281
+msgid "Increase"
+msgstr "Увеличить"
+
+#: templates/app/create_entry.html:282
+msgid "Enter a valid score within the rating scale."
+msgstr "Укажите оценку в пределах выбранной шкалы."
+
+#: templates/app/create_entry.html:283
+msgid "Decrease"
+msgstr "Уменьшить"
+
+#: templates/users/advanced.html:81 users/advanced_props.py:84
+msgid "Local library archive"
+msgstr "Локальный архив медиатеки"
+
+#: templates/users/advanced.html:83 users/advanced_props.py:86
+msgid "Tracked covers and stored metadata are kept under the Floppy data directory. Archived artwork is protected from stale cleanup and Clear Image Cache while the item stays tracked."
+msgstr "Floppy хранит обложки и метаданные отслеживаемых записей в папке данных. Пока вы отслеживаете запись, её изображения остаются в архиве даже после автоматической или ручной очистки кеша."
+
+#: templates/users/advanced.html:86
+msgid "LOCAL_ARCHIVE is on, so image caching is forced on even if the saved preference is off."
+msgstr "Когда включён LOCAL_ARCHIVE, Floppy всегда кеширует изображения, даже если вы отключили кеширование в настройках."
+
+#: templates/users/advanced.html:89 users/advanced_props.py:90
+msgid "Tracked items"
+msgstr "Отслеживаемые записи"
+
+#: templates/users/advanced.html:90 users/advanced_props.py:91
+msgid "Archived artwork"
+msgstr "Изображения в архиве"
+
+#: templates/users/advanced.html:93 users/advanced_props.py:94
+msgid "Known missing"
+msgstr "Не найдено"
+
+#: templates/users/advanced.html:94 users/advanced_props.py:95
+msgid "Archive size"
+msgstr "Размер архива"
+
+#: templates/users/advanced.html:97 users/advanced_props.py:100
+msgid "Archive storage is not writable. Existing good files are kept; new artwork will be retried after storage is repaired."
+msgstr "Запись в архив недоступна. Исправные файлы сохранены. Когда запись снова станет доступна, Floppy повторит загрузку новых изображений."
+
+#: templates/users/advanced.html:102 users/advanced_props.py:98
+msgid "Reconcile archive now"
+msgstr "Сверить архив с медиатекой"
+
+#: templates/users/providers.html:20 users/provider_ui.py:495
+msgid "Capabilities"
+msgstr "Возможности"
+
+#: users/advanced_props.py:80
+msgid "LOCAL_ARCHIVE is on, so image caching is forced on even if the saved preference is off. Turn the environment variable off and restart Floppy to return to the saved setting."
+msgstr "Пока включён LOCAL_ARCHIVE, изображения всегда сохраняются в кеше. Чтобы вернуться к сохранённой настройке, отключите эту переменную окружения и перезапустите Floppy."
+
+#: users/advanced_props.py:96
+#, python-brace-format
+msgid "Last scan: {when}"
+msgstr "Последняя проверка — {when}"
+
+#: users/advanced_props.py:97
+msgid "not yet run"
+msgstr "ещё не проводилась"
+
+#: users/advanced_props.py:103
+msgid "Could not queue archive reconciliation."
+msgstr "Не удалось поставить сверку архива в очередь."
+
+#: users/home_screen.py:1255
+msgid "Not Yet Rated"
+msgstr "Просмотрено без оценки"
+
+#: users/provider_guides.py:124
+msgid "Copy a successful signed-in YouTube guide request. Treat the copy like a password."
+msgstr "Скопируйте успешный запрос к YouTube в открытом сеансе. Храните его так же бережно, как пароль."
+
+#: users/provider_guides.py:125
+msgid "Open a private window and sign in to"
+msgstr "Откройте приватное окно, войдите на"
+
+#: users/provider_guides.py:125
+msgid "with the channel you want to sync."
+msgstr "и выберите канал для синхронизации."
+
+#: users/provider_guides.py:126
+msgid "In Safari, enable Settings > Advanced > Show features for web developers if needed, then choose Develop > Show Web Inspector. In Chrome, choose More Tools > Developer Tools. Open Network."
+msgstr "В Safari при необходимости включите функции для веб-разработчиков в разделе «Настройки» → «Дополнения». Затем выберите «Разработка» → «Показать веб-инспектор». В Chrome откройте «Дополнительные инструменты» → «Инструменты разработчика». Перейдите на вкладку «Сеть» (Network)."
+
+#: users/provider_guides.py:127
+msgid "With Network open, navigate to"
+msgstr "Оставьте вкладку «Сеть» открытой и перейдите на"
+
+#: users/provider_guides.py:127
+msgid "or reload the page."
+msgstr "или обновите эту страницу."
+
+#: users/provider_guides.py:128
+msgid "Filter for"
+msgstr "Введите в фильтр"
+
+#: users/provider_guides.py:128
+msgid "and select a successful"
+msgstr "и выберите успешный запрос"
+
+#: users/provider_guides.py:129
+msgid "request to"
+msgstr "к"
+
+#: users/provider_guides.py:129
+msgid ". Check that its request headers include Cookie."
+msgstr ". Убедитесь, что среди заголовков запроса есть Cookie."
+
+#: users/provider_guides.py:130
+msgid "Right-click the request and choose"
+msgstr "Щёлкните запрос правой кнопкой мыши и выберите"
+
+#: users/provider_guides.py:131
+msgid ". In Chrome, open Copy first. Paste the full copy into the cURL field below and select"
+msgstr ". В Chrome сначала откройте подменю «Копировать». Вставьте всю команду в поле cURL ниже и нажмите"
+
+#: users/provider_guides.py:133
+msgid "Close the private window without signing out."
+msgstr "Закройте приватное окно, не выходя из аккаунта."
+
+#: users/provider_guides.py:136
+msgid "If no guide request appears, reload with Network open."
+msgstr "Если запрос к guide не появился, обновите страницу с открытой вкладкой «Сеть»."
+
+#: users/provider_guides.py:137
+msgid "The history Document can be served by a service worker without cookies. Keep the copy private and never share it."
+msgstr "Документ со страницей истории браузер иногда загружает через сервис-воркер без файлов cookie. Никому не передавайте скопированную команду."
+
+#: users/provider_ui.py:833 users/provider_ui.py:1031
+msgid "Shared by everyone. Blank keeps the fallback."
+msgstr "Общие для всех пользователей. Оставьте поле пустым, чтобы использовать резервные данные."
+
+#: users/provider_ui.py:835 users/provider_ui.py:1039
+msgid "Only for you. Avoids shared rate limits."
+msgstr "Личный ключ позволяет пользоваться сервисом без общего лимита запросов."
+
+#: users/provider_ui.py:991
+msgid "No additional settings"
+msgstr "Дополнительных настроек нет"
+
+#: users/provider_views.py:176
+msgid "Paste the copied cURL command"
+msgstr "Вставьте скопированную команду cURL"
+
+#: users/templatetags/ui_tags.py:926
+msgctxt "related titles"
+msgid "Series"
+msgstr "Серии"
+
+#: users/templatetags/ui_tags.py:981
+msgid "Nothing in this category for this title."
+msgstr "Для этого произведения в выбранной категории ничего нет."
+
+#: users/views.py:3485
+msgid "Local archive is off. Set LOCAL_ARCHIVE=true and restart Floppy."
+msgstr "Локальный архив отключён. Задайте LOCAL_ARCHIVE=true и перезапустите Floppy."
+
+#: users/views.py:3492
+msgid "Archive reconciliation queued."
+msgstr "Сверка архива добавлена в очередь."
+
+#: users/views.py:3494
+msgid "Archive reconciliation is already queued; retry points were reset."
+msgstr "Сверка архива уже в очереди. Время следующей попытки сброшено."

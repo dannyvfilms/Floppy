@@ -1,4 +1,4 @@
-import { uiText } from './uiText';
+import { uiLabels, uiText } from './uiText';
 import React from 'react';
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { MarkdownPreview } from './MarkdownPreview';
@@ -6,8 +6,11 @@ import { ExpandableRow, RowGroup, GroupedRow } from './GroupedRows';
 import { Button } from './Button';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
-import { MediumExtras } from './People';
+import { MediumExtras, PersonalMediaList } from './People';
 import { detailSecondaryOrder } from './detailSecondaryModel';
+import { BulkGameDialog } from './BulkActions';
+import { Dialog } from './controls/Dialog';
+import { TextField } from './TextField';
 
 function Value({ value, palette, onOpenLink, onOpenPerson }) {
   const text = <Text style={[styles.factValue, styles.endText, { color: palette.textSecondary }]}>{value.text}</Text>;
@@ -60,12 +63,17 @@ function FoldedRow({ fact, palette, onOpenLink, onOpenPerson }) {
 }
 
 export function DetailMetadata({ facts = [], title = uiText('Details'), emptyLabel = uiText('No details available'),
-  palette, onOpenLink, onOpenPerson, promoted = false, variant, collectedPlatforms = [], platformCounts = {}, children }) {
+  palette, onOpenLink, onOpenPerson, promoted = false, variant, collectedPlatforms = [], platformCounts = {},
+  videoGame, onVideoGameSearch, onVideoGameChange, onOpenGame, relatedMedia, onPersonalAction, children }) {
   const rows = promoted ? facts.filter(fact => !fact.promoted) : facts;
-  if (promoted && !rows.length && !children) return null;
+  if (promoted && !rows.length && !children && !videoGame && !relatedMedia) return null;
   return <View style={styles.stack}>
     {children}
-    {rows.length || !promoted ? <RowGroup title={title} palette={palette} variant={variant}>
+    {rows.length || !promoted || videoGame || relatedMedia ? <RowGroup title={title} palette={palette} variant={variant}>
+      {videoGame ? <VideoGameRow key={videoGame.video.media_id} initial={videoGame} palette={palette}
+        onSearch={onVideoGameSearch} onChange={onVideoGameChange} onOpenGame={onOpenGame || onOpenLink} /> : null}
+      {relatedMedia && onPersonalAction ? <RelatedMediaRow key={`${relatedMedia.source.source}:${relatedMedia.source.media_id}`}
+        initial={relatedMedia} palette={palette} onAction={onPersonalAction} /> : null}
       {rows.length ? rows.map(fact => fact.key === 'platforms' && (fact.values || []).length
         ? <PlatformsRow key={fact.key} names={fact.values.map(value => value.text)} collected={collectedPlatforms} counts={platformCounts} palette={palette} />
         : FOLDED_FACTS[fact.key] && (fact.values || []).length
@@ -81,7 +89,125 @@ export function DetailMetadata({ facts = [], title = uiText('Details'), emptyLab
   </View>;
 }
 
-export function DetailWatchProviders({ providers, region, title = 'Streaming', emptyLabel = uiText('No watch providers'), palette, variant }) {
+const associationTypes = uiLabels({
+  movie: 'Movie', tv: 'TV Show', anime: 'Anime', game: 'Game',
+  book: 'Book', manga: 'Manga', comic: 'Comic', boardgame: 'Board Game',
+});
+
+// The editor retains its search and existing links if a write fails.
+export function RelatedMediaRow({ initial, palette, onAction }) {
+  const [rows, setRows] = React.useState(initial.rows || []);
+  const [open, setOpen] = React.useState(false);
+  const [query, setQuery] = React.useState('');
+  const [results, setResults] = React.useState([]);
+  const [searching, setSearching] = React.useState(false);
+  const [error, setError] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const source = initial.source;
+  React.useEffect(() => {
+    let current = true;
+    setResults([]);
+    if (!open || query.trim().length < 2) {
+      setSearching(false);
+      return () => { current = false; };
+    }
+    setSearching(true);
+    const timer = setTimeout(() => {
+      Promise.all(['item', 'person'].map(type => onAction('search', source, { type, query: query.trim() })))
+        .then(values => { if (current) setResults(values.flatMap(value => value.results || [])); })
+        .catch(cause => { if (current) setError(cause.detail || cause.message || uiText('Search failed.')); })
+        .finally(() => { if (current) setSearching(false); });
+    }, 250);
+    return () => { current = false; clearTimeout(timer); };
+  }, [open, query, onAction, source]);
+  async function change(action, data) {
+    setBusy(true); setError('');
+    try {
+      const result = await onAction(action, source, data);
+      setRows(old => action === 'add' ? [...old, result] : old.filter(row => row.id !== data.id));
+      if (action === 'add') { setQuery(''); setResults([]); }
+    } catch (cause) { setError(cause.detail || cause.message || uiText('Could not update related media.')); }
+    finally { setBusy(false); }
+  }
+  const label = row => row.target_item?.title || row.target_person?.name || uiText('Unknown');
+  return <>
+    <GroupedRow icon={actionIcons.link || actionIcons.info} label={uiText('Related Media')} value={rows.length ? String(rows.length) : uiText('None')}
+      palette={palette} onPress={() => { setError(''); setOpen(true); }} chevron />
+    {open ? <Dialog open title={uiText('Related Media')} palette={palette} onClose={busy ? undefined : () => setOpen(false)}>
+      <RowGroup title={uiText('Linked to this media')} palette={palette}>
+        {rows.length ? rows.map(row => <GroupedRow key={row.id} label={label(row)} palette={palette}
+          accessory={<Button label={uiText('Remove')} tone="surface" disabled={busy} palette={palette} onPress={() => change('remove', row)} />} />)
+          : <GroupedRow label={uiText('No related media')} palette={palette} />}
+      </RowGroup>
+      <TextField label={uiText('Search titles or people')} value={query} maxLength={120} palette={palette}
+        onChangeText={value => { setError(''); setQuery(value); }} />
+      {searching ? <Text style={{ color: palette.textMuted }}>{uiText('Searching…')}</Text>
+        : query.trim().length >= 2 && !results.length && !error ? <Text style={{ color: palette.textMuted }}>{uiText('No matching titles or people.')}</Text> : null}
+      {results.length ? <RowGroup title={uiText('Search results')} palette={palette}>
+        {results.map(row => <GroupedRow key={`${row.target_type}:${row.target_item?.source || row.target_person?.source}:${row.target_item?.media_id || row.target_person?.source_person_id}`}
+          label={label(row)} detail={row.target_type === 'person' ? uiText('Person') : associationTypes[row.target_item?.media_type] || row.target_item?.media_type}
+          palette={palette} accessory={<Button label={uiText('Add')} tone="surface" disabled={busy} palette={palette} onPress={() => change('add', row)} />} />)}
+      </RowGroup> : null}
+      {error ? <Text accessibilityRole="alert" style={{ color: palette.danger }}>{error}</Text> : null}
+    </Dialog> : null}
+  </>;
+}
+
+// A single metadata row owns its changes, so saving never reloads the detail page.
+function VideoGameRow({ initial, palette, onSearch, onChange, onOpenGame }) {
+  const [game, setGame] = React.useState(initial);
+  const [dialog, setDialog] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState('');
+  const search = React.useCallback(query => onSearch?.(query), [onSearch]);
+  const provenance = uiLabels({ youtube: 'Tagged by YouTube', manual: 'Linked by you', inferred: 'Inferred from series' });
+  const detail = game.lookup_status === 'rejected' ? uiText('Not about a game')
+    : game.game ? provenance[game.source] : game.lookup_status === 'ambiguous' ? uiText('Conflicting YouTube tags')
+      : game.lookup_status === 'unresolved' ? [uiText('Unresolved'), game.youtube_tag?.title].filter(Boolean).join(' · ')
+        : game.lookup_status === 'unchecked' ? uiText('Not yet checked') : uiText('Not linked');
+  async function change(mode, choice) {
+    setBusy(true);
+    setError('');
+    try {
+      const next = await onChange(game.video, mode, choice);
+      setGame({ ...next, video: game.video });
+      setDialog('');
+    } catch (cause) {
+      setError(cause?.message || uiText('Could not update the game.'));
+      if (mode !== 'link') setDialog('manage');
+      if (mode === 'link') throw cause;
+    } finally {
+      setBusy(false);
+    }
+  }
+  const open = game.game && onOpenGame ? () => onOpenGame(game.game.href, game.game) : undefined;
+  const manage = onChange && onSearch ? () => { setError(''); setDialog('manage'); } : undefined;
+  const gameLabel = uiText('Game');
+  const value = game.game?.title || uiText('Not linked');
+  const action = game.game ? uiText('Change game') : uiText('Link game');
+  return <>
+    <GroupedRow icon={actionIcons.info} iconHint={detail} label={gameLabel} value={value} singleLineValue
+      palette={palette} onPress={manage || open} accessibilityLabel={[gameLabel, value, detail].filter(Boolean).join(', ')} />
+    {dialog === 'manage' ? <Dialog open title={gameLabel} palette={palette} onClose={busy ? undefined : () => setDialog('')}>
+      <RowGroup palette={palette}>
+        {open ? <GroupedRow label={uiText('View game')} palette={palette} disabled={busy} chevron
+          onPress={() => { setDialog(''); open(); }} /> : null}
+        <GroupedRow label={action} palette={palette} disabled={busy}
+          onPress={() => { setError(''); setDialog('pick'); }} chevron />
+        {game.operations?.reject ? <GroupedRow label={uiText('Not about a game')} palette={palette} disabled={busy}
+          onPress={() => change('reject')} /> : null}
+        {game.operations?.reset ? <GroupedRow label={uiText('Reset to automatic')} palette={palette} disabled={busy}
+          onPress={() => change('auto')} /> : null}
+      </RowGroup>
+      {error ? <Text accessibilityRole="alert" style={{ color: palette.danger }}>{error}</Text> : null}
+    </Dialog> : null}
+    {dialog === 'pick' ? <BulkGameDialog title={action}
+      description={uiText('Choose a known game for this video.')} palette={palette} onSearch={search}
+      onAssign={(_, choice) => change('link', choice)} onClose={() => setDialog('')} /> : null}
+  </>;
+}
+
+export function DetailWatchProviders({ providers, region, title = uiText('Streaming'), emptyLabel = uiText('No watch providers'), palette, variant }) {
   if (region === 'UNSET' || providers === null || providers === undefined) return null;
   return <RowGroup title={title} palette={palette} variant={variant}>
     <GroupedRow icon={actionIcons.play} label={providers.length ? '' : emptyLabel} palette={palette} multiline>
@@ -136,9 +262,9 @@ export function DetailPromotedFacts({ facts = [], palette }) {
   </View>;
 }
 
-export function DetailMediumExtras({ gameLengths, youtubeWatch, playedLabel, labels, palette, onOpenLink, variant }) {
+export function DetailMediumExtras({ gameLengths, youtubeWatch, playedLabel, labels, palette, onOpenLink, onOpenItem, variant }) {
   return <MediumExtras gameLengths={gameLengths} youtubeWatch={youtubeWatch} playedLabel={playedLabel}
-    labels={labels} palette={palette} onOpenSource={onOpenLink} variant={variant} />;
+    labels={labels} palette={palette} onOpenSource={onOpenLink} onOpenItem={onOpenItem} variant={variant} />;
 }
 
 // Genre opens the Summary-style breakdown: each genre with how many of the viewer's other items carry it.
@@ -178,17 +304,23 @@ export function DetailTrackingHistory({ entries = [], count = entries.length + 1
 
 /** Section slots keep requests, permissions and editable content in their adapters. */
 export function DetailSecondary({ model = {}, sections = {}, layout = model.layout,
-  palette, onOpenLink, onOpenPerson, onOpenStudio, onOpenGameGroup, promote = false, variant, collectedPlatforms = [] }) {
+  palette, onOpenLink, onOpenPerson, onOpenStudio, onOpenGameGroup, onOpenGame, onVideoGameSearch,
+  onVideoGameChange, onPersonalAction, onOpenItem, promote = false, variant, collectedPlatforms = [] }) {
   const { width } = useWindowDimensions();
   const wide = width >= 768;
   const promoted = promote && width >= 600 && model.promoted?.length > 0;
   const providers = model.watchProviderRegion !== 'UNSET' && Array.isArray(model.watchProviders)
     ? <DetailWatchProviders providers={model.watchProviders} region={model.watchProviderRegion}
       title={model.labels?.streaming} emptyLabel={model.labels?.noWatchProviders} palette={palette} variant={variant} /> : null;
-  const showDetails = !promoted || (model.facts || []).some(fact => !fact.promoted) || (wide && providers);
+  const showDetails = !promoted || (model.facts || []).some(fact => !fact.promoted) || (wide && providers) || model.videoGame || model.relatedMedia;
   const slots = {
     details: showDetails ? <DetailMetadata facts={model.facts} title={model.labels?.details} emptyLabel={model.labels?.noDetails}
-      palette={palette} onOpenLink={onOpenLink} onOpenPerson={onOpenPerson} promoted={promoted} variant={variant} collectedPlatforms={collectedPlatforms} platformCounts={model.platformCounts}>{wide ? providers : null}</DetailMetadata> : null,
+      palette={palette} onOpenLink={onOpenLink} onOpenPerson={onOpenPerson} promoted={promoted} variant={variant} collectedPlatforms={collectedPlatforms}
+      platformCounts={model.platformCounts} videoGame={model.videoGame} onVideoGameSearch={onVideoGameSearch}
+      onVideoGameChange={onVideoGameChange} onOpenGame={onOpenGame} relatedMedia={model.relatedMedia}
+      onPersonalAction={onPersonalAction}>{wide ? providers : null}</DetailMetadata> : null,
+    personal_media: model.personalMedia?.length ? <PersonalMediaList items={model.personalMedia}
+      palette={palette} variant={variant} onOpen={onOpenItem} /> : null,
     genres: model.genres?.length && !(wide && promote && !model.publicView)
       ? <DetailGenres genres={model.genres} palette={palette} onOpenLink={onOpenLink} variant={variant} /> : null,
     studios: model.studios?.length ? <DetailStudios studios={model.studios} palette={palette} onOpenLink={onOpenLink} onOpenStudio={onOpenStudio} variant={variant} /> : null,
@@ -199,7 +331,8 @@ export function DetailSecondary({ model = {}, sections = {}, layout = model.layo
     // One Time card holds played, watched and time to beat; the youtube_watch slot folds into it.
     game_lengths: model.gameLengths || model.youtubeWatch || model.playedLabel
       ? <DetailMediumExtras gameLengths={model.gameLengths} youtubeWatch={model.youtubeWatch} playedLabel={model.playedLabel}
-        palette={palette} onOpenLink={onOpenLink} variant={variant} /> : null,
+        palette={palette} onOpenLink={onOpenLink} onOpenItem={onOpenItem ? item => onOpenItem({ ...item, href: item.href }) : undefined}
+        variant={variant} /> : null,
     ...sections,
   };
   const available = Object.keys(slots).filter(key => slots[key]);

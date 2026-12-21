@@ -275,6 +275,7 @@ def _normalize_studio_rows(rows):
                 "studio_id": str(studio_id),
                 "name": _as_text(row.get("name")),
                 "logo": _as_text(row.get("logo")),
+                "role": _as_text(row.get("role")),
                 "sort_order": _as_int(
                     row["order"]
                     if "order" in row and row["order"] is not None
@@ -478,13 +479,17 @@ def sync_item_credits_from_metadata(item, metadata, person_source=None):
                     item=item,
                     studio=studio,
                     sort_order=row["sort_order"],
+                    role=row["role"],
                 ),
             )
-        wanted_studios = {(link.studio_id, link.sort_order) for link in studio_links}
+        wanted_studios = {
+            (link.studio_id, link.sort_order, link.role) for link in studio_links
+        }
         stored_studios = set(
             ItemStudioCredit.objects.filter(item=item).values_list(
                 "studio_id",
                 "sort_order",
+                "role",
             ),
         )
         if wanted_studios != stored_studios:

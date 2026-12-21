@@ -640,6 +640,38 @@ def credential_input(uid, label, value):
     return widget.render("", value)
 
 
+ICON_BUTTON_TONES = {"indigo", "amber", "gray", "surface"}
+
+
+def icon_button(icon, label, tone="gray", *, text="", alpine="", **attrs):
+    """Render the shared React button as a round icon (or a text pill when `text` is set).
+
+    Used where htmx swaps a wrapper around the button and Alpine owns a modal flag:
+    `alpine` names the flag the adapter sets when the button is pressed, so the
+    template carries no `@click`. `label` is the accessible name; the server
+    markup (label text, same attributes) is the fallback until the script mounts.
+    """
+    tone = tone if tone in ICON_BUTTON_TONES else "gray"
+    classes = f"ui-button ui-button-flat ui-button-tone-{tone}" + (" ui-button-small ui-button-auto" if text else " ui-button-icon-only")
+    return render_to_string("users/components/button.html", {
+        "props": {
+            "label": str(text or label),
+            "tone": tone,
+            "small": bool(text),
+            "auto": True,
+            "type": "button",
+            "disabled": False,
+            "icon": "" if text else icon,
+            "iconOnly": not text,
+            "accessibilityLabel": str(label),
+            "alpine": alpine,
+            "attrs": _button_attrs({"title": label, **attrs}),
+        },
+        "classes": classes,
+        "props_id": f"button-{uuid4().hex}",
+    })
+
+
 def _extra_value(extra, name):
     """Read a suggestion extra that may be a mapping or a namespace."""
     if isinstance(extra, dict):
@@ -878,12 +910,22 @@ def detail_composition(context, part="synopsis"):
 def detail_related(context):
     """Render the related-media sections and Steam DLCs with a server fallback."""
     from django.utils.translation import gettext as _
+    from django.utils.translation import pgettext
 
     from app.card_surfaces import card_context
+    from app.detail_related import (
+        RELATED_CATEGORY_LABELS,
+        related_category,
+        supported_related_categories,
+    )
     from app.templatetags.app_tags import related_section_label
 
     media = context.get("media") or {}
     page_context = context.flatten()
+    category_labels = {
+        key: pgettext("related titles", "Series") if key == "series" else _(label)
+        for key, label in RELATED_CATEGORY_LABELS.items()
+    }
     sections = []
     for name, related_items in (media.get("related") or {}).items():
         if name in {"seasons", "recommendations"} or not related_items:
@@ -909,7 +951,8 @@ def detail_related(context):
         if items:
             sections.append({
                 "id": name,
-                "label": str(_(related_section_label(name))),
+                "category": related_category(name, media.get("media_type")),
+                "label": category_labels.get(name) or _(related_section_label(name)),
                 "items": items,
             })
 
@@ -933,10 +976,25 @@ def detail_related(context):
         "noStatus": str(_("No Status")),
         "rate": str(_("Rate")),
         "close": str(_("Close")),
+        "relatedTitle": str(_("Related titles")),
+        "relatedAll": str(_("All")),
+        "relatedNone": str(_("Nothing in this category for this title.")),
+        "relatedCategories": category_labels,
     }
     if not sections and not steam_dlcs:
         return ""
-    props = {"model": {"sections": sections, "steamDlcs": steam_dlcs}, "labels": labels}
+    viewer = context.get("request").user if context.get("request") else None
+    scope = str(viewer.pk) if viewer is not None and getattr(viewer, "is_authenticated", False) else "device"
+    props = {
+        "model": {
+            "sections": sections,
+            "steamDlcs": steam_dlcs,
+            "mediaType": media.get("media_type") or "",
+            "supportedCategories": supported_related_categories(media.get("media_type")),
+            "preferenceScope": scope,
+        },
+        "labels": labels,
+    }
     return render_to_string("app/components/detail_related.html", {
         "props": props,
         "props_id": f"detail-related-{uuid4().hex}",

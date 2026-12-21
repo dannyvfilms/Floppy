@@ -206,6 +206,7 @@ Builds on F-SPACE (`inner < between < section`).
 #### Card
 
 - Use: any responsive decision.
+- Must: a desktop page is not the phone list stretched. A list of short rows (a directory or collection) becomes a grid of wide items, two across and read left to right, from 600 of content width (never two separate lists with half the items each); a form stays one column, or two related groups side by side.
 - Must: classify by measured content width (after sidebar, safe areas and hinge), never by device name.
 - Default: compact below 600, medium 600–839, expanded 840–1199, wide from 1200; sheets and narrow panes are compact.
 - Default: maximums 680 reading, 720 forms, 1440 dashboards, 1280 detail.
@@ -290,7 +291,8 @@ Subtitle, one line (optional)             ────────────�
 #### Card
 
 - Use: a heading with a selector or filter that changes only this section.
-- Default: quiet in-row trigger (C-SELECT.2), never a filled toolbar trigger; on compact it moves to its own line.
+- Default: the section trigger (C-SELECT.2): the compact `ToolbarMenu`, which is `StatisticsMenu` (system Liquid Glass menu) on iOS, never a filled toolbar trigger or a local pill; on compact it moves to its own line.
+- Must: Statistics sections (Top Content, Top Interests) and the Related titles picker use that one component, with the same props and theme palette, so they look and act the same.
 - Must: a selector that changes the whole page is a view toolbar (C-TOOLBAR), and the title is never shrunk to fit.
 
 Used by Home shelves ("In Progress · Recent ▾"), detail child lists (sort), statistics
@@ -306,6 +308,21 @@ sections.
   line. Never shrink the title to fit.
 - Platform: iOS opens a native menu; Android a dropdown menu; web a popover. The
   trigger looks the same quiet way on all three.
+- **Trailing accessory slot** (proposed): the heading owns one trailing slot, and the
+  section's primary selector goes there. A page never places a standalone selector
+  above or beside a section instead of in its heading. Give the heading an explicit
+  title even when the section is the only thing on the page.
+- **Second selector** (proposed): a section with two selectors (for example Rank by and
+  Group by) keeps the primary one in the trailing slot and puts the other on a
+  secondary line directly under the heading, right-aligned to the primary trigger and
+  introduced by a short secondary label ("Group by"). Both lines stay inside the
+  heading block so the list below starts after one gap. Do not add a third selector;
+  past two, the choices belong in a filter sheet (C-TOOLBAR).
+- **Responsive** (proposed): the secondary line is the same on every width. On
+  `compact` the primary trigger also drops to its own line when it does not fit
+  beside the title, and the title is never shrunk or truncated to make room.
+- Build it with the shared heading's accessory props, not with a local row.
+- Placement: the trigger sits at the trailing end of the heading line, aligned `end`. Related titles on a detail page is this heading (`Related titles` + the category picker) above its shelves.
 
 ## S-SHELF — Media shelves and related content
 
@@ -314,6 +331,7 @@ sections.
 - Use: media shelves and related content.
 - Default: heading plus one rail of the existing media card at fixed widths per width class; last card cut off on touch.
 - Must: an empty Home shelf is hidden; related content reuses the same card design.
+- Must: related content is a horizontal rail per category, picked with the section trigger (S-HEAD-SELECT), never a grid.
 - Review: web rails are keyboard scrollable with arrows on hover.
 
 - Shelf = S-HEAD (or S-HEAD-SELECT) + one horizontal rail of media cards (C-MEDIA-CARD).
@@ -326,6 +344,7 @@ sections.
 - First card starts on the content edge; the rail scrolls to the screen edge.
 - Empty shelf: hide the shelf entirely on Home; on a detail page show S-OPTIONAL.
 - Related content on detail pages uses the same shelf, never a different card design.
+- Must: related content on a detail page is one shelf per category, each a horizontal `Rail` (web `Rail.web`, native windowed rail) of `MediaCard`s at the shelf step; never a wrapped grid with Show more. Steam DLCs are a 16:9 shelf of the same kind. The category picker follows S-HEAD-SELECT.
 
 ## S-IDENTITY — Artwork with metadata, ratings and actions
 
@@ -379,6 +398,40 @@ One-sentence explanation (secondary)
   An odd tile out on `compact` spans full width rather than leaving a hole.
 - One chart per card. Two charts belong together only when they share an axis or
   answer the same question (e.g. hours by type donut + its legend table).
+
+## S-METRIC-DETAIL — One headline metric with supporting facts and ranked content
+
+> Status: proposed, awaiting maintainer approval.
+
+#### Card
+
+- Use: the drill-down for a single metric (a streak, a total, a score): one primary figure, supporting facts, then the ranked content behind it.
+- Default: primary metric, then a hairline, then supporting metrics, then a breakdown or ranked list under its own S-HEAD-SELECT heading.
+- Must: one primary metric per view; every figure has a label above it (C-STATS) and tabular figures (F-TYPE.6); a fact with a date range shows the range as its own line, not joined to the figure.
+- Review: facts strung together with middle dots, the same count shown in a heading and its rows, two figures competing for the hero size.
+
+```
+Current streak                       ← label (meta)
+4 days                               ← hero figure + unit (display / cardTitle)
+Dec 10 – Dec 13, 2026                ← date range (secondary)
+────────────────────────────
+Longest streak                       ← supporting metric, same label/value/range shape, one step down
+9 days
+Dec 1 – Dec 9, 2026
+Active days     Latest activity      ← metadata pairs, label above value, wrap on narrow widths
+14              Dec 13, 2026
+[ Ranked Streaks      Rank by ▾ ]    ← S-HEAD-SELECT heading, second selector on its own line
+rows…
+```
+
+- The primary metric is the only text at `display` size. Its unit sits beside it at
+  `cardTitle`. Supporting metrics use `cardTitle` values; metadata pairs use `body`.
+- Label, value and range always stack in that order and share a left edge. Pairs wrap
+  to one column on narrow widths instead of shrinking.
+- Ranked content states what it is ranked by in its heading subtitle, and rows do not
+  repeat the sort value beside the count they already show.
+- A sheet titled "Music Streaks" does not open with a second "Music Streaks" heading;
+  the first element under the header is the primary metric.
 
 ## S-ROWS — Grouped settings and management rows
 

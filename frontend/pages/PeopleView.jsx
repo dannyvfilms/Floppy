@@ -14,6 +14,7 @@ import {
   CreditCard,
   MediaGallery,
   MediumExtras,
+  PersonalMediaList,
   PersonCard,
   StudioHero,
   mergeLabels,
@@ -202,6 +203,10 @@ export function PeopleView({
   onPlayGallery,
   onOpenLightbox,
   onOpenExtra,
+  onOpenVideo,
+  onRejectVideo,
+  personalMedia = [],
+  onOpenPersonalMedia,
   toolbar,
   children,
 }) {
@@ -308,6 +313,8 @@ export function PeopleView({
       collapsed={collapsed}
       onCollapsedChange={onCollapsedChange}
       palette={railPalette} /> : null}
+    {!loading && showExtras && personalMedia.length ? <PersonalMediaList items={personalMedia} palette={colors}
+      variant={variant} onOpen={onOpenPersonalMedia} /> : null}
     {!loading && showExtras && gallery.length ? <View style={styles.section}>
       <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.text || '#fafafa' }]}>{copy.trailers}</Text>
       {galleryTitle ? <Text style={[styles.sectionCopy, { color: colors.textMuted || '#a1a1aa' }]}>{galleryTitle}</Text> : null}
@@ -318,7 +325,7 @@ export function PeopleView({
       {/* Each extras card carries its own grouped heading. */}
       <MediumExtras gameLengths={gameLengths} youtubeWatch={youtubeWatch} reading={reading} variant={variant} playedLabel={playedLabel}
         labels={labels} palette={colors}
-        onOpenSource={onOpenSource} onOpenItem={onOpenExtra} />
+        onOpenSource={onOpenSource} onOpenItem={onOpenVideo || onOpenExtra} onRejectVideo={onRejectVideo} />
     </View> : null}
     {children || null}
   </View>;

@@ -1,4 +1,6 @@
-// What the three Statistics insight sheets show, for whichever media types are
+import { uiMessage, uiText } from './uiText.js';
+
+// What the Statistics insight sheets show, for whichever media types are
 // selected. `insights` is app/statistics_insights.py; nothing here recalculates
 // history, it only adds up the per-type figures the server already cached.
 
@@ -17,10 +19,11 @@ export function formatMinutes(minutes, format = 'hours_minutes') {
   const total = Math.round(number(minutes));
   const rest = total % 60;
   let hours = Math.floor(total / 60);
-  if (!hours) return `${rest}min`;
+  if (!hours) return uiMessage('%(value_1)smin', rest);
   const days = format === 'long_units' ? Math.floor(hours / 24) : 0;
   hours -= days * 24;
-  return [days ? `${days.toLocaleString()}d` : '', `${hours.toLocaleString()}h`, `${rest}min`]
+  return [days ? uiMessage('%(value_1)sd', days.toLocaleString()) : '',
+    uiMessage('%(value_1)sh', hours.toLocaleString()), uiMessage('%(value_1)smin', rest)]
     .filter(Boolean).join(' ');
 }
 
@@ -75,7 +78,7 @@ function history(kinds, types) {
   }, {});
   const plays = yearly('playsByYear');
   const finished = yearly('finishedByYear');
-  const series = [['Plays', plays], ['Finished reads', finished]].filter(([, years]) => Object.keys(years).length);
+  const series = [[uiText('Plays'), plays], [uiText('Finished reads'), finished]].filter(([, years]) => Object.keys(years).length);
   const years = [...new Set(series.flatMap(([, values]) => Object.keys(values)))].sort((a, b) => b - a);
   const reading = [];
   for (const kind of kinds.filter(value => READING.includes(value))) {
@@ -83,13 +86,16 @@ function history(kinds, types) {
     for (const [key, column] of [['units', type.rates?.primary], ['finished', type.rates?.secondary]]) {
       if (!number(column?.total)) continue;
       reading.push({ key: `${kind}-${key}`, label: key === 'units'
-        ? `${type.label}: ${column.unit.toLowerCase()} read` : `${type.label} finished`, value: amount(column.total),
+        ? uiMessage('%(value_1)s: %(value_2)s read', type.label, uiText(column.unit).toLowerCase())
+        : uiMessage('%(value_1)s finished', type.label), value: amount(column.total),
       ...(key === 'finished' ? { finished: number(column.total), color: type.color } : {}) });
     }
-    if (type.listening) reading.push({ key: `${kind}-listening`, label: `${type.label}: audiobook listening`, value: type.listening });
+    if (type.listening) reading.push({ key: `${kind}-listening`,
+      label: uiMessage('%(value_1)s: audiobook listening', type.label), value: type.listening });
     for (const [bucket, count] of Object.entries(type.finishedByLength || {})) {
-      const unit = type.rates?.primary?.unit?.toLowerCase() || 'pages';
-      reading.push({ key: `${kind}-length-${bucket}`, label: `${type.label} finished at ${bucket} ${unit}`, value: amount(count) });
+      const unit = uiText(type.rates?.primary?.unit || 'Pages').toLowerCase();
+      reading.push({ key: `${kind}-length-${bucket}`,
+        label: uiMessage('%(value_1)s finished at %(value_2)s %(value_3)s', type.label, bucket, unit), value: amount(count) });
     }
   }
   return {
@@ -111,33 +117,34 @@ export function activityInsight(insights, selected, { totalMinutes, rangeDays })
   const columns = [source.primary, source.secondary].filter(Boolean);
   const value = (column, key) => column.unit === 'Hours' ? duration(number(column[key]) * 60) : amount(column[key]);
   // A range shorter than a period has no honest average for it.
-  const periods = [['per_year', 'Per year', 365], ['per_month', 'Per month', 31], ['per_day', 'Per day', 1]]
+  const periods = [['per_year', uiText('Per year'), 365], ['per_month', uiText('Per month'), 31], ['per_day', uiText('Per day'), 1]]
     .filter(([, , minimum]) => number(rangeDays) >= minimum);
   const days = activeDays(kinds, types);
   const habits = [];
   const playKinds = kinds.filter(kind => !READING.includes(kind));
   const plays = sum(playKinds.map(kind => types[kind].rates?.secondary?.total));
-  if (plays) habits.push({ key: 'plays', label: 'Total plays', value: amount(plays) });
+  if (plays) habits.push({ key: 'plays', label: uiText('Total plays'), value: amount(plays) });
   const playedMinutes = sum(playKinds.map(kind => types[kind].minutes));
   if (plays && playedMinutes) {
-    habits.push({ key: 'per-play', label: 'Average length of a play', value: duration(playedMinutes / plays) });
+    habits.push({ key: 'per-play', label: uiText('Average length of a play'), value: duration(playedMinutes / plays) });
   }
   if (days) {
-    habits.push({ key: 'active-share', label: 'Days with activity', value: number(rangeDays)
-      ? `${days.toLocaleString()} of ${number(rangeDays).toLocaleString()} (${Math.round(days / rangeDays * 100)}%)`
+    habits.push({ key: 'active-share', label: uiText('Days with activity'), value: number(rangeDays)
+      ? uiMessage('%(value_1)s of %(value_2)s (%(value_3)s)',
+        days.toLocaleString(), number(rangeDays).toLocaleString(), `${Math.round(days / rangeDays * 100)}%`)
       : days.toLocaleString() });
-    habits.push({ key: 'active-day', label: 'Average on an active day', value: duration(number(totalMinutes) / days) });
+    habits.push({ key: 'active-day', label: uiText('Average on an active day'), value: duration(number(totalMinutes) / days) });
   }
   const gameKinds = kinds.filter(kind => GAMES.includes(kind));
   const gameDays = activeDays(gameKinds, types);
   // With only games selected this is the active day figure above.
   if (gameDays && gameKinds.length < kinds.length) {
-    habits.push({ key: 'gaming-day', label: 'Average on a day you played games',
+    habits.push({ key: 'gaming-day', label: uiText('Average on a day you played games'),
       value: duration(sum(gameKinds.map(kind => types[kind].minutes)) / gameDays) });
   }
   if (insights?.readingLength && kinds.some(kind => READING.includes(kind))) {
-    habits.push({ key: 'reading-length', label: 'Average length of a finished read',
-      value: `${amount(insights.readingLength)} pages` });
+    habits.push({ key: 'reading-length', label: uiText('Average length of a finished read'),
+      value: uiMessage('%(value_1)s pages', amount(insights.readingLength)) });
   }
   const mix = kinds.map(kind => ({
     kind, label: types[kind].label, color: types[kind].color, minutes: number(types[kind].minutes),
@@ -180,6 +187,93 @@ export function ratingInsight(insights, selected) {
   };
 }
 
+function normalizeStreak(streak = {}, liveFallback = false) {
+  const latest = streak.latest_activity || '';
+  return {
+    current: number(streak.current_streak),
+    currentStart: streak.current_streak_start || '',
+    currentEnd: streak.current_streak_end || '',
+    longest: number(streak.longest_streak),
+    longestStart: streak.longest_streak_start || '',
+    longestEnd: streak.longest_streak_end || '',
+    latest,
+    activeDays: number(streak.active_days),
+    live: streak.live === undefined ? liveFallback : Boolean(streak.live),
+    rangeStart: streak.range_start || '',
+    rangeEnd: streak.range_end || '',
+  };
+}
+
+function normalizeStreakRow(row, live, typeLabel) {
+  return {
+    key: row.key,
+    kind: row.kind,
+    grouping: row.grouping || '',
+    title: row.title || '',
+    image: row.image || '',
+    landscape: row.landscape || '',
+    href: row.href || '',
+    detail: row.detail || '',
+    typeLabel: typeLabel || row.type_label || '',
+    ...normalizeStreak(row, live),
+  };
+}
+
+export function streakInsight(insights, selected = [], summary = {}) {
+  const streaks = insights?.streaks || {};
+  const byType = streaks.by_type || {};
+  const kinds = (selected.length ? selected : Object.keys(byType)).filter(kind => byType[kind]);
+  const live = Boolean(streaks.range?.live ?? summary?.streakLive);
+  const types = kinds.map(kind => {
+    const item = byType[kind] || {};
+    const streak = normalizeStreak(item.streak, live);
+    const rankings = {};
+    for (const [grouping, rows] of Object.entries(item.rankings || {})) {
+      rankings[grouping] = (rows || []).map(row => normalizeStreakRow(row, live, item.singular_label));
+    }
+    return {
+      kind,
+      label: item.label || kind,
+      singularLabel: item.singular_label || item.label || kind,
+      color: item.color || '',
+      grouping: item.grouping || '',
+      groupings: (item.groupings || []).map(group => ({ ...group })),
+      rankings,
+      contentCount: number(item.content_count),
+      ...streak,
+    };
+  }).filter(type => type.longest > 0 || type.current > 0 || type.activeDays > 0)
+    .sort((a, b) => b.current - a.current || b.longest - a.longest
+      || b.longestEnd.localeCompare(a.longestEnd) || a.label.localeCompare(b.label));
+  const topContent = (streaks.top_content || [])
+    .filter(row => kinds.includes(row.kind))
+    .map(row => normalizeStreakRow(row, live, byType[row.kind]?.singular_label))
+    .sort((a, b) => b.longest - a.longest
+      || b.longestEnd.localeCompare(a.longestEnd) || a.kind.localeCompare(b.kind)
+      || a.key.localeCompare(b.key));
+  return {
+    available: Object.keys(byType).length > 0 || Boolean(streaks.overall),
+    live,
+    rangeStart: streaks.range?.start || '',
+    rangeEnd: streaks.range?.end || '',
+    overall: {
+      current: number(summary?.currentStreak),
+      currentStart: summary?.currentStreakStart || '',
+      currentEnd: summary?.currentStreakEnd || '',
+      longest: number(summary?.longestStreak),
+      longestStart: summary?.longestStreakStart || '',
+      longestEnd: summary?.longestStreakEnd || '',
+      latest: summary?.latestActivity || '',
+      activeDays: number(summary?.activeDayCount),
+      live,
+      rangeStart: streaks.range?.start || '',
+      rangeEnd: streaks.range?.end || '',
+    },
+    types,
+    topContent,
+  };
+}
+
 export function statusInsight(insights, selected) {
   const types = insights?.types || {};
   const kinds = selectedKinds(insights, selected);
@@ -204,4 +298,20 @@ export function statusInsight(insights, selected) {
       };
     }).sort((a, b) => b.total - a.total),
   };
+}
+
+// Navigation state for the streak sheet (C-SHEET-NAV): a single selected media type opens drilled in,
+// and the presenter's title follows the drilled-into type.
+export function initialStreakKind(model) {
+  const selected = model.mediaTypes?.selected || [];
+  if (selected.length !== 1) return null;
+  const { types } = streakInsight(model.insights, selected, model.summary || {});
+  return types.some(type => type.kind === selected[0]) ? selected[0] : null;
+}
+
+export function streakDrilldown(model, kind) {
+  if (!kind) return null;
+  const { types } = streakInsight(model.insights, model.mediaTypes?.selected || [], model.summary || {});
+  const type = types.find(item => item.kind === kind);
+  return type ? { type, title: uiMessage('%(value_1)s Streaks', type.singularLabel) } : null;
 }

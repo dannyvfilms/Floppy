@@ -100,8 +100,16 @@ class InlineExtractionTests(unittest.TestCase):
                 "uiText(user.name); uiText(`Dynamic ${value}`);",
                 encoding="utf-8",
             )
+            (project / "frontend/insights.mjs").write_text(
+                "uiCount('One day', 'Many days', count);",
+                encoding="utf-8",
+            )
             generated = project / "generated"
             translations.write_ui_sources(project / "src", generated)
+            self.assertEqual(
+                (generated / "frontend/insights.mjs.js").read_text("utf-8").strip(),
+                'ngettext("One day", "Many days", 2);',
+            )
             output = (generated / "frontend/Demo.jsx.js").read_text("utf-8")
             self.assertCountEqual(
                 output.splitlines(),

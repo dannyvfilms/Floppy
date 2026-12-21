@@ -77,6 +77,7 @@ from app.models import (
 )
 from app.models.episode_runtimes import build_season_runtime_index
 from app.providers import rottentomatoes, services, tmdb
+from app.services import media_associations as association_service
 from app.services import metadata_resolution, opencritic_scores
 from app.services.metadata_fallback import stored_metadata_fallback
 from app.services.metadata_fields import (
@@ -2293,6 +2294,12 @@ def media_details(
         "initial_carousel": initial_carousel,
         "detail_carousel_fragment_url": detail_carousel_fragment_url,
         **_build_detail_person_rows(media_metadata, item=detail_item),
+        "personal_media": association_service.personal_media_payloads(
+            association_service.associations_for_target_item(request.user, detail_item),
+            request.user,
+        )
+        if detail_item is not None and request.user.is_authenticated and not public_view and not request.user.is_demo
+        else [],
     }
     if media_type == MediaTypes.COMIC_ISSUE.value:
         template = "app/comic_issue_details.html"

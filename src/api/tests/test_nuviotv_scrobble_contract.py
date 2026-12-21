@@ -217,6 +217,8 @@ class NuvioTvProgressPercentTests(FloppyApiTestCase):
     def setUp(self):
         """Mint a token and track a two-hour film Floppy already knows the length of."""
         super().setUp()
+        live_playback.clear_user_playback_state(self.user1.id)
+        self.addCleanup(live_playback.clear_user_playback_state, self.user1.id)
         _token, secret = IntegrationToken.generate(user=self.user1, name="NuvioTV")
         self.headers = {"HTTP_AUTHORIZATION": f"Bearer {secret}"}
         self.item = Item.objects.create(

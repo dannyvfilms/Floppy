@@ -18,11 +18,13 @@ from . import (
     fork_views_library_changes,
     fork_views_list_imports,
     fork_views_lists,
+    fork_views_media_associations,
     fork_views_metadata,
     fork_views_music,
     fork_views_onboarding,
     fork_views_people,
     fork_views_playback,
+    fork_views_playback_surface,
     fork_views_podcast,
     fork_views_progress_changes,
     fork_views_progress_page,
@@ -643,6 +645,36 @@ urlpatterns = [
         name="api_video_game",
     ),
     re_path(
+        r"^videos/(?P<source>[^/]+)/(?P<media_id>[^/]+)/associations/?$",
+        fork_views_media_associations.VideoAssociationsView.as_view(),
+        name="api_video_associations",
+    ),
+    re_path(
+        r"^videos/(?P<source>[^/]+)/(?P<media_id>[^/]+)/associations/(?P<association_id>\d+)/?$",
+        fork_views_media_associations.VideoAssociationDetailView.as_view(),
+        name="api_video_association_detail",
+    ),
+    re_path(
+        r"^associations/candidates/?$",
+        fork_views_media_associations.VideoAssociationCandidatesView.as_view(),
+        name="api_association_candidates",
+    ),
+    re_path(
+        r"^associations/media/(?P<media_type>[^/]+)/(?P<source>[^/]+)/(?P<media_id>[^/]+)/?$",
+        fork_views_media_associations.VideoAssociationsView.as_view(),
+        name="api_media_associations",
+    ),
+    re_path(
+        r"^associations/media/(?P<media_type>[^/]+)/(?P<source>[^/]+)/(?P<media_id>[^/]+)/(?P<association_id>\d+)/?$",
+        fork_views_media_associations.VideoAssociationDetailView.as_view(),
+        name="api_media_association_detail",
+    ),
+    re_path(
+        r"^associations/personal/?$",
+        fork_views_media_associations.PersonalMediaView.as_view(),
+        name="api_association_personal_media",
+    ),
+    re_path(
         r"^videos/(?P<source>[^/]+)/(?P<media_id>[^/]+)/plays/(?P<external_id>.+?)/?$",
         fork_views_video.VideoPlayDetailView.as_view(),
         name="api_video_play_detail",
@@ -1029,6 +1061,11 @@ urlpatterns = [
         name="api_settings_image_cache",
     ),
     re_path(
+        r"^user/advanced/local-archive/?$",
+        fork_views_settings.LocalArchiveView.as_view(),
+        name="api_settings_local_archive",
+    ),
+    re_path(
         r"^user/advanced/caches/(?P<kind>[a-z]+)/?$",
         fork_views_settings.CacheClearView.as_view(),
         name="api_settings_cache_clear",
@@ -1142,6 +1179,26 @@ urlpatterns = [
         r"^playback/home-cards/?$",
         fork_views_playback.HomePlaybackCardsView.as_view(),
         name="api_playback_home_cards",
+    ),
+    re_path(
+        r"^playback/surfaces/devices/?$",
+        fork_views_playback_surface.SurfaceRegistrationView.as_view(),
+        name="api_playback_surface_registration",
+    ),
+    path(
+        "playback/surfaces/devices/<uuid:device_id>/",
+        fork_views_playback_surface.SurfaceDeviceView.as_view(),
+        name="api_playback_surface_device",
+    ),
+    path(
+        "playback/surfaces/devices/<uuid:device_id>/actions/",
+        fork_views_playback_surface.SurfaceActionView.as_view(),
+        name="api_playback_surface_action",
+    ),
+    path(
+        "playback/surfaces/devices/<uuid:device_id>/artwork/",
+        fork_views_playback_surface.SurfaceArtworkView.as_view(),
+        name="api_playback_surface_artwork",
     ),
     re_path(
         r"^scrobble/?$",

@@ -67,6 +67,10 @@ def _read_metadata(user, item_ids):
             # Your Media Story subjects (statistics_trends) read these from
             # the same batched metadata pass instead of a second query.
             "provider_keywords",
+            "provider_franchise_name",
+            "provider_franchise_ids",
+            "provider_collection_name",
+            "provider_collection_ids",
             "themes",
             "platforms",
         )
@@ -141,12 +145,20 @@ def _decade(year):
     return gettext("%(year)ss") % {"year": year // 10 * 10}
 
 
+INCIDENTAL_STUDIO_ROLES = ("porting", "supporting")
+
+
 def _read_studios(item_ids):
-    """Studio names per item in credit order, one batched query."""
+    """Studio names per item in credit order, one batched query.
+
+    A porting or supporting company is incidental, not a creative interest,
+    so it is left out. An unknown role (older rows, other providers) stays.
+    """
     studios = defaultdict(list)
     for batch in _batches(item_ids):
         rows = (
             ItemStudioCredit.objects.filter(item_id__in=batch)
+            .exclude(role__in=INCIDENTAL_STUDIO_ROLES)
             .order_by(
                 "item_id",
                 F("sort_order").asc(nulls_last=True),
@@ -483,33 +495,42 @@ def build_statistics_rankings(acc, user, platforms, start, end, reading=None):
             for kind in acc.minutes_by_type
         },
         "available": list(user.get_enabled_media_types()),
-        "interestModes": {
-            "genres": gettext("Genres"),
-            "tags": gettext("Tags"),
-            "studios": gettext("Studios"),
-            "authors": gettext("Authors"),
-            "years": gettext("Release Years"),
-            "decades": gettext("Decades"),
-            "countries": gettext("Countries"),
-            "languages": gettext("Languages"),
-            "platforms": gettext("Platforms"),
-            "artists": gettext("Artists"),
-            "albums": gettext("Albums"),
-        },
+        "interestModes": _interest_modes(),
+    }
+
+
+def _interest_modes():
+    return {
+        "genres": gettext("Genres"),
+        "tags": gettext("Tags"),
+        "studios": gettext("Studios"),
+        "authors": gettext("Authors"),
+        "years": gettext("Release Years"),
+        "decades": gettext("Decades"),
+        "countries": gettext("Countries"),
+        "languages": gettext("Languages"),
+        "platforms": gettext("Platforms"),
+        "artists": gettext("Artists"),
+        "albums": gettext("Albums"),
     }
 
 
 def refresh_ranking_artwork(data):
-    """Pick up background artwork after the statistics snapshot was built."""
+    """Update artwork and localize cached headings for the current request."""
     rankings = data.get("rankings") or {}
     if rankings.get("interestModes"):
-        rankings["interestModes"].update(
-            countries=gettext("Countries"), languages=gettext("Languages")
-        )
+        rankings["interestModes"].update(_interest_modes())
+    for kind in rankings.get("typeLabels") or {}:
+        if kind in MediaTypes.values:
+            rankings["typeLabels"][kind] = app_tags.media_type_readable_plural(kind)
     rows = list(rankings.get("contributorRows", {}).values())
     for group in ("content", "rated"):
         for entries in rankings.get(group, {}).values():
             rows.extend(entries)
+    type_labels = {kind: app_tags.media_type_readable(kind) for kind in MediaTypes.values}
+    for row in rows:
+        if row.get("kind") in type_labels:
+            row["typeLabel"] = type_labels[row["kind"]]
     entries = [
         (row, {"item": {"id": row["artItemId"]}, "media_type": row["kind"]})
         for row in rows

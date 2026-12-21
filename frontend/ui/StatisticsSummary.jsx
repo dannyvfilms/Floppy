@@ -1,4 +1,4 @@
-import { uiLabels, uiMessage, uiText } from './uiText';
+import { uiCount, uiLabels, uiMessage, uiText } from './uiText';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -15,7 +15,7 @@ import { Icon } from './Icon';
 import { InsightFrame } from './InsightFrame';
 import { COMPACT_CARD_WIDTH } from './mediaCardSizing';
 import { RatingSheet } from './RatingSheet';
-import { INSIGHT_TITLES, StatisticsInsightBody } from './StatisticsInsights';
+import { INSIGHT_TITLES, StatisticsInsightBody, initialStreakKind, streakDrilldown } from './StatisticsInsights';
 import { MediaCard } from './MediaCard';
 import { Rail } from './Rail';
 import { statisticsHighlightScope } from './statisticsHighlightScope';
@@ -23,7 +23,7 @@ import { Tooltip } from './controls/Tooltip';
 import { StatisticsActivity } from './StatisticsActivity';
 import { CARD_GAP, HighlightCard, StatisticsMediaStory, statisticsCardWidth } from './StatisticsMediaStory';
 import { StatisticsRankings, StatisticsSectionHeading } from './StatisticsRankings';
-import { statisticsButtonPalette, StatisticsToolbar } from './StatisticsToolbar';
+import { statisticsButtonPalette, StatisticsToolbar, ToolbarMenu } from './StatisticsToolbar';
 
 const DEFAULT_PALETTE = {
   background: '#18181b',
@@ -64,8 +64,6 @@ const DEFAULT_LABELS = uiLabels({
   mostActiveDay: 'Busiest Day',
   currentStreak: 'Streak',
   hoursShort: 'hrs',
-  day: 'day',
-  daysLabel: 'days',
   showComparisonTotals: 'Show comparison totals',
   vs: 'vs',
   loading: 'Loading statistics...',
@@ -94,10 +92,6 @@ function numberValue(value) {
 
 function formatNumber(value) {
   return numberValue(value).toLocaleString();
-}
-
-function plural(count, one, many) {
-  return count === 1 ? one : many;
 }
 
 // A wide system font can make a long value (a date, "12.5 h") wider than the room a
@@ -156,7 +150,8 @@ function SummaryCard({
   if (!onPress) return <View testID="stats-summary-card" style={cardStyle}>{content}</View>;
   return <InsightFrame>
     <Pressable testID="stats-summary-card" accessibilityRole="button" aria-haspopup="dialog"
-      accessibilityLabel={`${label}: ${value}${valueSuffix ? ` of ${valueSuffix}` : ''}. Show details`}
+      accessibilityLabel={uiMessage('%(value_1)s: %(value_2)s. Show details', label,
+        valueSuffix ? uiMessage('%(value_1)s of %(value_2)s', value, valueSuffix) : value)}
       onPress={onPress} style={({ pressed }) => [cardStyle, pressed && { opacity: 0.72 }]}>{content}</Pressable>
   </InsightFrame>;
 }
@@ -248,10 +243,17 @@ export function StatisticsHighlights({ model, labels, palette, onSelectHighlight
   </View>;
 }
 
-export function StatisticsSummaryCards({ model, labels, palette, renderSheet }) {
+export function StatisticsSummaryCards({ model, labels, palette, renderSheet, onSelectHighlight, Menu = ToolbarMenu }) {
   const [insight, setInsight] = useState(null);
   const [insightOpen, setInsightOpen] = useState(false);
-  const openInsight = kind => model.insights ? () => { setInsight(kind); setInsightOpen(true); } : undefined;
+  // The streak sheet is navigable (C-SHEET-NAV): which media type it has drilled into lives here,
+  // beside the presenter that draws the header, so the title and Back always match the body.
+  const [streakKind, setStreakKind] = useState(null);
+  const openInsight = kind => model.insights ? () => {
+    setInsight(kind);
+    setStreakKind(kind === 'streak' ? initialStreakKind(model) : null);
+    setInsightOpen(true);
+  } : undefined;
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);
   const summary = model.summary || {};
@@ -296,9 +298,9 @@ export function StatisticsSummaryCards({ model, labels, palette, renderSheet }) 
   const ratingSuffix = summary.hasScore ? String(scaleMax) : '';
   const mostActiveValue = summary.mostActiveDayLabel || summary.mostActiveDay || copy.notAvailable;
   const currentStreak = numberValue(summary.currentStreak);
-  const streakValue = hasTotal
-    ? `${currentStreak} ${plural(currentStreak, copy.day, copy.daysLabel)}`
-    : copy.notAvailable;
+  const dayUnit = (currentStreak === 1 ? labels?.day : labels?.daysLabel) ?? uiCount('day', 'days', currentStreak);
+  const streakValue = hasTotal ? `${currentStreak} ${dayUnit}` : copy.notAvailable;
+  const hasStreak = hasTotal || numberValue(summary.longestStreak) > 0 || currentStreak > 0;
 
   const cards = [
     <SummaryCard key="daily" icon="clock" color={colors.link} iconBackground="rgba(99, 102, 241, 0.28)" label={copy.averageDaily}
@@ -317,24 +319,31 @@ export function StatisticsSummaryCards({ model, labels, palette, renderSheet }) 
       value={mostActiveValue} valueSize={10} textWidth={textWidth} palette={colors} layout={layout} />,
     <SummaryCard key="streak" icon="flame" color={colors.streak}
       iconBackground="rgba(220, 38, 38, 0.2)" label={copy.currentStreak}
-      value={streakValue} textWidth={textWidth} palette={colors} layout={layout} />,
+      value={streakValue} textWidth={textWidth} palette={colors} layout={layout}
+      onPress={hasStreak ? openInsight('streak') : undefined} />,
   ];
   const headlines = insight && {
     activity: [`${averageDaily ?? copy.notAvailable} ${copy.hoursShort}`, uiText('Average per day, including days with nothing tracked.')],
     rating: [`${ratingValue} / ${scaleMax}`, uiText('Average of every rated title.')],
     status: [completion, uiMessage("%(value_1)s of %(value_2)s titles completed.", formatNumber(summary.completed), formatNumber(summary.total))],
+    streak: [`${currentStreak} ${dayUnit}`, uiText('Current streak.')],
   }[insight];
+  const drilled = insight === 'streak' ? streakDrilldown(model, streakKind) : null;
   const sheet = insight && {
     open: insightOpen,
-    title: INSIGHT_TITLES[insight],
+    title: drilled ? drilled.title : INSIGHT_TITLES[insight],
     subtitle: model.rankingRange || model.range?.label,
+    back: drilled ? { label: INSIGHT_TITLES.streak, onPress: () => setStreakKind(null) } : undefined,
     onClose: () => setInsightOpen(false),
     onDismissed: () => { if (!insightOpen) setInsight(null); },
     children: <StatisticsInsightBody kind={insight} value={headlines[0]} caption={headlines[1]}
-      model={model} palette={colors} />,
+      model={model} palette={colors} onSelectHighlight={onSelectHighlight} Menu={Menu}
+      streakKind={streakKind} onStreakKind={setStreakKind}
+      // The Expo sheet is the one that supplies its own presenter.
+      variant={renderSheet ? 'native' : 'web'} />,
   };
   const overlay = sheet ? (renderSheet ? renderSheet(sheet) : <RatingSheet open={sheet.open} title={sheet.title}
-    subtitle={sheet.subtitle} onClose={sheet.onClose} palette={colors} fitContent>{sheet.children}</RatingSheet>) : null;
+    subtitle={sheet.subtitle} back={sheet.back} onClose={sheet.onClose} palette={colors} fitContent>{sheet.children}</RatingSheet>) : null;
 
   // The row scrolls when five cards do not fit, like the rails below it.
   return <>
@@ -357,7 +366,8 @@ export function StatisticsActivityOverview({ model, labels, palette, onSelectHig
       <View style={toolbar ? styles.heroToolbarTitle : undefined}><StatisticsHero model={model} labels={labels} palette={colors} /></View>
       {toolbar ? <View style={styles.heroToolbarControls}>{toolbar}</View> : null}
     </View>
-    <StatisticsSummaryCards model={model} labels={labels} palette={colors} renderSheet={renderRankingSheet} />
+    <StatisticsSummaryCards model={model} labels={labels} palette={colors} renderSheet={renderRankingSheet}
+      onSelectHighlight={onSelectHighlight} Menu={Menu} />
     <StatisticsHighlights model={model} labels={labels} palette={colors} onSelectHighlight={onSelectHighlight} />
     <StatisticsRankings model={model} palette={colors} Menu={Menu} renderSheet={renderRankingSheet}
       onOpenItem={onSelectHighlight} />

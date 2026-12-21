@@ -221,7 +221,7 @@
 {% if provider_tab == 'import' %}
     {# The shared Import settings layout: preferences beside the Source card, one pair per connection. #}
     <div class="ui-section-stack mb-6" x-show="activeIntegration === 'all' || activeIntegration === 'jellyfin'">
-      <h3 class="text-lg font-semibold">{% translate "Import settings" %}</h3>
+      <h3 class="sr-only">{% translate "Import settings" %}</h3>
       {% for upload in jellyfin_file_imports %}
         <div class="ui-card-grid ui-card-grid-start">
           {% with prefs_id="import-preferences-"|add:upload.id props_id="file-import-"|add:upload.id preferences=upload.preferences %}

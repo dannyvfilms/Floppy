@@ -12,14 +12,37 @@ const WEEKDAY_NAMES = [
 ];
 const DAY_MS = 86400000;
 
-function epochDayToIso(day) {
+export function epochDayToIso(day) {
   return new Date(day * DAY_MS).toISOString().slice(0, 10);
 }
 
-function streaksFromDays(daySet, endDay) {
+function expandRuns(runs) {
+  const days = new Set();
+  for (const [start, length] of runs || []) {
+    for (let offset = 0; offset < (Number(length) || 0); offset += 1) {
+      days.add(Number(start) + offset);
+    }
+  }
+  return days;
+}
+
+// One calendar-day streak model for a set of active epoch days. Multiple
+// events on one day already collapse into the set. A live range ending today
+// keeps a run ending yesterday active until today ends; a historical range
+// requires activity on its end day.
+export function streaksFromDays(daySet, endDay, live = false) {
   const days = [...daySet].sort((a, b) => a - b);
   if (!days.length) {
-    return { current: 0, longest: 0, longestStart: null, longestEnd: null };
+    return {
+      current: 0,
+      currentStart: null,
+      currentEnd: null,
+      longest: 0,
+      longestStart: null,
+      longestEnd: null,
+      latest: null,
+      activeDays: 0,
+    };
   }
   let longest = 1;
   let longestStart = days[0];
@@ -46,11 +69,36 @@ function streaksFromDays(daySet, endDay) {
   closeRun();
 
   let current = 0;
-  if (endDay !== null && daySet.has(endDay)) {
-    current = 1;
-    while (daySet.has(endDay - current)) current += 1;
+  let currentStart = null;
+  let currentEnd = null;
+  const candidates = endDay === null || endDay === undefined ? [] : [Number(endDay)];
+  if (live && candidates.length) candidates.push(candidates[0] - 1);
+  for (const candidate of candidates) {
+    if (!daySet.has(candidate)) continue;
+    let start = candidate;
+    while (daySet.has(start - 1)) start -= 1;
+    const length = candidate - start + 1;
+    if (length > current) {
+      current = length;
+      currentStart = start;
+      currentEnd = candidate;
+    }
+    break;
   }
-  return { current, longest, longestStart, longestEnd };
+  return {
+    current,
+    currentStart,
+    currentEnd,
+    longest,
+    longestStart,
+    longestEnd,
+    latest: days[days.length - 1],
+    activeDays: days.length,
+  };
+}
+
+export function streaksFromRuns(runs, endDay, live = false) {
+  return streaksFromDays(expandRuns(runs), endDay, live);
 }
 
 export function mergeSummary(rows) {
@@ -63,6 +111,8 @@ export function mergeSummary(rows) {
   const weekday = [0, 0, 0, 0, 0, 0, 0];
   const activeDays = new Set();
   let endDay;
+  let rangeEndDay;
+  let live = false;
   rows.forEach((row) => {
     completed += row.completed || 0;
     total += row.total || 0;
@@ -80,7 +130,12 @@ export function mergeSummary(rows) {
     if (row.streakEndDay !== undefined && row.streakEndDay !== null) {
       endDay = row.streakEndDay;
     }
+    if (row.streakRangeEndDay !== undefined && row.streakRangeEndDay !== null) {
+      rangeEndDay = row.streakRangeEndDay;
+    }
+    if (row.streakLive) live = true;
   });
+  if (rangeEndDay === undefined) rangeEndDay = endDay;
 
   const weekdayTotal = weekday.reduce((sum, minutes) => sum + minutes, 0);
   let mostActiveDay = '';
@@ -90,9 +145,12 @@ export function mergeSummary(rows) {
     mostActiveDay = WEEKDAY_NAMES[top];
     mostActivePercentage = Math.round((weekday[top] / weekdayTotal) * 100);
   }
-  const streaks = streaksFromDays(activeDays, endDay);
+  const streaks = streaksFromDays(activeDays, rangeEndDay, live);
   const start = streaks.longestStart === null ? '' : epochDayToIso(streaks.longestStart);
   const end = streaks.longestEnd === null ? '' : epochDayToIso(streaks.longestEnd);
+  const currentStart = streaks.currentStart === null ? '' : epochDayToIso(streaks.currentStart);
+  const currentEnd = streaks.currentEnd === null ? '' : epochDayToIso(streaks.currentEnd);
+  const latest = streaks.latest === null ? '' : epochDayToIso(streaks.latest);
 
   return {
     completed,
@@ -106,9 +164,16 @@ export function mergeSummary(rows) {
     mostActiveDayLabel: mostActiveDay,
     mostActiveDayPercentage: mostActivePercentage,
     currentStreak: streaks.current,
+    currentStreakStart: currentStart,
+    currentStreakEnd: currentEnd,
     longestStreak: streaks.longest,
     longestStreakStart: start,
+    longestStreakEnd: end,
     longestStreakDates: start && start !== end ? `${start} – ${end}` : start,
+    latestActivity: latest,
+    activeDayCount: streaks.activeDays,
+    streakLive: live,
+    streakRangeEndDay: rangeEndDay,
     typeLabel: 'titles',
     typeFlavor: 'stories, ideas, and worlds',
   };
