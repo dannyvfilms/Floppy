@@ -430,7 +430,7 @@ export function StatisticsSummary({
   const inlineToolbar = width >= 768 && !renderToolbarControls && !loading && !error && !empty;
   const toolbar = <StatisticsToolbar Menu={ToolbarMenu} renderControls={renderToolbarControls} model={model} labels={labels} palette={colors}
     onChangeRange={onChangeRange} onChangeMediaTypes={onChangeMediaTypes} comparison={comparison}
-    onCompareMode={onCompareMode} onRefresh={onRefresh} exporter={exporter} />;
+    onCompareMode={onCompareMode} onRefresh={onRefresh} exporter={exporter} renderSheet={renderRankingSheet} />;
   return <View style={[styles.root, renderToolbarControls && styles.rootWithRail]}>
     {!inlineToolbar ? toolbar : null}
     {error ? <StatisticsState kind="error" labels={labels} palette={colors} onRetry={onRetry} />

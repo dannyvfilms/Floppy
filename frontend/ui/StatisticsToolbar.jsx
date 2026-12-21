@@ -2,12 +2,12 @@ import React, { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { actionIcons } from './actionIcons';
 import { Button } from './Button';
-import { Dialog } from './controls/Dialog';
 import { DateTimePicker } from './DateTimePicker';
 import { DropdownBackItem, DropdownItem, DropdownMenu, DropdownSeparator } from './DropdownMenu';
 import { toggleDropdownSelection } from './dropdownMetrics';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
+import { RatingSheet } from './RatingSheet';
 import { exportDoneLabel, exportLabels } from './statisticsExportOptions';
 
 const toolbarLabels = {
@@ -135,7 +135,7 @@ export function ToolbarMenu({ id, label, accessibilityLabel, icon, iconOnly, ali
 
 export function StatisticsToolbar({
   model, labels: suppliedLabels, palette, comparison, onChangeRange, onChangeMediaTypes, onCompareMode, onRefresh,
-  Menu = ToolbarMenu, renderControls, exporter,
+  Menu = ToolbarMenu, renderControls, exporter, renderSheet,
 }) {
   const labels = { ...toolbarLabels, ...suppliedLabels };
   const [custom, setCustom] = useState(false);
@@ -270,16 +270,18 @@ export function StatisticsToolbar({
       style={[styles.updated, { color: exportState.failed ? palette.danger : palette.textMuted }]}>
       {exportState.message}
     </Text> : null}
-    <Dialog open={Boolean(preview)} title={preview?.option.title} closeLabel={labels.closePreview}
-      onClose={() => setPreview(null)} palette={palette}
-      actions={(exporter?.actions || []).map(action => <Button key={action.value} label={action.label}
-        onPress={() => runAction(action)} palette={statisticsButtonPalette(palette)} />)}>
-      <Text style={[styles.updated, { color: palette.textMuted }]}>{preview?.doc.filename}</Text>
+    <RatingSheet renderSheet={renderSheet} open={Boolean(preview)} title={preview?.option.title}
+      subtitle={preview?.doc.filename} closeLabel={labels.closePreview} onClose={() => setPreview(null)}
+      palette={palette} fitContent>
+      <View style={[styles.actions, styles.previewActions]}>
+        {(exporter?.actions || []).map(action => <Button key={action.value} label={action.label}
+          onPress={() => runAction(action)} palette={statisticsButtonPalette(palette)} />)}
+      </View>
       <View testID='stats-export-preview' style={[styles.previewBody, { borderColor: palette.border }]}>
         {previewChunks.map((chunk, index) => <Text key={index} selectable testID={index ? undefined : 'stats-export-content'}
           style={[styles.previewText, { color: palette.textSecondary }]}>{chunk}</Text>)}
       </View>
-    </Dialog>
+    </RatingSheet>
     <Modal visible={custom} transparent animationType='fade' onRequestClose={closeCustom}>
       <View style={styles.overlay}>
         <Pressable accessibilityRole='button' accessibilityLabel={labels.close}
@@ -324,7 +326,8 @@ const styles = StyleSheet.create({
   dialog: { width: 400, maxWidth: '92%', maxHeight: '85%', borderRadius: 12, borderWidth: 1 },
   fields: { gap: 12, padding: 16 },
   heading: { fontSize: 16, fontWeight: '700' },
-  previewBody: { marginTop: 8, padding: 12, borderWidth: 1, borderRadius: 8 },
+  previewActions: { justifyContent: 'flex-start', flexWrap: 'wrap' },
+  previewBody: { marginTop: 4, padding: 12, borderWidth: 1, borderRadius: 8 },
   previewText: { fontFamily: 'Menlo, Consolas, monospace', fontSize: 12, lineHeight: 17 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
 });

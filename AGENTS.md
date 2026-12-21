@@ -72,6 +72,26 @@ components from another branch. Use the installed API or explicitly stack on it.
 Mechanical ports retain the visual baseline. Authorized modernization replaces
 obsolete variants under the contract with documented comparisons and full parity.
 
+### Reuse the surface the page already uses
+
+Before the first UI edit, run `npm run ui:plan` and `npm run ui:find`, and record the
+choice in the plan. Do this before writing any presentation code, not after a check
+fails. Then find how the page you are editing already presents the same kind of thing:
+open its screen file (`expo/app/screens/<Page>Screen.jsx`) and its shared view, and
+search for `renderSheet`, `RatingSheet`, `AdaptivePresentationSheet` and `ModalSheet`.
+Reuse that path. Statistics, for example, presents every read-only panel through
+`RatingSheet` with the page's `renderRankingSheet`. Put actions at the top of the body: a pinned footer was off-screen in the Duo sheet.
+
+- A new panel, preview or details view is a sheet. Use `RatingSheet` with the page's
+  existing `renderSheet`. `Dialog` is only the browser fallback inside `RatingSheet`
+  and a small confirmation. Never pick it as the panel.
+- A checker's "Reuse or extend A, B" list is a minimum signal, not the decision. Its
+  owner list can lag the real owners (it did not name `RatingSheet`). Swapping a raw
+  `Modal` for the first name it lists only clears the check. Confirm against the
+  sibling surfaces on the same page.
+- If the existing presenter lacks something you need, extend that presenter. Do not add a second one next to it.
+- Say in the PR which existing presenter you reused. If you used none, say why.
+
 ## Mandatory design contracts
 
 Before authorized UI work, consult the component, composition and layout contracts
