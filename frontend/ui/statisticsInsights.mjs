@@ -143,6 +143,11 @@ export function activityInsight(insights, selected, { totalMinutes, rangeDays })
   const short = minutes => formatDailyMinutes(minutes, format);
   const figures = [];
   const add = (key, icon, label, figure) => figures.push({ key, icon, label, value: figure });
+  // Tiles, not lines under the headline, which carries one sentence only.
+  if (days && number(rangeDays)) {
+    add('active-days', 'calendar', 'Active days', `${amount(days)} of ${amount(rangeDays)}`);
+    add('active-day', 'clock', 'Per active day', short(number(totalMinutes) / days));
+  }
   const playKinds = kinds.filter(kind => !READING.includes(kind));
   const plays = sum(playKinds.map(kind => types[kind].rates?.secondary?.total));
   if (plays) add('plays', 'play', 'Total plays', amount(plays));
@@ -150,7 +155,7 @@ export function activityInsight(insights, selected, { totalMinutes, rangeDays })
   if (plays && playedMinutes) add('per-play', 'clock', 'Average play', short(playedMinutes / plays));
   const gameKinds = kinds.filter(kind => GAMES.includes(kind));
   const gameDays = activeDays(gameKinds, types);
-  // With only games selected this is the active day figure under the chart.
+  // With only games selected this is the per active day figure.
   if (gameDays && gameKinds.length < kinds.length) {
     add('gaming-day', 'gamepad', 'Per gaming day', short(sum(gameKinds.map(kind => types[kind].minutes)) / gameDays));
   }
@@ -183,9 +188,6 @@ export function activityInsight(insights, selected, { totalMinutes, rangeDays })
     daily: formatDailyMinutes(number(rangeDays) > 0 ? number(totalMinutes) / rangeDays : 0, format),
     rangeDays: number(rangeDays),
     activeDays: days,
-    activeShare: days && number(rangeDays) ? Math.round(days / rangeDays * 100) : null,
-    activeDay: days ? duration(number(totalMinutes) / days) : null,
-    activeDayAverage: days ? formatDailyMinutes(number(totalMinutes) / days, format) : null,
   };
 }
 

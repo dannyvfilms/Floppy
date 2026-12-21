@@ -742,8 +742,9 @@ Sizes: `xs` 20 tall (11 label) for dense cards only; `sm` 22–24 (12) default; 
 - Choose: the level first (C-HEADING table); it decides role, trailing action and spacing.
 - Must: a settings page does not repeat the selected menu destination as a second title and subtitle.
 - Must: one page title per page.
+- Must: one supporting line under a heading or a headline figure. Never stack two subtitles or grey captions; put further facts in tiles or rows.
 - Default: sections at the same level use the same role, spacing and trailing treatment; a heading never sits in its own box.
-- Review: a subtitle acting as a second title.
+- Review: a subtitle acting as a second title; two grey lines one above the other.
 
 **Decision: these are one pattern with four levels, not separate designs.** They differ
 in role and trailing content, not in anatomy.

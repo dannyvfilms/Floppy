@@ -78,10 +78,6 @@ function ActivityComposition({ model, palette }) {
         lines: [type.daily, type.share],
         accessibilityLabel: `${type.label}: ${type.daily} per day, ${type.share} of tracked time`,
       }))} /> : null}
-    {model.activeDays ? <Text style={[textRoles.secondary, { color: palette.textSecondary }]}>
-      Active on {model.activeDays.toLocaleString()} of {days}
-      {model.activeShare ? ` (${model.activeShare}%)` : ''}, {model.activeDayAverage} on an active day.
-    </Text> : null}
   </View>;
 }
 

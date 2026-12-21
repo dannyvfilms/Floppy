@@ -3,6 +3,8 @@
 Average Daily Activity: `StatisticsInsights.jsx` owns composition and context;
 `StatisticsRankings.jsx` owns the shared interest rows and
 `statisticsInterestRows.js` supplies their merged populations.
+Active-day figures are tiles in the Habits section, not a second line under the
+headline (C-HEADING).
 `StatisticsActivity.jsx` owns `TrendBars` and `Insight`, used by the daily mix,
 yearly counts, Rating Distribution and Activity Trends.
 `expo/app/components/SheetHost.ios.jsx` keeps the navigable Statistics sheet body

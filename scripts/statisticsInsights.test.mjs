@@ -57,7 +57,8 @@ test('fractional daily contributions and small shares remain visible', () => {
 test('mixed units fall back to hours, and short ranges drop long periods', () => {
   const mixed = activityInsight(insights, ['tv', 'book'], { totalMinutes: 1800, rangeDays: 30 });
   assert.equal(mixed.activeDays, 5);
-  assert.equal(mixed.activeShare, 17);
+  assert.deepEqual(mixed.figures.slice(0, 2).map(figure => figure.key), ['active-days', 'active-day']);
+  assert.equal(mixed.figures[0].value, '5 of 30');
   // Figures never restate the daily average in hours.
   assert.deepEqual(mixed.figures.filter(figure => figure.key.startsWith('Hours')), []);
   const tv = activityInsight(insights, ['tv'], { totalMinutes: 1200, rangeDays: 30 });
