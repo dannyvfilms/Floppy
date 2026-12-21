@@ -59,6 +59,52 @@ const artistRows = [
   row('music', 'artist:1', 'The Signals', 2, 6, '2026-12-13', '2026-12-06', { grouping: 'artist' }),
 ];
 
+const ratingRows = [
+  ['movie', 'Inception', 8, 'https://image.tmdb.org/t/p/w500/9gk7adHYeDvHkCSEqAvQNLV5Uge.jpg'],
+  ['movie', 'Interstellar', 9, 'https://image.tmdb.org/t/p/w500/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg'],
+  ['movie', 'The Dark Knight', 8, 'https://image.tmdb.org/t/p/w500/qJ2tW6WMUDux911r6m7haRef0WH.jpg'],
+  ['movie', 'Arrival', 7.5], ['movie', 'Moon', 8], ['movie', 'Solaris', 6],
+  ['movie', 'Contact', 7.5], ['movie', 'Gravity', 8], ['movie', 'Alien', 9], ['movie', 'Blade Runner', 10],
+  ['game', 'Wii Sports', 8.5, 'https://images.igdb.com/igdb/image/upload/t_cover_big/co1wyy.jpg'],
+  ['game', 'Mario Galaxy', 8.5], ['game', 'Wii Play', 7], ['game', 'Mario Kart Wii', 9],
+  ['game', 'Metroid Prime', 10], ['game', 'Zero score example', 0],
+].map(([kind, title, score, image = ''], index) => ({
+  key: `rating:${kind}:${index}`, kind, title, score, image, href: '', typeLabel: kind === 'movie' ? 'Movie' : 'Game',
+}));
+const ratingTypes = Object.fromEntries(['movie', 'game'].map(kind => {
+  const rows = ratingRows.filter(row => row.kind === kind);
+  const distribution = Array(11).fill(0);
+  const exact = new Map();
+  for (const row of rows) {
+    distribution[Math.floor(row.score)]++;
+    exact.set(row.score, (exact.get(row.score) || 0) + 1);
+  }
+  return [kind, { label: kind === 'movie' ? 'Movies' : 'Games', total: rows.length + 1,
+    scoreCount: rows.length, scoreSum: rows.reduce((sum, row) => sum + row.score, 0),
+    distribution, exactScores: [...exact] }];
+}));
+const ratingGroups = nameFor => Object.fromEntries(['movie', 'game'].map(kind => {
+  const groups = new Map();
+  for (const row of ratingRows.filter(entry => entry.kind === kind)) {
+    for (const title of nameFor(row)) {
+      const group = groups.get(title) || { kind, group: title.toLowerCase(), title, count: 0, scoreTenths: 0, rows: [] };
+      group.count++; group.scoreTenths += Math.round(row.score * 10); group.rows.push(row.key);
+      groups.set(title, group);
+    }
+  }
+  return [kind, [...groups.values()]];
+}));
+const rankings = {
+  available: ['movie', 'game'], ratingScale: 10,
+  interestModes: { mediaTypes: 'Media Types', genres: 'Genres', platforms: 'Platforms' },
+  ratingContributorRows: Object.fromEntries(ratingRows.map(row => [row.key, row])),
+  ratingInterests: {
+    mediaTypes: ratingGroups(row => [row.kind === 'movie' ? 'Movies' : 'Games']),
+    genres: ratingGroups(row => [row.kind === 'movie' ? 'Science Fiction' : 'Adventure']),
+    platforms: ratingGroups(row => row.kind === 'game' ? ['Nintendo Wii'] : []),
+  },
+};
+
 const byType = {
   movie: {
     kind: 'movie', label: 'Movies', singular_label: 'Movie', color: '#f59e0b',
@@ -89,6 +135,9 @@ const byType = {
 };
 
 const insights = {
+  ratingLabels: Array.from({ length: 11 }, (_, index) => String(index)),
+  scaleMax: 10,
+  types: ratingTypes,
   streaks: {
     overall: streak(4, 9, '2026-12-13', '2026-12-09'),
     by_type: byType,
@@ -98,14 +147,15 @@ const insights = {
 };
 
 const model = {
+  rankings,
   range: {
     selected: 'Last 12 Months', label: 'Last 12 Months',
     options: [{ value: 'Last 12 Months', label: 'Last 12 Months' }],
   },
   mediaTypes: { selected: [], options: [] },
   summary: {
-    total: 12, completed: 5, totalMinutes: 1800, totalHours: 30, totalDays: 1,
-    hasScore: true, averageScore: 8.2, mostActiveDayLabel: 'Wednesday',
+    total: 20, completed: 5, totalMinutes: 1800, totalHours: 30, totalDays: 1,
+    hasScore: true, averageScore: 8.1, mostActiveDayLabel: 'Wednesday',
     currentStreak: 4, currentStreakStart: '2026-12-10', currentStreakEnd: '2026-12-13',
     longestStreak: 9, longestStreakStart: '2026-12-01', longestStreakEnd: '2026-12-09',
     latestActivity: '2026-12-13', activeDayCount: 14, streakLive: true,
@@ -117,13 +167,13 @@ const model = {
 };
 
 export default function StatisticsPreview() {
-  const sheet = ({ open, title, subtitle, onClose, onDismissed, back, children }) => (
+  const sheet = ({ open, title, subtitle, onClose, onDismissed, back, children, preserveScroll }) => (
     <AdaptivePresentationSheet
       isPresented={open} onDismiss={onClose} onClose={onClose} onDismissed={onDismissed}
       title={title} subtitle={subtitle} back={back}
       containerColor={statisticsPalette.background} titleColor={statisticsPalette.text}
       subtitleColor={statisticsPalette.textMuted}>
-      <SheetBodyScrollView testID="stats-ranking-scroll"
+      <SheetBodyScrollView testID="stats-ranking-scroll" navigation={preserveScroll} back={back}
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16, gap: 12 }}>
         {children}
       </SheetBodyScrollView>

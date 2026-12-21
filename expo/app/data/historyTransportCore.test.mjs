@@ -33,10 +33,12 @@ const book = { entry_key: 'book-3', instance_id: 3, media_type: 'book', title: '
 
 test('music history keeps the daily play count and time range', () => {
   const [day] = historyDaysFromPayload({ results: [{ date: '2026-11-09', entries: [{
-    entry_key: 'album-1', media_type: 'music', title: 'Album', play_count: 3,
+    entry_key: 'album-1', media_type: 'music', title: 'Album', music_grouped: true, play_count: 3,
     time_range_display: '10:00 AM - 11:00 AM', played_at_local: '2026-11-09T11:00:00-06:00',
   }] }] });
-  assert.equal(day.entries[0].subtitle, '3 plays · 10:00 AM - 11:00 AM');
+  assert.equal(day.entries[0].musicGrouped, true);
+  assert.equal(day.entries[0].playCount, 3);
+  assert.equal(day.entries[0].subtitle, '10:00 AM - 11:00 AM');
 });
 
 test('days keep the server labels, runtime and overflow counts', () => {

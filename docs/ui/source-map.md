@@ -253,6 +253,18 @@ Top Content and Top Interests in `frontend/ui/StatisticsRankings.jsx` are fully 
 
 The shared rankings component labels these interest modes Countries and Languages. Snapshot reads refresh ranking artwork through the History backdrop cache for both PWA and Expo. Interest merging and studio consolidation live in `frontend/ui/statisticsInterestRows.js`, shared by the PWA island and the Expo Statistics screen.
 
+Average Rating uses the same React owned `InterestSection` and `RankedRows` as
+Top Interests, and `TrendBars` from `StatisticsActivity.jsx` for the exact
+distribution. Consumers are the PWA Statistics summary island and Expo Statistics
+on iOS and Android. The distribution keeps the leading rating selected until the
+pointer moves over a bar or the user taps one. `NavigableSheetScrollView` in
+`SheetCard.jsx` restores the ranking position on Back. The Expo sheet hosts use
+it for this navigation. The
+iOS navigation path uses React Native scrolling because SwiftUI does not expose
+the offset. The server summary remains a first paint fallback until hydration.
+Chromium desktop and phone verified the selector, drill-down and scroll position.
+Expo Go on iPhone 16 and Android API 35 verified the sheet and platform drill-down.
+
 The shared ranking rows distinguish backdrops from square and portrait art, use a controller icon for games, and label genre artwork with its selected contributor's media type. The Statistics summary shares compact card geometry and places the compact toolbar beside the hero on desktop and tablet widths from 768px. The shared and browser `MediaCard` implementations render poster-shaped podcast artwork whole over a blurred fill. Chromium reviewed the Statistics page at desktop, tablet and phone widths and the podcast poster; an iPad Expo preview reviewed the tablet toolbar, and iOS and Android Expo previews reviewed ranking rows and the poster. Existing owners and fallback retirement conditions are unchanged.
 
 Statistics Highlights supplies the `wrapTitle` and `subtitleAlways` model options to `frontend/ui/MediaCard.jsx` and `frontend/ui/MediaCard.web.jsx`. Those options keep the title and goal measurements visible in Comfortable cards on both surfaces. The Statistics fallback remains in `app/components/statistics/highlight_set.html` while the web summary island hydrates.
@@ -971,7 +983,7 @@ Status: `Partial / coexisting`. Web mounts `TvProviderSwitch` over the server fo
 Status: `Partial / coexisting` — Expo uses shared related cards; browser section chrome and Steam DLC cards remain server-owned.
 
 - `src/templates/app/components/detail_secondary_content.html` (related and DLC sections, the Book "Format" and "Narrator" facts, and the manual podcast manager trigger)
-- `frontend/ui/DetailRelated.jsx`
+- `frontend/ui/DetailRelated.jsx`, `frontend/ui/relatedTitleModel.js` (Related Titles mode picker and local category filtering per #2335; each category is a horizontal `Rail`, web `Rail.web` with `useShelfCardWidth`, native the windowed rail injected by `DetailView`; categories come from `app.detail_related` on web props and the native `related_sections` payload, modes persist per media type via `DetailRelatedTheme.web` on web and `expo/app/data/relatedTitlePreferences.js` on native)
 
 ## HISTORY
 
@@ -1897,7 +1909,7 @@ Track modal on web (2026-11-24): `TrackForm` takes `groupedContent`, which under
 
 Track modal follow-up (2026-11-24): Score uses the Status picker, rows follow Expo's order, date rows clear with an X button, `MarkdownNotes` has a `grouped` design (Write/Preview and tools on one row, borderless text area in a card, hint behind an info icon), and the grouped form takes Expo's Delete row and Cancel / Update footer used by the grouped Track form, and Expo's `trackFields` offers Source for every type that accepts it.
 
-- `--card-cap` phone breakpoint (#2214): `src/static/css/input.css` and `frontend/ui/DetailRelated.jsx`; cap applies 481-600px (unfolded Duo), cards fill up to 480px.
+- `--card-cap` phone breakpoint (#2214): `src/static/css/input.css`; cap applies 481-600px (unfolded Duo), cards fill up to 480px. `DetailRelated` no longer mirrors it: it is a rail per category (#2335) at the shelf step.
 - 2026-11-29 WeTrakr account import (#1292): on the Import tab `frontend/pages/ProviderDetailView.jsx` shows the WeTrakr account form (provider form `wetrakr_import`) and, when not connected, a "Connect first" card from `accountImportAction` (`expo/app/data/providersTransportCore.js`), both above the file upload. Web keeps the server template (`provider_import.html`) with the settings-form island. Browser: checked. iOS: checked in the simulator (Expo Go). Android: not verified.
 
 - 2026-11-29 provider import sources (#1292): a provider with more than one way to import (WeTrakr, Hardcover, Trakt, Jellyfin) shows one card with a `Source` dropdown (`frontend/providers/ProviderFileImportView.jsx`, model built by `users.provider_ui`); AniList (`ImportSettings.jsx`) uses the same dropdown instead of its toggle. Frequency, time and mode come only from the import preferences card, including `ProviderImportPanel.jsx`. Server fallback: `import_sources_fallback.html`. This replaces the earlier WeTrakr-only layout. Browser: default state seen for WeTrakr only; switching sources and iOS not yet checked. Android: not verified.
@@ -2015,3 +2027,5 @@ Status: `Partial / coexisting`
   `frontend/ui/GroupedRows.jsx` (`Explanation`), `frontend/ui/controls/Tooltip.jsx`,
   `frontend/pages/SettingsActivityView.jsx` and `expo/app/surfaces/ActivitySettingsSlot.jsx` (native rows for
   Connections and Matching review), `src/templates/users/providers.html` (matching fallback).
+
+Up Next cards (Home episode feed) now open the queued episode's page on click and keep the original three hover/menu actions: the existing Track action edits the displayed episode (released episodes only), Lists stay on the series, and History filters to the episode like a standalone episode card. There is no separate "Open series details" or episode button; unreleased episodes keep the safe series Track action. The episode action carries its own `media` identity, and `expo/app/screens/HomeScreen.jsx` keeps it via `withActionIdentity` (`serverCardCore.js`) instead of overwriting every action with the series identity. Server model in `media_card_model.py`; shared `MediaCard`, `MediaCardActions`, the web adapter and Expo `cardMenu` consume the existing `link` and `track` action kinds, so no shared component changed and consumers and retirement conditions are unchanged. Browser: runtime, Chromium-based pane (three hover actions, card click to S01E01, Track modal for S01E01, and phone tap-reveal then episode navigation inspected). iOS: runtime, iPhone 16 simulator in Expo Go against a local server (long-press menu showed Mark Watched with no series Track action; tap reveal showed three actions; Mark Watched opened the episode Track sheet; Add watch completed S01E01; card tap opened the S01E01 detail page). Android: not run.

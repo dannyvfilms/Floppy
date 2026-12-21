@@ -2,12 +2,80 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from django.test import SimpleTestCase
+from django.contrib.auth import get_user_model
+from django.test import SimpleTestCase, TestCase
 
-from app.statistics_rankings import build_statistics_rankings, refresh_ranking_artwork
+from app.models import Album, Artist, Item, MediaTypes, Music, Sources
+from app.statistics_aggregator import _build_scores_and_top_rated
+from app.statistics_rankings import (
+    _rated_music_metadata,
+    build_statistics_rankings,
+    refresh_ranking_artwork,
+)
+
+
+class StatisticsRatingMetadataTests(TestCase):
+    def test_music_metadata_is_batched_by_item_identity(self):
+        user = get_user_model().objects.create_user(username="rating-music")
+        artist = Artist.objects.create(name="Artist")
+        album = Album.objects.create(title="Album", artist=artist)
+        items = Item.objects.bulk_create([
+            Item(title=f"Track {index}", source=Sources.MANUAL.value,
+                 media_id=f"provider-{index}", media_type=MediaTypes.MUSIC.value)
+            for index in range(25)
+        ])
+        Music.objects.bulk_create([
+            Music(user=user, item=item, album=album, artist=artist, score=8) for item in items
+        ])
+        metas = [{"item_id": item.pk, "media_id": item.media_id} for item in items]
+        metas.append({"album_id": album.pk})
+        with self.assertNumQueries(2):
+            tracks, albums = _rated_music_metadata(metas, user)
+        self.assertEqual(set(tracks), {item.pk for item in items})
+        self.assertEqual(albums[album.pk]["artist__name"], "Artist")
 
 
 class StatisticsRankingTests(SimpleTestCase):
+    def test_exact_distribution_preserves_fractional_and_zero_scores(self):
+        acc = SimpleNamespace(items_by_type={"game": {
+            i: {"score": score, "media_id": None} for i, score in enumerate((0, 0.5, 1, 8.5, None))
+        }})
+        with patch("app.statistics_aggregator._shared_media_objects", return_value={}):
+            distribution, _, _, average, count = _build_scores_and_top_rated(acc, ["game"], 5, {})
+        dataset = distribution["datasets"][0]
+        self.assertEqual(dataset["exact_scores"], [(0, 1), (0.25, 1), (0.5, 1), (4.25, 1)])
+        self.assertEqual(dataset["data"], [3, 0, 0, 0, 1, 0])
+        self.assertEqual((average, count), (1.25, 4))
+
+    @patch("app.statistics_rankings.attach_list_art")
+    @patch("app.statistics_rankings._rated_titles", return_value=[])
+    @patch("app.statistics_rankings._collection_platforms", return_value={1: "Nintendo Wii"})
+    @patch("app.statistics_rankings._read_metadata")
+    def test_rating_groups_use_all_range_items_and_resolve_platforms(self, metadata, _platforms, _rated, _art):
+        items = {i: {"id": i, "title": f"Game {i}", "source": "igdb", "media_id": str(i),
+                     "image": "", "genres": ["Drama", "drama"], "release_datetime": None,
+                     "country": "", "languages": [],
+                     "platforms": ["PC", "Switch"] if i < 3 else ["PC"]}
+                 for i in range(1, 28)}
+        metadata.return_value = (items, {})
+        acc = SimpleNamespace(top_played_by_type={}, music_rollups={"tracks": {}},
+                              podcast_rollups={"shows": {}}, minutes_by_type={})
+        ratings = {i: {"item_id": i, "score": None if i == 27 else (0 if i == 1 else 8.5),
+                       "media_type": "game"} for i in items}
+        user = Mock(rating_scale_max=5)
+        user.get_enabled_media_types.return_value = ["game"]
+        with (patch("app.statistics_rankings.app_tags.media_url", side_effect=lambda item: f"/game/{item['id']}"),
+              patch("app.statistics_rankings.app_tags.score_display", side_effect=lambda score, _: score / 2)):
+            result = build_statistics_rankings(acc, user, [], None, None,
+                rating_items={"game": ratings}, score_scale_max=5)
+        drama = result["ratingInterests"]["genres"]["game"][0]
+        self.assertEqual((drama["count"], drama["scoreTenths"], len(drama["rows"])), (26, 2125, 20))
+        self.assertTrue(all(result["ratingContributorRows"][key]["score"] == 4.25 for key in drama["rows"]))
+        platforms = {row["title"]: row for row in result["ratingInterests"]["platforms"]["game"]}
+        self.assertEqual((platforms["Nintendo Wii"]["count"], platforms["Nintendo Wii"]["scoreTenths"]), (1, 0))
+        self.assertEqual(platforms["PC"]["count"], 24)
+        self.assertNotIn("Switch", platforms)
+
     def setUp(self):
         patcher = patch("app.statistics_rankings._read_studios", return_value={})
         self.studios = patcher.start()
