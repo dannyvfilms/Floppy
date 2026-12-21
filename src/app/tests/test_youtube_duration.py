@@ -12,6 +12,7 @@ from django.db import connection
 from django.test import TestCase
 from django.utils import timezone
 
+from app.history_processor import annotate_video_history, process_history_entries
 from app.models import (
     BackfillReconcileState,
     Item,
@@ -21,6 +22,7 @@ from app.models import (
     Video,
     VideoGameTag,
     VideoPlay,
+    YouTubePositionObservation,
 )
 from app.play_duration import tracked_video_play_seconds
 from app.services.youtube_duration import (
@@ -70,6 +72,20 @@ class YouTubeDurationTests(TestCase):
         for sample in samples:
             sample.video_format = "live"
         self.assertIsNone(_progress_estimate(samples, 3600))
+
+    def test_activity_history_explains_observed_positions_and_estimate(self):
+        play = self.play("history-samples", 300, kind="regular", from_history_sync=True,
+                         estimated_seconds=195, duration_evidence=["position_change"])
+        for minutes, percent in ((0, 15), (15, 40), (30, 65)):
+            YouTubePositionObservation.objects.create(
+                play=play, observed_at=self.start + timedelta(minutes=minutes),
+                percent=percent, runtime_seconds=300, video_format="regular",
+            )
+        entries = process_history_entries(play.video.history.all(), MediaTypes.VIDEO, 1, self.user)
+        entries = annotate_video_history(entries, play.video, self.user)
+        descriptions = [change["description"] for entry in entries for change in entry["changes"]]
+        self.assertEqual(sum("YouTube position observed" in text for text in descriptions), 3)
+        self.assertIn("Estimated watch time: 195 seconds (changes in YouTube position)", descriptions)
 
     def test_unused_sync_window_does_not_become_watch_time(self):
         results = {1: (360, ["runtime"]), 2: (None, ["unknown"])}

@@ -7,6 +7,25 @@ from app.models import MediaTypes, Status
 from app.templatetags import app_tags
 
 
+def _video_evidence_labels(evidence):
+    """Describe the evidence used for a YouTube duration estimate."""
+    labels = {
+        "observed": gettext("recorded playback"),
+        "position_change": gettext("changes in YouTube position"),
+        "resume_position": gettext("resume position"),
+        "profile_duration": gettext("usual viewing duration"),
+        "profile_gap": gettext("usual viewing interval"),
+        "profile_completion": gettext("usual completion"),
+        "playback_interval": gettext("playback interval"),
+        "takeout_interval": gettext("history interval"),
+        "position_bound": gettext("limited by position"),
+        "other_video": gettext("another video started"),
+        "runtime": gettext("video duration"),
+        "unknown": gettext("insufficient data"),
+    }
+    return ", ".join(labels.get(reason, reason.replace("_", " ")) for reason in evidence)
+
+
 def annotate_video_history(entries, video, user):
     """Explain changed YouTube observations within the existing activity entries."""
     from app.play_duration import tracked_video_play_seconds
@@ -38,7 +57,7 @@ def annotate_video_history(entries, video, user):
                     "Estimated watch time: %(seconds)s seconds (%(reason)s)"
                 )
                 entry["changes"].append({"description": gettext(message) % {
-                    "seconds": seconds, "reason": ", ".join(play.duration_evidence),
+                    "seconds": seconds, "reason": _video_evidence_labels(play.duration_evidence),
                 }})
     return entries
 
