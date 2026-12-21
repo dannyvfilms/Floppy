@@ -7,6 +7,7 @@ response (docs/architecture/statistics-payload.md).
 import json
 import re
 from datetime import date, timedelta
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -215,6 +216,24 @@ class StatisticsPayloadTests(TestCase):
         self.assertEqual(mode.json()["mode"], "genres")
         self.assertIn("movie", mode.json()["groups"])
         self.assertTrue(model_url)
+
+    def test_detail_for_a_replaced_snapshot_asks_the_page_to_reload(self):
+        url = self._page_props()[0]["detailUrl"]
+        meta = {"built_at": timezone.now() + timedelta(minutes=5)}
+        with patch("app.statistics_sync.load_snapshot_meta", return_value=meta):
+            response = self.client.get(url + "&section=daily")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {"stale": True})
+
+    def test_detail_while_the_snapshot_builds_is_not_an_answer(self):
+        url = self._page_props()[0]["detailUrl"]
+        with patch(
+            "app.statistics_cache.get_statistics_data",
+            return_value={"statistics_building": True},
+        ):
+            response = self.client.get(url + "&section=daily")
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.json(), {"building": True})
 
     def test_detail_rejects_unknown_sections_and_signed_out_viewers(self):
         self.assertEqual(

@@ -4,7 +4,13 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 // One store per detail URL, which names the page's range, comparison and
 // snapshot: a rebuilt or re-ranged page starts empty, and an answer that
 // arrives for an old URL lands in the old store, never in the newer page.
-// Every request is made once; a failed one may be asked for again.
+// Every request is made once; a failed one may be asked for again. A 202
+// (snapshot still building) is not an answer: it is asked for again shortly.
+// A 409 means a newer snapshot replaced the one this page shows, so the page
+// reloads once rather than mixing the two.
+const RETRY_MS = 3000;
+let reloaded = false;
+
 export function useStatisticsDetail(detailUrl) {
   const [, rerender] = useState(0);
   const store = useMemo(() => ({ results: new Map(), pending: new Map() }), [detailUrl]);
@@ -16,10 +22,20 @@ export function useStatisticsDetail(detailUrl) {
     const url = `${detailUrl}&${new URLSearchParams(query)}`;
     const pending = fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
       .then(response => {
+        if (response.status === 409 && !reloaded) {
+          reloaded = true;
+          window.location.reload();
+          return null;
+        }
+        if (response.status === 202) {
+          setTimeout(() => { if (live.current === store) request(key, query); }, RETRY_MS);
+          return null;
+        }
         if (!response.ok) throw new Error(String(response.status));
         return response.json();
       })
       .then(body => {
+        if (!body) return;
         store.results.set(key, body);
         if (live.current === store) rerender(count => count + 1);
       })

@@ -72,23 +72,4 @@ to the first response, when a heat map stops being compact, or when a small
 library's props pass a byte budget. Add a new heavy dataset to
 `statistics_deferred.py` instead of to the first response.
 
-## Measured
-
-Largest local library (All Time), summary props: 12.6 MB (973 KB gzip) before,
-1.3 MB after; writing them into the page 0.98 s before, 0.1 s after.
-
-Production container (`Floppy`, main account, All Time, warm, read-only runs of
-the old and new code against the live database):
-
-| | Before | After |
-| --- | --- | --- |
-| Statistics page HTML | 68.3 MB (7.7 MB gzip), 19.5 s | 2.1 MB (425 KB gzip), 2.7 s |
-| `/api/v1/statistics/overview/` | 110.9 MB (13.7 MB gzip), 25 s | `lean=1`: 8.4 MB (1.35 MB gzip), 6.7 s |
-| Streak rows for Video, on demand | n/a | 42 MB (5 MB gzip), 8.2 s |
-| Streak rows for Music, on demand | n/a | 7.4 MB (0.9 MB gzip), 2.8 s |
-
-Largest former contributors on production: streak rankings 55 MB (twice in the
-API), contributor rows 3.3 MB and interests 1.7 MB (API), media story 1.1 MB,
-heat maps 0.8 MB, daily hours 0.5 MB. Locally the heat maps dominated instead.
-Everything else in the API reply was identical to the old reply (compared by
-hash).
+Measurements for this change live in its pull request, not here.

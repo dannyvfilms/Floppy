@@ -1482,6 +1482,17 @@ def statistics_detail(request):
     if data.get("statistics_building"):
         return JsonResponse({"building": True}, status=202)
 
+    # The page names the snapshot it was drawn from. If a refresh has replaced
+    # it since, answering would mix two versions on one page: say so instead.
+    page_built = request.GET.get("built")
+    if page_built and range_name in statistics_cache.PREDEFINED_RANGES:
+        from app import statistics_sync
+
+        meta = statistics_sync.load_snapshot_meta(request.user.id, range_name)
+        built_at = meta.get("built_at") if meta else None
+        if built_at and built_at.isoformat() != page_built:
+            return JsonResponse({"stale": True}, status=409)
+
     if section == "daily":
         body = {"dailyHours": data.get("daily_hours_by_media_type") or {}}
     elif section == "streak":
