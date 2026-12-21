@@ -599,6 +599,11 @@ visual choices it leaves open.
   (iOS up/down chevron, Android dropdown arrow, web chevron-down).
 - A trigger never looks like a primary button. Accent colour only on the selected value
   inside the menu, not on the trigger at rest.
+- Section trigger (a selector that changes only the section under its heading): the compact
+  `ToolbarMenu` (`frontend/ui/StatisticsToolbar.jsx`), 34 high, radius pill, 12 px label, 12 px
+  chevron, minimum width 86, `surfaceStrong` fill; on iOS the same props go to `StatisticsMenu`
+  (system Liquid Glass menu). Statistics sections and Related titles share it; never a local
+  pill. Pass the surface palette the page uses for Statistics.
 
 **C-SELECT.3 Chips.** Height 32 (Android 32 dp, iOS 32, web 28–32), radius pill,
 label 13–14 `label` role. Unselected: `border` 1 px, no fill (Android M3 filter chip)
