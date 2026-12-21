@@ -69,12 +69,12 @@ export function ManualEntryView({ palette, options, renderPicker, draft, onChang
       style={styles.preview} resizeMode="cover" onError={() => setImageFailed(true)} /> : null}
     {error ? <GroupNote tone="danger" palette={rowPalette}>{error}</GroupNote> : null}
     {message ? <GroupNote tone="success" palette={rowPalette}>{message}</GroupNote> : null}
-    <View style={styles.submit}><Button label="Create Entry" busy={saving} pendingLabel="Creating..." onPress={onSubmit} /></View>
+    <View style={styles.submit}><Button label="Create Entry" size="lg" busy={saving} onPress={onSubmit} /></View>
   </View>;
 }
 
 const styles = StyleSheet.create({
   page: { gap: 16 }, title: { fontSize: 30, fontWeight: '700' },
   pickers: { gap: 16 }, preview: { width: 80, height: 80, borderRadius: 6 },
-  submit: { alignSelf: 'flex-start' },
+  submit: { alignSelf: 'flex-end' },
 });
