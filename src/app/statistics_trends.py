@@ -64,7 +64,7 @@ from app.statistics_title_terms import assign_title_terms, group_related_terms
 from app.stats_utils import (
     MEDIA_TYPE_HOURS_ORDER,
     _coerce_genre_list,
-    _format_hours_minutes,
+    format_statistics_duration,
 )
 from app.templatetags import app_tags
 
@@ -4020,7 +4020,7 @@ def _amount_text(variables, duration_format):
     if variables.get("mode") == "count":
         return count_phrase
     if minutes > 0:
-        return _format_hours_minutes(minutes, duration_format)
+        return format_statistics_duration(minutes, duration_format)
     return count_phrase
 
 

@@ -12,7 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.utils.timesince import timesince
-from django.utils.translation import gettext, gettext_noop, npgettext
+from django.utils.translation import gettext, gettext_noop, npgettext, pgettext
 from django.views.decorators.http import require_GET, require_POST
 
 from app import config, statistics_cache, stats_cast_crew
@@ -26,7 +26,7 @@ from app.statistics_talent import (
     _aggregate_top_talent,
     _normalize_talent_media_types,
 )
-from app.stats_utils import MEDIA_TYPE_HOURS_ORDER
+from app.stats_utils import MEDIA_TYPE_HOURS_ORDER, format_statistics_duration
 from app.templatetags import app_tags
 from users.models import (
     DateFormatChoices,
@@ -173,7 +173,7 @@ def _statistics_day_boundary(day_value: date | None, *, end_of_day: bool = False
 
 def _format_statistics_range_label(user, start_date, end_date):
     if not start_date or not end_date:
-        return "All Time"
+        return gettext("All Time")
 
     local_start = timezone.localdate(start_date)
     local_end = timezone.localdate(end_date)
@@ -186,7 +186,7 @@ def _format_statistics_range_label(user, start_date, end_date):
 
 def _get_statistics_card_range_label(user, selected_range_name, start_date, end_date):
     if selected_range_name:
-        return selected_range_name
+        return gettext(selected_range_name)
     return _format_statistics_range_label(user, start_date, end_date)
 
 
@@ -203,9 +203,11 @@ def _get_statistics_card_comparison_suffix(
     if compare_mode == STATISTICS_COMPARE_LAST_YEAR:
         card_label = STATISTICS_CARD_LAST_YEAR_LABELS.get(selected_range_name)
         if card_label:
-            return card_label
+            return pgettext("statistics comparison", "last year")
 
-    return f"in {_format_statistics_range_label(user, comparison_start_date, comparison_end_date)}"
+    return gettext("in %(period)s") % {
+        "period": _format_statistics_range_label(user, comparison_start_date, comparison_end_date),
+    }
 
 
 def _get_statistics_card_tooltip_labels(selected_range_name, compare_mode):
@@ -219,7 +221,7 @@ def _get_statistics_card_tooltip_labels(selected_range_name, compare_mode):
     else:
         comparison_label = STATISTICS_COMPARE_LABELS.get(compare_mode, "")
 
-    return current_label, comparison_label.title()
+    return gettext(current_label), gettext(comparison_label.title())
 
 
 def _statistics_activity_period_label(range_name, compare_mode):
@@ -366,8 +368,8 @@ def _format_statistics_total_for_media_type(
 ):
     if media_type == MediaTypes.BOARDGAME.value:
         rounded_total = round(total or 0)
-        return f"{rounded_total} play{'s' if rounded_total != 1 else ''}"
-    return stats._format_hours_minutes(total or 0, duration_format)
+        return npgettext("board game", "%(count)s play", "%(count)s plays", rounded_total) % {"count": rounded_total}
+    return format_statistics_duration(total or 0, duration_format)
 
 
 def _format_statistics_percent_change(delta_percent):
@@ -391,7 +393,7 @@ def _build_hours_per_media_type_comparison(
                 "badge_state": "none",
                 "badge_short": "",
                 "badge_classes": "",
-                "details": "No comparison selected",
+                "details": gettext("No comparison selected"),
                 "details_classes": "text-[var(--color-text-muted)]",
                 "tooltip": None,
             }
@@ -424,43 +426,46 @@ def _build_hours_per_media_type_comparison(
 
         if previous_total <= 0:
             comparisons[media_type] = {
-                "badge": "New",
+                "badge": pgettext("statistics comparison", "New"),
                 "badge_state": "new",
-                "badge_short": "New",
+                "badge_short": pgettext("statistics comparison", "New"),
                 "badge_classes": "stats-metric-delta-badge stats-metric-delta-badge-positive",
-                "details": f"No activity {comparison_suffix}".strip(),
+                "details": (gettext("No activity %(period)s") % {"period": comparison_suffix}).strip(),
                 "details_classes": "text-gray-400",
                 "tooltip": tooltip,
             }
             continue
 
+        details = (gettext("vs %(value)s %(period)s") % {
+            "value": previous_display, "period": comparison_suffix,
+        }).strip()
         delta_percent = ((current_total - previous_total) / previous_total) * 100
 
         if abs(delta_percent) < NO_CHANGE_DELTA_PERCENT_THRESHOLD:
             comparisons[media_type] = {
-                "badge": "No change",
+                "badge": gettext("No change"),
                 "badge_state": "neutral",
-                "badge_short": "No change",
+                "badge_short": gettext("No change"),
                 "badge_classes": "stats-metric-delta-badge stats-metric-delta-badge-neutral",
-                "details": f"vs {previous_display} {comparison_suffix}".strip(),
+                "details": details,
                 "details_classes": "text-gray-400",
                 "tooltip": tooltip,
             }
             continue
 
         is_positive = delta_percent > 0
-        direction = "Up" if is_positive else "Down"
+        direction = gettext("Up %(value)s%%") if is_positive else gettext("Down %(value)s%%")
         tone_class = (
             "stats-metric-delta-badge stats-metric-delta-badge-positive"
             if is_positive
             else "stats-metric-delta-badge stats-metric-delta-badge-negative"
         )
         comparisons[media_type] = {
-            "badge": f"{direction} {_format_statistics_percent_change(delta_percent)}%",
-            "badge_state": direction.lower(),
+            "badge": direction % {"value": _format_statistics_percent_change(delta_percent)},
+            "badge_state": "up" if is_positive else "down",
             "badge_short": f"{_format_statistics_percent_change(delta_percent)}%",
             "badge_classes": tone_class,
-            "details": f"vs {previous_display} {comparison_suffix}".strip(),
+            "details": details,
             "details_classes": "text-gray-400",
             "tooltip": tooltip,
         }

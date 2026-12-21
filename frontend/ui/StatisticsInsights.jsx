@@ -1,12 +1,14 @@
 import { uiCount, uiLabels, uiMessage, uiText } from './uiText';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
 import { textRoles } from './textRoles';
 import { BreakdownRow, GroupHeading, BreakdownCard, SWATCHES } from './GroupedRows';
-import { RankedRows, StatisticsSectionHeading, TYPE_ICONS } from './StatisticsRankings';
+import { InterestSection, RankedRows, StatisticsSectionHeading, TYPE_ICONS } from './StatisticsRankings';
+import { TrendBars } from './StatisticsActivity';
 import {
   activityInsight,
+  formatRating,
   ratingInsight,
   statusInsight,
   streakInsight,
@@ -23,10 +25,9 @@ export const INSIGHT_TITLES = uiLabels({
   streak: 'Streaks',
 });
 
+const titleCount = value => uiCount('%(count)s title', '%(count)s titles', value);
 const ratedCount = value => uiCount('%(count)s rated title', '%(count)s rated titles', value);
 const sum = rows => rows.reduce((total, row) => total + (Number(row) || 0), 0);
-// Lowest to highest score, from the status chart's red to its green.
-const SCORE_COLORS = ['#ef4444', '#f97316', '#eab308', '#3b82f6', '#10b981'];
 
 function Headline({ value, caption, palette }) {
   return <View>
@@ -108,34 +109,53 @@ function Activity({ insights, selected, summary, rangeDays, palette, variant }) 
   </>;
 }
 
-function Rating({ insights, selected, palette, variant }) {
-  const model = ratingInsight(insights, selected);
-  const shared = { palette, variant };
-  const color = index => SCORE_COLORS[Math.min(SCORE_COLORS.length - 1,
-    Math.floor(index / Math.max(1, model.labels.length) * SCORE_COLORS.length))];
-  // Highest score first in the rows, only the scores somebody gave; the bar runs low to high.
-  const scores = (distribution, total) => model.labels.map((label, index) => ({
-    key: String(label), label: `${label} / ${model.scaleMax}`, count: distribution[index], swatch: color(index),
-    value: `${distribution[index].toLocaleString()} · ${Math.round(distribution[index] / Math.max(1, total) * 100)}%`,
-  })).filter(row => row.count > 0).reverse();
-  const bar = rows => [...rows].reverse().map(row => ({ key: row.key, value: row.count, color: row.swatch }));
-  const all = scores(model.distribution, model.scored);
-  const titles = model.scored + model.unrated;
-  const rated = titles ? Math.round(model.scored / titles * 100) : 0;
-  return <>
-    <Section title={uiText("Distribution")} {...shared}>
-      <Card {...shared} label={uiText("scores")} title={ratedCount(model.scored)} meta={`${rated}%`}
-        fill={rated} segments={bar(all)} rows={all}
-        caption={model.unrated ? uiCount('%(count)s title has no rating.', '%(count)s titles have no rating.', model.unrated) : uiText('Every title is rated.')} />
-    </Section>
-    {model.types.length ? <Section title={uiText("By Media Type")} {...shared}>
-      {model.types.map(type => {
-        const rows = scores(type.distribution, type.count);
-        return <Card key={type.kind} {...shared} label={uiText("scores")} title={type.label} meta={`${type.average} / ${model.scaleMax}`}
-          segments={bar(rows)} rows={rows} caption={ratedCount(type.count)} />;
-      })}
-    </Section> : null}
-  </>;
+function Rating({ model, palette, Menu, detail, onDetail, onSelectHighlight }) {
+  const selected = model.mediaTypes?.selected || [];
+  const [mode, setMode] = useState('mediaTypes');
+  const [active, setActive] = useState(null);
+  useEffect(() => setActive(null), [model.insights, selected]);
+  const insight = ratingInsight(model.insights, selected);
+  const color = palette.light ? '#805600' : palette.ratingStar;
+  const scale = insight.scaleMax;
+  const bars = insight.bars.map(bar => {
+    const name = formatRating(bar.value, 2);
+    return { name, short: name, value: bar.count,
+      accessibilityLabel: uiMessage('%(value_1)s out of %(value_2)s, %(value_3)s', name, scale, titleCount(bar.count)) };
+  });
+  const leader = bars.reduce((best, bar, index) => bar.value > (bars[best]?.value || 0) ? index : best, 0);
+  const picked = bars[active ?? leader];
+  const share = picked && insight.scored ? picked.value / insight.scored * 100 : 0;
+  if (detail) return <View testID="stats-rating-detail" style={styles.body}>
+    <Text style={[styles.value, { color }]}>{formatRating(detail.average)} / {scale}</Text>
+    <Text style={[styles.caption, { color: palette.textMuted }]}>
+      {uiText('Average personal rating')} · {ratedCount(detail.count)}
+    </Text>
+    <StatisticsSectionHeading title={uiText('Contributing titles')} subtitle={uiText('Highest personal rating first.')} palette={palette} />
+    <RankedRows rows={detail.rows.map(row => ({ ...row, scoreLabel: `${formatRating(row.score, 2)}/${scale}` }))}
+      palette={palette} metricColor={color} narrow limit={false} testID="stats-rating-contributors"
+      canOpen={row => Boolean(row.href)} onSelect={onSelectHighlight} />
+    {detail.count > detail.rows.length ? <Text style={[styles.caption, { color: palette.textMuted }]}>
+      {uiMessage('Showing the highest rated %(value_1)s of %(value_2)s titles.', detail.rows.length.toLocaleString(), detail.count.toLocaleString())}
+    </Text> : null}
+  </View>;
+  const kinds = (model.rankings?.available || []).filter(kind => !selected.length || selected.includes(kind));
+  return <View testID="stats-insight-rating" style={styles.body}>
+    <View style={styles.section}>
+      <StatisticsSectionHeading title={uiText('Rating Distribution')} subtitle={uiText('Number of titles at each personal rating.')}
+        icon="star" tint={color} palette={palette} />
+      {insight.scored && picked ? <>
+        <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: palette.textSecondary }]}>
+          {picked.name} / {scale}: {titleCount(picked.value)} ({formatRating(share)}%)
+        </Text>
+        <TrendBars bars={bars} leader={leader} active={active} onPick={setActive} color={color} palette={palette}
+          minSlotWidth={24} labelEvery={slot => slot < 40 ? 2 : 1} hoverOnMove testID="stats-rating-bar" />
+      </> : <Text style={[styles.caption, { color: palette.textMuted }]}>
+        {insight.scored ? uiText('Rating distribution is updating.') : uiText('No rated titles in this period.')}
+      </Text>}
+    </View>
+    <InterestSection data={model.rankings} kinds={kinds} mode={mode} onMode={setMode} palette={palette}
+      Menu={Menu} rating narrow onSelect={onDetail} />
+  </View>;
 }
 
 function Status({ insights, selected, palette, variant }) {
@@ -369,10 +389,14 @@ function Streak({ insights, selected, summary, palette, variant, onSelectHighlig
   </View>;
 }
 
-const BODIES = { activity: Activity, rating: Rating, status: Status };
+const BODIES = { activity: Activity, status: Status };
 
 // `value` is the card's own text, so the sheet can never disagree with the card.
-export function StatisticsInsightBody({ kind, value, caption, model, palette, variant, onSelectHighlight, Menu, streakKind, onStreakKind }) {
+export function StatisticsInsightBody({ kind, value, caption, model, palette, variant, onSelectHighlight, Menu, streakKind, onStreakKind, ratingDetail, onRatingDetail }) {
+  if (kind === 'rating') {
+    return <Rating model={model} palette={palette} Menu={Menu} detail={ratingDetail}
+      onDetail={onRatingDetail} onSelectHighlight={onSelectHighlight} />;
+  }
   if (kind === 'streak') {
     return <Streak insights={model.insights} selected={model.mediaTypes?.selected || []}
       summary={model.summary || {}} palette={palette} variant={variant}

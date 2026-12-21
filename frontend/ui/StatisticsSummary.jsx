@@ -65,7 +65,6 @@ const DEFAULT_LABELS = uiLabels({
   currentStreak: 'Streak',
   hoursShort: 'hrs',
   showComparisonTotals: 'Show comparison totals',
-  vs: 'vs',
   loading: 'Loading statistics...',
   loadingCopy: 'Calculated on the server from your tracked history.',
   loadError: 'Statistics could not be loaded.',
@@ -197,7 +196,7 @@ export function StatisticsHero({ model, labels, palette }) {
       </View>
       <Text testID="stats-hero-comparison-label" style={[styles.heroCaption, styles.compactCaption, { color: colors.textMuted }]}>
         <Text style={{ color: comparisonColor, fontWeight: '700' }}>{comparison.label}</Text>{' '}
-        {copy.vs} {comparison.periodLabel}
+        {uiMessage('vs %(value_1)s', comparison.periodLabel)}
       </Text>
       {comparison.details ? <View>
         <Tooltip label={copy.showComparisonTotals} text={comparison.details}
@@ -249,9 +248,11 @@ export function StatisticsSummaryCards({ model, labels, palette, renderSheet, on
   // The streak sheet is navigable (C-SHEET-NAV): which media type it has drilled into lives here,
   // beside the presenter that draws the header, so the title and Back always match the body.
   const [streakKind, setStreakKind] = useState(null);
+  const [ratingDetail, setRatingDetail] = useState(null);
   const openInsight = kind => model.insights ? () => {
     setInsight(kind);
     setStreakKind(kind === 'streak' ? initialStreakKind(model) : null);
+    setRatingDetail(null);
     setInsightOpen(true);
   } : undefined;
   const copy = mergeLabels(labels);
@@ -331,14 +332,17 @@ export function StatisticsSummaryCards({ model, labels, palette, renderSheet, on
   const drilled = insight === 'streak' ? streakDrilldown(model, streakKind) : null;
   const sheet = insight && {
     open: insightOpen,
-    title: drilled ? drilled.title : INSIGHT_TITLES[insight],
+    preserveScroll: insight === 'rating',
+    title: ratingDetail?.title || (drilled ? drilled.title : INSIGHT_TITLES[insight]),
     subtitle: model.rankingRange || model.range?.label,
-    back: drilled ? { label: INSIGHT_TITLES.streak, onPress: () => setStreakKind(null) } : undefined,
+    back: ratingDetail ? { label: INSIGHT_TITLES.rating, onPress: () => setRatingDetail(null) }
+      : drilled ? { label: INSIGHT_TITLES.streak, onPress: () => setStreakKind(null) } : undefined,
     onClose: () => setInsightOpen(false),
     onDismissed: () => { if (!insightOpen) setInsight(null); },
     children: <StatisticsInsightBody kind={insight} value={headlines[0]} caption={headlines[1]}
       model={model} palette={colors} onSelectHighlight={onSelectHighlight} Menu={Menu}
       streakKind={streakKind} onStreakKind={setStreakKind}
+      ratingDetail={ratingDetail} onRatingDetail={setRatingDetail}
       // The Expo sheet is the one that supplies its own presenter.
       variant={renderSheet ? 'native' : 'web'} />,
   };

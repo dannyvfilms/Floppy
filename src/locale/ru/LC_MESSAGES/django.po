@@ -25011,6 +25011,61 @@ msgstr[0] "%(count)s год"
 msgstr[1] "%(count)s года"
 msgstr[2] "%(count)s лет"
 
+#: app/statistics_views.py:206
+msgctxt "statistics comparison"
+msgid "last year"
+msgstr "за прошлый год"
+
+#: app/statistics_views.py:208
+#, python-format
+msgid "in %(period)s"
+msgstr "за период %(period)s"
+
+#: app/statistics_views.py:429 app/statistics_views.py:431
+msgctxt "statistics comparison"
+msgid "New"
+msgstr "Новая активность"
+
+#: app/statistics_views.py:433
+#, python-format
+msgid "No activity %(period)s"
+msgstr "Нет активности %(period)s"
+
+#: app/statistics_views.py:439
+#, python-format
+msgid "vs %(value)s %(period)s"
+msgstr "Для сравнения — %(value)s %(period)s"
+
+#: app/statistics_views.py:457
+#, python-format
+msgid "Up %(value)s%%"
+msgstr "Рост на %(value)s%%"
+
+#: app/statistics_views.py:457
+#, python-format
+msgid "Down %(value)s%%"
+msgstr "Снижение на %(value)s%%"
+
+#: app/stats_utils.py:228
+#, python-format
+msgid "%(value)smo"
+msgstr "%(value)s мес."
+
+#: app/stats_utils.py:229
+#, python-format
+msgid "%(value)sd"
+msgstr "%(value)s дн."
+
+#: app/stats_utils.py:230
+#, python-format
+msgid "%(value)sh"
+msgstr "%(value)s ч"
+
+#: app/stats_utils.py:231
+#, python-format
+msgid "%(value)smin"
+msgstr "%(value)s мин"
+
 #: integrations/youtube_history_api.py:97
 msgid "With Network open, reload youtube.com/feed/history signed in. Use Copy as cURL on the successful youtubei/v1/guide XHR/Fetch request."
 msgstr "Откройте вкладку «Сеть» (Network) и обновите страницу youtube.com/feed/history, войдя в аккаунт. Выберите успешный запрос XHR/Fetch к youtubei/v1/guide и скопируйте его как cURL."

@@ -155,6 +155,7 @@ def build_insights(data, user):
             "completed": counts.get(Status.COMPLETED.value, 0),
             "statuses": counts,
             "distribution": score.get("data") or [],
+            "exactScores": score.get("exact_scores") or [],
             "scoreSum": score.get("score_sum", row.get("score_sum", 0)),
             "scoreCount": score.get("score_count", row.get("score_count", 0)),
             "rates": rates,

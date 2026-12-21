@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
+import { NavigableSheetScrollView } from '../../../frontend/ui/SheetCard';
 import { Column, Host, ModalBottomSheet } from '@expo/ui/jetpack-compose';
 import { RNHostView } from '@expo/ui';
 import { fillMaxHeight, padding, testID as testIDModifier } from '@expo/ui/jetpack-compose/modifiers';
@@ -79,7 +80,8 @@ export function SheetContainer({ children, isPresented, onDismiss, showDragIndic
   return <Host style={StyleSheet.absoluteFill} pointerEvents="none">{sheet}</Host>;
 }
 
-export function SheetBodyScrollView(props) {
+export function SheetBodyScrollView({ navigation, back, ...props }) {
+  if (navigation) return <NavigableSheetScrollView back={back} style={{ flex: 1 }} nestedScrollEnabled {...props} />;
   return <ScrollView style={{ flex: 1 }} nestedScrollEnabled {...props} />;
 }
 

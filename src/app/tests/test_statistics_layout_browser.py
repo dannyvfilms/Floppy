@@ -198,6 +198,19 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                     "button", name=re.compile(rf"^{re.escape(card)}.*Show details$")
                 ).click()
                 sheet = page.get_by_role("dialog")
+                if card == "Avg. Rating":
+                    expect(sheet.get_by_test_id("stats-insight-rating")).to_be_visible()
+                    expect(
+                        sheet.get_by_role("heading", name="Rating Distribution")
+                    ).to_be_visible()
+                    expect(
+                        sheet.get_by_role(
+                            "button", name=re.compile(r"^Ratings by Interest:")
+                        )
+                    ).to_be_visible()
+                    sheet.get_by_role("button", name="Close").click()
+                    expect(page.get_by_role("dialog")).to_have_count(0)
+                    continue
                 expect(sheet.get_by_test_id("stats-insight-value")).to_be_visible()
                 summary = sheet.get_by_role(
                     "button", name=re.compile(f"expand {label}$")
@@ -211,6 +224,39 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                 )
                 sheet.get_by_role("button", name="Close").click()
                 expect(page.get_by_role("dialog")).to_have_count(0)
+
+    def test_cached_insights_follow_a_change_to_russian(self):
+        # Warm the snapshot in English before the user switches languages.
+        page = self.open_statistics(390)
+        get_user_model().objects.filter(
+            username=self.credentials["username"]
+        ).update(ui_language="ru")
+        page.reload()
+        expect(page.get_by_test_id("stats-hero-comparison")).to_contain_text(
+            "Новая активность"
+        )
+        page.get_by_role(
+            "button", name=re.compile("оценка.*Показать подробности$")
+        ).click()
+        sheet = page.get_by_role("dialog", name="Средняя оценка")
+        expect(sheet).to_contain_text("12 месяцев")
+        expect(sheet.get_by_test_id("stats-rating-interests")).to_contain_text("Фильмы")
+        expect(sheet).to_contain_text("4 произведения")
+        sheet.get_by_role("button", name="Закрыть").click()
+        expect(sheet).to_have_count(0)
+
+        page.get_by_role(
+            "button", name=re.compile(r"^Дней подряд.*Показать подробности$")
+        ).click()
+        overview = page.get_by_role("dialog", name="Серии активности")
+        expect(overview.get_by_test_id("stats-insight-streak-longest")).to_contain_text(
+            "1 день"
+        )
+        overview.get_by_test_id("stats-streak-type-movie").click()
+        ranking = page.get_by_role("dialog", name="Серии · Фильм")
+        ranking.get_by_role("button", name="Назад к разделу «Серии активности»").click()
+        expect(overview.get_by_test_id("stats-streak-type-movie")).to_be_visible()
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390)
 
     def test_streak_sheet_opens_overview_and_drills_down_in_the_same_sheet(self):
         page = self.open_statistics(390)

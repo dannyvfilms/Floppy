@@ -11932,16 +11932,6 @@ msgstr "Самые длинные выпуски подкастов"
 
 #. Resolved at runtime.
 #: ../frontend/ui/StatisticsInsights.jsx
-msgid "scores"
-msgstr "оценки"
-
-#. Resolved at runtime.
-#: ../frontend/ui/StatisticsInsights.jsx
-msgid "Every title is rated."
-msgstr "У всех записей есть оценка."
-
-#. Resolved at runtime.
-#: ../frontend/ui/StatisticsInsights.jsx
 msgid "By Media Type"
 msgstr "По типам медиа"
 
@@ -12155,11 +12145,6 @@ msgstr ". Открывайте новое!"
 #: ../frontend/ui/StatisticsSummary.jsx
 msgid "Show comparison totals"
 msgstr "Показать итоги сравнения"
-
-#. Resolved at runtime.
-#: ../frontend/ui/StatisticsSummary.jsx
-msgid "vs"
-msgstr "по сравнению с"
 
 #. Resolved at runtime.
 #: ../frontend/ui/StatisticsSummary.jsx
@@ -13364,10 +13349,6 @@ msgstr "Завершено — %(value_1)s из %(value_2)s"
 #. Resolved at runtime.
 msgid "%(value_1)s percent of tracked time"
 msgstr "Доля времени — %(value_1)s %"
-
-#. Resolved at runtime.
-msgid "%(value_1)s Studios"
-msgstr "Студий — %(value_1)s"
 
 #. Resolved at runtime.
 msgid "%(value_1)s artwork"
@@ -14683,158 +14664,187 @@ msgstr "Средняя оценка"
 msgid "Streaks"
 msgstr "Серии активности"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:5
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:6 inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:36
 msgid "%(count)s rated title"
 msgid_plural "%(count)s rated titles"
 msgstr[0] "%(count)s произведение с оценкой"
 msgstr[1] "%(count)s произведения с оценкой"
 msgstr[2] "%(count)s произведений с оценкой"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:6
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:7
 msgid "%(value_1)s %(value_2)s"
 msgstr "%(value_2)s — %(value_1)s"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:12
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:13
 msgid "%(value_1)s in %(value_2)s"
 msgstr "%(value_1)s за %(value_2)s год"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:13
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:14
 msgid "%(count)s year"
 msgid_plural "%(count)s years"
 msgstr[0] "%(count)s год"
 msgstr[1] "%(count)s года"
 msgstr[2] "%(count)s лет"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:25
-msgid "%(count)s title has no rating."
-msgid_plural "%(count)s titles have no rating."
-msgstr[0] "%(count)s произведение без оценки."
-msgstr[1] "%(count)s произведения без оценки."
-msgstr[2] "%(count)s произведений без оценки."
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:24
+msgid "%(value_1)s out of %(value_2)s, %(value_3)s"
+msgstr "Оценка %(value_1)s из %(value_2)s, %(value_3)s"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:32 inline_translation_extraction/frontend/ui/StatisticsSummary.jsx.js:28
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:25
+msgid "Average personal rating"
+msgstr "Средняя оценка"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:26
+msgid "Contributing titles"
+msgstr "Произведения в расчёте"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:27
+msgid "Highest personal rating first."
+msgstr "Сначала произведения с самой высокой оценкой."
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:28
+msgid "Showing the highest rated %(value_1)s of %(value_2)s titles."
+msgstr "Произведения с самыми высокими оценками · %(value_1)s из %(value_2)s."
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:29
+msgid "Rating Distribution"
+msgstr "Распределение оценок"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:30
+msgid "Number of titles at each personal rating."
+msgstr "Сколько произведений получили каждую из оценок."
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:31
+msgid "Rating distribution is updating."
+msgstr "Обновляем распределение оценок…"
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:32
+msgid "No rated titles in this period."
+msgstr "За этот период нет произведений с оценками."
+
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:37 inline_translation_extraction/frontend/ui/StatisticsSummary.jsx.js:28
 msgid "day"
 msgid_plural "days"
 msgstr[0] "день"
 msgstr[1] "дня"
 msgstr[2] "дней"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:34
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:39
 msgid "Current streak"
 msgstr "Текущая серия"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:35
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:40
 msgid "Streak at end of period"
 msgstr "Серия на конец периода"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:38
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:43
 msgid "Latest activity"
 msgstr "Последняя активность"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:40
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:45
 msgid "At period end"
 msgstr "На конец периода"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:41
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:46
 msgid "Longest %(value_1)s"
 msgstr "Рекорд — %(value_1)s"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:42
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:47
 msgid "Current %(value_1)s"
 msgstr "Текущая серия — %(value_1)s"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:43
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:48
 msgid "At period end %(value_1)s"
 msgstr "На конец периода — %(value_1)s"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:44 inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:2
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:49 inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:2
 msgid "%(value_1)sd"
 msgstr "%(value_1)s дн."
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:45
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:50
 msgid "Longest streak: %(value_1)s"
 msgstr "Самая длинная серия — %(value_1)s"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:46
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:51
 msgid "Current streak: %(value_1)s"
 msgstr "Текущая серия — %(value_1)s"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:47
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:52
 msgid "Streak at end of period: %(value_1)s"
 msgstr "Серия на конец периода — %(value_1)s"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:48
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:53
 msgid "%(value_1)s current · %(value_2)s longest"
-msgstr "Сейчас — %(value_1)s · рекорд — %(value_2)s"
+msgstr "Сейчас %(value_1)s · рекорд %(value_2)s"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:49
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:54
 msgid "%(value_1)s: current streak %(value_2)s, longest streak %(value_3)s. Show rankings"
 msgstr "%(value_1)s. Текущая серия — %(value_2)s, рекорд — %(value_3)s. Показать рейтинг"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:51
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:56
 msgid "%(count)s media type"
 msgid_plural "%(count)s media types"
 msgstr[0] "%(count)s тип медиа"
 msgstr[1] "%(count)s типа медиа"
 msgstr[2] "%(count)s типов медиа"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:52
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:57
 msgid "Open a media type for its complete ranked list."
 msgstr "Выберите тип медиа, чтобы увидеть полный рейтинг."
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:53
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:58
 msgid "Top Streaks"
 msgstr "Самые длинные серии"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:54
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:59
 msgid "Longest streaks across media types."
 msgstr "Самые длинные серии среди всех типов медиа."
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:55
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:60
 msgid "No qualifying activity in this range yet."
 msgstr "За выбранный период нет активности, которую можно учесть."
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:56
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:61
 msgid "Longest"
 msgstr "Рекордная"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:57
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:62
 msgid "Rank by: %(value_1)s"
 msgstr "Сортировка: %(value_1)s"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:59
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:64
 msgid "Group"
 msgstr "Группа"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:60
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:65
 msgid "Group by: %(value_1)s"
 msgstr "Группировка: %(value_1)s"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:61
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:66
 msgid "Ranked Streaks"
 msgstr "Рейтинг серий"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:62
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:67
 msgid "%(value_1)s by longest streak"
 msgstr "%(value_1)s по длине рекордной серии"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:63
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:68
 msgid "%(value_1)s by current streak"
 msgstr "%(value_1)s по длине текущей серии"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:64
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:69
 msgid "%(value_1)s by streak at period end"
 msgstr "%(value_1)s по длине серии на конец периода"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:65
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:70
 msgid "Group by"
 msgstr "Группировка"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:66
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:71
 msgid "Show more (%(value_1)s)"
 msgstr "Показать ещё (%(value_1)s)"
 
-#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:67
+#: inline_translation_extraction/frontend/ui/StatisticsInsights.jsx.js:72
 msgid "Show more ranked titles"
 msgstr "Показать ещё произведения из рейтинга"
 
@@ -14877,21 +14887,40 @@ msgstr[0] "%(count)s игра"
 msgstr[1] "%(count)s игры"
 msgstr[2] "%(count)s игр"
 
-#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:37
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:31
+msgid "Ratings by Interest"
+msgstr "Оценки по интересам"
+
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:33
+msgid "Highest average personal ratings."
+msgstr "Сначала самые высокие средние оценки."
+
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:35
+msgid "%(count)s Studio"
+msgid_plural "%(count)s Studios"
+msgstr[0] "%(count)s студия"
+msgstr[1] "%(count)s студии"
+msgstr[2] "%(count)s студий"
+
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:42
 msgid "Top contributing content"
 msgstr "На что ушло больше всего времени"
 
-#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:38
+#: inline_translation_extraction/frontend/ui/StatisticsRankings.jsx.js:43
 msgid "Top ranked content"
 msgstr "Лидеры рейтинга"
 
-#: inline_translation_extraction/frontend/ui/StatisticsSummary.jsx.js:26
+#: inline_translation_extraction/frontend/ui/StatisticsSummary.jsx.js:25
 msgid "%(value_1)s: %(value_2)s. Show details"
 msgstr "%(value_1)s: %(value_2)s. Показать подробности"
 
-#: inline_translation_extraction/frontend/ui/StatisticsSummary.jsx.js:27
+#: inline_translation_extraction/frontend/ui/StatisticsSummary.jsx.js:26
 msgid "%(value_1)s of %(value_2)s"
 msgstr "%(value_1)s из %(value_2)s"
+
+#: inline_translation_extraction/frontend/ui/StatisticsSummary.jsx.js:27
+msgid "vs %(value_1)s"
+msgstr "· для сравнения — %(value_1)s"
 
 #: inline_translation_extraction/frontend/ui/StatisticsSummary.jsx.js:32
 msgid "Current streak."
@@ -15043,7 +15072,7 @@ msgstr "%(value_1)s стр."
 
 #: inline_translation_extraction/frontend/ui/statisticsInsights.mjs.js:22
 msgid "%(value_1)s Streaks"
-msgstr "Серии активности · %(value_1)s"
+msgstr "Серии · %(value_1)s"
 
 #: inline_translation_extraction/frontend/ui/webRequest.web.js.js:1
 msgid "Request failed: %(value_1)s"

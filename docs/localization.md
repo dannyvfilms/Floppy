@@ -28,8 +28,9 @@ load compiled catalogs.
 
 ## Shared UI and dynamic messages
 
-The update script uses Node and the project’s Babel parser to read the files
-under `frontend/`. It extracts literal `uiText` messages, the format string in
+The update script uses Node and the project’s Babel parser to read JavaScript,
+TypeScript, JSX, TSX and `.mjs` files under `frontend/`. It extracts literal
+`uiText` messages, the format string in
 `uiMessage`, nested defaults in `uiLabels` and both forms passed to `uiCount`.
 The parser never runs components or reads values supplied by users. Generated
 JavaScript exists only during extraction. Keep the labels static where possible

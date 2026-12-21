@@ -6,8 +6,10 @@ writes; no calls to external providers.
 """
 
 import datetime
+import re
 
 from django.utils import timezone
+from django.utils.translation import gettext, gettext_noop
 
 from app.models import MediaTypes
 
@@ -220,6 +222,24 @@ def _format_long_units(total_minutes):
     if mins or not parts:
         parts.append(f"{mins}min")
     return " ".join(parts)
+
+
+_DURATION_UNITS = {
+    "mo": gettext_noop("%(value)smo"),
+    "d": gettext_noop("%(value)sd"),
+    "h": gettext_noop("%(value)sh"),
+    "min": gettext_noop("%(value)smin"),
+}
+
+
+def format_statistics_duration(minutes, duration_format="hours_minutes"):
+    """Localize the displayed units after reading the language-independent snapshot."""
+    duration = _format_hours_minutes(minutes, duration_format)
+    return re.sub(
+        r"(\d+)(mo|d|h|min)\b",
+        lambda m: gettext(_DURATION_UNITS[m[2]]) % {"value": m[1]},
+        duration,
+    )
 
 
 def _format_hours_minutes(total_minutes, duration_format="hours_minutes"):

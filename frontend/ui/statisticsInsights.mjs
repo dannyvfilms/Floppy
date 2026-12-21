@@ -163,6 +163,10 @@ export function activityInsight(insights, selected, { totalMinutes, rangeDays })
   };
 }
 
+export function formatRating(value, digits = 1) {
+  return Number(value).toLocaleString(undefined, { maximumFractionDigits: digits, useGrouping: false });
+}
+
 export function ratingInsight(insights, selected) {
   const types = insights?.types || {};
   const kinds = selectedKinds(insights, selected);
@@ -170,9 +174,18 @@ export function ratingInsight(insights, selected) {
   const distribution = rows => labels.map((_, index) => sum(rows.map(kind => types[kind].distribution?.[index])));
   const rated = kinds.filter(kind => number(types[kind].scoreCount) > 0);
   const scored = sum(rated.map(kind => types[kind].scoreCount));
+  const exact = new Map();
+  for (const kind of kinds) {
+    for (const [value, count] of types[kind].exactScores || []) exact.set(value, (exact.get(value) || 0) + count);
+  }
+  const scaleMax = insights?.scaleMax || 10;
+  // Old snapshots only have integer buckets; the cache version prevents their
+  // use for new distributions. Never label truncated buckets as exact scores.
+  const values = new Set([...Array.from({ length: scaleMax + 1 }, (_, index) => index), ...exact.keys()]);
+  const bars = exact.size ? [...values].sort((a, b) => a - b).map(value => ({ value, count: exact.get(value) || 0 })) : [];
   return {
     labels,
-    scaleMax: insights?.scaleMax || 10,
+    scaleMax, bars,
     scored,
     unrated: Math.max(0, sum(kinds.map(kind => types[kind].total)) - scored),
     distribution: distribution(kinds),
