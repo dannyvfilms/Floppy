@@ -177,8 +177,12 @@ class EpisodeAddress:
             .filter(homes, user=user)
             .values_list(
                 "item__source", "active_episode_order_id", "item__library_media_type"
-            )[:2]
+            )
         )
+        if self.source == "tvdb":
+            native_tracked = [row for row in tracked if row[0] == "tvdb"]
+            if native_tracked:
+                tracked = native_tracked
         if len(tracked) > 1 or (
             tracked and (tracked[0][1] or tracked[0][2] == MediaTypes.ANIME.value)
         ):

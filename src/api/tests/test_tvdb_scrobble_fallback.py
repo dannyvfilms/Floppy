@@ -67,8 +67,14 @@ class TvdbScrobbleFallbackTests(FloppyApiTestCase):
             data["coordinate_source"] = coordinate_source
         return data
 
-    def post(
-        self, data, direct_origin=None, find_response=None, catalogue_conflict=False
+    def request(
+        self,
+        data,
+        direct_origin=None,
+        find_response=None,
+        catalogue_conflict=False,
+        method="post",
+        endpoint="api_scrobble",
     ):
         catalogue = Mock()
         catalogue.revisions = []
@@ -120,8 +126,8 @@ class TvdbScrobbleFallbackTests(FloppyApiTestCase):
             patch("api.fork_views_scrobble.live_playback.apply_playback_event"),
         ):
             return self.call_api(
-                "post",
-                "api_scrobble",
+                method,
+                endpoint,
                 payload=data,
                 headers=self.auth_headers,
             )
@@ -136,7 +142,7 @@ class TvdbScrobbleFallbackTests(FloppyApiTestCase):
         self.assertEqual(play.item.provider_episode_id, "10862517")
 
     def test_tvdb_series_id_uses_native_tvdb_v4_episode(self):
-        response = self.post(
+        response = self.request(
             self.payload({"tvdb": "451479"}, coordinate_source="tvdb"),
             find_response={
                 "tv_results": [{"id": 259140}],
@@ -155,7 +161,7 @@ class TvdbScrobbleFallbackTests(FloppyApiTestCase):
                 "duration_seconds": 1464,
             }
         )
-        response = self.post(
+        response = self.request(
             data,
             find_response={
                 "tv_results": [{"id": 259140}],
@@ -179,8 +185,51 @@ class TvdbScrobbleFallbackTests(FloppyApiTestCase):
         self.assertFalse(progress.completed)
         self.assertFalse(Episode.objects.filter(related_season=self.season).exists())
 
+    def test_seek_progress_uses_native_tvdb_address(self):
+        tmdb_show = Item.objects.create(
+            media_type="tv",
+            source="tmdb",
+            media_id="259140",
+            title="Ranma ½ (2024)",
+            provider_external_ids={"tmdb_id": "259140", "tvdb_id": "451479"},
+        )
+        TV.objects.create(user=self.user1, item=tmdb_show, status="In progress")
+        response = self.request(
+            {
+                "media_type": "episode",
+                "ids": {"tvdb": "451479"},
+                "series_title": "Ranma ½ (2024)",
+                "season_number": 2,
+                "episode_number": 1,
+                "coordinate_source": "tvdb",
+                "position_seconds": 240,
+                "duration_seconds": 1464,
+                "completed": False,
+            },
+            method="put",
+            endpoint="api_playback_progress",
+            find_response={
+                "tv_results": [{"id": 259140}],
+                "tv_episode_results": [
+                    {
+                        "id": 123456,
+                        "show_id": 999999,
+                        "season_number": 9,
+                        "episode_number": 9,
+                    }
+                ],
+            },
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        progress = PlaybackProgress.objects.get(
+            user=self.user1,
+            item=self.episode_item,
+        )
+        self.assertEqual(progress.position_seconds, 240)
+
     def test_direct_tvdb_v4_episode_id_uses_native_tvdb_address(self):
-        response = self.post(
+        response = self.request(
             self.payload({"tvdb": "10862517"}),
             direct_origin={
                 "episode_id": 10862517,
@@ -195,7 +244,7 @@ class TvdbScrobbleFallbackTests(FloppyApiTestCase):
     def test_tvdb_series_id_creates_missing_episode_item(self):
         self.episode_item.delete()
 
-        response = self.post(self.payload({"tvdb": "451479"}, coordinate_source="tvdb"))
+        response = self.request(self.payload({"tvdb": "451479"}, coordinate_source="tvdb"))
 
         self.assertEqual(response.status_code, 200, response.data)
         item = Item.objects.get(
@@ -255,7 +304,7 @@ class TvdbScrobbleFallbackTests(FloppyApiTestCase):
         self.assertIs(apply_verified.call_args.args[2], fallback)
 
     def test_conflicting_tvdb_observation_remains_a_conflict(self):
-        response = self.post(
+        response = self.request(
             self.payload({"tvdb": "451479"}, coordinate_source="tvdb"),
             catalogue_conflict=True,
         )
@@ -264,7 +313,7 @@ class TvdbScrobbleFallbackTests(FloppyApiTestCase):
         self.assertFalse(Episode.objects.filter(related_season=self.season).exists())
 
     def test_additional_tmdb_identity_does_not_bypass_conflict_check(self):
-        response = self.post(
+        response = self.request(
             self.payload(
                 {"tvdb": "451479", "tmdb": "259140"},
                 coordinate_source="tvdb",
