@@ -555,6 +555,8 @@ titles wrap in full; detail pages never truncate a title (F-TYPE.5).
 Many seasons → shelf. Many cast → shelf with "See all". Unknown runtime → omit from the
 facts line, never "0m".
 
+**Known gap (Android).** `AdaptivePresentationSheet` draws the iOS toolbar (Cancel, centred title, pill primary) on Android too, because only iOS has the system rail. The contract above wants Android's title left with confirm rightmost in a footer or top-bar text button. Until that is built, an Android editor sheet is a documented deviation; do not copy it as the Android reference. On a closed iPhone Duo the rail carries Close and a checkmark primary instead, and the header holds only the title and subtitle.
+
 **Platform chrome.**
 - iOS: backdrop runs under a transparent nav bar (existing `artworkBleed`); back
   chevron and actions float over the art on a material; title appears in the nav bar
