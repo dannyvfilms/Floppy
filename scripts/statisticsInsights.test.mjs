@@ -46,6 +46,21 @@ test('the overall rating counts add up by title, not by type average', () => {
   assert.deepEqual(ratingInsight(insights, ['tv']).types, []);
 });
 
+test('rating bars retain exact fractions and distinguish zero from unrated', () => {
+  const data = { scaleMax: 5, types: {
+    game: { total: 5, scoreCount: 4, exactScores: [[0, 1], [2.5, 2], [4.25, 1]] },
+    movie: { total: 1, scoreCount: 1, exactScores: [[2.5, 1]] },
+  } };
+  const model = ratingInsight(data, []);
+  assert.equal(model.scored, 5);
+  assert.equal(model.unrated, 1);
+  assert.deepEqual(model.bars.filter(bar => bar.count), [
+    { value: 0, count: 1 }, { value: 2.5, count: 3 }, { value: 4.25, count: 1 },
+  ]);
+  assert.deepEqual(ratingInsight(data, ['movie']).bars.filter(bar => bar.count), [{ value: 2.5, count: 1 }]);
+  assert.deepEqual(ratingInsight({ scaleMax: 10, types: {} }, []).bars, []);
+});
+
 test('status totals add the selected types', () => {
   const model = statusInsight(insights, []);
   assert.deepEqual(model.statuses.map(row => row.count), [3, 3]);

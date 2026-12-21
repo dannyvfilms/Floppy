@@ -460,6 +460,22 @@ rank, so the shared client merge can collapse studios with identical
 contributions without trusting the truncated contributor list. Personal tag assignments, renames and removals mark the range aggregates
 without rebuilding day rows.
 
+Average Rating uses the same range population as the score distribution: the
+canonical titles in the activity range, including qualifying titles with no
+tracked duration. A stored zero is a rating; a null score is not. The exact
+distribution retains fractional scores alongside the older integer buckets.
+Top Rated instead uses the date the score was given and remains a separate
+ranking.
+
+The shared interest dimensions also produce rating groups. Each group stores
+the complete score sum in tenths and the number of canonical rated titles,
+before retaining its highest 20 contributors per media type. The client merges
+sums and counts across selected types before ranking, and shows the sample
+size. Time and rating contributors have separate tables. Collection platform
+choices take precedence over a single catalog platform; ambiguous catalog
+platforms are omitted. Snapshot reads refresh artwork for both tables without
+recalculating groups when a dropdown changes.
+
 Signals (`app/signals.py`, `_handle_media_cache_change`) mark the days a media
 row touched; a change with no day marks the aggregate. A `pre_save`/`post_save`
 pair marks the day a Movie, Music, Podcast, Game, BoardGame, Anime, Manga, Book,

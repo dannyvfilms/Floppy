@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Icon } from './Icon';
 import { SheetBackButton } from './SheetBackButton';
@@ -12,22 +12,25 @@ import { actionIcons } from './actionIcons';
 // (Modal.jsx), which supplies the platform Modal and its close button.
 const MOBILE_MAX_WIDTH = 640;
 
+export function NavigableSheetScrollView({ back, children, ...props }) {
+  const scroll = useRef(null);
+  const parentOffset = useRef(0);
+  const drilled = Boolean(back);
+  const wasDrilled = useRef(drilled);
+  useLayoutEffect(() => {
+    if (wasDrilled.current === drilled) return;
+    wasDrilled.current = drilled;
+    scroll.current?.scrollTo?.({ y: drilled ? 0 : parentOffset.current, animated: false });
+  }, [drilled]);
+  return <ScrollView ref={scroll} {...props} keyboardShouldPersistTaps="handled" scrollEventThrottle={64}
+    onScroll={event => { if (!drilled) parentOffset.current = event.nativeEvent.contentOffset.y; }}>{children}</ScrollView>;
+}
+
 export function SheetCard({
   open, title, subtitle, back, closeLabel = 'Close', onClose, palette, fitContent = false, footer, children, CloseButton,
 }) {
   const { width, height } = useWindowDimensions();
   const mobile = width < MOBILE_MAX_WIDTH;
-  const scroll = useRef(null);
-  const offset = useRef(0);
-  const parentOffset = useRef(0);
-  const drilled = Boolean(back);
-  const wasDrilled = useRef(drilled);
-  useEffect(() => {
-    if (wasDrilled.current === drilled) return;
-    wasDrilled.current = drilled;
-    if (drilled) parentOffset.current = offset.current;
-    scroll.current?.scrollTo?.({ y: drilled ? 0 : parentOffset.current, animated: false });
-  }, [drilled]);
   // A phone sheet rises from the bottom edge; the Modal itself only fades.
   const rise = useRef(new Animated.Value(1)).current;
   useEffect(() => {
@@ -57,10 +60,9 @@ export function SheetCard({
           <Icon spec={actionIcons.x} color={palette.textMuted} size={20} />
         </CloseButton>
       </View>
-      <ScrollView ref={scroll} style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled"
-        scrollEventThrottle={64} onScroll={event => { offset.current = event.nativeEvent.contentOffset.y; }}>
+      <NavigableSheetScrollView back={back} style={styles.scroll} contentContainerStyle={styles.body}>
         {children}
-      </ScrollView>
+      </NavigableSheetScrollView>
       {footer}
     </Animated.View>
   </View>;
