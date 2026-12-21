@@ -9,7 +9,7 @@ from app.migration_operations import AddFieldIfNotExists
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("app", "0257_media_association"),
+        ("app", "0259_archive_asset_failed_url"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
