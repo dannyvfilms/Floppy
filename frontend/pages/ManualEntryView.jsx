@@ -4,7 +4,7 @@ import { Button } from '../ui/Button';
 import { DateTimePicker } from '../ui/DateTimePicker';
 import { FormField } from '../ui/MediaCardFormControls';
 import { GroupNote, GroupedSelectRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
-import { ParentPicker } from '../ui/ParentPicker';
+import { ParentPicker } from '../ui/ParentPicker.jsx';
 
 // The adapter supplies choices, form values, parent search and save behavior.
 export function ManualEntryView({ palette, options, renderPicker, draft, onChange, parent, onSelectParent, onParentQuery, onRetryParent, artist, album, onArtistQuery, onSelectArtist, onRetryArtist, onAlbumQuery, onSelectAlbum, onRetryAlbum, onSubmit, saving, message, error }) {

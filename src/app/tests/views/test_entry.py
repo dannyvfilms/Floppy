@@ -35,16 +35,10 @@ class CreateEntryViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "app/create_entry.html")
-        self.assertIn("media_types", response.context)
-
-        self.assertEqual(response.context["media_types"], MediaTypes.values)
-        self.assertContains(response, "data-parent-picker-root", count=4)
-        self.assertContains(response, "parent-artist-id")
-        self.assertContains(response, "parent-album-id")
-        self.assertNotContains(response, "onclick=\"document.getElementById('parent-tv-input')")
         soup = BeautifulSoup(response.content, "html.parser")
-        for host in soup.select("[data-parent-picker-root]"):
-            self.assertIsNotNone(host.parent.find("script", id=host["data-props-id"]))
+        host = soup.select_one("[data-manual-entry-root]")
+        self.assertIsNotNone(host, "the shared Custom Entry island mounts here")
+        self.assertIsNotNone(host.parent.find("script", id=host["data-props-id"]))
 
     def test_create_entry_post_movie(self):
         """Test creating a movie entry."""
@@ -77,15 +71,6 @@ class CreateEntryViewTests(TestCase):
 
     def test_create_entry_score_takes_a_decimal(self):
         """The score input offers tenths (step/inputmode) and a decimal posts and stores."""
-        response = self.client.get(reverse("create_entry"))
-        soup = BeautifulSoup(response.content, "html.parser")
-        score_input = soup.find("input", attrs={"name": "score"})
-        self.assertEqual(score_input.get("step"), "0.1")
-        self.assertEqual(score_input.get("inputmode"), "decimal")
-        score_transport = soup.select_one("[data-create-entry-score-value]")
-        self.assertEqual(score_transport.get("type"), "hidden")
-        self.assertTrue(score_transport.has_attr("disabled"))
-
         response = self.client.post(
             reverse("create_entry"),
             {

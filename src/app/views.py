@@ -249,7 +249,6 @@ from app.models import (
     Tag,
     Track,
 )
-from app.models.music import visible_music_catalog
 from app.music_album_views import (
     album_delete,
     album_save,
@@ -1583,24 +1582,15 @@ def _create_manual_music(request, form):
 def create_entry(request):
     """Return the form for manually adding media items."""
     if request.method == "GET":
-        media_types = MediaTypes.values
-        score_field = None
-        if request.user.ratings_enabled:
-            score_form = get_form_class(MediaTypes.MOVIE.value)(user=request.user)
-            score_form.fields["score"].widget.attrs.update(
-                {
-                    "inputmode": "decimal",
-                    "class": "w-full p-2 pr-12 bg-[var(--color-surface-strong)] rounded-md text-[var(--color-text)] border border-gray-600 focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] appearance-none [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
-                },
-            )
-            score_field = score_form["score"]
         return render(
             request,
             "app/create_entry.html",
             {
-                "media_types": media_types,
-                "default_status": helpers.default_status_for_new_entry(),
-                "score_field": score_field,
+                "manual_entry_props": {
+                    "csrfToken": get_token(request),
+                    "loading": gettext("Loading..."),
+                    "retry": gettext("Try again"),
+                },
             },
         )
 
@@ -1770,75 +1760,6 @@ def search_parent_season(request):
         request,
         "app/components/search_parent_season.html",
         {"results": parent_seasons, "query": query},
-    )
-
-
-@require_GET
-def search_parent_artist(request):
-    """Return the search results for manual music artists."""
-    query = request.GET.get("q", "").strip()
-    if len(query) <= 1:
-        payload = _parent_picker_payload(request, query, [])
-        if payload is not None:
-            return payload
-        return render(request, "app/components/search_parent_artist.html")
-
-    artists = visible_music_catalog(
-        Artist.objects.filter(name__icontains=query),
-        request.user,
-    ).order_by("name")[:5]
-    rows = [
-        {"id": artist.id, "title": artist.name, "label": artist.name}
-        for artist in artists
-    ]
-    payload = _parent_picker_payload(request, query, rows)
-    if payload is not None:
-        return payload
-    return render(
-        request,
-        "app/components/search_parent_artist.html",
-        {"results": artists, "query": query},
-    )
-
-
-@require_GET
-def search_parent_album(request):
-    """Return the search results for manual music albums."""
-    query = request.GET.get("q", "").strip()
-    if len(query) <= 1:
-        payload = _parent_picker_payload(request, query, [])
-        if payload is not None:
-            return payload
-        return render(request, "app/components/search_parent_album.html")
-
-    albums = visible_music_catalog(
-        Album.objects.filter(title__icontains=query).select_related("artist"),
-        request.user,
-    )
-    artist_id = request.GET.get("artist_id")
-    if artist_id:
-        try:
-            albums = albums.filter(artist_id=int(artist_id))
-        except (TypeError, ValueError):
-            albums = albums.none()
-    albums = albums.order_by("title")[:5]
-    rows = [
-        {
-            "id": album.id,
-            "title": album.title,
-            "label": f"{album.title} - {album.artist.name}"
-            if album.artist_id
-            else album.title,
-        }
-        for album in albums
-    ]
-    payload = _parent_picker_payload(request, query, rows)
-    if payload is not None:
-        return payload
-    return render(
-        request,
-        "app/components/search_parent_album.html",
-        {"results": albums, "query": query},
     )
 
 

@@ -100,12 +100,8 @@
               action="{% url 'music_track_play' track.id %}"
               class="inline-block ms-2">
           {% csrf_token %}
-          <button type="submit"
-                  class="p-2 bg-gray-600 hover:bg-gray-500 text-white rounded-full transition duration-300 cursor-pointer"
-                  title="{% translate "Add listen" %}"
-                  aria-label="{% translate "Add listen" %}">
-            {% include "app/icons/eye.svg" with classes="w-4 h-4" %}
-          </button>
+          {% translate "Add listen" as listen_label %}
+          {% button listen_label "surface" "sm" submit=True %}
         </form>
       {% endif %}
     </div>

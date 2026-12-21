@@ -506,8 +506,6 @@ Status: `Partial / coexisting`
 - `scripts/gamepadNavigation.test.mjs`
 - `src/static/js/searchShortcut.js`
 - `src/templates/app/components/search_local_album_cards.html`
-- `src/templates/app/components/search_parent_album.html`
-- `src/templates/app/components/search_parent_artist.html`
 - `src/templates/app/components/search_parent_season.html`
 - `src/templates/app/components/search_parent_tv.html`
 - `src/templates/app/components/search_suggestions.html`
@@ -765,9 +763,13 @@ Song and podcast episode consumers in `fill_track_song.html` mount TrackDialog t
 
 The podcast show page, paginated episode rows, post-save replacement row and episode track modal share one episode/show/history adapter contract in `src/app/podcast_views.py`. The post-save row now carries the same episode description, episode-or-show artwork and runtime as the first page, and every surface reads one newest-first completed-play list. No template or reusable component changed, so presentation ownership and retirement conditions above are unchanged. Tests: `app.tests.views.test_podcast_show_detail`. Browser, iOS and Android rendering were not recaptured for this data-only change; the existing Chromium podcast coverage above still applies.
 
-Shared `ManualEntryView` is consumed by native `SearchScreen` create-entry mode and the shell /create route. Search transport supplies structured options, owner-scoped parents and web-form validation. Music adds Artist, optional Album, track number and disc number fields; selecting an artist resets the album search, and the server rejects a mismatched pair. Browser manual-entry/remaining popup consumers stay server-owned until parity and web adoption. Expo searched and selected Deep Field, created season 99, and the test entry was removed and verified absent. The music variant of this form rendered on a booted iPhone 16 Pro and on the Android emulator; Android created a manual Artist -> Album -> Track entry against a local server. iOS/Android detail and picker flows beyond that create run remain unverified, Primitives.
+Shared `ManualEntryView` is consumed by native `SearchScreen` create-entry mode and, on the web, by the /create page through the `mountManualEntry` adapter; both drive it with `useManualEntryForm` over the shared search transport (cookie session and CSRF in the browser). Search transport supplies structured options, owner-scoped parents and web-form validation. Music adds Artist, optional Album, track number and disc number fields; selecting an artist resets the album search, and the server rejects a mismatched pair. Browser manual-entry/remaining popup consumers stay server-owned until parity and web adoption. Expo searched and selected Deep Field, created season 99, and the test entry was removed and verified absent. The music variant of this form rendered on a booted iPhone 16 Pro and on the Android emulator; Android created a manual Artist -> Album -> Track entry against a local server. iOS/Android detail and picker flows beyond that create run remain unverified, Primitives.
 
 - `frontend/pages/ManualEntryView.jsx`
+- `frontend/pages/mountManualEntry.jsx`
+- `frontend/pages/useManualEntryForm.js`
+- `frontend/ui/searchTransportCore.js`
+- `frontend/ui/payloadGuard.js`
 
 Status: `Partial / coexisting`
 

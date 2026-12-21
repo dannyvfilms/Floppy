@@ -317,8 +317,6 @@ urlpatterns = [
         views.search_parent_season,
         name="search_parent_season",
     ),
-    path("search/parent_artist", views.search_parent_artist, name="search_parent_artist"),
-    path("search/parent_album", views.search_parent_album, name="search_parent_album"),
     path("statistics", views.statistics, name="statistics"),
     path("statistics/refresh", views.refresh_statistics, name="refresh_statistics"),
     path(

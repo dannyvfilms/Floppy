@@ -2900,22 +2900,6 @@ def parent_picker_react(context, kind):
                 "Please try a different search term.",
             ),
         },
-        "artist": {
-            "url": reverse("search_parent_artist"),
-            "placeholder": _("Search for an artist..."),
-            "empty": _(
-                'No artists found matching "%(query)s". '
-                "Create a new artist instead.",
-            ),
-        },
-        "album": {
-            "url": reverse("search_parent_album"),
-            "placeholder": _("Search for an album..."),
-            "empty": _(
-                'No albums found matching "%(query)s". '
-                "Create a new album instead.",
-            ),
-        },
     }
     picker = pickers[kind]
     return {
