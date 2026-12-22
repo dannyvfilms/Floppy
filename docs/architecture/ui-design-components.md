@@ -523,6 +523,7 @@ current 24-radius native grouped container is the iOS 26 large-inset look; keep 
 - Must: every icon-only button has an accessible label.
 - Must: the button keeps its width through idle, busy and done, and a filled danger button never rests on a page.
 - Must: targets are at least 44 pt on iOS, 48 dp on Android, 24 px on web (32 px for primary controls).
+- Must: the primary that commits a full-page form is `lg`, sits at the trailing edge under the last group and keeps its label while busy (C-ACTION.5).
 - Default: destructive actions sit apart by at least 16 or a divider; commit placement per C-ACTION.5.
 - Must: a rare or role-restricted command (an administrator's merge, a cleanup) is an item in the page's More actions overflow menu, never a standing button (C-ACTION.7).
 - Must: a sheet's commit sits in its toolbar or footer, not in the body, and a destructive commit asks in a confirmation (C-ACTION.5).
@@ -561,6 +562,9 @@ Android: dialog actions bottom-right as text buttons, confirm rightmost; full-sc
 dialog has "Save" text trailing in the top bar. Web: footer, right-aligned, primary
 rightmost. FormSaveBar is for persistent preferences only (existing rule); it pins to
 the bottom with `panel` surface and appears only when dirty.
+A full-page form (not a sheet or dialog) has no nav bar to hold its commit: the primary is
+`lg` (44 pt iOS, 48 dp Android), trailing, directly under the last group, and the label
+stays "Create Entry" while busy with a spinner beside it (C-ACTION.3), never "Creating...".
 
 **C-ACTION.6 Contextual actions.** When an action applies to one item among many
 (cards, rows), do not show a filled button per item. Use the overflow menu or the
@@ -583,6 +587,8 @@ opens a sheet or confirmation; the menu item never performs a destructive change
 - Must: an empty filter shows what it filters ("Capabilities", "Media types"), never a truncated "All ...", and takes the same outline as the search field beside it.
 - Must: every selected state has a non-colour indicator and every trigger shows the current value.
 - Must: a trigger never looks like a primary button.
+- Must: on iOS a select row opens the system menu (`renderPicker={renderSelectRowPicker}` on `GroupedSelectRow`); a screen that omits it shows the shared sheet instead.
+- Must: options are plain `{ value, label }`; an option `icon` is an already-rendered node, never an icon spec.
 - Default: segmented controls stop at 4 segments; menu destructive items last, after a divider.
 - Review: Android frames show segmented buttons or chips, not the iOS segmented control.
 
@@ -636,6 +642,8 @@ between every item. Width: max(trigger width, 200), max 320.
 - Must: explanatory text under a group is at most two lines on a phone (about 100 characters); longer text is cut to two lines with "More".
 - Must: all labels in a group start on the same x; the whole row is the target of a switch or navigation row.
 - Must: no card inside a group.
+- Must: a trailing placeholder is one to three words that fit on one line beside the label at 390 pt ("Optional", "Enter a name"); it never repeats or explains the label. Longer help is a footer under the group.
+- Must: a wide control (a date field, a picker with search) is a labelled field under the group, not a trailing value; the group holds only values that fit on the row.
 - Must: a sheet that chooses between items uses one-word select rows (Remove, Keep) and shows the outcome as value rows in a second group (C-ROW.6).
 - Default: groups that sit side by side have the same structure and footers of the same length, so their rows and buttons line up.
 - Default: Android shows values as supporting text and no chevrons; web labels sit above inputs; iOS keeps inset grouped rows.
@@ -680,6 +688,13 @@ platform), value row (opens selector), switch row (whole row toggles), editable 
 management row (leading art or icon, primary + meta, trailing overflow — one primary
 target plus one sibling menu per the interaction contract), expandable row (chevron
 rotates 90°/180°, body indented to label start).
+
+**C-ROW.7 Placeholders and wide controls.** The trailing slot is what is left after the
+label, so it holds a value or a short hint. A hint that is clipped ("Or enter a new artist
+name") is a defect; shorten it, or move the sentence into the group footer. A date field
+needs the full width: place it under the group with its own label and keep the group to
+rows whose value fits. Parent and artist search boxes follow the same rule: a labelled
+field above or below the group, not a row.
 
 **C-ROW.5 Multiline.** Labels wrap; the trailing value wraps under the label when the
 label needs more than 60 % of the width. Leading and trailing items align to the
