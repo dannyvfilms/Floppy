@@ -780,6 +780,22 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         expect(current).to_be_in_viewport(ratio=0.95)
         self.assertEqual(self.errors, [])
 
+    def test_current_tab_stays_in_view_when_the_settings_frame_mounts_last(self):
+        """The frame moves the page into itself; the tab row must keep its place."""
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        held = []
+        self.page.route("**/static/ui/mountSettingsView-*.js", lambda route: held.append(route))
+        self.page.goto(f"{self.live_server_url}/settings/providers/plex?tab=activity")
+        current = self.page.get_by_test_id("provider-page").get_by_role("tab", name="Activity")
+        # Sub-pixel rounding can leave a fraction of a pixel outside the row.
+        expect(current).to_be_in_viewport(ratio=0.95)
+        frame = self.page.locator("[data-settings-view-root]")
+        self.assertIsNone(frame.get_attribute("data-react-mounted"))
+        held.pop().continue_()
+        expect(frame).to_have_attribute("data-react-mounted", "true")
+        expect(current).to_be_in_viewport(ratio=0.95)
+        self.assertEqual(self.errors, [])
+
     def test_overview_and_directory_are_single_grouped_lists(self):
         """Both surfaces draw one grouped card at every width, with no overflow."""
         for width in (390, 1135, 1280, 1440):

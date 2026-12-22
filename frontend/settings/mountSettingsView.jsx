@@ -59,12 +59,26 @@ function ServerContent({ node }) {
   return <View ref={attach} style={{ minWidth: 0 }} />;
 }
 
+// The browser forgets the scroll position of everything inside a node that moves,
+// without a scroll event. A provider's tabs can mount before this frame does, so
+// their row would jump back to its start and hide the current tab.
+function rememberScroll(node) {
+  const scrolled = [...(node?.querySelectorAll('*') || [])]
+    .filter(element => element.scrollLeft || element.scrollTop)
+    .map(element => [element, element.scrollLeft, element.scrollTop]);
+  return () => scrolled.forEach(([element, left, top]) => {
+    element.scrollLeft = left;
+    element.scrollTop = top;
+  });
+}
+
 const webStickyNav = { position: 'sticky', top: 80, maxHeight: 'calc(100vh - 7rem)', overflowY: 'auto', borderRadius: 8 };
 
 export function mountSettingsView(host, props) {
   const content = host.querySelector('[data-settings-page-content]');
   const Page = PAGES[props.page];
   const contentSlot = content ? <ServerContent node={content} /> : null;
+  const restoreScroll = rememberScroll(content);
   // Web only: keep the long menu in view and scroll it on its own (#1525).
   const dispose = mountRoot(host, <SettingsView navColumnStyle={webStickyNav}
     active={props.active}
@@ -78,6 +92,7 @@ export function mountSettingsView(host, props) {
       ? <Page heading={false} content={contentSlot} labels={props.labels} palette={pagePalette} />
       : contentSlot}
   </SettingsView>);
+  restoreScroll();
   // Anchors rendered by React are new to HTMX. Boost only the navigation card so
   // settings links keep the body-swap behavior and content links keep their
   // normal navigation, matching the server fallback.
