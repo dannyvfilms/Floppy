@@ -39,7 +39,7 @@ export function MetadataSection({
         options={spec.options} onChange={({ target }) => change(target.value)} filter popover palette={palette} />;
     } else if (spec.type === 'date') {
       control = <GroupedRow icon={icon} label={spec.label} lock={lock} wrap palette={palette}>
-        <DateTimePicker value={values[spec.name] ?? ''} onChange={change} palette={palette} />
+        <DateTimePicker compact value={values[spec.name] ?? ''} onChange={change} palette={palette} />
       </GroupedRow>;
     } else {
       control = <GroupedTextRow icon={icon} label={spec.label} required={spec.required}
