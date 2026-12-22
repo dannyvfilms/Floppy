@@ -28,7 +28,7 @@ import { overallSummary } from './ratingScaleModel';
 import { EDITION_REQUIRED_MESSAGE } from './floppyIdentity';
 
 const MOBILE_WEB_MAX_WIDTH = 1024;
-// C-ROW.7: the desktop editor's label column.
+// C-ROW.8: the desktop editor's label column.
 const LABEL_COLUMN = 104;
 // Touch rows need more room for a date and a time beside the label.
 const TOUCH_COLUMN = 320;

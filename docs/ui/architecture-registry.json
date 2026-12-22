@@ -4903,7 +4903,7 @@
           "action"
         ],
         "kind": "extension",
-        "reuse": "GroupedRows with the shared action buttons for the Home prompt and the Access settings list"
+        "reuse": "RowGroup and GroupedRow with Button for the Home prompt, GroupedSwitchRow for Always add, and RowGroup for the Access settings list"
       },
       "verification": {
         "web": {

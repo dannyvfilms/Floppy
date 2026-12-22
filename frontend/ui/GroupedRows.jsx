@@ -39,7 +39,7 @@ export function groupPalette(palette) {
 
 export const SWATCHES = ['#3486e8', '#df5b26', '#1c9e76', '#d99700', '#999792'];
 
-// C-ROW.7: in a desktop editor the labels of a group share one narrow column and every value starts right
+// C-ROW.8: in a desktop editor the labels of a group share one narrow column and every value starts right
 // beside it. `RowGroup labelWidth` sets it for all its rows; without it rows keep their trailing values.
 const LabelColumnContext = createContext(0);
 export const useLabelColumn = () => useContext(LabelColumnContext);
@@ -131,7 +131,7 @@ export function RowGroup({ title, accessory, intro, note, headingLevel = 4, test
         </View>)}
       </View></LabelColumnContext.Provider>
     </GroupSurface> : null}
-    {note ? <GroupNote palette={palette}>{note}</GroupNote> : null}
+    {note ? <GroupNote palette={palette} variant={variant}>{note}</GroupNote> : null}
   </View>;
 }
 
@@ -151,10 +151,10 @@ export function Explanation({ style, moreColor, children, length = typeof childr
 }
 
 // Explanatory text that belongs to a group but sits outside its card.
-export function GroupNote({ children, tone, palette: suppliedPalette }) {
+export function GroupNote({ children, tone, variant, palette: suppliedPalette }) {
   const palette = groupPalette(suppliedPalette);
   const color = tone === 'danger' ? palette.danger : tone === 'success' ? palette.success : palette.textMuted;
-  const style = [styles.groupNote, groupedVariant() !== 'web' && styles.groupNoteNative, { color }];
+  const style = [styles.groupNote, groupedVariant(variant) !== 'web' && styles.groupNoteNative, { color }];
   // Messages (tone) are never cut off.
   if (tone) return <Text accessibilityRole={tone === 'danger' ? 'alert' : undefined}
     accessibilityLiveRegion="polite" style={style}>{children}</Text>;
@@ -437,7 +437,7 @@ const styles = StyleSheet.create({
   rowLabelHovered: { textDecorationLine: 'underline' },
   expandEnd: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
   groupRowMultiline: { paddingVertical: 8 },
-  // C-ROW.7. The label column's width comes from the group.
+  // C-ROW.8. The label column's width comes from the group.
   columnRow: { minHeight: 42, justifyContent: 'flex-start', gap: 12 },
   columnValue: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' },
   columnText: { fontSize: 14, textAlign: 'left' },
