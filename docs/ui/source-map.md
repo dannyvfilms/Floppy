@@ -1168,7 +1168,7 @@ Status: `Partial / coexisting`
 
 ## SET-PREFERENCES
 
-SelectField exposes optional trigger, text and label styles for the native manual-entry form; defaults preserve existing consumers. The Default End Date browser preference uses this shared control through a DOM-only portal adapter and keeps the server `<select>` active as a fallback. Browser: React preference save and fallback save verified; screenshot reviewed. iOS and Android not verified.
+SelectField exposes optional trigger, text and label styles for the native manual-entry form; defaults preserve existing consumers. The Default End Date browser preference uses this shared control through a DOM-only portal adapter and submits through a hidden input that holds the saved value if the script does not load. Browser: React preference save and save without the script verified; screenshot reviewed. iOS and Android not verified.
 
 Status: `Partial / coexisting`
 

@@ -241,8 +241,10 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         self.assertEqual(self.user.default_edit_entry_date, "no_date")
         self.assertEqual(self.errors, [])
 
-    def test_default_end_date_server_fallback_saves_without_react_bundle(self):
-        """The native select fallback remains usable if the settings island fails."""
+    def test_default_end_date_is_kept_when_saving_without_react_bundle(self):
+        """Saving other preferences keeps the choice if the settings island fails."""
+        self.user.default_edit_entry_date = "no_date"
+        self.user.save(update_fields=["default_edit_entry_date"])
         self.block_renderer = True
         for target, return_value in (
             ("users.views.tmdb.watch_provider_regions", []),
@@ -254,9 +256,9 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         response = self.page.goto(f"{self.live_server_url}/settings/preferences")
         self.assertEqual(response.status, 200)
 
-        fallback = self.page.locator('select[name="default_edit_entry_date"]')
-        expect(fallback).to_be_visible()
-        fallback.select_option("no_date")
+        expect(
+            self.page.get_by_text("Default End Date: No End Date"),
+        ).to_be_visible()
         form = self.page.locator('form[x-data="formDirtyTracker()"]')
         with self.page.expect_response(
             lambda item: item.request.method == "POST"

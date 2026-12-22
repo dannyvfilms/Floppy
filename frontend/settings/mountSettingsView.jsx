@@ -70,33 +70,23 @@ const preferenceFieldPalette = {
 };
 
 function DefaultEditEntryDateField({ field }) {
-  const fallback = field?.querySelector('[data-default-edit-entry-date-fallback]');
-  const fallbackSelect = fallback?.querySelector('select[name="default_edit_entry_date"]');
   const reactRoot = field?.querySelector('[data-default-edit-entry-date-react]');
   const valueInput = field?.querySelector('[data-default-edit-entry-date-value]');
-  const [value, setValue] = useState(fallbackSelect?.value || 'current_date');
+  const choices = field?.querySelector('#default-edit-entry-date-choices');
+  const [value, setValue] = useState(valueInput?.value || 'current_date');
+  const [ready, setReady] = useState(false);
 
+  // The server text names the saved choice until the shared control takes its place.
   useEffect(() => {
-    if (!fallback || !fallbackSelect || !reactRoot || !valueInput) return undefined;
-    valueInput.value = fallbackSelect.value;
-    valueInput.disabled = false;
-    fallbackSelect.disabled = true;
-    fallback.hidden = true;
-    reactRoot.hidden = false;
-    return () => {
-      fallbackSelect.value = valueInput.value;
-      fallbackSelect.disabled = false;
-      valueInput.disabled = true;
-      fallback.hidden = false;
-      reactRoot.hidden = true;
-    };
-  }, [fallback, fallbackSelect, reactRoot, valueInput]);
+    if (!reactRoot) return undefined;
+    const saved = Array.from(reactRoot.childNodes);
+    reactRoot.replaceChildren();
+    setReady(true);
+    return () => reactRoot.replaceChildren(...saved);
+  }, [reactRoot]);
 
-  if (!fallbackSelect || !reactRoot || !valueInput) return null;
-  const options = Array.from(fallbackSelect.options, option => ({
-    value: option.value,
-    label: option.textContent || '',
-  }));
+  if (!ready || !valueInput || !choices) return null;
+  const options = JSON.parse(choices.textContent).map(([option, label]) => ({ value: option, label }));
   const change = event => {
     const nextValue = String(event.target.value);
     setValue(nextValue);
