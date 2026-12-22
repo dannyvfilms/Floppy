@@ -1,7 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from './Button';
 import { Badge } from './Badge';
+import { DropdownItem, DropdownMenu } from './DropdownMenu';
+import { actionIcons } from './actionIcons';
+import { GroupedRow, GroupedSelectRow, RowGroup } from './GroupedRows';
+import { IconButton } from './IconButton';
 import { DetailMetadata } from './DetailSecondary';
 import { DetailSynopsis } from './DetailComposition';
 import { MusicAlbumGrid } from './MusicAlbumCard';
@@ -85,7 +89,7 @@ function Genres({ values, palette }) {
 }
 
 export function ArtistPage({ artist, albums = [], palette, cardPalette, formatDate, renderScore, renderProviderScore,
-  renderNotes, onOpenAlbum, onOpenArtist, onTrack, onHistory, onRate, onSyncMembers, onOpenNotes, onMoreAlbums }) {
+  renderNotes, onOpenAlbum, onOpenArtist, onTrack, onHistory, onRate, onSyncMembers, onOpenNotes, onMoreAlbums, onMergeAlbums }) {
   const collection = artist.collection || {};
   const facts = [fact('type', 'TYPE', artist.type), fact('origin', 'ORIGIN', artist.origin),
     fact('formed', artist.type === 'Group' ? 'FORMED' : 'BORN', artist.formed),
@@ -104,6 +108,7 @@ export function ArtistPage({ artist, albums = [], palette, cardPalette, formatDa
       <View style={styles.scores}>
         {renderProviderScore?.(artist.musicbrainz?.rating, artist.musicbrainz?.votes)}
         {renderScore(artist.score, onRate)}
+        {onMergeAlbums ? <ArtistMoreMenu palette={palette} onMergeAlbums={onMergeAlbums} /> : null}
       </View>
       <Actions>
         <Button label={artist.status || 'Add to Library'} onPress={onTrack} />
@@ -135,6 +140,56 @@ export function ArtistPage({ artist, albums = [], palette, cardPalette, formatDa
         </View>)}
       </Section>
     </MusicDetailLayout>
+  </View>;
+}
+
+/** Duplicate-album picker content; the host supplies the sheet, its Merge commit and the confirmation (C-ACTION.5). */
+export function AlbumMergePicker({ groups = [], palette, sourceId, survivorId, plan, busy = false, error,
+  onPickSource, onPickSurvivor, onPreview }) {
+  const ready = sourceId != null && survivorId != null && sourceId !== survivorId;
+  // Preview as soon as a valid pair is chosen, so the sheet needs no separate Preview button.
+  useEffect(() => { if (ready && !plan && !error) onPreview?.(); }, [sourceId, survivorId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const albumLine = album => [album.releaseType || 'Unknown type', album.year,
+    album.trackCount != null ? count(album.trackCount, 'track', 'tracks') : null].filter(Boolean).join(' · ');
+  // Duplicates share a title, so a row names type, year and tracks; the title is added only when groups differ.
+  const options = groups.flatMap(group => group.albums.map(album => ({
+    value: album.id, label: groups.length > 1 ? `${albumLine(album)} · ${group.title}` : albumLine(album) })));
+  const pick = (label, value, onPick) => <GroupedSelectRow label={label} name={label} options={options} value={value}
+    placeholder="Choose" palette={palette} onChange={event => onPick(event.target.value)} />;
+  const notes = plan ? [...(plan.warnings || []), ...(plan.blockedReasons || [])] : [];
+  return <View style={styles.section}>
+    {error ? <Text accessibilityRole="alert" style={[styles.body, { color: palette.danger || palette.textSecondary }]}>{error}</Text> : null}
+    {!groups.length
+      ? <Text style={[styles.body, { color: palette.textMuted }]}>No duplicate albums for this artist.</Text>
+      : <>
+        <RowGroup palette={palette} note="Permanent. Affects every user's library.">
+          {pick('Remove', sourceId, onPickSource)}
+          {pick('Keep', survivorId, onPickSurvivor)}
+        </RowGroup>
+        {plan ? <RowGroup palette={palette} title="Result" note={notes.length ? notes.join(' ') : undefined}>
+          <GroupedRow label="Tracks matched" value={String(plan.counts.matchedTracks)} palette={palette} />
+          <GroupedRow label="Tracks moved over" value={String(plan.counts.movedTracks)} palette={palette} />
+          <GroupedRow label="Your plays moved" value={String(plan.viewer.sourceListens)} palette={palette} />
+        </RowGroup> : null}
+        {plan && !plan.eligible ? <Text style={[styles.body, { color: palette.textSecondary }]}>Blocked. Nothing was changed.</Text> : null}
+      </>}
+  </View>;
+}
+
+export function ArtistMoreMenu({ palette, onMergeAlbums, triggerStyle }) {
+  const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState(null);
+  const trigger = useRef(null);
+  function show() {
+    if (trigger.current?.measureInWindow) {
+      trigger.current.measureInWindow((x, y, width, height) => { setAnchor({ x, y, width, height }); setOpen(true); });
+    } else { setAnchor(null); setOpen(true); }
+  }
+  return <View ref={trigger} collapsable={false}>
+    <IconButton icon={actionIcons.ellipsis} label="More actions" size={44} palette={palette} style={triggerStyle} onPress={show} />
+    <DropdownMenu open={open} anchor={anchor} palette={palette} closeLabel="Close menu" onClose={() => setOpen(false)}>
+      <DropdownItem label="Merge albums" palette={palette} onPress={() => { setOpen(false); onMergeAlbums?.(); }} />
+    </DropdownMenu>
   </View>;
 }
 

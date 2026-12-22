@@ -7995,6 +7995,18 @@
       "register": "ARTWORK",
       "purpose": "Browser mount for the shared edition picker over the existing search and selection forms."
     },
+    "frontend/ui/mountAlbumMergeIsland.jsx": {
+      "register": "MUSIC",
+      "purpose": "Browser adapter for the superuser-only Merge albums action: mounts the shared AlbumMergePicker in a modal over the artist page and calls the same /api/v1 album-merge endpoints as the app, with the session cookie and CSRF token.",
+      "design": {
+        "families": [
+          "selection",
+          "confirmation"
+        ],
+        "kind": "composition",
+        "reuse": "DropdownMenu and DropdownItem carry the More actions command; RatingSheet presents the shared AlbumMergePicker and ConfirmDialog confirms the merge, no new control"
+      }
+    },
     "frontend/ui/mountMarkdownIslands.jsx": {
       "register": "NOTES",
       "purpose": "Browser integration for the shared Markdown editor and preview: mount over the server note field and preview placeholder, mirror typed text into the enclosing Django textarea, resolve theme tokens and translated labels, and re-initialize after full and htmx loads while keeping the server fallback."
