@@ -725,7 +725,11 @@ def _get_or_create_artist(
         # prefer one without an MBID to avoid hijacking an unrelated namesake.
         artist = (
             _find_library_artist(name, event)
-            or Artist.objects.filter(name__iexact=name, musicbrainz_id__isnull=True)
+            or Artist.objects.filter(
+                name__iexact=name,
+                musicbrainz_id__isnull=True,
+                source="musicbrainz",
+            )
             .order_by("id")
             .first()
         )
@@ -816,7 +820,7 @@ def _get_or_create_album(
 
     if not album:
         for candidate in Album.objects.filter(
-            artist=artist, title__iexact=title,
+            artist=artist, title__iexact=title, source="musicbrainz",
         ).order_by("id"):
             if not _identity_conflicts(candidate):
                 album = candidate
@@ -824,7 +828,7 @@ def _get_or_create_album(
     if not album:
         # Fuzzy match by normalized title to avoid near-duplicate creation,
         # still refusing a row whose known identity contradicts the listen.
-        for existing in Album.objects.filter(artist=artist):
+        for existing in Album.objects.filter(artist=artist, source="musicbrainz"):
             if (
                 _normalize(existing.title) == normalized_title
                 and not _identity_conflicts(existing)
@@ -877,7 +881,7 @@ def _get_or_create_album(
     # Find all albums with the same normalized title for deduplication
     matching_albums = [
         a
-        for a in Album.objects.filter(artist=artist)
+        for a in Album.objects.filter(artist=artist, source="musicbrainz")
         if _normalize(a.title) == normalized_title
     ]
     if len(matching_albums) > 1:
@@ -891,13 +895,22 @@ def _get_or_create_track(metadata: ResolvedMusicMetadata, album: Album) -> Track
     title = metadata.track_title or "Unknown Track"
     track = None
 
-    def _position_taken(disc_number, exclude_id=None):
-        """Return the track holding this listen's number on a disc, if any."""
+    def _position_taken(disc_number, exclude_id=None, *, any_source=False):
+        """Return the track holding this listen's number on a disc, if any.
+
+        Identity matching looks at provider tracks only. A manual track is never
+        the same song as a scrobble, but it still occupies its number, so the
+        collision checks pass ``any_source`` to keep the unique position safe.
+        """
         if not metadata.track_number:
             return None
+        tracks = album.tracklist.all() if any_source else album.tracklist.filter(
+            source="musicbrainz",
+        )
         return (
-            album.tracklist.filter(
-                disc_number=disc_number, track_number=metadata.track_number
+            tracks.filter(
+                disc_number=disc_number,
+                track_number=metadata.track_number,
             )
             .exclude(id=exclude_id)
             .first()
@@ -911,12 +924,13 @@ def _get_or_create_track(metadata: ResolvedMusicMetadata, album: Album) -> Track
             # Position is scoped to its disc: disc 2 track 1 is a different
             # recording from disc 1 track 1.
             by_number = album.tracklist.filter(
+                source="musicbrainz",
                 disc_number=metadata.disc_number,
                 track_number=metadata.track_number,
             ).first()
             if by_number:
                 return by_number
-        for existing in album.tracklist.all():
+        for existing in album.tracklist.filter(source="musicbrainz"):
             if _normalize(existing.title) == normalized_title:
                 return existing
         return None
@@ -925,7 +939,8 @@ def _get_or_create_track(metadata: ResolvedMusicMetadata, album: Album) -> Track
         # A tracklist can list one recording twice, so take the first.
         track = (
             album.tracklist.filter(
-                musicbrainz_recording_id=metadata.musicbrainz_recording_id
+                source="musicbrainz",
+                musicbrainz_recording_id=metadata.musicbrainz_recording_id,
             )
             .order_by("id")
             .first()
@@ -941,7 +956,11 @@ def _get_or_create_track(metadata: ResolvedMusicMetadata, album: Album) -> Track
                     album=album,
                     musicbrainz_recording_id=metadata.musicbrainz_recording_id,
                     title=title,
-                    track_number=None if holder else metadata.track_number,
+                    track_number=(
+                        None
+                        if holder or _position_taken(disc_number, any_source=True)
+                        else metadata.track_number
+                    ),
                     disc_number=disc_number,
                     duration_ms=metadata.duration_ms,
                 )
@@ -950,11 +969,17 @@ def _get_or_create_track(metadata: ResolvedMusicMetadata, album: Album) -> Track
         if existing:
             track = existing
         else:
+            disc_number = metadata.disc_number or 1
             track, _ = Track.objects.get_or_create(
                 album=album,
                 title=title,
-                track_number=metadata.track_number,
-                disc_number=metadata.disc_number or 1,
+                track_number=(
+                    None
+                    if _position_taken(disc_number, any_source=True)
+                    else metadata.track_number
+                ),
+                disc_number=disc_number,
+                source="musicbrainz",
                 defaults={
                     "duration_ms": metadata.duration_ms,
                 },
@@ -972,7 +997,9 @@ def _get_or_create_track(metadata: ResolvedMusicMetadata, album: Album) -> Track
             track.musicbrainz_recording_id or metadata.musicbrainz_recording_id
         ),
     }
-    if _position_taken(metadata.disc_number or track.disc_number, track.id):
+    if _position_taken(
+        metadata.disc_number or track.disc_number, track.id, any_source=True,
+    ):
         del updates["track_number"], updates["disc_number"]
 
     changed_fields = []
@@ -992,7 +1019,8 @@ def _dedupe_null_tracks(album: Album, keep_track: Track, normalized_title: str) 
     duplicates = [
         extra.id
         for extra in album.tracklist.exclude(id=keep_track.id).filter(
-            track_number__isnull=True
+            source="musicbrainz",
+            track_number__isnull=True,
         )
         if _normalize(extra.title) == normalized_title
     ]
@@ -1008,6 +1036,8 @@ def _dedupe_null_tracks(album: Album, keep_track: Track, normalized_title: str) 
 
 def is_incomplete_album(album: Album) -> bool:
     """Heuristic to detect placeholder/partial albums that should be replaced."""
+    if album.source == "manual":
+        return False
     missing_mb = (
         not album.musicbrainz_release_id and not album.musicbrainz_release_group_id
     )
@@ -1024,7 +1054,7 @@ def dedupe_artist_albums(artist: Artist) -> None:
     placeholder whose tracks all match the known album. Deliberately
     separate same-title releases stay separate.
     """
-    albums = list(Album.objects.filter(artist=artist))
+    albums = list(Album.objects.filter(artist=artist, source="musicbrainz"))
     groups = {}
     for album in albums:
         norm = _normalize(album.title or "")
@@ -1521,7 +1551,7 @@ def _ensure_trackers(user, artist: Artist, album: Album, played_at):
 
 def _maybe_refresh_album_cover(album: Album) -> None:
     """Fetch cover art for an album if missing."""
-    if not album:
+    if not album or album.source == "manual":
         return
     if album.image and album.image != settings.IMG_NONE:
         return
@@ -1543,6 +1573,7 @@ def _prefetch_missing_covers(artist: Artist, force: bool = False) -> None:
         return
     albums_with_mbids = Album.objects.filter(
         artist=artist,
+        source="musicbrainz",
     ).filter(
         models.Q(musicbrainz_release_id__isnull=False)
         | models.Q(musicbrainz_release_group_id__isnull=False),

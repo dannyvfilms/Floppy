@@ -546,3 +546,18 @@ class ManualMergeWebTests(TestCase):
         self.client.force_login(demo_admin)
         self.assertNotContains(self._artist_page(), "data-album-merge-root")
         self.assertTrue(Album.objects.filter(id=self.unknown.id).exists())
+
+
+class ManualAlbumMergeTests(TestCase):
+    """A manually created album is private to its creator and never merged."""
+
+    def test_manual_album_is_not_merged_in_either_direction(self):
+        artist = Artist.objects.create(name="Band")
+        known = Album.objects.create(artist=artist, title="Record")
+        manual = Album.objects.create(
+            artist=artist, title="Record", source=Sources.MANUAL.value,
+        )
+
+        for source, survivor in ((manual, known), (known, manual)):
+            self.assertTrue(automatic_blocked_reasons(source, survivor))
+            self.assertFalse(plan_album_merge(source, survivor)["eligible"])
