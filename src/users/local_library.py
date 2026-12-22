@@ -11,8 +11,10 @@ from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
+from app.cache_utils import clear_library_view_caches
 from app.models.choices import MediaTypes, Sources, Status
 from app.models.item import Item
+from integrations.imports.helpers import publish_everything
 from users.demo import ensure_demo_user
 
 LOCAL_USERNAME = "sample"
@@ -312,6 +314,9 @@ def seed_local_library():
             touched += 1
         _seed_music(user, played)
         touched += 1
+        # The rows are written without save(), so refresh the pages here.
+        clear_library_view_caches(user.id)
+        publish_everything(user.id)
     _seed_cast()
     return touched
 
