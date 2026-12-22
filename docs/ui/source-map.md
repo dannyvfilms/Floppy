@@ -205,9 +205,12 @@ Shared React Button owns disabled and busy semantics in the universal implementa
 
 2026-12-21: `Button` owns its corner on every platform (`Button.jsx`, `Button.web.jsx`, `frontend/ui/controls.css`); screen palettes declare no button `radius`, checked by `scripts/buttonShape.test.mjs`. Hand-written template buttons use `ui-corner` (`src/static/css/input.css`), found by `scripts/templateButtons.mjs` in the same test.
 
+2026-12-22: `Button` owns its height and touch target (`Button.jsx`, `Button.web.jsx`, `IconButton.jsx`, `buttonSize.web.js`, `buttonSize.native.js`, `controls.css`), checked by `scripts/buttonSize.test.mjs`.
+
 Portable Button presentation also supports opt-in palette sizing for native provider/setup consumers; explicit size wins and the web small default stays unchanged. Browser size/radius fixes await final comparison; current iOS/Android interaction verification is open. Existing adapter/legacy consumers retire with their owning forms.
 
 - `frontend/ui/Button.jsx`
+- `frontend/ui/buttonSize.js`, `frontend/ui/buttonSize.web.js`, `frontend/ui/buttonSize.native.js` (button heights and touch targets)
 - `frontend/ui/Button.native.jsx`
 - `frontend/ui/Button.web.jsx`
 

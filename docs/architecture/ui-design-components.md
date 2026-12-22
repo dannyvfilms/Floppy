@@ -545,6 +545,10 @@ current 24-radius native grouped container is the iOS 26 large-inset look; keep 
 Sizes: `sm` (32 web / 36 native min height, label 13), `md` (36 / 44), `lg` (44 / 50,
 label 16 web, 17 iOS, 14 Android). On touch platforms the visual may be smaller than
 the target; extend the hit area (`hitSlop`) to 44 pt / 48 dp.
+The shared `Button` sets all of this: `buttonSize.native.js` and `buttonSize.js` hold the
+numbers, `controls.css` draws the web ones, and `scripts/buttonSize.test.mjs` fails if they
+drift or another rule resizes a button. A button that names no size is 36 high everywhere.
+Screens choose a `size`, never a height or padding.
 
 **C-ACTION.3 Anatomy.** `[icon 16–20] 8 [label]`, centred; padding 10–16 horizontal.
 Pending: keep width (measure or `minWidth`), replace the icon with a spinner of the
