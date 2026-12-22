@@ -324,6 +324,7 @@ export function TrackTabs({
   onTagCreate,
   onArtworkSave,
   onMetadataSave,
+  onCancel,
   onDiscoverToggle,
   sidebar = false,
   grouped = false,
@@ -337,7 +338,7 @@ export function TrackTabs({
     ? tabs : [{ id: 'general', label: labels.general }, ...tabs];
   const active = allTabs.find(tab => tab.id === activeId) || allTabs[0];
   const body = <TabBody tab={active} palette={palette} labels={labels} handlers={{
-    generalContent, onRetry, onTagToggle, onTagCreate, onArtworkSave, onMetadataSave, onDiscoverToggle,
+    generalContent, onRetry, onTagToggle, onTagCreate, onArtworkSave, onMetadataSave, onCancel, onDiscoverToggle,
     grouped, renderSelectPicker,
   }} />;
   if (sidebar) {

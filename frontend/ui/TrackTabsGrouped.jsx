@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
 import { RowGroup, GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, GroupNote } from './GroupedRows';
-import { FormError } from './MediaCardFormControls';
+import { EditorActions, FormError } from './MediaCardFormControls';
 import { actionIcons } from './actionIcons';
 import { lockedInput, useFieldLocks } from './fieldLocks';
 
@@ -82,7 +82,7 @@ export function useMetadataEditor(tab, onMetadataSave, labels) {
   return { editorFields, drafts, update, save, busy, error, notice, lockable, locked, toggleLock };
 }
 
-function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave }) {
+function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave, onCancel }) {
   const [imageUrl, setImageUrl] = useState(tab.imageUrl || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -135,12 +135,14 @@ function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave }) {
           palette={palette}
           onChangeText={value => editor.update(field.name, value)} />)}
       </RowGroup>
-      <View style={styles.actions}>
-        <Button label={labels.saveMetadata || 'Save metadata'} busy={editor.busy} disabled={editor.busy}
-          palette={palette} onPress={editor.save} />
-      </View>
       {editor.error ? <FormError message={editor.error} palette={palette} /> : null}
       {editor.notice ? <GroupNote tone="success" palette={palette}>{editor.notice}</GroupNote> : null}
+      {onCancel ? <EditorActions palette={palette} label={labels.save || 'Save'} busy={editor.busy}
+        cancelLabel={labels.cancel || 'Cancel'} onCancel={onCancel} onSubmit={editor.save} />
+        : <View style={styles.actions}>
+          <Button label={labels.saveMetadata || 'Save metadata'} busy={editor.busy} disabled={editor.busy}
+            palette={palette} onPress={editor.save} />
+        </View>}
     </View> : null}
   </View>;
 }
@@ -203,7 +205,7 @@ export function GroupedTabBody({ tab, palette, labels, handlers }) {
   if (tab.kind === 'tags') return <TagsBody tab={tab} palette={palette} labels={labels}
     onTagToggle={handlers.onTagToggle} onTagCreate={handlers.onTagCreate} />;
   if (tab.kind === 'metadata') return <MetadataBody tab={tab} palette={palette} labels={labels}
-    onArtworkSave={handlers.onArtworkSave} onMetadataSave={handlers.onMetadataSave} />;
+    onArtworkSave={handlers.onArtworkSave} onMetadataSave={handlers.onMetadataSave} onCancel={handlers.onCancel} />;
   if (tab.kind === 'collection') return <EntriesBody tab={tab} palette={palette} title={labels.collection}
     emptyText={labels.noCollection} />;
   if (tab.kind === 'plays') return <EntriesBody tab={tab} palette={palette} title={tab.label || labels.plays}
