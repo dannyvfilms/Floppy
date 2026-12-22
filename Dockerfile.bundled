@@ -2,7 +2,7 @@
 # and Valkey. Built from the exact standard image so both flavours share one
 # application layer, one version and one set of quality gates.
 #   docker build -f Dockerfile.bundled --build-arg BASE_IMAGE=<standard image> .
-ARG BASE_IMAGE
+ARG BASE_IMAGE=floppy-base:ci
 FROM ${BASE_IMAGE}
 
 # Pinned to the Alpine release the base image uses; the build fails loudly if

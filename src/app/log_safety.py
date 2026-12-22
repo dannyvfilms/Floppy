@@ -42,7 +42,7 @@ _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
         # These routes authenticate with a bearer value in the path. Django's
         # request/error logs include that path even when no query is logged.
         re.compile(
-            r"(?i)(/(?:webhook/(?:jellyfin|plex|emby|jellyseerr|kodi)|"
+            r"(?i)(/(?:webhook/(?:jellyfin|plex|emby|jellyseerr|kodi|tautulli)|"
             r"stremio-addon|import/(?:plex|audiobookshelf)/cover|"
             r"calendar/download|rss|image-cache)/)"
             r"[^/\s?\#\"'<>]+",

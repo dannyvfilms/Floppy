@@ -343,8 +343,16 @@ class HardcoverSyncViewTests(TestCase):
             },
         )
 
-    def test_modal_has_its_own_frequency_and_time(self):
+    def test_account_import_takes_frequency_from_the_preferences(self):
         credentials.set_user("hardcover", self.user, {"api_key": "token"})
         response = self.client.get(reverse("provider_detail", args=["hardcover"]) + "?tab=import")
-        self.assertContains(response, 'x-model="scheduleFrequency"')
-        self.assertContains(response, 'x-model="scheduleTime"')
+
+        card = response.context["file_import"]
+        self.assertEqual(card["default"], "account")
+        account = card["sources"][0]["model"]
+        self.assertEqual(account["action"], reverse("hardcover_sync"))
+        self.assertEqual(
+            [field["name"] for field in account["postFields"]],
+            ["frequency", "time", "mode"],
+        )
+        self.assertNotContains(response, 'x-model="scheduleFrequency"')

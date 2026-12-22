@@ -24,11 +24,15 @@ sys.modules[_spec.name] = ui
 _spec.loader.exec_module(ui)
 
 GIT_ENV = {
-    "GIT_AUTHOR_NAME": "t",
-    "GIT_AUTHOR_EMAIL": "t@example.com",
-    "GIT_COMMITTER_NAME": "t",
-    "GIT_COMMITTER_EMAIL": "t@example.com",
+    # No author or committer identity: the script under test must supply its own
+    # (BOT), as it must on a fresh runner. Test-side commits pass one explicitly.
     "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+    # A fresh runner has no identity at all. Require it even on older Git versions
+    # that would otherwise prepare a --no-commit merge without one.
+    "GIT_CONFIG_COUNT": "1",
+    "GIT_CONFIG_KEY_0": "user.useConfigOnly",
+    "GIT_CONFIG_VALUE_0": "true",
 }
 
 
@@ -78,7 +82,18 @@ class GitCase(TestCase):
 
     def git(self, repo, *args):
         return subprocess.run(
-            ["git", *args], cwd=repo, check=True, capture_output=True, text=True
+            [
+                "git",
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.com",
+                *args,
+            ],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+            text=True,
         ).stdout
 
     def rev(self, repo, ref="HEAD"):
@@ -147,6 +162,17 @@ class GitCase(TestCase):
 
 
 class BuildTests(GitCase):
+    def test_merge_works_without_a_globally_configured_git_identity(self):
+        """A fresh runner has no user.name/user.email; the merge must still run."""
+        self.assertNotIn("GIT_AUTHOR_NAME", os.environ)
+        self.assertNotIn("GIT_COMMITTER_NAME", os.environ)
+        head, base = self.make_branches(
+            lambda r: self.write(r, "frontend/a.js", "a-pr\n"),
+            lambda r: self.write(r, "frontend/b.js", "b-latest\n"),
+        )
+        result, _ = self.run_build(head, base)
+        self.assertEqual(result["status"], "ok", result)
+
     def test_both_sides_rebuilt_bundles_conflict_only_in_generated_output(self):
         head, base = self.make_branches(
             lambda r: self.write(r, "frontend/a.js", "a-pr\n"),
@@ -194,7 +220,17 @@ class BuildTests(GitCase):
         )
         self.git(scratch, "checkout", "-q", "--detach", head)
         merge = subprocess.run(
-            ["git", "merge", "--no-commit", "--no-ff", base],
+            [
+                "git",
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.com",
+                "merge",
+                "--no-commit",
+                "--no-ff",
+                base,
+            ],
             cwd=scratch,
             capture_output=True,
             check=False,
@@ -306,6 +342,16 @@ class PublishTests(GitCase):
     def publish_artifact(self, **kw):
         return self.publish(self.head, self.base, self.artifacts, **kw)
 
+    def test_publish_merge_works_without_a_globally_configured_git_identity(self):
+        """The trusted publisher redoes the merge, so it needs the bot identity too."""
+        self.assertNotIn("GIT_AUTHOR_NAME", os.environ)
+        self.assertNotIn("GIT_COMMITTER_NAME", os.environ)
+        self.publish_artifact()
+        self.assertEqual(
+            self.git(self.origin, "rev-list", "--parents", "-n1", "pr").split()[1:],
+            [self.head, self.base],
+        )
+
     def test_publishes_one_merge_commit_with_head_and_latest_as_parents(self):
         self.publish_artifact()
         self.assertEqual(
@@ -402,8 +448,7 @@ class PublishTests(GitCase):
         with (
             patch.object(ui, "check_current", lambda *_: None),
             patch.object(ui, "_auth_env", lambda _t: {}),
-            patch.object(ui, "_comment") as comment,
-            patch.object(ui, "_delete_comment"),
+            patch.object(ui, "_finish_comment") as comment,
             patch.object(
                 ui, "publish_one", side_effect=[ui.RefreshError("boom"), "#1 refreshed"]
             ),
@@ -412,5 +457,11 @@ class PublishTests(GitCase):
         self.assertTrue(failed)
         self.assertEqual(len(lines), 2)
         self.assertIn(
-            f"merge-train-ui:{'a' * 40}:{'b' * 40}:failed", comment.call_args.args[2]
+            f"merge-train-ui-v2:{'a' * 40}:{'b' * 40}:failed", comment.call_args_list[0].args[2]
         )
+
+    def test_status_update_does_not_overwrite_a_newer_attempt(self):
+        entry = {"number": 1, "head": "a" * 40, "base": "b" * 40, "started_comment": "42"}
+        with patch.object(ui, "_gh_json", return_value={"body": "a newer status"}) as gh:
+            ui._finish_comment("o/r", entry, "failed")
+        self.assertEqual(gh.call_count, 1)

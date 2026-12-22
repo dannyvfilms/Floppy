@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { enrichServerCard, musicCreateFromHref, routeCardHref } from './serverCardCore.js';
-import { adjustProgressRequest, progressFromResponse } from './homeProgressCore.js';
+import { enrichServerCard, musicCreateFromHref, routeCardHref, withActionIdentity } from './serverCardCore.js';
+import { adjustProgressRequest, makeWatchOperationId, progressFromResponse } from './homeProgressCore.js';
 
 const card = {
   title: 'Deep Field',
@@ -46,6 +46,17 @@ test('adjustProgressRequest addresses seasons and plain items', () => {
     '/api/v1/media/book/hardcover/a%20b/progress/');
 });
 
+test('adjustProgressRequest carries the press watch-operation id on increase only', () => {
+  const identity = { mediaType: 'tv', source: 'tmdb', mediaId: '1399' };
+  assert.deepEqual(adjustProgressRequest(identity, 'increase', 'op-1')[1],
+    { method: 'POST', body: { operation: 'increase', watch_operation_id: 'op-1' } });
+  assert.deepEqual(adjustProgressRequest(identity, 'decrease', 'op-1')[1],
+    { method: 'POST', body: { operation: 'decrease' } });
+  assert.match(makeWatchOperationId(),
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.notEqual(makeWatchOperationId(), makeWatchOperationId());
+});
+
 test('progressFromResponse updates the value and bounds', () => {
   const current = { value: '4', canDecrease: true, canIncrease: true };
   assert.deepEqual(progressFromResponse(current, { progress: 10, max_progress: 10 }),
@@ -59,4 +70,16 @@ test('musicCreateFromHref reads the provider id from the create route', () => {
   assert.deepEqual(musicCreateFromHref('/dw/music/artist/create/abc-123/'), { kind: 'artist', id: 'abc-123' });
   assert.deepEqual(musicCreateFromHref('/music/album/create/r1/'), { kind: 'album', id: 'r1' });
   assert.equal(musicCreateFromHref('/details/music/artist/4/x'), null);
+});
+
+test('withActionIdentity keeps an action that names its own item', () => {
+  const show = { mediaType: 'tv', source: 'tmdb', mediaId: '9001' };
+  const episode = { mediaType: 'episode', source: 'tmdb', mediaId: '9001', seasonNumber: 2, episodeNumber: 5 };
+  const out = withActionIdentity({
+    title: 'Queue Show',
+    actions: { items: [{ modal: 'track', media: episode }, { modal: 'track' }, { modal: 'lists' }] },
+  }, show);
+  assert.deepEqual(out.actions.items.map(action => action.media), [episode, show, show]);
+  assert.equal(out.identity, show);
+  assert.equal(withActionIdentity({ title: 'x' }, show).actions, undefined);
 });

@@ -49,7 +49,9 @@ class SearchSuggestionsViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "The Godfather")
         # Links straight to the item detail page.
-        self.assertContains(response, "/details/")
+        self.assertContains(
+            response, reverse("floppy_identity_detail", args=["movie", self.item.floppy_identity.pk])
+        )
         # The footer offers the full online search.
         self.assertContains(response, "Search online for")
 
@@ -167,7 +169,10 @@ class SearchSuggestionsViewTests(TestCase):
         self.assertEqual(response["Content-Type"], "application/json")
         payload = response.json()
         self.assertEqual([row["title"] for row in payload["suggestions"]], ["The Godfather"])
-        self.assertIn("/details/", payload["suggestions"][0]["url"])
+        self.assertEqual(
+            payload["suggestions"][0]["url"],
+            reverse("floppy_identity_detail", args=["movie", self.item.floppy_identity.pk]),
+        )
         self.assertNotIn("<a", response.content.decode())
 
     def test_suggestion_detail_line_names_type_year_and_status_once(self):

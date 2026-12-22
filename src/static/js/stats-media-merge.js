@@ -23,9 +23,10 @@
     return new Date(day * DAY_MS).toISOString().slice(0, 10);
   }
 
-  // Same rules as stats_activity.calculate_streak_details (longest wins; on a
-  // tie the later one wins; "current" only counts if it reaches the end day).
-  function streaksFromDays(daySet, endDay) {
+  // Same rules as the shared calendar-day streak model (longest wins; on a
+  // tie the later one wins). A live range ending today keeps a run ending
+  // yesterday active until today ends; a historical range needs its end day.
+  function streaksFromDays(daySet, endDay, live = false) {
     const days = [...daySet].sort((a, b) => a - b);
     if (!days.length) {
       return { current: 0, longest: 0, longestStart: null, longestEnd: null };
@@ -55,9 +56,13 @@
     closeRun();
 
     let current = 0;
-    if (endDay !== null && daySet.has(endDay)) {
+    const candidates = endDay === null || endDay === undefined ? [] : [Number(endDay)];
+    if (live && candidates.length) candidates.push(candidates[0] - 1);
+    for (const candidate of candidates) {
+      if (!daySet.has(candidate)) continue;
       current = 1;
-      while (daySet.has(endDay - current)) current += 1;
+      while (daySet.has(candidate - current)) current += 1;
+      break;
     }
     return { current, longest, longestStart, longestEnd };
   }
@@ -78,6 +83,8 @@
     const weekday = [0, 0, 0, 0, 0, 0, 0];
     const activeDays = new Set();
     let endDay = null;
+    let rangeEndDay = null;
+    let live = false;
     parts.forEach((part) => {
       completed += part.completed || 0;
       total += part.total || 0;
@@ -88,8 +95,11 @@
       (part.active_runs || []).forEach(([start, length]) => {
         for (let i = 0; i < length; i++) activeDays.add(start + i);
       });
-      if (part.streak_end_day !== undefined) endDay = part.streak_end_day;
+      if (part.streak_end_day !== undefined && part.streak_end_day !== null) endDay = part.streak_end_day;
+      if (part.streak_range_end_day !== undefined && part.streak_range_end_day !== null) rangeEndDay = part.streak_range_end_day;
+      if (part.streak_live) live = true;
     });
+    if (rangeEndDay === null) rangeEndDay = endDay;
 
     const weekdayTotal = weekday.reduce((a, b) => a + b, 0);
     let mostActiveDay = null;
@@ -99,7 +109,7 @@
       mostActiveDay = WEEKDAY_NAMES[top];
       mostActivePct = Math.round((weekday[top] / weekdayTotal) * 100);
     }
-    const streaks = streaksFromDays(activeDays, endDay);
+    const streaks = streaksFromDays(activeDays, rangeEndDay, live);
 
     return {
       completed,
@@ -113,39 +123,6 @@
       longest_streak: streaks.longest,
       longest_streak_start: streaks.longestStart === null ? null : epochDayToIso(streaks.longestStart),
       longest_streak_end: streaks.longestEnd === null ? null : epochDayToIso(streaks.longestEnd),
-    };
-  }
-
-  // Per year / month / day tiles. Only types measured in the same unit can be
-  // added up (hours with hours); a mix such as movies + books returns {} so
-  // the tiles hide instead of showing a meaningless sum.
-  function mergeConsumption(byType, types) {
-    if (!types.length) return byType.all || {};
-    if (types.length === 1) return byType[types[0]] || {};
-    const parts = types
-      .map((type) => byType[type])
-      .filter((part) => part && part.has_data && part.primary);
-    if (!parts.length) return {};
-    const unit = parts[0].primary.unit;
-    if (parts.some((part) => part.primary.unit !== unit)) return {};
-
-    const keys = ["total", "per_year", "per_month", "per_day"];
-    const sumMetrics = (metrics) => {
-      const summed = { ...metrics[0] };
-      keys.forEach((key) => {
-        summed[key] = metrics.reduce((sum, metric) => sum + (Number(metric[key]) || 0), 0);
-      });
-      return summed;
-    };
-    const secondaries = parts.map((part) => part.secondary);
-    const sameSecondary = secondaries.every(
-      (metric) => metric && metric.unit === secondaries[0].unit,
-    );
-    return {
-      primary: sumMetrics(parts.map((part) => part.primary)),
-      secondary: sameSecondary ? sumMetrics(secondaries) : null,
-      bonuses: [],
-      has_data: true,
     };
   }
 
@@ -180,7 +157,6 @@
     parseMediaTypeParam,
     formatMediaTypeParam,
     mergeSummary,
-    mergeConsumption,
     sumMatrices,
     mergeSeriesChart,
   };

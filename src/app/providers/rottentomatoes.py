@@ -17,7 +17,7 @@ import requests
 from django.conf import settings
 from django.core.cache import cache
 
-from app.models import MediaTypes
+from app.models import Item, MediaTypes
 from app.providers import services
 
 logger = logging.getLogger(__name__)
@@ -250,30 +250,112 @@ def season_scores(tv_metadata, season_number):
     return data
 
 
-def cached_page_url(media_metadata):
+def _stored_lookup(item):
+    if item is None:
+        return None
+    if item.media_type == MediaTypes.SEASON.value:
+        item = (
+            item.episode_order.show
+            if item.episode_order_id
+            else Item.objects.in_series(item)
+            .filter(media_type__in=(MediaTypes.TV.value, MediaTypes.ANIME.value))
+            .only(
+                "source",
+                "media_type",
+                "title",
+                "localized_title",
+                "original_title",
+                "release_datetime",
+                "format",
+            )
+            .first()
+        )
+        if item is None:
+            return None
+    return lookup(
+        {
+            "media_type": MediaTypes.ANIME.value
+            if item.source == "mal" and item.media_type == MediaTypes.TV.value
+            else item.media_type,
+            "title": item.title,
+            "localized_title": item.localized_title,
+            "original_title": item.original_title,
+            "details": {
+                "release_date": item.release_datetime,
+                "start_date": item.release_datetime,
+                "format": item.format,
+            },
+        }
+    )
+
+
+def _cached_lookups(media_metadata, item):
+    live = lookup(media_metadata)
+    if live:
+        yield live
+    stored = _stored_lookup(item)
+    if stored and stored != live:
+        yield stored
+
+
+def cached_scores(media_metadata, *, item=None, season_number=None):
+    """Read any scores already cached by the deferred provider fetch."""
+    if not settings.ROTTEN_TOMATOES or (
+        season_number is not None and season_number < 1
+    ):
+        return {}
+    for titles, rt_type, year in _cached_lookups(media_metadata, item):
+        lookup_key = f"{rt_type}_{normalize_title(titles[0])}_{year}"
+        if season_number is None:
+            data = cache.get(f"rt_scores_{lookup_key}")
+        else:
+            match = cache.get(f"rt_match_{lookup_key}")
+            if not match:
+                continue
+            data = cache.get(f"rt_season_scores_{match['url']}_{season_number}")
+        if data:
+            return data
+    return {}
+
+
+def score_chips(scores):
+    """Project the two independent meters with their provider visibility key."""
+    chips = []
+    for key, label in (
+        ("tomatometer", "Tomatometer"), ("popcornmeter", "Popcornmeter"),
+    ):
+        if meter := scores.get(key):
+            chips.append({
+                "key": key, "provider": "rottentomatoes", "label": label,
+                "value": f'{meter["value"]}{meter.get("suffix", "%")}',
+                "count": meter.get("count"), "url": scores.get("url"),
+            })
+    return chips
+
+
+def cached_page_url(media_metadata, *, item=None, season_number=None):
     """Return the Rotten Tomatoes page URL when already resolved, or None.
 
     Cache reads only, so detail pages and the API link payload can offer the
     external link without ever making a request on the render path.
     """
-    resolved = lookup(media_metadata)
-    if resolved is None or not settings.ROTTEN_TOMATOES:
+    if not settings.ROTTEN_TOMATOES:
         return None
-
-    titles, rt_type, year = resolved
-    match = cache.get(
-        f"rt_match_{rt_type}_{normalize_title(titles[0])}_{year}",
-        "unset",
-    )
-    if match == "unset" or not match:
-        return None
-    url = match.get("url")
-    if media_metadata.get("media_type") == MediaTypes.SEASON.value:
+    if (
+        season_number is None
+        and isinstance(media_metadata, dict)
+        and media_metadata.get("media_type") == MediaTypes.SEASON.value
+    ):
         season_number = media_metadata.get("season_number")
-        if not url or season_number is None:
+        if season_number is None:
             return None
-        return f"{url}/s{season_number:02d}"
-    return url
+    if season_number is not None and season_number < 1:
+        return None
+    for titles, rt_type, year in _cached_lookups(media_metadata, item):
+        match = cache.get(f"rt_match_{rt_type}_{normalize_title(titles[0])}_{year}")
+        if match and (url := match.get("url")):
+            return f"{url}/s{season_number:02d}" if season_number is not None else url
+    return None
 
 
 def is_not_found(error):

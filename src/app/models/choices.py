@@ -11,6 +11,7 @@ class Sources(models.TextChoices):
     MANGAUPDATES = "mangaupdates", "MangaUpdates"
     MANGABAKA = "mangabaka", "MangaBaka"
     IGDB = "igdb", "Internet Game Database"
+    VNDB = "vndb", "Visual Novel Database"
     IMDB = "imdb", "IMDb"
     OPENLIBRARY = "openlibrary", "Open Library"
     HARDCOVER = "hardcover", "Hardcover"
@@ -55,6 +56,18 @@ class ProviderMetadataStatus(models.TextChoices):
         "local_only_missing_season",
         gettext_noop("Local only: missing season metadata"),
     )
+
+
+class ReviewVisibility(models.TextChoices):
+    """Publication visibility for a note published as a review (issue #2449).
+
+    Private is the default every existing note keeps: notes stay personal
+    until the owner explicitly publishes them as a review.
+    """
+
+    PRIVATE = "private", gettext_noop("Private")
+    UNLISTED = "unlisted", gettext_noop("Unlisted")
+    PUBLIC = "public", gettext_noop("Public")
 
 
 class Status(models.TextChoices):

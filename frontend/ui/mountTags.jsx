@@ -125,6 +125,7 @@ function TagIndexAdapter({ props }) {
   }
 
   return <TagsPageView
+    variant="web"
     title={props.title}
     subtitle={props.subtitle}
     tags={visible}
@@ -213,6 +214,7 @@ function TagAssignmentAdapter({ host, props }) {
   return <TagAssignmentDialog
     open
     embedded
+    variant="web"
     showClose={host.dataset.tagSurface !== 'track'}
     item={props.item}
     tags={tags}

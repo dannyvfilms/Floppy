@@ -7,8 +7,8 @@ anything that requests on a timer would hold it forever and starve maintenance.
 
 Who sets it:
 
-* A browser page or HTMX swap (:func:`marks_page_request`), checked before
-  the view runs so the first page after idle is protected.
+* A signed-in browser page or HTMX swap (:func:`marks_page_request`), checked
+  before the view runs so the first page after idle is protected.
 * A read from the web pages' React islands or the Floppy app
   (:func:`marks_api_request`), checked after the view because only then is the
   credential known. ``/api/`` is no longer excluded wholesale: since the React
@@ -16,7 +16,8 @@ Who sets it:
   cookie (the web pages, Expo web, and the app's password sign-in) or a token
   issued to the first-party app's device-flow client.
 
-Who never sets it: other tokens and legacy ``User.token`` (scrobblers, FlexGet,
+Who never sets it: logged-out requests (uptime monitors, bots, link previews,
+the login page and public pages), other tokens and legacy ``User.token`` (scrobblers, FlexGet,
 Nuvio, media-server plugins), ListenBrainz-compatible ``/apis/`` clients,
 writes, health checks, static and media files, and the timer polls in
 :data:`_POLL_URL_NAMES`. A token pasted into the app cannot be told apart from
@@ -114,11 +115,17 @@ def _is_poll(request: HttpRequest) -> bool:
 
 
 def marks_page_request(request: HttpRequest) -> bool:
-    """Return whether a page or HTMX request, about to run its view, is a person's."""
+    """Return whether a page or HTMX request, about to run its view, is a person's.
+
+    The session cookie must have come with the request, so auto-login does not
+    make a cookie-less monitor count.
+    """
     return (
         should_mark_interactive_request(request)
         and not (request.path_info or "").startswith(_SCROBBLER_PREFIX)
         and not _is_poll(request)
+        and settings.SESSION_COOKIE_NAME in request.COOKIES
+        and request.user.is_authenticated
     )
 
 

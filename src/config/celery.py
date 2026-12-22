@@ -4,6 +4,7 @@ import os
 from celery import Celery, Task, states
 from celery.exceptions import Ignore
 from celery.signals import (
+    task_prerun,
     worker_before_create_process,
     worker_init,
     worker_process_init,
@@ -64,6 +65,25 @@ def _quiet_refused_control_messages():
     from app.log_safety import RejectedControlMessageFilter
 
     logging.getLogger("kombu.messaging").addFilter(RejectedControlMessageFilter())
+
+
+@task_prerun.connect
+def _let_requests_go_first(task=None, **_kwargs):
+    """Hold a background task back while web requests are running.
+
+    Interactive-queue tasks are something a page is waiting for, and eager tasks
+    run inside the request that would be waited on, so neither is held.
+    """
+    request = getattr(task, "request", None)
+    if request is None or request.is_eager:
+        return
+    if (request.delivery_info or {}).get("routing_key") == "interactive":
+        return
+    from django.conf import settings
+
+    from app import request_lanes
+
+    request_lanes.wait_for_quiet(settings.BACKGROUND_TASK_MAX_YIELD_SECONDS)
 
 
 @worker_ready.connect

@@ -35,12 +35,13 @@ TESTABLE = frozenset({"jellyfin", "radarr", "sonarr", "mylar", "kapowarr"})
 # Providers whose "Sync now" posts only saved-account parameters on the web.
 SYNC_NOW = frozenset({
     "audiobookshelf", "radarr", "sonarr", "mylar", "kapowarr", "stremio", "storyteller", "koreader",
-    "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito",
+    "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito", "kavita", "komga", "bookorbit",
 })
 # Providers whose web "Sync now" posts to a route not named ``import_<slug>``.
 SYNC_ROUTES = {"lastfm": "poll_lastfm_manual", "koito": "poll_koito_manual"}
 # Username-driven imports and schedules: provider slug -> web import route.
 IMPORT_ROUTES = {
+    "trakt": "import_trakt_public",
     "mal": "import_mal",
     "kitsu": "import_kitsu",
     "steam": "import_steam",
@@ -218,29 +219,18 @@ def _connection_block(slug, context, item, request):
     }
 
 
-def _trakt_file_import(slug, page, context):
-    """Trakt's export upload lives in the web import modal; describe it like the other file imports."""
-    if slug != "trakt" or page.get("tab") != "import":
-        return None
-    from django.utils.translation import gettext as _
-
-    preferences = context.get("import_preferences") or {}
-    return {
-        "values": preferences.get("values") or {},
-        "description": _("Upload the .zip from a Trakt data export to import your history, ratings, watchlist, collection and lists. Individual .json files and the older .csv export also work. Importing lists replaces any lists previously imported from Trakt."),
-        "selectLabel": _("Select Export File"),
-        "fileField": "trakt_export",
-        "accept": ".zip,.json,.csv",
-        "binary": True,
-        "mediaTypes": [],
-        "postFields": [{"name": "mode", "key": "mode"}],
-        "multiple": False,
-        "autoSubmit": True,
-        "submitLabel": _("Import"),
-        "textFields": [],
-        "note": "",
-        "blockedLabel": _("This import mode is not supported by this provider."),
-    }
+def _import_card(request, context):
+    """Return the Import card, giving browser-only sources the web page to open."""
+    card = context.get("file_import")
+    if not card or "sources" not in card:
+        return card
+    web_url = app_helpers.build_absolute_app_url(
+        request, reverse("provider_detail", args=[context["provider"]["slug"]]) + "?tab=import",
+    )
+    for source in card["sources"]:
+        if source["model"].get("native", {}).get("type") == "browser":
+            source["model"]["href"] = web_url
+    return card
 
 
 # /api/v1/providers/<slug>/
@@ -263,7 +253,7 @@ class ProviderDetailView(drf_views.APIView):
         # Webhook and addon URLs disclose permanent account/install credentials.
         # Keep ordinary provider configuration available without those guides.
         guides_session_required = bool(copy_values) and slug in {
-            "plex", "jellyfin", "emby", "kodi", "seerr", "stremio",
+            "plex", "jellyfin", "emby", "kodi", "seerr", "stremio", "tautulli",
         } and not isinstance(request.successful_authenticator, SessionAuthentication)
         payload = {
             "slug": slug,
@@ -278,7 +268,7 @@ class ProviderDetailView(drf_views.APIView):
             "guidesSessionRequired": guides_session_required,
             "forms": _clean(context.get("provider_forms") or {}),
             "importPreferences": _clean(context.get("import_preferences")),
-            "fileImport": _clean(context.get("file_import") or _trakt_file_import(slug, page, context)),
+            "fileImport": _clean(_import_card(request._request, context)),
             "fileImports": _clean(context.get("jellyfin_file_imports") or []),
             "accountImportAction": _clean(context.get("account_import_action")),
             "schedules": _schedule_rows(request.user, slug),
@@ -341,9 +331,10 @@ MAX_FILE_IMPORT_BYTES = 100 * 1024 * 1024
 FILE_IMPORT_SERVICES = {"youtube": "youtube-takeout", "trakt": "trakt-export"}
 # What each service accepts, matching the web file pickers (provider_ui.FILE_IMPORTS).
 FILE_IMPORT_EXTENSIONS = {
-    "yamtrack": (".csv",),
+    "yamtrack": (".csv", ".csv.gz", ".gz"),
     "trakt-collection": (".csv",),
     "trakt-export": (".zip", ".json", ".csv"),
+    "letterboxd": (".zip", ".csv"),
     "hltb": (".csv",),
     "playnite": (".csv",),
     "grouvee": (".json", ".zip"),
@@ -390,6 +381,9 @@ def _upload_error(name, data, service, label):
     if lowered.endswith(".zip"):
         if not data.startswith(b"PK\x03\x04"):
             return Response({"detail": "That file is not a valid zip."}, status=HTTP.UNSUPPORTED_MEDIA_TYPE)
+    elif lowered.endswith(".gz"):
+        if not data.startswith(b"\x1f\x8b"):
+            return Response({"detail": "That file is not a valid gzip file."}, status=HTTP.UNSUPPORTED_MEDIA_TYPE)
     elif b"\x00" in data[:4096]:
         return Response({"detail": "That file is not a text file."}, status=HTTP.UNSUPPORTED_MEDIA_TYPE)
     return None
@@ -481,6 +475,17 @@ class ProviderFileImportView(drf_views.APIView):
         mode = _resolve_mode(request)
         if mode is None:
             return Response({"detail": "Invalid mode."}, status=HTTP.BAD_REQUEST)
+        if service == "letterboxd":
+            from integrations.imports import helpers as import_helpers
+
+            if mode not in import_helpers.LETTERBOXD_IMPORT_MODES:
+                return Response(
+                    {
+                        "detail": import_helpers.LETTERBOXD_IMPORT_UNSUPPORTED_MODE_MESSAGE,
+                        "choices": list(import_helpers.LETTERBOXD_IMPORT_MODES),
+                    },
+                    status=HTTP.BAD_REQUEST,
+                )
         body = _json_body(request)
         name = str(body.get("name") or f"{slug}.csv")
         if slug == "trakt" and name.lower().endswith(".csv"):
@@ -706,6 +711,34 @@ class ProviderSyncView(drf_views.APIView):
             **_json_body(request),
         }
         return _call(request, view, post=post)
+
+
+# /api/v1/providers/<slug>/send/<step>/
+class ProviderSendStepView(drf_views.APIView):
+    """Send watched history: targets and status read, preview and send post."""
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request, slug, step):
+        """Return the targets to choose from, or the running send's status."""
+        return self._step(request, slug, step, "GET", {"targets", "status"})
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request, slug, step):
+        """Preview with {user_uuid, machine_identifier, pin}; send adds writes."""
+        return self._step(request, slug, step, "POST", {"preview", "send"})
+
+    def _step(self, request, slug, step, method, steps):
+        from users.provider_catalog import SEND_WATCHED
+
+        prefix = SEND_WATCHED.get(slug)
+        if prefix is None or step not in steps:
+            return Response({"detail": "Not found."}, status=HTTP.NOT_FOUND)
+        name = f"{prefix}_{step}"
+        denied = _demo_blocked(request, name)
+        if denied:
+            return denied
+        post = _json_body(request) if method == "POST" else None
+        return _delegate(request, _view_for(name), post=post, method=method)
 
 
 # /api/v1/providers/<slug>/import/

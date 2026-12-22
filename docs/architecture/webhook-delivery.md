@@ -143,6 +143,18 @@ after 8 starts with `webhook_failed ... error=TooManyDeliveries`. A
 normal event starts at most 4 times (one attempt and three retries). If the
 cache is down the count is skipped, never the webhook.
 
+## Now Playing expiry
+
+For a playing session with a known runtime, Now Playing stops showing the
+card 30 seconds after the estimated end unless a later event changes the state.
+The estimate uses the last play or resume event's time and remaining runtime.
+The web Home fragment and the native Home API read the same cache state.
+
+The estimated end changes card visibility only. The last event stays in the
+cache for event ordering and late stops. The four-hour hard timeout still
+applies. Sessions without a runtime depend on that timeout or a follow-up
+event. Pause, stop, scrobble, and manual Check-in keep their own expiry rules.
+
 ## Ordering
 
 Webhooks are queued, so an older event can be processed after a newer one. The

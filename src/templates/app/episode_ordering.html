@@ -134,6 +134,7 @@
           <input type="hidden" name="action" value="apply">
           <input type="hidden" name="order_id" value="{{ order.pk }}">
           <input type="hidden" name="token" value="{{ preview.token }}">
+          <input type="hidden" name="rows" :value="payload">
 
           {% regroup watches by season_number as seasons %}
           {% for season in seasons %}
@@ -253,12 +254,6 @@
                       </label>
                     </div>
                   </template>
-
-                  <template x-for="episodeId in row({{ w.id }}).selected" :key="episodeId">
-                    <input type="hidden" name="episodes_{{ w.id }}" :value="episodeId">
-                  </template>
-                  <input type="hidden" name="combine_{{ w.id }}" :value="row({{ w.id }}).combine">
-                  <input type="hidden" name="archive_{{ w.id }}" value="on" :disabled="!row({{ w.id }}).archive">
                 </div>
               {% endfor %}
             </div>

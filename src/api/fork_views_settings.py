@@ -271,32 +271,53 @@ class UserCardPreviewView(drf_views.APIView):
 
 # /api/v1/user/home-screen/
 class UserHomeScreenView(drf_views.APIView):
-    """Read or save the Home screen sections, headers and media-type chips."""
+    """Read or save the Home screen rows, headers and media-type chips.
+
+    The payload carries the row-centric editor shape (`rows` in global Home
+    order plus per-media-type `media_types` metadata) and, for existing
+    clients, the same rows grouped as legacy `sections`.
+    """
 
     @staticmethod
     def _payload(user):
         from app.icon_specs import icon_spec
-        from users.home_screen import serialize_settings_sections
+        from users.home_screen import (
+            serialize_settings_editor,
+            serialize_settings_sections,
+        )
         from users.media_type_chips import (
             HOME_MEDIA_TYPE_CHIP_TYPES,
             default_media_type_chip_color,
             normalize_media_type_chip_colors,
         )
 
-        sections = serialize_settings_sections(user)
         saved_colors = normalize_media_type_chip_colors(
             user.home_media_type_chip_colors
         )
-        for section in sections:
-            section["icon"] = icon_spec(section["icon_svg"])
-            media_type = section["media_type"]
-            section["media_type_chip_color"] = (
+
+        def chip_color(media_type):
+            return (
                 saved_colors.get(media_type, default_media_type_chip_color(media_type))
                 if media_type in HOME_MEDIA_TYPE_CHIP_TYPES
                 else None
             )
+
+        sections = serialize_settings_sections(user)
+        for section in sections:
+            section["icon"] = icon_spec(section["icon_svg"])
+            section["media_type_chip_color"] = chip_color(section["media_type"])
+
+        editor = serialize_settings_editor(user)
+        for media_type_entry in editor["media_types"]:
+            media_type_entry["icon"] = icon_spec(media_type_entry.pop("icon_svg"))
+            media_type_entry["media_type_chip_color"] = chip_color(
+                media_type_entry["media_type"]
+            )
+
         return {
             "sections": sections,
+            "rows": editor["rows"],
+            "media_types": editor["media_types"],
             "show_media_type_headers": user.home_show_media_type_headers,
             "media_type_chips_enabled": user.home_media_type_chips_enabled,
             "media_type_chip_style": user.home_media_type_chip_style,
@@ -335,7 +356,11 @@ class UserHomeScreenView(drf_views.APIView):
         body = _json_body(request)
         user = request.user
         try:
-            save_home_screen_configuration(user, json.dumps(body.get("sections", [])))
+            if "rows" in body:
+                configuration = {"rows": body.get("rows") or []}
+            else:
+                configuration = body.get("sections", [])
+            save_home_screen_configuration(user, json.dumps(configuration))
         except HomeScreenValidationError as exc:
             return Response({"detail": " ".join(exc.messages)}, status=HTTP.BAD_REQUEST)
         fields = []
@@ -356,11 +381,14 @@ class UserHomeScreenView(drf_views.APIView):
                 user.home_media_type_chip_style = style
                 fields.append("home_media_type_chip_style")
         submitted = {
-            section["media_type"]: section.get("media_type_chip_color")
-            for section in body.get("sections", [])
-            if isinstance(section, dict)
-            and section.get("media_type") in HOME_MEDIA_TYPE_CHIP_TYPES
-            and section.get("media_type_chip_color")
+            entry["media_type"]: entry.get("media_type_chip_color")
+            for entry in [
+                *(body.get("media_types") or []),
+                *(body.get("sections") or []),
+            ]
+            if isinstance(entry, dict)
+            and entry.get("media_type") in HOME_MEDIA_TYPE_CHIP_TYPES
+            and entry.get("media_type_chip_color")
         }
         if submitted:
             colors = normalize_media_type_chip_colors(user.home_media_type_chip_colors)
@@ -850,22 +878,27 @@ class AdvancedSettingsView(drf_views.APIView):
         from django.conf import settings
         from django.utils.dateparse import parse_datetime
 
-        from app import image_cache
+        from app import image_cache, local_archive
         from config import run_state
         from users.advanced_props import advanced_props as build_advanced_props
         from users.advanced_props import server_port_props
-        from users.views import _first_log_time, _log_files
+        from users.views import _archive_json, _first_log_time, _log_files
 
         user = request.user
         payload = {"isSuperuser": bool(user.is_superuser)}
         if user.is_superuser:
             stats = image_cache.cache_stats()
             log_files = _log_files(Path(settings.LOG_FILE).name)
+            archive_stats = local_archive.status()
             context = {
                 "tmdb_proxy_configured": bool(user.tmdb_proxy_url),
                 "image_caching_enabled": image_cache.is_enabled(),
+                "image_caching_configured": image_cache.configured_enabled(),
                 "image_cache_stats": stats,
                 "image_cache_size": image_cache.format_bytes(stats["bytes"]),
+                "archive_enabled": local_archive.is_enabled(),
+                "archive_stats": archive_stats,
+                "archive_size": image_cache.format_bytes(archive_stats["bytes"]),
                 "bug_report_title": "[BUG] ",
                 "bug_report_body": (
                     f"**Floppy version:** {settings.VERSION}\n\n"
@@ -885,8 +918,12 @@ class AdvancedSettingsView(drf_views.APIView):
                     "lastUncleanExit": props["lastUncleanExit"],
                     "bugReportUrl": props["bugReportUrl"],
                     "imageEnabled": props["imageEnabled"],
+                    "imageConfigured": props["imageConfigured"],
                     "imageCount": props["imageCount"],
                     "imageSize": props["imageSize"],
+                    "archiveEnabled": props["archiveEnabled"],
+                    "archive": _archive_json(archive_stats),
+                    "archiveSize": props["archiveSize"],
                     "labels": props["labels"],
                     "icons": props["icons"],
                 }
@@ -930,6 +967,21 @@ class ImageCacheView(drf_views.APIView):
         if denied:
             return denied
         return _delegate(request, clear_image_cache, post={})
+
+
+# /api/v1/user/advanced/local-archive/
+class LocalArchiveView(drf_views.APIView):
+    """Queue a bounded local-archive reconciliation. Superusers only."""
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request):
+        """Queue reconciliation and reset transient retry points."""
+        from users.views import reconcile_local_archive
+
+        denied = _superuser_denied(request.user)
+        if denied:
+            return denied
+        return _delegate(request, reconcile_local_archive, post={})
 
 
 # /api/v1/user/advanced/caches/<kind>/

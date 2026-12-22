@@ -1,37 +1,18 @@
 import { Modal } from './Modal';
-import React, { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Badge } from './Badge';
 import { actionIcons } from './actionIcons';
 import { Button } from './Button';
 import { Icon } from './Icon';
 import { sectionSpacing } from './sectionSpacing';
-import { cardTypography } from './cardTypography';
+import { denseItemSize, textRoles } from './textRoles';
 import { CardRow } from './CardRow';
 import { DateTimePicker } from './DateTimePicker';
-import { SelectField } from './SelectField';
-import { systemSeparatorColor } from './separatorColor';
 import { FormError, FormHeader, FormSelect } from './MediaCardFormControls';
-
-const DEFAULT_PALETTE = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentContrast: '#ffffff',
-  danger: '#f87171',
-  success: '#34d399',
-  warning: '#fbbf24',
-  radius: 10,
-  radiusSmall: 6,
-  overlay: 'rgba(9, 9, 11, 0.72)',
-  focusStyle: {},
-};
+import { ConfirmDialog } from '../settings/ConfirmDialog';
+import { BreakdownRow, GroupSurface, RowGroup, GroupedRow, GroupedSwitchRow, GroupedSelectRow, GroupedTextRow, BreakdownCard, GroupSection, groupPalette, SWATCHES } from './GroupedRows';
+import { groupedVariant } from './groupedVariant';
 
 const DEFAULT_LABELS = {
   title: 'Collection Entry',
@@ -65,13 +46,15 @@ const DEFAULT_LABELS = {
   invalidNumber: 'Enter a number.',
   minimum: 'Must be at least zero.',
   ownerOnly: 'Only the collection owner can edit copies.',
+  openDetails: 'Open media details',
   close: 'Close',
   saved: 'Copy saved.',
+  saving: 'Saving…',
+  discardTitle: 'Discard changes?',
+  discardMessage: 'Your changes have not been saved.',
+  discardConfirm: 'Discard Changes',
+  keepEditing: 'Keep Editing',
 };
-
-function mergePalette(palette) {
-  return { ...DEFAULT_PALETTE, ...(palette || {}) };
-}
 
 function mergeLabels(labels) {
   return { ...DEFAULT_LABELS, ...(labels || {}) };
@@ -82,189 +65,9 @@ function qualityLine(copy) {
     .filter(Boolean).join(' · ');
 }
 
-const SWATCHES = ['#3486e8', '#df5b26', '#1c9e76', '#d99700', '#999792'];
-
-// One line of the Collection Summary's breakdown: optional colour swatch, name, optional count.
-// The Summary card and the expandable rows (Platform, Genre) both draw it.
-export function CollectionBreakdownRow({ label, count, value, swatch, onPress, palette: suppliedPalette }) {
-  const palette = mergePalette(suppliedPalette);
-  const row = <View style={styles.contextRow}>
-    {swatch ? <View style={[styles.contextSwatch, { backgroundColor: swatch }]} /> : null}
-    <Text style={[styles.contextRowLabel, { color: onPress ? palette.accent : palette.text }]}>{label}</Text>
-    {count > 0 || value ? <Text style={[styles.contextMeta, { color: palette.textMuted }]}>{value || count}</Text> : null}
-    {onPress ? <Icon spec={actionIcons.chevronRight} size={14} color={palette.textMuted} /> : null}
-  </View>;
-  return onPress ? <Pressable accessibilityRole="link" accessibilityLabel={label} onPress={onPress}>{row}</Pressable> : row;
-}
-
-export function CollectionSectionHeading({ title, palette: suppliedPalette, variant = 'native' }) {
-  const palette = mergePalette(suppliedPalette);
-  return <Text style={[styles.contextLabel, variant === 'web' && styles.contextLabelWeb, { color: palette.textMuted }]}>{title}</Text>;
-}
-
-function CollectionSection({ title, palette, variant = 'native', children }) {
-  return <View style={styles.contextSection}>
-    <CollectionSectionHeading title={title} palette={palette} variant={variant} />
-    {children}
-  </View>;
-}
-
-// Both collection cards use one surface; web retains its compact dialog treatment.
-function CollectionCardSurface({ children, footer, palette, variant = 'native', padded = true, contentRef, flushY = false }) {
-  return <View style={[styles.collectionSurface, padded && styles.collectionSurfacePadded,
-    variant === 'web' && styles.collectionSurfaceWeb,
-    { backgroundColor: palette.surface, borderColor: palette.border }]}>
-    <View ref={contentRef} style={padded ? styles.collectionSurfaceContent : variant === 'web'
-      ? [styles.entryGroupWebContent, flushY && styles.entryGroupFlushY, footer && { paddingBottom: 0 }] : undefined}>{children}</View>
-    {footer}
-  </View>;
-}
-
-// flushY: rows already carry their own 50 pt height, so web drops the card's top and bottom padding.
-export function CollectionEntryGroup({ children, footer, contentRef, flushY = false, palette: suppliedPalette, variant = 'native' }) {
-  return <CollectionCardSurface palette={mergePalette(suppliedPalette)} variant={variant} padded={false} contentRef={contentRef} footer={footer} flushY={flushY}>{children}</CollectionCardSurface>;
-}
-
-// Grouped-card rows shared by Calendar Links and the Add Copy form: one card per
-// group, 50 pt rows with a leading icon + label and a trailing control, hairline dividers.
-// Expo uses the rounded surface with a 16 pt side inset; web keeps the compact bordered surface.
-export function CollectionGroup({ title, palette: suppliedPalette, variant = 'native', children }) {
-  const palette = mergePalette(suppliedPalette);
-  const rows = React.Children.toArray(children).filter(Boolean);
-  // Dividers line up with the labels, so they only indent when the rows carry icons.
-  const inset = rows.some(row => row.props?.icon) ? 28 : 0;
-  return <View style={styles.groupSection}>
-    {title ? <CollectionSectionHeading title={title} palette={palette} variant={variant} /> : null}
-    <CollectionEntryGroup palette={palette} variant={variant} flushY>
-      <View style={variant === 'native' && styles.groupRows}>
-        {rows.map((row, index) => <View key={row.key ?? index}>
-          {index ? <View style={variant === 'native' ? [separatorStyle(palette), { marginLeft: inset }]
-            : [styles.rowDivider, { backgroundColor: palette.textMuted, marginLeft: inset }]} /> : null}
-          {row}
-        </View>)}
-      </View>
-    </CollectionEntryGroup>
-  </View>;
-}
-
-// The iOS grouped-list separator: a hairline (one device pixel) in the system `separator` colour, which
-// follows light and dark by itself. Elsewhere it is the same colour spelled out (60,60,67 at 29% on light,
-// 84,84,88 at 65% on dark, chosen from the card surface). Native only; web keeps its divider.
-export function separatorStyle(palette) {
-  const system = systemSeparatorColor();
-  if (system) return { height: StyleSheet.hairlineWidth, backgroundColor: system };
-  const text = String(palette.surface || '');
-  const hex = /^#([0-9a-f]{6})$/i.exec(text);
-  if (!hex) return { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(60, 60, 67, 0.29)' };
-  const [red, green, blue] = [0, 2, 4].map(at => parseInt(hex[1].slice(at, at + 2), 16));
-  const dark = (0.299 * red + 0.587 * green + 0.114 * blue) / 255 < 0.5;
-  return { height: StyleSheet.hairlineWidth, backgroundColor: dark ? 'rgba(84, 84, 88, 0.65)' : 'rgba(60, 60, 67, 0.29)' };
-}
-
-function RowLabel({ icon, image, label, palette, tone, after }) {
-  const color = tone === 'accent' ? palette.accent : tone === 'danger' ? palette.danger : palette.text;
-  return <View style={styles.rowLabel}>
-    {image ? <Image source={{ uri: image }} resizeMode="contain" accessibilityLabel="" style={styles.rowImage} />
-      : icon ? <Icon spec={icon} color={tone === 'accent' ? palette.accent : tone === 'danger' ? palette.danger : palette.textMuted} size={20} /> : null}
-    <Text style={[styles.rowLabelText, { color }]}>{label}</Text>
-    {after}
-  </View>;
-}
-
-// Label on the left, any control or value on the right; a value + onPress makes the row a
-// button, and chevron marks a row that opens something. `multiline` lets long values wrap.
-export function CollectionRow({ icon, image, tone, after, label, value, onPress, chevron = false, multiline = false, palette: suppliedPalette, children, accessibilityLabel }) {
-  const palette = mergePalette(suppliedPalette);
-  const content = <>
-    <RowLabel icon={icon} image={image} tone={tone} after={after} label={label} palette={palette} />
-    {value !== undefined ? <Text style={[styles.rowValue, { color: palette.textSecondary }]}>{value}</Text> : null}
-    {children}
-    {chevron ? <Icon spec={actionIcons.chevronRight} color={palette.textMuted} size={16} /> : null}
-  </>;
-  const rowStyle = [styles.groupRow, multiline && styles.groupRowMultiline];
-  if (!onPress) return <View style={rowStyle}>{content}</View>;
-  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel || label} onPress={onPress}
-    style={({ pressed }) => [rowStyle, pressed && { opacity: 0.72 }]}>{content}</Pressable>;
-}
-
-// The Collection Summary's disclosure as a row. The row keeps its label and an arrow; opening it
-// lists the items beneath in the Summary's small breakdown style (colour swatch, name, count).
-// Every item gets a swatch (`swatch: false` omits it); a `count` shows only when the server supplied it,
-// `value` is free text in the same place (a duration, a percentage); `onPress` makes a link. Rows that carry values
-// A row with no items is a plain row.
-// `info` ({ label, onPress }) adds a small i button right after the label that opens a link.
-export function CollectionExpandRow({ icon, label, summary, items = [], info, busyLabel, palette: suppliedPalette }) {
-  const [expanded, setExpanded] = useState(false);
-  const palette = mergePalette(suppliedPalette);
-  if (!items.length) return <CollectionRow icon={icon} label={label} palette={palette} />;
-  return <View>
-    <CollectionRow icon={icon} label={label} palette={palette}
-      after={info ? <Pressable accessibilityRole="link" accessibilityLabel={info.label} onPress={info.onPress} hitSlop={10}>
-        <Icon spec={actionIcons.info} size={18} color={palette.textMuted} />
-      </Pressable> : undefined}
-      accessibilityLabel={[label, summary, busyLabel, expanded ? 'collapse' : 'expand'].filter(Boolean).join(', ')}
-      onPress={() => setExpanded(value => !value)}>
-      <View style={styles.expandEnd}>
-        {busyLabel ? <ActivityIndicator size="small" color={palette.textMuted} accessible={false} /> : null}
-        {summary ? <Text style={[styles.rowValue, { color: palette.textSecondary }]}>{summary}</Text> : null}
-        <View style={expanded ? { transform: [{ rotate: '180deg' }] } : undefined}>
-          <Icon spec={actionIcons.chevronDown} size={16} color={palette.textMuted} />
-        </View>
-      </View>
-    </CollectionRow>
-    {expanded ? <View style={[styles.contextBreakdown, styles.expandBreakdown, { borderColor: palette.border }]}>
-      {items.map((item, index) => <CollectionBreakdownRow key={item.key} label={item.label} count={item.count} value={item.value}
-        swatch={item.swatch === false ? undefined : SWATCHES[index % SWATCHES.length]} onPress={item.onPress} palette={palette} />)}
-    </View> : null}
-  </View>;
-}
-
-export function CollectionSwitchRow({ icon, label, value, onValueChange, disabled = false, palette: suppliedPalette, variant = 'native' }) {
-  const palette = mergePalette(suppliedPalette);
-  const web = variant === 'web';
-  return <CollectionRow icon={icon} label={label} palette={palette}>
-    <View style={styles.switchSlot}>
-      <Switch accessibilityLabel={label} value={!!value} disabled={disabled}
-        // Web matches the desktop OptionSwitch colors; Expo keeps the system switch look.
-        trackColor={web ? { false: palette.surfaceMuted, true: palette.accentStrong } : { false: palette.surfaceStrong, true: palette.accent }}
-        thumbColor={web ? (value ? palette.accentContrast : palette.textSecondary) : '#ffffff'}
-        activeThumbColor={web ? palette.accentContrast : '#ffffff'}
-        onValueChange={onValueChange} />
-    </View>
-  </CollectionRow>;
-}
-
-// `renderPicker` lets a platform supply its own control (iOS passes the Liquid Glass
-// menu); the shared SelectField is used everywhere else.
-export function CollectionSelectRow({ icon, label, error, required = false, renderPicker, palette: suppliedPalette, ...select }) {
-  const palette = mergePalette(suppliedPalette);
-  return <View>
-    <CollectionRow icon={icon} label={required ? `${label} *` : label} palette={palette}>
-      {renderPicker ? renderPicker({ label, value: select.value, options: select.options, palette,
-        onChange: value => select.onChange?.({ target: { value } }) })
-        : <SelectField labelHidden label={label} palette={palette} {...select}
-          triggerStyle={styles.selectTrigger} triggerTextStyle={[styles.rowValue, { color: palette.textSecondary }]} />}
-    </CollectionRow>
-    {error ? <Text accessibilityLiveRegion="polite" style={[styles.rowError, { color: palette.danger }]}>{error}</Text> : null}
-  </View>;
-}
-
-export function CollectionTextRow({ icon, label, value, onChangeText, placeholder, keyboardType, editable = true, required = false, error, palette: suppliedPalette }) {
-  const palette = mergePalette(suppliedPalette);
-  return <View>
-    <CollectionRow icon={icon} label={required ? `${label} *` : label} palette={palette}>
-      <TextInput accessibilityLabel={label} aria-invalid={error ? true : undefined} editable={editable}
-        keyboardType={keyboardType} onChangeText={onChangeText} placeholder={placeholder}
-        placeholderTextColor={palette.textMuted} selectionColor={palette.accent}
-        value={value == null ? '' : String(value)}
-        style={[styles.rowInput, { color: palette.textSecondary, opacity: editable ? 1 : 0.6 }]} />
-    </CollectionRow>
-    {error ? <Text accessibilityLiveRegion="polite" style={[styles.rowError, { color: palette.danger }]}>{error}</Text> : null}
-  </View>;
-}
-
-export function CollectionShowMore({ expanded, onPress, remaining, palette: suppliedPalette, variant = 'native' }) {
-  const palette = mergePalette(suppliedPalette);
+export function CollectionShowMore({ expanded, onPress, remaining, palette: suppliedPalette, variant: requested }) {
+  const variant = groupedVariant(requested);
+  const palette = groupPalette(suppliedPalette);
   return <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
     onPress={onPress} style={[styles.copyMore,
       // Web's server-rendered final row has no bottom margin; the other rows do.
@@ -281,8 +84,9 @@ export function collectionSeasonEpisodes(episodes = []) {
   }));
 }
 
-export function CollectionEpisodeList({ episodes = [], palette: suppliedPalette, variant = 'native' }) {
-  const palette = mergePalette(suppliedPalette);
+export function CollectionEpisodeList({ episodes = [], palette: suppliedPalette, variant: requested }) {
+  const variant = groupedVariant(requested);
+  const palette = groupPalette(suppliedPalette);
   return <View style={[styles.copyEpisodes, variant === 'web' && styles.copyEpisodesWeb, { borderColor: palette.border }]}>
     {episodes.map(episode => <View key={episode.id} style={styles.contextItemRow}>
       <Text numberOfLines={1} style={[styles.contextItemLabel, { color: palette.text }]}>{episode.label}</Text>
@@ -292,7 +96,7 @@ export function CollectionEpisodeList({ episodes = [], palette: suppliedPalette,
 }
 
 export function CollectionEpisodeToggle({ expanded = false, onPress, palette: suppliedPalette, label = 'episodes' }) {
-  const palette = mergePalette(suppliedPalette);
+  const palette = groupPalette(suppliedPalette);
   return <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
     accessibilityLabel={`${expanded ? 'Hide' : 'Show'} ${label}`} onPress={onPress} style={styles.iconButton}>
     <View style={expanded ? { transform: [{ rotate: '180deg' }] } : undefined}><Icon spec={actionIcons.chevronDown} color={palette.textMuted} size={18} /></View>
@@ -300,9 +104,10 @@ export function CollectionEpisodeToggle({ expanded = false, onPress, palette: su
 }
 
 
-function CopyRow({ copy, labels, palette, canMutate, onEdit, onRemove, separator, expanded, onToggle }) {
+function CopyRow({ copy, labels, palette, canMutate, onEdit, onRemove, separator, expanded, onToggle, focused = false }) {
   const detail = qualityLine(copy);
-  return <View style={separator ? { borderTopWidth: StyleSheet.hairlineWidth, borderColor: palette.border } : undefined}>
+  return <View style={[separator ? { borderTopWidth: StyleSheet.hairlineWidth, borderColor: palette.border } : undefined,
+    focused ? { backgroundColor: palette.surfaceStrong } : undefined]}>
     <CardRow first={!separator} trailing={(canMutate || copy.episodes?.length) ? <View style={styles.copyActions}>
       {copy.episodes?.length ? <CollectionEpisodeToggle expanded={expanded} onPress={onToggle} palette={palette} label={`episodes for ${copy.label}`} /> : null}
       {canMutate && onEdit ? <Pressable accessibilityRole="button" accessibilityLabel={`${labels.edit} ${copy.label || labels.copyLabel}`}
@@ -336,19 +141,20 @@ function CopyRow({ copy, labels, palette, canMutate, onEdit, onRemove, separator
   </View>;
 }
 
-export function CollectionCopySummary({ copies = [], labels: suppliedLabels, palette: suppliedPalette, canMutate = false, onEdit, onRemove, initialLimit }) {
+export function CollectionCopySummary({ copies = [], labels: suppliedLabels, palette: suppliedPalette, canMutate = false, onEdit, onRemove, initialLimit, focusedCopyId = null }) {
   const [showAll, setShowAll] = useState(false);
   const [expandedIds, setExpandedIds] = useState([]);
   const labels = mergeLabels(suppliedLabels);
-  const palette = mergePalette(suppliedPalette);
+  const palette = groupPalette(suppliedPalette);
   if (!copies.length) return <Text style={[styles.emptyCopy, { color: palette.textMuted }]}>{labels.noCopies}</Text>;
-  return <CollectionEntryGroup palette={palette}>
+  return <GroupSurface palette={palette}>
     {(showAll || !initialLimit ? copies : copies.slice(0, initialLimit)).map((copy, index) => <CopyRow key={copy.id} copy={copy} labels={labels} palette={palette}
       separator={index > 0} canMutate={canMutate} onEdit={onEdit} onRemove={onRemove}
+      focused={focusedCopyId != null && String(copy.id) === String(focusedCopyId)}
       expanded={expandedIds.includes(copy.id)} onToggle={() => setExpandedIds(current => current.includes(copy.id) ? current.filter(id => id !== copy.id) : [...current, copy.id])} />)}
     {initialLimit && copies.length > initialLimit ? <CollectionShowMore expanded={showAll}
       onPress={() => setShowAll(value => !value)} remaining={copies.length - initialLimit} palette={palette} /> : null}
-  </CollectionEntryGroup>;
+  </GroupSurface>;
 }
 
 // Each Add Copy field's leading icon and example text. Web names are snake_case
@@ -379,36 +185,38 @@ const fieldKey = value => String(value || '').replace(/_/g, '').toLowerCase();
 
 function MediumFields({ fields = [], values, errors, palette, canMutate, onChange, popover, variant, title, renderSelectPicker }) {
   const iconFor = field => COPY_FIELD_ICONS[fieldKey(field.label)] || COPY_FIELD_ICONS[fieldKey(field.name)] || actionIcons.page;
-  return <CollectionGroup title={title} palette={palette} variant={variant}>
+  return <RowGroup title={title} palette={palette} variant={variant}>
     {fields.map(field => {
       if (field.type === 'select') {
-        return <CollectionSelectRow key={field.name} icon={iconFor(field)} label={field.label} required={field.required}
+        return <GroupedSelectRow key={field.name} icon={iconFor(field)} label={field.label} required={field.required}
           error={errors[field.name]} palette={palette} filter popover={popover} multiple={field.multiple}
           renderPicker={field.multiple ? undefined : renderSelectPicker}
+          customOptions={field.customOptions} customLabel={field.customLabel}
+          searchPlaceholder={field.searchPlaceholder}
           value={values[field.name] ?? ''} options={field.options || []} disabled={!canMutate}
           onChange={event => onChange?.(field.name, event.target.value)} />;
       }
       if (field.type === 'checkbox') {
-        return <CollectionSwitchRow key={field.name} icon={iconFor(field)} label={field.label} value={!!values[field.name]}
+        return <GroupedSwitchRow key={field.name} icon={iconFor(field)} label={field.label} value={!!values[field.name]}
           palette={palette} variant={variant} disabled={!canMutate}
           onValueChange={value => onChange?.(field.name, value)} />;
       }
       if (field.type === 'datetime') {
         return <View key={field.name}>
-          <CollectionRow icon={iconFor(field)} label={field.label} palette={palette}>
+          <GroupedRow icon={iconFor(field)} label={field.label} palette={palette}>
             <DateTimePicker value={values[field.name] ?? ''} trackTime
               onChange={value => onChange?.(field.name, value)} palette={palette} />
-          </CollectionRow>
+          </GroupedRow>
           {errors[field.name] ? <Text accessibilityLiveRegion="polite" style={[styles.rowError, { color: palette.danger }]}>{errors[field.name]}</Text> : null}
         </View>;
       }
-      return <CollectionTextRow key={field.name} icon={iconFor(field)} label={field.label} value={values[field.name] ?? ''}
+      return <GroupedTextRow key={field.name} icon={iconFor(field)} label={field.label} value={values[field.name] ?? ''}
         required={field.required} error={errors[field.name]} placeholder={COPY_FIELD_EXAMPLES[fieldKey(field.name)] || field.placeholder || field.help}
         keyboardType={field.type === 'number' ? 'decimal-pad' : 'default'}
         editable={canMutate} palette={palette}
         onChangeText={value => onChange?.(field.name, value)} />;
     })}
-  </CollectionGroup>;
+  </RowGroup>;
 }
 
 export function CollectionCopyEditor({
@@ -420,13 +228,14 @@ export function CollectionCopyEditor({
   canMutate = false,
   onChange,
   popover = false,
-  variant = 'native',
+  variant: requested,
   title,
   renderSelectPicker,
   children,
 }) {
+  const variant = groupedVariant(requested);
   const labels = mergeLabels(suppliedLabels);
-  const palette = mergePalette(suppliedPalette);
+  const palette = groupPalette(suppliedPalette);
   if (!canMutate) return <Text style={[styles.readOnly, { color: palette.textMuted, borderColor: palette.border }]}>
     {labels.ownerOnly}
   </Text>;
@@ -448,7 +257,7 @@ export function CollectionSeasonCascade({
   onSeasonChange,
 }) {
   const labels = mergeLabels(suppliedLabels);
-  const palette = mergePalette(suppliedPalette);
+  const palette = groupPalette(suppliedPalette);
   if (!seasons.length) return null;
   const scopeOptions = [
     { value: 'item', label: labels.thisItem },
@@ -480,12 +289,11 @@ function collectionResolution(value) {
   return String(value).replace(/_/g, ' ').replace(/\b(hd|sd|uhd)\b/gi, part => part.toUpperCase());
 }
 
-// Props-only presentation shared by native and web adapters.
-export function CollectionContextCard({ context, palette: suppliedPalette, variant = 'native' }) {
-  const [expanded, setExpanded] = useState(false);
+export function CollectionContextCard({ context, palette: suppliedPalette, variant: requested }) {
+  const variant = groupedVariant(requested);
   const [itemsExpanded, setItemsExpanded] = useState(false);
   const [showAllItems, setShowAllItems] = useState(false);
-  const palette = mergePalette(suppliedPalette);
+  const palette = groupPalette(suppliedPalette);
   const copies = context?.copies || [];
   const groups = new Map();
   const items = new Map();
@@ -529,30 +337,15 @@ export function CollectionContextCard({ context, palette: suppliedPalette, varia
     : `${copies.length} ${copies.length === 1 ? 'copy' : 'copies'}`;
   const showItems = [...items.values()].some(item => item.copies.length > 1)
     || [...itemRows.values()].some(row => row.resolutions.length > 1);
-  return <CollectionSection title="Summary" palette={palette} variant={variant}>
-    <CollectionCardSurface palette={palette} variant={variant}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
-        accessibilityLabel={`${title}, ${expanded ? 'collapse' : 'expand'} collection breakdown`}
-        onPress={() => setExpanded(value => !value)} style={styles.contextSummary}>
-        <View style={styles.contextHeader}>
-          <Text style={[styles.contextTitle, { color: palette.text }]}>{context?.error ? 'Collection unavailable' : context ? title : 'Loading collection…'}</Text>
-          <View style={styles.contextDisclosure}>
-            {percent != null ? <Text style={[styles.contextMeta, { color: palette.textMuted }]}>{percent}%</Text> : null}
-            <View style={expanded ? { transform: [{ rotate: '180deg' }] } : undefined}><Icon spec={actionIcons.chevronDown} size={18} color={palette.textMuted} /></View>
-          </View>
-        </View>
-      <View style={[styles.contextBar, { backgroundColor: palette.surfaceStrong }]}>
-        <View style={{ width: `${percent ?? (copies.length ? 100 : 0)}%`, flexDirection: 'row' }}>
-          {[...groups].map(([name, count], index) => <View key={name} style={{ flex: count, backgroundColor: colors[index % colors.length] }} />)}
-        </View>
-      </View>
-      <Text style={[styles.contextMeta, { color: palette.textMuted }]}>
-        {totalEpisodes ? `${stats.collected_episodes || 0} of ${totalEpisodes} episodes collected` : `${copies.length} ${copies.length === 1 ? 'copy' : 'copies'} collected`}
-      </Text>
-      </Pressable>
-      {expanded ? <View style={[styles.contextBreakdown, { borderColor: palette.border }]}>
+  return <GroupSection title="Summary" palette={palette} variant={variant}>
+    <BreakdownCard palette={palette} variant={variant} label="collection breakdown"
+      title={context?.error ? 'Collection unavailable' : context ? title : 'Loading collection…'}
+      meta={percent != null ? `${percent}%` : null}
+      fill={percent ?? (copies.length ? 100 : 0)}
+      segments={[...groups].map(([name, count], index) => ({ key: name, value: count, color: colors[index % colors.length] }))}
+      caption={totalEpisodes ? `${stats.collected_episodes || 0} of ${totalEpisodes} episodes collected` : `${copies.length} ${copies.length === 1 ? 'copy' : 'copies'} collected`}>
         {!copies.length ? <Text style={[styles.contextMeta, { color: palette.textMuted }]}>No owned copies recorded.</Text> : null}
-        {[...groups].map(([name, count], index) => <CollectionBreakdownRow key={name} label={name} count={count}
+        {[...groups].map(([name, count], index) => <BreakdownRow key={name} label={name} count={count}
           swatch={colors[index % colors.length]} palette={palette} />)}
         {totalEpisodes > 0 ? <View style={styles.contextRow}>
           <View style={[styles.contextSwatch, { backgroundColor: palette.surfaceStrong }]} />
@@ -584,14 +377,14 @@ export function CollectionContextCard({ context, palette: suppliedPalette, varia
             </Pressable> : null}
           </> : null}
         </View> : null}
-      </View> : null}
-    </CollectionCardSurface>
-  </CollectionSection>;
+    </BreakdownCard>
+  </GroupSection>;
 }
 
 export function CollectionCopyDialog({
   visible = false,
   embedded = false,
+  renderSheet,
   item,
   context,
   showExisting = true,
@@ -609,23 +402,55 @@ export function CollectionCopyDialog({
   editingId = null,
   busy = false,
   saveNote = '',
-  onClose,
+  onClose: suppliedOnClose,
   onChange,
   onScopeChange,
   onSeasonChange,
   onSave,
   onEdit,
   onRemove,
+  onOpenDetails,
+  focusedCopyId = null,
   renderSelectPicker,
   children,
 }) {
   const labels = mergeLabels(suppliedLabels);
-  const palette = mergePalette(suppliedPalette);
+  const palette = groupPalette(suppliedPalette);
   const viewport = useWindowDimensions();
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const scrollRef = useRef(null);
+  // Dirty baseline for the editable copy form: the last saved (or newly
+  // opened) values plus cascade scope. It resets when a different item or
+  // copy is opened, so reverting to those values is clean again.
+  const baselineKey = `${item?.id ?? item?.title ?? ''}|${editingId ?? ''}`;
+  const baselineRef = useRef(null);
+  const baselineFor = useRef(null);
+  const snapshotOf = source => [
+    Object.keys(source.values || {}).sort().map(key => `${key}=${String(source.values[key] ?? '')}`).join('&'),
+    source.scope || 'item', String(source.selectedSeason ?? ''),
+  ].join('|');
+  if (baselineFor.current !== baselineKey) {
+    baselineFor.current = baselineKey;
+    baselineRef.current = snapshotOf({ values, scope, selectedSeason });
+  }
+  const dirty = canMutate && baselineRef.current !== null
+    && snapshotOf({ values, scope, selectedSeason }) !== baselineRef.current;
+  function requestClose() {
+    if (busy) return;
+    if (dirty) {
+      setDiscardOpen(true);
+      return;
+    }
+    suppliedOnClose?.();
+  }
+  const onClose = requestClose;
+  useEffect(() => {
+    if (errors.form) scrollRef.current?.scrollTo?.({ y: 0, animated: true });
+  }, [errors.form]);
   if (!item) return null;
   const completeness = item.completeness;
   const content = <>
-        <ScrollView style={styles.dialogScroll} contentContainerStyle={[styles.dialogContent, embedded && { gap: sectionSpacing(viewport.width) }]}
+        <ScrollView ref={scrollRef} style={styles.dialogScroll} contentContainerStyle={[styles.dialogContent, (embedded || renderSheet) && { gap: sectionSpacing(viewport.width) }]}
           keyboardShouldPersistTaps="handled">
           {context !== undefined ? <CollectionContextCard context={context} palette={palette} /> : null}
           {!embedded ? <View style={styles.itemHeader}>
@@ -643,10 +468,13 @@ export function CollectionCopyDialog({
             </View> : null}
           </View> : null}
 
-          {showExisting ? <CollectionSection title={labels.existing} palette={palette}>
+          {onOpenDetails ? <Button label={labels.openDetails} tone="surface" palette={palette} onPress={onOpenDetails} /> : null}
+
+          {showExisting ? <GroupSection title={labels.existing} palette={palette}>
             <CollectionCopySummary copies={copies} labels={labels} palette={palette}
-              canMutate={canMutate} onEdit={onEdit} onRemove={onRemove} initialLimit={copyLimit} />
-          </CollectionSection> : null}
+              canMutate={canMutate} onEdit={onEdit} onRemove={onRemove} initialLimit={copyLimit}
+              focusedCopyId={focusedCopyId} />
+          </GroupSection> : null}
 
           <CollectionCopyEditor fields={fields} values={values} errors={errors}
             labels={labels} palette={palette} canMutate={canMutate} onChange={onChange} popover={embedded} renderSelectPicker={renderSelectPicker}
@@ -661,15 +489,30 @@ export function CollectionCopyDialog({
             {saveNote}
           </Text> : null}
         </ScrollView>
-        <View style={styles.dialogFooter}>
-          <View style={styles.footerButton}><Button label={labels.cancel} tone="ghost" size="lg" width="full" onPress={onClose} palette={{ ...palette, ghost: {
+        {!renderSheet ? <View style={styles.dialogFooter}>
+          <View style={styles.footerButton}><Button label={labels.cancel} tone="ghost" size="lg" width="full" disabled={busy} onPress={requestClose} palette={{ ...palette, ghost: {
             background: 'transparent', pressed: palette.surfaceStrong, hovered: palette.surfaceStrong,
             text: palette.textSecondary, border: palette.border,
           } }} /></View>
-          {canMutate ? <View style={styles.footerButton}><Button label={editingId ? labels.save : labels.addCopy} size="lg" width="full"
+          {canMutate ? <View style={styles.footerButton}><Button label={editingId ? labels.save : labels.addCopy} pendingLabel={labels.saving} size="lg" width="full"
             palette={palette} busy={busy} disabled={busy} onPress={onSave} /></View> : null}
-        </View>
+        </View> : null}
+        <ConfirmDialog systemAlert visible={discardOpen} title={labels.discardTitle}
+          message={labels.discardMessage} confirmLabel={labels.discardConfirm} cancelLabel={labels.keepEditing}
+          palette={palette} onCancel={() => setDiscardOpen(false)}
+          onConfirm={() => { setDiscardOpen(false); suppliedOnClose?.(); }} />
   </>;
+  if (renderSheet) return renderSheet({
+    open: visible, title: labels.title, editor: true,
+    onClose: requestClose, onRequestClose: requestClose,
+    cancelLabel: labels.cancel,
+    primaryAction: canMutate ? {
+      label: editingId ? labels.save : labels.addCopy, pendingLabel: labels.saving,
+      busy, disabled: busy, onPress: onSave,
+    } : undefined,
+    dismissGuarded: dirty || busy,
+    children: <View style={styles.embedded}>{content}</View>,
+  });
   if (embedded) return <View style={styles.embedded}>{content}</View>;
   return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
     <View style={[styles.overlay, { backgroundColor: palette.overlay }]}>
@@ -684,55 +527,26 @@ export function CollectionCopyDialog({
 }
 
 const styles = StyleSheet.create({
-  groupSection: { gap: 10 },
-  groupRows: { paddingHorizontal: 16 },
-  groupRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 50 },
-  expandBreakdown: { marginTop: 0, paddingBottom: 14 },
-  rowImage: { width: 20, height: 20, borderRadius: 4 },
-  expandEnd: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
-  groupRowMultiline: { paddingVertical: 8 },
-  rowLabel: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
-  rowLabelText: { ...cardTypography.title, flexShrink: 1 },
-  rowValue: { fontSize: 16 },
-  rowDivider: { height: 1, opacity: 0.4 },
-  rowInput: { flex: 1, minWidth: 80, fontSize: 16, textAlign: 'right', paddingVertical: 0 },
   rowError: { fontSize: 12, lineHeight: 17, paddingBottom: 8 },
-  switchSlot: { height: 50, justifyContent: 'center', alignItems: 'center' },
-  selectTrigger: { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 },
-  contextSection: { gap: 10 },
-  contextLabel: { fontSize: 15, paddingLeft: 16 },
-  // Web dialogs use the same compact corners and bordered surfaces as other web cards.
-  contextLabelWeb: { paddingLeft: 0, fontSize: 12, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },
-  collectionSurfaceWeb: { borderRadius: 8, borderWidth: 1 },
-  contextSummary: { gap: 12 },
   contextDisclosure: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  collectionSurface: { borderRadius: 24, overflow: 'hidden' },
-  collectionSurfacePadded: { padding: 16 },
-  collectionSurfaceContent: { gap: 12 },
   contextHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  contextTitle: { ...cardTypography.title, flexShrink: 1 },
-  contextMeta: { ...cardTypography.secondary },
-  contextBar: { height: 8, borderRadius: 4, overflow: 'hidden', flexDirection: 'row' },
-  contextBreakdown: { borderTopWidth: 1, paddingTop: 12, gap: 10 },
+  contextMeta: { fontSize: textRoles.meta.fontSize },
   contextRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   contextSwatch: { width: 8, height: 8, borderRadius: 2 },
-  contextRowLabel: { flex: 1, ...cardTypography.item },
+  contextRowLabel: { flex: 1, fontSize: denseItemSize },
   contextItemRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  contextItemLabel: { flex: 1, ...cardTypography.item },
-  contextItemResolutions: { flexShrink: 1, textAlign: 'right', ...cardTypography.secondary },
+  contextItemLabel: { flex: 1, fontSize: denseItemSize },
+  contextItemResolutions: { flexShrink: 1, textAlign: 'right', fontSize: textRoles.meta.fontSize },
   contextMore: { fontSize: 14 },
   contextItems: { gap: 10 },
   contextDivider: { height: 1, opacity: 0.4, marginBottom: 2 },
   copyMore: { paddingHorizontal: 16, paddingBottom: 16 },
   copyEpisodes: { marginHorizontal: 16, paddingTop: 12, paddingBottom: 16, borderTopWidth: StyleSheet.hairlineWidth, gap: 10 },
   copyEpisodesWeb: { marginHorizontal: 0, marginTop: 12 },
-  copyList: { gap: 8 },
-  entryGroupWebContent: { padding: 16 },
-  entryGroupFlushY: { paddingVertical: 0 },
   copyTitleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
-  copyTitle: { ...cardTypography.rowTitle },
-  copyDetail: { ...cardTypography.rowDetail },
-  copyMeta: { ...cardTypography.rowMeta },
+  copyTitle: { fontSize: textRoles.cardTitle.fontSize, fontWeight: textRoles.cardTitle.fontWeight },
+  copyDetail: { fontSize: textRoles.meta.fontSize, lineHeight: textRoles.meta.lineHeight },
+  copyMeta: { fontSize: textRoles.caption.fontSize, lineHeight: textRoles.caption.lineHeight },
   copyActions: { flexDirection: 'row', gap: 2 },
   iconButton: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   iconText: { fontSize: 17 },

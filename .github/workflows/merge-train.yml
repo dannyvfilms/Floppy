@@ -16,9 +16,11 @@ name: Merge Train
 # (a failure frees a slot; a success can change the order). Events for
 # unrelated or obsolete heads are ignored by the script.
 # The 15 minute schedule is only a safety net: GitHub delays and drops scheduled runs (about
-# 5 of 96 ran on 2026-10-19). Pull request and CI events from forks run this
-# workflow as it is on latest, never the fork's copy, and nothing from the pull
-# request is checked out or run: the script only reads the GitHub API.
+# 5 of 96 ran on 2026-10-19). Pull request changes arrive when PR Signal
+# (pr-signal.yml) finishes, because GitHub blocks pull_request_target on public
+# repositories by default. Like CI results, they run this workflow as it is on
+# latest, never the fork's copy, and nothing from the pull request is checked
+# out or run: the script only reads the GitHub API.
 #
 # A run is red when the queue has pull requests but none could advance. The job
 # summary lists what was decided for each one and why.
@@ -40,21 +42,8 @@ on:
   push:
     branches:
       - latest
-  pull_request_target:
-    branches:
-      - latest
-    types:
-      - opened
-      - edited
-      - auto_merge_enabled
-      - auto_merge_disabled
-      - ready_for_review
-      - converted_to_draft
-      - synchronize
-      - reopened
-      - closed
   workflow_run:
-    workflows: ["App Tests", "Lint", "Migration Order"]
+    workflows: ["App Tests", "Lint", "Migration Order", "PR Signal"]
     types: [completed]
   schedule:
     - cron: "*/15 * * * *"
@@ -93,7 +82,7 @@ jobs:
           GH_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN }}
           GH_REPO: ${{ github.repository }}
           DRY_RUN: ${{ inputs.dry_run }}
-          CI_HEAD: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
+          CI_HEAD: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.name != 'PR Signal' && github.event.workflow_run.head_sha || '' }}
           MERGE_TRAIN_DEPTH: ${{ vars.MERGE_TRAIN_DEPTH || '3' }}
           MERGE_TRAIN_REBUILD_UI: ${{ vars.MERGE_TRAIN_REBUILD_UI }}
         run: |

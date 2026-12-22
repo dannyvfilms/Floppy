@@ -401,10 +401,12 @@ class BookResolver:
             if not media_id:
                 continue
 
+            # A Hardcover ISBN search can answer with an Open Library record.
+            found_source = candidate.get("source") or source
             metadata = services.get_media_metadata(
                 MediaTypes.BOOK.value,
                 str(media_id),
-                source,
+                found_source,
             )
 
             candidate_title = str(metadata.get("title") or "")
@@ -418,7 +420,7 @@ class BookResolver:
             rank = match_rank(title, candidate_title, verdict)
             if rank > best_rank:
                 best_rank = rank
-                best_result = (source, str(media_id), metadata)
+                best_result = (found_source, str(media_id), metadata)
                 if best_rank == BEST_MATCH:
                     break
 

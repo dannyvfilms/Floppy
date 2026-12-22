@@ -90,6 +90,31 @@ class JellyfinClientTests(SimpleTestCase):
             self.client.healthcheck()
 
     @patch("integrations.jellyfin_client.send_to_self_hosted_pinned")
+    def test_get_item_reads_its_versions_and_streams(self, mock_request):
+        mock_request.return_value = MagicMock(
+            status_code=200,
+            json=lambda: {"Id": "abc", "MediaSources": []},
+        )
+
+        self.assertEqual(
+            self.client.get_item("abc"),
+            {"Id": "abc", "MediaSources": []},
+        )
+        self.assertTrue(
+            mock_request.call_args.args[1].endswith("/Users/user-1/Items/abc"),
+        )
+        self.assertEqual(
+            mock_request.call_args.kwargs["params"],
+            {"Fields": "MediaSources"},
+        )
+
+    @patch("integrations.jellyfin_client.send_to_self_hosted_pinned")
+    def test_get_item_returns_none_when_the_item_is_gone(self, mock_request):
+        mock_request.return_value = MagicMock(status_code=404, text="")
+
+        self.assertIsNone(self.client.get_item("abc"))
+
+    @patch("integrations.jellyfin_client.send_to_self_hosted_pinned")
     def test_server_error_raises_client_error(self, mock_request):
         """A 500 response should raise JellyfinClientError."""
         mock_request.return_value = MagicMock(status_code=500, text="")
@@ -223,7 +248,7 @@ class JellyfinClientTests(SimpleTestCase):
 
         rows = self.client.fetch_playback_activity(0, 100)
 
-        self.assertEqual([row["rowid"] for row in rows], [999, 2000])
+        self.assertEqual([row["rowid"] for row in rows], [999, 2000, None])
 
     @patch("integrations.jellyfin_client.send_to_self_hosted_pinned")
     def test_fetch_playback_activity_parses_rows(self, mock_request):

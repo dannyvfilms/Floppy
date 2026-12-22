@@ -143,6 +143,10 @@
       }
 
       const listPath = '{% url "medialist" media_type %}';
+      // A saved view's URL is authoritative: opening it must not overwrite
+      // the viewer's ordinary stored filters, and no script may rewrite the
+      // query it arrived with (#2294).
+      const isSavedView = new URLSearchParams(window.location.search).has('saved_view');
       const storageKey = 'yamtrack.media.filters.{{ user.id }}.{{ media_type }}';
       const persistedKeys = Array.from(
         new Set(
@@ -182,6 +186,7 @@
         const nextUrl = buildMediaListHref(listPath, filterForm);
         if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
           window.history.replaceState(window.history.state, '', nextUrl);
+          window.dispatchEvent(new CustomEvent('floppy:url-synced'));
         }
       }
 
@@ -210,7 +215,7 @@
         return;
       }
 
-      if (hasPersistedParams()) {
+      if (hasPersistedParams() && !isSavedView) {
         persistFilters(false);
       }
 
@@ -223,6 +228,13 @@
 
         const requestConfig = event && event.detail ? event.detail.requestConfig : null;
         if (!requestConfig) {
+          return;
+        }
+
+        // A boosted navigation already pushed the URL it fetched. Rebuilding
+        // it from the form here can strip the saved view's filters before
+        // Alpine has populated the form (#2294).
+        if (event.detail.boosted || requestConfig.boosted) {
           return;
         }
 

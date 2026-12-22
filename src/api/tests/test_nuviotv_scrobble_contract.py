@@ -3,8 +3,10 @@
 The bodies below are the ones NuvioTV's Floppy tracker builds
 (`FloppyScrobbleBodyTest` in the NuvioTV repository). NuvioTV only knows a
 percentage, never seconds, so a stop carries an explicit `completed` flag
-(true from 80%) and no position. Start and pause carry only a percentage. NuvioTV does
-not send a stop under 1%, which is its own cut-off for a skim.
+(computed from its watched threshold or credits marker) and no position. Start
+and pause carry only a percentage. NuvioTV does not send a stop under 1%, which
+is its own cut-off for a skim. Newer builds also send the threshold as
+`?min_progress=N`; `test_scrobble_min_progress` covers that contract.
 
 If one of these breaks, a shipped NuvioTV breaks with it.
 """
@@ -15,7 +17,15 @@ from unittest.mock import patch
 from django.utils import timezone
 
 from app import live_playback
-from app.models import Item, MediaTypes, Movie, PlaybackProgress, Sources, Status
+from app.models import (
+    Episode,
+    Item,
+    MediaTypes,
+    Movie,
+    PlaybackProgress,
+    Sources,
+    Status,
+)
 from integrations.models import IntegrationToken
 
 from .base import FloppyApiTestCase
@@ -80,7 +90,7 @@ class NuvioTvScrobbleContractTests(FloppyApiTestCase):
         self.assertFalse(self._matrix().exists())
 
     def test_finishing_a_movie_records_one_completed_watch(self):
-        """A stop at or above NuvioTV's 80% mark completes the movie."""
+        """An explicit completed stop records one completed watch."""
         response = self._scrobble(MOVIE_STOP_FINISHED)
 
         self.assertEqual(response.status_code, HTTP.OK)
@@ -88,7 +98,7 @@ class NuvioTvScrobbleContractTests(FloppyApiTestCase):
         self.assertEqual(movie.status, Status.COMPLETED.value)
 
     def test_stopping_early_tracks_the_film_as_in_progress_not_watched(self):
-        """A stop under 80% is a real end signal: In Progress, never Completed.
+        """A stop with completed false is In Progress, never Completed.
 
         Floppy cannot tell a skim from a pause-and-quit without a position, so
         NuvioTV does not send a stop under 1% (see `floppyScrobbleBody`).
@@ -118,18 +128,36 @@ class NuvioTvScrobbleContractTests(FloppyApiTestCase):
         self.assertEqual(response.status_code, HTTP.OK)
         self.assertTrue(self._matrix().exists())
 
-    @patch("api.fork_views_scrobble.GenericScrobbleProcessor.process_payload")
-    def test_an_episode_stop_carries_what_floppy_needs_to_find_it(self, process):
-        """Show title, coordinates and ids reach the processor unchanged."""
-        response = self._scrobble(EPISODE_STOP_FINISHED)
+    def test_an_episode_stop_carries_what_floppy_needs_to_find_it(self):
+        series = "95396"
+        metadata = {
+            "media_id": series,
+            "title": "Severance",
+            "image": "",
+            "genres": [],
+            "season/1": {
+                "episodes": [{"episode_number": 1, "title": "Good News About Hell"}]
+            },
+        }
+        with (
+            patch("app.providers.tvdb.enabled", return_value=False),
+            patch(
+                "app.providers.tmdb.find",
+                return_value={"tv_results": [{"id": int(series)}]},
+            ) as find,
+            patch("app.providers.tmdb.tv_with_seasons", return_value=metadata),
+        ):
+            response = self._scrobble(EPISODE_STOP_FINISHED)
 
-        self.assertEqual(response.status_code, HTTP.OK)
-        sent = process.call_args.args[0]
-        self.assertEqual(sent["media_type"], "episode")
-        self.assertEqual(sent["ids"], {"imdb": "tt11280740"})
-        self.assertEqual(sent["series_title"], "Severance")
-        self.assertEqual((sent["season_number"], sent["episode_number"]), (1, 1))
-        self.assertIs(sent["completed"], True)
+        self.assertEqual(response.status_code, HTTP.OK, response.data)
+        find.assert_called_once_with("tt11280740", "imdb_id")
+        play = Episode.objects.get(
+            related_season__user=self.user1, item__media_id=series
+        )
+        self.assertEqual(
+            (play.item.source, play.item.season_number, play.item.episode_number),
+            ("tmdb", 1, 1),
+        )
 
     def test_an_unresolvable_stop_is_a_client_error_not_a_crash(self):
         """NuvioTV logs the failure and moves on; it must be a 4xx, not a 500."""
@@ -189,6 +217,8 @@ class NuvioTvProgressPercentTests(FloppyApiTestCase):
     def setUp(self):
         """Mint a token and track a two-hour film Floppy already knows the length of."""
         super().setUp()
+        live_playback.clear_user_playback_state(self.user1.id)
+        self.addCleanup(live_playback.clear_user_playback_state, self.user1.id)
         _token, secret = IntegrationToken.generate(user=self.user1, name="NuvioTV")
         self.headers = {"HTTP_AUTHORIZATION": f"Bearer {secret}"}
         self.item = Item.objects.create(
@@ -279,7 +309,7 @@ class NuvioTvProgressPercentTests(FloppyApiTestCase):
         self.assertEqual(movie.history.count(), 1)
 
     def test_finishing_at_the_cutoff_completes_once_and_stores_the_end(self):
-        """The 80% rule is still NuvioTV's `completed` flag, not Floppy's guess."""
+        """Completion is still NuvioTV's `completed` flag, not Floppy's guess."""
         response = self._send("stop", 85, completed=True)
 
         self.assertEqual(response.status_code, HTTP.OK)

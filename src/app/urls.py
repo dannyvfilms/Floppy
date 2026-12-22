@@ -5,9 +5,12 @@ from app import (
     converters,
     cover_views,
     episode_order_views,
+    floppy_identity_views,
+    game_group_views,
     history_views,
     media_details_views,
     progress_views,
+    review_views,
     views,
 )
 from app.discover import feeds as discover_feeds
@@ -17,6 +20,10 @@ register_converter(converters.SourceChecker, "source")
 
 
 urlpatterns = [
+    path("floppy/<str:kind>/<uuid:public_id>/", floppy_identity_views.detail, name="floppy_identity_detail"),
+    path("floppy/<str:kind>/<uuid:public_id>/action/", floppy_identity_views.action, name="floppy_identity_action"),
+    path("reviews/<uuid:review_uuid>/", review_views.review_detail, name="review_detail"),
+    path("user/<str:username>/reviews", review_views.user_reviews, name="user_reviews"),
     path("youtube-player", media_details_views.youtube_player, name="youtube_player"),
     path("progress/", progress_views.progress_page, name="progress"),
     path("progress/cancel-rewatch/", progress_views.cancel_progress_rewatch, name="cancel_progress_rewatch"),
@@ -39,6 +46,11 @@ urlpatterns = [
         "image-cache/<str:token>",
         views.serve_image_cache,
         name="image_cache",
+    ),
+    path(
+        "local-archive/<str:token>",
+        views.serve_local_archive,
+        name="local_archive",
     ),
     path(
         "covers/<str:name>",
@@ -77,6 +89,7 @@ urlpatterns = [
         name="toggle_pinned_provider",
     ),
     path("tags", views.tag_index, name="tag_index"),
+    path("tags/<int:tag_id>/people", views.tag_people, name="tag_people"),
     path("search", views.media_search, name="search"),
     path(
         "search/suggestions",
@@ -104,6 +117,11 @@ urlpatterns = [
         name="music_track_details",
     ),
     path(
+        "details/music/artist/<int:artist_id>/<slug:artist_slug>/track/<int:track_id>/<slug:track_slug>/",
+        views.music_track_details_no_album,
+        name="music_track_details_no_album",
+    ),
+    path(
         "details/music/album/<int:album_id>/releases",
         views.list_music_releases,
         name="list_music_releases",
@@ -115,23 +133,23 @@ urlpatterns = [
     ),
     path(
         "details/<source:source>/tv/<str:media_id>/<str:title>/season/<int:season_number>/episode/<int:episode_number>",
-        views.episode_details,
+        floppy_identity_views.legacy_episode_detail,
         name="episode_details",
     ),
     path(
         "details/<source:source>/anime/<str:media_id>/<str:title>/season/<int:season_number>/episode/<int:episode_number>",
-        views.episode_details,
+        floppy_identity_views.legacy_episode_detail,
         kwargs={"parent_media_type": "anime"},
         name="anime_episode_details",
     ),
     path(
         "details/<source:source>/tv/<str:media_id>/<str:title>/season/<int:season_number>",
-        views.season_details,
+        floppy_identity_views.legacy_season_detail,
         name="season_details",
     ),
     path(
         "details/<source:source>/anime/<str:media_id>/<str:title>/season/<int:season_number>",
-        views.season_details,
+        floppy_identity_views.legacy_season_detail,
         kwargs={"parent_media_type": "anime"},
         name="anime_season_details",
     ),
@@ -142,7 +160,7 @@ urlpatterns = [
     ),
     path(
         "details/<source:source>/<media_type:media_type>/<path:media_id>/<str:title>",
-        views.media_details,
+        floppy_identity_views.legacy_media_detail,
         name="media_details",
     ),
     path(
@@ -301,6 +319,7 @@ urlpatterns = [
     ),
     path("statistics", views.statistics, name="statistics"),
     path("statistics/refresh", views.refresh_statistics, name="refresh_statistics"),
+    path("statistics/detail", views.statistics_detail, name="statistics_detail"),
     path(
         "statistics/preferences",
         views.update_statistics_preferences,
@@ -325,16 +344,6 @@ urlpatterns = [
         "statistics/top-talent-sort",
         views.update_top_talent_sort,
         name="update_top_talent_sort",
-    ),
-    path(
-        "statistics/genre-sort",
-        views.update_genre_sort,
-        name="update_genre_sort",
-    ),
-    path(
-        "statistics/studio-sort",
-        views.update_studio_sort,
-        name="update_studio_sort",
     ),
     path(
         "statistics/fragments/talent",
@@ -362,6 +371,18 @@ urlpatterns = [
         "studio/<source:source>/<str:studio_id>/<slug:name>",
         views.studio_detail,
         name="studio_detail",
+    ),
+    path(
+        "franchise/<source:source>/<str:group_id>/<slug:name>",
+        game_group_views.game_group_detail,
+        {"kind": "franchise"},
+        name="franchise_detail",
+    ),
+    path(
+        "collection/<source:source>/<str:group_id>/<slug:name>",
+        game_group_views.game_group_detail,
+        {"kind": "collection"},
+        name="collection_detail",
     ),
     path(
         "api/trakt-series-graph/<str:source>/<str:media_id>/",
@@ -430,6 +451,11 @@ urlpatterns = [
     ),
     path("music/album/<int:album_id>/", views.album_detail, name="album_detail"),
     path("music/track/<int:track_id>/", views.track_detail, name="track_detail"),
+    path(
+        "music/track/<int:track_id>/play/",
+        views.music_track_play,
+        name="music_track_play",
+    ),
     path(
         "music/album/<int:album_id>/update-score/",
         views.update_album_score,
@@ -644,6 +670,7 @@ urlpatterns = [
     ),
     path("tag_item_toggle", views.tag_item_toggle, name="tag_item_toggle"),
     path("tag_bulk_toggle", views.tag_bulk_toggle, name="tag_bulk_toggle"),
+    path("favorite_toggle", views.favorite_toggle, name="favorite_toggle"),
     path(
         "bulk/status",
         views.bulk_status_update,
@@ -663,6 +690,11 @@ urlpatterns = [
         "bulk/collection",
         views.bulk_collection_quick_add,
         name="bulk_collection_quick_add",
+    ),
+    path(
+        "bulk/delete",
+        views.bulk_delete,
+        name="bulk_delete",
     ),
     path("tag_create", views.tag_create, name="tag_create"),
     path("tag_delete", views.tag_delete, name="tag_delete"),

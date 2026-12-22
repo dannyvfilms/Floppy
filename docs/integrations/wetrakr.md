@@ -1,6 +1,7 @@
-# WeTrakr outbound sync
+# WeTrakr
 
-Floppy can send what you watch, what you plan or drop, and your ratings to
+Floppy can import from a connected WeTrakr account, once or on a schedule, and
+send what you watch, what you plan or drop, and your ratings to
 [WeTrakr](https://api.wetrakr.com/). It is one provider on the shared outbound
 engine described in [watched-state-sync](../architecture/watched-state-sync.md);
 this page covers only what is specific to WeTrakr.
@@ -42,6 +43,38 @@ consenting test account has confirmed, using the bundled key:
    lock, because WeTrakr rotates refresh tokens.
 3. Connecting sends nothing. Plays, statuses and ratings each have a switch,
    all off.
+
+## Importing
+
+Providers > WeTrakr > Import > **Import from your account**: one time, every day
+or every two days. It uses the same login as sending, and sends nothing by
+itself. Disconnecting removes the schedule.
+
+Read from `https://api.wetrakr.com/#/sync` (public since 2026), checked
+2026-11-29. The code is `imports/wetrakr_account.py`; the export file import
+shares the rest of the importer.
+
+| Imported | WeTrakr route |
+|---|---|
+| Every play, rewatches included | `/sync/tracking/watched/history/{movies,episodes}` |
+| Planning, dropped, on hold | `/sync/tracking/{planning,dropped,hold}/...` |
+| Ratings, including season and episode | `/sync/ratings/...` |
+| Notes on movies and shows | `/sync/notes/{movies,shows}` |
+| Your own lists | `/sync/lists`, `/sync/lists/{id}/items` |
+
+- Every run starts with `/sync/last_activities`. A scheduled run stops there if
+  nothing changed, and otherwise sends `from_date` (WeTrakr's guide calls
+  re-reading everything improper use). One-time and overwrite runs read it all.
+- Tracking lists and history are read in compact mode, which gives the show's
+  TMDB id on episode rows.
+- Lists are re-read whole, only when they changed. A locked list is kept as it is.
+- Removals are not mirrored: like the Trakt import, this only adds.
+- A per-minute rate limit is waited out. A spent daily quota fails the run.
+- The shared app key starts at WeTrakr's *develop* level, 2,000 requests a day
+  across all installs. Ask on their Discord for a production key.
+
+**Not yet run against a live account.** The tests use a stand-in shaped from
+the documentation (`tests/imports/test_wetrakr_account.py`).
 
 ## What is sent
 

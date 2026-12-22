@@ -86,8 +86,9 @@ def run_retryable_db_operation(
     base_delay: float = 0.1,
     backoff: float = 2.0,
     on_deferred: Callable[[OperationalError], None] | None = None,
+    retry_postgres_contention: bool = False,
 ) -> RetryableDatabaseOutcome:
-    """Run database work with retry/backoff for transient SQLite failures."""
+    """Retry transient SQLite failures and explicitly replayable PostgreSQL transactions."""
     if mode not in {"required", "best_effort"}:
         msg = f"Unsupported retryable database mode: {mode}"
         raise ValueError(msg)
@@ -99,7 +100,10 @@ def run_retryable_db_operation(
         try:
             return RetryableDatabaseOutcome(operation(), deferred=False)
         except OperationalError as error:
-            if not is_retryable_error(error):
+            if not (
+                is_retryable_error(error)
+                or (retry_postgres_contention and is_contention_error(error))
+            ):
                 raise
 
             db_diagnostics.report_database_error(error, operation=operation_name)

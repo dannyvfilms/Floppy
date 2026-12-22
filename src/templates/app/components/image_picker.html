@@ -15,7 +15,7 @@
 {% artwork_picker_props uid title current save_url candidates_url next_url as picker_props %}
 {% with props_id=uid|add:"-picker-props" form_id=uid|add:"-form" fallback_id=uid|add:"-fallback" %}
 <section class="space-y-3">
-  <h3 class="text-xl font-semibold text-[var(--color-text)]">{{ title }}</h3>
+  <h3 class="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">{{ title }}</h3>
   {{ picker_props|json_script:props_id }}
   <div data-artwork-picker-root data-props-id="{{ props_id }}"></div>
 
