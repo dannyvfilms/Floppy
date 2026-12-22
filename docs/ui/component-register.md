@@ -354,6 +354,8 @@ System theme resolution uses the React Native-supported `auto` override on iOS a
 
 ## Library, discovery and media presentation
 
+- History music activity: the React-owned cards group listens by album and day, with a play count in the corner and one line for the time range. `HistoryRow` shows each distinct listen and its timestamp. Web uses `ModalHost` to open the standard Django `session_history_modal.html` used by media and album details. The server modal remains web-only for its HTMX and Alpine behavior. Native uses the shared `HistoryActivityDialog`. Retire the server modal when all of its consumers use the shared dialog.
+
 ### MEDIA-CARD — Canonical card and metadata lines
 
 The shared `CornerChip` also serves the video History list runtime badge. Its
@@ -1133,6 +1135,15 @@ The video detail's Game row manages individual associations.
 - Native presentation: `HistoryFeed.native.jsx` passes `filterVariant="select"` and `webActions` to the shared feed: the filter sheet uses `SelectField` dropdowns (Media type, View mode, Genre, Implied Genre) and card overlay actions are the web's Edit tracking, Add to custom lists, View your activity history (new `onAddToList`). Web (chips, Activity/Edit/Delete) unchanged. Native `HistoryScreen` also honours `params.filters` and opens music and podcast entries on the Music screen. Verification: browser (Expo web) only; iOS and Android not verified.
 
 ### HISTORY — Feed, edits and activity dialog
+
+Music History uses the shared React Native `HistoryFeed` and `HistoryRow` on
+web, iOS and Android. Grid cards use the existing `MediaCard` play chip and
+time range; List rows show each listen and its timestamp. The web adapter keeps
+the responsive grid and opens the standard session modal. The native adapter
+uses the shared activity dialog. `HistoryRow` also serves reviews and rankings;
+their presentation is unchanged. Status: React-owned shared rows and feed,
+with the existing web grid adapter and server fallback coexisting. Retire the
+fallback when the web feed has an equivalent no-script replacement.
 
 Video list entries use the shared React Native `HistoryRow` on web, iOS and
 Android. The row owns the channel, date and watch labels and reuses
