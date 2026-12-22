@@ -128,14 +128,6 @@ class ItemQuerySet(models.QuerySet):
 
     def _stored_season(self, lookup):
         """Return the season `lookup` names, whichever non-anime bucket holds it."""
-        if (
-            lookup.get("media_type") != MediaTypes.SEASON.value
-            or lookup.get("library_media_type", MediaTypes.ANIME.value)
-            not in (*SEASON_BUCKETS, "")
-            or lookup.get("episode_order") is not None
-            or lookup.get("episode_order_id") is not None
-        ):
-            return None
         address = {
             name: value
             for name, value in lookup.items()
@@ -149,11 +141,19 @@ class ItemQuerySet(models.QuerySet):
 
     def get_or_create(self, defaults=None, **kwargs):
         """Reuse a season stored under its other bucket instead of splitting it."""
+        if (
+            kwargs.get("media_type") != MediaTypes.SEASON.value
+            or kwargs.get("library_media_type") not in (*SEASON_BUCKETS, "")
+            or kwargs.get("episode_order") is not None
+            or kwargs.get("episode_order_id") is not None
+        ):
+            return super().get_or_create(defaults, **kwargs)
         season = self._stored_season(kwargs)
         if season is not None:
             return season, False
         try:
-            return super().get_or_create(defaults, **kwargs)
+            with transaction.atomic():
+                return self.create(**{**kwargs, **(defaults or {})}), True
         except IntegrityError:
             # Another request stored the season under the other bucket first.
             season = self._stored_season(kwargs)
