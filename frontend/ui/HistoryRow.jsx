@@ -52,7 +52,7 @@ export function historyRowText(entry) {
     };
   }
   if (entry.mediaType === 'music') {
-    return { title: entry.title, detail: entry.item?.title || entry.album?.artist_name || '' };
+    return { title: entry.title, detail: [entry.album?.title || entry.album?.artist_name, entry.subtitle].filter(Boolean).join(' · ') };
   }
   if (entry.mediaType === 'video') return { title: entry.title, detail: entry.subtitle || '' };
   return {
@@ -130,7 +130,8 @@ export function HistoryRow({ entry, actions, palette, onOpen, onAction, dateLabe
         <Text numberOfLines={2} style={[styles.date, { color: palette.textSecondary }]}>{watchLabel}</Text>
       </> : <>
         {detail ? <Text numberOfLines={2} style={[styles.detail, { color: palette.textMuted }]}>{detail}</Text> : null}
-        {dateLabel ? <Text numberOfLines={1} style={[styles.date, { color: palette.textSecondary }]}>{dateLabel}</Text> : null}
+        {dateLabel ? <Text numberOfLines={entry.mediaType === 'music' ? 2 : 1}
+          style={[styles.date, { color: palette.textSecondary }]}>{dateLabel}</Text> : null}
       </>}
     </View>
   </RowBody>;

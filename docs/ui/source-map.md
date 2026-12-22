@@ -994,6 +994,8 @@ Status: `Partial / coexisting` — Expo uses shared related cards; browser secti
 
 ## HISTORY
 
+- Music History uses `frontend/ui/HistoryFeed.jsx` and `HistoryRow.jsx` through `mountHistoryFeed.jsx` on web and `HistoryScreen.jsx` on native. The cache stores distinct listens. Grid projects album and day cards before pagination, with a play count and one line for the time range. List reads individual plays with timestamps. Web opens `session_history_modal.html` through `ModalHost.web.jsx` for the album or track. Native uses `HistoryActivityDialog` with the same scope. `history_cache_serialization.py` owns the grid projection, and `historyTransportCore.js` maps the native response.
+
 - `expo/app/routes/history-preview.jsx` renders the shared History row with
   measured, estimated and unknown video fixtures for native review.
 
@@ -1581,6 +1583,8 @@ Status: `Legacy`
 Status: `Partial / coexisting`
 
 PR #1878: the Track dialog adapter (`mountTrackForm.jsx`) posts its payload, mirrors the card's Alpine open flag when it has no legacy modal root, and `mediaCardForms.js` passes date shortcuts and runtime through to `TrackForm.jsx`; shared status options set `aria-checked`.
+
+Manga volume progress (#1567): `src/app/forms.py` (`MangaForm`), `src/app/track_modal_views.py` (field order), `src/templates/app/components/detail_secondary_content.html` (volume line), `src/api/fork_views_detail.py` and `expo/app/data/detailTransportCore.js` / `expo/app/surfaces/detailActions.mjs` (native detail and tracking labels). Shared `TrackForm` is unchanged and renders the new server field; no new component or browser API was added.
 
 Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.jsx`, `DateTimePicker.jsx`, `TagManagement.jsx` and `CollectionCopies.jsx` render the v26.10.29 layout (title bar, icon sidebar, two-column General grid, dropdown selects, date chips, Delete / Update footer) from the shared React form. Browser verified; iOS and Android not verified.
 
