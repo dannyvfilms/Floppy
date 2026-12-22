@@ -1,5 +1,8 @@
 # Code map
 
+Statistics provider name and franchise attribution helpers live in
+`src/app/stats_utils.py` and are shared by rankings and Media Story.
+
 The page to read before the other architecture documents: which module owns a
 subject, where new code of each kind goes, and what to search before adding a
 helper. Each line points at the document that governs the subject; this page
