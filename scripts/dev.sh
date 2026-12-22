@@ -32,6 +32,8 @@ set -a
 source .env
 set +a
 export DEBUG=True
+# macOS kills a forked Celery worker that imports psutil without this.
+export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES
 
 REDIS_URL="${REDIS_URL:-redis://localhost:6379}"
 if ! redis-cli -u "$REDIS_URL" ping >/dev/null 2>&1; then

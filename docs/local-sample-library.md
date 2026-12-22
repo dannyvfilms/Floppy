@@ -9,8 +9,10 @@ The command is for a local checkout. It does not run on startup, in tests, or in
 From the repo root, after migrations:
 
 ```bash
-uv run --no-sync python src/manage.py seed_local_library
+DEBUG=True uv run --no-sync python src/manage.py seed_local_library
 ```
+
+The command refuses to run unless `DEBUG` is on, because the `joe` password below is public. A server install keeps `DEBUG` off.
 
 Run it again any time. It updates the sample rows in place. It does not add duplicates, and it does not change rows whose `media_id` does not start with `tile-seed-`.
 
