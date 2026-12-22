@@ -7,12 +7,11 @@ from users.local_library import LOCAL_PASSWORD, LOCAL_USERNAME, seed_local_libra
 
 
 class Command(BaseCommand):
-    """Upsert ``tile-seed-*`` rows for the demo account and joe."""
+    """Upsert ``tile-seed-*`` rows for the demo and sample accounts."""
 
     help = (
         "Upsert the sample library (one row per media type) for the demo "
-        "account and joe, and give each a full tile profile. Safe to run "
-        "again. Does not change other rows."
+        "and sample accounts. Safe to run again. Does not change other rows."
     )
 
     def handle(self, *args, **options):

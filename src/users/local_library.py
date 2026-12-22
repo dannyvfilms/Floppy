@@ -13,39 +13,13 @@ from django.utils import timezone
 
 from app.models.choices import MediaTypes, Sources, Status
 from app.models.item import Item
-from users.card_metadata import (
-    CARD_FIELDS,
-    DISPLAY_DORMANT,
-    MAX_LINE_FIELDS,
-    PROFILE_TYPES,
-    parse_card_metadata,
-)
 from users.demo import ensure_demo_user
 
-LOCAL_USERNAME = "joe"
-LOCAL_PASSWORD = "localtiles"  # noqa: S105
-LOCAL_EMAIL = "joe@example.com"
+LOCAL_USERNAME = "sample"
+LOCAL_PASSWORD = "samplelibrary"  # noqa: S105
+LOCAL_EMAIL = "sample@example.com"
 RELEASE = datetime(2024, 3, 12, 12, tzinfo=UTC)
 SEED = "tile-seed"
-_PROFILE_FIELD_ORDER = (
-    "release_year",
-    "genres",
-    "runtime",
-    "status",
-    "rating",
-    "last_played",
-    "progress",
-    "synopsis",
-    "episode_code",
-    "show_name",
-    "artist",
-    "album",
-    "track_number",
-    "author",
-    "series_position",
-    "role",
-)
-
 _TRACKED = (
     {
         "media_type": MediaTypes.MOVIE.value,
@@ -322,17 +296,14 @@ _SHOWS = (
 
 
 def seed_local_library():
-    """Upsert the sample library for the demo account and ``joe``.
+    """Upsert the sample library for the demo and sample accounts.
 
     Returns the number of sample items touched.
     """
     users = [ensure_demo_user(), _ensure_local_user()]
     played = timezone.now() - timedelta(days=3)
     touched = 0
-    profiles = _full_tile_profiles()
     for user in users:
-        user.card_metadata = profiles
-        user.save(update_fields=["card_metadata"])
         for row in _TRACKED:
             _seed_tracked(user, row, played)
             touched += 1
@@ -345,31 +316,8 @@ def seed_local_library():
     return touched
 
 
-def _full_tile_profiles():
-    """Return a profile that turns on every field each type can show.
-
-    Lines stay visible at rest so a local check does not depend on hover.
-    """
-    types = {}
-    for media_type in PROFILE_TYPES:
-        allowed = [
-            field_id
-            for field_id in _PROFILE_FIELD_ORDER
-            if media_type in CARD_FIELDS[field_id]["types"]
-        ]
-        lines = [
-            {
-                "fields": allowed[start : start + MAX_LINE_FIELDS],
-                "display": DISPLAY_DORMANT,
-            }
-            for start in range(0, len(allowed), MAX_LINE_FIELDS)
-        ]
-        types[media_type] = {"display": "always", "lines": lines}
-    return parse_card_metadata({"types": types})
-
-
 def _ensure_local_user():
-    """Return the local ``joe`` account, creating it on a fresh database."""
+    """Return the local ``sample`` account, creating it on a fresh database."""
     user_model = get_user_model()
     user, created = user_model.objects.get_or_create(
         username=LOCAL_USERNAME,
@@ -556,7 +504,7 @@ def _seed_music(user, played):
     music_model = apps.get_model("app", "Music")
     tracker_model = apps.get_model("app", "AlbumTracker")
     artist, _created = artist_model.objects.get_or_create(
-        musicbrainz_id=f"{SEED}-mina",
+        musicbrainz_id=f"{SEED}-artist",
         defaults={"name": "David Bowie", "genres": ["Rock"]},
     )
     artist_model.objects.filter(pk=artist.pk).update(
@@ -627,7 +575,7 @@ def _seed_cast():
     credit_model = apps.get_model("app", "ItemPersonCredit")
     person, _created = person_model.objects.get_or_create(
         source=Sources.MANUAL.value,
-        source_person_id=f"{SEED}-ada",
+        source_person_id=f"{SEED}-person",
         defaults={
             "name": "Alejandro González Iñárritu",
             "image": "https://upload.wikimedia.org/wikipedia/commons/0/04/MKr386809_Alejandro_Gonz%C3%A1lez_I%C3%B1%C3%A1rritu_%28Amores_Perros%2C_Cannes_2025%29.jpg",

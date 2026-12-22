@@ -18,7 +18,7 @@ class SeedLocalLibraryCommandTests(TestCase):
         with self.assertRaises(CommandError):
             call_command("seed_local_library", stdout=StringIO())
 
-        self.assertFalse(get_user_model().objects.filter(username="joe").exists())
+        self.assertFalse(get_user_model().objects.filter(username="sample").exists())
         self.assertFalse(self._seeded_items().exists())
 
     @override_settings(DEBUG=True)
@@ -29,3 +29,10 @@ class SeedLocalLibraryCommandTests(TestCase):
 
         self.assertGreater(first, 0)
         self.assertEqual(self._seeded_items().count(), first)
+
+    @override_settings(DEBUG=True)
+    def test_leaves_card_subtitles_at_their_defaults(self):
+        call_command("seed_local_library", stdout=StringIO())
+
+        user = get_user_model().objects.get(username="sample")
+        self.assertFalse(user.card_metadata)
