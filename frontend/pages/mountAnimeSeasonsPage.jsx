@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { mountRoot } from '../settings/root';
-import { AnimeSeasonsPageView } from '../pages/AnimeSeasonsPageView';
-import { animeSeasonsParams, applyAnimeSeasonsIntent } from '../pages/useAnimeSeasonsPage';
-import { PageSlot, collectPageSlots } from './PageSlot.web';
-import { usePalette } from './ProgressDetailTheme.web';
-import { rootStyle } from './rootStyle.web';
+import { AnimeSeasonsPageView } from './AnimeSeasonsPageView';
+import { animeSeasonsParams, applyAnimeSeasonsIntent } from './useAnimeSeasonsPage';
+import { PageSlot, collectPageSlots } from '../ui/PageSlot.web';
+import { usePalette } from '../ui/ProgressDetailTheme.web';
+import { rootStyle } from '../ui/rootStyle.web';
 
 // The server renders the page model and the media cards. The shared view owns
 // the heading, stepper, filters and states; the cards stay server media cards

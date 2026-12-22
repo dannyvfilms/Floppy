@@ -1855,7 +1855,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/mountMarkdownIslands.jsx`
 - `frontend/ui/mountMediaTable.jsx`
 - `frontend/ui/mountParentPicker.jsx`
-- `frontend/ui/mountAnimeSeasonsPage.jsx`
+- `frontend/pages/mountAnimeSeasonsPage.jsx`
 - `frontend/ui/mountPeople.jsx`
 - `frontend/ui/mountProgressBreakdown.jsx`
 - `frontend/ui/mountProgressChanger.jsx`
