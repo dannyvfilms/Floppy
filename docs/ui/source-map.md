@@ -1,5 +1,23 @@
 # UI source ownership map
 
+Average Daily Activity: `StatisticsInsights.jsx` owns composition and context;
+`StatisticsRankings.jsx` owns the shared interest rows and
+`statisticsInterestRows.js` supplies their merged populations.
+Active-day figures are rows in the Habits group, not a second line under the
+headline (C-HEADING).
+`StatisticsActivity.jsx` owns `TrendBars` and `Insight`, used by the daily mix,
+yearly counts, Rating Distribution and Activity Trends.
+`expo/app/components/SheetHost.ios.jsx` keeps the navigable Statistics sheet body
+out of flow: in flow, a tall body sized the sheet to itself and nothing scrolled.
+`StatisticsSummary.jsx` owns the sheet state; the PWA summary island and
+`expo/app/screens/StatisticsScreen.jsx` host it. These surfaces are fully React
+owned; the server summary remains a first paint fallback until the PWA page
+owns first paint. The Expo host uses the full detent for the activity sheet.
+Verification: the PWA renders in Chromium at desktop and phone widths; the Expo
+preview renders on an iPhone 16 simulator and an Android API 35 emulator. Native
+frames use the preview fixture. Platform evidence is recorded separately in the
+change review.
+
 For interaction ownership run `npm run ui:find`. The [registry](architecture-registry.json)
 maps each family to the implementation and a live consumer. Follow the
 [selection workflow](../architecture/ui-modernization.md#interaction-contract-required-before-ui-edits)
@@ -2033,6 +2051,13 @@ Status: `Partial / coexisting`
   Connections and Matching review), `src/templates/users/providers.html` (matching fallback).
 
 Up Next cards (Home episode feed) now open the queued episode's page on click and keep the original three hover/menu actions: the existing Track action edits the displayed episode (released episodes only), Lists stay on the series, and History filters to the episode like a standalone episode card. There is no separate "Open series details" or episode button; unreleased episodes keep the safe series Track action. The episode action carries its own `media` identity, and `expo/app/screens/HomeScreen.jsx` keeps it via `withActionIdentity` (`serverCardCore.js`) instead of overwriting every action with the series identity. Server model in `media_card_model.py`; shared `MediaCard`, `MediaCardActions`, the web adapter and Expo `cardMenu` consume the existing `link` and `track` action kinds, so no shared component changed and consumers and retirement conditions are unchanged. Browser: runtime, Chromium-based pane (three hover actions, card click to S01E01, Track modal for S01E01, and phone tap-reveal then episode navigation inspected). iOS: runtime, iPhone 16 simulator in Expo Go against a local server (long-press menu showed Mark Watched with no series Track action; tap reveal showed three actions; Mark Watched opened the episode Track sheet; Add watch completed S01E01; card tap opened the S01E01 detail page). Android: not run.
+
+- `frontend/ui/statisticsDetail.web.js` (web-only fetch adapter for Statistics detail; consumer: `mountStatisticsSummary.jsx`)
+
+Statistics first-load payload: `frontend/ui/mountStatisticsSummary.jsx` reads the page's `detailUrl` through `frontend/ui/statisticsDetail.web.js` (web-only fetch adapter) and merges answers with `frontend/ui/statisticsDeferred.mjs`; `StatisticsActivity.jsx` and `StatisticsRankings.jsx` call the optional loaders on the model (`requestDailyHours`, `requestInterestMode`). Heat maps arrive compact and are rebuilt by `expandHeatmap` in `statisticsActivityData.js`. See `docs/architecture/statistics-payload.md`.
+
+Statistics streak rankings: `frontend/ui/StatisticsInsights.jsx` (`Streak`, `StreakDrilldown`) asks the model's `insights.requestStreakRankings` for a type's ranked rows when its drill-down opens and shows "Loading…" until they arrive. Web supplies the loader from `mountStatisticsSummary.jsx`; Expo from `expo/app/screens/StatisticsScreen.jsx` through `loadStreakRankings` in `expo/app/data/statisticsTransportCore.js`. Both merge with `mergeStreaks` in `statisticsDeferred.mjs`.
+
 - 2026-12-21 `frontend/ui/MusicParts.jsx` `ArtistMoreMenu` (More actions menu holding Merge albums) and the grouped-row `AlbumMergePicker`; `expo/app/components/AdaptivePresentationSheet.jsx` header title alignment (#1714).
 - `expo/app/components/AdaptivePresentationSheet.jsx`: editor toolbar line geometry fixed (44 pt line, 20 pt top inset, regular `Button` primary).
 - `expo/app/components/AdaptivePresentationSheet.jsx`: Android editor layout (left title, footer text buttons).
