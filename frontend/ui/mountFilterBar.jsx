@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { FilterBar } from './FilterBar';
+import { themePalette } from './themePalette';
 
 const rangeFields = {
   rating: { from: 'rating_min', to: 'rating_max' },
@@ -25,26 +26,15 @@ const rangeFields = {
 };
 
 // The Search media type menu's tokens, so the dropdowns draw like every other app dropdown.
-const menuPalette = {
-  background: 'var(--color-page-bg)',
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  surfaceHover: 'var(--color-surface-hover)',
-  border: 'var(--color-surface-muted)',
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  accent: 'var(--color-accent)',
-  accentStrong: 'var(--color-accent)',
-  accentText: 'var(--color-accent-contrast)',
+const menuPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'surfaceHover', 'text', 'textSecondary',
+  'textMuted', 'accent', 'accentText', 'disabled', 'overlay', 'border:surfaceMuted', 'accentStrong:accent',
+], {
   // The app's filled buttons (Add New Item, the server toolbar's Done button).
   primary: 'var(--color-indigo-600)',
   primaryText: '#fff',
   danger: 'var(--color-danger)',
-  disabled: 'var(--color-text-muted)',
-  overlay: 'rgba(0, 0, 0, 0.5)',
-};
+});
 
 function rangeState(data, fields) {
   if (!fields) {

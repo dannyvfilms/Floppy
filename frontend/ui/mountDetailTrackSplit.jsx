@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { mountRoot } from '../settings/root';
 import { DetailTrackSplit } from './DetailTrackSplit';
+import { themePalette } from './themePalette';
 
 function Adapter({ host, actions }) {
   const [open, setOpen] = useState(false);
@@ -13,7 +14,7 @@ function Adapter({ host, actions }) {
     const updatePalette = () => {
       const css = getComputedStyle(document.documentElement);
       const token = (name, defaultValue) => css.getPropertyValue(name).trim() || defaultValue;
-      setPalette({ accent: '#6366f1', accentStrong: '#4f46e5', hoveredAccent: '#4338ca', accentContrast: '#ffffff',
+      setPalette({ ...themePalette(['accent', 'accentStrong', 'accentContrast:onAccentStrong']), hoveredAccent: 'var(--button-action-hover)',
         surfaceStrong: token('--color-surface-strong', '#27272a'),
         surfaceMuted: token('--color-surface-hover', '#3f3f46'),
         border: token('--color-surface-border', '#52525b'),

@@ -3,15 +3,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { TrackForm } from './TrackForm';
 import { parseTrackDurationMinutes } from './trackDuration';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  background: '#18181b',
-  surface: '#27272a',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textMuted: '#a1a1aa',
+const DEFAULT_PALETTE = themePalette(['background', 'surface', 'border', 'text', 'textMuted'], {
   backdrop: 'rgba(0, 0, 0, 0.65)',
-};
+});
 
 function pad2(value) {
   return String(value).padStart(2, '0');

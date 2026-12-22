@@ -6,21 +6,12 @@ import { Icon } from './Icon';
 import { MediaCardActionHost } from './MediaCardActionHost';
 import { MediaCard } from './MediaCard';
 import { FormError, FormField, FormTextField } from './MediaCardFormControls';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
-  overlay: 'rgba(0, 0, 0, 0.6)',
-};
+const DEFAULT_PALETTE = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted', 'accent',
+  'accentStrong', 'accentText', 'danger', 'overlay',
+]);
 
 const DEFAULT_LABELS = {
   title: 'Tiers',

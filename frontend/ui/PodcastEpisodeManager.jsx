@@ -8,6 +8,7 @@ import { FormError, FormStatus } from './MediaCardFormControls';
 import { RatingSheet } from './RatingSheet';
 import { TrackDateRow } from './TrackDateRow';
 import { renderTimeSteppers } from './trackDatePanels';
+import { themePalette } from './themePalette';
 
 const DEFAULT_LABELS = {
   trigger: 'Manage episodes',
@@ -44,20 +45,13 @@ const DEFAULT_LABELS = {
   deleteFailed: 'Could not delete the episode.',
 };
 
-const DEFAULT_PALETTE = {
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentContrast: '#ffffff',
-  danger: '#f87171',
+const DEFAULT_PALETTE = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted', 'accent',
+  'accentContrast:onAccentStrong', 'danger',
+], {
   radius: 8,
   focusStyle: {},
-};
+});
 
 const EMPTY_FORM = {
   title: '',

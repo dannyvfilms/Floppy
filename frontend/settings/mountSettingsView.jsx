@@ -14,6 +14,7 @@ import { SettingsAdvancedView } from '../pages/SettingsAdvancedView';
 import { SettingsAboutView } from '../pages/SettingsAboutView';
 import { SettingsUsersView } from '../pages/SettingsUsersView';
 import { ProvidersView, ProviderActivityPage } from '../pages/ProvidersView';
+import { themePalette } from '../ui/themePalette';
 
 // Browser adapter for the shared settings page composition. The navigation model
 // (groups, order, labels, URLs and parsed icons) comes from the server, the same
@@ -36,19 +37,13 @@ const PAGES = {
   providerActivity: ProviderActivityPage,
 };
 
-const pagePalette = {
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  border: 'var(--color-surface-border)',
-  accent: 'var(--color-link)',
-  accentStrong: 'var(--color-link)',
+const pagePalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'accent:link',
+  'accentStrong:link',
+], {
   focusStyle: {},
   radius: 8,
-};
+});
 
 // Keep the server-rendered page body in place. React mounts a plain container and
 // the original node is re-parented into it; unmount restores the cloned fallback.

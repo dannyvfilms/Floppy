@@ -8,30 +8,19 @@ import { actionIcons } from './actionIcons';
 import { DisclosureRow, RowGroup, GroupedRow, GroupHeading, GroupedSelectRow, GroupedTextRow } from './GroupedRows';
 import { floppyEditionOptions, parseFloppyRef } from './floppyIdentity';
 import { TextField } from './TextField';
+import { themePalette } from './themePalette';
 
-const FALLBACK_PALETTE = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  success: '#34d399',
+const FALLBACK_PALETTE = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'accentText', 'success', 'warning', 'danger', 'overlay',
+], {
   successSoft: 'rgba(52, 211, 153, 0.2)',
-  warning: '#fbbf24',
   warningSoft: 'rgba(251, 191, 36, 0.2)',
   accentSoft: 'rgba(99, 102, 241, 0.2)',
-  danger: '#f87171',
   dangerSoft: 'rgba(248, 113, 113, 0.2)',
-  overlay: 'rgba(0, 0, 0, 0.6)',
   radius: 8,
   focusStyle: {},
-};
+});
 
 const DEFAULT_LABELS = {
   title: 'Episode ordering',

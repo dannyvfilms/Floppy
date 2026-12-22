@@ -7,21 +7,14 @@ import { MediaCard } from '../ui/MediaCard';
 import { RefreshNotice } from '../ui/RefreshNotice';
 import { libraryGridLayout } from '../ui/mediaCardSizing';
 import { Rail } from '../ui/Rail';
+import { themePalette } from '../ui/themePalette';
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  border: '#3f3f46',
-  accent: '#6366f1',
-  accentText: '#ffffff',
-  warning: '#f59e0b',
-  success: '#10b981',
-  danger: '#ef4444',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'border', 'accent', 'accentText',
+  'warning', 'success', 'danger',
+], {
   radius: 8,
-};
+});
 
 export const defaultLabels = {
   mediaType: 'Media type',

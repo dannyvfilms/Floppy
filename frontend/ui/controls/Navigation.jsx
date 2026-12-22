@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { themePalette } from '../themePalette';
 
 // Universal replacements for the frozen web helpers in `controls.jsx`:
 // `ScrollRow`, `Tabs` and `FilterToolbar`. They keep the legacy call shapes
@@ -8,18 +9,10 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 // Browser-only concerns (navigation URLs, htmx, forms, className) stay in the
 // platform adapter that supplies `onSelect` and the surrounding page.
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceHover: '#3f3f46',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentText: '#ffffff',
-  focus: '#6366f1',
-};
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceHover', 'border', 'text', 'textSecondary', 'textMuted', 'accent',
+  'accentText', 'focus',
+]);
 
 const defaultGap = 8;
 const defaultHintWidth = 28;

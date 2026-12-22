@@ -1,14 +1,12 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { themePalette } from '../themePalette';
 
-const defaultPalette = {
-  background: '#3f3f46',
-  pressed: '#52525b',
-  hovered: '#52525b',
-  text: '#fafafa',
-  border: '#52525b',
+const defaultPalette = themePalette([
+  'background:surfaceStrong', 'pressed:surfaceMuted', 'hovered:surfaceMuted', 'text', 'border',
+], {
   radius: 8,
-};
+});
 
 function filesFrom(value) {
   if (!value || value.canceled) return [];

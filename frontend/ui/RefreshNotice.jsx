@@ -3,19 +3,14 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textMuted: '#a1a1aa',
-  warning: '#f59e0b',
-  danger: '#ef4444',
-  success: '#10b981',
+const DEFAULT_PALETTE = themePalette([
+  'surface', 'surfaceStrong', 'border', 'text', 'textMuted', 'warning', 'danger', 'success',
+], {
   radius: 8,
   radiusSmall: 6,
-};
+});
 
 const DEFAULT_LABELS = {
   loading: 'Refreshing in the background...',

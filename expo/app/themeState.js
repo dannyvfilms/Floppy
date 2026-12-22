@@ -1,3 +1,4 @@
+import { darkTokens } from '../../frontend/ui/themeTokens.js';
 // Theme resolution shared by every platform. Pure JavaScript: no react-native
 // import, so it is unit tested. The six states of docs/architecture/theming.md
 // are `system`, `light`, `dark`, the ten presets and `custom`; only `system`
@@ -7,25 +8,7 @@
 // blocks). Glass is translucent on the web; native has no backdrop blur, so its
 // page colour is the opaque navy the glass overlay sits on.
 
-export const DARK = {
-  background: '#212529',
-  // The side menu's own colour: --color-sidebar on the web.
-  sidebar: '#1a1d20',
-  surface: '#2a2f35',
-  surfaceStrong: '#39404b',
-  surfaceDim: '#262a2f',
-  panel: '#272c31',
-  surfaceMuted: '#3e454d',
-  border: '#2c3136',
-  surfaceBorder: '#454d59',
-  text: '#f3f4f6',
-  textSecondary: '#d1d5db',
-  textMuted: '#adb5bd',
-  accent: '#4a9eff',
-  accentContrast: '#111827',
-  link: '#a5b4fc',
-  dangerText: '#fca5a5',
-};
+export const DARK = darkTokens;
 
 export const LIGHT = {
   background: '#f8f9fa',
@@ -212,6 +195,11 @@ export function buttonThemeFor({ theme, tokens }) {
     surfaceBorder: border, border, textSecondary: text, link: accent,
     dangerText: mixColors(text, '#ef4444', 0.5),
   };
+}
+
+export function translucent(color, alpha) {
+  const rgb = hexToRgb(color);
+  return rgb ? `rgba(${rgb.join(', ')}, ${alpha})` : color;
 }
 
 export function surfaceMutedSoft(resolved, alpha = 0.4) {

@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing } from 'react-native';
+import { theme } from './theme';
 
 // Decorative: the caller owns any status announcement and supplies a theme color.
-export function Spinner({ size = 16, color = '#6366f1' }) {
+export function Spinner({ size = 16, color = theme.accent }) {
   const rotation = useRef(new Animated.Value(0)).current;
   const [reducedMotion, setReducedMotion] = useState(false);
   useEffect(() => {

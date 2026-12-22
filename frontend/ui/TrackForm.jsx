@@ -28,6 +28,7 @@ import { valueFromDate } from './dateTime';
 import { RatingCriteriaSheet, RatingScaleButton } from './RatingCriteriaSheet';
 import { overallSummary } from './ratingScaleModel';
 import { EDITION_REQUIRED_MESSAGE } from './floppyIdentity';
+import { themePalette } from './themePalette';
 
 const MOBILE_WEB_MAX_WIDTH = 1024;
 
@@ -48,18 +49,11 @@ const DEFAULT_LABELS = {
   dateTime: {},
 };
 
-const DEFAULT_PALETTE = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceDim: '#18181b',
-  surfaceStrong: '#3f3f46',
-  border: '#3f3f46',
+const DEFAULT_PALETTE = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceDim', 'surfaceStrong', 'border', 'accent',
+  'accentContrast:onAccentStrong', 'danger',
+], {
   inputBorder: '#4b5563',
-  accent: '#6366f1',
-  accentContrast: '#ffffff',
-  danger: '#f87171',
   radius: 8,
   focusStyle: {},
   dateTime: {},
@@ -69,7 +63,7 @@ const DEFAULT_PALETTE = {
     muted: '#a1a1aa',
     focusStyle: {},
   },
-};
+});
 
 // Same two strokes as templates/app/icons/x.svg, so the close button matches the old dialog.
 const X_ICON = {

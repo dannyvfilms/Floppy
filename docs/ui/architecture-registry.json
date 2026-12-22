@@ -5529,6 +5529,68 @@
         }
       }
     },
+    "frontend/ui/theme.js": {
+      "components": [
+        "setTheme",
+        "theme"
+      ],
+      "register": "TOKENS",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Web uses theme.web.js."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "PENDING"
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "PENDING"
+        }
+      }
+    },
+    "frontend/ui/themeTokens.js": {
+      "components": [
+        "createTheme",
+        "darkTokens"
+      ],
+      "register": "TOKENS",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "PENDING"
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "PENDING"
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "PENDING"
+        }
+      }
+    },
+    "frontend/ui/themePalette.js": {
+      "components": [
+        "themePalette"
+      ],
+      "register": "TOKENS",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "PENDING"
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "PENDING"
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "PENDING"
+        }
+      }
+    },
     "frontend/ui/buttonTones.js": {
       "components": [
         "BUTTON_TONES",
@@ -7549,6 +7611,52 @@
         "android": {
           "status": "unverified",
           "evidence": "Not used on Android."
+        }
+      }
+    },
+    "frontend/ui/theme.web.js": {
+      "kind": "adapter",
+      "components": [
+        "setTheme",
+        "theme"
+      ],
+      "register": "TOKENS",
+      "purpose": "Read the shared components' colours from the page theme's CSS variables.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "PENDING"
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "iOS uses theme.native.js."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Android uses theme.native.js."
+        }
+      }
+    },
+    "frontend/ui/theme.native.js": {
+      "kind": "adapter",
+      "components": [
+        "setTheme",
+        "theme"
+      ],
+      "register": "TOKENS",
+      "purpose": "Read the shared components' colours from the theme the app registers.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Web uses theme.web.js."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "PENDING"
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "PENDING"
         }
       }
     },

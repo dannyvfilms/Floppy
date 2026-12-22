@@ -1,13 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  placeholder: '#3f3f46',
-  textMuted: '#a1a1aa',
+const DEFAULT_PALETTE = themePalette(['placeholder', 'textMuted'], {
   staleBackground: 'rgba(245, 158, 11, 0.15)',
   staleBorder: 'rgba(245, 158, 11, 0.3)',
   staleText: '#fde68a',
-};
+});
 
 const DEFAULT_LABELS = {
   loading: 'Loading artwork',

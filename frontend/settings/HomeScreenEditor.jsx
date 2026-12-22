@@ -13,14 +13,17 @@ import {
   hasFilters, isOptionSelected, mediaSubviewLabel, newRow, nextTagMode, rowPlaceholder,
   savePayload, sortChoices,
 } from './homeScreenModel';
+import { themePalette } from '../ui/themePalette';
 
-const defaultPalette = {
-  surface: '#27272a', surfaceStrong: '#3f3f46', surfaceMuted: '#52525b', surfaceHover: '#52525b',
-  panel: '#2a2f35', rowBackground: '#242a31', pageBackground: '#18181b', editorBackground: '#1f242b',
-  border: '#52525b', text: '#fafafa', textSecondary: '#d4d4d8', textMuted: '#a1a1aa',
-  accent: '#6366f1', accentStrong: '#4f46e5', accentText: '#ffffff', danger: '#ef4444',
-  success: '#4ade80', thumb: '#ffffff', radius: 6,
-};
+const defaultPalette = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'surfaceHover', 'panel', 'pageBackground', 'border', 'text',
+  'textSecondary', 'textMuted', 'accent', 'accentStrong', 'accentText', 'danger', 'success',
+], {
+  rowBackground: '#242a31',
+  editorBackground: '#1f242b',
+  thumb: '#ffffff',
+  radius: 6,
+});
 
 const defaultLabels = {
   title: 'Home screen',

@@ -3,13 +3,9 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { Button } from '../ui/Button';
 import { MusicAlbumGrid } from '../ui/MusicAlbumCard';
 import { MusicRelationGrid } from '../ui/MusicRelationCard';
+import { themePalette } from '../ui/themePalette';
 
-const palette = {
-  surfaceStrong: '#3f3f46',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textMuted: '#a1a1aa',
-};
+const palette = themePalette(['surfaceStrong', 'border', 'text', 'textMuted']);
 const spacing = { xs: 4, sm: 8, md: 12, xl: 24 };
 const radius = { sm: 6 };
 

@@ -10,24 +10,18 @@ import { shouldRevealMediaCardActions, shouldShowMediaCardCorner, shouldShowMedi
 import { actionIcons } from './actionIcons';
 import { getCardMenu } from './cardMenuHost';
 import { buildCardMenu } from './cardMenu';
+import { themePalette } from './themePalette';
 
 const ASPECT = { poster: 2 / 3, square: 1, landscape: 16 / 9 };
-const DEFAULT_PALETTE = {
-  card: '#27272a',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  border: '#3f3f46',
-  link: '#818cf8',
-  star: '#facc15',
+const DEFAULT_PALETTE = themePalette([
+  'card', 'text', 'textSecondary', 'textMuted', 'border', 'link', 'star', 'placeholder', 'overlay',
+], {
   chipBackground: 'rgba(24, 24, 27, 0.92)',
   chipText: '#ffffff',
-  placeholder: '#3f3f46',
   progressTrack: 'rgba(24, 24, 27, 0.6)',
   progressFill: '#6366f1',
   progressPaused: 'rgba(99, 102, 241, 0.4)',
   actionText: '#ffffff',
-  overlay: 'rgba(0, 0, 0, 0.5)',
   reorder: 'rgba(79, 70, 229, 0.95)',
   actionTones: {
     indigo: '#4f46e5',
@@ -48,7 +42,7 @@ const DEFAULT_PALETTE = {
     Dropped: '#ef4444',
   },
   rating: { lit: '#facc15', unlit: '#52525b', muted: '#a1a1aa', focusStyle: {} },
-};
+});
 
 export function resolvePalette(palette) {
   return {
