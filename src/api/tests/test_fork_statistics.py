@@ -465,3 +465,63 @@ class StatisticsMediaTypeScopeTests(FloppyApiTestCase):
         self.assertEqual(
             payload["statistics"]["media_count"], {"total": 3, "movie": 3}
         )
+
+
+class StatisticsStreakRankingsTests(FloppyApiTestCase):
+    """The ranked streak rows are left out of a lean overview and read apart."""
+
+    rows = {"title": [{"key": "a", "longest_streak": 4}]}
+
+    def _with_streaks(self):
+        from app import statistics_cache
+
+        real = statistics_cache.get_statistics_data
+
+        def wrapped(*args, **kwargs):
+            data = dict(real(*args, **kwargs))
+            data["streaks"] = {"by_type": {"video": {
+                "kind": "video", "label": "Videos", "grouping": "title",
+                "rankings": self.rows, "content_count": 1,
+            }}}
+            return data
+
+        return patch("app.statistics_cache.get_statistics_data", side_effect=wrapped)
+
+    def _overview(self, **params):
+        return self.call_api(
+            "get", "api_statistics_overview",
+            params={"start_date": "all", "end_date": "all", **params},
+            headers=self.auth_headers,
+        ).json()
+
+    def test_default_overview_keeps_the_rows_for_existing_clients(self):
+        with self._with_streaks():
+            body = self._overview()
+        video = body["insights"]["streaks"]["by_type"]["video"]
+        self.assertEqual(video["rankings"], self.rows)
+        self.assertNotIn("rankings_deferred", video)
+
+    def test_lean_overview_leaves_the_rows_out_of_both_places_they_appear(self):
+        with self._with_streaks():
+            body = self._overview(lean="1")
+        for streaks in (body["insights"]["streaks"], body["statistics"]["streaks"]):
+            video = streaks["by_type"]["video"]
+            self.assertNotIn("rankings", video)
+            self.assertTrue(video["rankings_deferred"])
+            self.assertEqual(video["content_count"], 1)
+
+    def test_streak_rankings_endpoint_returns_the_complete_rows(self):
+        with self._with_streaks():
+            response = self.call_api(
+                "get", "api_statistics_streak_rankings",
+                params={"start_date": "all", "end_date": "all", "kind": "video"},
+                headers=self.auth_headers,
+            )
+        self.assertEqual(response.status_code, HTTP.OK)
+        self.assertEqual(response.json(), {"kind": "video", "rankings": self.rows})
+
+    def test_streak_rankings_requires_a_kind(self):
+        response = self.call_api(
+            "get", "api_statistics_streak_rankings", headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, HTTP.BAD_REQUEST)

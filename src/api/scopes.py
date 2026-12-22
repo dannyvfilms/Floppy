@@ -264,6 +264,7 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
         "POST": "scrobble:write",
     },
     "api.fork_views_statistics.StatisticsOverviewView": {"GET": "statistics:read"},
+    "api.fork_views_statistics.StatisticsStreakRankingsView": {"GET": "statistics:read"},
     "api.fork_views_statistics.StatisticsRefreshView": {"GET": "statistics:read", "POST": "statistics:write"},
     "api.fork_views_statistics.StatisticsPreferencesView": {
         "GET": "statistics:read",
