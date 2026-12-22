@@ -8,6 +8,7 @@ from app.models.choices import MediaTypes
 from users.card_metadata import (
     ABSORBED_PREFERENCE_FIELDS,
     OMIT,
+    _format_episode_code,
     absorbed_preference_value,
     apply_absorbed_preference,
     default_profile,
@@ -18,6 +19,14 @@ from users.card_metadata import (
 
 class CardMetadataTests(SimpleTestCase):
     """The registry round-trips a save and reproduces the movie card."""
+
+    def test_episode_code_padding_and_missing_coordinates(self):
+        for season, episode, expected in (
+            (0, 3, "S00E03"), (3, 3, "S03E03"), (123, 456, "S123E456"),
+            (3, None, "S03"), (None, 3, None),
+        ):
+            with self.subTest(season=season, episode=episode):
+                self.assertEqual(_format_episode_code(season, episode), expected)
 
     def test_default_movie_profile_matches_today(self):
         """A movie card shows the year and progress until the user edits it."""
@@ -44,6 +53,61 @@ class CardMetadataTests(SimpleTestCase):
         self.assertEqual(movie["fields"], ["genres", "release_year"])
         self.assertEqual(movie["display"], "always")
         self.assertTrue(movie["options"]["rating"]["hide_zero"])
+
+    def test_metadata_fields_are_offered_where_the_media_type_has_them(self):
+        """A metadata-backed property follows the media type's field registry."""
+        from users.card_metadata import editor_catalog
+
+        fields_by_type = {
+            entry["id"]: {field["id"] for field in entry["fields"]}
+            for entry in editor_catalog()
+        }
+        self.assertIn("platforms", fields_by_type["game"])
+        self.assertNotIn("platforms", fields_by_type["movie"])
+        self.assertNotIn("platforms", fields_by_type["boardgame"])
+
+    def test_parser_drops_a_metadata_field_the_type_does_not_have(self):
+        """Platform cannot be saved onto a movie profile."""
+        parsed = parse_card_metadata(
+            {
+                "version": 1,
+                "types": {
+                    "game": {"fields": ["platforms", "release_year"]},
+                    "movie": {"fields": ["platforms", "release_year"]},
+                },
+            }
+        )
+        self.assertEqual(parsed["types"]["game"]["fields"], ["platforms", "release_year"])
+        self.assertEqual(parsed["types"]["movie"]["fields"], ["release_year"])
+
+    def test_platform_line_reads_the_item_platforms(self):
+        """A game card shows its platforms, joined when there are several."""
+        from users.card_metadata import card_lines
+
+        user = SimpleNamespace(
+            card_metadata=parse_card_metadata(
+                {"version": 1, "types": {"game": {"fields": ["platforms"]}}}
+            )
+        )
+        item = SimpleNamespace(platforms=["PC", "PlayStation 5", "Switch"])
+        self.assertEqual(
+            card_lines(user, "game", item, None)[0]["text"],
+            "PC, PlayStation 5, Switch",
+        )
+
+    def test_platform_line_prefers_collection_platforms(self):
+        from users.card_metadata import card_lines
+
+        user = SimpleNamespace(
+            card_metadata=parse_card_metadata(
+                {"version": 1, "types": {"game": {"fields": ["platforms"]}}}
+            )
+        )
+        item = SimpleNamespace(platforms=["PC", "Switch"])
+        media = SimpleNamespace(card_collection_platforms=["PlayStation 5", "Switch"])
+        self.assertEqual(card_lines(user, "game", item, media)[0]["text"], "PlayStation 5, Switch")
+        media.card_collection_platforms = []
+        self.assertEqual(card_lines(user, "game", item, media)[0]["text"], "PC, Switch")
 
     def test_legacy_seed_removes_progress_when_the_bar_is_off(self):
         """progress_bar false drops the progress field on every type."""
@@ -146,3 +210,105 @@ class HandRolledCardTests(SimpleTestCase):
         classes = card_title_classes({"user": edited}, "music")
         self.assertIn("media-card-title-wrap", classes)
         self.assertIn("media-card-title-rest-2", classes)
+
+    def test_date_fields_show_the_entry_dates_in_the_user_format(self):
+        """Date added, start and end read the entry and follow the date format."""
+        from datetime import UTC, datetime
+
+        from users.card_metadata import card_lines
+
+        user = self._user(
+            {
+                "movie": {
+                    "lines": [
+                        {"fields": ["date_added"], "display": "dormant"},
+                        {"fields": ["start_date", "end_date"], "display": "dormant"},
+                    ]
+                }
+            }
+        )
+        user.date_format = "iso_8601"
+        user.time_format = "24"
+        entry = SimpleNamespace(
+            created_at=datetime(2026, 1, 2, 12, tzinfo=UTC),
+            start_date=datetime(2026, 3, 4, 12, tzinfo=UTC),
+            end_date=datetime(2026, 5, 6, 12, tzinfo=UTC),
+        )
+        lines = card_lines(user, "movie", None, entry)
+        self.assertEqual(
+            [line["text"] for line in lines],
+            ["2026-01-02", "2026-03-04 · 2026-05-06"],
+        )
+
+    def test_date_fields_prefer_the_aggregated_dates_and_skip_blanks(self):
+        """A grouped list row shows the whole item's dates; empty dates vanish."""
+        from datetime import UTC, datetime
+
+        from users.card_metadata import card_lines
+
+        user = self._user(
+            {"game": {"lines": [{"fields": ["start_date"], "display": "dormant"}]}}
+        )
+        user.date_format = "iso_8601"
+        grouped = SimpleNamespace(
+            start_date=datetime(2026, 3, 4, 12, tzinfo=UTC),
+            aggregated_start_date=datetime(2026, 1, 1, 12, tzinfo=UTC),
+        )
+        self.assertEqual(card_lines(user, "game", None, grouped)[0]["text"], "2026-01-01")
+        self.assertEqual(card_lines(user, "game", None, SimpleNamespace()), [])
+
+    def test_every_non_person_type_can_pick_the_date_fields(self):
+        """The picker offers the three date properties for each media type."""
+        from users.card_metadata import PERSON, editor_catalog
+
+        for entry in editor_catalog():
+            ids = {field["id"] for field in entry["fields"]}
+            expected = set() if entry["id"] == PERSON else {
+                "date_added", "start_date", "end_date"
+            }
+            self.assertEqual(ids & {"date_added", "start_date", "end_date"}, expected)
+
+
+class TimeSpentFieldTests(SimpleTestCase):
+    """Games show combined time; Time spent is a choice for games and books."""
+
+    def test_game_progress_shows_combined_time_not_last_session(self):
+        from users.card_metadata import _progress
+
+        item = SimpleNamespace(media_type="game")
+        media = SimpleNamespace(
+            progress=30,
+            aggregated_progress=150,
+            formatted_progress="0h 30min",
+            formatted_aggregated_progress="2h 30min",
+        )
+        self.assertEqual(_progress(item, media, None), "2h 30min")
+
+    def test_tv_progress_counts_watched_episodes(self):
+        from users.card_metadata import _progress
+
+        item = SimpleNamespace(media_type="tv")
+        media = SimpleNamespace(
+            progress=179,
+            completed_episode_count=117,
+            max_progress=148,
+            formatted_progress="179",
+        )
+        self.assertEqual(_progress(item, media, None), "117 / 148")
+
+    def test_time_spent_by_type_and_never_zero(self):
+        from users.card_metadata import _time_spent, field_types
+
+        self.assertEqual(field_types("time_spent"), {"game", "book"})
+        game = SimpleNamespace(media_type="game")
+        self.assertEqual(
+            _time_spent(game, SimpleNamespace(progress=30, aggregated_progress=150), None),
+            "2h 30min",
+        )
+        self.assertEqual(_time_spent(game, SimpleNamespace(progress=45), None), "45min")
+        self.assertIsNone(_time_spent(game, SimpleNamespace(progress=0), None))
+        book = SimpleNamespace(media_type="book", format="hardcover")
+        self.assertEqual(_time_spent(book, SimpleNamespace(reading_time=90, progress=200), None), "1h 30min")
+        self.assertIsNone(_time_spent(book, SimpleNamespace(reading_time=0, progress=200), None))
+        audio = SimpleNamespace(media_type="book", format="audiobook")
+        self.assertEqual(_time_spent(audio, SimpleNamespace(progress=60, reading_time=0), None), "1h 00min")

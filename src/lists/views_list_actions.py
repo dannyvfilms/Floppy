@@ -20,6 +20,7 @@ from django.core.cache import cache
 from django.db import OperationalError, transaction
 from django.db.models import Q
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
+from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.translation import gettext
@@ -52,11 +53,15 @@ from lists.models import (
     CustomListItem,
     ListActivity,
     ListActivityType,
+    list_membership_item_ids,
 )
 from lists.views_helpers import (
     _build_list_url_template,
     _list_item_title_fields_from_metadata,
     _maybe_backfill_episode_title,
+    list_has_item_identity,
+    list_metadata_language,
+    new_manual_list_items,
 )
 from users.models import ListDetailSortChoices, MediaSortChoices
 
@@ -132,7 +137,12 @@ def update_list_table_columns(request, list_id):
 
 @require_POST
 def create(request):
-    """Create a new custom list."""
+    """Create a new custom list.
+
+    With ``format=json`` the modal gets a machine-readable result: a rejected
+    form is a 400 with the first error, not a redirect that looks like success.
+    """
+    wants_json = request.POST.get("format") == "json"
     form = CustomListForm(request.POST, user=request.user)
     if form.is_valid():
         custom_list = form.save(commit=False)
@@ -145,12 +155,17 @@ def create(request):
             user=request.user,
             activity_type=ListActivityType.LIST_CREATED,
         )
+        if wants_json:
+            return JsonResponse({"success": True, "id": custom_list.id})
         if custom_list.is_smart and request.POST.get("smart_create_flow"):
             return redirect(
                 f"{reverse('list_detail', args=[custom_list.public_reference])}?edit_smart_rules=1",
             )
     else:
         logger.error(form.errors.as_json())
+        if wants_json:
+            first = next(iter(form.errors.values()), [""])[0]
+            return JsonResponse({"success": False, "error": str(first)}, status=400)
         helpers.form_error_messages(form, request)
     return helpers.redirect_back(request)
 
@@ -168,7 +183,7 @@ def _build_share_view_name(media_type, normalized_rules):
         with contextlib.suppress(ValueError):
             parts.append(f"sorted by {MediaSortChoices(sort_value).label}")
 
-    return " — ".join(parts)
+    return "; ".join(parts)
 
 
 @login_required
@@ -275,6 +290,8 @@ def edit(request):
             logger.error(form.errors.as_json())
             helpers.form_error_messages(form, request)
     else:
+        if custom_list.user_can_view(request.user):
+            return HttpResponse(status=403)
         messages.error(
             request, gettext("You do not have permission to edit this list.")
         )
@@ -296,7 +313,9 @@ def edit_form(request, list_id):
     available_tags = CustomListForm._normalize_tags(
         tag
         for other_list in CustomList.objects.filter(
-            Q(owner=request.user) | Q(collaborators=request.user),
+            Q(owner=request.user)
+            | Q(collaborators=request.user)
+            | Q(viewers=request.user),
         ).only("tags")
         for tag in (other_list.tags or [])
     )
@@ -387,6 +406,12 @@ def lists_modal(
         media_type,
         source=source,
     )
+    if tracking_media_type == MediaTypes.PODCAST.value:
+        from app.services.podcast_import import resolve_show_for_media_id
+
+        show = resolve_show_for_media_id(media_id, source=source)
+        if show is not None:
+            media_id = show.podcast_uuid
     lookup = {
         "media_id": media_id,
         "source": source,
@@ -399,14 +424,19 @@ def lists_modal(
 
     try:
         item = Item.objects.get(**lookup)
-        _maybe_backfill_episode_title(item, force=True)
+        with services.interactive_request_scope():
+            _maybe_backfill_episode_title(
+                item,
+                force=True,
+                language=list_metadata_language(request.user),
+            )
     except Item.MultipleObjectsReturned:
         item = Item.objects.filter(**lookup).first()
     except Item.DoesNotExist:
         # An album page's id is not a MusicBrainz recording, so the provider
         # cannot describe it; the album row we already hold can.
         album = (
-            music_services.album_for_media_id(media_id)
+            music_services.album_for_media_id(media_id, user=request.user)
             if tracking_media_type == MediaTypes.MUSIC.value
             and source == Sources.MUSICBRAINZ.value
             else None
@@ -417,13 +447,15 @@ def lists_modal(
                 "image": album.image or settings.IMG_NONE,
             }
         else:
-            metadata = services.get_media_metadata(
-                media_type,
-                media_id,
-                source,
-                [season_number],
-                episode_number,
-            )
+            with services.interactive_request_scope():
+                metadata = services.get_media_metadata(
+                    media_type,
+                    media_id,
+                    source,
+                    [season_number],
+                    episode_number,
+                    language=list_metadata_language(request.user),
+                )
         item = Item.objects.create(
             media_id=media_id,
             source=source,
@@ -437,7 +469,10 @@ def lists_modal(
 
     custom_lists = CustomList.objects.get_user_lists_with_item(request.user, item)
     if hasattr(custom_lists, "filter"):
-        custom_lists = custom_lists.filter(is_smart=False)
+        custom_lists = custom_lists.filter(
+            Q(owner=request.user) | Q(collaborators=request.user),
+            is_smart=False,
+        )
     else:
         custom_lists = [
             custom_list
@@ -449,6 +484,7 @@ def lists_modal(
         1 for custom_list in custom_lists if getattr(custom_list, "has_item", False)
     )
 
+    all_lists = custom_lists
     selected_tag = (request.GET.get("tag") or "").strip()
 
     unique_tags = sorted(
@@ -472,6 +508,32 @@ def lists_modal(
             )
         ]
 
+    if request.GET.get("format") == "json":
+        return JsonResponse(
+            {
+                "itemId": item.id,
+                "title": item.title or "",
+                "lists": [
+                    {
+                        "id": custom_list.id,
+                        "name": custom_list.name,
+                        "hasItem": bool(getattr(custom_list, "has_item", False)),
+                        "tags": [
+                            tag.strip()
+                            for tag in (custom_list.tags or [])
+                            if isinstance(tag, str) and tag.strip()
+                        ],
+                    }
+                    for custom_list in all_lists
+                ],
+                "tags": unique_tags,
+                "selectedTag": selected_tag,
+                "toggleUrl": reverse("list_item_toggle"),
+                "createUrl": reverse("list_create"),
+                "csrfToken": get_token(request),
+            },
+        )
+
     return render(
         request,
         "lists/components/fill_lists.html",
@@ -485,7 +547,7 @@ def lists_modal(
     )
 
 
-def _list_item_toggle_error_response(*, busy=False):
+def _list_item_toggle_error_response(*, busy=False, as_json=False):
     """Return an empty HTMX response that only triggers an error toast.
 
     htmx doesn't swap the response body for 4xx/5xx status codes by
@@ -499,10 +561,12 @@ def _list_item_toggle_error_response(*, busy=False):
     else:
         status = 500
         message = (
-            "Couldn't update this list — please try again. If it "
+            "Couldn't update this list. Please try again. If it "
             "keeps happening, file a bug report from "
             "Settings > Advanced."
         )
+    if as_json:
+        return JsonResponse({"success": False, "error": message}, status=status)
     response = HttpResponse(status=status)
     response["HX-Trigger"] = json.dumps(
         {"showToast": {"message": message, "type": "error"}},
@@ -522,31 +586,28 @@ def _toggle_list_membership(custom_list, item, user):
     """Add or remove ``item`` and record the activity in one transaction."""
     with transaction.atomic():
         CustomListItem.objects.lock_custom_lists([custom_list.id])
-        custom_list_item = CustomListItem.objects.filter(
+        memberships = list(CustomListItem.objects.filter(
             custom_list=custom_list,
-            item=item,
-        ).first()
-        if custom_list_item is not None:
-            # Instance-level delete renumbers the per-list sequence.
-            custom_list_item.delete()
-            has_item = False
-            activity_type = ListActivityType.ITEM_REMOVED
-        else:
-            CustomListItem.objects.create(
-                custom_list=custom_list,
-                item=item,
-                added_by=user,
-            )
-            has_item = True
-            activity_type = ListActivityType.ITEM_ADDED
-
+            item_id__in=list_membership_item_ids(item, user),
+        ).select_related("item").order_by("-list_item_id"))
+        if memberships:
+            for membership in memberships:
+                membership.delete()
+                ListActivity.objects.create(
+                    custom_list=custom_list, user=user,
+                    activity_type=ListActivityType.ITEM_REMOVED, item=membership.item,
+                )
+            return False
+        if list_has_item_identity(custom_list, item, viewer=user):
+            return True
+        CustomListItem.objects.create(custom_list=custom_list, item=item, added_by=user)
         ListActivity.objects.create(
             custom_list=custom_list,
             user=user,
-            activity_type=activity_type,
+            activity_type=ListActivityType.ITEM_ADDED,
             item=item,
         )
-    return has_item
+    return True
 
 
 @require_POST
@@ -554,20 +615,31 @@ def list_item_toggle(request):
     """Add or remove an item from a custom list."""
     item_id = request.POST["item_id"]
     custom_list_id = request.POST["custom_list_id"]
+    as_json = request.POST.get("format") == "json"
 
     item = get_object_or_404(Item, id=item_id)
     discover_tab_cache.mark_active_from_request(
         request,
         fallback_media_type=item.media_type,
     )
-    custom_list = get_object_or_404(
-        CustomList.objects.filter(
-            Q(owner=request.user) | Q(collaborators=request.user),
-            id=custom_list_id,
-        ).distinct(),  # To prevent duplicates, when user is owner and collaborator
-    )
+    custom_list = get_object_or_404(CustomList, id=custom_list_id)
+    if not custom_list.user_can_view(request.user):
+        msg = "List not found"
+        raise Http404(msg)
+    if not custom_list.user_can_edit(request.user):
+        if as_json:
+            return JsonResponse(
+                {"success": False, "error": "This list is read-only."},
+                status=403,
+            )
+        return HttpResponse(status=403)
 
     if custom_list.is_smart:
+        if as_json:
+            return JsonResponse(
+                {"success": False, "error": "Smart lists cannot be edited directly."},
+                status=403,
+            )
         return HttpResponse(status=403)
 
     started = time.monotonic()
@@ -612,8 +684,10 @@ def list_item_toggle(request):
             int((time.monotonic() - started) * 1000),
             os.getpid(),
         )
-        return _list_item_toggle_error_response(busy=contention)
+        return _list_item_toggle_error_response(busy=contention, as_json=as_json)
 
+    if as_json:
+        return JsonResponse({"success": True, "hasItem": has_item})
     return render(
         request,
         "lists/components/list_item_button.html",
@@ -635,33 +709,29 @@ def bulk_list_add(request):
         )
 
     custom_list = get_object_or_404(
-        CustomList.objects.filter(
-            Q(owner=request.user) | Q(collaborators=request.user),
-            id=request.POST.get("custom_list_id"),
-        ).distinct(),
+        CustomList,
+        id=request.POST.get("custom_list_id"),
     )
+    if not custom_list.user_can_view(request.user):
+        msg = "List not found"
+        raise Http404(msg)
+    if not custom_list.user_can_edit(request.user):
+        return JsonResponse(
+            {"success": False, "error": "This list is read-only."},
+            status=403,
+        )
     if custom_list.is_smart:
         return JsonResponse(
             {"success": False, "error": "Smart lists cannot be edited directly."},
             status=403,
         )
 
-    items_by_id = Item.objects.in_bulk(item_ids)
+    items_by_id = Item.objects.select_related("floppy_identity").in_bulk(item_ids)
     skipped = len(item_ids) - len(items_by_id)
     added_items = []
     with transaction.atomic():
         CustomListItem.objects.lock_custom_lists([custom_list.id])
-        existing_ids = set(
-            CustomListItem.objects.filter(
-                custom_list=custom_list,
-                item_id__in=items_by_id,
-            ).values_list("item_id", flat=True),
-        )
-        added_items = [
-            item
-            for item_id, item in items_by_id.items()
-            if item_id not in existing_ids
-        ]
+        added_items = new_manual_list_items(custom_list, items_by_id.values(), request.user)
         CustomListItem.objects.bulk_create(
             [
                 CustomListItem(

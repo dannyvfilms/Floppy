@@ -1,6 +1,6 @@
 import json
 from datetime import UTC, datetime, timedelta
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -18,14 +18,52 @@ from app.models import (
     ItemProviderLink,
     MediaTypes,
     Movie,
+    MoviePlay,
     PlaybackProgress,
+    ProgressChange,
     Season,
     Sources,
     Status,
+    WatchStateChange,
+    WatchStateSequence,
 )
+from app.models.episode_evidence import EpisodeEvidenceManifest
+from app.services.episode_evidence import record_detail, record_listing
 from app.services.grouped_anime import GroupedAnimeMatch
-from integrations.models import CollectionSourceState
-from integrations.webhooks.jellyfin import JellyfinWebhookProcessor
+from integrations import tasks
+from integrations.jellyfin_client import JellyfinClientError
+from integrations.models import CollectionSourceState, JellyfinAccount, SourcePage
+from integrations.source_sync import upsert_collection_source_state
+from integrations.webhooks.jellyfin import (
+    JELLYFIN_SERIES_ID_MISSING_KEY,
+    JellyfinWebhookProcessor,
+    jellyfin_template_outdated,
+)
+
+
+def _episode_catalogue(series_id, episodes, *, provider="tmdb"):
+    started = timezone.now()
+    record_listing(
+        provider,
+        series_id,
+        1,
+        "9500",
+        {},
+        [(native, number, True) for number, native, _ in episodes],
+        valid=True,
+        started_at=started,
+    )
+    for number, native, aliases in episodes:
+        record_detail(
+            provider,
+            series_id,
+            1,
+            number,
+            native,
+            [aliases],
+            valid=True,
+            started_at=started,
+        )
 
 
 class JellyfinWebhookTests(TestCase):
@@ -41,6 +79,7 @@ class JellyfinWebhookTests(TestCase):
     def tearDown(self):
         """Clear cached playback state created by webhook tests."""
         live_playback.clear_user_playback_state(self.user.id)
+        cache.delete(JELLYFIN_SERIES_ID_MISSING_KEY.format(user_id=self.user.id))
 
     def test_invalid_token(self):
         """Test webhook with invalid token returns 401."""
@@ -157,7 +196,9 @@ class JellyfinWebhookTests(TestCase):
         )
 
     @patch("integrations.webhooks.jellyfin.services.get_media_metadata")
-    def test_user_data_saved_rating_creates_statusless_tv(self, mock_get_media_metadata):
+    def test_user_data_saved_rating_creates_statusless_tv(
+        self, mock_get_media_metadata
+    ):
         """A series rating creates a statusless TV row without watch state."""
         mock_get_media_metadata.return_value = {
             "media_id": "1668",
@@ -226,6 +267,7 @@ class JellyfinWebhookTests(TestCase):
 
     def _create_rated_show(self, *, with_episode_play):
         """Track Friends S1 (optionally with a play of E1) and rate the show 6."""
+        _episode_catalogue("1668", [(1, "85902", {"tvdb": "303821"})])
         item = Item.objects.create(
             media_id="1668",
             source=Sources.TMDB.value,
@@ -268,6 +310,7 @@ class JellyfinWebhookTests(TestCase):
                     source=Sources.TMDB.value,
                     media_type=MediaTypes.EPISODE.value,
                     title="The One Where Monica Gets a Roommate",
+                    provider_episode_id="85902",
                     season_number=1,
                     episode_number=1,
                 ),
@@ -283,17 +326,31 @@ class JellyfinWebhookTests(TestCase):
                 "Type": "Episode",
                 "Name": "The One Where Monica Gets a Roommate",
                 "SeriesName": "Friends",
-                "ProviderIds": {"Tvdb": "76669"},
+                "ProviderIds": {"Tvdb": "303821"},
                 "ParentIndexNumber": 1,
                 "IndexNumber": 1,
                 "UserData": {"Rating": rating},
             },
         }
 
+    @patch(
+        "integrations.webhooks.jellyfin.services.get_media_metadata",
+        return_value={"episode_ids": {"tmdb": "85902", "tvdb": "303821"}},
+    )
+    @patch(
+        "app.providers.tmdb.find",
+        return_value={
+            "tv_episode_results": [
+                {"show_id": 1668, "season_number": 1, "episode_number": 1}
+            ]
+        },
+    )
     @patch("app.models.tv.TV._start_next_available_season")
     def test_user_data_saved_episode_rating_rates_the_episode(
         self,
         _mock_start_next_available_season,
+        _find,
+        _metadata,
     ):
         """An episode rating lands on the episode and leaves the show's score."""
         tv, episode = self._create_rated_show(with_episode_play=True)
@@ -319,10 +376,24 @@ class JellyfinWebhookTests(TestCase):
         self.assertEqual(episode.score, 7.5)
         self.assertEqual(tv.score, 6)
 
+    @patch(
+        "integrations.webhooks.jellyfin.services.get_media_metadata",
+        return_value={"episode_ids": {"tmdb": "85902", "tvdb": "303821"}},
+    )
+    @patch(
+        "app.providers.tmdb.find",
+        return_value={
+            "tv_episode_results": [
+                {"show_id": 1668, "season_number": 1, "episode_number": 1}
+            ]
+        },
+    )
     @patch("app.models.tv.TV._start_next_available_season")
     def test_user_data_saved_rating_for_unwatched_episode_is_ignored(
         self,
         _mock_start_next_available_season,
+        _find,
+        _metadata,
     ):
         """Rating an episode with no play neither creates one nor rates the show."""
         tv, _ = self._create_rated_show(with_episode_play=False)
@@ -491,6 +562,401 @@ class JellyfinWebhookTests(TestCase):
         self.assertEqual(movie.status, Status.COMPLETED.value)
         self.assertEqual(movie.start_date, started)
         self.assertGreater(movie.end_date, movie.start_date)
+
+    @patch("app.providers.tmdb.movie")
+    def test_late_pause_from_the_same_second_does_not_undo_a_completed_stop(
+        self,
+        mock_movie,
+    ):
+        """A Stop's receipt time reaches the durable row, not just the card.
+
+        Pause writes durable progress; Play does not, so Pause is the late
+        event that can reset a completion.
+        """
+        mock_movie.return_value = {
+            "title": "Zombie",
+            "image": "",
+            "max_progress": 1,
+            "provider_external_ids": {},
+        }
+        item = {
+            "Id": "jf-order",
+            "Name": "Zombie",
+            "Type": "Movie",
+            "RunTimeTicks": "54000000000",
+            "ProviderIds": {"Tmdb": "7219"},
+        }
+        second = timezone.now().replace(microsecond=0) - timedelta(seconds=5)
+        stop_received = second + timedelta(milliseconds=900)
+
+        def send(event, ticks, played, received, event_id):
+            tasks.process_webhook(
+                "jellyfin",
+                {
+                    "Event": event,
+                    "PlaybackPositionTicks": ticks,
+                    "Item": {**item, "UserData": {"Played": played}},
+                },
+                self.user.id,
+                received_at=received.isoformat(),
+                event_id=event_id,
+            )
+
+        send("Play", "0", False, second - timedelta(seconds=60), "jf-play")
+        send("Stop", "53000000000", True, stop_received, "jf-stop")
+        movie = Movie.objects.get(item__media_id="7219", user=self.user)
+        self.assertEqual(movie.status, Status.COMPLETED.value)
+
+        # Received before the Stop, processed after it.
+        send(
+            "Pause",
+            "16200000000",
+            False,
+            second + timedelta(milliseconds=100),
+            "jf-pause-late",
+        )
+
+        progress = PlaybackProgress.objects.get(user=self.user, item=movie.item)
+        self.assertTrue(progress.completed)
+        self.assertEqual(progress.position_seconds, 5300)
+        self.assertEqual(progress.last_event_at, stop_received)
+        state = live_playback.get_user_playback_state(self.user.id)
+        self.assertEqual(state["status"], live_playback.PLAYBACK_STATUS_STOPPED)
+        self.assertEqual(state["event_ts"], stop_received.timestamp())
+
+    def _send_ordered_movie_event(self, event, received, *, ticks=None, played=False):
+        """Run one queued Jellyfin movie event through the webhook worker."""
+        payload = {
+            "Event": event,
+            "Item": {
+                "Id": "jf-order",
+                "Name": "Zombie",
+                "Type": "Movie",
+                "RunTimeTicks": "54000000000",
+                "ProviderIds": {"Tmdb": "7219"},
+                "UserData": {"Played": played},
+            },
+        }
+        if ticks is not None:
+            payload["PlaybackPositionTicks"] = ticks
+        tasks.process_webhook(
+            "jellyfin",
+            payload,
+            self.user.id,
+            received_at=received.isoformat(),
+            event_id=f"jf-{event.lower()}-{received.timestamp()}",
+        )
+
+    def _paused_movie_progress(self, second):
+        """Play, then pause at 1620s received at ``second``; return the row.
+
+        A pause only stores progress against an Item that already exists.
+        """
+        item = Item.objects.create(
+            media_id="7219",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Zombie",
+            image="",
+        )
+        self._send_ordered_movie_event(
+            "Play", second - timedelta(seconds=60), ticks="0"
+        )
+        self._send_ordered_movie_event("Pause", second, ticks="16200000000")
+        return PlaybackProgress.objects.get(user=self.user, item=item)
+
+    @patch("app.providers.tmdb.movie")
+    def test_older_completed_stop_does_not_close_newer_progress(self, mock_movie):
+        """Watching closes the resume point only in receipt order.
+
+        The Stop marks the movie watched before its own progress write is
+        checked, so the closure must check the receipt time itself.
+        """
+        mock_movie.return_value = {
+            "title": "Zombie",
+            "image": "",
+            "max_progress": 1,
+            "provider_external_ids": {},
+        }
+        WatchStateSequence.objects.update_or_create(
+            user=self.user,
+            defaults={"emit_changes": True},
+        )
+        second = timezone.now().replace(microsecond=0) - timedelta(seconds=5)
+        pause_received = second + timedelta(milliseconds=900)
+        before = self._paused_movie_progress(pause_received)
+        changes = ProgressChange.objects.filter(user=self.user, item=before.item)
+        change_count = changes.count()
+
+        # Received before the Pause, processed after it.
+        self._send_ordered_movie_event(
+            "Stop",
+            second + timedelta(milliseconds=100),
+            ticks="53000000000",
+            played=True,
+        )
+
+        after = PlaybackProgress.objects.get(pk=before.pk)
+        self.assertFalse(after.completed)
+        self.assertEqual(after.position_seconds, 1620)
+        self.assertEqual(after.duration_seconds, before.duration_seconds)
+        self.assertEqual(after.last_event_at, pause_received)
+        self.assertEqual(after.updated_at, before.updated_at)
+        self.assertEqual(changes.count(), change_count)
+
+    @patch("app.providers.tmdb.movie")
+    def test_mark_played_keeps_its_receipt_time_against_a_late_pause(
+        self,
+        mock_movie,
+    ):
+        """MarkPlayed has no playback context; its closure still carries the clock."""
+        mock_movie.return_value = {
+            "title": "Zombie",
+            "image": "",
+            "max_progress": 1,
+            "provider_external_ids": {},
+        }
+        self.user.jellyfin_mark_played_enabled = True
+        self.user.save(update_fields=["jellyfin_mark_played_enabled"])
+        second = timezone.now().replace(microsecond=0) - timedelta(seconds=5)
+        progress = self._paused_movie_progress(second)
+        marked_received = second + timedelta(milliseconds=900)
+
+        self._send_ordered_movie_event("MarkPlayed", marked_received, played=True)
+        self._send_ordered_movie_event(
+            "Pause",
+            second + timedelta(milliseconds=500),
+            ticks="17000000000",
+        )
+
+        progress.refresh_from_db()
+        self.assertTrue(progress.completed)
+        self.assertEqual(progress.position_seconds, 1620)
+        self.assertEqual(progress.last_event_at, marked_received)
+
+    @patch("app.providers.tmdb.movie")
+    def test_completed_stop_without_position_keeps_its_receipt_time(
+        self,
+        mock_movie,
+    ):
+        """A Stop with no position writes no progress, only the closure."""
+        mock_movie.return_value = {
+            "title": "Zombie",
+            "image": "",
+            "max_progress": 1,
+            "provider_external_ids": {},
+        }
+        second = timezone.now().replace(microsecond=0) - timedelta(seconds=5)
+        progress = self._paused_movie_progress(second)
+        stop_received = second + timedelta(milliseconds=900)
+
+        self._send_ordered_movie_event("Stop", stop_received, played=True)
+        self._send_ordered_movie_event(
+            "Pause",
+            second + timedelta(milliseconds=500),
+            ticks="17000000000",
+        )
+
+        progress.refresh_from_db()
+        self.assertEqual(
+            Movie.objects.get(item=progress.item, user=self.user).status,
+            Status.COMPLETED.value,
+        )
+        self.assertTrue(progress.completed)
+        self.assertEqual(progress.position_seconds, 1620)
+        self.assertEqual(progress.last_event_at, stop_received)
+
+    def _watched_movie_history(self, item):
+        """Count the play, history and feed rows a repeated completion must not add."""
+        return (
+            Movie.objects.filter(user=self.user, item=item).count(),
+            Movie.history.count(),
+            MoviePlay.objects.filter(movie__user=self.user).count(),
+            ProgressChange.objects.filter(user=self.user, item=item).count(),
+            WatchStateChange.objects.filter(user=self.user).count(),
+        )
+
+    def _assert_repeated_completion_keeps_its_receipt_time(self, event, **kwargs):
+        """A completion deduplicated against the watched movie still moves the clock.
+
+        Nothing is saved for the repeat, so no signal closes the resume point;
+        without its receipt time a pause received in between reopens the title.
+        """
+        WatchStateSequence.objects.update_or_create(
+            user=self.user,
+            defaults={"emit_changes": True},
+        )
+        second = timezone.now().replace(microsecond=0) - timedelta(seconds=5)
+        item = Item.objects.create(
+            media_id="7219",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Zombie",
+            image="",
+        )
+        Movie.objects.create(
+            item=item,
+            user=self.user,
+            status=Status.COMPLETED.value,
+            end_date=timezone.now(),
+        )
+        before = PlaybackProgress.objects.create(
+            user=self.user,
+            item=item,
+            position_seconds=5300,
+            duration_seconds=5400,
+            completed=True,
+            last_event_at=second,
+        )
+        history = self._watched_movie_history(item)
+        repeated_received = second + timedelta(milliseconds=900)
+
+        self._send_ordered_movie_event(event, repeated_received, played=True, **kwargs)
+
+        progress = PlaybackProgress.objects.get(pk=before.pk)
+        self.assertTrue(progress.completed)
+        self.assertEqual(progress.position_seconds, 5300)
+        self.assertEqual(progress.duration_seconds, 5400)
+        self.assertEqual(progress.last_event_at, repeated_received)
+        self.assertEqual(progress.updated_at, before.updated_at)
+        self.assertEqual(self._watched_movie_history(item), history)
+
+        # Received between the two completions, processed after both.
+        self._send_ordered_movie_event(
+            "Pause",
+            second + timedelta(milliseconds=500),
+            ticks="17000000000",
+        )
+
+        progress.refresh_from_db()
+        self.assertTrue(progress.completed)
+        self.assertEqual(progress.position_seconds, 5300)
+        self.assertEqual(progress.last_event_at, repeated_received)
+        self.assertEqual(progress.updated_at, before.updated_at)
+        self.assertEqual(self._watched_movie_history(item), history)
+
+    @patch("app.providers.tmdb.movie")
+    def test_repeated_mark_played_keeps_its_receipt_time(self, mock_movie):
+        """MarkPlayed on a watched movie adds no play but still dates the closure."""
+        mock_movie.return_value = {
+            "title": "Zombie",
+            "image": "",
+            "max_progress": 1,
+            "provider_external_ids": {},
+        }
+        self.user.jellyfin_mark_played_enabled = True
+        self.user.save(update_fields=["jellyfin_mark_played_enabled"])
+
+        self._assert_repeated_completion_keeps_its_receipt_time("MarkPlayed")
+
+    @patch("app.providers.tmdb.movie")
+    def test_repeated_completed_stop_without_position_keeps_its_receipt_time(
+        self,
+        mock_movie,
+    ):
+        """A duplicate played Stop with no position writes only the clock."""
+        mock_movie.return_value = {
+            "title": "Zombie",
+            "image": "",
+            "max_progress": 1,
+            "provider_external_ids": {},
+        }
+
+        self._assert_repeated_completion_keeps_its_receipt_time("Stop")
+
+    @patch("app.providers.tmdb.tv_with_seasons")
+    @patch("app.providers.tmdb.find")
+    def test_repeated_episode_mark_played_keeps_its_receipt_time(
+        self,
+        mock_find,
+        mock_tv_with_seasons,
+    ):
+        """The episode path deduplicates its own plays and must date the closure too."""
+        mock_find.return_value = {
+            "tv_episode_results": [
+                {"show_id": 1416, "season_number": 4, "episode_number": 4},
+            ],
+            "tv_results": [],
+        }
+        mock_tv_with_seasons.return_value = {
+            "media_id": "1416",
+            "title": "Grey's Anatomy",
+            "image": "",
+            "season/4": {
+                "image": "",
+                "episodes": [{"episode_number": 4, "runtime": 45}],
+            },
+            "related": {"seasons": [{"season_number": 4}]},
+        }
+        self.user.jellyfin_mark_played_enabled = True
+        self.user.save(update_fields=["jellyfin_mark_played_enabled"])
+        WatchStateSequence.objects.update_or_create(
+            user=self.user,
+            defaults={"emit_changes": True},
+        )
+
+        def send(event, received, *, ticks=None, played=False):
+            payload = {
+                "Event": event,
+                "Item": {
+                    "Id": "jf-episode",
+                    "Name": "Episode Four",
+                    "Type": "Episode",
+                    "SeriesName": "Grey's Anatomy",
+                    "ParentIndexNumber": 4,
+                    "IndexNumber": 4,
+                    "RunTimeTicks": "27000000000",
+                    "ProviderIds": {"Tvdb": "301234"},
+                    "UserData": {"Played": played},
+                },
+            }
+            if ticks is not None:
+                payload["PlaybackPositionTicks"] = ticks
+            tasks.process_webhook(
+                "jellyfin",
+                payload,
+                self.user.id,
+                received_at=received.isoformat(),
+                event_id=f"jf-episode-{event.lower()}-{received.timestamp()}",
+            )
+
+        second = timezone.now().replace(microsecond=0) - timedelta(seconds=5)
+        send("Stop", second - timedelta(seconds=60), played=True)
+        episode = Episode.objects.get(related_season__user=self.user)
+        before = PlaybackProgress.objects.create(
+            user=self.user,
+            item=episode.item,
+            position_seconds=2600,
+            duration_seconds=2700,
+            completed=True,
+            last_event_at=second,
+        )
+
+        def history():
+            return (
+                Episode.objects.filter(related_season__user=self.user).count(),
+                ProgressChange.objects.filter(user=self.user).count(),
+                WatchStateChange.objects.filter(user=self.user).count(),
+            )
+
+        counts = history()
+        marked_received = second + timedelta(milliseconds=900)
+
+        send("MarkPlayed", marked_received, played=True)
+
+        progress = PlaybackProgress.objects.get(pk=before.pk)
+        self.assertTrue(progress.completed)
+        self.assertEqual(progress.last_event_at, marked_received)
+        self.assertEqual(progress.updated_at, before.updated_at)
+        self.assertEqual(history(), counts)
+
+        send("Pause", second + timedelta(milliseconds=500), ticks="17000000000")
+
+        progress.refresh_from_db()
+        self.assertTrue(progress.completed)
+        self.assertEqual(progress.position_seconds, 2600)
+        self.assertEqual(progress.last_event_at, marked_received)
+        self.assertEqual(history(), counts)
 
     @patch("app.providers.tmdb.find")
     @patch("app.providers.tmdb.movie")
@@ -829,6 +1295,64 @@ class JellyfinWebhookTests(TestCase):
         )
 
     @override_settings(TVDB_API_KEY="")
+    @patch("app.services.grouped_anime.classify_tv_metadata")
+    @patch("integrations.webhooks.anime_mappings.fetch_mapping_data", return_value={})
+    @patch("app.providers.tmdb.tv_with_seasons")
+    @patch("app.providers.tmdb.find")
+    def test_later_play_stays_in_moved_tv_library(
+        self, mock_find, mock_seasons, _mock_mappings, mock_classify,
+    ):
+        mock_find.return_value = {"tv_episode_results": [], "tv_results": [{"id": 12345}]}
+        mock_seasons.return_value = {
+            "media_id": "12345", "title": "Moved Show", "tvdb_id": "402474",
+            "image": "https://example.com/show.jpg",
+            "season/1": {"image": "https://example.com/season.jpg", "episodes": [
+                {"episode_number": 1}, {"episode_number": 2}, {"episode_number": 3},
+                {"episode_number": 4},
+            ]},
+        }
+        mock_classify.return_value = GroupedAnimeMatch(
+            decision="move", reason="test", tmdb_id="12345", tvdb_id="402474",
+        )
+        item = Item.objects.create(
+            media_id="12345", source=Sources.TMDB.value, media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.TV.value, title="Moved Show",
+        )
+        tv = TV(item=item, user=self.user, status=Status.IN_PROGRESS.value)
+        tv.save_base()
+        season_item = Item.objects.create(
+            media_id="12345", source=Sources.TMDB.value, media_type=MediaTypes.SEASON.value,
+            library_media_type=MediaTypes.TV.value, season_number=1, title="Season",
+        )
+        season = Season(item=season_item, user=self.user, related_tv=tv)
+        season.save_base()
+        episode_item, _ = Item.objects.get_or_create(
+            media_id="12345", source=Sources.TMDB.value, media_type=MediaTypes.EPISODE.value,
+            library_media_type=MediaTypes.TV.value, season_number=1, episode_number=1,
+            defaults={"title": "Episode 1"},
+        )
+        Episode(item=episode_item, related_season=season).save_base()
+        payload = {"Event": "Stop", "Item": {
+            "Type": "Episode", "Name": "Episode 2",
+            "ProviderIds": {"Tmdb": "12345", "Tvdb": "402474"},
+            "UserData": {"Played": True}, "SeriesName": "Moved Show",
+            "ParentIndexNumber": 1, "IndexNumber": 2,
+        }}
+        for episode_number, enabled in enumerate((True, False), start=2):
+            with self.subTest(anime_enabled=enabled):
+                payload["Item"]["IndexNumber"] = episode_number
+                self.user.anime_enabled = enabled
+                self.user.anime_metadata_source_default = Sources.TMDB.value
+                self.user.save(update_fields=["anime_enabled", "anime_metadata_source_default"])
+                before = Episode.objects.filter(related_season__related_tv=tv).count()
+                response = self.client.post(self.url, data=json.dumps(payload), content_type="application/json")
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(TV.objects.filter(user=self.user).count(), 1)
+                self.assertEqual(TV.objects.get(user=self.user).item_id, item.pk)
+                self.assertTrue(Episode.objects.filter(related_season__related_tv=tv, item__episode_number=episode_number).exists())
+                self.assertGreater(Episode.objects.filter(related_season__related_tv=tv).count(), before)
+
+    @override_settings(TVDB_API_KEY="")
     @patch("integrations.webhooks.anime_mappings.fetch_mapping_data")
     @patch("app.providers.mal.anime")
     @patch("app.providers.tmdb.tv_with_seasons")
@@ -1009,6 +1533,407 @@ class JellyfinWebhookTests(TestCase):
             0,
             "unmapped season leaked into the TV library",
         )
+
+    @override_settings(TVDB_API_KEY="")
+    @patch("app.services.grouped_anime.classify_tv_metadata")
+    @patch("integrations.webhooks.anime_mappings.fetch_mapping_data")
+    @patch("app.providers.mal.anime")
+    @patch("app.providers.tmdb.tv_with_seasons")
+    @patch("app.providers.tmdb.find")
+    def test_provider_switch_keeps_new_season_on_flat_mal_home(
+        self,
+        mock_find,
+        mock_tv_with_seasons,
+        mock_mal_anime,
+        mock_load_mapping_data,
+        mock_classify,
+    ):
+        """Changing the Anime Provider must not open a second home for a show.
+
+        The grouped fast path used to run before the existing-home lookup, so
+        a user who switched from MAL to TVDB saw the next season appear as a
+        new show with only that season's progress (#1698).
+        """
+        self.user.anime_enabled = True
+        self.user.anime_metadata_source_default = Sources.TVDB.value
+        self.user.save()
+
+        mock_find.return_value = {
+            "tv_episode_results": [],
+            "tv_results": [{"id": 12345}],
+        }
+        mock_tv_with_seasons.return_value = {
+            "media_id": "12345",
+            "title": "Split Cour Show",
+            "image": "https://example.com/show.jpg",
+            "genres": ["Animation"],
+            "tvdb_id": "402474",
+            "season/2": {"episodes": [{"episode_number": 1}]},
+        }
+        mock_load_mapping_data.return_value = {
+            "tvdb_show:402474:s1": {"mal:46569": {"1-12": "1-12"}},
+            "tvdb_show:402474:s2": {"mal:46569": {"1-12": "13-24"}},
+        }
+        mock_mal_anime.return_value = {
+            "media_id": "46569",
+            "title": "Split Cour Show",
+            "image": "https://example.com/anime.jpg",
+            "max_progress": 24,
+        }
+        mock_classify.return_value = GroupedAnimeMatch(
+            decision="move",
+            reason="exact_external_id_and_animation_genre",
+            tmdb_id="12345",
+            tvdb_id="402474",
+            mal_ids=("46569",),
+        )
+
+        anime_item = Item.objects.create(
+            media_id="46569",
+            source=Sources.MAL.value,
+            media_type=MediaTypes.ANIME.value,
+            title="Split Cour Show",
+            image="https://example.com/anime.jpg",
+        )
+        ItemProviderLink.objects.create(
+            item=anime_item,
+            provider=Sources.TMDB.value,
+            provider_media_type=MediaTypes.TV.value,
+            provider_media_id="12345",
+            season_number=1,
+            episode_offset=0,
+        )
+        anime = Anime.objects.create(
+            item=anime_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+            progress=12,
+        )
+
+        response = self.client.post(
+            self.url,
+            data=json.dumps(
+                {
+                    "Event": "Stop",
+                    "Item": {
+                        "Type": "Episode",
+                        "Name": "Episode 1",
+                        "ProviderIds": {"Tmdb": "12345", "Tvdb": "402474"},
+                        "UserData": {"Played": True},
+                        "SeriesName": "Split Cour Show",
+                        "ParentIndexNumber": 2,
+                        "IndexNumber": 1,
+                    },
+                },
+            ),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            TV.objects.filter(user=self.user).count(),
+            0,
+            "switching provider opened a second home for the same show",
+        )
+        anime.refresh_from_db()
+        self.assertEqual(anime.progress, 13)
+        self.assertEqual(
+            Anime.objects.filter(user=self.user).count(),
+            1,
+        )
+
+    @override_settings(TVDB_API_KEY="")
+    @patch("integrations.webhooks.anime_mappings.fetch_mapping_data")
+    @patch("app.providers.mal.anime")
+    @patch("app.providers.tmdb.tv_with_seasons")
+    @patch("app.providers.tmdb.find")
+    def test_tv_bucket_row_does_not_take_episodes_from_flat_mal_home(
+        self,
+        mock_find,
+        mock_tv_with_seasons,
+        mock_mal_anime,
+        mock_load_mapping_data,
+    ):
+        """A stray TV-library row must not capture a flat MAL anime's episodes.
+
+        A Plex show rating creates a TV row for a show the user tracks as flat
+        MAL anime; later watches went to that row, invisible to the anime
+        details page and to MAL sync.
+        """
+        mock_find.return_value = {
+            "tv_episode_results": [],
+            "tv_results": [{"id": 12345}],
+        }
+        mock_tv_with_seasons.return_value = {
+            "media_id": "12345",
+            "title": "Flat Show",
+            "image": "https://example.com/show.jpg",
+            "tvdb_id": "402474",
+            "season/1": {"episodes": [{"episode_number": 9}]},
+        }
+        mock_load_mapping_data.return_value = {}
+        mock_mal_anime.return_value = {
+            "media_id": "35078",
+            "title": "Flat Show",
+            "image": "https://example.com/anime.jpg",
+            "max_progress": 12,
+        }
+
+        tv_item = Item.objects.create(
+            media_id="12345",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.TV.value,
+            title="Flat Show",
+        )
+        tv = TV.objects.create(
+            item=tv_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+        )
+        anime_item = Item.objects.create(
+            media_id="35078",
+            source=Sources.MAL.value,
+            media_type=MediaTypes.ANIME.value,
+            title="Flat Show",
+            image="https://example.com/anime.jpg",
+        )
+        ItemProviderLink.objects.create(
+            item=anime_item,
+            provider=Sources.TMDB.value,
+            provider_media_type=MediaTypes.TV.value,
+            provider_media_id="12345",
+        )
+        anime = Anime.objects.create(
+            item=anime_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+            progress=8,
+        )
+
+        response = self.client.post(
+            self.url,
+            data=json.dumps(
+                {
+                    "Event": "Stop",
+                    "Item": {
+                        "Type": "Episode",
+                        "Name": "Episode 9",
+                        "ProviderIds": {"Tmdb": "12345", "Tvdb": "402474"},
+                        "UserData": {"Played": True},
+                        "SeriesName": "Flat Show",
+                        "ParentIndexNumber": 1,
+                        "IndexNumber": 9,
+                    },
+                },
+            ),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        anime.refresh_from_db()
+        self.assertEqual(anime.progress, 9)
+        self.assertFalse(Season.objects.filter(related_tv=tv).exists())
+
+    @override_settings(TVDB_API_KEY="")
+    @patch("integrations.webhooks.anime_mappings.fetch_mapping_data")
+    @patch("app.providers.mal.anime")
+    @patch("app.providers.tmdb.tv_with_seasons")
+    @patch("app.providers.tmdb.find")
+    def test_tv_row_with_history_keeps_episodes_beside_a_flat_mal_entry(
+        self,
+        mock_find,
+        mock_tv_with_seasons,
+        mock_mal_anime,
+        mock_load_mapping_data,
+    ):
+        """A show really tracked in the TV library keeps its episodes.
+
+        Regression: a flat MAL entry linked to the same show (an OVA, one cour)
+        took every later scrobble away from the user's TV row.
+        """
+        mock_find.return_value = {
+            "tv_episode_results": [],
+            "tv_results": [{"id": 12345}],
+        }
+        mock_tv_with_seasons.return_value = {
+            "media_id": "12345",
+            "title": "Flat Show",
+            "image": "https://example.com/show.jpg",
+            "tvdb_id": "402474",
+            "season/1": {"episodes": [{"episode_number": 9}]},
+        }
+        mock_load_mapping_data.return_value = {}
+        mock_mal_anime.return_value = {
+            "media_id": "35078",
+            "title": "Flat Show",
+            "image": "https://example.com/anime.jpg",
+            "max_progress": 12,
+        }
+
+        tv_item = Item.objects.create(
+            media_id="12345",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.TV.value,
+            title="Flat Show",
+        )
+        tv = TV.objects.create(
+            item=tv_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+        )
+        season = Season.objects.create(
+            item=Item.objects.create(
+                media_id="12345",
+                source=Sources.TMDB.value,
+                media_type=MediaTypes.SEASON.value,
+                season_number=1,
+                library_media_type=MediaTypes.TV.value,
+                title="Flat Show",
+            ),
+            user=self.user,
+            related_tv=tv,
+            status=Status.IN_PROGRESS.value,
+        )
+        Episode.objects.create(
+            item=Item.objects.create(
+                media_id="12345",
+                source=Sources.TMDB.value,
+                media_type=MediaTypes.EPISODE.value,
+                season_number=1,
+                episode_number=8,
+                library_media_type=MediaTypes.TV.value,
+                title="Episode 8",
+            ),
+            related_season=season,
+        )
+        anime_item = Item.objects.create(
+            media_id="35078",
+            source=Sources.MAL.value,
+            media_type=MediaTypes.ANIME.value,
+            title="Flat Show",
+            image="https://example.com/anime.jpg",
+        )
+        ItemProviderLink.objects.create(
+            item=anime_item,
+            provider=Sources.TMDB.value,
+            provider_media_type=MediaTypes.TV.value,
+            provider_media_id="12345",
+        )
+        anime = Anime.objects.create(
+            item=anime_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+            progress=8,
+        )
+
+        response = self.client.post(
+            self.url,
+            data=json.dumps(
+                {
+                    "Event": "Stop",
+                    "Item": {
+                        "Type": "Episode",
+                        "Name": "Episode 9",
+                        "ProviderIds": {"Tmdb": "12345", "Tvdb": "402474"},
+                        "UserData": {"Played": True},
+                        "SeriesName": "Flat Show",
+                        "ParentIndexNumber": 1,
+                        "IndexNumber": 9,
+                    },
+                },
+            ),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        anime.refresh_from_db()
+        self.assertEqual(anime.progress, 8)
+        self.assertTrue(
+            Episode.objects.filter(
+                related_season=season, item__episode_number=9
+            ).exists(),
+        )
+
+    @override_settings(TVDB_API_KEY="")
+    @patch("integrations.webhooks.anime_mappings.fetch_mapping_data")
+    @patch("app.providers.mal.anime")
+    @patch("app.providers.tmdb.tv_with_seasons")
+    @patch("app.providers.tmdb.find")
+    def test_tv_bucket_row_keeps_episodes_when_the_anime_home_is_grouped(
+        self,
+        mock_find,
+        mock_tv_with_seasons,
+        mock_mal_anime,
+        mock_load_mapping_data,
+    ):
+        """Only a flat MAL home takes the episode from a TV-bucket row.
+
+        Regression: any anime home dropped the TV row, so with a grouped home
+        the episode fell through to flat MAL mapping and started a flat entry.
+        """
+        mock_find.return_value = {
+            "tv_episode_results": [],
+            "tv_results": [{"id": 12345}],
+        }
+        mock_tv_with_seasons.return_value = {
+            "media_id": "12345",
+            "title": "Flat Show",
+            "image": "https://example.com/show.jpg",
+            "tvdb_id": "402474",
+            "season/1": {"episodes": [{"episode_number": 9}]},
+        }
+        mock_load_mapping_data.return_value = {
+            "tvdb_show:402474:s1": {"mal:35078": {}},
+            "tmdb_show:12345:s1": {"mal:35078": {}},
+        }
+        mock_mal_anime.return_value = {
+            "media_id": "35078",
+            "title": "Flat Show",
+            "image": "https://example.com/anime.jpg",
+            "max_progress": 12,
+        }
+
+        tv_item = Item.objects.create(
+            media_id="12345",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.TV.value,
+            title="Flat Show",
+        )
+        tv = TV.objects.create(
+            item=tv_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+        )
+        grouped_home = patch(
+            "integrations.webhooks.base.BaseWebhookProcessor._find_existing_anime_home",
+            return_value=("grouped", MagicMock()),
+        )
+        with grouped_home:
+            response = self.client.post(
+                self.url,
+                data=json.dumps(
+                    {
+                        "Event": "Stop",
+                        "Item": {
+                            "Type": "Episode",
+                            "Name": "Episode 9",
+                            "ProviderIds": {"Tmdb": "12345", "Tvdb": "402474"},
+                            "UserData": {"Played": True},
+                            "SeriesName": "Flat Show",
+                            "ParentIndexNumber": 1,
+                            "IndexNumber": 9,
+                        },
+                    },
+                ),
+                content_type="application/json",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Anime.objects.filter(user=self.user).exists())
+        self.assertTrue(Season.objects.filter(related_tv=tv).exists())
 
     @override_settings(TVDB_API_KEY="")
     @patch("integrations.webhooks.anime_mappings.fetch_mapping_data")
@@ -1323,6 +2248,7 @@ class JellyfinWebhookTests(TestCase):
 
         mock_tv_with_seasons.side_effect = tv_with_seasons_side_effect
         mock_find.return_value = {"tv_episode_results": [], "tv_results": []}
+
         # Jellyfin's live-playback card resolution runs first and resolves
         # cleanly; the second call (from `_process_tv`) resolves the incoming
         # TVDB episode id to the wrong show; the third is
@@ -1475,12 +2401,17 @@ class JellyfinWebhookTests(TestCase):
             "Item": {
                 "Type": "Movie",
                 "Name": "The Matrix",
+                "Id": "abc123",
                 "ProviderIds": {"Tmdb": "603", "Imdb": "tt0133093"},
             },
         }
         processor = JellyfinWebhookProcessor()
 
         processor.process_payload(payload, self.user)
+        self.assertEqual(
+            SourcePage.objects.get(user=self.user, source="jellyfin").path,
+            "web/#/details?id=abc123",
+        )
 
         item = Item.objects.get(
             media_id="603",
@@ -1503,6 +2434,151 @@ class JellyfinWebhookTests(TestCase):
             {**payload, "Event": "ItemDeleted"},
             self.user,
         )
+        self.assertFalse(SourcePage.objects.filter(user=self.user).exists())
+
+        self.assertFalse(
+            CollectionSourceState.objects.filter(
+                user=self.user,
+                item=item,
+                source="jellyfin",
+            ).exists(),
+        )
+        self.assertFalse(
+            CollectionEntry.objects.filter(user=self.user, item=item).exists()
+        )
+
+    def _episode_added_payload(self, **item_extra):
+        return {
+            "Event": "ItemAdded",
+            "Item": {
+                "Type": "Episode",
+                "Id": "ep-1",
+                "Name": "The Target",
+                "SeriesName": "The Wire",
+                "ParentIndexNumber": 1,
+                "IndexNumber": 1,
+                "ProviderIds": {"Tvdb": "1", "Imdb": "tt0749451"},
+                **item_extra,
+            },
+        }
+
+    def _add_episode(self, payload):
+        _episode_catalogue("1438", [(1, "12345", {"tvdb": "1", "imdb": "tt0749451"})])
+
+        def metadata(media_type, media_id, source, *_args, **_kwargs):
+            if media_type == MediaTypes.TV.value:
+                return {"media_id": media_id, "title": "The Wire", "image": "x"}
+            return {
+                "episode_title": "The Target",
+                "image": "x",
+                "episode_ids": {"tmdb": "12345", "tvdb": "1", "imdb": "tt0749451"},
+            }
+
+        with (
+            patch(
+                "integrations.webhooks.jellyfin.services.get_media_metadata",
+                side_effect=metadata,
+            ),
+            patch.object(
+                JellyfinWebhookProcessor,
+                "_find_tv_media_id",
+                return_value=("1438", None, None),
+            ),
+        ):
+            JellyfinWebhookProcessor().process_payload(payload, self.user)
+
+    def test_episode_added_saves_series_page_from_payload(self):
+        """An episode event with SeriesId links the series page (#2108)."""
+        self._add_episode(self._episode_added_payload(SeriesId="series-9"))
+
+        page = SourcePage.objects.get(user=self.user, source="jellyfin")
+        self.assertEqual(page.path, "web/#/details?id=series-9")
+        self.assertEqual(page.media_type, MediaTypes.TV.value)
+        self.assertFalse(jellyfin_template_outdated(self.user.id))
+
+    @patch("integrations.webhooks.jellyfin.JellyfinClient")
+    @patch("integrations.webhooks.jellyfin.decrypt_or_raise", return_value="key")
+    def test_episode_added_without_series_id_asks_jellyfin(
+        self,
+        _mock_decrypt,
+        mock_client_class,
+    ):
+        """An old template falls back to the Jellyfin API for the series."""
+        JellyfinAccount.objects.create(
+            user=self.user,
+            base_url="https://jellyfin.local",
+            api_key="enc",
+        )
+        mock_client_class.return_value.get_series_id.return_value = "series-api"
+
+        self._add_episode(self._episode_added_payload())
+
+        mock_client_class.return_value.get_series_id.assert_called_once_with("ep-1")
+        self.assertEqual(
+            SourcePage.objects.get(user=self.user, source="jellyfin").path,
+            "web/#/details?id=series-api",
+        )
+        self.assertTrue(jellyfin_template_outdated(self.user.id))
+
+    def test_episode_added_without_series_id_keeps_saved_page(self):
+        """No series ID and no way to look it up must not delete a link."""
+        self._add_episode(self._episode_added_payload(SeriesId="series-9"))
+
+        self._add_episode(self._episode_added_payload())
+
+        self.assertEqual(
+            SourcePage.objects.get(user=self.user, source="jellyfin").path,
+            "web/#/details?id=series-9",
+        )
+        self.assertTrue(jellyfin_template_outdated(self.user.id))
+
+    @patch("integrations.webhooks.jellyfin.JellyfinClient")
+    @patch("integrations.webhooks.jellyfin.decrypt_or_raise", return_value="key")
+    def test_episode_added_survives_jellyfin_lookup_error(
+        self,
+        _mock_decrypt,
+        mock_client_class,
+    ):
+        """A failing Jellyfin server must not break the webhook."""
+        JellyfinAccount.objects.create(
+            user=self.user,
+            base_url="https://jellyfin.local",
+            api_key="enc",
+        )
+        mock_client_class.return_value.get_series_id.side_effect = JellyfinClientError(
+            "down",
+        )
+
+        self._add_episode(self._episode_added_payload())
+
+        self.assertFalse(SourcePage.objects.filter(user=self.user).exists())
+        self.assertTrue(
+            CollectionSourceState.objects.filter(
+                user=self.user,
+                source="jellyfin",
+            ).exists(),
+        )
+
+    @patch("integrations.webhooks.jellyfin.services.get_media_metadata")
+    def test_unofficial_plugin_item_removed_removes_jellyfin_collection(
+        self,
+        mock_get_media_metadata,
+    ):
+        """The unofficial Webhooks plugin sends ItemRemoved instead of ItemDeleted."""
+        mock_get_media_metadata.return_value = {
+            "media_id": "603",
+            "title": "The Matrix",
+            "image": "https://example.com/matrix.jpg",
+        }
+        payload = {
+            "Event": "ItemAdded",
+            "Item": {"Type": "Movie", "ProviderIds": {"Tmdb": "603"}},
+        }
+        processor = JellyfinWebhookProcessor()
+        processor.process_payload(payload, self.user)
+        item = Item.objects.get(media_id="603", media_type=MediaTypes.MOVIE.value)
+
+        processor.process_payload({**payload, "Event": "ItemRemoved"}, self.user)
 
         self.assertFalse(
             CollectionSourceState.objects.filter(
@@ -1517,6 +2593,33 @@ class JellyfinWebhookTests(TestCase):
 
     @patch("integrations.webhooks.jellyfin.services.get_media_metadata")
     @patch.object(
+        JellyfinWebhookProcessor, "_find_tv_media_id", return_value=(None, None, None)
+    )
+    def test_item_added_episode_tmdb_id_is_not_used_as_show_id(
+        self,
+        mock_find_tv_media_id,
+        mock_get_media_metadata,
+    ):
+        """An episode's TMDB id must not reach TMDB as a show id (#2168)."""
+        payload = {
+            "Event": "ItemAdded",
+            "Item": {
+                "Type": "Episode",
+                "Name": "Pilot",
+                "SeriesName": "Some Show",
+                "ParentIndexNumber": 1,
+                "IndexNumber": 1,
+                "ProviderIds": {"Tmdb": "987654"},
+            },
+        }
+
+        JellyfinWebhookProcessor().process_payload(payload, self.user)
+
+        self.assertIsNone(mock_find_tv_media_id.call_args.args[0]["tmdb_id"])
+        mock_get_media_metadata.assert_not_called()
+
+    @patch("integrations.webhooks.jellyfin.services.get_media_metadata")
+    @patch.object(
         JellyfinWebhookProcessor, "_find_tv_media_id", return_value=("1668", None, None)
     )
     def test_item_added_and_deleted_episode_syncs_collection_without_tracking(
@@ -1525,6 +2628,9 @@ class JellyfinWebhookTests(TestCase):
         mock_get_media_metadata,
     ):
         """Episode library events should preserve season/episode identity."""
+        _episode_catalogue(
+            "1668", [(1, "85902", {"tvdb": "303821", "imdb": "tt0583459"})]
+        )
 
         def metadata(
             media_type, media_id, source, season_numbers=None, episode_number=None
@@ -1539,6 +2645,7 @@ class JellyfinWebhookTests(TestCase):
             return {
                 "episode_title": "The One Where It All Began",
                 "image": "https://example.com/episode.jpg",
+                "episode_ids": {"tmdb": "85902", "tvdb": "303821", "imdb": "tt0583459"},
             }
 
         mock_get_media_metadata.side_effect = metadata
@@ -1592,6 +2699,256 @@ class JellyfinWebhookTests(TestCase):
         self.assertFalse(
             CollectionEntry.objects.filter(user=self.user, item=episode_item).exists()
         )
+
+    @patch("integrations.webhooks.jellyfin.services.get_media_metadata")
+    @patch("app.providers.tmdb.find")
+    def test_shared_series_id_in_episode_reports_is_scoped(self, find, metadata):
+        _episode_catalogue(
+            "1438", [(1, "201", {"tvdb": "301"}), (2, "202", {"tvdb": "302"})]
+        )
+        other = get_user_model().objects.create_user(username="jellyfin-other-viewer")
+        for viewer, server in ((self.user, "one"), (self.user, "two"), (other, "one")):
+            JellyfinAccount.objects.create(
+                user=viewer, server_id=server, base_url=f"https://{server}.invalid"
+            )
+        processor = JellyfinWebhookProcessor()
+
+        def official_metadata(media_type, _media_id, _source, *_, episode_number=None):
+            if media_type == "tv":
+                return {"media_id": "1438", "title": "The Wire", "image": "x"}
+            return {
+                "episode_title": f"Episode {episode_number}",
+                "episode_ids": {
+                    "tmdb": f"20{episode_number}",
+                    "tvdb": f"30{episode_number}",
+                },
+            }
+
+        metadata.side_effect = official_metadata
+        find.side_effect = lambda external_id, _: {
+            "tv_episode_results": [
+                {
+                    "show_id": 1438,
+                    "season_number": 1,
+                    "episode_number": int(external_id[-1]),
+                },
+            ]
+        }
+
+        def report(viewer, server, number, event="ItemAdded"):
+            payload = self._episode_added_payload(
+                SeriesId="server-series",
+                IndexNumber=number,
+                ProviderIds={"Tmdb": "1438", "Tvdb": f"30{number}"},
+            )
+            processor.process_payload(
+                {**payload, "Event": event, "ServerId": server}, viewer
+            )
+
+        report(self.user, "one", 1)
+        report(self.user, "one", 2)
+        report(self.user, "two", 1)
+        report(other, "one", 1)
+        report(self.user, "one", 1)
+        reports = EpisodeEvidenceManifest.objects.filter(
+            kind="server", issuer="jellyfin"
+        )
+        self.assertEqual(reports.count(), 4)
+        self.assertFalse(reports.filter(valid=True).exists())
+        self.assertEqual(
+            reports.filter(owner=self.user).values("server_key").distinct().count(), 2
+        )
+        self.assertEqual(
+            reports.filter(owner=self.user).values("account_key").distinct().count(), 2
+        )
+        self.assertEqual(reports.filter(owner=other).count(), 1)
+        self.assertCountEqual(
+            [
+                (row.episode_number, row.native_id, row.cross_ids)
+                for report_row in reports
+                for row in report_row.observations.all()
+            ],
+            [(1, "", {"tmdb": "1438", "tvdb": "301"})] * 3
+            + [(2, "", {"tmdb": "1438", "tvdb": "302"})],
+        )
+        self.assertFalse(
+            ItemProviderLink.objects.filter(provider_media_type="episode").exists()
+        )
+        self.assertFalse(
+            Item.objects.filter(media_type="episode")
+            .exclude(provider_external_ids={})
+            .exists()
+        )
+        self.assertEqual(
+            CollectionSourceState.objects.filter(source="jellyfin").count(), 4
+        )
+        report(self.user, "one", 2, event="ItemDeleted")
+        self.assertEqual(
+            CollectionSourceState.objects.filter(source="jellyfin").count(), 3
+        )
+        self.assertFalse(
+            CollectionEntry.objects.filter(
+                user=self.user, item__episode_number=2
+            ).exists()
+        )
+        self.assertTrue(
+            CollectionEntry.objects.filter(user=other, item__episode_number=1).exists()
+        )
+
+    @patch("integrations.webhooks.jellyfin.services.get_media_metadata")
+    @patch("app.providers.tmdb.find")
+    def test_ambiguous_episode_claims_leave_collection_untouched(self, find, metadata):
+        _episode_catalogue(
+            "1438", [(1, "201", {"tvdb": "301"}), (2, "202", {"tvdb": "302"})]
+        )
+        item = Item.objects.create(
+            source="tmdb",
+            media_type="episode",
+            media_id="1438",
+            season_number=1,
+            episode_number=1,
+            provider_episode_id="201",
+            title="Episode one",
+        )
+        account = JellyfinAccount.objects.create(
+            user=self.user, server_id="one", jellyfin_user_id="profile"
+        )
+        metadata.return_value = {
+            "episode_title": "Episode one",
+            "episode_ids": {"tmdb": "201", "tvdb": "301"},
+        }
+        processor = JellyfinWebhookProcessor()
+        for coordinates, provider_ids, profile in (
+            ([(1, 1)], {"Tmdb": "1438", "Tvdb": "302"}, "profile"),
+            ([(1, 2)], {"Tmdb": "1438", "Tvdb": "301"}, "profile"),
+            ([(1, 1), (1, 2)], {"Tmdb": "1438", "Tvdb": "301"}, "profile"),
+            ([(1, 1)], {"Tmdb": "1438", "Tvdb": "301"}, "other-profile"),
+        ):
+            with self.subTest(
+                coordinates=coordinates, provider_ids=provider_ids, profile=profile
+            ):
+                find.return_value = {
+                    "tv_episode_results": [
+                        {
+                            "show_id": 1438,
+                            "season_number": season,
+                            "episode_number": episode,
+                        }
+                        for season, episode in coordinates
+                    ]
+                }
+                payload = self._episode_added_payload(
+                    SeriesId="series", ProviderIds=provider_ids
+                )
+                processor.process_payload(
+                    {**payload, "ServerId": account.server_id, "UserId": profile},
+                    self.user,
+                )
+                self.assertFalse(
+                    CollectionEntry.objects.filter(user=self.user, item=item).exists()
+                )
+                self.assertFalse(
+                    EpisodeEvidenceManifest.objects.filter(kind="server").exists()
+                )
+
+    @patch("app.models.tv.TV._start_next_available_season")
+    @patch("integrations.webhooks.jellyfin.services.get_media_metadata")
+    @patch("app.providers.tmdb.find")
+    def test_catalogue_reorder_cannot_retarget_collection_or_scores(
+        self, find, metadata, _start
+    ):
+        _tv, episode = self._create_rated_show(with_episode_play=True)
+        JellyfinAccount.objects.create(user=self.user, server_id="one")
+        metadata.return_value = {"episode_ids": {"tmdb": "85902", "tvdb": "303821"}}
+        find.return_value = {
+            "tv_episode_results": [
+                {"show_id": 1668, "season_number": 1, "episode_number": 1}
+            ]
+        }
+        processor = JellyfinWebhookProcessor()
+        rating = self._episode_rating_payload(8)
+        rating.update(ServerId="one", SaveReason="UpdateUserRating")
+        processor.process_payload({**rating, "Event": "ItemAdded"}, self.user)
+        state = CollectionSourceState.objects.get(user=self.user, item=episode.item)
+        _episode_catalogue(
+            "1668", [(1, "85903", {"tvdb": "303822"}), (2, "85902", {"tvdb": "303821"})]
+        )
+
+        for tvdb_id in ("303821", "303822"):
+            with self.subTest(tvdb_id=tvdb_id):
+                rating["Item"]["ProviderIds"] = {"Tvdb": tvdb_id}
+                processor.process_payload(rating, self.user)
+                processor.process_payload({**rating, "Event": "ItemDeleted"}, self.user)
+                episode.refresh_from_db()
+                self.assertIsNone(episode.score)
+                self.assertEqual(episode.item.provider_episode_id, "85902")
+                self.assertTrue(
+                    CollectionSourceState.objects.filter(pk=state.pk).exists()
+                )
+                self.assertEqual(
+                    EpisodeEvidenceManifest.objects.filter(kind="server").count(), 1
+                )
+
+    def test_confirmed_tvdb_collection_keeps_its_source(self):
+        _episode_catalogue("900", [(1, "301", {"tmdb": "201"})], provider="tvdb")
+        item = Item.objects.create(
+            source="tvdb",
+            media_type="episode",
+            media_id="900",
+            provider_episode_id="301",
+            season_number=1,
+            episode_number=1,
+            title="Episode one",
+        )
+        JellyfinAccount.objects.create(user=self.user, server_id="one")
+        upsert_collection_source_state(user=self.user, item=item, source="jellyfin")
+        payload = self._episode_added_payload(
+            SeriesId="series", ProviderIds={"Tvdb": "301", "Tmdb": "201"}
+        )
+        with patch("app.providers.tmdb.find") as find:
+            JellyfinWebhookProcessor().process_payload(
+                {**payload, "ServerId": "one", "Event": "ItemDeleted"},
+                self.user,
+            )
+        find.assert_not_called()
+        self.assertFalse(
+            CollectionEntry.objects.filter(user=self.user, item=item).exists()
+        )
+        manifest = EpisodeEvidenceManifest.objects.get(kind="server", owner=self.user)
+        self.assertEqual((manifest.provider, manifest.series_id), ("tvdb", "900"))
+        self.assertEqual(
+            manifest.observations.get().cross_ids, {"tvdb": "301", "tmdb": "201"}
+        )
+        self.assertFalse(
+            Item.objects.filter(source="tmdb", media_type="episode").exists()
+        )
+
+    @patch("integrations.webhooks.jellyfin.services.get_media_metadata")
+    @patch("app.providers.tmdb.find")
+    def test_unbound_episode_reports_do_not_create_evidence(self, find, metadata):
+        _episode_catalogue("1438", [(1, "201", {"tvdb": "301"})])
+        find.return_value = {
+            "tv_episode_results": [
+                {"show_id": 1438, "season_number": 1, "episode_number": 1}
+            ]
+        }
+        metadata.return_value = {
+            "title": "The Wire",
+            "episode_ids": {"tmdb": "201", "tvdb": "301"},
+        }
+        payload = self._episode_added_payload(
+            SeriesId="series", ProviderIds={"Tvdb": "301"}
+        )
+        processor = JellyfinWebhookProcessor()
+        processor.process_payload(payload, self.user)
+        JellyfinAccount.objects.create(user=self.user, server_id="one")
+        processor.process_payload(payload, self.user)
+        self.assertTrue(
+            CollectionEntry.objects.filter(
+                user=self.user, item__episode_number=1
+            ).exists()
+        )
+        self.assertFalse(EpisodeEvidenceManifest.objects.filter(kind="server").exists())
 
     @patch("integrations.webhooks.jellyfin.services.get_media_metadata")
     def test_duplicate_item_added_is_idempotent_and_preserves_other_source_state(
@@ -1672,6 +3029,44 @@ class JellyfinWebhookTests(TestCase):
 
         self.assertTrue(
             CollectionEntry.objects.filter(user=self.user, item=item).exists()
+        )
+        mock_get_media_metadata.assert_not_called()
+
+    @patch("integrations.webhooks.jellyfin.services.get_media_metadata")
+    def test_item_added_keeps_the_resolution_of_a_collected_title(
+        self,
+        mock_get_media_metadata,
+    ):
+        """Jellyfin sends no quality, so its ItemAdded must not blank one."""
+        item = Item.objects.create(
+            media_id="603",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="The Matrix",
+        )
+        entry = CollectionEntry.objects.create(
+            user=self.user,
+            item=item,
+            media_type="digital",
+            resolution="4K",
+        )
+
+        JellyfinWebhookProcessor().process_payload(
+            {
+                "Event": "ItemAdded",
+                "Item": {"Type": "Movie", "ProviderIds": {"Tmdb": "603"}},
+            },
+            self.user,
+        )
+
+        entry.refresh_from_db()
+        self.assertEqual(entry.resolution, "4K")
+        self.assertTrue(
+            CollectionSourceState.objects.filter(
+                user=self.user,
+                item=item,
+                source="jellyfin",
+            ).exists(),
         )
         mock_get_media_metadata.assert_not_called()
 
@@ -2822,8 +4217,12 @@ class JellyfinWebhookTests(TestCase):
         self.assertEqual(state["episode_title"], 'Café de Paris & "Co"')
         self.assertEqual(state["series_title"], "Café Society")
 
+    @patch("app.live_playback._attach_resolved_image")
+    @patch.object(JellyfinWebhookProcessor, "_process_media", return_value=None)
     @patch("app.providers.tmdb.find")
-    def test_pause_and_stop_events_update_live_playback_state(self, mock_find):
+    def test_pause_and_stop_events_update_live_playback_state(
+        self, mock_find, mock_process_media, mock_resolve_image
+    ):
         """Pause should keep card state; stop should transition to stopped."""
         mock_find.return_value = {
             "tv_episode_results": [
@@ -2927,6 +4326,87 @@ class JellyfinWebhookTests(TestCase):
             stopped_state["status"],
             live_playback.PLAYBACK_STATUS_STOPPED,
         )
+        mock_process_media.assert_called()
+        mock_resolve_image.assert_called()
+
+    @patch("app.live_playback._attach_resolved_image")
+    @patch.object(JellyfinWebhookProcessor, "_process_media", return_value=None)
+    @patch("app.providers.tmdb.find")
+    def test_incomplete_stop_keeps_live_playback_grace_state(
+        self, mock_find, mock_process_media, mock_resolve_image
+    ):
+        """An ordinary incomplete stop remains briefly as stopped."""
+        mock_find.return_value = {
+            "tv_episode_results": [
+                {
+                    "show_id": 1668,
+                    "season_number": 1,
+                    "episode_number": 1,
+                },
+            ],
+            "tv_results": [],
+        }
+
+        play_payload = {
+            "Event": "Play",
+            "Item": {
+                "Type": "Episode",
+                "Name": "The One Where Monica Gets a Roommate",
+                "Id": "jf-episode-incomplete",
+                "SeriesName": "Friends",
+                "ParentIndexNumber": 1,
+                "IndexNumber": 1,
+                "RunTimeTicks": 26660000000,
+                "ProviderIds": {
+                    "Tvdb": "303821",
+                    "Imdb": "tt0583459",
+                },
+                "UserData": {"Played": False},
+            },
+            "PlaybackPositionTicks": 6000000000,
+        }
+        stop_payload = {
+            "Event": "Stop",
+            "Item": {
+                "Type": "Episode",
+                "Name": "The One Where Monica Gets a Roommate",
+                "Id": "jf-episode-incomplete",
+                "SeriesName": "Friends",
+                "ParentIndexNumber": 1,
+                "IndexNumber": 1,
+                "RunTimeTicks": 26660000000,
+                "ProviderIds": {
+                    "Tvdb": "303821",
+                    "Imdb": "tt0583459",
+                },
+                "UserData": {"Played": False},
+            },
+            "PlaybackPositionTicks": 7000000000,
+        }
+
+        play_response = self.client.post(
+            self.url,
+            data=json.dumps(play_payload),
+            content_type="application/json",
+        )
+        self.assertEqual(play_response.status_code, 200)
+
+        stop_response = self.client.post(
+            self.url,
+            data=json.dumps(stop_payload),
+            content_type="application/json",
+        )
+        self.assertEqual(stop_response.status_code, 200)
+
+        stopped_state = live_playback.get_user_playback_state(self.user.id)
+        self.assertIsNotNone(stopped_state)
+        self.assertEqual(
+            stopped_state["status"],
+            live_playback.PLAYBACK_STATUS_STOPPED,
+        )
+        self.assertEqual(stopped_state["view_offset_seconds"], 700)
+        mock_process_media.assert_called()
+        mock_resolve_image.assert_called()
 
 
 MATRIX_METADATA = {

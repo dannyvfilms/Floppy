@@ -55,7 +55,7 @@ def set_episode_score(episodes, score, user_id):
     return updated
 
 
-def rate_episode(season, episode_number, score):
+def rate_episode(season, episode_number, score, *, item=None):
     """Rate one episode of ``season``, whether or not anyone has watched it.
 
     Every play carries the score. An episode with no play gets one rating-only
@@ -66,6 +66,8 @@ def rate_episode(season, episode_number, score):
         related_season=season,
         item__episode_number=int(episode_number),
     )
+    if item is not None:
+        rows = rows.filter(item=item)
     if rows.exists():
         if score is None:
             episode_scores_changed.send(
@@ -89,7 +91,7 @@ def rate_episode(season, episode_number, score):
         return False
     Episode.ratings.create(
         related_season=season,
-        item=season.get_episode_item(int(episode_number)),
+        item=item if item is not None else season.get_episode_item(int(episode_number)),
         status=Status.PLANNING.value,
         rating_only=True,
         score=score,

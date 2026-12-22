@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
+from app.collection_helpers import known_game_platform_options
 from app.helpers import (
     get_collection_completeness_map,
     get_collection_stats,
@@ -103,6 +104,25 @@ class CollectionHelpersTest(TestCase):
         self.assertEqual(stats["by_media_type"][MediaTypes.TV.value], 1)
         self.assertEqual(stats["by_format"]["bluray"], 1)
         self.assertEqual(stats["by_format"]["dvd"], 1)
+
+    def test_show_collection_total_includes_known_episodes_when_provider_lags(self):
+        """Summary and season audit must use all known non-special episodes."""
+        Item.objects.create(
+            media_id=self.tv_item.media_id, source=self.tv_item.source,
+            media_type=MediaTypes.SEASON.value, season_number=1, title="Season 1",
+        )
+        for number in range(1, 4):
+            episode = Item.objects.create(
+                media_id=self.tv_item.media_id, source=self.tv_item.source,
+                media_type=MediaTypes.EPISODE.value, season_number=1,
+                episode_number=number, title=f"Episode {number}",
+            )
+            if number < 3:
+                CollectionEntry.objects.create(user=self.user, item=episode)
+        lagging = get_tv_show_collection_stats(self.user, self.tv_item, metadata_episode_count=2)
+        self.assertEqual((lagging["collected_episodes"], lagging["total_episodes"]), (2, 3))
+        ahead = get_tv_show_collection_stats(self.user, self.tv_item, metadata_episode_count=4)
+        self.assertEqual((ahead["collected_episodes"], ahead["total_episodes"]), (2, 4))
 
     def test_get_tv_show_collection_stats_uses_show_level_entry_as_fallback(self):
         """Show-level collection entries should fill show totals when no granular rows exist."""
@@ -453,6 +473,51 @@ class CollectionHelpersTest(TestCase):
             },
         )
 
+    def test_get_season_collection_stats_counts_an_episode_once(self):
+        """Two copies of one episode count as one collected episode."""
+        season_item = Item.objects.create(
+            media_id=self.tv_item.media_id,
+            source=self.tv_item.source,
+            media_type=MediaTypes.SEASON.value,
+            season_number=1,
+            title="Test TV Season 1",
+            image="http://example.com/season1.jpg",
+        )
+        episode_one = Item.objects.create(
+            media_id=self.tv_item.media_id,
+            source=self.tv_item.source,
+            media_type=MediaTypes.EPISODE.value,
+            season_number=1,
+            episode_number=1,
+            title="Test TV Episode 1",
+            image="http://example.com/episode1.jpg",
+        )
+        Item.objects.create(
+            media_id=self.tv_item.media_id,
+            source=self.tv_item.source,
+            media_type=MediaTypes.EPISODE.value,
+            season_number=1,
+            episode_number=2,
+            title="Test TV Episode 2",
+            image="http://example.com/episode2.jpg",
+        )
+        CollectionEntry.objects.create(
+            user=self.user, item=episode_one, media_type="Blu-ray"
+        )
+        CollectionEntry.objects.create(
+            user=self.user, item=episode_one, media_type="digital"
+        )
+
+        stats = get_season_collection_stats(self.user, season_item)
+
+        self.assertEqual(
+            stats,
+            {
+                "collected_episodes": 1,
+                "total_episodes": 2,
+            },
+        )
+
     def test_get_season_collection_stats_prefers_episode_rows_over_season_level_entry(
         self,
     ):
@@ -612,6 +677,41 @@ class CollectionHelpersTest(TestCase):
         metadata = get_season_collection_metadata(self.user, season_two_item)
 
         self.assertIsNone(metadata)
+
+    def test_get_season_collection_metadata_query_count_is_flat(self):
+        """Season metadata reads collection entries once, however many fields it reports."""
+        season = Item.objects.create(
+            media_id=self.tv_item.media_id,
+            source=self.tv_item.source,
+            media_type=MediaTypes.SEASON.value,
+            season_number=1,
+            title="Season 1",
+            image="http://example.com/s1.jpg",
+        )
+        for number, resolution in ((1, "1080p"), (2, "1080p"), (3, "4K")):
+            episode = Item.objects.create(
+                media_id=self.tv_item.media_id,
+                source=self.tv_item.source,
+                media_type=MediaTypes.EPISODE.value,
+                season_number=1,
+                episode_number=number,
+                title=f"Episode {number}",
+                image="http://example.com/e.jpg",
+            )
+            CollectionEntry.objects.create(
+                user=self.user,
+                item=episode,
+                media_type="digital",
+                resolution=resolution,
+                bitrate=1000,
+            )
+
+        with self.assertNumQueries(2):
+            metadata = get_season_collection_metadata(self.user, season)
+
+        self.assertEqual(metadata["resolution"], "1080p")
+        self.assertEqual(metadata["bitrate"], 1000)
+        self.assertFalse(metadata["is_3d"])
 
     def test_get_season_collection_stats_survives_duplicate_tv_bucket_items(self):
         """A stray second TV-media-type Item in another bucket must not crash stats."""
@@ -846,3 +946,67 @@ class CollectionHelpersTest(TestCase):
             completeness[second_show.id],
             {"collected": 1, "total": 1, "is_partial": False},
         )
+
+
+class KnownGamePlatformOptionsTest(TestCase):
+    """The Custom platform list unions defaults, catalog and the user's own."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="owner", password="12345"
+        )
+        self.other = get_user_model().objects.create_user(
+            username="other", password="12345"
+        )
+        self.game = Item.objects.create(
+            media_id="game-1",
+            source=Sources.IGDB.value,
+            media_type=MediaTypes.GAME.value,
+            title="Metal Slug 6",
+            image="http://example.com/game.jpg",
+            platforms=["PlayStation 5", " Dreamcast ", "dreamcast", ""],
+        )
+
+    def test_unions_defaults_catalog_and_own_saved_platforms(self):
+        CollectionEntry.objects.create(
+            user=self.user, item=self.game, resolution="NES"
+        )
+        options = known_game_platform_options(self.user)
+        self.assertIn("PC (Windows)", options)  # configured default
+        self.assertIn("Dreamcast", options)  # catalog, trimmed, deduplicated
+        self.assertIn("NES", options)  # this user's saved copy platform
+        self.assertEqual(options.count("Dreamcast"), 1)
+        self.assertEqual(options, sorted(options, key=str.casefold))
+
+    def test_excludes_other_users_and_movie_resolutions(self):
+        other_game = Item.objects.create(
+            media_id="game-2",
+            source=Sources.IGDB.value,
+            media_type=MediaTypes.GAME.value,
+            title="Other Game",
+            image="http://example.com/game2.jpg",
+        )
+        CollectionEntry.objects.create(
+            user=self.other, item=other_game, resolution="Atari 2600"
+        )
+        movie = Item.objects.create(
+            media_id="movie-1",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Movie",
+            image="http://example.com/movie.jpg",
+        )
+        CollectionEntry.objects.create(
+            user=self.user, item=movie, resolution="1080p"
+        )
+        options = known_game_platform_options(self.user)
+        self.assertNotIn("Atari 2600", options)
+        self.assertNotIn("1080p", options)
+
+    def test_anonymous_user_gets_defaults_and_catalog_only(self):
+        CollectionEntry.objects.create(
+            user=self.user, item=self.game, resolution="NES"
+        )
+        options = known_game_platform_options(None)
+        self.assertIn("Dreamcast", options)
+        self.assertNotIn("NES", options)

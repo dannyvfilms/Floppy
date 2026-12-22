@@ -1,25 +1,36 @@
 """Upsert a video play. The caller already applied the 45 second bar."""
 
 import datetime
+from contextlib import suppress
 from http import HTTPStatus as HTTP  # noqa: N814
-from urllib.parse import urlparse
 
+from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
+from drf_spectacular.utils import OpenApiTypes, extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from app import history_cache
 from app.helpers import has_real_image
-from app.image_cache import is_approved_url
-from app.models import Item, MediaTypes, Status, Video, VideoPlay
+from app.models import (
+    Item,
+    MediaTypes,
+    Status,
+    Video,
+    VideoPlay,
+)
+from app.play_duration import tracked_video_play_seconds
+from app.services import video_format as video_format_service
+from app.services import video_game_associations, youtube_game
+from app.tasks_youtube_game import lookup_youtube_game_tag
+from app.video_helpers import approved_thumbnail_url, set_channel_as_author
 
 from .helpers import check_source_type
 
 # Largest value a PositiveIntegerField column stores.
 MAX_SECONDS = 2_147_483_647
 MAX_EXTERNAL_ID_LENGTH = 255
-MAX_THUMBNAIL_URL_LENGTH = 2048
 MAX_DESCRIPTION_LENGTH = 5000
 
 
@@ -34,31 +45,6 @@ def _end_date_from_external_id(external_id):
     if not parsed:
         return timezone.now()
     return timezone.make_aware(datetime.datetime.combine(parsed, datetime.time(12, 0)))
-
-
-def _approved_thumbnail_url(data, media_id):
-    """Return a thumbnail URL Floppy may store, or empty.
-
-    Only https URLs on the artwork allowlist that point at this video are kept.
-    Anything else is dropped, so this endpoint never fetches a caller-supplied
-    URL and one video cannot be given another video's poster.
-
-    @param data - Request body.
-    @param media_id - YouTube video id from the request path.
-    @returns Approved URL, or "".
-    """
-    raw = data.get("thumbnailUrl") or data.get("thumbnail_url") or ""
-    url = str(raw).strip()
-    if not url or len(url) > MAX_THUMBNAIL_URL_LENGTH:
-        return ""
-    # An http:// poster would be blocked as mixed content on an https install.
-    if not url.lower().startswith("https://") or not is_approved_url(url):
-        return ""
-    # YouTube thumbnails live at /vi/<videoId>/<name>.jpg.
-    parts = urlparse(url).path.strip("/").split("/")
-    if len(parts) < 2 or parts[0] not in ("vi", "vi_webp") or parts[1] != media_id:  # noqa: PLR2004
-        return ""
-    return url
 
 
 def _invalidate_history_for_other_viewers(item, user):
@@ -83,9 +69,52 @@ def _invalidate_history_for_other_viewers(item, user):
         )
 
 
-class VideoPlayView(APIView):
-    """POST /api/v1/videos/<source>/<media_id>/plays/."""
+def _tracked_video(request, source, media_id):
+    """Return the caller's video for this source and id, or None."""
+    return (
+        Video.objects.filter(
+            user=request.user,
+            item__media_type=MediaTypes.VIDEO.value,
+            item__source=source,
+            item__media_id=media_id,
+        )
+        .select_related("item")
+        .first()
+    )
 
+
+class VideoPlayView(APIView):
+    """GET and POST /api/v1/videos/<source>/<media_id>/plays/."""
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request, source, media_id):
+        """List the caller's plays of this video, newest first."""
+        video = _tracked_video(request, source, media_id)
+        if video is None:
+            return Response({"detail": "Video not found"}, status=HTTP.NOT_FOUND)
+        plays = video.plays.select_related("video__item__video_game_tag").order_by("-end_date", "-id")
+        return Response(
+            {
+                "count": len(plays),
+                "results": [
+                    {
+                        "external_id": play.external_id,
+                        "progress_seconds": play.progress,
+                        "observed_seconds": play.observed_seconds,
+                        "observed_started_at": play.observed_started_at,
+                        "watch_seconds": tracked_video_play_seconds(play),
+                        "duration_evidence": play.duration_evidence,
+                        "end_date": play.end_date,
+                        "from_takeout": play.from_takeout,
+                        "from_progress_report": play.from_progress_report,
+                        "from_history_sync": play.from_history_sync,
+                    }
+                    for play in plays
+                ],
+            },
+        )
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
     def post(self, request, source, media_id):
         """Create the video if needed and upsert the play by external id."""
         if not check_source_type(MediaTypes.VIDEO.value, source):
@@ -94,7 +123,9 @@ class VideoPlayView(APIView):
                 status=HTTP.BAD_REQUEST,
             )
 
-        external_id = str(request.data.get("externalId") or request.data.get("external_id") or "").strip()
+        external_id = str(
+            request.data.get("externalId") or request.data.get("external_id") or ""
+        ).strip()
         title = str(request.data.get("title") or "").strip()
         if not external_id or not title:
             return Response(
@@ -107,10 +138,32 @@ class VideoPlayView(APIView):
                 status=HTTP.BAD_REQUEST,
             )
         try:
-            progress_seconds = int(request.data.get("progressSeconds") or request.data.get("progress_seconds") or 0)
-            length_seconds = int(request.data.get("lengthSeconds") or request.data.get("length_seconds") or 0)
+            progress_seconds = int(
+                request.data.get("progressSeconds")
+                or request.data.get("progress_seconds")
+                or 0
+            )
+            observed = request.data.get("observedSeconds", request.data.get("observed_seconds"))
+            observed_seconds = min(max(int(observed), 0), MAX_SECONDS) if observed is not None else None
+            length_seconds = int(
+                request.data.get("lengthSeconds")
+                or request.data.get("length_seconds")
+                or 0
+            )
         except (TypeError, ValueError):
-            return Response({"detail": "seconds must be integers"}, status=HTTP.BAD_REQUEST)
+            return Response(
+                {"detail": "seconds must be integers"}, status=HTTP.BAD_REQUEST
+            )
+        started = request.data.get("observedStartedAt", request.data.get("observed_started_at"))
+        observed_started_at = None
+        if started is not None:
+            with suppress(ValueError):
+                observed_started_at = parse_datetime(str(started))
+            if observed_started_at is None or timezone.is_naive(observed_started_at):
+                return Response(
+                    {"detail": "observedStartedAt must be a timestamp with a time zone"},
+                    status=HTTP.BAD_REQUEST,
+                )
         # Negative seconds count as zero and huge ones as the column maximum,
         # so a bad value never reaches the database.
         progress_seconds = min(max(progress_seconds, 0), MAX_SECONDS)
@@ -129,14 +182,27 @@ class VideoPlayView(APIView):
             library_media_type=MediaTypes.VIDEO.value,
             defaults={"title": title},
         )
+        # A Shorts route in the reported URL classifies the shared item; a
+        # plain watch URL (this post or a later one) never unclassifies it.
+        if video_format_service.is_shorts_url(watch_url):
+            video_format_service.record(
+                item, video_format_service.SHORT,
+                video_format_service.SOURCE_SHORTS_URL,
+            )
 
         # History reads item.image. Set it once, from an allowlisted host,
         # and never replace a poster that is already there.
-        thumbnail_url = _approved_thumbnail_url(request.data, media_id)
+        thumbnail_url = approved_thumbnail_url(
+            request.data.get("thumbnailUrl") or request.data.get("thumbnail_url"),
+            media_id,
+        )
         if thumbnail_url and not has_real_image(item.image):
             item.image = thumbnail_url
             item.save(update_fields=["image"])
             _invalidate_history_for_other_viewers(item, request.user)
+
+        # The channel is the video's author for filters, sorts and lists.
+        set_channel_as_author(item, channel)
 
         # The description shows on the details page. It is set once, like the
         # poster, because the item is shared.
@@ -148,7 +214,11 @@ class VideoPlayView(APIView):
         # The upload date puts the video on the Calendar. It is set once, so a
         # later report never moves the event.
         published_at = parse_datetime(
-            str(request.data.get("publishedAt") or request.data.get("published_at") or ""),
+            str(
+                request.data.get("publishedAt")
+                or request.data.get("published_at")
+                or ""
+            ),
         )
         if published_at and not item.release_datetime:
             if timezone.is_naive(published_at):
@@ -157,6 +227,13 @@ class VideoPlayView(APIView):
             # Due again on the next Calendar reload, so the event appears.
             item.calendar_checked_at = None
             item.save(update_fields=["release_datetime", "calendar_checked_at"])
+
+        # Which game YouTube tags on the video is read from its public page, in
+        # the background and once per shared item, so a post never waits on it.
+        if youtube_game.lookup_due(item):
+            transaction.on_commit(
+                lambda: lookup_youtube_game_tag.delay(item.pk),
+            )
 
         video, _video_created = Video.objects.get_or_create(
             item=item,
@@ -179,8 +256,98 @@ class VideoPlayView(APIView):
             external_id,
             progress_seconds,
             end_date=_end_date_from_external_id(external_id),
+            observed_seconds=observed_seconds,
+            observed_started_at=observed_started_at,
         )
         return Response(
             {"status": video.status, "external_id": play.external_id},
             status=HTTP.CREATED if created else HTTP.OK,
         )
+
+
+class VideoPlayDetailView(APIView):
+    """DELETE /api/v1/videos/<source>/<media_id>/plays/<external_id>/."""
+
+    @extend_schema(request=None, responses={204: None})
+    def delete(self, request, source, media_id, external_id):
+        """Remove one play. The video stays tracked with its status and score.
+
+        The video's last watched date follows the plays that remain, and clears
+        when none are left.
+        """
+        video = _tracked_video(request, source, media_id)
+        if video is None:
+            return Response({"detail": "Video not found"}, status=HTTP.NOT_FOUND)
+        with transaction.atomic():
+            Video.objects.select_for_update().filter(pk=video.pk).first()
+            deleted, _ = VideoPlay.objects.filter(
+                video=video, external_id=external_id
+            ).delete()
+            if not deleted:
+                return Response({"detail": "Play not found"}, status=HTTP.NOT_FOUND)
+            latest = (
+                video.plays.order_by("-end_date")
+                .values_list("end_date", flat=True)
+                .first()
+            )
+            video.end_date = latest
+            video.save(update_fields=["end_date"])
+        return Response(status=HTTP.NO_CONTENT)
+
+
+def _game_payload(video):
+    """Return stored provider evidence and the viewer's effective association."""
+    return video_game_associations.video_game_payload(video)
+
+
+class VideoGameView(APIView):
+    """GET, PUT and DELETE /api/v1/videos/<source>/<media_id>/game/.
+
+    The link is the caller's own and never changes the game's playtime, status
+    or progress; it only moves the video's watch time to that game's page.
+    """
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request, source, media_id):
+        """Return YouTube's game tag and the caller's link for this video."""
+        video = _tracked_video(request, source, media_id)
+        if video is None:
+            return Response({"detail": "Video not found"}, status=HTTP.NOT_FOUND)
+        return Response(_game_payload(video))
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
+    def put(self, request, source, media_id):
+        """Link (or relink) the video to a game Floppy already knows."""
+        video = _tracked_video(request, source, media_id)
+        if video is None:
+            return Response({"detail": "Video not found"}, status=HTTP.NOT_FOUND)
+        game_source = str(request.data.get("source") or "").strip()
+        game_id = str(request.data.get("mediaId") or request.data.get("media_id") or "")
+        game = video_game_associations.visible_games(request.user).filter(
+            source=game_source,
+            media_id=game_id.strip(),
+        ).first()
+        if game is None:
+            return Response({"detail": "Game not found"}, status=HTTP.NOT_FOUND)
+        video_game_associations.set_video_games([video], game)
+        return Response(_game_payload(video))
+
+    @extend_schema(request=None, responses=OpenApiTypes.OBJECT)
+    def delete(self, request, source, media_id):
+        """Unlink the video, so YouTube's tag no longer counts for the caller."""
+        video = _tracked_video(request, source, media_id)
+        if video is None:
+            return Response({"detail": "Video not found"}, status=HTTP.NOT_FOUND)
+        video_game_associations.set_video_games([video], None)
+        return Response(_game_payload(video))
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
+    def patch(self, request, source, media_id):
+        """Reset a personal choice to the stored automatic evidence."""
+        video = _tracked_video(request, source, media_id)
+        if video is None:
+            return Response({"detail": "Video not found"}, status=HTTP.NOT_FOUND)
+        if request.data.get("mode") != "auto":
+            return Response({"detail": "Choose automatic association."}, status=HTTP.BAD_REQUEST)
+        video_game_associations.reset_video_game(video)
+        return Response(_game_payload(video))

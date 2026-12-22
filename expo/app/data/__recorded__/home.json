@@ -1,0 +1,123 @@
+{
+  "deferredGroups": [
+    {
+      "key": "tv-0",
+      "label": "TV Shows",
+      "mediaType": "tv",
+      "rowIds": [
+        "1"
+      ]
+    },
+    {
+      "key": "season-1",
+      "label": "TV Seasons",
+      "mediaType": "season",
+      "rowIds": [
+        "2"
+      ]
+    },
+    {
+      "key": "movie-2",
+      "label": "Movies",
+      "mediaType": "movie",
+      "rowIds": [
+        "3"
+      ]
+    },
+    {
+      "key": "anime-3",
+      "label": "Anime",
+      "mediaType": "anime",
+      "rowIds": [
+        "4"
+      ]
+    },
+    {
+      "key": "manga-4",
+      "label": "Manga",
+      "mediaType": "manga",
+      "rowIds": [
+        "5"
+      ]
+    },
+    {
+      "key": "game-5",
+      "label": "Games",
+      "mediaType": "game",
+      "rowIds": [
+        "6"
+      ]
+    },
+    {
+      "key": "book-6",
+      "label": "Books",
+      "mediaType": "book",
+      "rowIds": [
+        "7"
+      ]
+    },
+    {
+      "key": "comic-7",
+      "label": "Comics",
+      "mediaType": "comic",
+      "rowIds": [
+        "8"
+      ]
+    },
+    {
+      "key": "boardgame-8",
+      "label": "Board Games",
+      "mediaType": "boardgame",
+      "rowIds": [
+        "9"
+      ]
+    },
+    {
+      "key": "music-9",
+      "label": "Music",
+      "mediaType": "music",
+      "rowIds": [
+        "10"
+      ]
+    },
+    {
+      "key": "podcast-10",
+      "label": "Podcasts",
+      "mediaType": "podcast",
+      "rowIds": [
+        "11"
+      ]
+    },
+    {
+      "key": "video-11",
+      "label": "Videos",
+      "mediaType": "video",
+      "rowIds": [
+        "12"
+      ]
+    }
+  ],
+  "groups": [],
+  "itemsLimit": 14,
+  "labels": {
+    "altTitle": "Show alternative title",
+    "artworkRefreshing": "Refreshing artwork...",
+    "emptyHint": "Add or enable rows from the Home Screen settings page to populate this view.",
+    "emptyTitle": "Nothing is configured for Home yet",
+    "loadingMore": "Loading more",
+    "loadingRow": "Loading row",
+    "nextEpisode": "Jump to next episode",
+    "nextEpisodeCompact": "Next",
+    "noStatus": "No Status",
+    "openSettings": "Configure Home Screen",
+    "retry": "Try again",
+    "rowEmpty": "Nothing here yet.",
+    "scrollLeft": "Scroll left",
+    "scrollRight": "Scroll right",
+    "toggleSort": "Toggle sort direction for",
+    "unableToLoad": "Unable to load this row."
+  },
+  "readOnly": false,
+  "settingsUrl": "/settings/home-screen",
+  "showMediaTypeHeaders": false
+}

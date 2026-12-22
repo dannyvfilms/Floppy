@@ -1,38 +1,53 @@
+import json
 import logging
 from contextlib import suppress
-from datetime import UTC, date
-from urllib.parse import urlencode
+from datetime import date
+from urllib.parse import urlencode, urlsplit
 from uuid import uuid4
 
-from django.apps import apps
+from django import forms
 from django.conf import settings
-from django.shortcuts import render
-from django.urls import reverse
+from django.core.exceptions import ObjectDoesNotExist
+from django.http import Http404
+from django.middleware.csrf import get_token
+from django.shortcuts import get_object_or_404, render
+from django.urls import Resolver404, get_script_prefix, resolve, reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.utils.timezone import datetime
-from django.utils.translation import gettext_noop
+from django.utils.translation import gettext, gettext_noop, ngettext, pgettext
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
-from app import custom_metadata, helpers, history_processor
+from app import (
+    cover_views,
+    custom_metadata,
+    helpers,
+    history_processor,
+    metadata_panel,
+)
 from app import statistics as stats
 from app.collection_views import build_collection_modal_context
 from app.discover_views import _build_track_modal_discover_tab_context
 from app.forms import BulkEpisodeTrackForm, get_form_class
+from app.icon_specs import file_icon
+from app.identity_track_forms import add_watch_fields, track_identity
 from app.models import (
     Anime,
     BasicMedia,
     HardcoverEditionPreference,
     Item,
     MediaTypes,
-    MetadataProviderPreference,
     Sources,
     Status,
 )
 from app.providers import hardcover, services, tmdb
 from app.services import bulk_episode_tracking, library_migration, metadata_resolution
+from app.services import reviews as review_service
+from app.services.floppy_identity import record_key, source_identities
 from app.services.metadata_fallback import stored_metadata_fallback
+from users import rating_scales
+from users.templatetags.user_tags import user_datetime_format
 
 RUNTIME_UNKNOWN_AIRED = 999998  # aired but runtime unknown
 logger = logging.getLogger(__name__)
@@ -72,8 +87,11 @@ class _DummyPodcastWrapper:
         return False
 
 
-def _bulk_episode_form_initial_data(return_url, domain):
-    """Return initial form values for the bulk episode-play tab."""
+def bulk_episode_form_initial_data(return_url, domain):
+    """Return initial form values for the bulk episode-play tab.
+
+    Shared with music_views for the artist and album track modals.
+    """
     now = timezone.localtime(timezone.now()).replace(second=0, microsecond=0)
     date_initial = now if settings.TRACK_TIME else now.date()
 
@@ -98,8 +116,11 @@ def _bulk_episode_form_initial_data(return_url, domain):
     }
 
 
-def _episode_domain_template_payload(domain):
-    """Return the JSON-friendly episode selector payload for Alpine."""
+def episode_domain_template_payload(domain):
+    """Return the JSON-friendly episode selector payload for Alpine.
+
+    Shared with music_views for the artist and album track modals.
+    """
     if not domain:
         return None
 
@@ -144,12 +165,209 @@ def _episode_domain_template_payload(domain):
     }
 
 
-def _track_modal_field_groups(form, *, hidden_field_names, metadata_field_names=None):
-    """Split a track form into hidden, general, and metadata field groups."""
+def _bulk_episode_form_labels():
+    """Return the translated labels used by the shared bulk-play form."""
+    return {
+        "startDate": str(gettext("Start date")),
+        "endDate": str(gettext("End date")),
+        "playHandling": str(gettext("Play handling")),
+        "distribution": str(gettext("Distribution")),
+        "save": str(gettext("Save plays")),
+        "saving": str(gettext("Saving")),
+        "justFinished": str(pgettext("date picker shortcut", "Just Finished")),
+        "chooseRange": str(
+            gettext("Choose the first and last item to log a bulk play range."),
+        ),
+        "invalidRange": str(gettext("Choose a valid ordered range to log plays.")),
+        "lockedRange": str(
+            gettext("This range is locked to one mapped season."),
+        ),
+        "targetDates": str(
+            gettext("the target dates within the selected date range"),
+        ),
+        "evenDistribution": str(
+            gettext("an even distribution across the date range"),
+        ),
+        "fallbackEven": str(
+            gettext("Saving will fall back to even distribution."),
+        ),
+        "noExisting": str(
+            gettext("No existing plays are currently logged in the selected range."),
+        ),
+        "noTargetDateOne": str(
+            ngettext(
+                "%(count)s selected item has no target date.",
+                "%(count)s selected items have no target date.",
+                1,
+            ),
+        ),
+        "noTargetDateMany": str(
+            ngettext(
+                "%(count)s selected item has no target date.",
+                "%(count)s selected items have no target date.",
+                2,
+            ),
+        ),
+        "addOne": str(
+            ngettext(
+                "This will add plays for %(count)s ordered item using %(distribution)s.",
+                "This will add plays for %(count)s ordered items using %(distribution)s.",
+                1,
+            ),
+        ),
+        "addMany": str(
+            ngettext(
+                "This will add plays for %(count)s ordered item using %(distribution)s.",
+                "This will add plays for %(count)s ordered items using %(distribution)s.",
+                2,
+            ),
+        ),
+        "replaceOne": str(
+            ngettext(
+                "This will replace plays for %(count)s ordered item using %(distribution)s.",
+                "This will replace plays for %(count)s ordered items using %(distribution)s.",
+                1,
+            ),
+        ),
+        "replaceMany": str(
+            ngettext(
+                "This will replace plays for %(count)s ordered item using %(distribution)s.",
+                "This will replace plays for %(count)s ordered items using %(distribution)s.",
+                2,
+            ),
+        ),
+        "existingReplaceOne": str(
+            ngettext(
+                "This will delete %(count)s existing play in the selected range before adding the new ordered pass.",
+                "This will delete %(count)s existing plays in the selected range before adding the new ordered pass.",
+                1,
+            ),
+        ),
+        "existingReplaceMany": str(
+            ngettext(
+                "This will delete %(count)s existing play in the selected range before adding the new ordered pass.",
+                "This will delete %(count)s existing plays in the selected range before adding the new ordered pass.",
+                2,
+            ),
+        ),
+        "existingAppendOne": str(
+            ngettext(
+                "This range already has %(count)s logged play. New plays will be appended in order.",
+                "This range already has %(count)s logged plays. New plays will be appended in order.",
+                1,
+            ),
+        ),
+        "existingAppendMany": str(
+            ngettext(
+                "This range already has %(count)s logged play. New plays will be appended in order.",
+                "This range already has %(count)s logged plays. New plays will be appended in order.",
+                2,
+            ),
+        ),
+    }
+
+
+def _bulk_episode_presentation(
+    request,
+    form,
+    domain,
+    *,
+    track_form_id,
+    formaction,
+    return_url,
+    submit_label,
+):
+    """Serialize the bulk episode-play range form into shared presentation."""
+    if form is None or not domain:
+        return None
+    track_time = bool(settings.TRACK_TIME)
+    hidden_names = (
+        "media_id",
+        "source",
+        "media_type",
+        "identity_media_type",
+        "library_media_type",
+        "instance_id",
+        "return_url",
+        "context_kind",
+        "context_id",
+    )
+    hidden = {
+        name: str(form[name].value() or "")
+        for name in hidden_names
+        if name in form.fields
+    }
+    values = {
+        "first_season_number": str(form["first_season_number"].value() or ""),
+        "first_episode_number": str(form["first_episode_number"].value() or ""),
+        "last_season_number": str(form["last_season_number"].value() or ""),
+        "last_episode_number": str(form["last_episode_number"].value() or ""),
+        "write_mode": str(form["write_mode"].value() or ""),
+        "distribution_mode": str(form["distribution_mode"].value() or ""),
+        "start_date": _track_form_field_value(form["start_date"], track_time),
+        "end_date": _track_form_field_value(form["end_date"], track_time),
+        "episode_count": "",
+    }
+    action = formaction
+    if return_url:
+        action = f"{action}?next={return_url}"
+    errors = {
+        name: " ".join(str(message) for message in messages)
+        for name, messages in form.errors.items()
+        if name != "__all__"
+    }
+    non_field_errors = [
+        str(message) for message in form.non_field_errors()
+    ]
+    if non_field_errors:
+        errors["non_field"] = " ".join(non_field_errors)
+    return {
+        "formId": f"{track_form_id}-episode-plays-form",
+        "action": action,
+        "csrfToken": get_token(request),
+        "trackTime": track_time,
+        "hidden": hidden,
+        "values": values,
+        "domain": episode_domain_template_payload(domain) or {},
+        "seasonOptions": [
+            {
+                "value": str(season["season_number"]),
+                "label": str(season["season_title"]),
+            }
+            for season in domain.get("seasons", [])
+        ],
+        "writeModeOptions": [
+            {"value": str(value), "label": str(label)}
+            for value, label in form.fields["write_mode"].choices
+        ],
+        "distributionModeOptions": [
+            {"value": str(value), "label": str(label)}
+            for value, label in form.fields["distribution_mode"].choices
+        ],
+        "submitLabel": str(submit_label),
+        "notice": str(domain.get("mode_notice") or ""),
+        "errors": errors,
+        "labels": _bulk_episode_form_labels(),
+    }
+
+
+def track_modal_field_groups(form, *, hidden_field_names, metadata_field_names=None):
+    """Split a track form into hidden, general, and metadata field groups.
+
+    Shared with music_views for the artist and album track modals.
+    """
     metadata_field_names = metadata_field_names or set()
     ordered_general_field_names = [
         field_name
-        for field_name in ("score", "status", "progress", "start_date", "end_date")
+        for field_name in (
+            "score",
+            "status",
+            "progress",
+            "progress_volumes",
+            "reading_time",
+            "start_date",
+            "end_date",
+        )
         if field_name in form.fields
     ]
     remaining_general_field_names = [
@@ -176,6 +394,403 @@ def _track_modal_field_groups(form, *, hidden_field_names, metadata_field_names=
             for field_name in form.fields
             if field_name in hidden_field_names
         ],
+    }
+
+
+def _track_form_date_value(value, track_time):
+    """Return a date or datetime value the shared picker can parse."""
+    if isinstance(value, datetime):
+        pattern = "%Y-%m-%dT%H:%M" if track_time else "%Y-%m-%d"
+        return value.strftime(pattern)
+    if isinstance(value, date):
+        return value.isoformat()
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if not track_time:
+        return text.split("T")[0][:10]
+    if "T" in text:
+        return text[:16]
+    if " " in text:
+        return text.replace(" ", "T")[:16]
+    return text[:10]
+
+
+def _track_form_field_value(field, track_time):
+    value = field.value()
+    if field.name in {"start_date", "end_date"}:
+        return _track_form_date_value(value, track_time)
+    return "" if value is None else str(value)
+
+
+def _track_form_field_type(field):
+    widget = field.field.widget
+    if isinstance(widget, forms.Select):
+        return "select"
+    if field.name in {"start_date", "end_date"} or isinstance(
+        widget,
+        (forms.DateInput, forms.DateTimeInput),
+    ):
+        return "date"
+    if isinstance(widget, forms.Textarea):
+        return "textarea"
+    if getattr(widget, "input_type", "") == "number":
+        return "number"
+    return "text"
+
+
+def _track_form_field_options(field):
+    options = []
+    for value, label in getattr(field.field, "choices", None) or []:
+        if isinstance(label, (list, tuple)):
+            for option_value, option_label in label:
+                options.append(
+                    {"value": str(option_value), "label": str(option_label)},
+                )
+        else:
+            options.append({"value": str(value), "label": str(label)})
+    return options
+
+
+def _track_form_field_payload(field, track_time):
+    attrs = field.field.widget.attrs
+    field_type = _track_form_field_type(field)
+    return {
+        "name": field.name,
+        "label": str(field.label),
+        "type": field_type,
+        "value": _track_form_field_value(field, track_time),
+        "required": bool(field.field.required),
+        "options": _track_form_field_options(field) if field_type == "select" else [],
+        "help": str(field.help_text or ""),
+        "min": None if attrs.get("min") is None else str(attrs.get("min")),
+        "max": None if attrs.get("max") is None else str(attrs.get("max")),
+        "step": None if attrs.get("step") is None else str(attrs.get("step")),
+        "placeholder": str(attrs.get("placeholder") or ""),
+    }
+
+
+def _track_form_labels():
+    return {
+        "title": str(gettext("Tracking")),
+        "close": str(gettext("Close")),
+        "loading": str(gettext("Loading")),
+        "loadFailed": str(gettext("Couldn't load this form.")),
+        "retry": str(gettext("Try again")),
+        "save": str(gettext("Save")),
+        "saving": str(gettext("Saving")),
+        "delete": str(gettext("Delete")),
+        "required": str(gettext("%s is required.")),
+        "invalidNumber": str(gettext("Enter a number.")),
+        "minimum": str(gettext("Must be at least %s.")),
+        "review": review_service.form_labels(),
+        "maximum": str(gettext("Must be at most %s.")),
+        "dateOrder": str(gettext("End date must be on or after the start date.")),
+        "general": str(gettext("General")),
+        "notesPlaceholder": str(gettext("Add any notes or comments...")),
+        "since": str(gettext("Since")),
+        "sinceHint": str(gettext("Leave empty to start the rewatch today")),
+        "dateTime": {},
+    }
+
+
+def track_tab_labels(context):
+    """Return labels only for the tabs this modal actually offers.
+
+    Shared with music_views for the artist and album track modals.
+    """
+    labels = {}
+    if context.get("tags_tab_available"):
+        labels.update({
+            "tags": str(gettext("Tags")),
+            "noTags": str(gettext("No tags yet. Create one below.")),
+            "newTag": str(gettext("New tag...")),
+            "addTag": str(gettext("Add")),
+            "add": str(gettext("Add")),
+            "remove": str(gettext("Remove")),
+            "tagFailed": str(gettext("Couldn't update this tag.")),
+        })
+    if context.get("metadata_tab_available"):
+        labels.update({
+            "metadata": str(gettext("Metadata")),
+            "artwork": str(gettext("Artwork URL")),
+            "saveArtwork": str(gettext("Save artwork")),
+            "artworkFailed": str(gettext("Couldn't save the artwork.")),
+            "artworkUnavailable": str(
+                gettext("Save this item before changing its artwork."),
+            ),
+        })
+    if context.get("collection_tab_available"):
+        labels.update({
+            "collection": str(gettext("Collection")),
+            "noCollection": str(gettext("No owned copies recorded.")),
+        })
+    if context.get("episode_plays_tab_available"):
+        labels.update({
+            "plays": str(gettext("Plays")),
+            "noPlays": str(gettext("No plays recorded yet.")),
+        })
+    if context.get("status_history_tab_available"):
+        labels.update({
+            "statusHistory": str(gettext("Status history")),
+            "statusHistoryHelp": str(
+                gettext("Every status change, newest first, with what made it."),
+            ),
+            "noStatusChanges": str(gettext("No status changes recorded yet.")),
+            "noStatus": str(gettext("No Status")),
+            "sourceNotRecorded": str(gettext("source not recorded")),
+        })
+    if context.get("discover_tab_available"):
+        labels.update({
+            "discover": str(gettext("Discover")),
+            "discoverTitle": str(gettext("Discover Visibility")),
+            "discoverHelp": str(
+                gettext("Control whether this item appears in your Discover recommendations."),
+            ),
+            "discoverStatus": str(gettext("Status")),
+            "discoverVisible": str(gettext("Visible")),
+            "discoverHiddenOption": str(gettext("Hidden")),
+            "currentlyVisible": str(gettext("Currently visible in Discover.")),
+            "currentlyHidden": str(gettext("Currently hidden from Discover.")),
+            "save": str(gettext("Save")),
+            "hidden": str(gettext("Hidden from Discover")),
+            "shown": str(gettext("Shown in Discover")),
+            "hide": str(gettext("Hide from Discover")),
+            "unhide": str(gettext("Show in Discover")),
+            "discoverFailed": str(gettext("Couldn't update Discover.")),
+        })
+    return labels
+
+
+def track_tabs_presentation(context):
+    """Serialize the available Track tabs for the shared dialog.
+
+    Shared with music_views for the artist and album track modals.
+    """
+    tabs = [{
+        "id": "general",
+        "label": str(gettext("General")),
+        "kind": "general",
+        "icon": file_icon("edit"),
+    }]
+    tags_data = context.get("tag_assignment_data")
+    if context.get("tags_tab_available") and tags_data:
+        tabs.append({
+            "id": "tags",
+            "icon": file_icon("tag"),
+            "label": str(gettext("Tags")),
+            "kind": "tags",
+            "tags": tags_data.get("tags", []),
+            "itemId": tags_data.get("item", {}).get("id"),
+            "urls": tags_data.get("urls", {}),
+            "csrfToken": tags_data.get("csrfToken", ""),
+            "previewGenresJson": tags_data.get("previewGenresJson", "[]"),
+            "previewImpliedGenresJson": tags_data.get(
+                "previewImpliedGenresJson",
+                "[]",
+            ),
+        })
+    if context.get("metadata_tab_available"):
+        tabs.append({
+            "id": "metadata",
+            "icon": file_icon("database"),
+            "label": str(gettext("Metadata")),
+            "kind": "server",
+        })
+    if context.get("collection_tab_available"):
+        tabs.append({
+            "id": "collection",
+            "icon": file_icon("circle-check"),
+            "label": str(gettext("Collection")),
+            "kind": "server",
+        })
+    if context.get("episode_plays_tab_available"):
+        label = context.get("episode_plays_tab_label") or gettext("Plays")
+        tabs.append({
+            "id": "episode-plays",
+            "icon": file_icon("history"),
+            "label": str(label),
+            "kind": "server",
+        })
+    if context.get("status_history_tab_available"):
+        tabs.append({
+            "id": "status-history",
+            "icon": file_icon("clock-reversing"),
+            "label": str(gettext("Status history")),
+            "kind": "status-history",
+            "changes": [
+                {
+                    "id": index,
+                    "old": change.get("old") or "",
+                    "next": change.get("new") or "",
+                    "date": str(
+                        user_datetime_format(change.get("date"), context.get("user")),
+                    ),
+                    "reason": change.get("reason") or "",
+                }
+                for index, change in enumerate(context.get("status_changes") or [])
+            ],
+        })
+    discover_item = context.get("metadata_item")
+    if context.get("discover_tab_available") and discover_item is not None:
+        tabs.append({
+            "id": "discover",
+            "icon": file_icon("eye"),
+            "label": str(gettext("Discover")),
+            "kind": "discover",
+            "hidden": bool(context.get("is_hidden_from_discover")),
+            "canToggle": True,
+            "itemId": discover_item.id,
+            "url": reverse("discover_toggle_hidden"),
+        })
+    return tabs
+
+
+def track_form_presentation(
+    request,
+    form,
+    *,
+    track_form_id,
+    title,
+    title_subtitle,
+    media_type,
+    media,
+    action,
+    delete_action,
+    hidden_fields,
+    general_fields,
+    rewatch_action,
+    rewatch_url,
+    save_as_new,
+    date_suggestion=None,
+):
+    """Serialize the General tab into the shared TrackForm model.
+
+    Shared with music_views for the artist and album track modals.
+    """
+    track_time = bool(settings.TRACK_TIME)
+    hidden = {
+        field.name: _track_form_field_value(field, track_time)
+        for field in hidden_fields
+    }
+    hidden["track_form_id"] = track_form_id
+    if request.GET.get("edition_id"):
+        hidden["edition_id"] = request.GET["edition_id"]
+    repeat_identity = {}
+    if rewatch_action:
+        repeat_identity["rewatchLabel"] = str(gettext(rewatch_action["label"]))
+        repeat_identity["rewatchAction"] = rewatch_action["action"]
+        repeat_identity["rewatchUrl"] = rewatch_url
+    if save_as_new:
+        repeat_identity["canSaveAsNew"] = True
+        repeat_identity["saveAsNewLabel"] = str(gettext("Save as new entry"))
+    fields = [
+        _track_form_field_payload(field, track_time)
+        for field in general_fields
+    ]
+    suggestion = date_suggestion or {}
+    for field in fields:
+        if field["name"] == "score":
+            # The score is typed on the viewer's scale in tenths, like Expo's; the value stays 0-10.
+            field["scaleMax"] = getattr(request.user, "rating_scale_max", 10) or 10
+            # A custom scale swaps the picker for a button that opens the criteria modal.
+            custom = rating_scales.entry_payload(request.user, media)
+            if custom is not None:
+                field["ratingScale"] = custom
+        if field["name"] not in {"start_date", "end_date"}:
+            continue
+        is_start = field["name"] == "start_date"
+        quick_actions = []
+        if is_start:
+            quick_actions.append(
+                {
+                    "id": "start-now",
+                    "label": str(
+                        pgettext("date picker shortcut", "Start Now"),
+                    ),
+                },
+            )
+        else:
+            quick_actions.append(
+                {
+                    "id": "just-finished",
+                    "label": str(
+                        pgettext("date picker shortcut", "Just Finished"),
+                    ),
+                },
+            )
+        if is_start:
+            quick_actions.append(
+                {
+                    "id": "release-date",
+                    "label": str(
+                        pgettext("date picker shortcut", "Release Date"),
+                    ),
+                    "requiresSuggestion": True,
+                },
+            )
+        field["quickActions"] = quick_actions
+        field["suggestionDate"] = suggestion.get("date", "")
+        suggestion_label = suggestion.get("label") or ""
+        field["suggestionLabel"] = (
+            (
+                str(pgettext("date picker shortcut", suggestion_label))
+                if suggestion_label == "Release Date"
+                else str(gettext(suggestion_label))
+            )
+            if suggestion.get("date") and suggestion_label
+            else ""
+        )
+        field["suggestionExtras"] = suggestion.get("extras", [])
+        field["runtimeMinutes"] = str(suggestion.get("runtime_minutes") or "")
+        copy_from = "end_date" if is_start else "start_date"
+        if copy_from in form.fields:
+            copy_label = str(gettext("End") if is_start else gettext("Start"))
+            field["copyFrom"] = copy_from
+            field["copyFromLabel"] = copy_label
+            field["copyEmptyMessage"] = str(
+                gettext("%(label)s is empty") % {"label": copy_label},
+            )
+    notes_field = form["notes"] if "notes" in form.fields else None
+    return {
+        "model": {
+            "mediaType": media_type,
+            "title": str(title),
+            "titleSubtitle": title_subtitle,
+            "formId": track_form_id,
+            "instanceId": str(media.id) if media is not None else None,
+            "isNew": media is None,
+            "action": action,
+            "deleteAction": delete_action if media is not None else "",
+            "csrfToken": get_token(request),
+            "fields": fields,
+            "hidden": hidden,
+            "notes": (
+                {
+                    "value": _track_form_field_value(notes_field, track_time),
+                    "label": str(notes_field.label),
+                    "help": str(notes_field.help_text or ""),
+                }
+                if notes_field is not None
+                else None
+            ),
+            "review": (
+                review_service.form_payload(media)
+                if notes_field is not None
+                else None
+            ),
+            "submitLabel": str(
+                gettext("Update") if media is not None else gettext("Add"),
+            ),
+            "deleteLabel": str(gettext("Delete")),
+            "trackTime": track_time,
+            "labels": _track_form_labels(),
+            "repeatIdentity": repeat_identity,
+        },
+        "errors": {
+            name: " ".join(str(message) for message in messages)
+            for name, messages in form.errors.items()
+        },
     }
 
 
@@ -235,10 +850,12 @@ def _track_modal_release_runtime_minutes(media_type, *candidates):
     return ""
 
 
-def _track_modal_date_suggestion(label, iso_date, runtime_minutes="", extras=()):
+def track_modal_date_suggestion(label, iso_date, runtime_minutes="", extras=()):
     """Normalize a labeled date suggestion for the shared date/time picker.
 
     ``extras`` are further ``{"label", "date"}`` quick dates offered next to it.
+
+    Shared with music_views for the artist and album track modals.
     """
     return {
         "label": label,
@@ -294,6 +911,33 @@ def _track_modal_other_release_dates(media_type, item, user):
     ]
 
 
+def _tags_tab_context(item, user, request):
+    """Return the shared tag editor context for an item-backed track modal."""
+    if item is None:
+        return {"tags_tab_available": False}
+
+    from app.tag_views import _tag_assignment_data, _user_tags_for_item
+
+    user_tags = _user_tags_for_item(user, item)
+    preview_genres = list(item.genres or [])
+    preview_implied_genres = list(getattr(item, "implied_genres", None) or [])
+    return {
+        "tags_tab_available": True,
+        "tags_item": item,
+        "user_tags": user_tags,
+        "preview_genres_json": json.dumps(preview_genres),
+        "preview_implied_genres_json": json.dumps(preview_implied_genres),
+        "tag_assignment_data": _tag_assignment_data(
+            request,
+            item,
+            user_tags,
+            preview_genres,
+            preview_implied_genres,
+        ),
+        "tag_surface": "track",
+    }
+
+
 def _rewatch_action(media, media_type):
     """Return the rewatch action offered for a tracked show or season, if any.
 
@@ -310,6 +954,27 @@ def _rewatch_action(media, media_type):
     if media.status == Status.COMPLETED.value:
         return {"action": "start", "label": gettext_noop("Rewatch")}
     return None
+
+
+def _opened_from_anime_page(request, media_id):
+    """Whether the modal was opened from this title's anime show or season page."""
+    return_url = request.GET.get("return_url") or request.GET.get("next") or ""
+    path = urlsplit(return_url).path.removeprefix(get_script_prefix().rstrip("/"))
+    try:
+        match = resolve(path)
+    except Resolver404:
+        return False
+    # A tracked title's page has a permanent address that names no library.
+    if match.url_name == "floppy_identity_detail":
+        return Item.objects.filter(
+            floppy_identity__pk=match.kwargs["public_id"],
+            media_id=media_id,
+            library_media_type=MediaTypes.ANIME.value,
+        ).exists()
+    return str(match.kwargs.get("media_id")) == str(media_id) and (
+        match.url_name == "anime_season_details"
+        or match.kwargs.get("media_type") == MediaTypes.ANIME.value
+    )
 
 
 def _render_standard_track_modal(
@@ -330,14 +995,14 @@ def _render_standard_track_modal(
     """Build and render the standard media track modal context."""
     instance_id = request.GET.get("instance_id") or request.POST.get("instance_id")
     if instance_id:
-        model = apps.get_model(app_label="app", model_name=media_type)
         try:
             media = BasicMedia.objects.get_media(
                 request.user,
                 media_type,
                 instance_id,
             )
-        except model.DoesNotExist:
+        # An anime lookup falls back to TV, so either model can be the one missing.
+        except ObjectDoesNotExist:
             media = None
             instance_id = None
     elif request.GET.get("is_create"):
@@ -367,19 +1032,22 @@ def _render_standard_track_modal(
             if request.GET.get("focus") == "notes":
                 # The Notes shortcut edits the entry the detail page treats as
                 # current, resolved now so it stays right after a new entry.
-                media = max(user_medias, key=helpers.entry_activity_key, default=None)
+                media = max(user_medias, key=helpers.current_entry_key, default=None)
             else:
                 media = user_medias.first()
         if media:
             instance_id = media.id
 
-    if media_type == MediaTypes.EPISODE.value and media:
+    if media_type in {MediaTypes.SEASON.value, MediaTypes.EPISODE.value} and media:
         season_number = media.item.season_number
+    modal_source, modal_media_id = source, media_id
+    if media_type == MediaTypes.EPISODE.value and media:
         episode_number = media.item.episode_number
+        modal_source, modal_media_id = media.item.source, media.item.media_id
 
     initial_data = {
-        "media_id": media_id,
-        "source": source,
+        "media_id": modal_media_id,
+        "source": modal_source,
         "media_type": media_type,
         "season_number": season_number,
         "episode_number": episode_number,
@@ -449,14 +1117,46 @@ def _render_standard_track_modal(
                 percentage = round((media.progress / max_progress) * 100, 1)
                 initial_data["progress"] = percentage
     else:
-        with services.interactive_request_scope():
-            metadata = services.get_media_metadata(
-                media_type,
+        language = metadata_resolution.metadata_language_default(request.user)
+        try:
+            with services.interactive_request_scope():
+                metadata = services.get_media_metadata(
+                    media_type,
+                    media_id,
+                    source,
+                    [season_number],
+                    episode_number=episode_number,
+                    language=language,
+                )
+        except services.ProviderAPIError:
+            if media_type != MediaTypes.EPISODE.value:
+                raise
+            # The provider can list an episode in its season yet 404 the
+            # episode itself; the season payload still names it.
+            logger.warning(
+                "Falling back to season metadata for media_id=%s S%sE%s",
                 media_id,
-                source,
-                [season_number],
-                episode_number=episode_number,
-                language=metadata_resolution.metadata_language_default(request.user),
+                season_number,
+                episode_number,
+            )
+            with services.interactive_request_scope():
+                metadata = dict(
+                    services.get_media_metadata(
+                        MediaTypes.SEASON.value,
+                        media_id,
+                        source,
+                        [season_number],
+                        language=language,
+                    ),
+                )
+            metadata["episode_title"] = next(
+                (
+                    episode.get("name") or episode.get("title")
+                    for episode in metadata.get("episodes") or []
+                    if isinstance(episode, dict)
+                    and str(episode.get("episode_number")) == str(episode_number)
+                ),
+                None,
             )
         base_metadata = metadata
         title = metadata["title"]
@@ -464,6 +1164,10 @@ def _render_standard_track_modal(
         route_library_media_type = metadata.get("library_media_type")
         if media_type == MediaTypes.SEASON.value:
             title += f" S{season_number}"
+            # Season metadata says TV even for anime, and a season filed under
+            # TV never shows as tracked on the anime page it was added from.
+            if _opened_from_anime_page(request, media_id):
+                route_library_media_type = MediaTypes.ANIME.value
         item_lookup = {
             "media_id": media_id,
             "source": source,
@@ -536,7 +1240,7 @@ def _render_standard_track_modal(
         show_title = episode_metadata.get("title") or (
             media.item.title if media else ""
         )
-        episode_label = f"S{season_number}E{episode_number}"
+        episode_label = f"S{int(season_number):02d}E{int(episode_number):02d}"
         if episode_name:
             title = episode_name
             title_subtitle = f"{show_title} · {episode_label}"
@@ -590,6 +1294,29 @@ def _render_standard_track_modal(
             user=request.user,
         )
 
+    play_id = request.GET.get("movie_play_id") or request.POST.get("movie_play_id")
+    if play_id:
+        from app.models import MoviePlay
+
+        if media_type != "movie" or not media or not play_id.isdecimal():
+            raise Http404
+        play = get_object_or_404(MoviePlay, pk=play_id, movie=media,
+                                 movie__user=request.user,movie__item__source=source,movie__item__media_id=media_id)
+        form.fields["movie_play_id"] = forms.IntegerField(widget=forms.HiddenInput())
+        form.initial.update(movie_play_id=play.pk, end_date=play.end_date)
+
+    if return_url is None:
+        return_url = (
+            request.GET.get("return_url")
+            or request.GET.get("next")
+            or request.POST.get("return_url", "")
+            or request.POST.get("next", "")
+        )
+    identity = track_identity(
+        request, return_url, source, form_media_type, media_id, season_number, episode_number
+    )
+    if identity:
+        add_watch_fields(form, identity, request.user)
     notes_value = (media.notes or "") if media and hasattr(media, "notes") else ""
     notes_count = len([line for line in notes_value.split("\n") if line.strip()])
 
@@ -603,10 +1330,12 @@ def _render_standard_track_modal(
         "season_number",
         "episode_number",
         "watch_operation_id",
+        "floppy_watch_intent",
+        "movie_play_id",
         "start_date_cleared",
     }
     metadata_field_names = {"image_url"}
-    field_groups = _track_modal_field_groups(
+    field_groups = track_modal_field_groups(
         form,
         hidden_field_names=hidden_field_names,
         metadata_field_names=metadata_field_names,
@@ -625,8 +1354,15 @@ def _render_standard_track_modal(
     library_move_context = None
     metadata_provider_mapping_status = "identity"
     metadata_provider_options = []
+    resolve_provider = media_type in (MediaTypes.TV.value, MediaTypes.ANIME.value)
+    supports_custom = custom_metadata.supports_custom_provider(media_type)
+    preference = (
+        metadata_resolution.metadata_provider_preference(request.user, metadata_item)
+        if resolve_provider or supports_custom or source in {Sources.TMDB.value, Sources.TVDB.value}
+        else None
+    )
 
-    if media_type in (MediaTypes.TV.value, MediaTypes.ANIME.value):
+    if resolve_provider:
         if base_metadata is None:
             try:
                 base_metadata = services.get_media_metadata(
@@ -635,8 +1371,7 @@ def _render_standard_track_modal(
                     source,
                     [season_number],
                     language=metadata_resolution.metadata_language_default(
-                        request.user,
-                        metadata_item,
+                        request.user, metadata_item, preference=preference,
                     ),
                 )
             except services.ProviderAPIError:
@@ -656,6 +1391,7 @@ def _render_standard_track_modal(
             source=source,
             base_metadata=base_metadata,
             persist_links=False,
+            preference=preference,
         )
         display_provider = metadata_resolution_result.display_provider
         identity_provider = metadata_resolution_result.identity_provider
@@ -674,21 +1410,16 @@ def _render_standard_track_modal(
             and metadata_item.media_type == MediaTypes.ANIME.value
             and display_provider in {Sources.TMDB.value, Sources.TVDB.value}
             and grouped_preview
+            and (grouped_preview_target or {}).get("season_number") is not None
             and Anime.objects.filter(user=request.user, item=metadata_item).exists()
         )
-    elif metadata_item is not None and custom_metadata.supports_custom_provider(
-        media_type
-    ):
+    elif metadata_item is not None and supports_custom:
         metadata_provider_options = (
             metadata_resolution.available_metadata_provider_options(
                 media_type,
                 identity_provider=identity_provider,
             )
         )
-        preference = MetadataProviderPreference.objects.filter(
-            user=request.user,
-            item=metadata_item,
-        ).first()
         allowed_providers = {choice.value for choice in metadata_provider_options}
         if preference and preference.provider in allowed_providers:
             display_provider = preference.provider
@@ -716,12 +1447,8 @@ def _render_standard_track_modal(
             metadata_language_options = [
                 ("", f"Server Default ({settings.TMDB_LANG})"),
             ]
-        language_preference = MetadataProviderPreference.objects.filter(
-            user=request.user,
-            item=metadata_item,
-        ).first()
-        if language_preference:
-            selected_metadata_language = language_preference.language
+        if preference:
+            selected_metadata_language = preference.language
 
     can_manage_hardcover_edition = bool(
         media_type == MediaTypes.BOOK.value and source == Sources.HARDCOVER.value
@@ -762,8 +1489,34 @@ def _render_standard_track_modal(
             prefix="metadata",
         )
 
+    can_change_cover = bool(
+        metadata_item is not None
+        and request.user.is_authenticated
+        and cover_views.user_has_item(request.user, metadata_item)
+    )
+
+    floppy_record = ""
+    tracking_type = metadata_resolution.get_tracking_media_type(
+        media_type, source=source
+    )
+    if (
+        tracking_type in {"movie", "tv", "anime", "season", "episode"}
+        and source_identities(
+            source,
+            tracking_type,
+            media_id,
+            season_number=season_number,
+            episode_number=episode_number,
+        ).exists()
+    ):
+        floppy_record = record_key(
+            source, tracking_type, media_id, season_number, episode_number
+        )
+
     metadata_tab_available = bool(
-        metadata_fields
+        floppy_record
+        or can_change_cover
+        or metadata_fields
         or can_update_metadata_provider
         or can_update_metadata_language
         or can_migrate_grouped_anime
@@ -777,23 +1530,18 @@ def _render_standard_track_modal(
         or (media_type == MediaTypes.TV.value and media is not None)
     )
 
+    is_season_modal = media_type == MediaTypes.SEASON.value
     episode_plays_domain = bulk_episode_tracking.build_episode_play_domain(
         request.user,
-        media_type,
+        MediaTypes.TV.value if is_season_modal else media_type,
         source,
         media_id,
-        metadata_item=metadata_item,
-        base_metadata=base_metadata,
+        metadata_item=None if is_season_modal else metadata_item,
+        base_metadata=None if is_season_modal else base_metadata,
         metadata_resolution_result=metadata_resolution_result,
+        season_number=int(season_number) if is_season_modal else None,
     )
     episode_plays_tab_available = bool(episode_plays_domain)
-    if return_url is None:
-        return_url = (
-            request.GET.get("return_url")
-            or request.GET.get("next")
-            or request.POST.get("return_url", "")
-            or request.POST.get("next", "")
-        )
     home_row_id = (
         request.GET.get("home_row_id") or request.POST.get("home_row_id") or ""
     )
@@ -801,7 +1549,7 @@ def _render_standard_track_modal(
         if bulk_form_override is not None:
             episode_plays_form = bulk_form_override
         else:
-            bulk_initial = _bulk_episode_form_initial_data(
+            bulk_initial = bulk_episode_form_initial_data(
                 return_url, episode_plays_domain
             )
             bulk_initial["instance_id"] = instance_id or ""
@@ -831,13 +1579,18 @@ def _render_standard_track_modal(
             else None
         ),
         base_metadata,
+        (
+            episode_metadata
+            if media_type == MediaTypes.EPISODE.value and episode_number is not None
+            else None
+        ),
     )
     other_release_dates = _track_modal_other_release_dates(
         media_type,
         metadata_item,
         request.user,
     )
-    date_suggestion = _track_modal_date_suggestion(
+    date_suggestion = track_modal_date_suggestion(
         # Name the theatrical date once a digital or physical one sits beside it.
         gettext_noop("Theatrical release") if other_release_dates else "Release Date",
         release_date_shortcut,
@@ -883,6 +1636,7 @@ def _render_standard_track_modal(
         "can_move_library_item": bool(library_move_context),
         "library_move_context": library_move_context,
         "metadata_tab_available": metadata_tab_available,
+        "floppy_record": floppy_record,
         "metadata_item": metadata_item,
         "match_item": metadata_item,
         "tv_provider_switch_target": (
@@ -919,6 +1673,7 @@ def _render_standard_track_modal(
         ),
         "metadata_fields": metadata_fields,
         "image_field": image_field,
+        "can_change_cover": can_change_cover,
         "image_save_item_id": (
             metadata_item.id
             if media and metadata_item and not can_edit_custom_metadata
@@ -942,7 +1697,7 @@ def _render_standard_track_modal(
         "episode_plays_formaction": reverse("episode_bulk_save"),
         "episode_plays_tab_label": "Episode Plays",
         "episode_plays_submit_label": "Save plays",
-        "episode_plays_domain": _episode_domain_template_payload(episode_plays_domain),
+        "episode_plays_domain": episode_domain_template_payload(episode_plays_domain),
         "episode_plays_mode_notice": (
             episode_plays_domain.get("mode_notice", "") if episode_plays_domain else ""
         ),
@@ -950,6 +1705,7 @@ def _render_standard_track_modal(
         "collection_tab_available": False,
         "collection_context": None,
     }
+    context.update(_tags_tab_context(metadata_item, request.user, request))
     context["status_history_tab_available"] = bool(
         media is not None
         and media_type in (MediaTypes.TV.value, MediaTypes.SEASON.value),
@@ -996,6 +1752,49 @@ def _render_standard_track_modal(
             metadata=base_metadata,
         )
     context.update(_build_track_modal_discover_tab_context(request.user, metadata_item))
+    context["metadata_sections"] = metadata_panel.sections(
+        {**context, "user": request.user}, get_token(request)
+    )
+    context["episode_plays_presentation_id"] = (
+        f"{track_form_id}-episode-plays-props"
+    )
+    context["episode_plays_presentation"] = _bulk_episode_presentation(
+        request,
+        episode_plays_form,
+        episode_plays_domain,
+        track_form_id=track_form_id,
+        formaction=reverse("episode_bulk_save"),
+        return_url=return_url,
+        submit_label=context["episode_plays_submit_label"],
+    )
+    context["track_form_props_id"] = f"{track_form_id}-shared-form"
+    presentation = track_form_presentation(
+        request,
+        form,
+        track_form_id=track_form_id,
+        title=title,
+        title_subtitle=title_subtitle,
+        media_type=media_type,
+        media=media,
+        action=context["general_submit_formaction"],
+        delete_action=context["general_delete_formaction"],
+        hidden_fields=hidden_fields,
+        general_fields=general_fields,
+        rewatch_action=rewatch_action,
+        rewatch_url=context["general_rewatch_formaction"],
+        save_as_new=bool(media_type == MediaTypes.EPISODE.value and media),
+        date_suggestion=date_suggestion,
+    )
+    presentation["tabs"] = track_tabs_presentation(context)
+    if media_type == MediaTypes.EPISODE.value and episode_number is not None:
+        presentation["model"]["runtimeLookupUrl"] = reverse(
+            "api_media_episode_runtime",
+            kwargs={"media_type": "tv", "source": source, "media_id": media_id,
+                    "season_number": season_number, "episode_number": episode_number},
+        )
+        presentation["model"]["runtimeLibraryType"] = route_library_media_type or ""
+    presentation["model"]["labels"].update(track_tab_labels(context))
+    context["track_form_presentation"] = presentation
     response = render(
         request,
         "app/components/fill_track.html",
@@ -1043,7 +1842,7 @@ def _render_podcast_show_track_modal(
             user=request.user,
         )
 
-    field_groups = _track_modal_field_groups(
+    field_groups = track_modal_field_groups(
         form,
         hidden_field_names={"show_id"},
         metadata_field_names=set(),
@@ -1060,7 +1859,7 @@ def _render_podcast_show_track_modal(
         if bulk_form_override is not None:
             episode_plays_form = bulk_form_override
         else:
-            bulk_initial = _bulk_episode_form_initial_data(
+            bulk_initial = bulk_episode_form_initial_data(
                 return_url,
                 episode_plays_domain,
             )
@@ -1073,49 +1872,72 @@ def _render_podcast_show_track_modal(
         episode_plays_form = None
 
     track_form_id = track_form_id or f"track-form-{uuid4().hex}"
+    date_suggestion = track_modal_date_suggestion("Release Date", "")
+    context = {
+        "user": request.user,
+        "title": show.title,
+        "media_type": MediaTypes.PODCAST.value,
+        "form": form,
+        "media": tracker,
+        "return_url": return_url,
+        "metadata_tab_available": False,
+        "metadata_fields": [],
+        "general_hidden_fields": field_groups["hidden_fields"],
+        "general_fields": field_groups["general_fields"],
+        "general_submit_formaction": (
+            f"{reverse('podcast_show_save')}?next={return_url}"
+            + (f"&home_row_id={home_row_id}" if home_row_id else "")
+        ),
+        "general_delete_formaction": (
+            f"{reverse('podcast_show_delete')}?next={return_url}"
+        ),
+        "general_existing_instance": tracker,
+        "image_field": None,
+        "image_save_item_id": None,
+        "date_suggestion": date_suggestion,
+        "track_form_id": track_form_id,
+        "track_action_update": track_action_update,
+        "initial_active_tab": initial_active_tab,
+        "episode_plays_tab_available": episode_plays_tab_available,
+        "episode_plays_form": episode_plays_form,
+        "episode_plays_formaction": reverse("episode_bulk_save"),
+        "episode_plays_tab_label": "Episode Plays",
+        "episode_plays_submit_label": "Save plays",
+        "episode_plays_domain": episode_domain_template_payload(
+            episode_plays_domain,
+        ),
+        "episode_plays_mode_notice": (
+            episode_plays_domain.get("mode_notice", "")
+            if episode_plays_domain
+            else ""
+        ),
+        "episode_plays_domain_script_id": f"{track_form_id}-episode-domain",
+    }
+    context["track_form_props_id"] = f"{track_form_id}-shared-form"
+    presentation = track_form_presentation(
+        request,
+        form,
+        track_form_id=track_form_id,
+        title=show.title,
+        title_subtitle="",
+        media_type=MediaTypes.PODCAST.value,
+        media=tracker,
+        action=context["general_submit_formaction"],
+        delete_action=context["general_delete_formaction"],
+        hidden_fields=field_groups["hidden_fields"],
+        general_fields=field_groups["general_fields"],
+        rewatch_action=None,
+        rewatch_url="",
+        save_as_new=False,
+        date_suggestion=date_suggestion,
+    )
+    presentation["tabs"] = track_tabs_presentation(context)
+    presentation["model"]["labels"].update(track_tab_labels(context))
+    context["track_form_presentation"] = presentation
     response = render(
         request,
         "app/components/fill_track.html",
-        {
-            "user": request.user,
-            "title": show.title,
-            "media_type": MediaTypes.PODCAST.value,
-            "form": form,
-            "media": tracker,
-            "return_url": return_url,
-            "metadata_tab_available": False,
-            "metadata_fields": [],
-            "general_hidden_fields": field_groups["hidden_fields"],
-            "general_fields": field_groups["general_fields"],
-            "general_submit_formaction": (
-                f"{reverse('podcast_show_save')}?next={return_url}"
-                + (f"&home_row_id={home_row_id}" if home_row_id else "")
-            ),
-            "general_delete_formaction": (
-                f"{reverse('podcast_show_delete')}?next={return_url}"
-            ),
-            "general_existing_instance": tracker,
-            "image_field": None,
-            "image_save_item_id": None,
-            "date_suggestion": _track_modal_date_suggestion("Release Date", ""),
-            "track_form_id": track_form_id,
-            "track_action_update": track_action_update,
-            "initial_active_tab": initial_active_tab,
-            "episode_plays_tab_available": episode_plays_tab_available,
-            "episode_plays_form": episode_plays_form,
-            "episode_plays_formaction": reverse("episode_bulk_save"),
-            "episode_plays_tab_label": "Episode Plays",
-            "episode_plays_submit_label": "Save plays",
-            "episode_plays_domain": _episode_domain_template_payload(
-                episode_plays_domain,
-            ),
-            "episode_plays_mode_notice": (
-                episode_plays_domain.get("mode_notice", "")
-                if episode_plays_domain
-                else ""
-            ),
-            "episode_plays_domain_script_id": f"{track_form_id}-episode-domain",
-        },
+        context,
     )
     response["Cache-Control"] = "no-cache, no-store, must-revalidate"
     response["Pragma"] = "no-cache"
@@ -1154,7 +1976,7 @@ def track_modal(
         from app.music_album_views import album_track_modal
         from app.services.music import album_for_media_id
 
-        album = album_for_media_id(media_id)
+        album = album_for_media_id(media_id, user=request.user)
         if album:
             return album_track_modal(request, album.id)
 
@@ -1167,12 +1989,15 @@ def track_modal(
             Sources.POCKETCASTS.value,
             Sources.GPODDER.value,
             Sources.AUDIOBOOKSHELF.value,
+            Sources.MANUAL.value,
         }
     ):
-        from app.models import PodcastEpisode, PodcastShow
+        from app.models import PodcastEpisode
+        from app.services.podcast_import import resolve_show_for_media_id
 
-        # Check if this is a show (podcast_uuid) or an episode (episode_uuid)
-        show = PodcastShow.objects.filter(podcast_uuid=media_id).first()
+        # Check if this is a show (podcast_uuid or an iTunes search id) or an
+        # episode (episode_uuid).
+        show = resolve_show_for_media_id(media_id, source=source)
         if show:
             return _render_podcast_show_track_modal(request, show)
 
@@ -1208,152 +2033,22 @@ def track_modal(
                 runtime_minutes=(episode.duration // 60) if episode.duration else None,
             )
 
-            # Create adapter objects to match template expectations
-            class PodcastEpisodeAdapter:
-                """Adapter to make PodcastEpisode work like Track in template."""
+            from app.podcast_views import (
+                PodcastEpisodeAdapter,
+                PodcastShowAdapter,
+                completed_plays_by_podcast_id,
+                podcast_history_wrapper,
+            )
 
-                def __init__(self, episode):
-                    self.title = episode.title
-                    self.track_number = episode.episode_number
-                    self.duration_formatted = (
-                        self._format_duration(episode.duration)
-                        if episode.duration
-                        else None
-                    )
-                    self.runtime_minutes = (
-                        episode.duration // 60 if episode.duration else ""
-                    )
-                    self.musicbrainz_recording_id = None  # Not used for podcasts
-                    self.id = episode.id
-                    self.published = episode.published  # For "Published date" button
-                    self.episode_uuid = (
-                        episode.episode_uuid
-                    )  # For form submission when music is None
-
-                def _format_duration(self, seconds):
-                    """Format duration in seconds to MM:SS or H:MM:SS."""
-                    hours = seconds // 3600
-                    minutes = (seconds % 3600) // 60
-                    secs = seconds % 60
-                    if hours > 0:
-                        return f"{hours}:{minutes:02d}:{secs:02d}"
-                    return f"{minutes}:{secs:02d}"
-
-            class PodcastShowAdapter:
-                """Adapter to make PodcastShow work like Album in template."""
-
-                def __init__(self, show):
-                    self.image = show.image or settings.IMG_NONE
-                    self.release_date = None  # Podcasts don't have release dates
-                    self.id = show.id
-
-            # Create a wrapper object that aggregates history from all podcast entries
-            # This allows the template to show all history records like music does
             if all_podcasts:
-                # Aggregate all history records from all podcast entries
-                # Only include history records with end_date (completed plays)
-                all_history = []
-                for podcast in all_podcasts:
-                    # Only include history records with end_date (completed plays)
-                    history = (
-                        podcast.history.filter(end_date__isnull=False)
-                        if hasattr(podcast.history, "filter")
-                        else [h for h in podcast.history.all() if h.end_date]
-                    )
-                    # Convert queryset to list if needed to ensure proper evaluation
-                    if hasattr(history, "__iter__") and not isinstance(
-                        history, (list, tuple)
-                    ):
-                        history = list(history)
-                    all_history.extend(history)
-
-                # Sort by end_date descending (most recent first) for display
-                # The template filter will re-sort if needed
-                all_history.sort(
-                    key=lambda x: x.end_date or datetime.min.replace(tzinfo=UTC),
-                    reverse=True,
+                plays_by_podcast_id = completed_plays_by_podcast_id(
+                    {podcast.id for podcast in all_podcasts},
                 )
-
-                class PodcastHistoryWrapper:
-                    """Wrapper to aggregate history from multiple Podcast entries."""
-
-                    def __init__(self, podcasts, item, history_list):
-                        self.item = item
-                        self.id = podcasts[0].id if podcasts else 0
-                        self._podcasts = podcasts
-                        self._history_list = history_list
-                        in_progress_entry = next(
-                            (entry for entry in podcasts if not entry.end_date),
-                            None,
-                        )
-                        self.in_progress_instance_id = (
-                            in_progress_entry.id if in_progress_entry else None
-                        )
-
-                    @property
-                    def completed_play_count(self):
-                        """Return count of completed plays (history records with end_date)."""
-                        # Since we already filtered all_history to only include records with end_date,
-                        # we can just count the length of the filtered history_list
-                        return len(self._history_list)
-
-                    @property
-                    def has_in_progress_entry(self):
-                        return bool(self.in_progress_instance_id)
-
-                    @property
-                    def history(self):
-                        """Return a queryset-like object that aggregates all history."""
-
-                        class HistoryProxy:
-                            def __init__(self, history_list):
-                                self._history = history_list
-
-                            def all(self):
-                                return self._history
-
-                            def count(self):
-                                return len(self._history)
-
-                            def filter(self, **kwargs):
-                                # Simple filtering for history_user
-                                if "history_user" in kwargs:
-                                    user = kwargs["history_user"]
-                                    filtered = [
-                                        h
-                                        for h in self._history
-                                        if getattr(h, "history_user", None) == user
-                                        or getattr(h, "history_user", None) is None
-                                    ]
-                                    return HistoryProxy(filtered)
-                                return self
-
-                            def order_by(self, order):
-                                # Re-sort based on order string (e.g., 'end_date' or '-end_date')
-                                if order == "end_date":
-                                    sorted_list = sorted(
-                                        self._history,
-                                        key=lambda x: (
-                                            x.end_date
-                                            or datetime.min.replace(tzinfo=UTC)
-                                        ),
-                                    )
-                                elif order == "-end_date":
-                                    sorted_list = sorted(
-                                        self._history,
-                                        key=lambda x: (
-                                            x.end_date
-                                            or datetime.min.replace(tzinfo=UTC)
-                                        ),
-                                        reverse=True,
-                                    )
-                                else:
-                                    sorted_list = self._history
-                                return HistoryProxy(sorted_list)
-
-                        return HistoryProxy(self._history_list)
-
-                podcast = PodcastHistoryWrapper(all_podcasts, item, all_history)
+                podcast = podcast_history_wrapper(
+                    all_podcasts,
+                    item,
+                    plays_by_podcast_id,
+                )
             else:
                 podcast = _DummyPodcastWrapper(item)
 

@@ -1,72 +1,8 @@
 @import "tailwindcss" source("../../");
+@source not "../ui";
 
 @theme {
   --breakpoint-xs: 30rem;
-}
-
-.home-settings-row-controls .filter-control > .absolute {
-  right: 0;
-  max-height: 60vh;
-  overflow-y: auto;
-}
-
-[data-home-section-list] .sortable-ghost {
-  opacity: 0.4;
-}
-
-[data-home-section-list] .sortable-chosen {
-  outline: 1px solid var(--color-surface-hover);
-}
-
-@media (max-width: 63.999rem) {
-  .home-settings-row-body {
-    height: auto;
-    min-height: 2.5rem;
-  }
-
-  .home-settings-row-body > div {
-    flex-wrap: wrap;
-    padding-block: 0.25rem;
-  }
-
-  /* Title and delete button share the first line; the filters follow as chips. */
-  .home-settings-row-title {
-    flex: 1 1 calc(100% - 2.75rem);
-    min-width: 0;
-  }
-
-  .home-settings-row-controls {
-    display: contents;
-  }
-
-  .home-settings-row-controls > button:last-child {
-    order: 1;
-  }
-
-  .home-settings-row-controls > :not(:last-child) {
-    order: 2;
-  }
-
-  .home-settings-chip {
-    border: 1px solid var(--color-surface-border);
-    background: var(--color-panel);
-    padding: 0.25rem 0.5rem;
-    font-size: 0.875rem;
-  }
-
-  .home-settings-chip svg {
-    margin-left: 0.25rem;
-  }
-
-  .home-settings-row-controls .filter-control {
-    position: static;
-  }
-
-  .home-settings-row-controls .filter-control > .absolute {
-    left: 0;
-    width: auto;
-    max-width: 100%;
-  }
 }
 
 /* Below md the settings menu collapses into a dropdown (see users/base.html). */
@@ -76,13 +12,147 @@
   }
 }
 
+/* Only Safari's measured side rail gets document overflow. The app shell keeps
+   its viewport width; this column has no content or touch targets. */
+html[data-safari-rail] {
+  overflow-x: hidden;
+}
+
+html[data-safari-rail]:not([data-safari-rail-zoomed]),
+html[data-safari-rail]:not([data-safari-rail-zoomed]) body {
+  touch-action: pan-y pinch-zoom;
+}
+
+#safari-rail {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  overflow: clip;
+  pointer-events: none;
+}
+
+#safari-rail > .safari-rail__header {
+  position: absolute;
+  top: 0;
+  width: 100%;
+  z-index: 50;
+  /* A sticky/fixed copy is excluded from Safari's rail paint. Move ordinary
+     document paint with the root scroll timeline to follow the real header. */
+  animation: safari-rail-header linear both;
+  animation-timeline: scroll(root block);
+}
+
+/* Safari samples a fixed black scrim as an opaque rail tint. Paint the same
+   clickable scrim in document space instead, spanning both page and rail. */
+html[data-safari-rail] .app-menu-overlay {
+  position: absolute;
+  right: calc(-1 * var(--safari-rail-width));
+  bottom: auto;
+  height: var(--safari-rail-height);
+}
+
+html[data-safari-rail] .detail-mobile-hero {
+  overflow: visible;
+}
+
+html[data-safari-rail] .detail-mobile-hero__backdrop {
+  /* Grow symmetrically so artwork stays centred on the original safe area.
+     The left excess is off-screen; only the right side fills the rail. */
+  left: calc(-1 * var(--safari-rail-width));
+  right: calc(-1 * var(--safari-rail-width));
+  /* The blur's scale also scales its mask past the clipping edge. Fade the
+     unscaled wrapper to zero there so no horizontal seam remains. */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 4rem), transparent);
+}
+
+@keyframes safari-rail-header {
+  to {
+    transform: translateY(var(--rail-scroll));
+  }
+}
+
+/* IS THIS A DUO? The one definition for the web (docs/architecture/device-poses.md).
+   A status rail is an inset too big to be a notch (the iPhone Duo reports 84 at a
+   side and 61 on top, other iPhones up to 68 at the sides and 62 on top). Each
+   --rail-* is the rail's width, and 0 on every other screen. Registering them lets
+   scripts read the answer in pixels instead of repeating these numbers. */
+@property --rail-left {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --rail-right {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --rail-top {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+:root {
+  --rail-left: min(var(--safe-left), max(0px, (var(--safe-left) - 72px) * 100));
+  --rail-right: min(var(--safe-right), max(0px, (var(--safe-right) - 72px) * 100));
+  --rail-top: 0px;
+}
+
+/* Rail-safe overlays (docs/architecture/device-poses.md). A popup's scrim covers
+   the whole screen, but what it holds stays out of a status rail (--rail-*, below),
+   such as the closed iPhone Duo's. A transparent border does that without
+   replacing the popup's own padding, and is 0 wide on every other screen.
+   The second selector is the full-width strip that holds a notice banner. The third
+   is the root of a react-native-web Modal. A popup placed at window coordinates
+   is skipped by its test id and keeps itself inside. */
+.fixed.inset-0,
+.fixed.right-0.left-0.pointer-events-none,
+body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) {
+  border-left: var(--rail-left) solid transparent;
+  border-right: var(--rail-right) solid transparent;
+}
+
+/* A react-native-web Modal's scrim is an empty first child, which stops inside the
+   border above, so stretch it back to the screen's edges. */
+body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) > :first-child:empty,
+body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) > :first-child:has(> :only-child:empty) {
+  margin-left: calc(-1 * var(--rail-left));
+  margin-right: calc(-1 * var(--rail-right));
+}
+
+/* Unfolded and upright, the iPhone Duo's status icons sit over the top right
+   corner, so popups also start below them. */
+@media (min-width: 600px) and (max-width: 767.98px) and (orientation: portrait) {
+  /* A tall inset on a phone is a notch or Dynamic Island, so the top rail also needs
+     the Duo's unfolded, upright width. */
+  :root {
+    --rail-top: min(var(--safe-top), max(0px, (var(--safe-top) - 48px) * 100));
+  }
+
+  .fixed.inset-0,
+  body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) {
+    border-top: var(--rail-top) solid transparent;
+  }
+
+  body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) > :first-child:empty,
+  body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) > :first-child:has(> :only-child:empty) {
+    margin-top: calc(-1 * var(--rail-top));
+  }
+}
+
 :root {
   /* Screen edges the camera or system UI covers; 0 on screens without them. */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --header-safe-top: var(--safe-top);
+  /* The header shares the Duo's top status row when open and upright, so
+     it drops the top inset by exactly the top rail (0 everywhere else).
+     The 600-767.98px rules below still zero it for first paint. */
+  --header-safe-top: calc(var(--safe-top) - var(--rail-top));
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
+
   --color-surface: #2a2f35;
   --color-surface-strong: #39404b;
   --color-surface-hover: #454d5a;
@@ -496,15 +566,13 @@ html.custom {
   color-scheme: dark;
 }
 
-html :where(
-  .rounded,
+html :where(.rounded,
   .rounded-sm,
   .rounded-md,
   .rounded-lg,
   .rounded-xl,
   .rounded-2xl,
-  .rounded-3xl
-) {
+  .rounded-3xl) {
   border-radius: var(--theme-radius);
 }
 
@@ -513,6 +581,7 @@ html :where(
     opacity: 0;
     transform: translateY(var(--motion-distance));
   }
+
   to {
     opacity: 1;
     transform: none;
@@ -524,13 +593,14 @@ html :where(
     opacity: 0;
     transform: translateY(var(--motion-distance)) scale(0.992);
   }
+
   to {
     opacity: 1;
     transform: none;
   }
 }
 
-main > .container,
+main>.container,
 .preferences-page {
   /*
    * `backwards`, not `both`: the `to` keyframe (opacity:1, transform:none)
@@ -553,15 +623,13 @@ main > .container,
   transition-timing-function: var(--motion-ease);
 }
 
-:where(
-  .media-card,
+:where(.media-card,
   .search-result-card,
   .search-result-card-square,
   .media-card-poster,
   .preferences-section,
   [class*="bg-[var(--color-surface)]"],
-  [class*="bg-[var(--color-panel)]"]
-) {
+  [class*="bg-[var(--color-panel)]"]) {
   transition:
     transform var(--motion-duration) var(--motion-ease),
     box-shadow var(--motion-duration) var(--motion-ease),
@@ -569,9 +637,18 @@ main > .container,
     background-color var(--motion-duration) var(--motion-ease);
 }
 
-.media-grid > *,
-.detail-media-grid > *,
-.home-row-scrollbar-hidden > * {
+[x-show^="activeModal ==="] {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+}
+
+.media-grid>*,
+.detail-media-grid>*,
+.home-row-scrollbar-hidden>* {
   /* See the `theme-reveal` animation above for why this is `backwards`,
      not `both`: it's the same containing-block hazard, and this is the
      more impactful instance of it, since it pins every card's grid
@@ -580,10 +657,15 @@ main > .container,
   animation: theme-soft-pop var(--motion-duration) var(--motion-ease) backwards;
 }
 
-.media-grid > :nth-child(2n),
-.detail-media-grid > :nth-child(2n) { animation-delay: 35ms; }
-.media-grid > :nth-child(3n),
-.detail-media-grid > :nth-child(3n) { animation-delay: 70ms; }
+.media-grid> :nth-child(2n),
+.detail-media-grid> :nth-child(2n) {
+  animation-delay: 35ms;
+}
+
+.media-grid> :nth-child(3n),
+.detail-media-grid> :nth-child(3n) {
+  animation-delay: 70ms;
+}
 
 /* Cached posters must not replay the page/card entrance on every navigation. */
 main > .container:has(img[data-artwork-ready="true"]),
@@ -591,19 +673,37 @@ main > .container:has(img[data-artwork-ready="true"]),
   animation: none;
 }
 
+.media-card-progress-bar {
+  height: 3px;
+}
+
 .media-card-hover-outline::after {
   content: "";
   position: absolute;
   inset: 0;
-  border: 2px solid transparent;
+  /* Same 3px as the progress bar. */
+  border: 3px solid rgb(99 102 241);
   border-radius: inherit;
   pointer-events: none;
-  z-index: 30;
+  /* Under the progress bar (z-20), so the bar never moves and the outline
+     grows out of it. */
+  z-index: 19;
+  /* Grows up from the bar's edge while it fades in. Only opacity and transform
+     animate: both run on the compositor, so rapid hovering never drops frames
+     (animating clip-path or border-color repainted the card every frame). */
+  opacity: 0;
+  transform: scale(0.985, 0.97);
+  transform-origin: 50% 100%;
+  will-change: opacity, transform;
+  transition:
+    opacity 0.14s ease-out,
+    transform 0.14s ease-out;
 }
 
 @media (hover: hover) {
   .media-card-hover-outline:hover::after {
-    border-color: rgb(99 102 241);
+    opacity: 1;
+    transform: none;
   }
 
   /*
@@ -616,12 +716,8 @@ main > .container:has(img[data-artwork-ready="true"]),
    * still hovered (see issue #1205). The poster is a leaf node with no
    * modal markup inside it, so it can't cause that.
    */
-  :where(.media-card, .search-result-card, .search-result-card-square):hover .media-card-poster {
-    transform: translateY(calc(var(--motion-distance) * -1));
-  }
-
   html.plex :where(.media-card, .search-result-card, .search-result-card-square):hover .media-card-poster {
-    transform: translateY(calc(var(--motion-distance) * -1)) scale(1.018);
+    transform: scale(1.018);
   }
 
   html.oled :where(.media-card, .search-result-card, .search-result-card-square):hover {
@@ -646,11 +742,9 @@ main > .container:has(img[data-artwork-ready="true"]),
 }
 
 html:is(.glass, .custom) [class*="bg-[var(--color-surface)]"] {
-  background-color: color-mix(
-    in srgb,
-    var(--color-surface) var(--theme-surface-opacity),
-    transparent
-  );
+  background-color: color-mix(in srgb,
+      var(--color-surface) var(--theme-surface-opacity),
+      transparent);
   backdrop-filter: blur(var(--theme-blur)) saturate(145%);
   -webkit-backdrop-filter: blur(var(--theme-blur)) saturate(145%);
 }
@@ -671,13 +765,23 @@ html:is(.glass, .custom) :is(.media-card, .search-result-card, .search-result-ca
 }
 
 html:is(.glass, .custom) [class*="bg-[var(--color-panel)]"] {
-  background-color: color-mix(
-    in srgb,
-    var(--color-panel) var(--theme-surface-opacity),
-    transparent
-  );
+  background-color: color-mix(in srgb,
+      var(--color-panel) var(--theme-surface-opacity),
+      transparent);
   backdrop-filter: blur(var(--theme-blur)) saturate(145%);
   -webkit-backdrop-filter: blur(var(--theme-blur)) saturate(145%);
+}
+
+/*
+ * Floating menus and suggestion lists sit over page content, so under glass and
+ * custom themes they stay solid: a translucent panel lets the text behind it
+ * show through and hurts readability.
+ */
+html:is(.glass, .custom) [class*="bg-[var(--color-surface)]"][class~="z-50"],
+html:is(.glass, .custom) [class*="bg-[var(--color-panel)]"][class~="z-50"] {
+  background-color: var(--color-surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 html.glass [class*="bg-[var(--color-sidebar)]"] {
@@ -695,18 +799,53 @@ html.glass [class*="bg-[var(--color-sidebar)]"] {
   background: linear-gradient(135deg, #f8f9fa 0 50%, #212529 50%);
 }
 
-.theme-swatch-light { background: linear-gradient(135deg, #f8f9fa 0 65%, #4f46e5 65%); }
-.theme-swatch-dark { background: linear-gradient(135deg, #212529 0 65%, #4a9eff 65%); }
-.theme-swatch-catppuccin_mocha { background: linear-gradient(135deg, #1e1e2e 0 52%, #cba6f7 52% 76%, #89b4fa 76%); }
-.theme-swatch-dracula { background: linear-gradient(135deg, #282a36 0 52%, #bd93f9 52% 76%, #ff79c6 76%); }
-.theme-swatch-nord { background: linear-gradient(135deg, #2e3440 0 52%, #88c0d0 52% 76%, #eceff4 76%); }
-.theme-swatch-gruvbox { background: linear-gradient(135deg, #282828 0 52%, #fabd2f 52% 76%, #83a598 76%); }
-.theme-swatch-oled { background: linear-gradient(135deg, #000000 0 65%, #22d3ee 65%); }
-.theme-swatch-glass { background: radial-gradient(circle at 30% 25%, #67e8f9, transparent 38%), linear-gradient(135deg, #0d1122 0 55%, #8b7cff 100%); }
-.theme-swatch-plex { background: linear-gradient(135deg, #0f0f0f 0 65%, #e5a00d 65%); }
-.theme-swatch-projector { background: linear-gradient(135deg, #15130f 0 65%, #f2a93b 65%); }
-.theme-swatch-video_store { background: linear-gradient(135deg, #10132b 0 50%, #ff4fa3 50% 75%, #58e1d4 75%); }
-.theme-swatch-custom { background: conic-gradient(#ff4fa3, #58e1d4, #f2a93b, #4f46e5, #ff4fa3); }
+.theme-swatch-light {
+  background: linear-gradient(135deg, #f8f9fa 0 65%, #4f46e5 65%);
+}
+
+.theme-swatch-dark {
+  background: linear-gradient(135deg, #212529 0 65%, #4a9eff 65%);
+}
+
+.theme-swatch-catppuccin_mocha {
+  background: linear-gradient(135deg, #1e1e2e 0 52%, #cba6f7 52% 76%, #89b4fa 76%);
+}
+
+.theme-swatch-dracula {
+  background: linear-gradient(135deg, #282a36 0 52%, #bd93f9 52% 76%, #ff79c6 76%);
+}
+
+.theme-swatch-nord {
+  background: linear-gradient(135deg, #2e3440 0 52%, #88c0d0 52% 76%, #eceff4 76%);
+}
+
+.theme-swatch-gruvbox {
+  background: linear-gradient(135deg, #282828 0 52%, #fabd2f 52% 76%, #83a598 76%);
+}
+
+.theme-swatch-oled {
+  background: linear-gradient(135deg, #000000 0 65%, #22d3ee 65%);
+}
+
+.theme-swatch-glass {
+  background: radial-gradient(circle at 30% 25%, #67e8f9, transparent 38%), linear-gradient(135deg, #0d1122 0 55%, #8b7cff 100%);
+}
+
+.theme-swatch-plex {
+  background: linear-gradient(135deg, #0f0f0f 0 65%, #e5a00d 65%);
+}
+
+.theme-swatch-projector {
+  background: linear-gradient(135deg, #15130f 0 65%, #f2a93b 65%);
+}
+
+.theme-swatch-video_store {
+  background: linear-gradient(135deg, #10132b 0 50%, #ff4fa3 50% 75%, #58e1d4 75%);
+}
+
+.theme-swatch-custom {
+  background: conic-gradient(#ff4fa3, #58e1d4, #f2a93b, #4f46e5, #ff4fa3);
+}
 
 /* Theme toggle icon swap: mirrors the dark/light/system resolution used for
    the --color-* tokens above, so the button's icon matches the active theme
@@ -735,6 +874,24 @@ html.light .theme-toggle-icon-moon {
 
 [x-cloak] {
   display: none !important;
+}
+
+[x-show^="activeModal ==="] {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+}
+
+[x-show^="activeModal ==="] {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
 }
 
 /* Navigation progress for boosted links.
@@ -781,6 +938,7 @@ html.light .theme-toggle-icon-moon {
 /* Movement is the signal here, so remove it when the reader asks for less
    motion and hold a steady bar instead. */
 @media (prefers-reduced-motion: reduce) {
+
   .nav-progress-bar,
   .nav-progress.is-complete .nav-progress-bar {
     transition: none;
@@ -927,7 +1085,7 @@ html.light .theme-toggle-icon-moon {
   gap: 0.75rem;
 }
 
-.preferences-grid > div {
+.preferences-grid>div {
   min-width: 0;
   margin: 0;
   padding: 0.8rem;
@@ -935,17 +1093,17 @@ html.light .theme-toggle-icon-moon {
   border-radius: 0.375rem;
 }
 
-.preferences-grid > div > div:first-child {
+.preferences-grid>div>div:first-child {
   min-width: 0;
 }
 
-.preferences-grid > div label,
-.preferences-grid > div > div:first-child label {
+.preferences-grid>div label,
+.preferences-grid>div>div:first-child label {
   line-height: 1.35;
 }
 
-.preferences-grid > div .relative > button,
-.preferences-section > .p-4 > button {
+.preferences-grid>div .relative>button,
+.preferences-section>.p-4>button {
   min-height: 2.25rem;
 }
 
@@ -1046,6 +1204,7 @@ html.light .theme-toggle-icon-moon {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .preferences-actions,
   .preferences-actions-status-dot {
     transition: none !important;
@@ -1067,11 +1226,11 @@ html.light .theme-toggle-icon-moon {
       "chips chips";
   }
 
-  .preferences-metadata-grid > div:nth-child(3) {
+  .preferences-metadata-grid>div:nth-child(3) {
     grid-column: 1 / -1;
   }
 
-  .preferences-metadata-grid > div:nth-child(3) > .grid {
+  .preferences-metadata-grid>div:nth-child(3)>.grid {
     gap: 0.75rem;
   }
 }
@@ -1081,7 +1240,7 @@ html.light .theme-toggle-icon-moon {
     grid-template-areas: none;
   }
 
-  .preferences-display-grid > div {
+  .preferences-display-grid>div {
     grid-area: auto !important;
   }
 
@@ -1090,12 +1249,12 @@ html.light .theme-toggle-icon-moon {
     flex-direction: column;
   }
 
-  .preferences-actions > div:last-child,
+  .preferences-actions>div:last-child,
   .preferences-actions button {
     width: 100%;
   }
 
-  .preferences-actions > div:last-child {
+  .preferences-actions>div:last-child {
     justify-content: flex-end;
   }
 }
@@ -1190,7 +1349,8 @@ html.light .theme-toggle-icon-moon {
 
 @media (max-width: 39.99rem) {
   .date-picker-popover {
-    inset-inline: 0.75rem;
+    left: max(0.75rem, var(--rail-left));
+    right: max(0.75rem, var(--rail-right));
     bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
     max-height: calc(100dvh - 1.5rem - env(safe-area-inset-bottom, 0px));
     border: 1px solid var(--color-border);
@@ -1331,6 +1491,9 @@ html.light .theme-toggle-icon-moon {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas: "poster" "header" "chips" "synopsis";
+  /* Match the flat-top header's spacing to the secondary content; the poster
+     can be the tallest item, so without this the sidebar heading touches it. */
+  margin-bottom: 0.5rem;
 }
 
 .detail-carousel-grid__poster {
@@ -1376,7 +1539,7 @@ html.light .theme-toggle-icon-moon {
    classes it needs for the non-carousel branch's sm:contents mobile
    reordering (see detail_score_and_actions.html); neutralize them here so
    they don't inflate this header row's height. */
-.detail-carousel-grid__header .shrink-0 > div {
+.detail-carousel-grid__header .shrink-0>div {
   margin-top: 0;
   margin-bottom: 0;
 }
@@ -1390,7 +1553,7 @@ html.light .theme-toggle-icon-moon {
    classes it needs for the non-carousel branch's sm:contents mobile
    reordering (see detail_score_and_actions.html); neutralize them here so
    they don't stack with this grid item's own margin-top. */
-.detail-carousel-grid__chips > div {
+.detail-carousel-grid__chips>div {
   margin-top: 0;
   margin-bottom: 0;
 }
@@ -1566,6 +1729,15 @@ html.light .theme-toggle-icon-moon {
       "synopsis";
   }
 
+  /* Web waits for the hero artwork before revealing its already-laid-out
+     controls; native coordinates its header data and image loading instead. */
+  .detail-carousel-grid.detail-hero-waiting .detail-carousel-grid__title,
+  .detail-carousel-grid.detail-hero-waiting .detail-carousel-grid__actions,
+  .detail-carousel-grid.detail-hero-waiting .detail-carousel-grid__chips,
+  .detail-carousel-grid.detail-hero-waiting .detail-mobile-hero {
+    visibility: hidden;
+  }
+
   .detail-carousel-grid:has(.detail-mobile-hero) .detail-carousel-grid__poster,
   .detail-carousel-grid.detail-hero-pending .detail-carousel-grid__poster {
     display: none;
@@ -1606,6 +1778,10 @@ html.light .theme-toggle-icon-moon {
     padding-top: 3.25rem;
   }
 
+  .detail-carousel-grid.detail-hero-pending .detail-carousel-grid__title {
+    padding-top: 3.25rem;
+  }
+
   .detail-carousel-grid:has(.detail-mobile-hero__logo) .detail-carousel-grid__title h1 {
     position: absolute;
     width: 1px;
@@ -1620,8 +1796,12 @@ html.light .theme-toggle-icon-moon {
     text-shadow: 0 1px 4px rgb(0 0 0 / 80%);
   }
 
+  /* The synopsis joins them: the hero is absolutely positioned and taller
+     than the header on tall phones, so an unpositioned synopsis paints
+     underneath it and its text is lost against the backdrop. */
   .detail-carousel-grid:has(.detail-mobile-hero) .detail-carousel-grid__chips,
-  .detail-carousel-grid:has(.detail-mobile-hero) .detail-carousel-grid__actions {
+  .detail-carousel-grid:has(.detail-mobile-hero) .detail-carousel-grid__actions,
+  .detail-carousel-grid:has(.detail-mobile-hero) .detail-carousel-grid__synopsis {
     position: relative;
     z-index: 1;
   }
@@ -1631,6 +1811,11 @@ html.light .theme-toggle-icon-moon {
      above it) or their content shows through the popup. */
   .detail-carousel-grid:has(.detail-mobile-hero) .detail-carousel-grid__actions {
     z-index: 3;
+  }
+
+  /* An open season menu must escape the title's lower stacking layer. */
+  .detail-carousel-grid:has(.detail-mobile-hero) .detail-carousel-grid__title:has([aria-haspopup="listbox"][aria-expanded="true"]) {
+    z-index: 4;
   }
 
   /* Hero metadata uses one wrapping line at every phone width. */
@@ -1648,7 +1833,7 @@ html.light .theme-toggle-icon-moon {
     display: inline;
   }
 
-  .detail-carousel-grid:has(.detail-mobile-hero):has(.detail-activity-mobile-meta) .detail-mobile-meta {
+  .detail-carousel-grid:has(.detail-mobile-hero):has([data-detail-activity-subtitle-root]) .detail-mobile-meta {
     display: none;
   }
 
@@ -1679,6 +1864,21 @@ html.light .theme-toggle-icon-moon {
 
   .detail-mobile-hero img {
     position: absolute;
+  }
+
+  .detail-mobile-hero__backdrop {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+
+  .detail-mobile-hero__backdrop [data-detail-backdrop-root] {
+    position: absolute;
+    inset: 0;
+  }
+
+  .detail-mobile-hero__backdrop:has([data-detail-backdrop-root][data-ready]) > img {
+    visibility: hidden;
   }
 
   .detail-mobile-hero__blur {
@@ -1747,6 +1947,10 @@ html.light .theme-toggle-icon-moon {
   }
 
   .detail-carousel-grid:has(.detail-mobile-hero__logo) .detail-carousel-grid__title {
+    padding-top: 6.75rem;
+  }
+
+  .detail-carousel-grid.detail-hero-pending .detail-carousel-grid__title {
     padding-top: 6.75rem;
   }
 
@@ -1875,10 +2079,6 @@ html.light .theme-toggle-icon-moon {
    rotated to landscape. Only the viewport becomes shorter; controls stay below
    the fold and remain available by scrolling. */
 @media (min-width: 600px) and (max-width: 767.98px) and (orientation: landscape) {
-  .app-topbar__inner {
-    padding-right: 1rem;
-  }
-
   .detail-carousel-grid:has(.detail-mobile-hero__logo) {
     --hero-line: calc(70vw - 6rem - var(--header-safe-top));
   }
@@ -1888,11 +2088,31 @@ html.light .theme-toggle-icon-moon {
   }
 }
 
+/* The web hero retains its server shell; the shared backdrop supplies the
+   measured fade endpoint so the logo and activity line can meet there. */
+@media (max-width: 767.98px) {
+  .detail-carousel-grid:has(.detail-mobile-hero__logo):has([data-detail-backdrop-root][data-ready]) {
+    grid-template-rows: max(0px, calc(var(--hero-content-line) - var(--hero-pad-y) - var(--hero-title-offset, 5.25rem) + 0.25rem)) auto;
+  }
+
+  .detail-carousel-grid:has(.detail-mobile-hero__logo):has([data-detail-backdrop-root][data-ready]) .detail-carousel-grid__title {
+    padding-top: 3.25rem;
+  }
+
+  .detail-carousel-grid:has(.detail-mobile-hero__logo):has([data-detail-backdrop-root][data-ready]) .detail-mobile-hero__logo {
+    top: calc(var(--hero-content-line) - 0.25rem);
+  }
+}
+
 /* The unfolded display's iOS status controls share the navigation row. Reserve
-   their width only when the device reports a top system inset. */
+   their width only when the device reports a top system inset. The Duo's clock
+   sits 5px above the row's middle, so lift the controls to match; the 3rem floor
+   leaves the shorter status bar of a tablet alone. */
 @media (min-width: 600px) and (max-width: 767.98px) and (orientation: portrait) {
   .app-topbar__inner {
     padding-right: max(1rem, var(--safe-right), min(8rem, calc(var(--safe-top) * 4)));
+    position: relative;
+    top: calc(-1 * clamp(0px, var(--safe-top) - 3rem, 5px));
   }
 }
 
@@ -1954,6 +2174,7 @@ html.light .theme-toggle-icon-moon {
 
   :is(.detail-carousel-grid, .detail-flat-top) .detail-score-card-row > .relative,
   :is(.detail-carousel-grid, .detail-flat-top) .detail-score-card-row > a.detail-provider-score-card,
+  :is(.detail-carousel-grid, .detail-flat-top) .detail-score-card-row > #detail-score-rt > a.detail-provider-score-card,
   :is(.detail-carousel-grid, .detail-flat-top) .detail-score-card-row > [id^="detail-score-chip-slot"]:has(.detail-derived-score-card),
   :is(.detail-carousel-grid, .detail-flat-top) .detail-personal-score-slot {
     flex: none;
@@ -1991,6 +2212,14 @@ html.light .theme-toggle-icon-moon {
   }
 
   :is(.detail-carousel-grid, .detail-flat-top) .detail-provider-score-card--opencritic {
+    --detail-card-accent: 251 146 60;
+  }
+
+  :is(.detail-carousel-grid, .detail-flat-top) .detail-provider-score-card--rt-tomatometer {
+    --detail-card-accent: 248 113 113;
+  }
+
+  :is(.detail-carousel-grid, .detail-flat-top) .detail-provider-score-card--rt-popcornmeter {
     --detail-card-accent: 251 146 60;
   }
 
@@ -2133,18 +2362,18 @@ html.light .theme-toggle-icon-moon {
 
   /* Reveal-on-hover only where there is a real hover; a tap leaves :hover stuck on touch. */
   @media (hover: hover) {
-    :is(.detail-carousel-grid, .detail-flat-top) .detail-provider-score-card.group:hover,
-    :is(.detail-carousel-grid, .detail-flat-top) .detail-provider-score-card.group:focus-within {
+    :is(.detail-carousel-grid, .detail-flat-top) .detail-provider-score-card.group:has(.detail-provider-score-card__prompt):hover,
+    :is(.detail-carousel-grid, .detail-flat-top) .detail-provider-score-card.group:has(.detail-provider-score-card__prompt):focus-within {
       grid-template-rows: 1.5rem 1.25rem 1rem;
     }
 
-    :is(.detail-carousel-grid, .detail-flat-top) .detail-provider-score-card.group:hover .detail-provider-score-card__graph,
-    :is(.detail-carousel-grid, .detail-flat-top) .detail-provider-score-card.group:focus-within .detail-provider-score-card__graph {
+    :is(.detail-carousel-grid, .detail-flat-top) .detail-provider-score-card.group:has(.detail-provider-score-card__prompt):hover .detail-provider-score-card__graph,
+    :is(.detail-carousel-grid, .detail-flat-top) .detail-provider-score-card.group:has(.detail-provider-score-card__prompt):focus-within .detail-provider-score-card__graph {
       grid-template-rows: 1.5rem 1.25rem 1rem;
     }
 
-    :is(.detail-carousel-grid, .detail-flat-top) .detail-provider-score-card.group:hover .detail-provider-score-card__prompt,
-    :is(.detail-carousel-grid, .detail-flat-top) .detail-provider-score-card.group:focus-within .detail-provider-score-card__prompt {
+    :is(.detail-carousel-grid, .detail-flat-top) .detail-provider-score-card.group:has(.detail-provider-score-card__prompt):hover .detail-provider-score-card__prompt,
+    :is(.detail-carousel-grid, .detail-flat-top) .detail-provider-score-card.group:has(.detail-provider-score-card__prompt):focus-within .detail-provider-score-card__prompt {
       max-height: 1rem;
       opacity: 1;
       transform: translateY(0);
@@ -2256,10 +2485,30 @@ html.light .theme-toggle-icon-moon {
     row-gap: 1rem;
     grid-template-columns: 250px minmax(0, 1fr);
     grid-template-areas: "poster header" "poster chips" "poster synopsis";
+    margin-bottom: 2rem;
   }
 
   .detail-carousel-grid__header {
     margin-top: 0;
+  }
+
+  /* Deferred galleries reserve their final rows before HTMX responds. The
+     hidden preview and strip keep the initial grid from switching after the
+     poster and metadata have already painted. */
+  .detail-carousel-pending {
+    visibility: hidden;
+  }
+
+  .detail-carousel-grid.detail-hero-pending #detail-carousel-logo-slot {
+    display: flex;
+    align-items: flex-end;
+    min-height: 7rem;
+  }
+
+  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) #detail-carousel-logo-slot:has(.detail-carousel-overview-logo) {
+    display: flex;
+    align-items: flex-end;
+    min-height: 7rem;
   }
 
   /* Carousel confirmed non-empty: expand to the carousel's own two-row
@@ -2353,11 +2602,11 @@ html.light .theme-toggle-icon-moon {
     min-height: 0;
   }
 
-  .detail-carousel-grid:has(.detail-carousel-overview-logo) {
+  .detail-carousel-grid:is(:has(.detail-carousel-overview-logo), :has(.video-channel-avatar)) {
     isolation: isolate;
   }
 
-  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)):has(.detail-carousel-overview-logo) {
+  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)):is(:has(.detail-carousel-overview-logo), :has(.video-channel-avatar):has(.detail-carousel-preview--overview)) {
     grid-template-areas:
       "poster preview"
       "strip strip"
@@ -2369,7 +2618,7 @@ html.light .theme-toggle-icon-moon {
     overflow-x: clip;
   }
 
-  .detail-carousel-grid:has(.detail-carousel-overview-logo) .detail-carousel-grid__poster {
+  .detail-carousel-grid:is(:has(.detail-carousel-overview-logo), :has(.video-channel-avatar)) .detail-carousel-grid__poster {
     position: relative;
     z-index: 2;
   }
@@ -2393,11 +2642,47 @@ html.light .theme-toggle-icon-moon {
     width: 100%;
   }
 
-  .detail-carousel-grid:has(.detail-carousel-preview--overview) .detail-carousel-grid__header > .min-w-0 > :not([id^="detail-activity-subtitle-slot"], #detail-carousel-logo-slot) {
+  .detail-carousel-grid:has(.detail-carousel-overview-logo):has(.detail-carousel-preview--overview) .detail-carousel-grid__header > .min-w-0 > :not([id^="detail-activity-subtitle-slot"], #detail-carousel-logo-slot, .detail-season-switcher) {
     display: none;
   }
 
-  .detail-carousel-grid:has(.detail-carousel-preview--overview) #detail-carousel-logo-slot {
+  /* A season page keeps its season picker over the artwork, so a logo does not
+     hide the only way to reach another season. */
+  .detail-carousel-grid:has(.detail-carousel-preview--overview) .detail-season-switcher {
+    position: relative;
+    z-index: 50;
+  }
+
+  .detail-carousel-grid:has(.detail-carousel-preview--overview) .detail-season-switcher [aria-haspopup="listbox"] {
+    color: white;
+    text-shadow: 0 1px 4px rgb(0 0 0 / 80%);
+  }
+
+  /* The season picker and its dates stay on one line; long dates shorten. */
+  .detail-season-switcher [aria-haspopup="listbox"] {
+    flex-shrink: 0;
+  }
+
+  .detail-season-switcher .detail-season-progress-history {
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  /* Over the artwork the dot and dates need the same white, heavy-shadow text
+     as the picker; gray on gray was unreadable on bright backdrops. */
+  .detail-carousel-grid:has(.detail-carousel-preview--overview) .detail-season-switcher [aria-haspopup="listbox"],
+  .detail-carousel-grid:has(.detail-carousel-preview--overview) .detail-season-switcher .detail-season-progress-leading-separator,
+  .detail-carousel-grid:has(.detail-carousel-preview--overview) .detail-season-switcher .detail-season-progress-history span {
+    color: white;
+    text-shadow: 0 1px 3px rgb(0 0 0 / 90%), 0 0 8px rgb(0 0 0 / 70%);
+  }
+
+  .detail-carousel-grid:has(.detail-carousel-preview--overview) .detail-season-switcher .detail-season-progress-leading-separator {
+    margin-inline: 0.5rem 0.375rem;
+  }
+
+  .detail-carousel-grid:has(.detail-carousel-overview-logo):has(.detail-carousel-preview--overview) #detail-carousel-logo-slot {
     display: block;
     margin-bottom: 0.75rem;
   }
@@ -2408,7 +2693,12 @@ html.light .theme-toggle-icon-moon {
     text-shadow: 0 1px 4px rgb(0 0 0 / 80%);
   }
 
-  .detail-carousel-grid:has(.detail-carousel-preview--overview) .detail-carousel-grid__header * {
+  /* The overlay is click-through so the carousel arrows beneath it work. Only
+     its controls take clicks; wide wrappers such as the logo slot must not. */
+  /* Open popovers ([x-show]: links, tags, Seerr, More) take the pointer too,
+     so the gaps between their items do not fall through to the preview and
+     close them. */
+  .detail-carousel-grid:has(.detail-carousel-preview--overview) .detail-carousel-grid__header :is(a, button, input, select, textarea, label, summary, [role="button"], [role="link"], [role="menuitem"], [tabindex], [x-show]) {
     pointer-events: auto;
   }
 
@@ -2526,6 +2816,16 @@ html.light .theme-toggle-icon-moon {
     filter: drop-shadow(0 2px 8px rgb(0 0 0 / 70%));
   }
 
+  /* A season's logo stands in for its title, so it links to the show like the
+     title does. The link takes the logo's box so the clickable area matches. */
+  .detail-carousel-overview-logo-link {
+    display: block;
+    width: min(40%, 32rem);
+  }
+
+  .detail-carousel-overview-logo-link > .detail-carousel-overview-logo {
+    width: 100%;
+  }
 
   .detail-carousel-strip-wrap {
     grid-area: strip;
@@ -2652,6 +2952,7 @@ html.light .theme-toggle-icon-moon {
 
   .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) .detail-score-card-row > .relative,
   .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) .detail-score-card-row > a.detail-provider-score-card,
+  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) .detail-score-card-row > #detail-score-rt > a.detail-provider-score-card,
   .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) .detail-score-card-row > [id^="detail-score-chip-slot"]:has(.detail-derived-score-card),
   .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) .detail-personal-score-slot {
     flex: none;
@@ -2675,8 +2976,8 @@ html.light .theme-toggle-icon-moon {
     transition: grid-template-rows 180ms ease;
   }
 
-  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) .detail-provider-score-card.group:hover,
-  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) .detail-provider-score-card.group:focus-within {
+  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) .detail-provider-score-card.group:has(.detail-provider-score-card__prompt):hover,
+  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) .detail-provider-score-card.group:has(.detail-provider-score-card__prompt):focus-within {
     grid-template-rows: 1.5rem 1.25rem 1rem;
   }
 
@@ -2694,6 +2995,14 @@ html.light .theme-toggle-icon-moon {
   }
 
   .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) .detail-provider-score-card--opencritic {
+    --detail-card-accent: 251 146 60;
+  }
+
+  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) .detail-provider-score-card--rt-tomatometer {
+    --detail-card-accent: 248 113 113;
+  }
+
+  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) .detail-provider-score-card--rt-popcornmeter {
     --detail-card-accent: 251 146 60;
   }
 
@@ -2718,8 +3027,8 @@ html.light .theme-toggle-icon-moon {
     transition: grid-template-rows 180ms ease;
   }
 
-  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) .detail-provider-score-card.group:hover .detail-provider-score-card__graph,
-  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) .detail-provider-score-card.group:focus-within .detail-provider-score-card__graph {
+  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) .detail-provider-score-card.group:has(.detail-provider-score-card__prompt):hover .detail-provider-score-card__graph,
+  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) .detail-provider-score-card.group:has(.detail-provider-score-card__prompt):focus-within .detail-provider-score-card__graph {
     grid-template-rows: 1.5rem 1.25rem 1rem;
   }
 
@@ -2754,8 +3063,8 @@ html.light .theme-toggle-icon-moon {
     pointer-events: none;
   }
 
-  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) .detail-provider-score-card.group:hover .detail-provider-score-card__prompt,
-  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) .detail-provider-score-card.group:focus-within .detail-provider-score-card__prompt {
+  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) .detail-provider-score-card.group:has(.detail-provider-score-card__prompt):hover .detail-provider-score-card__prompt,
+  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) .detail-provider-score-card.group:has(.detail-provider-score-card__prompt):focus-within .detail-provider-score-card__prompt {
     max-height: 1rem;
     opacity: 1;
     transform: translateY(0);
@@ -2909,18 +3218,52 @@ html.light .theme-toggle-icon-moon {
   color: var(--color-text);
 }
 
+.detail-progress-card__sub {
+  margin-left: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
 .detail-progress-card__bar {
+  position: relative;
   height: 0.5rem;
-  overflow: hidden;
   border-radius: 9999px;
   background: var(--color-surface-muted);
 }
 
-.detail-progress-card__bar > span {
+.detail-progress-card__bar > span:not(.progress-glow) {
   display: block;
   height: 100%;
   border-radius: inherit;
   background: #10b981;
+}
+
+/* An open rewatch pass: a bright glowing line drawn over the watched-once bar. */
+.progress-glow {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 9999px;
+  background: #a7f3d0;
+  box-shadow: 0 0 6px 1px rgb(110 231 183 / 85%), 0 0 14px 3px rgb(16 185 129 / 55%);
+  animation: progress-glow 2.4s ease-in-out infinite;
+}
+
+/* The same glow on an episode already watched again in the open pass. */
+.progress-glow-chip {
+  box-shadow: 0 0 6px 1px rgb(110 231 183 / 70%);
+}
+
+@keyframes progress-glow {
+  50% {
+    box-shadow: 0 0 9px 2px rgb(110 231 183 / 100%), 0 0 20px 5px rgb(16 185 129 / 70%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-glow {
+    animation: none;
+  }
 }
 
 .detail-progress-card__value {
@@ -3035,6 +3378,12 @@ html.light .theme-toggle-icon-moon {
 }
 
 /* https://tailwindcss.com/docs/upgrade-guide#hover-styles-on-mobile */
+/* Device poses (docs/architecture/device-poses.md). The web has no hinge, so a pose is the window's size: one small
+   screen is closed, a window with room for two screens is open. Same thresholds as frontend/ui/devicePose.js. */
+@custom-variant pose-closed (@media (max-width: 599.98px), (max-height: 599.98px));
+@custom-variant pose-open (@media (min-width: 600px) and (min-height: 600px));
+@custom-variant pose-vertical (@media (orientation: portrait));
+@custom-variant pose-horizontal (@media (orientation: landscape));
 @custom-variant hover-tap (&:hover);
 @custom-variant parent-hover-tap (.hover-tap:hover &);
 
@@ -3120,6 +3469,58 @@ html.light .theme-toggle-icon-moon {
   z-index: 6;
 }
 
+/* Desktop has room for the expanded status; touch cards keep their compact badge. */
+.media-quick-status { display: none; }
+@media (hover: hover) and (pointer: fine) and (min-width: 601px) {
+  .media-quick-status-original { display: none; }
+  .media-quick-status { display: block; position: absolute; top: 8px; left: 8px; z-index: 31; }
+  .media-quick-status-button { display: flex; align-items: center; gap: 0; height: 24px; padding: 4px 8px;
+    color: white; background: rgba(17, 24, 39, .9); border-radius: 6px; box-shadow: 0 4px 6px #0004; }
+  .media-quick-status-icon { flex: none; width: 16px; height: 16px; line-height: 16px; }
+  .media-quick-status-label { display: block; max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap;
+    font-size: 12px; transition: max-width .2s ease, opacity .2s ease, margin .2s ease; }
+  .media-quick-status-active .media-quick-status-label { max-width: 130px; opacity: 1; margin-left: 6px; }
+  .media-card-visual [data-next-episode="true"] { transition: opacity .2s ease; }
+  .media-quick-status-active [data-next-episode="true"] { opacity: 0; pointer-events: none; }
+}
+.media-quick-status-error { position: absolute; z-index: 32; top: 36px; left: 8px; right: 8px;
+  padding: 4px; color: white; background: #991b1b; font-size: 12px; }
+/* Touch screens keep the short chip. */
+.media-card-next-more { display: none; }
+
+/* The Next Episode chip widens on hover, like the status badge, and the status
+   badge hides to make room. The shared start of the two wordings stays put; the
+   short tail ("ep") closes while the long tail ("Episode: S01E03") opens. */
+@media (hover: hover) and (pointer: fine) and (min-width: 601px) {
+  .media-card-next-rest, .media-card-next-more { display: inline-block; vertical-align: top; overflow: hidden;
+    white-space: nowrap; transition: max-width .16s ease, opacity .16s ease; }
+  .media-card-next-rest { max-width: var(--next-rest-width, 8rem); }
+  .media-card-next-more.media-card-next-more { display: inline-block; max-width: 0; opacity: 0; }
+  [data-next-episode="true"]:hover .media-card-next-rest { max-width: 0; opacity: 0; }
+  [data-next-episode="true"]:hover .media-card-next-more { max-width: var(--next-more-width, 14rem); opacity: 1; }
+  .media-card-visual :is(.media-quick-status, .media-status-chip) { transition: opacity .12s ease; }
+  .media-card-visual:has([data-next-episode="true"]:hover) :is(.media-quick-status, .media-status-chip) {
+    opacity: 0; pointer-events: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .media-quick-status-label, .media-card-visual [data-next-episode="true"],
+  .media-card-next-rest, .media-card-next-more { transition: none; }
+}
+
+.media-card-next-episode-compact {
+  display: none;
+}
+
+@media (max-width: 600px), (orientation: landscape) and (pointer: coarse) and (max-width: 1000px) and (max-height: 720px), (orientation: landscape) and (hover: none) and (max-width: 1000px) and (max-height: 720px) {
+  body[data-mobile-grid="compact"] .media-card-next-episode-full {
+    display: none;
+  }
+
+  body[data-mobile-grid="compact"] .media-card-next-episode-compact {
+    display: inline;
+  }
+}
+
 [data-quick-season-mobile="false"] .media-card-progress {
   display: none !important;
 }
@@ -3202,6 +3603,19 @@ html.light .theme-toggle-icon-moon {
   height: 100%;
 }
 
+/* Every wrapper between the card and its image fills the card, so artwork that
+   is not 2:3 still covers the card down to the bottom edge. */
+:is(.search-result-card, .search-result-card-square) .media-card-visual,
+:is(.search-result-card, .search-result-card-square) .media-card-visual>:is(a, div.cursor-pointer):first-child {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+:is(.search-result-card, .search-result-card-square) .media-card-visual {
+  position: relative;
+}
+
 .search-result-card .media-card-poster {
   width: 100%;
   height: 100%;
@@ -3229,7 +3643,9 @@ html.light .theme-toggle-icon-moon {
   line-clamp: 3;
   line-height: var(--card-title-line);
   position: relative;
-  transition: color 0.2s ease;
+  /* No colour fade: the one-line ::before and this text are the same words, and
+     cross-fading them dipped the title to about two thirds brightness. */
+  transition: none;
 }
 
 .search-result-card .media-card-title[title] {
@@ -3247,7 +3663,7 @@ html.light .theme-toggle-icon-moon {
   text-overflow: ellipsis;
   color: #fff;
   pointer-events: none;
-  transition: opacity 0.15s ease;
+  transition: none;
 }
 
 .search-result-card:hover .media-card-title[title] {
@@ -3256,10 +3672,16 @@ html.light .theme-toggle-icon-moon {
 
 .search-result-card:hover .media-card-title[title]:hover {
   color: var(--color-indigo-400, #818cf8);
+  transition: color 0.2s ease;
 }
 
 .search-result-card:hover .media-card-title[title]::before {
   opacity: 0;
+}
+
+/* A title cut at a word boundary by the card (see useRestTitle). */
+.search-result-card .media-card-title[data-rest-title]::before {
+  content: attr(data-rest-title);
 }
 
 .search-result-card .media-card-body {
@@ -3349,7 +3771,9 @@ html.light .theme-toggle-icon-moon {
   line-clamp: 3;
   line-height: var(--card-title-line);
   position: relative;
-  transition: color 0.2s ease;
+  /* No colour fade: the one-line ::before and this text are the same words, and
+     cross-fading them dipped the title to about two thirds brightness. */
+  transition: none;
 }
 
 .search-result-card-square .media-card-title[title] {
@@ -3367,7 +3791,7 @@ html.light .theme-toggle-icon-moon {
   text-overflow: ellipsis;
   color: #fff;
   pointer-events: none;
-  transition: opacity 0.15s ease;
+  transition: none;
 }
 
 .search-result-card-square:hover .media-card-title[title] {
@@ -3376,10 +3800,16 @@ html.light .theme-toggle-icon-moon {
 
 .search-result-card-square:hover .media-card-title[title]:hover {
   color: var(--color-indigo-400, #818cf8);
+  transition: color 0.2s ease;
 }
 
 .search-result-card-square:hover .media-card-title[title]::before {
   opacity: 0;
+}
+
+/* A title cut at a word boundary by the card (see useRestTitle). */
+.search-result-card-square .media-card-title[data-rest-title]::before {
+  content: attr(data-rest-title);
 }
 
 /*
@@ -3535,6 +3965,7 @@ html.light .theme-toggle-icon-moon {
 }
 
 @supports (interpolate-size: allow-keywords) {
+
   .search-result-card .media-card-year,
   .search-result-card-square .media-card-year {
     interpolate-size: allow-keywords;
@@ -3574,6 +4005,7 @@ html.light .theme-toggle-icon-moon {
  * so nothing moves until the card is actually opened.
  */
 @media (pointer: coarse) {
+
   .search-result-card:hover .media-card-title-row,
   .search-result-card-square:hover .media-card-title-row {
     max-height: calc(var(--card-title-rest-lines, 1) * var(--card-title-line));
@@ -3621,6 +4053,7 @@ html.light .theme-toggle-icon-moon {
   }
 
   @supports (interpolate-size: allow-keywords) {
+
     .search-result-card.media-card-revealed:not(.media-card-subtitle-always) .media-card-year,
     .search-result-card-square.media-card-revealed:not(.media-card-subtitle-always) .media-card-year {
       max-height: max-content;
@@ -3718,9 +4151,11 @@ html.light .theme-toggle-icon-moon {
   max-height: none;
   margin-top: 0.25rem;
   opacity: 1;
-  color: #fff;
-  font-weight: 600;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+  /* Same type as the hover subtitle, so a line that is always visible and one
+     that appears on hover look alike. */
+  color: rgba(255, 255, 255, 0.82);
+  font-weight: 400;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
 }
 
 .stat-scroll-safe.stat-tooltip-safe {
@@ -3928,7 +4363,9 @@ html.light .theme-toggle-icon-moon {
 
   .media-filter-toolbar {
     display: grid !important;
-    grid-template-columns: repeat(3, fit-content(9rem)) auto;
+    /* The shared filter bar is one child that lays out its own three dropdowns
+       on one row; give it the full width left of the settings button. */
+    grid-template-columns: minmax(0, 1fr) auto;
     column-gap: calc(var(--spacing) * 1);
     row-gap: 0;
     align-items: center;
@@ -4057,8 +4494,10 @@ html.light .theme-toggle-icon-moon {
 
 /* Keep phone cards the same size when rotating or unfolding: extra width
    reveals more cards. Only screens too narrow for the preferred column count
-   reduce the size. Touch tablets share these widths in either orientation. */
-@media (max-width: 768px), (pointer: coarse) and (max-width: 1600px) and (max-height: 1100px), (hover: none) and (max-width: 1600px) and (max-height: 1100px) {
+   reduce the size. Tablets keep the desktop card size: their extra room goes
+   to more cards, not smaller ones, and phone-sized cards leave the progress
+   controls wider than the card. */
+@media (max-width: 600px), (orientation: landscape) and (pointer: coarse) and (max-width: 1000px) and (max-height: 720px), (orientation: landscape) and (hover: none) and (max-width: 1000px) and (max-height: 720px) {
   body {
     --card-cols: 3;
     --card-cap: 6.75rem;
@@ -4072,10 +4511,21 @@ html.light .theme-toggle-icon-moon {
   [data-mobile-grid] .media-grid,
   [data-mobile-grid] .detail-media-grid {
     grid-template-columns: repeat(auto-fill, min(calc((100% - (var(--card-cols) - 1) * 0.75rem) / var(--card-cols)), var(--card-cap))) !important;
+    justify-content: center;
   }
 
   [data-mobile-grid] .home-row-card {
     width: min(calc((100% - (var(--card-cols) - 1) * 1rem) / var(--card-cols)), var(--card-cap)) !important;
+  }
+}
+
+/* Ordinary phones (up to 480px, e.g. 440px iPhone Pro Max) fill the row with the preferred
+   column count instead of capping cards and leaving blank space on the right. The cap only
+   applies from 481px, the unfolded Duo and tablets, where extra width should add cards. */
+@media (max-width: 480px) {
+  body[data-mobile-grid] {
+    --card-cap: 100vw;
+    --card-video-cap: 100vw;
   }
 }
 
@@ -4229,8 +4679,26 @@ html.light .theme-toggle-icon-moon {
   transition: opacity 150ms ease-in-out;
 }
 
+/* Follow the tracking fragment as HTMX updates an episode in place. */
+.episode-card-actions:has([data-episode-has-data="true"]) {
+  grid-column: 2;
+  justify-self: end;
+}
+
+/* Centered under the text on mobile only; right-aligned from the md breakpoint. */
+@media (min-width: 768px) {
+  .episode-card-actions {
+    justify-self: end;
+  }
+}
+
 .media-card-rate-empty .media-card-rate-star svg {
+  /* An outline star. The icon has no stroke of its own, so without this the
+     empty star was invisible even when shown. */
   fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linejoin: round;
 }
 
 .media-card-rate-empty:focus-visible {
@@ -4238,7 +4706,8 @@ html.light .theme-toggle-icon-moon {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .media-card:hover .media-card-rate-empty {
+  .media-card:hover .media-card-rate-empty,
+  .episode-card:hover .media-card-rate-empty {
     opacity: 1;
   }
 }
@@ -4330,11 +4799,20 @@ button.tier-label:focus-visible .tier-label-edit {
   padding: 0.375rem;
 }
 
+/* Every title rests on one line so all tiles share a baseline; hover lets a long
+   title wrap. The line height matches .media-card-title below. */
 .tier-tile .search-result-card .media-card-title-row,
 .tier-tile .search-result-card:hover .media-card-title-row {
   flex-wrap: wrap;
   gap: 0 0.25rem;
-  max-height: none;
+}
+
+.tier-tile .search-result-card .media-card-title-row {
+  max-height: calc(var(--card-title-rest-lines, 1) * 1.2 * 0.6875rem);
+}
+
+.tier-tile .search-result-card:hover .media-card-title-row {
+  max-height: calc(var(--card-title-hover-lines, 3) * 1.2 * 0.6875rem);
 }
 
 .tier-tile .media-card-title {
@@ -4397,4 +4875,371 @@ button.tier-label:focus-visible .tier-label-edit {
   .tier-tile {
     width: 4.25rem;
   }
+}
+
+/* Video thumbnails retain their image; only dedicated video rows are wide. */
+.search-result-card.video-card-landscape {
+  aspect-ratio: 16 / 9;
+}
+.search-result-card.video-card .media-card-poster {
+  object-fit: contain !important;
+}
+
+/* Landscape video needs more width than poster artwork at the same density. */
+.media-grid.media-grid-video {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)) !important;
+}
+.home-row-card.home-row-card-video {
+  width: 17rem;
+}
+/* Mixed shelves share the poster height while retaining native artwork shapes. */
+.home-row-card.home-row-card-mixed-square {
+  width: 16.5rem;
+}
+.home-row-card.home-row-card-mixed-video {
+  width: 29.333333rem;
+}
+.home-row-card-mixed-video .video-card {
+  aspect-ratio: 16 / 9;
+}
+@media (max-width: 600px), (orientation: landscape) and (pointer: coarse) and (max-width: 1000px) and (max-height: 720px), (orientation: landscape) and (hover: none) and (max-width: 1000px) and (max-height: 720px) {
+  [data-mobile-grid] .media-grid.media-grid-video {
+    grid-template-columns: repeat(auto-fill, min(calc((100% - 0.75rem) / 2), var(--card-video-cap, 10.5rem))) !important;
+  }
+  [data-mobile-grid] .home-row-card.home-row-card-video {
+    width: min(calc((100% - 1rem) / 2), var(--card-video-cap, 10.5rem)) !important;
+  }
+  [data-mobile-grid] .home-row-card.home-row-card-mixed-square {
+    width: calc(min((100% - (var(--card-cols) - 1) * 1rem) / var(--card-cols), var(--card-cap)) * 1.5) !important;
+  }
+  [data-mobile-grid] .home-row-card.home-row-card-mixed-video {
+    width: calc(min((100% - (var(--card-cols) - 1) * 1rem) / var(--card-cols), var(--card-cap)) * 8 / 3) !important;
+  }
+}
+
+/* Video channels use square artwork in the shared details layout. */
+.video-channel-avatar {
+  aspect-ratio: 1;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 4rem;
+}
+@media (min-width: 768px) {
+  .detail-carousel-grid:has(.video-channel-avatar):has(.detail-carousel-preview--overview) .detail-carousel-grid__title {
+    color: white;
+    text-shadow: 0 1px 4px rgb(0 0 0 / 80%);
+  }
+}
+
+/* The column button is the same square as the settings gear beside the title:
+   40px, 6px corners, icon centred. The filter toolbar's mobile rules size every
+   button in a .filter-control, so this repeats them at higher specificity. */
+.media-column-button,
+.filter-toolbar .filter-control>button.media-column-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0 !important;
+  border-radius: 6px;
+  border-color: var(--color-border);
+}
+
+/*
+ * The hover darkening is a brightness filter on the poster rather than a black
+ * layer over it. The card clips everything to its rounded corners, and each
+ * layer is anti-aliased on its own, so a separate black layer let the bright
+ * poster show through at the corner pixels. One filtered image has one edge.
+ */
+.media-card-poster {
+  transition:
+    filter 0.14s ease-out,
+    transform var(--motion-duration) var(--motion-ease),
+    box-shadow var(--motion-duration) var(--motion-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .media-card:hover .media-card-visual:has(.media-card-overlay) .media-card-poster {
+    filter: brightness(0.5);
+  }
+}
+
+.media-card-visual:has(.media-card-overlay-revealed) .media-card-poster {
+  filter: brightness(0.5);
+}
+
+/*
+ * Corner pixels. A grid card's poster fills the card, and the card clips its
+ * layers to the rounded corners one at a time. The card's own background and
+ * the poster both showed through at the anti-aliased edge as a light arc. The
+ * card background is not needed behind a full-bleed poster, and the poster is
+ * clipped a hair inside the card's 12px corner so it never reaches that edge.
+ */
+:is(.search-result-card, .search-result-card-square).media-card {
+  background-color: transparent !important;
+}
+
+:is(.search-result-card, .search-result-card-square) .media-card-poster {
+  clip-path: inset(0 round 13px);
+}
+
+/*
+ * Square cards (podcasts, music) have little room above the text. The hover
+ * buttons take the space above the text block instead of the card's centre, so
+ * a three-line title pushes them up and never covers them. The overlay stops
+ * where the text starts (--card-body-h, kept current by the card), which also
+ * keeps the title and its link clickable.
+ */
+.search-result-card-square .media-card-overlay {
+  /* From the inside of the 3px hover outline to the top of the title's tallest
+     letters: the text block's height less its 12px of top padding and the 4px
+     between the title box and its glyphs (14px type in a 20px line). The
+     buttons centre in that gap, so the space above and below them is equal. */
+  inset: 3px 0 calc(var(--card-body-h, 0px) - 0.75rem - 4px) 0;
+  /* Above the text block's scrim (z-10), which fades up over the artwork and
+     was tinting the buttons. The overlay no longer covers the title, so this
+     cannot block it. */
+  z-index: 11;
+}
+
+/* An installed iOS PWA can come back from a rotation with a window shorter than the
+   large viewport, drawn lower by the difference (pose.web.js sets data-viewport-inset
+   to that many pixels). The strip above it is painted with the canvas colour, so give
+   it the header's: the header then reaches the top of the screen. */
+html[data-viewport-inset] {
+  background-color: var(--color-sidebar);
+}
+
+/* Unfolded and upright in the installed app, the Duo's clock and Wi-Fi sit in the top
+   right corner, about 22px below the middle of a header that starts at the very top, and
+   location, recording and call indicators grow that cluster leftward to about 220px. The
+   system insets that would say so read 0 after a rotation (#2354) and a page cannot see
+   the indicators, so use the pose: drop the header onto their row and reserve their widest
+   case. The padding eases so the layout does not snap when the pose settles. */
+@media (min-width: 600px) and (max-width: 767.98px) and (orientation: portrait) and (display-mode: standalone) {
+  html[data-pose="open-vertical"] {
+    --header-safe-top: 1.375rem;
+  }
+
+  html[data-pose="open-vertical"] .app-topbar__inner {
+    padding-right: max(1rem, var(--safe-right), 15rem);
+  }
+}
+
+/* The offsets above change as a rotation settles, in either direction. Easing them in
+   every orientation (this is not inside the media query, which stops matching at the
+   instant of the change) turns a snap of a few pixels into a short glide. */
+.app-topbar {
+  transition: padding-top 200ms ease-out;
+}
+
+.app-topbar__inner {
+  transition: top 200ms ease-out, padding-right 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-topbar,
+  .app-topbar__inner {
+    transition: none;
+  }
+}
+
+/* The large viewport height as a computed length, for pose.web.js to compare with the
+   window's height (data-viewport-inset). */
+@property --viewport-lvh {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+:root {
+  --viewport-lvh: 100lvh;
+}
+
+/*
+ * Shared Markdown article typography (#2449): one prose treatment for
+ * rendered notes and published reviews. Content flows on the page
+ * background at a comfortable reading measure; colours come from the
+ * theme tokens so every Floppy theme (light and dark) reads correctly.
+ * The renderer in frontend/ui/MarkdownPreview.web.jsx emits bare
+ * elements wrapped in .floppy-article; this block styles them.
+ */
+.floppy-article {
+  max-width: 68ch;
+  font-size: clamp(1rem, 0.96rem + 0.18vw, 1.125rem);
+  line-height: 1.7;
+  color: var(--color-text-secondary);
+  overflow-wrap: break-word;
+}
+
+.floppy-article > :first-child {
+  margin-top: 0;
+}
+
+.floppy-article > :last-child {
+  margin-bottom: 0;
+}
+
+.floppy-article p {
+  margin: 0 0 1.25em;
+}
+
+.floppy-article h1,
+.floppy-article h2,
+.floppy-article h3,
+.floppy-article h4,
+.floppy-article h5,
+.floppy-article h6 {
+  color: var(--color-text);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  margin: 1.6em 0 0.6em;
+}
+
+.floppy-article h1 {
+  font-size: 1.9em;
+}
+
+.floppy-article h2 {
+  font-size: 1.55em;
+}
+
+.floppy-article h3 {
+  font-size: 1.3em;
+}
+
+.floppy-article h4 {
+  font-size: 1.15em;
+}
+
+.floppy-article h5 {
+  font-size: 1em;
+}
+
+.floppy-article h6 {
+  font-size: 0.9em;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.floppy-article a {
+  color: var(--color-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.floppy-article a:hover {
+  color: var(--color-link-hover, var(--color-link));
+}
+
+.floppy-article strong {
+  color: var(--color-text);
+  font-weight: 700;
+}
+
+.floppy-article ul,
+.floppy-article ol {
+  margin: 0 0 1.25em;
+  padding-left: 1.6em;
+}
+
+.floppy-article ul {
+  list-style-type: disc;
+}
+
+.floppy-article ol {
+  list-style-type: decimal;
+}
+
+.floppy-article li {
+  margin: 0.3em 0;
+}
+
+.floppy-article li > ul,
+.floppy-article li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0;
+}
+
+.floppy-article blockquote {
+  margin: 1.5em 0;
+  padding-left: 1em;
+  border-left: 3px solid var(--color-surface-border);
+  color: var(--color-text-muted);
+}
+
+.floppy-article img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1.5em auto;
+  border-radius: 0.5rem;
+}
+
+.floppy-article hr {
+  border: 0;
+  border-top: 1px solid var(--color-surface-border);
+  margin: 2em 0;
+}
+
+.floppy-article code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  background-color: var(--color-surface-dim);
+  color: var(--color-text);
+  padding: 0.15em 0.35em;
+  border-radius: 0.375rem;
+  overflow-wrap: anywhere;
+}
+
+.floppy-article pre {
+  margin: 1.5em 0;
+  padding: 1em 1.25em;
+  background-color: var(--color-surface-dim);
+  border: 1px solid var(--color-surface-border);
+  border-radius: 0.5rem;
+  overflow-x: auto;
+}
+
+.floppy-article pre code {
+  background-color: transparent;
+  padding: 0;
+  overflow-wrap: normal;
+}
+
+.floppy-article .floppy-article-table {
+  overflow-x: auto;
+  margin: 1.5em 0;
+}
+
+.floppy-article table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.92em;
+  line-height: 1.5;
+}
+
+.floppy-article th,
+.floppy-article td {
+  border: 1px solid var(--color-surface-border);
+  padding: 0.55em 0.8em;
+  text-align: left;
+  vertical-align: top;
+}
+
+.floppy-article th {
+  background-color: var(--color-surface-dim);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.floppy-article del {
+  text-decoration-line: line-through;
 }

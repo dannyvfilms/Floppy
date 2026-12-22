@@ -34,7 +34,8 @@ from lists.views_helpers import (
     _extract_list_search_results,
     _list_item_title_fields_from_metadata,
     _maybe_backfill_episode_title,
-    list_has_item_identity,
+    add_list_item_once,
+    list_metadata_language,
 )
 
 logger = logging.getLogger(__name__)
@@ -55,6 +56,8 @@ def add_list_item_page(request, list_id):
     )
 
     if not custom_list.user_can_edit(request.user):
+        if custom_list.user_can_view(request.user):
+            return HttpResponse(status=403)
         msg = "You do not have permission to add items to this list"
         raise Http404(msg)
 
@@ -100,6 +103,8 @@ def add_list_item_search(request, list_id):
     )
 
     if not custom_list.user_can_edit(request.user):
+        if custom_list.user_can_view(request.user):
+            return HttpResponse(status=403)
         msg = "You do not have permission to add items to this list"
         raise Http404(msg)
 
@@ -124,7 +129,12 @@ def add_list_item_search(request, list_id):
         episode_number = request.GET.get("episode_number")
 
         try:
-            media_metadata = services.get_media_metadata(media_type, media_id, source)
+            media_metadata = services.get_media_metadata(
+                media_type,
+                media_id,
+                source,
+                language=list_metadata_language(request.user),
+            )
         except Exception as exc:
             logger.exception(
                 "Quick add preview failed: list_id=%s media_type=%s media_id=%s",
@@ -199,7 +209,14 @@ def add_list_item_search(request, list_id):
     source = config.get_default_source_name(media_type).value
 
     try:
-        data = services.search(media_type, query, page, source)
+        data = services.search(
+            media_type,
+            query,
+            page,
+            source,
+            user=request.user,
+            language=list_metadata_language(request.user),
+        )
     except Exception as exc:
         logger.exception(
             "Quick add search failed: list_id=%s media_type=%s query=%s",
@@ -256,6 +273,8 @@ def add_list_item_submit(request, list_id):
     )
 
     if not custom_list.user_can_edit(request.user):
+        if custom_list.user_can_view(request.user):
+            return HttpResponse(status=403)
         messages.error(
             request, gettext("You do not have permission to edit this list.")
         )
@@ -286,6 +305,15 @@ def add_list_item_submit(request, list_id):
     season_number = int(season_number) if season_number else None
     episode_number = int(episode_number) if episode_number else None
 
+    if media_type == MediaTypes.PODCAST.value and episode_number is None:
+        # Search results carry the provider id (iTunes id / feed URL); tracked
+        # shows are stored under their podcast_uuid, as lists_modal resolves.
+        from app.services.podcast_import import resolve_show_for_media_id
+
+        show = resolve_show_for_media_id(media_id, source=source)
+        if show is not None:
+            media_id = show.podcast_uuid
+
     item = find_item_across_buckets(
         user=request.user,
         media_id=media_id,
@@ -295,7 +323,11 @@ def add_list_item_submit(request, list_id):
         episode_number=episode_number,
     )
     if item is not None:
-        _maybe_backfill_episode_title(item, force=True)
+        _maybe_backfill_episode_title(
+            item,
+            force=True,
+            language=list_metadata_language(request.user),
+        )
     else:
         metadata = services.get_media_metadata(
             media_type,
@@ -303,6 +335,7 @@ def add_list_item_submit(request, list_id):
             source,
             [season_number] if season_number else None,
             episode_number,
+            language=list_metadata_language(request.user),
         )
         release_datetime = helpers.extract_release_datetime(metadata)
         item = Item.objects.create(
@@ -321,18 +354,13 @@ def add_list_item_submit(request, list_id):
         fallback_media_type=item.media_type,
     )
 
-    if list_has_item_identity(custom_list, item):
+    if not add_list_item_once(custom_list, item, request.user, added_by=request.user):
         messages.info(
             request,
             gettext('"%(value_1)s" is already in this list.') % {"value_1": item.title},
         )
         return _redirect_after_submit(redirect("list_add_item", list_id=list_id))
 
-    CustomListItem.objects.create(
-        custom_list=custom_list,
-        item=item,
-        added_by=request.user,
-    )
     logger.info("%s added to %s from quick add search.", item, custom_list)
     ListActivity.objects.create(
         custom_list=custom_list,

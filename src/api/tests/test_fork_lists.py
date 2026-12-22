@@ -1,6 +1,7 @@
 # FORK: tests for the advanced list API endpoints — smart rules,
 # collaborators, reorder, recommendations, and activity.
 from http import HTTPStatus as HTTP  # noqa: N814
+from unittest.mock import patch
 
 from django.test import SimpleTestCase
 
@@ -39,6 +40,36 @@ class SmartRulesTests(FloppyApiTestCase):
         )
         self.assertEqual(response.status_code, HTTP.OK)
         self.assertTrue(response.json()["is_smart"])
+
+    def test_get_rules_includes_normalized_rules_and_options(self):
+        """GET returns the editor's rules, and the options endpoint its choices."""
+        rules = self.call_api(
+            "get",
+            "api_list_smart_rules",
+            args=(self.smart_list.id,),
+            headers=self.auth_headers,
+        ).json()
+        self.assertEqual(rules["rules"]["media_types"], [MediaTypes.MOVIE.value])
+        options = self.call_api(
+            "get",
+            "api_list_smart_rule_options",
+            args=(self.smart_list.id,),
+            headers=self.auth_headers,
+        )
+        self.assertEqual(options.status_code, HTTP.OK)
+        self.assertIn("genres", options.json()["options"])
+        self.assertTrue(options.json()["media_types"])
+
+    def test_options_rejected_for_regular_list(self):
+        """A list that is not smart has no rule options."""
+        regular = CustomList.objects.create(name="Plain", owner=self.user1)
+        response = self.call_api(
+            "get",
+            "api_list_smart_rule_options",
+            args=(regular.id,),
+            headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, HTTP.BAD_REQUEST)
 
     def test_put_rules_syncs_membership(self):
         """PUT normalizes rules and syncs items into the list."""
@@ -630,6 +661,16 @@ class RecommendationTests(FloppyApiTestCase):
             headers=headers or self.auth_headers2,
         )
 
+    def test_resolution_failure_does_not_return_exception_text(self):
+        """A failed lookup answers with the fixed detail only."""
+        with patch(
+            "api.fork_views_lists.get_or_create_recommendation_item",
+            side_effect=RuntimeError("secret /srv/private/path"),
+        ):
+            response = self._submit()
+        self.assertEqual(response.status_code, HTTP.BAD_GATEWAY)
+        self.assertEqual(response.json(), {"detail": "Could not resolve item."})
+
     def test_submit_list_and_approve(self):
         """A recommendation can be submitted, listed, and approved."""
         submitted = self._submit()
@@ -704,3 +745,88 @@ class RecommendationTests(FloppyApiTestCase):
         self.assertEqual(response.status_code, HTTP.OK)
         types = [row["activity_type"] for row in response.json()["results"]]
         self.assertIn("recommendation_approved", types)
+
+
+class SortDefaultTests(FloppyApiTestCase):
+    """GET/PUT/DELETE the caller's saved default sort for a list (#1761)."""
+
+    def _call(self, method, custom_list, payload=None):
+        return self.call_api(
+            method,
+            "api_list_sort_default",
+            args=(custom_list.id,),
+            payload=payload or {},
+            headers=self.auth_headers,
+        )
+
+    def test_get_returns_the_global_default(self):
+        """A fresh user inherits date-added descending as the global."""
+        state = self._call("get", self.lists_by_name["favorites"]).json()
+        self.assertEqual(state["effective"], {"sort": "date_added", "direction": "desc"})
+        self.assertEqual(state["source"], "global")
+        self.assertIsNone(state["override"])
+
+    def test_put_list_override_then_clear_inherits_global(self):
+        """Overrides are per-user; clearing returns to the global default."""
+        custom_list = self.lists_by_name["favorites"]
+        saved = self._call(
+            "put", custom_list, {"scope": "list", "sort": "rating", "direction": "asc"}
+        )
+        self.assertEqual(saved.status_code, HTTP.OK)
+        self.assertEqual(saved.json()["source"], "list")
+        self.assertEqual(
+            saved.json()["override"], {"sort": "rating", "direction": "asc"}
+        )
+
+        cleared = self._call("delete", custom_list)
+        self.assertEqual(cleared.status_code, HTTP.OK)
+        self.assertEqual(cleared.json()["source"], "global")
+        self.assertIsNone(cleared.json()["override"])
+
+    def test_put_global_applies_to_other_lists(self):
+        """A global save is the inherited default on every list."""
+        saved = self._call(
+            "put",
+            self.lists_by_name["favorites"],
+            {"scope": "global", "sort": "title", "direction": "desc"},
+        )
+        self.assertEqual(saved.status_code, HTTP.OK)
+        other = CustomList.objects.create(name="Second", owner=self.user1)
+        state = self._call("get", other).json()
+        self.assertEqual(state["effective"], {"sort": "title", "direction": "desc"})
+
+    def test_invalid_sort_rejected_and_private_list_not_found(self):
+        """Bad input is a 400; another user's private list is a 404."""
+        response = self._call(
+            "put",
+            self.lists_by_name["favorites"],
+            {"scope": "list", "sort": "bogus", "direction": "asc"},
+        )
+        self.assertEqual(response.status_code, HTTP.BAD_REQUEST)
+
+        response = self._call("get", self.lists_by_name["user2_private"])
+        self.assertEqual(response.status_code, HTTP.NOT_FOUND)
+
+
+class ListWithVideoTests(FloppyApiTestCase):
+    """A list holding a YouTube video still serializes (assignment 73)."""
+
+    def test_list_detail_includes_a_tracked_video(self):
+        from app.models import Item, Sources, Status, Video
+
+        item = Item.objects.create(
+            media_id="list-video-1",
+            source=Sources.YOUTUBE.value,
+            media_type=MediaTypes.VIDEO.value,
+            title="Listed Video",
+        )
+        Video.objects.create(item=item, user=self.user1, status=Status.COMPLETED.value)
+        custom_list = CustomList.objects.create(name="Has a video", owner=self.user1)
+        CustomListItem.objects.create(custom_list=custom_list, item=item, added_by=self.user1)
+
+        response = self.call_api(
+            "get", "api_list_detail", args=(custom_list.id,), headers=self.auth_headers
+        )
+
+        self.assertEqual(response.status_code, HTTP.OK)
+        self.assertIn("Listed Video", response.content.decode())

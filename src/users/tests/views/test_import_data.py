@@ -1,13 +1,20 @@
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import get_random_string
 from django_celery_results.models import TaskResult
 
-from integrations.models import LastFMAccount, LastFMHistoryImportStatus, PlexAccount
+from app.models import Status, Tag
+from integrations.models import (
+    AudiobookshelfAccount,
+    LastFMAccount,
+    LastFMHistoryImportStatus,
+    PlexAccount,
+)
 from integrations.plex import PlexAuthError
 
 
@@ -20,6 +27,65 @@ class ImportDataViewTests(TestCase):
         self.plex_token = get_random_string(16)
         self.user = get_user_model().objects.create_user(**self.credentials)
         self.client.login(**self.credentials)
+        cache.delete(f"import_source_media:{self.user.pk}")
+
+    def test_watchlist_preferences_validate_ownership_and_clear(self):
+        tag = Tag.objects.create(user=self.user, name="Watch later")
+        other = get_user_model().objects.create_user(username="other")
+        foreign_tag = Tag.objects.create(user=other, name="Private")
+        url = reverse("save_import_settings")
+        response = self.client.post(url, {"watchlist_status": Status.COMPLETED.value, "watchlist_tag": tag.pk})
+        self.assertEqual(response.status_code, 204)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.watchlist_import_status, Status.COMPLETED.value)
+        self.assertEqual(self.user.watchlist_import_tag_id, tag.pk)
+        self.assertEqual(self.client.post(url, {"watchlist_status": "invalid"}).status_code, 400)
+        self.assertEqual(self.client.post(url, {"watchlist_tag": foreign_tag.pk}).status_code, 400)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.watchlist_import_tag_id, tag.pk)
+        self.assertEqual(self.client.post(url, {"watchlist_tag": ""}).status_code, 204)
+        self.user.refresh_from_db()
+        self.assertIsNone(self.user.watchlist_import_tag_id)
+
+    def test_clz_wishlist_preferences_are_saved_and_validated(self):
+        url = reverse("save_import_settings")
+        response = self.client.post(url, {"clz_wishlist_status": "Planning", "clz_wishlist_tag": "  Wanted  comics "})
+        self.assertEqual(response.status_code, 204)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.clz_wishlist_status, "Planning")
+        self.assertEqual(self.user.clz_wishlist_tag, "Wanted comics")
+        self.assertEqual(self.client.post(url, {"clz_wishlist_status": "Hoarding"}).status_code, 400)
+        self.assertEqual(self.client.post(url, {"clz_wishlist_tag": "x" * 51}).status_code, 400)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.clz_wishlist_status, "Planning")
+        self.assertEqual(self.user.clz_wishlist_tag, "Wanted comics")
+        self.assertEqual(self.client.post(url, {"clz_wishlist_status": "", "clz_wishlist_tag": ""}).status_code, 204)
+        self.user.refresh_from_db()
+        self.assertEqual((self.user.clz_wishlist_status, self.user.clz_wishlist_tag), ("", ""))
+
+    def test_audiobookshelf_connection_has_inline_shared_form_without_secrets(self):
+        url = reverse("provider_detail", args=["audiobookshelf"])
+        response = self.client.get(url, {"tab": "connection"})
+        self.assertContains(response, "data-account-connection-root")
+        self.assertContains(response, reverse("audiobookshelf_connect"))
+        self.assertContains(response, 'name="base_url"')
+        self.assertContains(response, 'name="api_token"')
+        self.assertNotContains(response, "Open connection setup")
+        self.assertContains(response, "Connecting starts an initial import and recurring sync.")
+        self.assertContains(response, reverse("provider_detail", args=["audiobookshelf"]) + "?tab=activity")
+        disconnected_import = self.client.get(url, {"tab": "import"})
+        self.assertNotContains(disconnected_import, reverse("import_audiobookshelf"))
+        self.assertContains(disconnected_import, "Open Connection")
+        account = AudiobookshelfAccount.objects.create(user=self.user, base_url="https://private.example/", api_token="encrypted-secret")
+        response = self.client.get(url, {"tab": "connection"})
+        self.assertContains(response, reverse("audiobookshelf_disconnect"))
+        self.assertNotContains(response, "encrypted-secret")
+        self.assertNotContains(response, "https://private.example/")
+        self.assertContains(self.client.get(url, {"tab": "import"}), reverse("import_audiobookshelf"))
+        account.connection_broken = True
+        account.save(update_fields=["connection_broken"])
+        self.assertContains(self.client.get(url, {"tab": "connection"}), reverse("audiobookshelf_connect"))
+        self.assertNotContains(self.client.get(url, {"tab": "import"}), reverse("import_audiobookshelf"))
 
     def test_import_data_ignores_structured_recurring_wrapper_results(self):
         """Recurring wrapper payloads should not break the import page."""
@@ -32,18 +98,20 @@ class ImportDataViewTests(TestCase):
             result='["child-task-id", null]',
         )
 
-        response = self.client.get(reverse("import_data"))
+        response = self.client.get(reverse("provider_activity"))
 
         self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(response, "users/import_data.html")
+        self.assertTemplateUsed(response, "users/provider_activity.html")
 
     @patch("users.models.User.get_import_tasks")
     def test_import_data_defers_import_activity_loading(self, mock_get_import_tasks):
         """The initial page should not block on import activity queries."""
-        response = self.client.get(reverse("import_data"))
+        response = self.client.get(reverse("provider_detail", args=["plex"]) + "?tab=import")
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, reverse("import_data_activity"))
+        self.assertNotContains(response, reverse("import_data_activity"))
+        activity = self.client.get(reverse("provider_detail", args=["plex"]) + "?tab=activity")
+        self.assertContains(activity, reverse("import_data_activity"))
         mock_get_import_tasks.assert_not_called()
 
     def test_import_data_activity_renders_history_and_schedules(self):
@@ -62,10 +130,97 @@ class ImportDataViewTests(TestCase):
             HTTP_HX_REQUEST="true",
         )
 
-        self.assertEqual(response.status_code, 200)
+        # Idle: 286 tells htmx to stop polling, but the body is still swapped.
+        self.assertEqual(response.status_code, 286)
         self.assertTemplateUsed(response, "users/components/import_activity.html")
-        self.assertContains(response, "Active Periodic Imports")
-        self.assertContains(response, "Import History")
+        self.assertContains(response, "Active Periodic Imports", status_code=286)
+        self.assertContains(response, "Import History", status_code=286)
+
+    def test_import_activity_polling_pauses_while_details_open(self):
+        """An open failed-items/traceback section must not be refreshed away."""
+        response = self.client.get(reverse("provider_activity"))
+        self.assertContains(response, "[data-keep-open=true]", count=2)
+        self.assertContains(response, "shouldSwap = false")
+
+    def test_import_activity_marks_open_details(self):
+        """Result details expose their open state so the panel can skip refreshes."""
+        from integrations.models import ImportRun
+
+        ImportRun.objects.create(user=self.user, source="plex", status="finished")
+        TaskResult.objects.create(
+            task_id="task-errors",
+            task_name="Import from Plex",
+            task_kwargs=(f'{{"user_id": {self.user.id}}}'),
+            status="SUCCESS",
+            result='"Imported 1 Movies."',
+            traceback="Skipping Plex entry without external IDs: Heat",
+        )
+        response = self.client.get(
+            reverse("import_data_activity"),
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertContains(response, ':data-keep-open="showDetails"', status_code=286)
+
+    @patch("users.views._import_source_media_summary", return_value=[])
+    def test_import_data_activity_reuses_media_summary_while_active(self, summary):
+        """Polls during a live import must not recount every media table."""
+        TaskResult.objects.create(
+            task_id="task-live",
+            task_name="Import from Trakt",
+            task_kwargs=(f'{{"user_id": {self.user.id}}}'),
+            status="STARTED",
+        )
+        url = reverse("import_data_activity")
+        with patch("users.models.AsyncResult") as async_result:
+            async_result.return_value.status = "STARTED"
+            for _ in range(3):
+                self.client.get(url, HTTP_HX_REQUEST="true")
+        self.assertEqual(summary.call_count, 1)
+
+        TaskResult.objects.filter(task_id="task-live").update(status="SUCCESS")
+        self.client.get(url, HTTP_HX_REQUEST="true")
+        self.assertEqual(summary.call_count, 2)
+
+    def test_import_data_activity_keeps_polling_while_import_active(self):
+        """A pending/started task or running ImportRun keeps the poll alive."""
+        TaskResult.objects.create(
+            task_id="task-started",
+            task_name="Import from Trakt",
+            task_kwargs=(f'{{"user_id": {self.user.id}}}'),
+            status="STARTED",
+        )
+        with patch("users.models.AsyncResult") as async_result:
+            async_result.return_value.status = "STARTED"
+            response = self.client.get(
+                reverse("import_data_activity"),
+                HTTP_HX_REQUEST="true",
+            )
+        self.assertEqual(response.status_code, 200)
+
+    def test_import_activity_shows_initial_reading_stage(self):
+        TaskResult.objects.create(
+            task_id="youtube-reading", task_name="Import from YouTube Takeout",
+            task_kwargs=f'{{"user_id": {self.user.id}}}', status="STARTED",
+        )
+        with patch("users.models.AsyncResult") as result, patch(
+            "integrations.import_progress.get_progress",
+            return_value={"current": 0, "total": None, "label": "Reading YouTube history"},
+        ):
+            result.return_value.status = "STARTED"
+            response = self.client.get(reverse("import_data_activity"), HTTP_HX_REQUEST="true")
+        self.assertContains(response, "Started")
+        self.assertContains(response, "Reading YouTube history")
+
+    def test_import_data_activity_keeps_polling_for_running_import_run(self):
+        """A running ImportRun keeps the poll alive."""
+        from integrations.models import ImportRun
+
+        ImportRun.objects.create(user=self.user, source="trakt", status="running")
+        response = self.client.get(
+            reverse("import_data_activity"),
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(response.status_code, 200)
 
     def test_import_data_activity_lists_media_by_import_source(self):
         """Media is grouped by media type and import source."""
@@ -122,6 +277,55 @@ class ImportDataViewTests(TestCase):
             reverse("bulk_delete_by_import_source", args=["movie", "simkl"]),
         )
 
+    def test_bulk_delete_by_source_stays_on_provider_and_clears_stale_runs(self):
+        """Delete all returns to the provider Activity tab and drops the dead undo."""
+        from app.models import Game, Item, MediaTypes, Sources
+        from integrations.models import ImportRun
+
+        steam_run = ImportRun.objects.create(
+            user=self.user, source="steam", status=ImportRun.Status.COMPLETED
+        )
+        other_run = ImportRun.objects.create(
+            user=self.user, source="trakt", status=ImportRun.Status.COMPLETED
+        )
+        items = Item.objects.bulk_create(
+            Item(
+                media_id=f"steam-bulk-{index}",
+                source=Sources.IGDB.value,
+                media_type=MediaTypes.GAME.value,
+                title=f"Steam Bulk {index}",
+            )
+            for index in range(1275)
+        )
+        Game.objects.bulk_create(
+            Game(item=item, user=self.user, status=Status.COMPLETED.value, import_run=steam_run)
+            for item in items
+        )
+
+        activity = self.client.get(
+            reverse("import_data_activity") + "?source=steam", HTTP_HX_REQUEST="true"
+        )
+        provider_url = reverse("provider_detail", args=["steam"]) + "?tab=activity"
+        self.assertContains(
+            activity, f'name="next" value="{provider_url}"', status_code=286
+        )
+
+        # Statistics are marked once for the whole delete, not once per row
+        # (1,275 calls and ~12 s before the refresh was batched).
+        with (
+            patch("app.statistics_cache.invalidate_statistics_cache") as whole,
+            patch("app.statistics_cache.invalidate_statistics_days") as days,
+        ):
+            response = self.client.post(
+                reverse("bulk_delete_by_import_source", args=["game", "steam"]),
+                {"next": provider_url},
+            )
+        self.assertEqual(whole.call_count + days.call_count, 1)
+        self.assertRedirects(response, provider_url, fetch_redirect_response=False)
+        self.assertFalse(Game.objects.filter(user=self.user).exists())
+        self.assertFalse(ImportRun.objects.filter(pk=steam_run.pk).exists())
+        self.assertTrue(ImportRun.objects.filter(pk=other_run.pk).exists())
+
     def test_import_data_activity_media_summary_query_count_is_flat(self):
         """Media summary should not issue one COUNT query per import source (N+1 guard)."""
         from django.db import connection
@@ -162,6 +366,7 @@ class ImportDataViewTests(TestCase):
             import_run=extra_run,
         )
 
+        cache.delete(f"import_source_media:{self.user.pk}")
         with CaptureQueriesContext(connection) as more_sources:
             self.client.get(reverse("import_data_activity"), HTTP_HX_REQUEST="true")
 
@@ -179,7 +384,7 @@ class ImportDataViewTests(TestCase):
             history_import_last_error_message="Temporary Last.fm error",
         )
 
-        response = self.client.get(reverse("import_data"))
+        response = self.client.get(reverse("provider_detail", args=["lastfm"]) + "?tab=import")
 
         self.assertContains(response, "Full history import:")
         self.assertContains(response, "Failed")
@@ -188,7 +393,6 @@ class ImportDataViewTests(TestCase):
 
     def test_file_upload_forms_disclose_one_time_import_and_ignore_frequency(self):
         """Uploads run once whatever Import Frequency says: never disabled, badged One-time."""
-        html = self.client.get(reverse("import_data")).content.decode()
         badge = ">One-time</span>"
         upload_routes = (
             "import_trakt_export_file",
@@ -201,65 +405,58 @@ class ImportDataViewTests(TestCase):
             "import_goodreads",
             "import_hardcover",
             "import_storygraph",
+            "import_youtube_takeout",
             "import_wetrakr",
             "import_tvtime",
+            "import_listenbrainz",
         )
         for route in upload_routes:
             with self.subTest(route=route):
+                slug = {"import_trakt_export_file": "trakt", "import_yamtrack": "yamtrack", "import_youtube_takeout": "youtube"}.get(route, route.removeprefix("import_"))
+                target = reverse("data_management") if slug == "yamtrack" else reverse("provider_detail", args=[slug]) + "?tab=import"
+                html = self.client.get(target).content.decode()
                 action = f'action="{reverse(route)}"'
                 self.assertIn(action, html)
                 start = html.index(action)
                 form_start = html.rindex("<form", 0, start)
                 form = html[form_start : html.index("</form>", start)]
-                modal_start = html.rindex('x-show="activeModal ===', 0, form_start)
-                self.assertIn(badge, html[modal_start:form_start])
+                if route == "import_youtube_takeout":
+                    self.assertIn(".tgz", form)
+                    self.assertIn(".tar.gz", form)
+                if route == "import_yamtrack":
+                    self.assertIn(".csv.gz", form)
+                if route == "import_clz":
+                    self.assertIn("One Time Import", html[:form_start])
+                else:
+                    self.assertIn(badge, html[:form_start])
                 self.assertNotIn("importFrequency", form.replace('x-model="importFrequency"', ""))
 
     @override_settings(
         TRAKT_API="test-client-id", TRAKT_API_SECRET="test-client-secret"
     )
     def test_import_data_renders_trakt_profile_dropdown_when_configured(self):
-        """With TRAKT_API/SECRET set, the Trakt card offers the public/private dropdown."""
-        response = self.client.get(reverse("import_data"))
+        """With TRAKT_API/SECRET set, the Trakt card offers all three sources."""
+        response = self.client.get(reverse("provider_detail", args=["trakt"]) + "?tab=import")
 
-        self.assertContains(
-            response, "x-data=\"{ traktProfileType: 'public' }\"", html=False
+        card = response.context["file_import"]
+        self.assertEqual(
+            [source["value"] for source in card["sources"]],
+            ["public", "private", "file"],
         )
-        self.assertContains(
-            response,
-            '<label class="block text-sm text-[var(--color-text-secondary)] mb-2">Profile</label>',
-            html=False,
-        )
-        self.assertContains(
-            response, '<option value="public">Public profile</option>', html=False
-        )
-        self.assertContains(
-            response,
-            '<option value="private">Private profile (OAuth)</option>',
-            html=False,
-        )
+        self.assertContains(response, "<option selected>Public profile</option>", html=False)
 
     @override_settings(TRAKT_API="", TRAKT_API_SECRET="")
     def test_import_data_hides_trakt_public_private_when_unconfigured(self):
-        """Without TRAKT_API/SECRET, only the data-export fallback should render."""
-        response = self.client.get(reverse("import_data"))
+        """Without TRAKT_API/SECRET, only the data export is offered."""
+        response = self.client.get(reverse("provider_detail", args=["trakt"]) + "?tab=import")
 
-        self.assertContains(
-            response, "x-data=\"{ traktProfileType: 'csv' }\"", html=False
-        )
-        self.assertNotContains(
-            response, '<option value="public">Public profile</option>', html=False
-        )
-        self.assertNotContains(
-            response,
-            '<option value="private">Private profile (OAuth)</option>',
-            html=False,
-        )
-        self.assertContains(response, "Select Export File", html=False)
+        card = response.context["file_import"]
+        self.assertEqual([source["value"] for source in card["sources"]], ["file"])
+        self.assertNotContains(response, "Public profile")
 
     def test_import_data_renders_playnite_upload(self):
         """The import page should expose Playnite's library CSV upload."""
-        response = self.client.get(reverse("import_data"))
+        response = self.client.get(reverse("provider_detail", args=["playnite"]) + "?tab=import")
 
         self.assertContains(response, reverse("import_playnite"))
         self.assertContains(response, 'name="playnite_csv"', html=False)
@@ -267,7 +464,7 @@ class ImportDataViewTests(TestCase):
 
     def test_import_data_renders_trakt_export_upload(self):
         """The Trakt card should offer a data-export file upload fallback."""
-        response = self.client.get(reverse("import_data"))
+        response = self.client.get(reverse("provider_detail", args=["trakt"]) + "?tab=import")
 
         self.assertContains(response, reverse("import_trakt_export_file"))
         self.assertContains(response, "trakt_export")
@@ -288,7 +485,7 @@ class ImportDataViewTests(TestCase):
             plex_username="listener",
         )
 
-        response = self.client.get(reverse("import_data"))
+        response = self.client.get(reverse("provider_detail", args=["plex"]) + "?tab=import")
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Checking")
@@ -324,6 +521,35 @@ class ImportDataViewTests(TestCase):
         self.user.refresh_from_db()
         self.assertEqual(self.user.plex_account.plex_username, "updated-listener")
         mock_fetch_account.assert_called_once_with(self.plex_token)
+
+    def test_plex_status_hides_unexpected_error_text(self):
+        """An unexpected Plex failure is logged; the reply is fixed text."""
+        PlexAccount.objects.create(
+            user=self.user,
+            plex_token=self.plex_token,
+            plex_username="listener",
+        )
+        error = RuntimeError(f"https://plex.example/?X-Plex-Token={self.plex_token}")
+
+        with (
+            patch("users.views.plex.fetch_account", side_effect=error),
+            self.assertLogs("users.views", level="WARNING") as status_logs,
+        ):
+            status = self.client.get(reverse("import_data_plex_status"))
+        with (
+            patch("users.views.plex.list_sections", side_effect=error),
+            self.assertLogs("users.views", level="WARNING") as section_logs,
+        ):
+            sections = self.client.get(reverse("import_data_plex_sections"))
+
+        self.assertEqual(
+            status.json(),
+            {"state": "error", "error": "Could not verify the Plex account."},
+        )
+        self.assertEqual(sections.json()["error"], "Could not refresh Plex libraries.")
+        for text in (*status_logs.output, *section_logs.output):
+            self.assertNotIn(self.plex_token, text)
+            self.assertNotIn("plex.example", text)
 
     @patch("users.views.plex.fetch_account", side_effect=PlexAuthError("bad token"))
     def test_import_data_plex_status_returns_error_state_for_invalid_token(
@@ -418,7 +644,7 @@ class ImportDataViewTests(TestCase):
             user=self.user, base_url="https://mylar.local", api_key=encrypt("k")
         )
 
-        response = self.client.get(reverse("import_data"))
+        response = self.client.get(reverse("provider_detail", args=["radarr"]) + "?tab=import")
 
         self.assertTrue(response.context["radarr_connected"])
         self.assertFalse(response.context["sonarr_connected"])

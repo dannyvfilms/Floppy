@@ -7,26 +7,56 @@ from http import HTTPStatus as HTTP  # noqa: N814
 from django.conf import settings
 from django.db.models import Count
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import serializers
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
-from app import fork_services_history, history_cache_reader
+from app import favorites, fork_services_history, history_cache_reader
 from app.fork_services_episode import drop_episode, resolve_or_create_season
 from app.fork_services_movie import resolve_or_create_movie
-from app.history_cache_utils import normalize_history_media_type_tokens
-from app.models import Episode, ItemTag, MediaTypes, Movie, Tag
+from app.history_artwork import attach_list_art
+from app.history_cache_utils import (
+    UnsupportedHistoryMediaTypeError,
+    normalize_history_media_type_tokens,
+)
+from app.models import (
+    BasicMedia,
+    Episode,
+    Item,
+    ItemTag,
+    MediaTypes,
+    Movie,
+    Sources,
+    Status,
+    Tag,
+)
+from app.providers import services
 from app.services import metadata_resolution
+from app.tag_views import (
+    PEOPLE_TYPE_KEY,
+    people_for_tag,
+    tag_person_counts,
+    tag_type_counts,
+)
 from app.tasks_bulk_plays import bulk_episode_plays_task
-from app.templatetags.app_tags import media_url
+from app.templatetags.app_tags import image_url, media_url
 from integrations.state.ratings import rating_edit
 
-from .contract_serializers import DetailErrorSerializer
+from . import fork_helpers
+from .contract_serializers import DetailErrorSerializer, EpisodeWatchRequestSerializer
+from .errors import failure_response
+from .fork_views_history import (
+    HISTORY_LAYOUT_PARAM,
+    history_day_for_api,
+    history_entry_for_api,
+)
 from .helpers import (
     MEDIA_TYPE_MODEL_MAP,
     apply_episode_score,
     check_source_type,
     check_valid_type,
+    get_media_status,
     get_tracked_season,
     paginate_data,
     parse_limit_offset,
@@ -36,7 +66,12 @@ from .helpers import (
     try_parse_datetime_input,
     validate_episode_score,
 )
-from .schema import HISTORY_LIST_PARAMS, MEDIA_TYPE_PARAM, MEDIA_TYPE_TV_ONLY_PARAM
+from .schema import (
+    HISTORY_LIST_PARAMS,
+    LIBRARY_MEDIA_TYPE_PARAM,
+    MEDIA_TYPE_PARAM,
+    MEDIA_TYPE_TV_ONLY_PARAM,
+)
 from .serializers import HistorySerializer, serialize_data
 
 logger = logging.getLogger(__name__)
@@ -70,6 +105,7 @@ class MediaEpisodeWatchView(drf_views.APIView):
 
     @extend_schema(
         parameters=[MEDIA_TYPE_TV_ONLY_PARAM],
+        request=EpisodeWatchRequestSerializer,
         responses={404: DetailErrorSerializer},
     )
     @rating_edit
@@ -108,6 +144,24 @@ class MediaEpisodeWatchView(drf_views.APIView):
                     {"detail": "Invalid end_date format."},
                     status=HTTP.BAD_REQUEST,
                 )
+
+        raw_start_date = request.data.get("start_date")
+        try:
+            start_date = try_parse_datetime_input(raw_start_date) if raw_start_date else None
+        except (TypeError, ValueError):
+            return Response({"detail": "Invalid start_date format."}, status=HTTP.BAD_REQUEST)
+        if start_date and end_date and start_date > end_date:
+            return Response({"detail": "start_date must not be after end_date."}, status=HTTP.BAD_REQUEST)
+
+        raw_status = request.data.get("status")
+        if raw_status in (None, ""):
+            episode_status = Status.COMPLETED.value
+        elif isinstance(raw_status, (str, int)) and not isinstance(raw_status, bool):
+            episode_status = get_media_status(raw_status, reverse=True)
+        else:
+            episode_status = None
+        if episode_status is None:
+            return Response({"detail": "Invalid status."}, status=HTTP.BAD_REQUEST)
 
         external_id = (request.data.get("external_id") or "").strip() or None
 
@@ -148,6 +202,8 @@ class MediaEpisodeWatchView(drf_views.APIView):
             int(episode_number),
             end_date,
             external_id=external_id,
+            start_date=start_date,
+            status=episode_status,
         )
         if score_provided:
             apply_episode_score(related_season, episode_number, score)
@@ -275,9 +331,8 @@ class MediaMovieWatchView(drf_views.APIView):
         try:
             movie = resolve_or_create_movie(request.user, media_id, source)
         except Exception as e:
-            return Response(
-                {"detail": "Could not resolve movie.", "errors": str(e)},
-                status=HTTP.NOT_FOUND,
+            return failure_response(
+                "Could not resolve movie.", e, status=HTTP.NOT_FOUND
             )
 
         play, created = movie.watch(end_date, external_id=external_id)
@@ -412,10 +467,24 @@ class TagsView(drf_views.APIView):
         tags = Tag.objects.filter(user=request.user).annotate(
             item_count=Count("item_tags"),
         )
-        return Response(
-            {"results": [_serialize_tag(tag, tag.item_count) for tag in tags]},
-            status=HTTP.OK,
-        )
+        # FORK: per-media-type counts, the same ones the web Tags page shows.
+        counts_by_tag = tag_type_counts(request.user)
+        person_counts = tag_person_counts(request.user)
+        results = []
+        for tag in tags:
+            people = person_counts.get(tag.id, 0)
+            payload = _serialize_tag(tag, tag.item_count + people)
+            payload["person_count"] = people
+            payload["type_breakdown"] = [
+                {"media_type": media_type, "count": count}
+                for media_type, count in counts_by_tag.get(tag.id, {}).items()
+            ]
+            if people:
+                payload["type_breakdown"].append(
+                    {"media_type": PEOPLE_TYPE_KEY, "count": people},
+                )
+            results.append(payload)
+        return Response({"results": results}, status=HTTP.OK)
 
     def post(self, request):
         """Create a tag (names are unique per user, case-insensitive)."""
@@ -474,14 +543,121 @@ class TagDetailView(drf_views.APIView):
         return Response(status=HTTP.NO_CONTENT)
 
 
+# /api/v1/tags/[tag_id]/people/
+class TagPeopleView(drf_views.APIView):
+    """The people the caller has put one tag on."""
+
+    @extend_schema(operation_id="getTagPeople", responses={200: dict, 404: dict})
+    def get(self, request, tag_id):
+        """Return the tag and its people as name, picture and department."""
+        tag = Tag.objects.filter(id=tag_id, user=request.user).first()
+        if tag is None:
+            return Response({"detail": "Tag not found."}, status=HTTP.NOT_FOUND)
+        return Response(
+            {
+                "tag": _serialize_tag(tag),
+                "results": [
+                    {
+                        "id": person.id,
+                        "source": person.source,
+                        "personId": person.source_person_id,
+                        "name": person.name,
+                        "imageUrl": image_url(person.image or settings.IMG_NONE),
+                        "department": person.known_for_department,
+                    }
+                    for person in people_for_tag(request.user, tag)
+                ],
+            },
+            status=HTTP.OK,
+        )
+
+
+# /api/v1/items/[item_id]/favorite/
+class ItemFavoriteView(drf_views.APIView):
+    """Read or set the caller's favorite state for an item.
+
+    Favorites are membership of a reserved user tag, so this exposes the same
+    state the web heart and the tag editor write.
+    """
+
+    _response = inline_serializer(
+        name="FavoriteState",
+        fields={"favorited": serializers.BooleanField()},
+    )
+
+    def _get_item(self, request, item_id):
+        return Item.objects.filter(id=item_id).first()
+
+    @extend_schema(operation_id="getItemFavorite", responses={200: _response})
+    def get(self, request, item_id):
+        """Return whether the item is one of the caller's favorites."""
+        item = self._get_item(request, item_id)
+        if item is None:
+            return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
+        return Response(
+            {"favorited": favorites.is_favorite(request.user, item)},
+            status=HTTP.OK,
+        )
+
+    @extend_schema(
+        operation_id="setItemFavorite",
+        request=inline_serializer(
+            name="FavoriteWrite",
+            fields={"favorited": serializers.BooleanField()},
+        ),
+        responses={200: _response},
+    )
+    def post(self, request, item_id):
+        """Set the item's favorite state and return the stored value."""
+        item = self._get_item(request, item_id)
+        if item is None:
+            return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
+        favorited = request.data.get("favorited")
+        if not isinstance(favorited, bool):
+            return Response(
+                {"detail": "'favorited' must be true or false."},
+                status=HTTP.BAD_REQUEST,
+            )
+        stored = favorites.set_favorite(request.user, item, favorited)
+        return Response({"favorited": stored}, status=HTTP.OK)
+
+
 # /api/v1/media/[media_type]/[source]/[media_id]/tags/
 class MediaTagsView(drf_views.APIView):
     """Read or replace the caller's tags on a media item."""
 
-    def _get_item(self, media_type, source, media_id):
-        return resolve_item_queryset(media_id, source, media_type).first()
+    @staticmethod
+    def _requested_bucket(request) -> str | None:
+        """Library bucket from the query string (GET) or the body (PUT)."""
+        value = request.query_params.get("library_media_type")
+        if not value and isinstance(getattr(request, "data", None), dict):
+            value = request.data.get("library_media_type")
+        return str(value) if value else None
 
-    @extend_schema(parameters=[MEDIA_TYPE_PARAM])
+    def _get_item(self, request, media_type, source, media_id):
+        library_media_type = self._requested_bucket(request)
+        item = resolve_item_queryset(
+            media_id,
+            source,
+            media_type,
+            library_media_type=library_media_type,
+        ).first()
+        if (
+            item is None
+            and media_type == MediaTypes.ANIME.value
+            and source in {Sources.TMDB.value, Sources.TVDB.value}
+        ):
+            # TMDB/TVDB anime lives in the TV model under the anime bucket;
+            # media_type="anime" matches only flat MAL-style rows.
+            item = resolve_item_queryset(
+                media_id,
+                source,
+                MediaTypes.TV.value,
+                library_media_type=library_media_type or MediaTypes.ANIME.value,
+            ).first()
+        return item
+
+    @extend_schema(parameters=[MEDIA_TYPE_PARAM, LIBRARY_MEDIA_TYPE_PARAM])
     def get(self, request, media_type, source, media_id):
         """Return the user's tags applied to this item."""
         if not check_valid_type(media_type):
@@ -489,7 +665,7 @@ class MediaTagsView(drf_views.APIView):
                 {"detail": "Unsupported media type."},
                 status=HTTP.BAD_REQUEST,
             )
-        item = self._get_item(media_type, source, media_id)
+        item = self._get_item(request, media_type, source, media_id)
         if item is None:
             return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
         tags = Tag.objects.filter(user=request.user, item_tags__item=item)
@@ -498,7 +674,7 @@ class MediaTagsView(drf_views.APIView):
             status=HTTP.OK,
         )
 
-    @extend_schema(parameters=[MEDIA_TYPE_PARAM])
+    @extend_schema(parameters=[MEDIA_TYPE_PARAM, LIBRARY_MEDIA_TYPE_PARAM])
     def put(self, request, media_type, source, media_id):
         """Replace the user's tags on this item with the given tag ids."""
         if not check_valid_type(media_type):
@@ -506,7 +682,7 @@ class MediaTagsView(drf_views.APIView):
                 {"detail": "Unsupported media type."},
                 status=HTTP.BAD_REQUEST,
             )
-        item = self._get_item(media_type, source, media_id)
+        item = self._get_item(request, media_type, source, media_id)
         if item is None:
             return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
 
@@ -548,6 +724,7 @@ _HISTORY_INT_FILTERS = (
 _HISTORY_STR_FILTERS = (
     "genre",
     "implied_genre",
+    "genre_any",
     "media_id",
     "source",
     "person_source",
@@ -561,7 +738,7 @@ def _entry_url(entry):
     if not item:
         return None
     try:
-        return media_url(item) or None
+        return media_url(item, prefer_permanent=False) or None
     except Exception:
         return None
 
@@ -576,11 +753,14 @@ class HistoryView(drf_views.APIView):
     """
 
     @extend_schema(
-        parameters=HISTORY_LIST_PARAMS,
+        parameters=[*HISTORY_LIST_PARAMS, HISTORY_LAYOUT_PARAM],
         operation_id="listHistory",
     )
     def get(self, request):
-        """Return the user's history grouped by day, newest first."""
+        """Return the user's history grouped by day, newest first.
+
+        Concrete movie plays have negative instance IDs for History writes.
+        """
         limit, offset, err = parse_limit_offset(request)
         if err:
             return err
@@ -611,9 +791,9 @@ class HistoryView(drf_views.APIView):
                 normalized_media_types = normalize_history_media_type_tokens(
                     raw_media_types,
                 )
-            except ValueError as exc:
+            except UnsupportedHistoryMediaTypeError as exc:
                 return Response(
-                    {"detail": str(exc)},
+                    {"detail": exc.message},
                     status=HTTP.BAD_REQUEST,
                 )
             filters["media_type"] = ",".join(sorted(normalized_media_types))
@@ -640,7 +820,7 @@ class HistoryView(drf_views.APIView):
                 cap_entries_per_day=False,
             )
             flat_entries = [
-                {**entry, "url": _entry_url(entry)}
+                {**history_entry_for_api(entry), "url": _entry_url(entry)}
                 for day in history_days
                 for entry in day.get("entries", [])
             ]
@@ -659,6 +839,7 @@ class HistoryView(drf_views.APIView):
                 filters=filters or None,
                 logging_style_override=logging_style or None,
                 max_entries_per_day=max_entries_per_day,
+                group_music=request.GET.get("layout") == "grid",
                 date_filters=date_filters or None,
             )
         else:
@@ -668,6 +849,7 @@ class HistoryView(drf_views.APIView):
                 date_filters=date_filters or None,
                 logging_style_override=logging_style or None,
                 max_entries_per_day=max_entries_per_day,
+                group_music=request.GET.get("layout") == "grid",
             )
             total_days = None
         if indexable_request:
@@ -681,6 +863,11 @@ class HistoryView(drf_views.APIView):
             paginated["results"] = history_days
         else:
             paginated = paginate_data(request, history_days, limit, offset)
+        paginated["results"] = [
+            history_day_for_api(day) for day in paginated["results"]
+        ]
+        if request.GET.get("artwork") == "list":
+            attach_list_art(paginated["results"])
         return Response(paginated, status=HTTP.OK)
 
 
@@ -709,7 +896,7 @@ class HistoryRecordView(drf_views.APIView):
             )
         except fork_services_history.HistoryDeletionError as e:
             return Response(
-                {"detail": str(e)},
+                {"detail": e.message},
                 status=HTTP.INTERNAL_SERVER_ERROR,
             )
         return Response(status=HTTP.NO_CONTENT)
@@ -791,3 +978,213 @@ class MediaEpisodeBulkView(drf_views.APIView):
             media_id,
         )
         return Response({"task_id": task.id}, status=HTTP.ACCEPTED)
+
+
+def _state_error(detail, code, status, **extra):
+    return Response({"detail": detail, "code": code, **extra}, status=status)
+
+
+# /api/v1/media/[media_type]/[source]/[media_id]/state/
+# /api/v1/media/tv/[source]/[media_id]/[season_number]/state/
+# /api/v1/media/tv/[source]/[media_id]/[season_number]/[episode_number]/state/
+class MediaStateView(drf_views.APIView):
+    """One read that separates unresolved, untracked and tracked media (#1612).
+
+    ``history/`` answers 404 for both an unknown id and an untracked item, so a
+    client cannot tell them apart. This route answers 200 for every valid
+    media item and reserves 404/503 for a catalog that does not know the id or
+    cannot be reached. Season and episode routes use the parent show's
+    identifiers, like the rest of the media API.
+    """
+
+    @extend_schema(
+        parameters=[MEDIA_TYPE_PARAM],
+        operation_id="retrieveMediaState",
+        responses={
+            400: DetailErrorSerializer,
+            404: DetailErrorSerializer,
+            503: DetailErrorSerializer,
+        },
+    )
+    def get(
+        self,
+        request,
+        media_type,
+        source,
+        media_id,
+        season_number=None,
+        episode_number=None,
+    ):
+        """Return resolved/tracked flags and every consumption of one item."""
+        if not check_valid_type(media_type):
+            return Response(
+                {"detail": "Unsupported media type."},
+                status=HTTP.BAD_REQUEST,
+            )
+        if season_number is not None and media_type != MediaTypes.TV.value:
+            return Response(
+                {"detail": "Seasons and episodes are supported only for 'tv'."},
+                status=HTTP.BAD_REQUEST,
+            )
+        if not check_source_type(media_type, source):
+            return Response(
+                {"detail": f"Cannot query `{source}` for `{media_type}` media type"},
+                status=HTTP.BAD_REQUEST,
+            )
+
+        if episode_number is not None:
+            tracked_type = MediaTypes.EPISODE.value
+        elif season_number is not None:
+            tracked_type = MediaTypes.SEASON.value
+        else:
+            tracked_type = media_type
+        user_medias = BasicMedia.objects.filter_media(
+            request.user,
+            media_id,
+            tracked_type,
+            source,
+            season_number=season_number,
+            episode_number=episode_number,
+            library_media_type=request.query_params.get("library_media_type"),
+        )
+        first = user_medias.first()
+        tracked = first is not None
+
+        if tracked:
+            title = first.item.title
+        elif source == Sources.MANUAL.value:
+            # Manual items have no catalog; metadata lookup 500s for them.
+            return _state_error("Media not found.", "MEDIA_NOT_FOUND", HTTP.NOT_FOUND)
+        else:
+            try:
+                metadata = self._lookup(
+                    request,
+                    media_type,
+                    source,
+                    media_id,
+                    season_number,
+                    episode_number,
+                )
+            except services.ProviderAPIError as error:
+                if error.status_code == HTTP.NOT_FOUND:
+                    return _state_error(
+                        "Media not found.",
+                        "MEDIA_NOT_FOUND",
+                        HTTP.NOT_FOUND,
+                    )
+                return _state_error(
+                    "Provider unavailable.",
+                    "PROVIDER_UNAVAILABLE",
+                    HTTP.SERVICE_UNAVAILABLE,
+                    retryable=True,
+                )
+            if metadata is None:
+                return _state_error(
+                    "Media not found.",
+                    "MEDIA_NOT_FOUND",
+                    HTTP.NOT_FOUND,
+                )
+            title = metadata.get("title")
+
+        rows = []
+        if tracked:
+            plays = fork_helpers.movie_plays_for_history(user_medias, media_type)
+            rows = plays if plays is not None else list(user_medias)
+
+        media = {
+            "media_type": media_type,
+            "source": source,
+            "media_id": str(media_id),
+            "title": title,
+        }
+        if season_number is not None:
+            media["season_number"] = int(season_number)
+        if episode_number is not None:
+            media["episode_number"] = int(episode_number)
+        return Response(
+            {
+                "media": media,
+                "resolved": True,
+                "tracked": tracked,
+                "consumptions": serialize_data(
+                    rows,
+                    serializer_class=HistorySerializer,
+                    many=True,
+                ),
+            },
+            status=HTTP.OK,
+        )
+
+    @staticmethod
+    def _lookup(request, media_type, source, media_id, season_number, episode_number):
+        """Return catalog metadata for the item, or None for a missing episode."""
+        language = metadata_resolution.metadata_language_default(request.user)
+        if season_number is None:
+            return services.get_media_metadata(
+                media_type,
+                media_id,
+                source,
+                language=language,
+                user=request.user,
+            )
+        season = services.get_media_metadata(
+            "season",
+            media_id,
+            source,
+            [season_number],
+            language=language,
+        )
+        if episode_number is None:
+            return season
+        for episode in season.get("episodes") or []:
+            if str(episode.get("episode_number")) == str(episode_number):
+                return {"title": episode.get("title") or episode.get("name")}
+        return None
+
+
+_STATE_ERRORS = {
+    400: DetailErrorSerializer,
+    404: DetailErrorSerializer,
+    503: DetailErrorSerializer,
+}
+
+
+class MediaSeasonStateView(MediaStateView):
+    """Season variant of MediaStateView."""
+
+    @extend_schema(
+        parameters=[MEDIA_TYPE_TV_ONLY_PARAM],
+        operation_id="retrieveMediaSeasonState",
+        responses=_STATE_ERRORS,
+    )
+    def get(self, request, media_type, source, media_id, season_number):
+        """Return resolved/tracked flags and consumptions of one season."""
+        return super().get(request, media_type, source, media_id, season_number)
+
+
+class MediaEpisodeStateView(MediaStateView):
+    """Episode variant of MediaStateView."""
+
+    @extend_schema(
+        parameters=[MEDIA_TYPE_TV_ONLY_PARAM],
+        operation_id="retrieveMediaEpisodeState",
+        responses=_STATE_ERRORS,
+    )
+    def get(
+        self,
+        request,
+        media_type,
+        source,
+        media_id,
+        season_number,
+        episode_number,
+    ):
+        """Return resolved/tracked flags and consumptions of one episode."""
+        return super().get(
+            request,
+            media_type,
+            source,
+            media_id,
+            season_number,
+            episode_number,
+        )

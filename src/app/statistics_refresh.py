@@ -39,6 +39,11 @@ def _range_day_bounds(start_date, end_date):
     return start_day, end_day
 
 
+def _movie_play_days(user):
+    MoviePlay = apps.get_model("app", "MoviePlay")
+    return MoviePlay.objects.filter(movie__user=user).dates("end_date", "day")
+
+
 def invalidate_all_statistics_days(user_id: int, reason: str | None = None) -> int:
     """Drop every per-day payload for a user and have the next sync rebuild them.
 
@@ -53,12 +58,10 @@ def invalidate_all_statistics_days(user_id: int, reason: str | None = None) -> i
         return 0
 
     start_day, end_day = _get_activity_bounds(user)
-    day_keys = []
-    if start_day is not None and end_day is not None:
-        for day in _iter_day_range(start_day, end_day):
-            key = _day_cache_key(user_id, day)
-            if key:
-                day_keys.append(key)
+    days = set(_iter_day_range(start_day, end_day))
+    days.update(_movie_play_days(user))
+    days.update(_get_sparse_activity_days(user))
+    day_keys = [_day_cache_key(user_id, day) for day in days]
 
     if day_keys:
         cache.delete_many(day_keys)
@@ -193,9 +196,9 @@ def _get_activity_bounds(user):
     ).aggregate(min_date=Min("end_date"), max_date=Max("end_date"))
     _add_bounds(music_bounds.get("min_date"), music_bounds.get("max_date"))
 
-    HistoricalPodcast = apps.get_model("app", "HistoricalPodcast")
-    podcast_bounds = HistoricalPodcast.objects.filter(
-        Q(history_user=user) | Q(history_user__isnull=True),
+    PodcastPlay = apps.get_model("app", "PodcastPlay")
+    podcast_bounds = PodcastPlay.objects.filter(
+        podcast__user=user,
         end_date__isnull=False,
     ).aggregate(min_date=Min("end_date"), max_date=Max("end_date"))
     _add_bounds(podcast_bounds.get("min_date"), podcast_bounds.get("max_date"))
@@ -339,6 +342,7 @@ def _get_sparse_activity_days(user):
         days.update(day for day in movie_end_days if day)
         days.update(day for day in movie_start_days if day)
         days.update(day for day in movie_created_days if day)
+        days.update(_movie_play_days(user))
 
     if MediaTypes.MUSIC.value in active_media_types:
         HistoricalMusic = apps.get_model("app", "HistoricalMusic")
@@ -356,10 +360,10 @@ def _get_sparse_activity_days(user):
         days.update(day for day in music_days if day)
 
     if MediaTypes.PODCAST.value in active_media_types:
-        HistoricalPodcast = apps.get_model("app", "HistoricalPodcast")
+        PodcastPlay = apps.get_model("app", "PodcastPlay")
         podcast_days = (
-            HistoricalPodcast.objects.filter(
-                Q(history_user=user) | Q(history_user__isnull=True),
+            PodcastPlay.objects.filter(
+                podcast__user=user,
                 end_date__isnull=False,
             )
             .annotate(
@@ -410,6 +414,25 @@ def _get_sparse_activity_days(user):
                 continue
             activity_dt = end_dt or start_dt or row.get("created_at")
             _add_day(activity_dt)
+        historical = apps.get_model("app", f"Historical{model.__name__}")
+        history_days = (
+            historical.objects.filter(
+                id__in=model.objects.filter(user=user).values("id")
+            )
+            .annotate(day=TruncDate("history_date", tzinfo=tz))
+            .values_list("day", flat=True)
+            .distinct()
+        )
+        days.update(day for day in history_days if day)
+        if media_type == MediaTypes.BOOK.value:
+            listening_days = (
+                apps.get_model("app", "BookListeningSession")
+                .objects.filter(book__user=user)
+                .annotate(day=TruncDate("started_at", tzinfo=tz))
+                .values_list("day", flat=True)
+                .distinct()
+            )
+            days.update(day for day in listening_days if day)
 
     return sorted(days)
 

@@ -8,11 +8,14 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import EmptyPage, Paginator
-from django.db.models import Count, Q
+from django.db import connection
+from django.db.models import Count, JSONField, Q
+from django.db.models.expressions import RawSQL
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.utils.translation import gettext
 from django.views.decorators.cache import never_cache
@@ -25,6 +28,7 @@ from app.collection_fields import (
     save_collection_field_schema,
     serialize_collection_field_schema,
 )
+from app.collection_helpers import known_game_platform_options
 from app.forms import CollectionEntryForm
 from app.log_safety import exception_summary
 from app.media_list_filters import media_list_entries_for_items
@@ -41,6 +45,7 @@ from app.services import metadata_resolution
 from app.templatetags import app_tags
 from integrations.models import CollectionSourceState
 from users.home_screen import get_home_configurable_media_types
+from users.templatetags import user_tags
 
 logger = logging.getLogger(__name__)
 
@@ -122,6 +127,31 @@ def _custom_value_entry_ids(collection, query):
     ]
 
 
+def _custom_field_values(collection, field_id):
+    """Return (entry id, stored value) for one custom field, in id order.
+
+    The database extracts the single value, so the rest of each entry's JSON
+    never leaves it. The key is quoted into the path for the reason above.
+    """
+    column = f'"{collection.model._meta.db_table}"."custom_field_values"'
+    if connection.vendor == "sqlite":
+        path = '$."' + str(field_id) + '"'
+        rows = collection.order_by("id").values_list(
+            "id",
+            RawSQL(f"json_extract({column}, %s)", [path]),  # noqa: S611 - column is model metadata, key is bound
+            RawSQL(f"json_type({column}, %s)", [path]),  # noqa: S611 - column is model metadata, key is bound
+        )
+        return [
+            (pk, {"true": True, "false": False}.get(kind, value))
+            for pk, value, kind in rows
+        ]
+    rows = collection.order_by("id").values_list(
+        "id",
+        RawSQL(f"{column} -> %s::text", [str(field_id)], output_field=JSONField()),  # noqa: S611 - column is model metadata, key is bound
+    )
+    return [(pk, value) for pk, value in rows]
+
+
 def _custom_value_matches(raw, wanted):
     """Return whether a stored value equals the wanted filter value."""
     return raw not in (None, "") and str(raw).casefold() == wanted.casefold()
@@ -142,11 +172,7 @@ def _ids_ordered_by_custom_field(collection, field, direction):
     Ties keep newest first, like the other sorts.
     """
     present, blank = [], []
-    for entry_id, values in collection.order_by("-id").values_list(
-        "id",
-        "custom_field_values",
-    ):
-        raw = (values or {}).get(str(field.id))
+    for entry_id, raw in reversed(_custom_field_values(collection, field.id)):
         if raw in (None, ""):
             blank.append(entry_id)
         else:
@@ -155,10 +181,17 @@ def _ids_ordered_by_custom_field(collection, field, direction):
     return [entry_id for entry_id, _ in present] + blank
 
 
-def _scored_item_ids(user, item_ids_by_media_type):
-    """Return the ids of items (grouped by media_type) that have a user score."""
-    scored_ids = set()
-    for item_media_type, item_ids in item_ids_by_media_type.items():
+def _scored_item_query(user, item_media_types):
+    from app.services.floppy_identity import items_with_linked_peers
+
+    scored = Q(pk__in=[])
+    item_media_types = set(item_media_types)
+    video_types = {MediaTypes.MOVIE.value, MediaTypes.TV.value}
+    if MediaTypes.ANIME.value in item_media_types:
+        item_media_types.update(video_types)
+    elif not video_types.isdisjoint(item_media_types):
+        item_media_types.add(MediaTypes.ANIME.value)
+    for item_media_type in item_media_types:
         try:
             model = apps.get_model("app", item_media_type)
         except LookupError:
@@ -167,14 +200,13 @@ def _scored_item_ids(user, item_ids_by_media_type):
             filter_kwargs = {"related_season__user": user}
         else:
             filter_kwargs = {"user": user}
-        scored_ids.update(
-            model.objects.filter(
-                item_id__in=item_ids,
+        scored |= Q(
+            pk__in=model.objects.filter(
                 score__isnull=False,
                 **filter_kwargs,
-            ).values_list("item_id", flat=True),
+            ).values("item_id"),
         )
-    return scored_ids
+    return Q(item_id__in=items_with_linked_peers(Item.objects.filter(scored), user))
 
 
 def _shows_for_keys(show_keys):
@@ -194,17 +226,142 @@ def _shows_for_keys(show_keys):
     ]
 
 
+def _completeness_matching_keys(user, show_keys, completeness_filter):
+    """Return the show keys whose collection is ``partial`` or ``full``.
+
+    Same rules as ``helpers.get_collection_completeness_map`` (a granular
+    season/episode collection wins over a show-level entry), but reads one row
+    per season instead of one Item per episode.
+    """
+    if not show_keys:
+        return set()
+    media_ids = {media_id for media_id, _source in show_keys}
+    sources = {source for _media_id, source in show_keys}
+    # Not helpers.collected_items: expanding links across the whole collection
+    # takes seconds per query. Only linked rows can be owned through another.
+    linked = Item.objects.filter(
+        Q(floppy_identity__has_relationships=True)
+        | Q(floppy_identity__shared_group__isnull=False),
+        media_id__in=media_ids,
+        source__in=sources,
+    ).values_list("pk", flat=True)
+    owned = Q(
+        pk__in=CollectionEntry.objects.filter(user=user).values("item_id"),
+    ) | Q(pk__in=helpers.collected_ids(user, linked))
+
+    episodes = defaultdict(list)  # key -> [(season_number, total, collected)]
+    for media_id, source, season_number, total, collected in (
+        Item.objects.filter(
+            media_id__in=media_ids,
+            source__in=sources,
+            media_type=MediaTypes.EPISODE.value,
+        )
+        .exclude(season_number=0)
+        .order_by()
+        .values("media_id", "source", "season_number")
+        .annotate(total=Count("pk"), collected=Count("pk", filter=owned))
+        .values_list("media_id", "source", "season_number", "total", "collected")
+    ):
+        if (media_id, source) in show_keys:
+            episodes[(media_id, source)].append((season_number, total, collected))
+
+    collected_seasons = defaultdict(set)
+    for media_id, source, season_number in (
+        Item.objects.filter(
+            media_id__in=media_ids,
+            source__in=sources,
+            media_type=MediaTypes.SEASON.value,
+        )
+        .exclude(season_number=0)
+        .filter(owned)
+        .values_list("media_id", "source", "season_number")
+    ):
+        if (media_id, source) in show_keys:
+            collected_seasons[(media_id, source)].add(season_number)
+
+    shows = (
+        Item.objects.filter(
+            media_type__in=[MediaTypes.TV.value, MediaTypes.ANIME.value],
+            media_id__in=media_ids,
+            source__in=sources,
+        )
+        .annotate(is_owned=owned)
+        .values_list("media_id", "source", "is_owned")
+    )
+
+    matching = set()
+    for media_id, source, show_owned in shows:
+        key = (media_id, source)
+        if key not in show_keys:
+            continue
+        groups = episodes.get(key, [])
+        total = sum(group_total for _n, group_total, _c in groups)
+        seasons = collected_seasons.get(key, set())
+        granular = bool(seasons) or any(group[2] for group in groups)
+        if not granular:
+            collected = total if show_owned else 0
+        else:
+            collected = sum(
+                group_total
+                if season_number in seasons and season_number is not None
+                else group_collected
+                for season_number, group_total, group_collected in groups
+            )
+        if not total:
+            continue
+        if (completeness_filter == "partial" and 0 < collected < total) or (
+            completeness_filter == "full" and collected == total
+        ):
+            matching.add(key)
+    return matching
+
+
+# Custom fields that number a copy within its item. A manga series is one item
+# whose copies are told apart only by volume, so a card needs to say which.
+_COPY_NUMBER_LABELS = {"volume": "Vol. %s", "issue": "#%s", "issue nr": "#%s"}
+
+
+def _copy_labels(user, entries):
+    """Return ``{entry id: "Vol. 3"}`` for entries whose copy carries a number."""
+    numbering = {
+        str(field.id): _COPY_NUMBER_LABELS[field.label.strip().casefold()]
+        for field in CollectionField.objects.filter(group__user=user)
+        if field.label.strip().casefold() in _COPY_NUMBER_LABELS
+    }
+    labels = {}
+    for entry in entries:
+        for field_id, pattern in numbering.items():
+            value = (entry.custom_field_values or {}).get(field_id)
+            if value in (None, ""):
+                continue
+            number = f"{value:g}" if isinstance(value, float) else str(value)
+            labels[entry.id] = pattern % number
+            break
+    return labels
+
+
 def _decorate_collection_entries(user, entries):
     """Attach the user's media (rating, status) and TV completeness to entries."""
+    from app.services.floppy_identity import linked_item_groups
+    from lists.views_helpers import _attach_media_with_aggregation
+
+    items = list({entry.item_id: entry.item for entry in entries}.values())
+    groups = linked_item_groups(items, user)
     media_by_item_id = {
         library_entry.item.pk: library_entry.media
-        for library_entry in media_list_entries_for_items(
-            user,
-            list({entry.item_id: entry.item for entry in entries}.values()),
-        )
+        for library_entry in media_list_entries_for_items(user, [item for item in items if item.pk not in groups])
     }
+    if groups:
+        linked = [item for item in items if item.pk in groups]
+        _attach_media_with_aggregation(linked, user, linked_groups=groups)
+        media_by_item_id.update({item.pk: item.media for item in linked})
+    from app.media_list_filters import attach_card_collection_platforms
+
+    attach_card_collection_platforms(user, [entry.item for entry in entries])
+    copy_labels = _copy_labels(user, entries)
     for entry in entries:
         entry.media = media_by_item_id.get(entry.item_id)
+        entry.copy_label = copy_labels.get(entry.id, "")
     badge_entries = [
         entry
         for entry in entries
@@ -220,6 +377,168 @@ def _decorate_collection_entries(user, entries):
         )
         for entry in badge_entries:
             entry.completeness = badge_completeness_map.get(entry.item_id)
+
+
+_COLLECTION_MEDIA_COLORS = {
+    MediaTypes.MOVIE.value: "#6366f1",
+    MediaTypes.TV.value: "#0ea5e9",
+    MediaTypes.BOOK.value: "#d946ef",
+    MediaTypes.COMIC.value: "#f59e0b",
+    MediaTypes.GAME.value: "#10b981",
+    MediaTypes.MUSIC.value: "#ec4899",
+    MediaTypes.PODCAST.value: "#8b5cf6",
+    MediaTypes.VIDEO.value: "#f97316",
+}
+
+
+def _collection_browser_item(entry, user):
+    """Return one collection entry as plain data for the shared browser."""
+    from app.card_surfaces import _card_render_context
+    from app.media_card_model import card_model
+
+    item = entry.item
+    ctx = {
+        "user": user,
+        "item": item,
+        "media": getattr(entry, "media", None),
+        "card_media_type": item.media_type,
+        "collection_completeness": getattr(entry, "completeness", None),
+        "subtitle_override": getattr(entry, "copy_label", ""),
+    }
+    ctx.update(_card_render_context(ctx))
+    card = card_model(ctx)
+    completeness = getattr(entry, "completeness", None)
+    # The Collection page opens this copy's collection modal (the same
+    # server-rendered dialog the media page uses) instead of navigating to
+    # the media page; the card href stays as the secondary details link.
+    # Season/episode items carry their numbers as query params, matching
+    # the detail page's modal button.
+    modal_media_type = item.media_type
+    if modal_media_type not in (MediaTypes.SEASON.value, MediaTypes.EPISODE.value) and (
+        item.library_media_type == MediaTypes.ANIME.value
+    ):
+        modal_media_type = MediaTypes.ANIME.value
+    modal_url = reverse(
+        "collection_modal",
+        args=[item.source, modal_media_type, item.media_id],
+    )
+    modal_params = {}
+    if modal_media_type in (MediaTypes.SEASON.value, MediaTypes.EPISODE.value):
+        if item.season_number is not None:
+            modal_params["season_number"] = item.season_number
+        if modal_media_type == MediaTypes.EPISODE.value and item.episode_number is not None:
+            modal_params["episode_number"] = item.episode_number
+    if modal_params:
+        modal_url = f"{modal_url}?{urlencode(modal_params)}"
+    return {
+        "id": entry.id,
+        "href": card.get("href", ""),
+        "modalUrl": modal_url,
+        "title": card.get("title", ""),
+        "mediaType": item.media_type,
+        "mediaTypeLabel": str(app_tags.media_type_readable_plural(item.media_type)),
+        "mediaTypeColor": _COLLECTION_MEDIA_COLORS.get(item.media_type, "#6366f1"),
+        "format": entry.media_type or "",
+        "resolution": entry.resolution or "",
+        "hdr": entry.hdr or "",
+        "purchaseLocation": entry.purchase_location or "",
+        "collectedAt": user_tags.user_date_format(entry.collected_at, user),
+        "copyLabel": getattr(entry, "copy_label", ""),
+        "completeness": {
+            "collected": completeness["collected"],
+            "total": completeness["total"],
+            "isPartial": completeness["is_partial"],
+        } if completeness and completeness.get("total") else None,
+        "image": card.get("image"),
+        "card": card,
+    }
+
+
+def _collection_browser_next_url(request, page_obj):
+    """Return the JSON URL for the next slice, or an empty string."""
+    if page_obj is None or not page_obj.has_next():
+        return ""
+    params = request.GET.copy()
+    params["page"] = str(page_obj.next_page_number())
+    params["json"] = "1"
+    return f"{request.path}?{params.urlencode()}"
+
+
+def _collection_browser_row_next_url(request, row_type, offset, total):
+    """Return the JSON URL for the next row slice, or an empty string."""
+    if offset >= total:
+        return ""
+    params = request.GET.copy()
+    params["group"] = "type"
+    params["row_type"] = row_type
+    params["offset"] = str(offset)
+    params["json"] = "1"
+    params.pop("page", None)
+    return f"{request.path}?{params.urlencode()}"
+
+
+def _collection_browser_groups(request, rows):
+    """Return grouped row descriptors for the shared browser."""
+    groups = []
+    for row in rows:
+        loaded = row.get("loaded_count", len(row.get("items") or []))
+        total = row.get("total", loaded)
+        row_type = row["row_type"]
+        groups.append({
+            "key": row_type,
+            "label": row["title_main"],
+            "items": [_collection_browser_item(entry, request.user) for entry in row["items"]],
+            "total": total,
+            "loadedCount": loaded,
+            "nextUrl": _collection_browser_row_next_url(request, row_type, loaded, total),
+            "rowUrl": row["view_all_url"],
+        })
+    return groups
+
+
+def _collection_browser_model(request, context, entries, total_count, page_obj, *, rows=None):
+    """Return the shared collection browser's props for the current page."""
+    return {
+        "items": [_collection_browser_item(entry, request.user) for entry in entries],
+        "groups": _collection_browser_groups(request, rows) if rows is not None else None,
+        "filters": {
+            "type": context["media_type"] or "all",
+            "format": context["format_filter"] or "all",
+            "resolution": context["resolution_filter"] or "all",
+            "hdr": context["hdr_filter"] or "all",
+            "location": context["location_filter"] or "all",
+            "rating": context["rating_filter"],
+            "completeness": context["completeness_filter"],
+            "customFilter": context["custom_filter_field"],
+            "customValue": context["custom_filter_value"],
+            "query": context["search_query"],
+            "sort": context["sort_by"],
+            "direction": context["direction"],
+            "view": context["layout"],
+        },
+        "options": {
+            "mediaTypes": [
+                {"value": media_type, "label": str(app_tags.media_type_readable_plural(media_type))}
+                for media_type in context["media_types"]
+            ],
+            "formats": [
+                {"value": value, "label": value} for value in context["available_formats"]
+            ],
+            "resolutions": [
+                {"value": value, "label": value} for value in context["available_resolutions"]
+            ],
+            "hdrs": [{"value": value, "label": value} for value in context["available_hdr"]],
+            "locations": [
+                {"value": value, "label": value} for value in context["available_locations"]
+            ],
+            "sorts": [
+                {"value": value, "label": str(label)}
+                for value, label in context["sort_choices"]
+            ],
+        },
+        "resultCount": total_count,
+        "nextUrl": _collection_browser_next_url(request, page_obj),
+    }
 
 
 def _ordered_collection_slice(collection, sort_by, direction, custom_field, offset):
@@ -266,22 +585,31 @@ def _collection_media_type_rows(
         if key not in _ROW_ONLY_PARAMS
         for value in values
     ]
-    rows = []
-    for row_type in ordered_types:
-        entries = _ordered_collection_slice(
+    entries_by_type = {
+        row_type: _ordered_collection_slice(
             collection.filter(item__media_type=row_type),
             sort_by,
             direction,
             custom_field,
             0,
         )
-        _decorate_collection_entries(request.user, entries)
+        for row_type in ordered_types
+    }
+    # Decorate every row in one pass: copy labels and TV completeness are
+    # per-user, not per-type, so a pass per row repeats the same queries.
+    _decorate_collection_entries(
+        request.user,
+        [entry for entries in entries_by_type.values() for entry in entries],
+    )
+    rows = []
+    for row_type, entries in entries_by_type.items():
         load_more_query = urlencode(
             [*inherited, ("group", "type"), ("row_type", row_type)],
         )
         rows.append(
             {
                 "row_id": f"collection-{row_type}",
+                "row_type": row_type,
                 "title_main": app_tags.media_type_readable_plural(row_type),
                 "icon_svg": str(
                     app_tags.icon(row_type, False, "w-5 h-5"),
@@ -358,14 +686,11 @@ def collection_list(request, media_type=None):
         collection = collection.filter(
             id__in=[
                 entry_id
-                for entry_id, values in collection.values_list(
-                    "id",
-                    "custom_field_values",
+                for entry_id, raw in _custom_field_values(
+                    collection,
+                    custom_filter_field,
                 )
-                if _custom_value_matches(
-                    (values or {}).get(custom_filter_field),
-                    custom_filter_value,
-                )
+                if _custom_value_matches(raw, custom_filter_value)
             ],
         )
     if format_filter:
@@ -378,17 +703,14 @@ def collection_list(request, media_type=None):
         collection = collection.filter(purchase_location=location_filter)
 
     if rating_filter != "all":
-        item_ids_by_media_type = defaultdict(list)
-        for item_id, item_media_type in collection.values_list(
-            "item_id",
-            "item__media_type",
-        ).distinct():
-            item_ids_by_media_type[item_media_type].append(item_id)
-        scored_ids = _scored_item_ids(request.user, item_ids_by_media_type)
+        scored = _scored_item_query(
+            request.user,
+            collection.order_by().values_list("item__media_type", flat=True).distinct(),
+        )
         if rating_filter == "rated":
-            collection = collection.filter(item_id__in=scored_ids)
+            collection = collection.filter(scored)
         else:
-            collection = collection.exclude(item_id__in=scored_ids)
+            collection = collection.exclude(scored)
 
     if completeness_filter != "all":
         show_keys = set(
@@ -396,21 +718,11 @@ def collection_list(request, media_type=None):
             .values_list("item__media_id", "item__source")
             .distinct(),
         )
-        show_items = _shows_for_keys(show_keys)
-        completeness_map = helpers.get_collection_completeness_map(
+        matching_keys = _completeness_matching_keys(
             request.user,
-            show_items,
+            show_keys,
+            completeness_filter,
         )
-        matching_keys = set()
-        for item in show_items:
-            stats = completeness_map.get(item.id)
-            if not stats or not stats["total"]:
-                continue
-            is_match = (completeness_filter == "partial" and stats["is_partial"]) or (
-                completeness_filter == "full" and stats["collected"] == stats["total"]
-            )
-            if is_match:
-                matching_keys.add((item.media_id, item.source))
 
         if matching_keys:
             key_query = Q()
@@ -445,13 +757,31 @@ def collection_list(request, media_type=None):
             offset,
         )
         _decorate_collection_entries(request.user, entries)
+        if request.GET.get("json") == "1":
+            row_collection = collection.filter(item__media_type=row_type)
+            total = row_collection.count()
+            return JsonResponse(
+                {
+                    "items": [
+                        _collection_browser_item(entry, request.user)
+                        for entry in entries
+                    ],
+                    "nextUrl": _collection_browser_row_next_url(
+                        request,
+                        row_type,
+                        offset + len(entries),
+                        total,
+                    ),
+                    "resultCount": total,
+                },
+            )
         return render(
             request,
             "app/components/collection_row_grid.html",
             {"media_list": {"items": entries}},
         )
 
-    page_number = int(request.GET.get("page", 1))
+    page_number = helpers.get_page_number(request)
     collection_rows = []
     page_obj = []
     if group_by_type:
@@ -561,6 +891,40 @@ def collection_list(request, media_type=None):
         "is_pagination": is_fragment and page_number > 1,
     }
 
+    if request.GET.get("json") == "1":
+        browser = _collection_browser_model(
+            request,
+            context,
+            list(page_obj.object_list),
+            page_obj.paginator.count,
+            page_obj,
+        )
+        return JsonResponse(
+            {
+                "items": browser["items"],
+                "nextUrl": browser["nextUrl"],
+                "resultCount": browser["resultCount"],
+            },
+        )
+
+    if group_by_type:
+        context["collection_browser_props"] = _collection_browser_model(
+            request,
+            context,
+            [],
+            0,
+            None,
+            rows=collection_rows,
+        )
+    else:
+        context["collection_browser_props"] = _collection_browser_model(
+            request,
+            context,
+            list(page_obj.object_list),
+            page_obj.paginator.count,
+            page_obj,
+        )
+
     if is_fragment:
         return render(request, "app/components/collection_items.html", context)
 
@@ -610,28 +974,32 @@ def _episodes_for_season_or_show(item):
     return episode_items
 
 
+def uncollected_items(user, items):
+    """Find one item per title the viewer does not already collect."""
+    from app.services.floppy_identity import linked_item_groups
+
+    groups = linked_item_groups(items, user)
+    candidates = {peer for item in items for peer in groups.get(item.pk, (item.pk,))}
+    present = set(CollectionEntry.objects.filter(user=user, item_id__in=candidates).values_list("item_id", flat=True))
+    missing = []
+    for item in items:
+        if present.isdisjoint(groups.get(item.pk, (item.pk,))):
+            missing.append(item)
+            present.add(item.pk)
+    return missing
+
+
 def _expand_collection_entry_to_episodes(user, item, *, cleaned_data):
     """Create a CollectionEntry for every episode under a season/show Item.
 
     Episodes that already have at least one CollectionEntry for this user are
     left untouched. Returns (created_entries, skipped_count).
     """
-    episode_items = list(_episodes_for_season_or_show(item))
+    episode_items = list(_episodes_for_season_or_show(item).select_related("floppy_identity"))
     if not episode_items:
         return [], 0
 
-    already_collected_ids = set(
-        CollectionEntry.objects.filter(
-            user=user,
-            item_id__in=[episode_item.id for episode_item in episode_items],
-        ).values_list("item_id", flat=True),
-    )
-
-    to_create = [
-        episode_item
-        for episode_item in episode_items
-        if episode_item.id not in already_collected_ids
-    ]
+    to_create = uncollected_items(user, episode_items)
     if not to_create:
         return [], len(episode_items)
 
@@ -653,7 +1021,7 @@ def _expand_collection_entry_to_episodes(user, item, *, cleaned_data):
             id__in=[entry.id for entry in new_entries],
         ).update(collected_at=collected_at)
 
-    return new_entries, len(already_collected_ids)
+    return new_entries, len(episode_items) - len(new_entries)
 
 
 def _collection_add_season_or_show_response(request, item, form, post_data):
@@ -802,7 +1170,7 @@ def collection_quick_add(request, source, media_type, media_id):
     if item.media_type in _SEASON_OR_SHOW_MEDIA_TYPES:
         return _collection_quick_add_season_or_show_response(request, item)
 
-    entry = CollectionEntry.objects.filter(user=request.user, item=item).first()
+    entry = helpers.is_item_collected(request.user, item)
     created = False
     if entry is None:
         entry = CollectionEntry.objects.create(user=request.user, item=item)
@@ -901,13 +1269,7 @@ def collection_remove_season(request, season_item_id):
         if season_item.season_number == 0
         else f"Season {season_item.season_number}"
     )
-    deleted_count, _deleted_objects = CollectionEntry.objects.filter(
-        user=request.user,
-        item__media_id=season_item.media_id,
-        item__source=season_item.source,
-        item__media_type=MediaTypes.EPISODE.value,
-        item__season_number=season_item.season_number,
-    ).delete()
+    deleted_count, _deleted_objects = _episode_collection_entries(request.user, season_item).delete()
 
     if deleted_count:
         messages.success(
@@ -933,6 +1295,57 @@ def collection_remove_season(request, season_item_id):
                 "message": message,
             },
             status=200 if deleted_count else 404,
+        )
+    return _collection_redirect(request)
+
+
+@require_POST
+def collection_update_season(request, season_item_id):
+    """Apply edited format details to every collected episode of a season."""
+    season_item = get_object_or_404(
+        Item,
+        id=season_item_id,
+        media_type=MediaTypes.SEASON.value,
+    )
+    season_title = (
+        "Specials"
+        if season_item.season_number == 0
+        else f"Season {season_item.season_number}"
+    )
+    post_data = request.POST.copy()
+    post_data["item"] = season_item.id
+    form = CollectionEntryForm(
+        post_data,
+        user=request.user,
+        collection_media_type=season_item.media_type,
+    )
+    if not form.is_valid():
+        helpers.form_error_messages(form, request)
+        if request.headers.get("HX-Request"):
+            return JsonResponse({"success": False, "errors": form.errors}, status=400)
+        return _collection_redirect(request)
+
+    copy_fields = {
+        field: form.cleaned_data[field]
+        for field in _COLLECTION_ENTRY_COPY_FIELDS
+        if field in form.cleaned_data
+    }
+    updated_count = _episode_collection_entries(request.user, season_item).update(**copy_fields, updated_at=timezone.now())
+
+    if updated_count:
+        message = gettext("Updated %(value_1)s in collection") % {
+            "value_1": season_title
+        }
+        messages.success(request, message)
+    else:
+        message = gettext("No collected episodes found for %(value_1)s") % {
+            "value_1": season_title
+        }
+        messages.error(request, message)
+    if request.headers.get("HX-Request"):
+        return JsonResponse(
+            {"success": bool(updated_count), "message": message},
+            status=200 if updated_count else 404,
         )
     return _collection_redirect(request)
 
@@ -1003,24 +1416,18 @@ def _format_collection_progress_value(collected_count, total_count):
     return progress
 
 
-def _episode_collection_entries(user, item, *, season_number=None):
+def _episode_collection_entries(user, item):
     """Return episode collection rows (manual or integration-synced) for a show."""
-    episode_entries = CollectionEntry.objects.filter(
-        user=user,
-        item__media_id=item.media_id,
-        item__source=item.source,
-        item__media_type=MediaTypes.EPISODE.value,
-    )
-    if season_number is not None:
-        episode_entries = episode_entries.filter(item__season_number=season_number)
+    from app.services.floppy_identity import items_with_linked_peers
 
-    return list(
-        episode_entries.select_related("item").order_by(
-            "item__season_number",
-            "item__episode_number",
-            "-collected_at",
-            "-id",
-        ),
+    episodes = Item.objects.in_series(item).filter(media_type=MediaTypes.EPISODE.value)
+    if item.media_type == MediaTypes.SEASON.value:
+        episodes = episodes.filter(season_number=item.season_number)
+    episode_entries = CollectionEntry.objects.filter(
+        user=user, item__in=items_with_linked_peers(episodes, user),
+    )
+    return episode_entries.select_related("item").order_by(
+        "item__season_number", "item__episode_number", "-collected_at", "-id",
     )
 
 
@@ -1045,25 +1452,19 @@ def _build_collection_season_audit_entries(user, item):
         return []
 
     season_items = list(
-        Item.objects.filter(
-            media_id=item.media_id,
-            source=item.source,
-            media_type=MediaTypes.SEASON.value,
-        )
+        Item.objects.in_series(item).filter(media_type=MediaTypes.SEASON.value)
         .exclude(season_number=0)
         .order_by("season_number", "id"),
     )
     if not season_items:
         return []
 
+    from app.services.floppy_identity import linked_item_groups
+
     episode_items = list(
-        Item.objects.filter(
-            media_id=item.media_id,
-            source=item.source,
-            media_type=MediaTypes.EPISODE.value,
-        )
+        Item.objects.in_series(item).filter(media_type=MediaTypes.EPISODE.value)
         .exclude(season_number=0)
-        .order_by("season_number", "episode_number", "id"),
+        .select_related("floppy_identity").order_by("season_number", "episode_number", "id"),
     )
     episode_entries = _episode_collection_entries(user, item)
     if not episode_entries:
@@ -1089,12 +1490,13 @@ def _build_collection_season_audit_entries(user, item):
             episode_item.id
         )
 
-    collected_episode_ids_by_season_number = defaultdict(set)
-    for episode_entry in episode_entries:
-        season_number = episode_entry.item.season_number
-        if season_number is None:
-            continue
-        collected_episode_ids_by_season_number[season_number].add(episode_entry.item_id)
+    owned_ids = set(episode_item_ids)
+    linked = linked_item_groups(episode_items, user)
+    collected_peers_by_season_number = defaultdict(dict)
+    for episode in episode_items:
+        peers = owned_ids.intersection(linked.get(episode.pk, (episode.pk,)))
+        if peers:
+            collected_peers_by_season_number[episode.season_number][episode.pk] = peers
 
     season_audit_entries = []
     for season_item in season_items:
@@ -1105,10 +1507,9 @@ def _build_collection_season_audit_entries(user, item):
         total_episodes = len(
             episode_item_ids_by_season_number.get(season_number, set())
         )
-        collected_episode_ids = collected_episode_ids_by_season_number.get(
-            season_number, set()
-        )
-        collected_count = min(total_episodes, len(collected_episode_ids))
+        collected = collected_peers_by_season_number.get(season_number, {})
+        collected_count = min(total_episodes, len(collected))
+        collected_episode_ids = set().union(*collected.values())
         if collected_count == 0:
             continue
 
@@ -1147,6 +1548,7 @@ def _build_collection_season_audit_entries(user, item):
             {
                 "collection_entry": collection_entry,
                 "season_item_id": season_item.id,
+                "season_number": season_number,
                 "title": season_title,
                 "display_title": f"{season_title}: {progress_value}",
                 "progress_label": _format_collection_progress(
@@ -1167,11 +1569,7 @@ def _build_collection_episode_audit_entries(user, item):
     if item.media_type != MediaTypes.SEASON.value:
         return []
 
-    episode_entries = _episode_collection_entries(
-        user,
-        item,
-        season_number=item.season_number,
-    )
+    episode_entries = _episode_collection_entries(user, item)
     if not episode_entries:
         return []
 
@@ -1259,7 +1657,10 @@ def _resolve_collection_item(
         lookup["season_number"] = season_number
         lookup["episode_number"] = episode_number
 
-    item = Item.objects.filter(**lookup).first()
+    items = Item.objects.all()
+    if media_type == MediaTypes.TV.value:
+        items = items.exclude(library_media_type=MediaTypes.ANIME.value)
+    item = items.filter(**lookup).first()
     needs_metadata = item is None or media_type == MediaTypes.GAME.value
 
     if needs_metadata and metadata is None:
@@ -1313,7 +1714,7 @@ def _resolve_collection_item(
                 exception_summary(exc),
             )
 
-        item, _ = Item.objects.get_or_create(
+        item, _ = items.get_or_create(
             **lookup,
             defaults=item_defaults,
         )
@@ -1321,31 +1722,62 @@ def _resolve_collection_item(
     return item, metadata
 
 
+def _collection_field_group_payload(groups):
+    """Return plain group/field descriptors for the shared custom-field UI."""
+    return [
+        {
+            "id": group.id,
+            "name": group.name,
+            "fields": [
+                {
+                    "id": field.id,
+                    "label": field.label,
+                    "field_type": field.field_type,
+                    "options": field.options,
+                    "media_types": field.media_types,
+                }
+                for field in getattr(group, "visible_fields", group.fields.all())
+            ],
+        }
+        for group in groups or []
+    ]
+
+
 def _custom_fields_fragment_context(request, item, *, manage_fields_open=False):
     """Build context for the custom-fields fragment, scoped to one item."""
     existing_entry = helpers.get_item_collection_entries(request.user, item).first()
+    visible_groups = _visible_custom_field_groups(request.user, item.media_type)
+    schema = serialize_collection_field_schema(request.user)
+    field_types = [
+        {"value": value, "label": label}
+        for value, label in CollectionFieldType.choices
+    ]
+    media_types = [
+        {"value": value, "label": label} for value, label in MediaTypes.choices
+    ]
     return {
         "item": item,
-        "custom_field_groups": _visible_custom_field_groups(
-            request.user, item.media_type
-        ),
+        "custom_field_groups": visible_groups,
         "entry_custom_field_values": existing_entry.custom_field_values
         if existing_entry
         else {},
         "manage_fields_open": manage_fields_open,
-        "custom_field_schema_json": json.dumps(
-            serialize_collection_field_schema(request.user)
-        ),
-        "field_type_choices_json": json.dumps(
-            [
-                {"value": value, "label": label}
-                for value, label in CollectionFieldType.choices
-            ]
-        ),
-        "media_type_choices_json": json.dumps(
-            [{"value": value, "label": label} for value, label in MediaTypes.choices]
-        ),
+        "custom_field_schema_json": json.dumps(schema),
+        "field_type_choices_json": json.dumps(field_types),
+        "media_type_choices_json": json.dumps(media_types),
         "collection_fields_save_url": reverse("collection_fields_save"),
+        "collection_fields_props": {
+            "itemId": item.id,
+            "itemMediaType": item.media_type,
+            "schema": schema,
+            "fieldTypes": field_types,
+            "mediaTypes": media_types,
+            "saveUrl": reverse("collection_fields_save"),
+            "formId": "collection-add-form",
+            "groups": _collection_field_group_payload(visible_groups),
+            "values": existing_entry.custom_field_values if existing_entry else {},
+            "manageOpen": manage_fields_open,
+        },
     }
 
 
@@ -1416,6 +1848,63 @@ def _apply_custom_field_values(entry, user, post_data, *, scope_media_type=None)
     entry.save(update_fields=["custom_field_values"])
 
 
+def _edit_form_for(
+    user, media_type, *, form_key, instance=None, initial=None, choices_override=None
+):
+    """Return an inline edit form whose widget ids cannot clash with the add form."""
+    return CollectionEntryForm(
+        instance=instance,
+        initial=initial,
+        user=user,
+        collection_media_type=media_type,
+        collection_choices_override={"resolution": choices_override}
+        if choices_override
+        else None,
+        auto_id=f"id_edit_{form_key}_%s",
+    )
+
+
+def _attach_entry_edit_forms(user, entries, platform_choices=None, game_platform_options=None):
+    """Give each real CollectionEntry what its inline edit form needs."""
+    for entry in entries:
+        entry.edit_form = _edit_form_for(
+            user,
+            entry.item.media_type,
+            form_key=entry.id,
+            instance=entry,
+            choices_override=platform_choices,
+        )
+        entry.edit_form.game_platform_options = game_platform_options
+        entry.edit_form_id = f"collection-edit-form-{entry.id}"
+        entry.edit_id_prefix = f"edit_{entry.id}_"
+        entry.edit_update_url = reverse("collection_update", args=[entry.id])
+
+
+def _attach_season_edit_forms(user, season_audit_entries):
+    """Give each season summary row a form that edits all its episode entries."""
+    for row in season_audit_entries:
+        form = _edit_form_for(
+            user,
+            MediaTypes.SEASON.value,
+            form_key=f"season_{row['season_item_id']}",
+            initial={
+                field: row["collection_entry"].get(field)
+                for field in _COLLECTION_ENTRY_COPY_FIELDS
+            },
+        )
+        row["edit_form"] = form
+        row["edit_title"] = gettext("Edit all episodes in this season")
+        row["edit_collection_fields"] = [
+            field
+            for field in form.collection_fields
+            if field in _COLLECTION_ENTRY_COPY_FIELDS
+        ]
+        row["edit_form_id"] = f"collection-edit-form-season-{row['season_item_id']}"
+        row["edit_update_url"] = reverse(
+            "collection_update_season", args=[row["season_item_id"]]
+        )
+
+
 def build_collection_modal_context(
     request,
     source,
@@ -1425,6 +1914,8 @@ def build_collection_modal_context(
     season_number=None,
     episode_number=None,
     metadata=None,
+    focus_entry_id=None,
+    embedded=False,
 ):
     """Build reusable collection form context for modals and modal tabs."""
     item, metadata = _resolve_collection_item(
@@ -1446,7 +1937,20 @@ def build_collection_modal_context(
     existing_entry = existing_entries.first()
     season_audit_entries = _build_collection_season_audit_entries(request.user, item)
     episode_audit_entries = _build_collection_episode_audit_entries(request.user, item)
+    game_platform_options = (
+        known_game_platform_options(request.user)
+        if media_type == MediaTypes.GAME.value
+        else None
+    )
+
     visible_existing_entries = list(existing_entries)
+    _attach_entry_edit_forms(
+        request.user, visible_existing_entries, platform_choices, game_platform_options
+    )
+    _attach_entry_edit_forms(
+        request.user, [row["entry"] for row in episode_audit_entries]
+    )
+    _attach_season_edit_forms(request.user, season_audit_entries)
     if season_audit_entries:
         # At show level an entry on the show Item cannot say which season it
         # covers, so the per-season audit rows replace it. A season-level entry
@@ -1459,6 +1963,7 @@ def build_collection_modal_context(
         if platform_choices
         else None,
     )
+    form.game_platform_options = game_platform_options
     form.fields["item"].initial = item.id
 
     return_url = (
@@ -1468,7 +1973,18 @@ def build_collection_modal_context(
     )
     collection_fields = getattr(form, "collection_fields", [])
 
+    context_args = [media_type, source, media_id]
+    context_route = "api_media_collection_entries"
+    if item.media_type in (MediaTypes.SEASON.value, MediaTypes.EPISODE.value):
+        context_args = [MediaTypes.TV.value, source, media_id, item.season_number]
+        context_route = "api_media_season_collection_entries"
+        if item.media_type == MediaTypes.EPISODE.value:
+            context_args.append(item.episode_number)
+            context_route = "api_media_episode_collection_entries"
+    context_props = {"url": reverse(context_route, args=context_args)}
+
     return {
+        "collection_context_props": context_props,
         "item": item,
         "entry": existing_entry,
         "existing_entries": existing_entries,
@@ -1477,6 +1993,12 @@ def build_collection_modal_context(
         "episode_audit_entries": episode_audit_entries,
         "form": form,
         "return_url": return_url,
+        # The copy the caller tapped (Collection page cards are per-entry):
+        # its edit form opens focused, the other copies stay listed.
+        "focus_entry_id": focus_entry_id,
+        # Hosted inside a caller's own dialog, so the modal drops its
+        # standalone card wrapper and its title/close header.
+        "embedded": embedded,
         "collection_fields": collection_fields,
         **_custom_fields_fragment_context(request, item),
     }
@@ -1507,6 +2029,8 @@ def collection_modal(request, source, media_type, media_id):
             media_id,
             season_number=season_number,
             episode_number=episode_number,
+            focus_entry_id=_parse_optional_int(request.GET.get("entry_id")),
+            embedded=request.GET.get("embedded") == "1",
         ),
     )
     response["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"

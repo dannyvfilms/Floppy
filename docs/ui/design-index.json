@@ -1,0 +1,333 @@
+{
+  "docs": [
+    "docs/architecture/ui-design-components.md",
+    "docs/architecture/ui-design-layouts.md"
+  ],
+  "platform_reminder": "Chrome follows the platform (F-PLAT.4, web F-PLAT.7); layout grammar and brand layer are shared (F-PLAT.2).",
+  "families": {
+    "action": { "contracts": ["C-ACTION"], "foundations": ["F-PLAT", "F-COLOR", "F-ICON", "F-MOTION"] },
+    "confirmation": { "contracts": ["C-ACTION"], "foundations": ["F-PLAT.4", "F-COLOR", "F-SURFACE"] },
+    "date": { "contracts": ["C-ROW"], "foundations": ["F-PLAT.4", "F-SURFACE"] },
+    "feedback": { "contracts": ["C-FEEDBACK"], "foundations": ["F-COLOR", "F-MOTION", "F-SPACE"] },
+    "group": { "contracts": ["C-ROW"], "foundations": ["F-PLAT", "F-TYPE", "F-SURFACE", "F-SPACE", "F-SHAPE"] },
+    "history": { "contracts": ["C-CONTENT-ROW"], "foundations": ["F-TYPE", "F-SPACE"] },
+    "markdown": { "contracts": ["A-READ"], "foundations": ["F-TYPE", "F-PLAT.4"] },
+    "media": { "contracts": ["C-MEDIA-CARD", "C-ARTWORK"], "foundations": ["F-TYPE", "F-SPACE", "F-MOTION"] },
+    "navigation": { "contracts": ["C-HEADING", "L-NAV"], "foundations": ["F-PLAT.4", "F-PLAT.7", "F-TYPE"] },
+    "rating": { "contracts": ["F-ICON"], "foundations": ["F-TYPE", "F-COLOR"] },
+    "selection": { "contracts": ["C-SELECT"], "foundations": ["F-PLAT.4", "F-COLOR", "F-SHAPE", "F-ICON"] },
+    "sheet": { "contracts": ["A-EDITOR", "C-SHEET-NAV"], "foundations": ["F-PLAT.4", "F-SURFACE", "F-SHAPE"] },
+    "tracking": { "contracts": ["A-EDITOR", "C-ROW"], "foundations": ["F-PLAT", "F-SPACE"] }
+  },
+  "records": {
+    "typography": {
+      "use": "Titles, body, labels and metadata: ask for a semantic role, not a size.",
+      "contracts": ["F-TYPE"],
+      "foundations": ["F-COLOR", "F-PLAT"],
+      "terms": ["type", "text", "font", "title", "body", "label", "meta", "ramp", "truncation", "weight", "metric", "figure", "tabular"],
+      "owners": {
+        "frontend/ui/Title.jsx": ["Title"],
+        "frontend/ui/textRoles.js": ["textRoles", "textRoleTable"],
+        "frontend/ui/textRoles.web.js": ["textRoles"],
+        "frontend/ui/textRoles.ios.js": ["textRoles"],
+        "frontend/ui/textRoles.android.js": ["textRoles"]
+      }
+    },
+    "icon": {
+      "use": "Content glyphs, platform chrome glyphs, status icons, icon buttons and icon slots.",
+      "contracts": ["F-ICON"],
+      "foundations": ["F-PLAT.4", "F-COLOR"],
+      "terms": ["icons", "glyph", "symbol", "iconbutton", "icon button", "provider logo"],
+      "owners": {
+        "frontend/ui/Icon.jsx": ["Icon"],
+        "frontend/ui/IconButton.jsx": ["IconButton"],
+        "frontend/ui/actionIcons.js": ["actionIcons"],
+        "frontend/ui/statusChipIcons.js": ["STATUS_ICON_SPECS"],
+        "expo/app/iconRenderer.jsx": ["installNativeIconRenderer"]
+      }
+    },
+    "badge": {
+      "use": "Read-only metadata: genre, format, year, status. A chip is the interactive form.",
+      "contracts": ["C-LABEL"],
+      "foundations": ["F-COLOR", "F-SHAPE", "F-ICON"],
+      "terms": ["badges", "label", "status", "pill", "tag", "genre"],
+      "owners": {
+        "frontend/ui/Badge.jsx": ["Badge"],
+        "frontend/ui/mountBadge.jsx": ["mountBadge"],
+        "frontend/ui/RatingChip.jsx": ["RatingChip"]
+      }
+    },
+    "chip": {
+      "use": "Interactive filters and toggles. Choose between chips, segments and a select with C-SELECT.1.",
+      "contracts": ["C-LABEL", "C-SELECT"],
+      "foundations": ["F-COLOR", "F-SHAPE", "F-PLAT.4"],
+      "terms": ["chips", "filter", "toggle", "pill"],
+      "owners": {
+        "frontend/ui/ToggleChip.jsx": ["ToggleChip"],
+        "frontend/settings/Chip.jsx": ["Chip"]
+      }
+    },
+    "heading": {
+      "use": "Page, section, rail, group and list headings. One pattern at four levels.",
+      "contracts": ["C-HEADING", "S-HEAD", "S-HEAD-SELECT"],
+      "foundations": ["F-TYPE", "F-SPACE", "F-PLAT.4"],
+      "terms": ["headings", "header", "title", "section", "page", "rail", "group label", "subtitle"],
+      "owners": {
+        "frontend/ui/Title.jsx": ["Title"],
+        "frontend/pages/PageChrome.jsx": ["PageHeading", "PageSection", "PageState"],
+        "frontend/ui/GroupedRows.jsx": ["GroupHeading"],
+        "frontend/ui/RailTitle.jsx": ["RailTitle"],
+        "frontend/ui/ListHeader.jsx": ["ListHeader"],
+        "frontend/ui/StatisticsRankings.jsx": ["StatisticsSectionHeading"]
+      }
+    },
+    "toolbar": {
+      "use": "A view toolbar changes what is shown; a selection toolbar acts on chosen items.",
+      "contracts": ["C-TOOLBAR", "C-SELECT"],
+      "foundations": ["F-PLAT.4", "F-SURFACE"],
+      "terms": ["toolbars", "filter bar", "bulk", "sort", "period", "actions bar"],
+      "owners": {
+        "frontend/ui/controls/Navigation.jsx": ["FilterToolbar"],
+        "frontend/ui/FilterBar.jsx": ["FilterBar"],
+        "frontend/ui/StatisticsToolbar.jsx": ["StatisticsToolbar"],
+        "frontend/ui/PeopleToolbar.jsx": ["PeopleToolbar"],
+        "frontend/ui/BulkActions.jsx": ["BulkToolbar"],
+        "frontend/ui/BulkActionBar.web.jsx": ["BulkActionBar"],
+        "frontend/ui/BulkActionBar.native.jsx": ["BulkActionBar"]
+      }
+    },
+    "artwork": {
+      "use": "Posters, covers, backdrops, stills, avatars, scrims and placeholders.",
+      "contracts": ["C-ARTWORK"],
+      "foundations": ["F-SHAPE", "F-SURFACE"],
+      "terms": ["poster", "cover", "backdrop", "image", "scrim", "placeholder", "avatar"],
+      "owners": {
+        "frontend/ui/ArtworkImage.jsx": ["ArtworkImage"],
+        "frontend/ui/CardScrim.jsx": ["CardScrim"],
+        "frontend/ui/ArtworkPicker.jsx": ["ArtworkPicker"],
+        "frontend/ui/DetailBackdrop.jsx": ["DetailBackdrop"]
+      }
+    },
+    "content-row": {
+      "use": "A media item or event as a row that leads with artwork. A grouped row (family group) leads with a label.",
+      "contracts": ["C-CONTENT-ROW"],
+      "foundations": ["F-TYPE", "F-SPACE"],
+      "terms": ["content row", "episode row", "season", "issue", "history row", "list card", "progress", "cardrow"],
+      "owners": {
+        "frontend/ui/CardRow.jsx": ["CardRow"],
+        "frontend/ui/DetailChildren.jsx": ["DetailChildren", "DetailEpisodeRow", "DetailIssueRow", "DetailSeasonRow"],
+        "frontend/ui/HistoryRow.jsx": ["HistoryRow"],
+        "frontend/ui/ListCard.jsx": ["ListCard"],
+        "frontend/ui/ProgressCard.jsx": ["ProgressCard"]
+      }
+    },
+    "statistics": {
+      "use": "Hero sentence, metric tiles, highlight cards, chart cards and rankings.",
+      "contracts": ["C-STATS", "A-DASH", "S-INSIGHT"],
+      "foundations": ["F-TYPE", "F-COLOR", "F-SURFACE"],
+      "terms": ["stats", "metric", "chart", "graph", "heatmap", "insight", "dashboard", "ranking"],
+      "owners": {
+        "frontend/ui/StatisticsSummary.jsx": ["StatisticsHero", "StatisticsHighlights", "StatisticsSummaryCards"],
+        "frontend/ui/InsightFrame.jsx": ["InsightFrame"],
+        "frontend/ui/StatisticsMediaStory.jsx": ["HighlightCard"],
+        "frontend/ui/StatisticsCharts.jsx": ["StatisticsCharts"],
+        "frontend/ui/StatisticsRankings.jsx": ["StatisticsRankings"],
+        "expo/app/theme.js": ["statisticsPalette"]
+      }
+    },
+    "surface": {
+      "use": "Cards, grouped containers and floating layers. Android uses an opaque layer colour, never blur.",
+      "contracts": ["F-SURFACE", "L-SURFACE"],
+      "foundations": ["F-SHAPE", "F-PLAT.4"],
+      "terms": ["surfaces", "card", "nesting", "embedded", "elevation", "shadow", "blur", "frosted", "material", "container"],
+      "owners": {
+        "frontend/ui/FrostedSurface.jsx": ["FrostedSurface"],
+        "frontend/ui/ScrollEdgeBlur.jsx": ["ScrollEdgeBlur"],
+        "frontend/ui/GroupedRows.jsx": ["GroupSurface"]
+      }
+    }
+  },
+  "layouts": {
+    "detail": {
+      "archetype": "A-DETAIL",
+      "families": ["navigation", "media", "action", "rating", "group", "history"],
+      "contracts": ["C-ARTWORK", "C-ACTION", "C-HEADING", "C-CONTENT-ROW", "C-LABEL"],
+      "sections": ["S-IDENTITY", "S-HEAD-SELECT", "S-FACTS", "S-SHELF", "S-OPTIONAL"],
+      "files": [
+        "frontend/ui/DetailComposition.jsx",
+        "frontend/ui/DetailPage.jsx",
+        "frontend/ui/DetailSecondary.jsx",
+        "frontend/ui/DetailChildren.jsx",
+        "frontend/ui/DetailBackdrop.jsx",
+        "frontend/ui/People.jsx",
+        "frontend/ui/MusicParts.jsx",
+        "expo/app/screens/DetailScreen.jsx"
+      ]
+    },
+    "browse": {
+      "archetype": "A-BROWSE",
+      "families": ["navigation", "media", "selection", "feedback"],
+      "contracts": ["C-MEDIA-CARD", "C-TOOLBAR", "C-SELECT", "C-HEADING", "C-ARTWORK"],
+      "sections": ["S-SHELF", "S-HEAD-SELECT", "S-OPTIONAL"],
+      "files": [
+        "expo/app/screens/LibraryScreen.jsx",
+        "expo/app/surfaces/LibraryGrid.jsx",
+        "expo/app/surfaces/LibraryBulkActions.jsx",
+        "expo/app/screens/DiscoverScreen.jsx",
+        "frontend/pages/LibraryPageView.jsx",
+        "frontend/discover/DiscoverScreen.jsx",
+        "frontend/ui/HomeShelves.jsx",
+        "frontend/ui/Rail.jsx",
+        "frontend/ui/ListResults.jsx"
+      ]
+    },
+    "dashboard": {
+      "archetype": "A-DASH",
+      "families": ["selection", "feedback", "navigation"],
+      "contracts": ["C-STATS", "C-TOOLBAR", "C-ARTWORK", "C-HEADING"],
+      "sections": ["S-INSIGHT", "S-HEAD-SELECT", "S-OPTIONAL"],
+      "files": [
+        "frontend/pages/StatisticsView.jsx",
+        "frontend/ui/StatisticsSections.jsx",
+        "frontend/ui/StatisticsSummary.jsx",
+        "frontend/ui/StatisticsMediaStory.jsx",
+        "frontend/ui/StatisticsRankings.jsx",
+        "frontend/ui/StatisticsCharts.jsx",
+        "frontend/ui/InsightFrame.jsx",
+        "frontend/ui/StatisticsToolbar.jsx",
+        "expo/app/screens/StatisticsScreen.jsx"
+      ]
+    },
+    "reading": {
+      "archetype": "A-READ",
+      "families": ["markdown", "navigation"],
+      "contracts": ["C-HEADING", "F-TYPE"],
+      "sections": ["S-HEAD", "S-FACTS", "S-SHELF"],
+      "files": [
+        "frontend/ui/MarkdownNotes.jsx",
+        "frontend/ui/ListHeader.jsx",
+        "frontend/pages/ListsPageView.jsx"
+      ]
+    },
+    "settings": {
+      "archetype": "A-SETTINGS",
+      "families": ["group", "selection", "action", "confirmation", "feedback"],
+      "contracts": ["C-ROW", "C-SELECT", "C-ACTION", "C-FEEDBACK", "L-SURFACE", "L-NAV"],
+      "sections": ["S-ROWS", "S-HEAD", "S-OPTIONAL"],
+      "files": [
+        "frontend/ui/GroupedRows.jsx",
+        "frontend/settings/SettingsCard.jsx",
+        "frontend/settings/Chip.jsx",
+        "frontend/ui/Sidebar.jsx",
+        "frontend/ui/mountSidebar.jsx",
+        "expo/app/screens/SettingsScreen.jsx",
+        "expo/app/surfaces/ShellSlot.jsx",
+        "frontend/providers/ProviderPageView.jsx",
+        "frontend/pages/ProviderDetailView.jsx"
+      ]
+    },
+    "editor": {
+      "archetype": "A-EDITOR",
+      "families": ["sheet", "tracking", "date", "rating", "markdown", "action", "feedback"],
+      "contracts": ["C-ROW", "C-ACTION", "C-FEEDBACK"],
+      "sections": ["S-ROWS", "S-OPTIONAL"],
+      "files": [
+        "expo/app/components/AdaptivePresentationSheet.jsx",
+        "expo/app/components/SheetHost.jsx",
+        "expo/app/surfaces/TrackPresentation.jsx",
+        "frontend/ui/controls/Dialog.jsx",
+        "frontend/ui/TrackDialog.jsx",
+        "frontend/ui/TrackForm.jsx",
+        "frontend/ui/TrackTabsGrouped.jsx",
+        "frontend/ui/Modal.jsx"
+      ]
+    }
+  },
+  "composition": ["L-HIER", "L-GROUP", "L-SURFACE", "L-NAV", "L-SPACE", "L-WIDTH", "L-DENSITY"],
+  "sections": {
+    "S-HEAD": ["C-HEADING"],
+    "S-HEAD-SELECT": ["C-HEADING", "C-SELECT", "C-TOOLBAR"],
+    "S-SHELF": ["C-MEDIA-CARD", "C-HEADING", "C-ARTWORK"],
+    "S-IDENTITY": ["C-ARTWORK", "C-ACTION", "F-TYPE"],
+    "S-INSIGHT": ["C-STATS", "C-HEADING", "F-TYPE"],
+    "S-METRIC-DETAIL": ["C-STATS", "S-HEAD-SELECT", "F-TYPE"],
+    "S-ROWS": ["C-ROW", "C-ACTION"],
+    "S-FACTS": ["F-TYPE", "F-SPACE"],
+    "S-OPTIONAL": ["C-FEEDBACK"]
+  },
+  "tasks": {
+    "preference": ["settings"],
+    "management": ["settings", "browse"],
+    "editor": ["editor"],
+    "tracking": ["editor"],
+    "browse": ["browse", "detail"],
+    "novel": ["detail", "browse", "dashboard", "reading", "settings", "editor"]
+  },
+  "capabilities": [
+    {
+      "id": "semantic-type-roles",
+      "status": "implemented",
+      "contracts": ["F-TYPE"],
+      "note": "textRoles (table in frontend/ui/textRoles.js, column picked by .web/.ios/.android.js) holds web, iOS and Android values per role; Title sizes resolve through it. Screens outside Title and card rows still set literal sizes.",
+      "evidence": { "file": "frontend/ui/textRoles.js", "text": "export const textRoles" }
+    },
+    {
+      "id": "platform-defaults",
+      "status": "implemented",
+      "contracts": ["F-PLAT", "C-ROW"],
+      "note": "GroupedRows resolves its look through groupedVariant: web is the bordered card (variant 'inset' for the rounded list in sheets and dialogs), iOS is inset, Android is Material (16 radius, accent header, full-width 1 dp dividers, no chevron). Android 56 rows, switches, text fields and value placement are not covered.",
+      "evidence": { "file": "frontend/ui/GroupedRows.jsx", "text": "groupedVariant(" }
+    },
+    {
+      "id": "width-classes",
+      "status": "proposed",
+      "prerequisite": 3,
+      "contracts": ["L-WIDTH", "L-DENSITY"],
+      "note": "No shared content-width classifier. Screens choose their own breakpoints.",
+      "minimum": "One exported helper (measured content width in, class out) used by web and native."
+    },
+    {
+      "id": "icon-slots",
+      "status": "proposed",
+      "prerequisite": 4,
+      "contracts": ["F-ICON", "C-LABEL", "C-ACTION"],
+      "note": "Badge has no icon slot, Button has no iconPosition, no text tone for tertiary actions and no status-* badge tones.",
+      "minimum": "Badge icon slot, Button trailing icon and text tone, Badge status tones."
+    },
+    {
+      "id": "button-icon",
+      "status": "implemented",
+      "contracts": ["F-ICON", "C-ACTION"],
+      "note": "Button takes a leading icon.",
+      "evidence": { "file": "frontend/ui/Button.jsx", "text": "icon ?" }
+    },
+    {
+      "id": "management-row",
+      "status": "implemented",
+      "contracts": ["C-ROW"],
+      "note": "ManagementRow exists for one row target plus a sibling menu.",
+      "evidence": { "file": "frontend/ui/GroupedRows.jsx", "text": "export function ManagementRow" }
+    },
+    {
+      "id": "android-chrome",
+      "status": "proposed",
+      "contracts": ["F-PLAT", "F-MOTION", "C-ROW"],
+      "note": "Shared UI has no android_ripple, and the native switch thumb is forced white.",
+      "minimum": "Ripple in the shared Button and row owners, M3 switch colours and Android row anatomy, each inside an authorized modernization."
+    },
+    {
+      "id": "artwork-type-placeholder",
+      "status": "proposed",
+      "contracts": ["C-ARTWORK"],
+      "note": "The media-type icon placeholder is not a shared ArtworkImage behaviour.",
+      "minimum": "A media-type placeholder owned by ArtworkImage."
+    },
+    {
+      "id": "platform-tell-check",
+      "status": "proposed",
+      "contracts": ["F-PLAT.5"],
+      "note": "Platform tells are review guidance only. Nothing flags them automatically.",
+      "minimum": "A separate, narrow advisory check for new iOS-only idioms in shared native code; not a build failure."
+    }
+  ]
+}

@@ -10,6 +10,14 @@ Celery workers, and beat, all under supervisord. Locally you run the pieces
 directly, and three things break in ways whose error messages point somewhere
 misleading. This skill exists mostly to save you from rediscovering those.
 
+## Always bind 0.0.0.0
+
+Serve on all interfaces by default so Daniel can open the app from his phone on the same network. The dev
+server on port 8000 is `uv run --project .. --no-sync python manage.py runserver 0.0.0.0:8000` from `src/`;
+`serve.sh` binds `0.0.0.0` too (override with `FLOPPY_LOCAL_HOST`). `ALLOWED_HOSTS` in `.env` must list the
+Mac's LAN address (`ipconfig getifaddr en0`); add it if the phone gets a 400. Tell him the URL
+(`http://<LAN address>:8000`) when you start or restart a server. Never bind to localhost only.
+
 ## The short version
 
 ```bash
@@ -156,12 +164,12 @@ hunting for one.
 Start a worker when you need that path:
 
 ```bash
-FLOPPY_PROCESS_ROLE=background uv run --project .. --no-sync celery --app config worker \
+OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES FLOPPY_PROCESS_ROLE=background uv run --project .. --no-sync celery --app config worker \
   --queues "${FLOPPY_CELERY_QUEUES:-celery}" --loglevel INFO \
   --without-mingle --without-gossip &
 ```
 
-`serve.sh start --with-worker` does this.
+`serve.sh start --with-worker` does this. The `OBJC_DISABLE_INITIALIZE_FORK_SAFETY` variable is needed on macOS: a forked worker child that imports `psutil` (via django-health-check) is otherwise killed by the Objective-C runtime ("crashed on child side of fork pre-exec").
 
 ## Driving the browser
 
@@ -187,6 +195,56 @@ conclude the button is missing.
 
 **Look at the screenshots.** A 200 status proves the view didn't raise; it does
 not prove the page rendered. Read the PNGs.
+
+### Checking for fallback → React layout switches
+
+Floppy server-renders a fallback, then mounts a lazy React island after the
+first paint. A page can return 200 and look correct at rest while visibly
+jumping during hydration, so screenshotting only the settled page misses it.
+
+Check both states for any page you touch:
+
+1. Log in normally.
+2. Open a fresh context with `service_workers="block"` and abort `/static/ui/*`
+   to capture the server fallback (`/tmp/fallback.png`).
+3. Load normally and capture the mounted page (`/tmp/mounted.png`).
+4. Measure cold-load CLS with a `PerformanceObserver` on `layout-shift` entries
+   and record the shifting selectors/rects.
+
+If the fallback and mounted states differ, fix the layout (column sizing, row
+heights, card shape, control widths). `visibility: hidden` keeps the stale box
+from painting but does not excuse a different box: if the hidden fallback and
+the mounted island size differently, the page still shifts when it swaps.
+
+### Enumerating island roots
+
+`scripts/check_island_reveals.py` automates the whole matrix. It logs in, loads
+each page with `/static/ui/*.js` aborted, and then normally. It fails when a
+top-level `[data-props-id]` root paints in the chunk-blocked state, never sets
+`data-react-mounted`, stays hidden after mounting, or when an excluded no-op
+adapter (the media table and its Alpine column menu) changes size. Nested roots
+are reported as part of their owning island, not as separate gates. Add
+`--only calendar` while iterating, and `--json /tmp/islands.json` to keep the
+per-root state.
+
+Known example: the media-list table. The release fallback uses an auto-width
+`<table>` that fits all columns; the mounted universal table used fixed widths
+plus horizontal scrolling, so the whole table visibly re-laid-out after
+hydration. A 0.00x CLS does not guarantee this is fixed because the swap can
+happen inside one already-sized region.
+
+### Checking pointer focus rings
+
+React Native Web's `focused` state is also true after a pointer click. A
+component that applies a custom outline there leaves a ring on Explore,
+progress arrows, chips and menus after a mouse click. The global rule in
+`frontend/ui/controls.css` removes the outline for `:focus:not(:focus-visible)`
+and keeps it for `:focus-visible`.
+
+When checking a control page, click the control and assert
+`getComputedStyle(el).outlineStyle === 'none'`; then press Tab to it and assert
+a visible outline. Check the sidebar Explore button and a progress breakdown
+arrow at minimum.
 
 ## Getting a user to log in as
 

@@ -1,12 +1,19 @@
 import csv
+import gzip
 import json
 import logging
+import os
+import tempfile
+import time
 from collections import defaultdict
-from io import StringIO
+from contextlib import suppress
+from io import StringIO, TextIOWrapper
+from pathlib import Path
 
 from django.apps import apps
 from django.conf import settings
-from django.db.models import Field
+from django.core.exceptions import SuspiciousFileOperation
+from django.db.models import Field, Prefetch
 from django.utils import timezone
 
 from app import helpers
@@ -18,17 +25,24 @@ from app.models import (
     CollectionField,
     CollectionFieldGroup,
     CollectionFieldSource,
+    EpisodeOrderChange,
     Item,
     ItemTag,
     MediaTypes,
     Movie,
     MoviePlay,
+    Season,
     Sources,
     Status,
 )
+from integrations.source_sync import JELLYFIN_COPY_SOURCES
 from lists.models import CustomList
 
 logger = logging.getLogger(__name__)
+
+STAGING_PREFIX = ".staging-"
+STAGING_MAX_AGE_SECONDS = 24 * 3600
+BACKUP_EXTENSION = ".csv.gz"
 
 
 class Echo:
@@ -37,6 +51,16 @@ class Echo:
     def write(self, value):
         """Write the value by returning it, instead of storing in a buffer."""
         return value
+
+
+def _portable_item_values(item, fields):
+    """Write the existing source address and the installation's stable UUID."""
+    identity = getattr(item, "floppy_identity", None)
+    typed = {
+        "floppy_id": str(identity.pk) if identity else "",
+        "floppy_kind": identity.kind if identity else "",
+    }
+    return [typed[field] if field in typed else getattr(item, field, "") for field in fields]
 
 
 def _get_media_types_to_export(media_types=None):
@@ -67,6 +91,34 @@ def _get_media_types_to_export(media_types=None):
     return out
 
 
+_REFETCHABLE_EXCLUDED_ITEM_FIELDS = {"watch_providers"}
+
+
+def backup_field_groups():
+    """Return the columns shared by the backup stream and private restore rows."""
+    return {
+        "item": [
+            *get_model_fields(Item, exclude=_REFETCHABLE_EXCLUDED_ITEM_FIELDS),
+            "floppy_id",
+            "floppy_kind",
+            "episode_order_data",
+            "episode_evidence_data",
+            "source_playback_data",
+        ],
+        "track": [
+            *get_track_fields(),
+            "addressed_floppy_id",
+            "portable_tracker_id",
+            "manual_play_data",
+            "active_episode_order_data",
+            "episode_order_history",
+        ],
+        "list": get_list_fields(),
+        "collection": get_collection_fields(),
+        "tags": get_tag_fields(),
+    }
+
+
 def generate_rows(user, media_types=None, include_lists=True, include_collection=True):
     """Generate CSV rows.
 
@@ -84,33 +136,21 @@ def generate_rows(user, media_types=None, include_lists=True, include_collection
     include_collection : bool
         Whether to include collection (owned media) entries in the export.
     """
-    pseudo_buffer = Echo()
-    writer = csv.writer(pseudo_buffer, quoting=csv.QUOTE_ALL)
-
-    # Get fields
-    fields = {
-        # watch_providers scales with ~60 TMDB regions, is never read back on
-        # import, and is fully re-fetchable via the provider backfill task.
-        "item": [*get_model_fields(Item, exclude={"watch_providers"}), "episode_order_data"],
-        "track": [*get_track_fields(), "active_episode_order_data", "episode_order_history"],
-        "list": get_list_fields(),
-        "collection": get_collection_fields(),
-        "tags": get_tag_fields(),
-    }
-
-    # Yield header row
-    yield writer.writerow(
-        ["row_type"]
-        + fields["item"]
-        + fields["track"]
-        + fields["list"]
-        + fields["collection"]
-        + fields["tags"],
-    )
+    writer = csv.writer(Echo(), quoting=csv.QUOTE_ALL)
+    fields = backup_field_groups()
+    header = ["row_type", *(field for group in fields.values() for field in group)]
+    yield writer.writerow(header)
 
     item_tags_map = _build_item_tags_map(user)
 
     types_to_export = _get_media_types_to_export(media_types)
+    from integrations.playback_portable import (
+        archived_catalog_rows,
+        archived_manual_rows,
+        payload_for,
+        source_rows,
+        tracker_key,
+    )
 
     # Yield data rows
     for media_type in MediaTypes.values:
@@ -125,14 +165,43 @@ def generate_rows(user, media_types=None, include_lists=True, include_collection
             else {"user": user}
         )
 
-        # Only ``item`` is read per row below - no season/episode nesting is
-        # ever touched here, so no further select_related/prefetch_related is
-        # needed. A prior version eagerly prefetched every season and episode
-        # for each tv/season row despite never using them, tripling the
-        # episode load for large libraries and causing exports to time out
-        # partway through (issue #618).
-        manager = model.all_objects if media_type == MediaTypes.EPISODE.value else model.objects
-        queryset = manager.filter(**filter_kwargs).select_related("item")
+        manager = (
+            model.all_objects
+            if media_type == MediaTypes.EPISODE.value
+            else model.objects
+        )
+        # watch_providers is ~146 KiB a title and never exported (excluded from
+        # the item fields above), so keep it out of the streamed rows.
+        queryset = (
+            manager.filter(**filter_kwargs)
+            .select_related("item", "item__episode_order__show", "item__floppy_identity")
+            .defer("item__watch_providers", "item__episode_order__show__watch_providers")
+        )
+        if media_type in (MediaTypes.EPISODE.value, MediaTypes.ANIME.value):
+            queryset = queryset.select_related("addressed_identity", "selected_edition")
+        if media_type == MediaTypes.TV.value:
+            queryset = (
+                queryset.select_related("active_episode_order__show")
+                .defer("active_episode_order__show__watch_providers")
+                .prefetch_related(
+                    # The show's progress and dates reuse these seasons. Leave episode
+                    # histories out of the batch so large shows still stream (#618).
+                    Prefetch(
+                        "seasons",
+                        queryset=Season.objects.select_related("item").only(
+                            "related_tv", "status", "rewatch_started_at", "item__season_number",
+                        ),
+                    ),
+                    Prefetch(
+                        "episodeorderchange_set",
+                        queryset=EpisodeOrderChange.objects.filter(user=user)
+                        .select_related("order__show")
+                        .defer("order__show__watch_providers")
+                        .order_by("created_at", "pk"),
+                        to_attr="export_order_changes",
+                    )
+                )
+            )
 
         logger.debug("Streaming %ss to CSV", media_type)
 
@@ -149,7 +218,7 @@ def generate_rows(user, media_types=None, include_lists=True, include_collection
             row_count += 1
             row = (
                 ["media"]
-                + [getattr(media.item, field, "") for field in fields["item"]]
+                + _portable_item_values(media.item, fields["item"])
                 + [getattr(media, field, "") for field in fields["track"]]
                 + [""] * len(fields["list"])
                 + [""] * len(fields["collection"])
@@ -158,24 +227,36 @@ def generate_rows(user, media_types=None, include_lists=True, include_collection
 
             from integrations.episode_orders import portable_order
 
+            if (addressed := getattr(media, "addressed_identity_id", None)) is not None:
+                row[1 + len(fields["item"]) + fields["track"].index("addressed_floppy_id")] = str(addressed)
+            if addressed is not None or getattr(media, "portable_play_id", None):
+                row[1 + len(fields["item"]) + fields["track"].index("manual_play_data")] = json.dumps(payload_for(media))
+            if media_type == MediaTypes.MOVIE.value:
+                row[1 + len(fields["item"]) + fields["track"].index("portable_tracker_id")] = tracker_key(media)
             if media.item.episode_order_id:
-                row[1 + fields["item"].index("media_id")] = media.item.episode_order.show.media_id
+                row[1 + fields["item"].index("media_id")] = (
+                    media.item.episode_order.show.media_id
+                )
                 row[1 + fields["item"].index("episode_order_data")] = json.dumps(
                     portable_order(media.item.episode_order),
                 )
             if media_type == MediaTypes.TV.value:
-                from app.models import EpisodeOrderChange
-
                 track_offset = 1 + len(fields["item"])
-                row[track_offset + fields["track"].index("active_episode_order_data")] = (
+                row[
+                    track_offset + fields["track"].index("active_episode_order_data")
+                ] = (
                     json.dumps(portable_order(media.active_episode_order))
-                    if media.active_episode_order_id else ""
+                    if media.active_episode_order_id
+                    else ""
                 )
                 history = [
-                    {"order": portable_order(change.order), "mappings": change.mappings,
-                     "before_state": change.before_state, "created_at": change.created_at.isoformat()}
-                    for change in EpisodeOrderChange.objects.filter(tv=media, user=user)
-                    .select_related("order__show").order_by("created_at", "pk")
+                    {
+                        "order": portable_order(change.order),
+                        "mappings": change.mappings,
+                        "before_state": change.before_state,
+                        "created_at": change.created_at.isoformat(),
+                    }
+                    for change in media.export_order_changes
                 ]
                 row[track_offset + fields["track"].index("episode_order_history")] = (
                     json.dumps(history) if history else ""
@@ -188,9 +269,40 @@ def generate_rows(user, media_types=None, include_lists=True, include_collection
                     media.progress,
                 )
 
+            if media_type in (
+                MediaTypes.BOOK.value,
+                MediaTypes.COMIC.value,
+                MediaTypes.MANGA.value,
+            ):
+                # The importer reads a bare number as hours, so write hh:mm.
+                reading_index = fields["track"].index("reading_time")
+                row[reading_index + 1 + len(fields["item"])] = (
+                    helpers.minutes_to_hhmm(media.reading_time)
+                    if media.reading_time
+                    else ""
+                )
+
             yield writer.writerow(row)
 
         logger.debug("Finished streaming %d %s row(s) to CSV", row_count, media_type)
+
+    if MediaTypes.MOVIE.value in types_to_export:
+        plays = MoviePlay.objects.filter(movie__user=user).select_related(
+            "movie__item__floppy_identity", "addressed_identity", "selected_edition",
+        ).defer("movie__item__watch_providers").order_by("pk")
+        play_offset = 1 + len(fields["item"])
+        for play in plays.iterator(chunk_size=500):
+            row = ["manual_play"] + [""] * sum(len(group) for group in fields.values())
+            row[play_offset + fields["track"].index("portable_tracker_id")] = tracker_key(play.movie)
+            row[play_offset + fields["track"].index("manual_play_data")] = json.dumps(payload_for(play))
+            yield writer.writerow(row)
+
+    for tracker_id, payload in archived_manual_rows(user, media_types=types_to_export):
+        row = ["manual_play"] + [""] * sum(len(group) for group in fields.values())
+        track_offset = 1 + len(fields["item"])
+        row[track_offset + fields["track"].index("portable_tracker_id")] = tracker_id
+        row[track_offset + fields["track"].index("manual_play_data")] = json.dumps(payload)
+        yield writer.writerow(row)
 
     if "music_artist" in types_to_export:
         logger.debug("Streaming music_artists to CSV")
@@ -266,6 +378,20 @@ def generate_rows(user, media_types=None, include_lists=True, include_collection
             yield writer.writerow(row)
         logger.debug("Finished streaming music_albums to CSV")
 
+    if MediaTypes.EPISODE.value in types_to_export:
+        from app.services.episode_evidence import portable_observations
+
+        for observation in portable_observations(user, include_collection=include_collection, include_lists=include_lists):
+            row = ["episode_evidence"] + [""] * sum(len(group) for group in fields.values())
+            row[1 + fields["item"].index("episode_evidence_data")] = json.dumps(observation)
+            yield writer.writerow(row)
+
+    if {MediaTypes.MOVIE.value, MediaTypes.EPISODE.value}.intersection(types_to_export):
+        for receipt in source_rows(user, media_types=types_to_export):
+            row = ["source_playback_event"] + [""] * sum(len(group) for group in fields.values())
+            row[1 + fields["item"].index("source_playback_data")] = json.dumps(receipt)
+            yield writer.writerow(row)
+
     if include_lists:
         yield from _generate_list_rows(user, writer, fields, item_tags_map)
 
@@ -273,6 +399,19 @@ def generate_rows(user, media_types=None, include_lists=True, include_collection
         yield from _generate_collection_rows(
             user, writer, fields, media_types, item_tags_map
         )
+    for row in archived_catalog_rows(user):
+        row_type = row.get("row_type", "media")
+        media_type = row.get("media_type")
+        if row_type == "list_item":
+            included = include_lists
+        elif row_type == "collection":
+            included = include_collection and (
+                not media_types or media_type in types_to_export
+            )
+        else:
+            included = media_type in types_to_export
+        if included:
+            yield writer.writerow(row.get(field, "") for field in header)
 
 
 def _generate_list_rows(user, writer, fields, item_tags_map):
@@ -312,14 +451,14 @@ def _generate_single_list_rows(custom_list, writer, fields, item_tags_map):
     )
     yield writer.writerow(list_row)
 
-    list_items = custom_list.customlistitem_set.select_related("item").order_by(
+    list_items = custom_list.customlistitem_set.select_related("item", "item__floppy_identity").order_by(
         "date_added", "pk"
     )
     for list_item in list_items:
         item = list_item.item
         list_item_row = (
             ["list_item"]
-            + [getattr(item, field, "") for field in fields["item"]]
+            + _portable_item_values(item, fields["item"])
             + [""] * len(fields["track"])
             + [
                 custom_list.id,
@@ -355,7 +494,7 @@ def generate_list_csv(custom_list):
     fields = {
         # watch_providers scales with ~60 TMDB regions, is never read back on
         # import, and is fully re-fetchable via the provider backfill task.
-        "item": get_model_fields(Item, exclude={"watch_providers"}),
+        "item": [*get_model_fields(Item, exclude={"watch_providers"}), "floppy_id", "floppy_kind"],
         "track": get_track_fields(),
         "list": get_list_fields(),
         "collection": get_collection_fields(),
@@ -426,10 +565,14 @@ def generate_letterboxd_rows(user):
             continue
         events.append((movie.item_id, play.end_date, movie))
 
-    movie_ids_with_plays = MoviePlay.objects.filter(movie__user=user).values_list(
-        "movie_id",
-        flat=True,
-    ).distinct()
+    movie_ids_with_plays = (
+        MoviePlay.objects.filter(movie__user=user)
+        .values_list(
+            "movie_id",
+            flat=True,
+        )
+        .distinct()
+    )
     fallback_movies = (
         Movie.objects.filter(user=user, status=Status.COMPLETED.value)
         .exclude(id__in=movie_ids_with_plays)
@@ -515,7 +658,9 @@ def _generate_collection_rows(user, writer, fields, media_types, item_tags_map):
     uid_map = _collection_field_uid_map(user)
     identity_map = _collection_identity_map(user)
 
-    queryset = CollectionEntry.objects.filter(user=user).select_related("item")
+    queryset = CollectionEntry.objects.filter(user=user).select_related(
+        "item", "item__floppy_identity"
+    )
     if media_types:
         types_to_export = _get_media_types_to_export(media_types)
         queryset = queryset.filter(item__media_type__in=types_to_export)
@@ -534,7 +679,7 @@ def _generate_collection_rows(user, writer, fields, media_types, item_tags_map):
         collection_vals.append(identity_map.get(entry.id, ""))
         row = (
             ["collection"]
-            + [getattr(entry.item, field, "") for field in fields["item"]]
+            + _portable_item_values(entry.item, fields["item"])
             + [""] * len(fields["track"])
             + [""] * len(fields["list"])
             + collection_vals
@@ -566,6 +711,12 @@ def _collection_identity_map(user):
     """Map entry id -> serialized source identity, for source-linked copies."""
     identity = {}
     for link in CollectionEntrySource.objects.filter(user=user):
+        # One identity per copy: a copy that also has an importer's link
+        # (API, CLZ) keeps that one, which a restore and a repeat import
+        # need. Its Jellyfin link is then not restored, and Jellyfin no
+        # longer updates that copy.
+        if link.source in JELLYFIN_COPY_SOURCES and link.entry_id in identity:
+            continue
         identity[link.entry_id] = json.dumps(
             {
                 "source": link.source,
@@ -577,32 +728,110 @@ def _collection_identity_map(user):
     return identity
 
 
-def write_backup(user, media_types=None, include_lists=True, include_collection=True):
-    """Write a CSV backup to the configured backup directory.
+def backup_directory(user):
+    """Keep user-controlled names within the configured backup directory."""
+    username = str(user.username)
+    # Django permits dot-only usernames. Legacy/admin-created usernames may
+    # also contain separators; none may become filesystem paths. A colon is
+    # forbidden in normal usernames, avoiding collisions with this fallback.
+    if username in {"", ".", ".."} or Path(username).name != username:
+        username = f"user:{user.pk}"
+    root = os.path.normpath(settings.BACKUP_DIR)
+    path = os.path.normpath(f"{root}{os.sep}{username}")
+    # The name check above already allows no separators. Refusing anything
+    # outside the backup directory keeps that explicit at the point of use.
+    if not path.startswith(root.rstrip(os.sep) + os.sep):
+        message = "Backup directory is outside the configured backup location."
+        raise SuspiciousFileOperation(message)
+    directory = Path(path)
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return directory
 
+
+def _publish_without_overwrite(staged, backup_dir, stem, extension=".csv"):
+    """Move a finished staging file to a free final name; return its path.
+
+    A hard link fails rather than replacing an existing file, so a second
+    export in the same second gets a numbered name instead of clobbering the
+    first. Filesystems without hard links (some network mounts) fall back to a
+    check-then-rename.
+    """
+    for attempt in range(1000):
+        name = f"{stem}{extension}" if attempt == 0 else f"{stem}_{attempt}{extension}"
+        final = backup_dir / name
+        try:
+            os.link(staged, final)
+        except FileExistsError:
+            continue
+        except OSError:
+            if final.exists():
+                continue
+            staged.replace(final)
+            return final
+        staged.unlink()
+        return final
+    msg = "Could not find a free backup file name"
+    raise FileExistsError(msg)
+
+
+def _remove_stale_staging(backup_dir):
+    """Delete staging files an interrupted export left behind."""
+    cutoff = time.time() - STAGING_MAX_AGE_SECONDS
+    for stale in backup_dir.glob(f"{STAGING_PREFIX}*"):
+        with suppress(OSError):
+            if stale.is_file() and stale.stat().st_mtime < cutoff:
+                stale.unlink()
+
+
+def write_backup(user, media_types=None, include_lists=True, include_collection=True):
+    """Write a gzip-compressed CSV backup to the configured backup directory.
+
+    The CSV is built in a private hidden staging file and only given its final
+    name once complete and flushed, so an interrupted export never leaves a
+    partial floppy_*.csv.gz. Gzip keeps the archive readable with standard
+    tools and lets the Floppy importer accept it without decompressing first.
     Returns the path to the created file.
     """
-    from pathlib import Path
-
-    from django.conf import settings
-    from django.utils import timezone
-
-    backup_dir = Path(settings.BACKUP_DIR) / str(user.username)
-    backup_dir.mkdir(parents=True, exist_ok=True)
+    backup_dir = backup_directory(user)
+    _remove_stale_staging(backup_dir)
 
     now = timezone.localtime()
-    filename = f"floppy_{now.strftime('%Y-%m-%d_%H%M%S')}.csv"
-    filepath = backup_dir / filename
+    stem = f"floppy_{now.strftime('%Y-%m-%d_%H%M%S')}"
 
-    with filepath.open("w", newline="", encoding="utf-8") as f:
-        f.writelines(
-            generate_rows(
-                user,
-                media_types=media_types,
-                include_lists=include_lists,
-                include_collection=include_collection,
-            )
+    fd, staging_name = tempfile.mkstemp(dir=backup_dir, prefix=STAGING_PREFIX)
+    staged = Path(staging_name)
+    try:
+        with os.fdopen(fd, "wb") as binary:
+            # mtime=0 keeps identical exports byte-for-byte comparable.
+            with (
+                gzip.GzipFile(fileobj=binary, mode="wb", mtime=0) as compressed,
+                TextIOWrapper(
+                    compressed,
+                    encoding="utf-8",
+                    newline="",
+                ) as f,
+            ):
+                f.writelines(
+                    generate_rows(
+                        user,
+                        media_types=media_types,
+                        include_lists=include_lists,
+                        include_collection=include_collection,
+                    )
+                )
+                f.flush()
+            binary.flush()
+            os.fsync(binary.fileno())
+        filepath = _publish_without_overwrite(
+            staged,
+            backup_dir,
+            stem,
+            extension=BACKUP_EXTENSION,
         )
+    except BaseException:
+        with suppress(OSError):
+            staged.unlink()
+        raise
 
     logger.info("Backup written to %s for user %s", filepath, user.username)
     return str(filepath)
@@ -628,7 +857,10 @@ def get_track_fields():
         model = apps.get_model("app", media_type)
         for field in get_model_fields(
             model,
-            exclude={"watch_operation_id", "external_id"},
+            exclude={
+                "watch_operation_id", "external_id", "portable_tracker_id",
+                "portable_play_id",
+            },
         ):
             if field not in all_fields:
                 all_fields.append(field)
@@ -775,13 +1007,19 @@ def get_tag_fields():
 
 
 def _build_item_tags_map(user):
-    """Map Item id -> tag names, for the CSV item_tags column."""
+    """Map Item id -> tags, for the CSV item_tags column.
+
+    An ordinary tag is its name. The reserved Favorites tag is
+    ``{"kind": "favorites", "name": ...}`` so an import restores the favorite
+    itself, whatever its display name, instead of an ordinary tag of that name.
+    """
     tag_map = defaultdict(list)
-    for item_id, tag_name in ItemTag.objects.filter(tag__user=user).values_list(
-        "item_id",
-        "tag__name",
-    ):
-        tag_map[item_id].append(tag_name)
+    for item_id, tag_name, tag_kind in ItemTag.objects.filter(
+        tag__user=user,
+    ).values_list("item_id", "tag__name", "tag__kind"):
+        tag_map[item_id].append(
+            {"kind": tag_kind, "name": tag_name} if tag_kind else tag_name,
+        )
     return tag_map
 
 

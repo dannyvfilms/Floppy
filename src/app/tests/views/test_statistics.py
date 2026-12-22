@@ -29,6 +29,7 @@ from app.models import (
     Item,
     ItemPersonCredit,
     ItemStudioCredit,
+    ItemTag,
     Manga,
     MediaTypes,
     MetadataBackfillField,
@@ -42,7 +43,9 @@ from app.models import (
     Sources,
     Status,
     Studio,
+    Tag,
 )
+from app.templatetags.app_tags import media_url
 from users.templatetags.user_tags import user_date_format
 
 
@@ -54,6 +57,13 @@ class StatisticsViewTests(TestCase):
         self.credentials = {"username": "test", "password": "12345"}
         self.user = get_user_model().objects.create_user(**self.credentials)
         self.client.login(**self.credentials)
+
+    def _interest_mode(self, response, mode):
+        """An interest mode the page leaves to the detail endpoint."""
+        url = response.context["statistics_react_props"]["summary"]["detailUrl"]
+        detail = self.client.get(f"{url}&section=interests&mode={mode}&rating=0")
+        self.assertEqual(detail.status_code, 200)
+        return detail.json()
 
     def _create_movie_play(self, media_id, title, played_on, runtime_minutes):
         played_at = timezone.make_aware(
@@ -223,6 +233,85 @@ class StatisticsViewTests(TestCase):
         self.assertIn("status_pie_chart_data", response.context)
         self.assertIn("daily_hours_by_media_type", response.context)
 
+    def test_statistics_view_builds_shared_react_props(self):
+        """The web adapters receive server-shaped summary and chart models."""
+        response = self.client.get(reverse("statistics"))
+
+        self.assertEqual(response.status_code, 200)
+        props = response.context["statistics_react_props"]
+        self.assertIn("all", props["summary"])
+        self.assertIn("highlights", props["summary"])
+        self.assertIn("insights", props["summary"])
+        activity = props["summary"]["activity"]
+        for name in ("rhythm", "heatmap", "hoursByMonth", "hoursByWeekday"):
+            self.assertIn(name, activity["all"])
+        self.assertIn("hoursByTimeOfDay", activity["all"])
+        self.assertIn("types", activity)
+        self.assertIn("dailyHours", activity)
+        self.assertEqual(activity["selected"], {"trend": "month", "view": "heatmap"})
+
+    def test_statistics_react_props_include_play_highlights(self):
+        """Highlights and summary values are built from tracked play data."""
+        played_on = timezone.localdate() - timedelta(days=2)
+        self._create_movie_play("tt-react-props", "React Props Movie", played_on, 120)
+
+        response = self.client.get(
+            reverse("statistics")
+            + f"?start-date={played_on.isoformat()}&end-date={timezone.localdate().isoformat()}"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        props = response.context["statistics_react_props"]
+        self.assertGreaterEqual(props["summary"]["all"]["total"], 1)
+        titles = [card["title"] for card in props["summary"]["highlights"]["all"]]
+        self.assertIn("React Props Movie", titles)
+
+    def test_statistics_react_props_include_comparison_and_media_overviews(self):
+        """The shared sections receive server comparison rows and per-media models."""
+        played_on = timezone.localdate() - timedelta(days=1)
+        self._create_movie_play("tt-react-sections", "React Sections Movie", played_on, 95)
+
+        response = self.client.get(
+            reverse("statistics")
+            + f"?start-date={played_on.isoformat()}&end-date={timezone.localdate().isoformat()}"
+            + "&compare=previous_period"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        props = response.context["statistics_react_props"]
+        sections = props["sections"]
+        self.assertEqual(sections["comparison"]["selected"], "previous_period")
+        self.assertIn("previous_period", [
+            option["value"] for option in sections["comparison"]["options"]
+        ])
+        self.assertTrue(any(
+            row["type"] == "movie" and row["currentLabel"]
+            for row in sections["comparison"]["rows"]
+        ))
+        # Top Content covers movies; only video games keep their own charts.
+        self.assertNotIn("movie", sections["overviews"])
+        self.assertEqual(props["summary"]["rankings"]["content"]["movie"][0]["title"], "React Sections Movie")
+
+    def test_statistics_json_model_matches_the_shared_props(self):
+        """The native/browser transport can read the same server-shaped model."""
+        played_on = timezone.localdate() - timedelta(days=1)
+        self._create_movie_play("tt-react-json", "React JSON Movie", played_on, 30)
+
+        response = self.client.get(
+            reverse("statistics") + "?format=json"
+            + f"&start-date={played_on.isoformat()}&end-date={timezone.localdate().isoformat()}"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        model = response.json()["model"]
+        self.assertIn("all", model["summary"])
+        self.assertIn("activity", model["summary"])
+        self.assertIn("comparison", model["sections"])
+        self.assertEqual(
+            model["summary"]["rankings"]["content"]["movie"][0]["title"],
+            "React JSON Movie",
+        )
+
     def test_statistics_view_custom_date_range(self):
         """Test the statistics view with custom date range."""
         start_date = "2023-01-01"
@@ -243,22 +332,21 @@ class StatisticsViewTests(TestCase):
         self.assertIn("status_pie_chart_data", response.context)
         self.assertIn("daily_hours_by_media_type", response.context)
 
-    def test_activity_heatmap_month_labels_share_the_week_grid(self):
-        """Month labels must sit on the same grid tracks as the week columns."""
-        response = self.client.get(
-            reverse("statistics") + "?start-date=2026-07-01&end-date=2026-10-01",
-        )
+    def test_activity_card_choices_are_saved(self):
+        """Each activity card remembers its own dropdown."""
+        url = reverse("update_statistics_preferences")
+        self.client.post(url, {"statistics_activity_trend": "time"})
+        self.client.post(url, {"statistics_activity_view": "rhythm"})
+        self.client.post(url, {"statistics_activity_view": "nonsense"})
 
-        self.assertEqual(response.status_code, 200)
-        weeks = len(response.context["activity_data"]["calendar_weeks"])
-        self.assertGreater(weeks, 0)
-        html = response.content.decode()
-        tracks = f"grid-template-columns: repeat({weeks}, minmax(1rem, 20px))"
-        self.assertEqual(html.count(tracks), 2)  # months row + weeks grid
-        months_row = html.split(tracks)[1]
-        spans = [int(n) for n in re.findall(r"grid-column: span (\d+)", months_row)]
-        self.assertTrue(spans)
-        self.assertLessEqual(sum(spans), weeks)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.statistics_activity_trend, "time")
+        self.assertEqual(self.user.statistics_activity_view, "rhythm")
+        props = self.client.get(reverse("statistics")).context["statistics_react_props"]
+        self.assertEqual(
+            props["summary"]["activity"]["selected"],
+            {"trend": "time", "view": "rhythm"},
+        )
 
     @patch("app.statistics_views.tvdb.enabled", return_value=True)
     def test_statistics_view_shows_anime_genre_preference_when_supported(
@@ -272,9 +360,7 @@ class StatisticsViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.context["tvdb_enabled"])
-        self.assertContains(
-            response, "Choose how TV shows tagged as Anime via TVDB appear."
-        )
+        self.assertContains(response, 'data-anime-split="false"')
 
     @patch("app.statistics_views.tvdb.enabled", return_value=False)
     def test_statistics_view_hides_anime_genre_preference_without_tvdb(
@@ -288,9 +374,7 @@ class StatisticsViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.context["tvdb_enabled"])
-        self.assertNotContains(
-            response, "Choose how TV shows tagged as Anime via TVDB appear."
-        )
+        self.assertNotContains(response, "data-anime-split=")
 
     def test_statistics_view_uses_canonical_music_detail_links(self):
         """Music statistics cards should link through shared artist/album details routes."""
@@ -340,18 +424,54 @@ class StatisticsViewTests(TestCase):
                 },
             ),
         )
-        self.assertContains(
-            response,
-            reverse(
-                "music_album_details",
-                kwargs={
-                    "artist_id": artist.id,
-                    "artist_slug": "stats-artist",
-                    "album_id": album.id,
-                    "album_slug": "stats-album",
-                },
-            ),
-            count=2,
+        album_url = reverse(
+            "music_album_details",
+            kwargs={
+                "artist_id": artist.id,
+                "artist_slug": "stats-artist",
+                "album_id": album.id,
+                "album_slug": "stats-album",
+            },
+        )
+        self.assertContains(response, album_url)
+        rankings = response.context["statistics_react_props"]["summary"]["rankings"]
+        self.assertEqual(rankings["content"]["music"][0]["href"], album_url)
+        albums = self._interest_mode(response, "albums")
+        album_row = albums["groups"]["music"][0]["rows"][0]
+        self.assertEqual(albums["contributorRows"][album_row]["href"], album_url)
+
+    def test_rankings_use_activity_and_rating_from_the_selected_range(self):
+        today = timezone.localdate()
+        fast = self._create_movie_play("short-visit", "Short Visit", today, 35)
+        long = self._create_movie_play("long-visit", "Long Visit", today, 110)
+        old = self._create_movie_play("old-visit", "Old Visit", today - timedelta(days=120), 300)
+        for movie in (fast, long, old):
+            movie.item.genres = ["Drama"]
+            movie.item.save(update_fields=["genres"])
+        other_user = get_user_model().objects.create_user(username="other")
+        own_tag = Tag.objects.create(user=self.user, name="Favorites")
+        foreign_tag = Tag.objects.create(user=other_user, name="Private")
+        ItemTag.objects.create(item=long.item, tag=own_tag)
+        ItemTag.objects.create(item=long.item, tag=foreign_tag)
+        Movie.objects.filter(pk=fast.pk).update(score=9, scored_at=fast.end_date)
+        Movie.objects.filter(pk=old.pk).update(score=10, scored_at=old.end_date)
+
+        response = self.client.get(
+            reverse("statistics"),
+            {"start-date": (today - timedelta(days=29)).isoformat(), "end-date": today.isoformat()},
+        )
+        self.assertEqual(response.status_code, 200)
+        summary = response.context["statistics_react_props"]["summary"]
+        rankings = summary["rankings"]
+        self.assertEqual([row["title"] for row in rankings["content"]["movie"]], ["Long Visit", "Short Visit"])
+        self.assertEqual([row["title"] for row in rankings["rated"]["movie"]], ["Short Visit"])
+        drama = rankings["interests"]["genres"]["movie"][0]
+        self.assertEqual((drama["title"], drama["minutes"], drama["count"]), ("Drama", 145, 2))
+        tags = self._interest_mode(response, "tags")["groups"]
+        self.assertEqual([row["title"] for row in tags["movie"]], ["Favorites"])
+        self.assertEqual(
+            [rankings["contributorRows"][key]["href"] for key in drama["rows"]],
+            [media_url(long.item), media_url(fast.item)],
         )
 
     def test_statistics_view_invalid_date_format(self):
@@ -1016,7 +1136,7 @@ class StatisticsViewTests(TestCase):
 
         # The average value renders client-side via Alpine; the server HTML
         # carries the label and the user-scaled denominator.
-        self.assertContains(response, "Average Rating")
+        self.assertContains(response, "Avg. Rating")
         self.assertContains(response, "/ 5</span>", html=False)
 
     @patch("app.providers.services.get_media_metadata")
@@ -1102,19 +1222,11 @@ class StatisticsViewTests(TestCase):
         self.assertIn("Adventure", book_genres)
         self.assertIn("Sci-Fi", comic_genres)
         self.assertIn("Shonen", manga_genres)
-        response_body = response.content.decode()
-        self.assertRegex(
-            response_body,
-            r"·\s*\d+\s+books?",
-        )
-        self.assertRegex(
-            response_body,
-            r"·\s*\d+\s+comics?",
-        )
-        self.assertRegex(
-            response_body,
-            r"·\s*\d+\s+manga\b",
-        )
+        interests = response.context["statistics_react_props"]["summary"]["rankings"][
+            "interests"
+        ]["genres"]
+        for kind, genre in (("book", "Fantasy"), ("comic", "Sci-Fi"), ("manga", "Shonen")):
+            self.assertIn(genre, [row["title"] for row in interests[kind]])
 
     @patch("app.providers.services.get_media_metadata")
     def test_statistics_view_passes_book_top_authors_for_all_time(
@@ -1204,8 +1316,10 @@ class StatisticsViewTests(TestCase):
         self.assertEqual(top_authors[1]["name"], "Guest Author")
         self.assertEqual(top_authors[1]["units"], second_book.progress)
         self.assertEqual(top_authors[1]["titles"], 1)
-        self.assertContains(
-            response,
+        ranked = self._interest_mode(response, "authors")["groups"]["book"]
+        profiles = {row["title"]: row["person"]["href"] for row in ranked}
+        self.assertEqual(
+            profiles["Primary Author"],
             reverse(
                 "person_detail",
                 kwargs={
@@ -1215,7 +1329,7 @@ class StatisticsViewTests(TestCase):
                 },
             ),
         )
-        self.assertContains(response, "Top 2 Authors")
+        self.assertIn("Guest Author", profiles)
 
     @patch("app.providers.services.get_media_metadata")
     def test_statistics_view_passes_book_top_authors_for_custom_range(
@@ -1350,8 +1464,9 @@ class StatisticsViewTests(TestCase):
         self.assertEqual(len(top_authors), 1)
         self.assertEqual(top_authors[0]["name"], "Year Author")
         self.assertEqual(top_authors[0]["titles"], 1)
-        self.assertContains(response, "Top 1 Authors")
-        self.assertContains(response, "Year Author")
+        ranked = self._interest_mode(response, "authors")["groups"]["book"]
+        self.assertEqual([row["title"] for row in ranked], ["Year Author"])
+        self.assertEqual(ranked[0]["person"]["personId"], "OL5A")
 
     @patch("app.providers.services.get_media_metadata")
     def test_statistics_view_passes_book_top_authors_from_cached_metadata(
@@ -2193,6 +2308,74 @@ class StatisticsViewTests(TestCase):
         self.user.refresh_from_db()
         self.assertEqual(self.user.statistics_compare_mode, "previous_period")
 
+    def test_statistics_view_uses_saved_media_type_preference(self):
+        """The statistics filter starts from the user's last saved selection."""
+        self.user.statistics_default_media_types = "game,movie"
+        self.user.save(update_fields=["statistics_default_media_types"])
+
+        response = self.client.get(reverse("statistics"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["selected_media_types"], "movie,game")
+        self.assertContains(response, "initialSelectedMediaTypes: 'movie,game'")
+
+    def test_statistics_view_ignores_invalid_saved_media_types(self):
+        """Unknown or non-statistics types in the preference are dropped."""
+        self.user.statistics_default_media_types = "movie,bogus,season"
+        self.user.save(update_fields=["statistics_default_media_types"])
+
+        response = self.client.get(reverse("statistics"))
+
+        self.assertEqual(response.context["selected_media_types"], "movie")
+
+    def test_update_statistics_media_types_updates_preference(self):
+        """Statistics media-type autosave should persist the canonical order."""
+        self.user.statistics_default_media_types = ""
+        self.user.save(update_fields=["statistics_default_media_types"])
+
+        response = self.client.post(
+            reverse("update_statistics_media_types"),
+            {"media_types": "game,movie"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["success"])
+        self.assertTrue(payload["changed"])
+        self.assertEqual(payload["media_types"], "movie,game")
+
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.statistics_default_media_types, "movie,game")
+
+    def test_update_statistics_media_types_can_clear_the_preference(self):
+        """Selecting All media should clear the saved media-type filter."""
+        self.user.statistics_default_media_types = "movie,game"
+        self.user.save(update_fields=["statistics_default_media_types"])
+
+        response = self.client.post(
+            reverse("update_statistics_media_types"),
+            {"media_types": ""},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["media_types"], "")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.statistics_default_media_types, "")
+
+    def test_update_statistics_media_types_rejects_invalid_value(self):
+        """Statistics media-type autosave should reject values the page cannot show."""
+        self.user.statistics_default_media_types = "movie"
+        self.user.save(update_fields=["statistics_default_media_types"])
+
+        response = self.client.post(
+            reverse("update_statistics_media_types"),
+            {"media_types": "movie,bogus"},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.statistics_default_media_types, "movie")
+
     def test_statistics_view_cached_render_avoids_n_plus_one_item_queries(self):
         """Warmed statistics cache should not fetch Item rows one-by-one during render."""
         cache.clear()
@@ -2342,7 +2525,7 @@ class StatisticsViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         response_body = response.content.decode()
-        for media_kind in ("movie", "game", "artist", "album"):
+        for media_kind in ("movie", "game", "artist"):
             with self.subTest(media_kind=media_kind):
                 self.assertRegex(
                     response_body,
@@ -3272,6 +3455,94 @@ class StatisticsViewTests(TestCase):
             "Cached Genre Anime Show",
         )
 
+    def test_grouped_anime_season_stays_out_of_tv_top_rated(self):
+        """A grouped anime season must not roll into the TV activity card."""
+        cache.clear()
+        watched_at = timezone.now()
+        show_item = Item.objects.create(
+            media_id="grouped-top-rated-show",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.ANIME.value,
+            title="Grouped Top Rated Show",
+            image="http://example.com/grouped-top-rated.jpg",
+        )
+        tv = TV.objects.create(
+            item=show_item,
+            user=self.user,
+            status=Status.COMPLETED.value,
+            score=8,
+        )
+        season_item = Item.objects.create(
+            media_id="grouped-top-rated-show",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.SEASON.value,
+            library_media_type=MediaTypes.ANIME.value,
+            title="Grouped Top Rated Show Season 1",
+            image="http://example.com/grouped-top-rated-s1.jpg",
+            season_number=1,
+        )
+        season = Season.objects.create(
+            item=season_item,
+            user=self.user,
+            related_tv=tv,
+            status=Status.COMPLETED.value,
+            score=8,
+        )
+        episode_item = Item.objects.create(
+            media_id="grouped-top-rated-show",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            library_media_type=MediaTypes.ANIME.value,
+            title="Grouped Top Rated Show Episode 1",
+            image="http://example.com/grouped-top-rated-s1e1.jpg",
+            season_number=1,
+            episode_number=1,
+            runtime_minutes=24,
+        )
+        Episode.objects.create(
+            item=episode_item,
+            related_season=season,
+            end_date=watched_at,
+        )
+
+        statistics_cache.invalidate_statistics_cache(self.user.id)
+        stats_data = statistics_cache.refresh_statistics_cache(
+            self.user.id, "This Year"
+        )
+
+        self.assertNotIn("season", stats_data["media_count"])
+        self.assertEqual(stats_data["media_count"]["anime"], 1)
+
+        tv_titles = [
+            media.item.title for media in stats_data["top_rated_by_type"].get("tv", [])
+        ]
+        self.assertNotIn("Grouped Top Rated Show", tv_titles)
+        self.assertNotIn("Grouped Top Rated Show Season 1", tv_titles)
+
+        anime_titles = [
+            media.item.title
+            for media in stats_data["top_rated_by_type"].get("anime", [])
+        ]
+        self.assertIn("Grouped Top Rated Show", anime_titles)
+        grouped_media = next(
+            media
+            for media in stats_data["top_rated_by_type"]["anime"]
+            if media.item.title == "Grouped Top Rated Show"
+        )
+        expected_url = reverse(
+            "media_details",
+            kwargs={
+                "source": Sources.TVDB.value,
+                "media_type": MediaTypes.ANIME.value,
+                "media_id": "grouped-top-rated-show",
+                "title": "grouped-top-rated-show",
+            },
+        )
+        self.assertEqual(media_url(grouped_media.item), expected_url)
+        top_played = stats_data["top_played"]["anime"][0]["media"]
+        self.assertEqual(media_url(top_played.item), expected_url)
+
 
 class StatisticsTalentFragmentTests(TestCase):
     """The talent section is served as a cached HTMX fragment."""
@@ -3288,6 +3559,18 @@ class StatisticsTalentFragmentTests(TestCase):
         self.assertContains(response, 'id="talent-section"')
         self.assertContains(response, reverse("statistics_talent_fragment"))
         self.assertNotIn("top_talent", response.context)
+
+    def test_talent_fragment_exposes_shared_section_props_as_json(self):
+        """The shared talent sections read one server-shaped JSON model."""
+        response = self.client.get(
+            reverse("statistics_talent_fragment")
+            + "?start-date=all&end-date=all&format=json"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertIn("roleLeaders", payload["talent"])
+        self.assertIn("selected", payload["talent"]["roleLeaders"])
 
     def test_fragment_context_is_cached_per_user(self):
         """A second fragment request must not recompute the featured player."""
@@ -3316,3 +3599,47 @@ class StatisticsTalentFragmentTests(TestCase):
             response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
         mock_featured.assert_called_once()
+
+
+class StatisticsOverlappingRangeNameTests(TestCase):
+    """Ranges sharing dates keep the name the user chose."""
+
+    # 30 November: This Month and Last 30 Days are the same dates.
+    NOW = datetime(2026, 11, 30, 12, tzinfo=UTC)
+
+    def setUp(self):
+        """Create a user whose saved range is Last 30 Days."""
+        credentials = {"username": "test", "password": "12345"}
+        self.user = get_user_model().objects.create_user(**credentials)
+        self.user.statistics_default_range = "Last 30 Days"
+        self.user.save(update_fields=["statistics_default_range"])
+        self.client.login(**credentials)
+
+    def _assert_range(self, params, expected):
+        with patch("django.utils.timezone.now", return_value=self.NOW):
+            response = self.client.get(reverse("statistics"), params)
+        self.assertEqual(response.context["selected_range_name"], expected)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.statistics_default_range, expected)
+
+    def test_saved_default_is_not_renamed(self):
+        """Opening the page must not rewrite the saved range."""
+        self._assert_range({}, "Last 30 Days")
+
+    def test_chosen_name_is_kept(self):
+        """The picker's name wins over the first date match."""
+        dates = {"start-date": "2026-11-01", "end-date": "2026-11-30"}
+        for name in ("Last 30 Days", "This Month"):
+            with self.subTest(name=name):
+                self._assert_range({**dates, "range-name": name}, name)
+
+    def test_name_is_ignored_when_dates_do_not_match_it(self):
+        """A stale or edited link is named by its dates."""
+        self._assert_range(
+            {
+                "start-date": "2026-11-24",
+                "end-date": "2026-11-30",
+                "range-name": "Last 30 Days",
+            },
+            "Last 7 Days",
+        )

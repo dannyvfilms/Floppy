@@ -9,6 +9,7 @@ from django.core.cache import cache
 from app import helpers
 from app.models import MediaTypes, Sources
 from app.providers import credentials, services
+from app.services import metadata_observations
 
 logger = logging.getLogger(__name__)
 base_url = "https://api.myanimelist.net/v2"
@@ -92,9 +93,13 @@ def rating(media_id):
     return result
 
 
-def search(media_type, query, page):
+def search(media_type, query, page, *, include_nsfw=None):
     """Search for media on MyAnimeList."""
-    cache_key = f"search_{Sources.MAL.value}_{media_type}_{query}_{page}"
+    include_nsfw = settings.MAL_NSFW if include_nsfw is None else include_nsfw
+    cache_key = (
+        f"search_{Sources.MAL.value}_{media_type}_{query}_{page}_"
+        f"nsfw_{int(include_nsfw)}"
+    )
     data = cache.get(cache_key)
 
     if data is None:
@@ -104,7 +109,7 @@ def search(media_type, query, page):
             "fields": "media_type,start_date,alternative_titles",
             "limit": settings.PER_PAGE,
         }
-        if settings.MAL_NSFW:
+        if include_nsfw:
             params["nsfw"] = "true"
 
         try:
@@ -149,7 +154,7 @@ def search(media_type, query, page):
 def anime(media_id):
     """Return the metadata for the selected anime or manga from MyAnimeList."""
     cache_key = f"{Sources.MAL.value}_{MediaTypes.ANIME.value}_{media_id}"
-    data = cache.get(cache_key)
+    data = None if metadata_observations.needs_fresh_observation() else cache.get(cache_key)
 
     if data is None:
         url = f"{base_url}/anime/{media_id}"
@@ -168,6 +173,7 @@ def anime(media_id):
         except requests.exceptions.HTTPError as error:
             handle_error(error)
 
+        metadata_observations.mal_record("anime", media_id, response)
         num_episodes = get_number_of_episodes(response)
 
         data = {
@@ -181,7 +187,7 @@ def anime(media_id):
             "synopsis": get_synopsis(response),
             "genres": get_genres(response),
             "score": get_score(response),
-            "score_count": get_score_count(response),
+            "score_count": response.get("num_scoring_users"),
             "details": {
                 "format": get_format(response),
                 "start_date": response.get("start_date"),
@@ -219,7 +225,7 @@ def manga(media_id):
     if data is None:
         url = f"{base_url}/manga/{media_id}"
         params = {
-            "fields": f"{base_fields},num_chapters,related_manga,recommendations",
+            "fields": f"{base_fields},num_chapters,num_volumes,related_manga,recommendations",
         }
 
         try:
@@ -234,6 +240,7 @@ def manga(media_id):
             handle_error(error)
 
         num_chapters = get_number_of_episodes(response)
+        num_volumes = _positive_int(response.get("num_volumes"))
 
         data = {
             "media_id": media_id,
@@ -244,6 +251,7 @@ def manga(media_id):
             "image": get_image_url(response),
             "synopsis": get_synopsis(response),
             "max_progress": num_chapters,
+            "max_progress_volumes": num_volumes,
             "genres": get_genres(response),
             "score": get_score(response),
             "score_count": get_score_count(response),
@@ -253,6 +261,7 @@ def manga(media_id):
                 "end_date": response.get("end_date"),
                 "status": get_readable_status(response),
                 "number_of_chapters": num_chapters,
+                "number_of_volumes": num_volumes,
             },
             "related": {
                 "related_manga": get_related(
@@ -271,6 +280,15 @@ def manga(media_id):
     return data
 
 
+def _positive_int(value):
+    """Return a positive integer from a provider field, or None."""
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number > 0 else None
+
+
 def get_format(response):
     """Return the original type of the media."""
     media_format = response["media_type"]
@@ -287,10 +305,8 @@ def get_image_url(response):
     """Return the image URL for the media."""
     # when no picture, main_picture is not present in the response
     # e.g anime: 38869
-    try:
-        return response["main_picture"]["large"]
-    except KeyError:
-        return settings.IMG_NONE
+    picture = response.get("main_picture")
+    return (picture.get("large") or settings.IMG_NONE) if isinstance(picture, dict) else settings.IMG_NONE
 
 
 def get_localized_title(response):
@@ -489,10 +505,8 @@ def get_source(response):
 def get_score(response):
     """Return the score for the media."""
     # when num_scoring_users is small, the response does not include this field.
-    try:
-        return round(response["mean"], 1)
-    except KeyError:
-        return None
+    score = response.get("mean")
+    return round(score, 1) if type(score) in (int, float) else None
 
 
 def get_score_count(response):

@@ -1,10 +1,10 @@
 # FORK: canonical watched-state endpoints for external synchronizing clients.
 # Deliberately separate from the playback and history endpoints: setting
 # unwatched is not deleting history, and the two must not share a route.
-import logging
 from http import HTTPStatus as HTTP  # noqa: N814
 
 from django.utils import timezone
+from drf_spectacular.utils import extend_schema
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
@@ -15,7 +15,6 @@ from app.services.progress_changes import (
 )
 from app.services.watch_state import (
     RevisionConflictError,
-    changes_since,
     effective_state,
     record_state_change,
     retained_change_range,
@@ -27,16 +26,15 @@ from integrations.models import (
     SyncBinding,
     SyncCheckpoint,
 )
-from integrations.state.checkpoints import (
-    WATCHED_STATE_RESOURCE,
-    record_applied_position,
+from integrations.state.checkpoints import WATCHED_STATE_RESOURCE
+
+from .fork_views_sync import (
+    FEED_ERROR_SCHEMA,
+    FEED_SCHEMA,
+    SYNC_PARAMETERS,
+    change_feed,
 )
-
 from .helpers import check_source_type, check_valid_type, resolve_item_queryset
-
-logger = logging.getLogger(__name__)
-
-MAX_CHANGE_PAGE = 200
 
 
 def _serialize_state(state, item):
@@ -216,99 +214,14 @@ class WatchedStateView(drf_views.APIView):
 class WatchedStateChangeFeedView(drf_views.APIView):
     """Serve the ordered change feed for a synchronizing client."""
 
+    @extend_schema(parameters=SYNC_PARAMETERS, responses={200: FEED_SCHEMA, 400: FEED_ERROR_SCHEMA, 409: FEED_ERROR_SCHEMA})
     def get(self, request):
         """Return changes after a cursor, in server order.
 
         The cursor is a server sequence, which is allocated at commit time, so
         paginating by it cannot skip a change that committed late.
         """
-        raw_cursor = request.query_params.get("cursor", "0")
-        try:
-            cursor = int(raw_cursor)
-        except ValueError:
-            return Response(
-                {"detail": "cursor must be an integer sequence."},
-                status=HTTP.BAD_REQUEST,
-            )
-
-        try:
-            limit = min(int(request.query_params.get("limit", 100)), MAX_CHANGE_PAGE)
-        except ValueError:
-            return Response(
-                {"detail": "limit must be an integer."},
-                status=HTTP.BAD_REQUEST,
-            )
-
-        oldest, newest = retained_change_range(request.user)
-        if oldest is not None and 0 < cursor < oldest - 1:
-            # The client's position was compacted away. Serving the remaining
-            # tail would look like a successful catch-up while silently
-            # dropping everything between its cursor and what is left.
-            return Response(
-                {
-                    "code": "cursor_expired",
-                    "detail": (
-                        "This cursor is older than the retained change log. "
-                        "Take a fresh snapshot and resume from its sequence."
-                    ),
-                    "oldest_sequence": oldest,
-                    "newest_sequence": newest,
-                },
-                status=HTTP.CONFLICT,
-            )
-
-        # Asking for changes after N is the client's proof it applied through N.
-        # The server cannot know that any earlier, and advancing on delivery
-        # would skip whatever a client fetched but died before applying.
-        binding = self._acknowledging_binding(request)
-        if binding is not None and cursor > 0:
-            record_applied_position(binding, cursor)
-
-        changes = changes_since(request.user, cursor, limit=limit)
-        results = [
-            {
-                "sequence": change.sequence,
-                "revision": change.revision,
-                "previous_revision": change.previous_revision,
-                "kind": change.kind,
-                "watched": change.watched,
-                "play_count": change.play_count,
-                "watched_at": change.watched_at,
-                "media_id": change.item.media_id if change.item else None,
-                "source": change.item.source if change.item else None,
-                "media_type": change.item.media_type if change.item else None,
-                "origin_kind": change.origin_kind,
-                "correlation_id": str(change.correlation_id),
-            }
-            for change in changes
-        ]
-
-        return Response(
-            {
-                "results": results,
-                "next_cursor": results[-1]["sequence"] if results else cursor,
-                "has_more": len(results) == limit,
-                "oldest_sequence": oldest,
-                "newest_sequence": newest,
-            },
-            status=HTTP.OK,
-        )
-
-    @staticmethod
-    def _acknowledging_binding(request):
-        """Return the binding this pull speaks for, if it names one.
-
-        Identified by origin key so a client can hold several connections
-        without them sharing a checkpoint. Unnamed pulls still work; they just
-        record no position, and so never let the log compact past them.
-        """
-        origin_key = request.query_params.get("connection")
-        if not origin_key:
-            return None
-        return SyncBinding.objects.filter(
-            user=request.user,
-            origin_key=origin_key,
-        ).first()
+        return change_feed(request, "watched")
 
 
 # /api/v1/sync/connections/

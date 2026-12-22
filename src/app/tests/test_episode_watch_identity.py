@@ -78,6 +78,54 @@ class EpisodeWatchIdentityTests(TestCase):
             status=Status.IN_PROGRESS.value,
         )
 
+    def test_only_new_episode_items_bind_to_their_corroborated_native_listing(self):
+        from app.services.episode_coordinates import InvalidEpisodeCoordinateError
+        from app.services.episode_evidence import replace_provider_observations
+
+        tv = self._create_tv(self.user, "1396")
+        season = self._create_season(self.user, tv, "1396")
+        replace_provider_observations(
+            "tmdb",
+            "1396",
+            1,
+            issuer="tmdb_season_listing",
+            subject="season:1",
+            order_key="default",
+            edition="default",
+            observations=[
+                {"episode_number": 1, "native_id": "62085"},
+                {"episode_number": 2, "native_id": "62086"},
+            ],
+        )
+        metadata = {
+            "episodes": [
+                {"episode_number": 1, "id": 62085},
+                {"episode_number": 2, "id": 62086},
+            ],
+            "_tvdb_episode_image_map": {},
+        }
+        original = Item.objects.create(
+            source="tmdb",
+            media_type="episode",
+            media_id="1396",
+            season_number=1,
+            episode_number=2,
+            title="An earlier watch",
+        )
+        pilot = season.get_episode_item(1, metadata)
+        self.assertEqual(pilot.provider_episode_id, "62085")
+        self.assertEqual(season.get_episode_item(2, metadata).pk, original.pk)
+        original.refresh_from_db()
+        self.assertEqual(original.provider_episode_id, "")
+        with self.assertRaises(InvalidEpisodeCoordinateError):
+            season.get_episode_item(
+                1,
+                {
+                    "episodes": [{"episode_number": 1, "id": 62086}],
+                    "_tvdb_episode_image_map": {},
+                },
+            )
+
     def test_legacy_no_token_repeat_behavior_is_unchanged(self):
         first = self.season.watch(1, datetime.datetime.now(datetime.UTC))
         second = self.season.watch(1, datetime.datetime.now(datetime.UTC))
@@ -303,32 +351,39 @@ class EpisodeWatchIdentityConcurrencyTests(TransactionTestCase):
         token = uuid4()
         barrier = Barrier(2)
 
-        def watch():
-            close_old_connections()
-            try:
-                season = Season.objects.select_related("user", "item").get(
-                    pk=self.season.pk,
-                )
-                barrier.wait()
-                with suppress_media_change_side_effects():
-                    return season.watch(
-                        1,
-                        datetime.datetime.now(datetime.UTC),
-                        watch_operation_id=token,
-                    )
-            finally:
-                close_old_connections()
-
         # The two threads share one in-memory SQLite database, which answers
-        # "table is locked" at once instead of waiting. On a loaded CI runner
-        # the default 3 seconds of retries sometimes ran out, so give the
-        # retry loop more room; the outcome being tested is unchanged.
+        # "table is locked" at once instead of waiting. That applies to reads
+        # as well as writes, so any query in the thread, not just the watch
+        # insert, can hit it while the other thread writes. Production uses a
+        # file database that waits instead. Give every query room to retry; the
+        # outcome being tested is unchanged.
         patient_retry = partial(
             run_retryable_db_operation,
             max_retries=10,
             base_delay=0.1,
             backoff=1.5,
         )
+
+        def watch():
+            close_old_connections()
+            try:
+                season = patient_retry(
+                    lambda: Season.objects.select_related("user", "item").get(
+                        pk=self.season.pk,
+                    ),
+                ).value
+                barrier.wait()
+                with suppress_media_change_side_effects():
+                    return patient_retry(
+                        lambda: season.watch(
+                            1,
+                            datetime.datetime.now(datetime.UTC),
+                            watch_operation_id=token,
+                        ),
+                    ).value
+            finally:
+                close_old_connections()
+
         with (
             patch(
                 "app.models.providers.services.get_media_metadata",

@@ -1,0 +1,11 @@
+{% comment %}
+One-time "Floppy was updated" notice for administrators. It has no markup of its
+own: the island reads the props below and shows the app's shared toast (the same
+outlet Django messages and Statistics use) once per release. The release tag the
+admin last saw lives in this browser's localStorage; a browser with nothing
+stored is treated as new and shows nothing.
+{% endcomment %}
+{% if UPDATE_BANNER_PROPS %}
+  {{ UPDATE_BANNER_PROPS|json_script:"update-banner-props" }}
+  <div data-about-card-root data-props-id="update-banner-props" x-ignore></div>
+{% endif %}

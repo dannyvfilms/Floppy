@@ -24,9 +24,44 @@ were. What is supported is the mapping behaviour, not a column list.
   children; each record's descendants are flattened to `parent child` labels
   and repeated siblings collapse into a list.
 
+- **CLZ's own XML export** (`<collectorz>` root) — the records sit inside
+  `collectorz/data/<product>info/<product>list`, not under the root. They are
+  found by depth (5) and a `...list` parent, so a `udfdefinitions` sibling is
+  never mistaken for a record. `_native_record` then renames the flattened
+  labels onto the names a CSV would carry (`mainsection series displayname`
+  becomes `Series`, `format displayname` becomes `Format`), drops CLZ's sync
+  bookkeeping (`hash`, `index`, `bpcomicid`, timestamps, thumbnail sizes), and
+  keeps the best cover link as `Cover URL`. Records are marked `CLZ Native`.
+  User-defined fields: see below.
+
 Column identity is matched with `clz.column_key`, which folds case, Unicode
 form and separators **and then drops spaces** — the CSV header
 `Purchase Price` and the XML tag `<purchaseprice>` are the same column.
+
+## User-defined fields
+
+Native XML stores each value under a field uuid and names the field once, in
+`udfdefinitions`. The **uuid is the identity and the name is only a label**:
+
+- records are staged as `udf:<uuid>`, so definitions may come anywhere in the
+  file, and the mapping is saved under that key;
+- they are never structural or built-in columns, whatever their name, so they
+  do not affect media type detection, titles or built-in attributes. Copy ids
+  alone still read them by name, as released versions did, so a re-import
+  finds the same copies;
+- a field with no definition, and fields sharing a name, get an
+  identity-derived label suffix and are reported in the import result;
+- repeated values for one uuid are all kept, and an absent value writes nothing;
+- two columns of one export never write to the same field.
+
+On first sight of a uuid, a mapping or field under its name is taken over only
+if one definition has that name and no other column or uuid holds the field.
+Values earlier imports stored under a shared name are not split. The name is
+also mapped, so a CSV export of the same column finds the field.
+
+New mode skips copies already imported, so re-import in **Overwrite** mode to
+fill in values an earlier version dropped. Definition type codes are not read:
+types are inferred from the values.
 
 ## Media type
 
@@ -40,6 +75,11 @@ result unless a movie column (`IMDb`, `TMDb`, `Director`, `Runtime`) is present.
 CLZ's `Format` column ("Graphic Novel", "Manga", "Blu-ray") is the copy's
 physical format and lands on `CollectionEntry.media_type`. It never sets the
 item type: one manga collection is commonly spread across several formats.
+
+For **manga** the item is the series: every volume is a copy of one item and
+carries its number in a **Volume** custom field. Comics keep one item per
+issue (`Series #3`) with the number in an **Issue Nr** field. Both columns are
+custom fields rather than structural ones so the number is not lost.
 
 ## What happens to each column
 
@@ -97,6 +137,10 @@ box, so editing those in CLZ does not orphan the copy.
   choosing the right media type) moves to that item, and the manual item it
   left is deleted once nothing else references it.
 
+Native XML ids are derived, not taken from `hash` (nothing says it survives
+an edit in CLZ). Records sharing one derived id are second copies and are
+numbered in file order, so a re-export in another order finds the same copies.
+
 Derived ids never include the resolved item, so correcting the media type
 still finds the same copy. Versions before issue #809 did hash the item in;
 `_find_link` recognises those links by recomputing the old id and re-keys
@@ -106,9 +150,16 @@ Wishlist rows have no source identity, so an Overwrite run never deletes
 one. A same-titled manual entry of the type an older version would have
 detected is reported in the import result for the user to remove.
 
-Wishlist rows (`Collection Status`) go to a dedicated **CLZ Wishlist** list.
-No copy is created and no reading progress is inferred; their columns are
-still preserved through the custom fields.
+Wishlist rows (`Collection Status`: `On Wish List`, `On Order`) go to a
+dedicated **CLZ Wishlist** list. No copy is created and no reading progress is
+inferred, and with no copy their column values are not stored. The
+import window can additionally track them with a status the user picks, and
+tag them; a status is only set when the user has no entry for the item yet.
+
+CLZ tags are kept as the user's own Floppy tags on the item (matched
+case-insensitively) and also stay on the copy as a **Tags** field, because a
+tag belongs to the whole item while CLZ records it per copy. The `Read` flag
+is a custom field only: collecting never creates tracking.
 
 ## Finding copies by imported fields
 
@@ -118,6 +169,17 @@ the sort menu (numbers sort numerically, copies with no value come last).
 These read `custom_field_values` in Python, not with a JSON key lookup: keys
 are `str(field.id)`, and Django compiles a numeric key as an array index
 (`$[2]`) on SQLite, so a database lookup silently matches nothing.
+
+## Scanning a barcode
+
+The search bar's camera button shows for Books, Manga, Comics and Comic Issues.
+For the last three, `services.search` turns a checksum-valid ISBN into a series
+title through Open Library (Google Books if enabled) and searches that, since no
+manga or comic provider answers an ISBN. The search page also lists the user's
+own items whose **Barcode** custom field starts with the scanned digits
+(`search_views._barcode_owned_items`, in Python for the reason above), so a CLZ
+barcode with a price supplement still matches a 12 or 13 digit scan. A scan does
+not yet fill the Barcode field of a newly added item.
 
 ## Native export/import
 
@@ -137,9 +199,18 @@ an export written by this version still loads in an older one.
 
 ## Limitations
 
-- No cloud scraping, ongoing sync, barcode-scanning UI or cover management.
-  Those remain separate from this work (see issue #809).
+- No cloud scraping or ongoing sync (see issue #809).
+- Barcodes are stored on the copy in a **Barcode** field (a 2 or 5 digit
+  supplement is ignored for lookups). Manga and comic providers cannot answer
+  a barcode, so the import does not search by it for those types.
+- A digit run of 10 or more characters is never inferred as a number (a float
+  cannot hold an 18 digit barcode), so barcode columns stay text.
+- Covers: the item image is the export's cover link. `clzcomics.r.sizr.io` and
+  `comic-clzimages.s3.amazonaws.com` are approved image hosts.
+- User-defined CLZ fields are tested against invented XML, not a real export
+  that uses repeated or typed values.
 - Title-only matches are deliberately refused. An uncorroborated row becomes
   a manual item rather than a guess at the wrong edition.
-- CLZ's own custom fields arrive as ordinary columns; there is no separate
-  channel for them, and none is needed.
+- In CSV/TXT, CLZ's custom fields are ordinary columns matched by name.
+- Covers: each record's cover link is copied into Floppy's data folder as a local
+  cover (see `docs/architecture/local-covers.md`). A failed download keeps the link.

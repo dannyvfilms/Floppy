@@ -14,6 +14,7 @@ from app import helpers
 from app.history_cache_day_builder import (
     _build_and_cache_history_day,
     build_history_day,
+    history_media_types_by_day,
 )
 from app.history_cache_index import (
     _missing_history_day_keys,
@@ -27,8 +28,10 @@ from app.history_cache_lifecycle import (
     schedule_history_day_cache_coverage,
     schedule_history_refresh,
 )
+from app.history_cache_range_prefetch import HistoryRangePrefetch
 from app.history_cache_serialization import (
     _deserialize_history_day,
+    _group_music_history_entries,
     _serialize_history_day,
 )
 from app.history_cache_utils import (
@@ -46,10 +49,15 @@ from app.history_cache_utils import (
     _day_cache_key,
     _day_key_from_value,
     _normalize_logging_style,
+    _refresh_dedupe_key,
     _refresh_lock_key,
+    _refresh_rerun_key,
+    _release_refresh_locks,
     _typed_history_index_key,
     apply_history_entry_cap,
     expand_history_media_types,
+    history_coverage_day_keys,
+    history_coverage_styles,
 )
 from app.task_cooperation import CooperativeRun
 
@@ -63,12 +71,15 @@ def get_month_history(
     logging_style_override=None,
     *,
     entry_filter=None,
+    group_music=False,
 ):
     """Get history days for a specific calendar month.
 
     Reads the month from the cached history index plus indexed per-day payloads
     that are kept warm by media events. Any missing indexed day payloads are
     repaired inline so the page can render final content in a single response.
+    With no index cached, the month's days come from a month-bounded build and
+    the full index is rebuilt in the background.
 
     Args:
         user: User instance
@@ -108,24 +119,33 @@ def get_month_history(
                 cache_age_s,
             )
     else:
-        logger.warning(
-            "history_index_inline_repair user_id=%s logging_style=%s year=%s month=%s",
+        # A month needs only its own days (the month links are calendar math),
+        # so answer from a month-bounded build and leave the whole-history
+        # index to the background. The month list is never published as the
+        # index: readers treat that key as every day that exists.
+        first_day = date(year, month, 1)
+        last_day = (first_day + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+        index_day_keys = build_history_index(
+            user, logging_style, window=(first_day, last_day)
+        )
+        cache_entry = {"days": index_day_keys}
+        scheduled = (
+            refresh_lock is None
+            and schedule_history_refresh(
+                user.id, logging_style, warm_days=0, allow_inline=False
+            )
+        )
+        logger.info(
+            "history_index_month_window user_id=%s logging_style=%s year=%s "
+            "month=%s days=%s scheduled=%s lock=%s",
             user.id,
             logging_style,
             year,
             month,
+            len(index_day_keys),
+            scheduled,
+            refresh_lock is not None,
         )
-        # Capture the era before reading rows so an invalidation landing
-        # mid-build retires this publish's namespace.
-        era = _current_history_era(user.id, logging_style)
-        index_day_keys = build_history_index(user, logging_style)
-        built_at = cache_history_index(
-            user.id,
-            logging_style,
-            index_day_keys,
-            era=era,
-        )
-        cache_entry = {"days": index_day_keys, "built_at": built_at, "era": era}
 
     index_days = cache_entry.get("days", [])
     month_prefix = f"{year}{month:02d}"
@@ -173,6 +193,7 @@ def get_month_history(
                 payload,
                 max_entries=HISTORY_ENTRIES_PER_DAY_PAGE,
                 entry_filter=entry_filter,
+                group_music=group_music,
             )
             history_days.append(cached_days[day_key])
 
@@ -188,6 +209,14 @@ def get_month_history(
             len(missing_days),
             refresh_lock is not None,
         )
+        day_media_types = history_media_types_by_day(
+            user,
+            missing_days,
+            logging_style,
+        )
+        prefetch = HistoryRangePrefetch(
+            user, missing_days, logging_style, day_media_types,
+        )
         history_days = []
         for day_key in month_day_keys:
             if day_key in cached_days:
@@ -195,9 +224,16 @@ def get_month_history(
                 continue
             history_days.append(
                 _window_history_day(
-                    _build_and_cache_history_day(user, day_key, logging_style),
+                    _build_and_cache_history_day(
+                        user,
+                        day_key,
+                        logging_style,
+                        media_types=day_media_types.get(day_key),
+                        prefetch=prefetch,
+                    ),
                     max_entries=HISTORY_ENTRIES_PER_DAY_PAGE,
                     entry_filter=entry_filter,
+                    group_music=group_music,
                 )
             )
         schedule_history_day_cache_coverage(
@@ -227,6 +263,7 @@ def get_cached_history_day(
     entry_offset=0,
     max_entries=None,
     entry_filter=None,
+    group_music=False,
 ):
     """Read one cached history day, repairing only that day on a miss."""
     normalized_day_key = _day_key_from_value(day_key)
@@ -242,6 +279,7 @@ def get_cached_history_day(
             entry_offset=entry_offset,
             max_entries=max_entries,
             entry_filter=entry_filter,
+            group_music=group_music,
         )
 
     logger.warning(
@@ -257,14 +295,79 @@ def get_cached_history_day(
     )
     if day_payload is None:
         return None
-    if max_entries is None and not entry_offset:
+    if max_entries is None and not entry_offset and not group_music:
         return day_payload
     return _window_history_day(
         day_payload,
         entry_offset,
         max_entries,
         entry_filter=entry_filter,
+        group_music=group_music,
     )
+
+
+PREFETCH_MIN_DAYS = 2
+PREFETCH_MAX_SPAN_DAYS = 62
+
+
+def _span_prefetch(user, day_keys, logging_style):
+    """One span-wide load for several missing days, unless they are far apart.
+
+    The prefetch reads every row between the first and last day, so days spread
+    over years (an anniversary, a sparse history) cost more together than apart.
+    """
+    dates = sorted(
+        d for d in (_date_from_day_key(key) for key in day_keys) if d
+    )
+    if len(dates) < PREFETCH_MIN_DAYS or (dates[-1] - dates[0]).days > PREFETCH_MAX_SPAN_DAYS:
+        return {}, None
+    day_media_types = history_media_types_by_day(user, day_keys, logging_style)
+    return day_media_types, HistoryRangePrefetch(
+        user, day_keys, logging_style, day_media_types
+    )
+
+
+def get_history_index_day_keys(user, logging_style_override=None):
+    """Return every indexed day key, building and caching the index on a miss."""
+    logging_style = _normalize_logging_style(logging_style_override, user)
+    era = _current_history_era(user.id, logging_style)
+    entry = cache.get(_cache_key(user.id, logging_style))
+    built_at = entry.get("built_at") if entry else None
+    if (
+        entry
+        and entry.get("era") == era
+        and built_at
+        and timezone.now() - built_at <= HISTORY_STALE_AFTER
+    ):
+        index_days = entry.get("days", [])
+    else:
+        index_days = build_history_index(user, logging_style_override=logging_style)
+        cache_history_index(user.id, logging_style, index_days, era=era)
+    return [key for key in (_day_key_from_value(v) for v in index_days) if key]
+
+
+def get_cached_history_days(user, day_keys, logging_style_override=None):
+    """Return full day payloads for ``day_keys`` (in order), repairing misses together."""
+    logging_style = _normalize_logging_style(logging_style_override, user)
+    keys = [key for key in (_day_key_from_value(v) for v in day_keys) if key]
+    payloads = cache.get_many([_day_cache_key(user.id, logging_style, k) for k in keys])
+    days, missing = {}, []
+    for key in keys:
+        payload = payloads.get(_day_cache_key(user.id, logging_style, key))
+        if payload is None:
+            missing.append(key)
+        else:
+            days[key] = _deserialize_history_day(payload, max_entries=None)
+    day_media_types, prefetch = _span_prefetch(user, missing, logging_style)
+    for key in missing:
+        days[key] = _build_and_cache_history_day(
+            user,
+            key,
+            logging_style,
+            media_types=day_media_types.get(key),
+            prefetch=prefetch,
+        )
+    return [days[key] for key in keys if days.get(key)]
 
 
 def get_history_days(
@@ -275,6 +378,7 @@ def get_history_days(
     *,
     cap_entries_per_day=True,
     max_entries_per_day=None,
+    group_music=False,
 ):
     """Build history days directly (used for filtered requests).
 
@@ -305,6 +409,10 @@ def get_history_days(
         date_filters=date_filters,
         logging_style_override=logging_style_override,
     )
+    if group_music:
+        for day in history_days:
+            day["entries"] = _group_music_history_entries(day["entries"])
+            day["entry_count"] = len(day["entries"])
     if cap_entries_per_day:
         entry_cap = (
             max_entries_per_day
@@ -327,6 +435,7 @@ def _window_history_day(
     max_entries=None,
     media_types=None,
     entry_filter=None,
+    group_music=False,
 ):
     """Copy only one entry window while retaining full-day summary metadata."""
     if not day:
@@ -337,7 +446,15 @@ def _window_history_day(
     entry_count = 0
     total_minutes = 0
     filtering = media_types is not None or entry_filter is not None
-    for entry in day.get("entries", []):
+    source_entries = day.get("entries", [])
+    if group_music:
+        source_entries = _group_music_history_entries(
+            entry for entry in source_entries
+            if (media_types is None or entry.get("media_type") in media_types)
+            and (entry_filter is None or entry_filter(entry))
+        )
+        media_types = entry_filter = None
+    for entry in source_entries:
         if media_types is not None and entry.get("media_type") not in media_types:
             continue
         if entry_filter is not None and not entry_filter(entry):
@@ -392,8 +509,13 @@ def get_cached_history_window(
     logging_style_override=None,
     max_entries_per_day=None,
     date_filters=None,
+    allowed_media_types=None,
+    group_music=False,
 ):
-    """Read one API page from indexed/day-cached history payloads.
+    """Read one page of days from indexed/day-cached history payloads.
+
+    `allowed_media_types` narrows the entry types further (the viewer's
+    enabled media types), intersected with any `media_type` filter.
 
     `date_filters` are applied to the day index rather than to the builders.
     start_date/end_date are whole-day bounds, so a date range only ever drops
@@ -416,6 +538,12 @@ def get_cached_history_window(
 
     logging_style = _normalize_logging_style(logging_style_override, user)
     requested_media_types = expand_history_media_types(filters.get("media_type"))
+    if allowed_media_types is not None:
+        requested_media_types = (
+            set(allowed_media_types)
+            if requested_media_types is None
+            else requested_media_types & set(allowed_media_types)
+        )
     cache_entry = cache.get(_cache_key(user.id, logging_style))
     if requested_media_types is not None:
         era = _current_history_era(user.id, logging_style)
@@ -492,6 +620,7 @@ def get_cached_history_window(
             payload,
             max_entries=entry_cap,
             media_types=requested_media_types,
+            group_music=group_music,
         )
         if requested_media_types is not None:
             if not day_payload["entry_count"]:
@@ -503,28 +632,46 @@ def get_cached_history_window(
             )
         history_days.append(day_payload)
 
+    # The viewer's enabled types alone only narrow what is shown, so build the
+    # complete day (and cache it for the next request) and window it below.
+    # Only an explicit media_type filter is worth filtering at the query.
+    build_media_types = (
+        requested_media_types if filters.get("media_type") else None
+    )
+    # Same span-wide load the month repair uses: one query per media family
+    # instead of a query bundle per missing day. A type-filtered request needs
+    # it as much as an unfiltered one, or every page of a typed scan rebuilds
+    # its days one by one (#1873).
+    day_media_types, prefetch = _span_prefetch(user, missing_day_keys, logging_style)
+    if build_media_types is not None:
+        day_media_types = {}
     for day_key in missing_day_keys:
+        # Filter cold builds at the query boundary; only complete days may
+        # populate the shared day cache.
         day_payload = build_history_day(
             user,
             day_key,
+            media_types=day_media_types.get(day_key, build_media_types),
             logging_style_override=logging_style,
-            media_types=requested_media_types,
+            prefetch=prefetch,
         )
         if day_payload is None:
             continue
-        history_days.append(
-            _window_history_day(
-                day_payload,
-                max_entries=entry_cap,
-                media_types=requested_media_types,
-            )
-        )
-        if requested_media_types is None:
+        if build_media_types is None:
             cache.set(
                 _day_cache_key(user.id, logging_style, day_key),
                 _serialize_history_day(day_payload),
                 timeout=HISTORY_DAY_CACHE_TIMEOUT,
             )
+        windowed = _window_history_day(
+            day_payload,
+            max_entries=entry_cap,
+            media_types=requested_media_types,
+            group_music=group_music,
+        )
+        if requested_media_types is not None and not windowed["entry_count"]:
+            continue
+        history_days.append(windowed)
 
     history_days.sort(key=lambda day: day.get("date") or date.min, reverse=True)
 
@@ -824,8 +971,15 @@ def refresh_history_cache(
         else:
             requested_day_keys = None
 
+        requested_warm_days = warm_days
         if warm_days is None:
             warm_days = HISTORY_WARM_DAYS
+        dedupe_key = _refresh_dedupe_key(user_id, logging_style, normalized_day_keys)
+        rerun_key = _refresh_rerun_key(dedupe_key)
+        # A request deduped while this refresh runs leaves a fresh marker.
+        # One already here was left before any row was read, so this pass
+        # covers it.
+        rerun_before = cache.get(rerun_key)
         logger.info(
             "history_cache_refresh_start user_id=%s logging_style=%s day_keys=%s mode=%s",
             user_id,
@@ -838,7 +992,14 @@ def refresh_history_cache(
         # the index as stale (serve it, schedule a rebuild) rather than
         # accepting pre-invalidation rows as fresh.
         era = _current_history_era(user_id, logging_style)
-        index_day_keys = build_history_index(user, logging_style_override=logging_style)
+        index_day_keys = build_history_index(
+            user,
+            logging_style_override=logging_style,
+            memo_eras=(
+                _current_history_era(user_id, "sessions"),
+                _current_history_era(user_id, "repeats"),
+            ),
+        )
         cache_history_index(user_id, logging_style, index_day_keys, era=era)
 
         warm_targets = []
@@ -856,7 +1017,8 @@ def refresh_history_cache(
                 # existing low-priority coverage-repair task.
                 cap = warm_days or 0
                 warm_targets = missing_day_keys[:cap]
-                if len(missing_day_keys) > cap:
+                covered = set(history_coverage_day_keys(index_day_keys))
+                if any(key in covered for key in missing_day_keys[cap:]):
                     schedule_history_day_cache_coverage(user_id, logging_style)
             elif warm_days:
                 warm_targets = index_day_keys[:warm_days]
@@ -879,38 +1041,34 @@ def refresh_history_cache(
             rebuilt,
             populated,
         )
-        lock_key = _refresh_lock_key(user_id, logging_style)
-        refresh_lock = cache.get(lock_key)
-        dedupe_key = None
-        if refresh_lock and isinstance(refresh_lock, dict):
-            dedupe_key = refresh_lock.get("dedupe_key")
-
-        cache.delete(lock_key)
-        if dedupe_key and dedupe_key != lock_key:
-            cache.delete(dedupe_key)
-            logger.debug(
-                "Deleted dedupe_key %s for user %s",
-                dedupe_key,
-                user_id,
-            )
-
-        verify_lock = cache.get(lock_key)
-        logger.debug(
-            "History cache refresh completed for user %s, lock released. Lock key: %s, still exists: %s",
-            user_id,
-            lock_key,
-            verify_lock is not None,
-        )
+        _release_refresh_locks(user_id, logging_style, dedupe_key)
+        rerun_after = cache.get(rerun_key)
+        if rerun_after is not None:
+            cache.delete(rerun_key)
+            if rerun_after != rerun_before:
+                # A change arrived after this pass read its rows.
+                rerun = schedule_history_refresh(
+                    user_id,
+                    logging_style,
+                    warm_days=requested_warm_days,
+                    day_keys=normalized_day_keys or None,
+                    allow_inline=False,
+                )
+                logger.info(
+                    "history_cache_refresh_rerun user_id=%s logging_style=%s "
+                    "day_keys=%s scheduled=%s",
+                    user_id,
+                    logging_style,
+                    len(normalized_day_keys),
+                    rerun,
+                )
     except Exception:
         logger.exception("Error refreshing history cache for user %s", user_id)
-        lock_key = _refresh_lock_key(user_id, logging_style)
-        refresh_lock = cache.get(lock_key)
-        dedupe_key = None
-        if refresh_lock and isinstance(refresh_lock, dict):
-            dedupe_key = refresh_lock.get("dedupe_key")
-        cache.delete(lock_key)
-        if dedupe_key and dedupe_key != lock_key:
-            cache.delete(dedupe_key)
+        _release_refresh_locks(
+            user_id,
+            logging_style,
+            _refresh_dedupe_key(user_id, logging_style, normalized_day_keys),
+        )
         raise
     else:
         return index_day_keys
@@ -921,7 +1079,12 @@ def repair_history_day_cache_coverage(
     logging_style: str = "repeats",
     batch_size: int | None = None,
 ):
-    """Repair missing persisted day payloads for a user's history cache in batches."""
+    """Repair missing persisted day payloads for a user's history cache in batches.
+
+    Only the recent window (``history_coverage_day_keys``) of the style the
+    user reads is built ahead of a visit; older days and the other style are
+    built when a page asks for them.
+    """
     user_model = get_user_model()
     try:
         user = user_model.objects.get(id=user_id)
@@ -930,6 +1093,14 @@ def repair_history_day_cache_coverage(
         return {"rebuilt": 0, "remaining": 0, "days": 0}
 
     logging_style = _normalize_logging_style(logging_style, user)
+    if logging_style not in history_coverage_styles(user):
+        logger.info(
+            "history_day_coverage_repair user_id=%s logging_style=%s rebuilt=0 "
+            "remaining=0 skipped=inactive_style",
+            user_id,
+            logging_style,
+        )
+        return {"rebuilt": 0, "remaining": 0, "days": 0}
     if batch_size is None:
         batch_size = HISTORY_COVERAGE_REPAIR_BATCH_SIZE
 
@@ -948,10 +1119,13 @@ def repair_history_day_cache_coverage(
     if not index_day_keys:
         return {"rebuilt": 0, "remaining": 0, "days": 0}
 
-    missing_day_keys = _missing_history_day_keys(user_id, logging_style, index_day_keys)
+    coverage_day_keys = history_coverage_day_keys(index_day_keys)
+    missing_day_keys = _missing_history_day_keys(
+        user_id, logging_style, coverage_day_keys
+    )
     if not missing_day_keys:
-        record_history_repair_complete(user_id, logging_style, len(index_day_keys))
-        return {"rebuilt": 0, "remaining": 0, "days": len(index_day_keys)}
+        record_history_repair_complete(user_id, logging_style, len(coverage_day_keys))
+        return {"rebuilt": 0, "remaining": 0, "days": len(coverage_day_keys)}
     missing_reason, missing_detail = classify_missing_history_days(
         user_id, logging_style, timedelta(seconds=HISTORY_DAY_CACHE_TIMEOUT)
     )
@@ -975,7 +1149,7 @@ def repair_history_day_cache_coverage(
 
     remaining = max(len(missing_day_keys) - rebuilt, 0)
     if not remaining:
-        record_history_repair_complete(user_id, logging_style, len(index_day_keys))
+        record_history_repair_complete(user_id, logging_style, len(coverage_day_keys))
     logger.info(
         "history_day_coverage_repair user_id=%s logging_style=%s rebuilt=%s populated=%s remaining=%s days=%s missing=%s missing_reason=%s missing_detail=%s",
         user_id,
@@ -983,7 +1157,7 @@ def repair_history_day_cache_coverage(
         rebuilt,
         populated,
         remaining,
-        len(index_day_keys),
+        len(coverage_day_keys),
         len(missing_day_keys),
         missing_reason,
         missing_detail or "-",
@@ -991,5 +1165,5 @@ def repair_history_day_cache_coverage(
     return {
         "rebuilt": rebuilt,
         "remaining": remaining,
-        "days": len(index_day_keys),
+        "days": len(coverage_day_keys),
     }

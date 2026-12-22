@@ -6,6 +6,7 @@ from .endpoints import EndpointCase
 def get_fork_endpoint_cases() -> list[EndpointCase]:
     """Return endpoint cases for every fork-only route and method."""
     return [
+        EndpointCase("get", "api_capabilities"),
         EndpointCase(
             "post",
             "api_media_progress",
@@ -115,6 +116,9 @@ def get_fork_endpoint_cases() -> list[EndpointCase]:
             payload={"item_id": 1, "action": "hide"},
         ),
         EndpointCase("get", "api_home"),
+        EndpointCase("get", "api_home_row", args=(1,)),
+        EndpointCase("post", "api_home_row_sort", args=(1,), payload={}),
+        EndpointCase("get", "api_home_artwork"),
         EndpointCase("get", "api_user_preferences"),
         EndpointCase("patch", "api_user_preferences", payload={}),
         EndpointCase("get", "api_user_sidebar"),

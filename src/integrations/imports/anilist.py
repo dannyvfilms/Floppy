@@ -180,10 +180,12 @@ class AniListImporter:
                                 large
                             }
                             idMal
+                            volumes
                         }
                         status
                         score(format: POINT_10_DECIMAL)
                         progress
+                        progressVolumes
                         startedAt {
                             year
                             month
@@ -322,8 +324,17 @@ class AniListImporter:
         )
 
         repeats_count = content["repeat"]
+        # AniList uses zero for an unrated entry; Floppy permits a real zero.
+        score = content["score"] or None
         if content["status"] == "REPEATING" and repeats_count == 0:
             repeats_count = 1
+
+        total_volumes = content["media"].get("volumes")
+        if not isinstance(total_volumes, int) or total_volumes <= 0:
+            total_volumes = None
+        current_volumes = content.get("progressVolumes")
+        if not isinstance(current_volumes, int) or current_volumes < 0:
+            current_volumes = None
 
         if repeats_count >= 1:
             for _ in range(repeats_count):
@@ -334,26 +345,32 @@ class AniListImporter:
                 instance = model(
                     item=item,
                     user=self.user,
-                    score=content["score"],
+                    score=score,
                     progress=max_progress or 0,
                     status=Status.COMPLETED.value,
                     start_date=self._get_date(content["startedAt"]),
                     end_date=None,
                     notes=content["notes"] or "",
                 )
+                if media_type == MediaTypes.MANGA.value:
+                    # A completed reread read the whole series; only the
+                    # current partial volume count belongs to the live entry.
+                    instance.progress_volumes = total_volumes
                 instance._history_date = updated_at
                 self.bulk_media[media_type].append(instance)
 
         instance = model(
             item=item,
             user=self.user,
-            score=content["score"],
+            score=score,
             progress=content["progress"] or 0,
             status=status,
             start_date=self._get_date(content["startedAt"]),
             end_date=self._get_date(content["completedAt"]),
             notes=content["notes"] or "",
         )
+        if media_type == MediaTypes.MANGA.value:
+            instance.progress_volumes = current_volumes
         instance._history_date = updated_at
 
         self.bulk_media[media_type].append(instance)

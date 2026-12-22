@@ -13,14 +13,19 @@
          hx-trigger="checkin-refresh"
          hx-swap="none"
          {% endif %}
-         x-data="{ editTrackOpen: {% if track_open %}true{% else %}false{% endif %}, createTrackOpen: false, trackMenuOpen: false }"
+         x-data="{ editTrackOpen: {% if track_open == 'edit' %}true{% else %}false{% endif %}, createTrackOpen: {% if track_open == 'create' %}true{% else %}false{% endif %}, trackMenuOpen: false }"
          class="relative inline-flex w-full md:w-auto"
          @click.outside="trackMenuOpen = false"
          @keydown.escape.window="trackMenuOpen = false"
          {% if track.reload_ms %}x-init="setTimeout(() => { if ($el.isConnected && !editTrackOpen && !createTrackOpen) {% if media_type == 'game' or media_type == 'movie' %}htmx.trigger($el, 'checkin-refresh'){% else %}location.reload(){% endif %} }, {{ track.reload_ms }})"{% endif %}>
+      {% component_id 'track-split-props' media as split_props_id %}
+      {{ track.actions|json_script:split_props_id }}
+      <div class="w-full md:w-auto" data-track-split-root data-props-id="{{ split_props_id }}" data-status-label="{{ status_label }}" {% if rest|length > 1 %}data-more-label="{% translate 'More tracking actions' %}"{% elif rest|length == 1 and rest.0.key == 'edit' %}data-edit-label="{% blocktranslate %}Edit entry, {{ status_label }}{% endblocktranslate %}"{% endif %}></div>
+      <div class="w-full md:w-auto" data-track-split-fallback>
       <div class="inline-flex w-full overflow-hidden rounded-xl shadow-sm md:w-auto">
         {% with action=main %}
           <button type="button"
+                  data-track-action-key="{{ action.key }}"
                   class="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap bg-indigo-600 px-5 py-3 text-white transition duration-300 hover:bg-indigo-700 cursor-pointer md:flex-none {% if rest %}border-r border-indigo-500{% endif %}"
                   {% include "app/components/detail_track_action_attrs.html" %}>
             {% with icon_path="app/icons/"|add:action.icon|add:".svg" %}
@@ -32,6 +37,7 @@
         {% if rest|length == 1 %}
           {% with action=rest.0 %}
             <button type="button"
+                    data-track-action-key="{{ action.key }}"
                     class="inline-flex shrink-0 items-center bg-indigo-600 px-3 py-3 text-white transition duration-300 hover:bg-indigo-700 cursor-pointer"
                     title="{% if action.key == "edit" %}{% blocktranslate %}Edit entry, {{ status_label }}{% endblocktranslate %}{% else %}{{ action.label }}{% endif %}"
                     aria-label="{% if action.key == "edit" %}{% blocktranslate %}Edit entry, {{ status_label }}{% endblocktranslate %}{% else %}{{ action.label }}{% endif %}"
@@ -62,11 +68,13 @@
           {% for action in rest %}
             <button class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
                     type="button"
+                    data-track-action-key="{{ action.key }}"
                     {% include "app/components/detail_track_action_attrs.html" %}>{{ action.label }}</button>
           {% endfor %}
         </div>
       {% endif %}
 
+      </div>
       <template x-teleport="body">
       <div x-show="editTrackOpen"
            @mousedown.self="editTrackOpen = false"
@@ -76,7 +84,7 @@
         <div class="modal-max-height overflow-y-auto px-4 md:px-0 relative z-60 w-full"
              style="width: min(96vw, 72rem)"
              @click.stop>
-          <div id="{% component_id 'track' media current_instance.id %}">{% if track_modal_content %}{{ track_modal_content|safe }}{% endif %}</div>
+          <div id="{% component_id 'track' media current_instance.id %}">{% if track_open == "edit" %}{{ track_modal_content|safe }}{% endif %}</div>
         </div>
       </div>
       </template>
@@ -90,7 +98,7 @@
         <div class="modal-max-height overflow-y-auto px-4 md:px-0 relative z-60 w-full"
              style="width: min(96vw, 72rem)"
              @click.stop>
-          <div id="{% component_id 'track' media %}"></div>
+          <div id="{% component_id 'track' media %}">{% if track_open == "create" %}{{ track_modal_content|safe }}{% endif %}</div>
         </div>
       </div>
       </template>

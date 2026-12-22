@@ -1,9 +1,11 @@
+import hashlib
 import logging
 import re
 from datetime import UTC, datetime
 from http import HTTPStatus
 
 import requests
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -15,8 +17,8 @@ from app.models import MediaTypes, ProviderMetadataStatus, Sources, Status
 from app.providers import tvmaze
 from app.providers.services import ProviderAPIError
 from app.services.completion import select_preferred_activity_entry
-from integrations import episode_remap
-from integrations.matching import split_title_year, title_matches
+from integrations import episode_remap, external_references
+from integrations.matching import split_title_country, split_title_year, title_matches
 from integrations.webhooks import anime_mappings, write_policy
 
 logger = logging.getLogger(__name__)
@@ -62,12 +64,155 @@ class BaseWebhookProcessor:
         "Movie": MediaTypes.MOVIE.value,
     }
     # True when an episode payload's TVDB/IMDb ids name the episode itself
-    # (Jellyfin, Emby). See `_find_tv_media_id(episode_ids=...)`.
+    # (Jellyfin, Emby). See `_find_tv_media_id(episode_ids=...)`. A processor
+    # that only knows this per payload sets ``ids["tvdb_is_episode"]`` instead.
     TV_IDS_ARE_EPISODE_LEVEL = False
+
+    # Structured result of this run, logged by the worker so a delayed event
+    # can be followed from receipt to persisted row. Subclasses overwrite it
+    # at each decision point; see docs/architecture/webhook-delivery.md.
+    outcome = "skipped"
 
     def process_payload(self, payload, user):
         """Process webhook payload."""
         raise NotImplementedError
+
+    def _set_outcome(self, outcome):
+        """Record this run's structured outcome for the worker's log line."""
+        self.outcome = outcome
+
+    def _playback_reference_scope(self, payload, scope, identity):
+        server, profile = scope
+        metadata = {}
+        if self.SOURCE_LABEL == "plex":
+            source_account = f"{server}::{profile}"
+        else:
+            media_source_id = payload.get("MediaSourceId") or (
+                payload.get("PlaybackInfo") or {}
+            ).get("MediaSourceId")
+            if (
+                isinstance(media_source_id, str)
+                and media_source_id
+                and media_source_id != str(identity[1])
+            ):
+                # Only keep an opaque version key. Plugins may use paths or URLs as source IDs.
+                if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", media_source_id):
+                    media_source_id = (
+                        "hash:"
+                        + hashlib.sha256(
+                            media_source_id.encode("utf-8", errors="surrogatepass")
+                        ).hexdigest()
+                    )
+                metadata["media_source_id"] = media_source_id
+            source_account = external_references.server_account_scope(
+                profile, server, media_source_id=metadata.get("media_source_id", "")
+            )
+        return source_account, metadata
+
+    def _stored_playback_reference(self, user, payload, scope, identity, media_type):
+        if not scope or not identity:
+            return None
+        source_account, _ = self._playback_reference_scope(payload, scope, identity)
+        return external_references.lookup_reference(
+            user, self.SOURCE_LABEL, source_account, *identity, media_type,
+            include_show_for_episode=False,
+        )
+
+    def _remember_playback_target(self, user, payload, scope, identity, media_type, target):
+        if not getattr(target, "pk", None) or not scope or not identity:
+            return
+        source_account, metadata = self._playback_reference_scope(payload, scope, identity)
+        external_references.save_observation(
+            user, self.SOURCE_LABEL, source_account, *identity, media_type,
+            matched_item=target, metadata=metadata,
+        )
+
+    def _retain_playback(
+        self, user, payload, scope, identity, media_type, *, allow_held=False,
+    ):
+        self._source_event = None
+        if (
+            not scope
+            or not identity
+            or media_type not in {"movie", "episode"}
+            or not self._is_played(payload)
+        ):
+            return True
+        server, profile = scope
+        source_account, metadata = self._playback_reference_scope(payload, scope, identity)
+        reference = external_references.save_observation(
+            user,
+            self.SOURCE_LABEL,
+            source_account,
+            *identity,
+            media_type,
+            metadata=metadata,
+        )
+        self._source_event = external_references.retain_playback_event(
+            reference,
+            account_key=profile,
+            server_key=server,
+            event_id=None,
+            delivery_id=getattr(self, "_event_id", "") or "",
+            occurred_at=self._get_played_at(payload) or self._event_now(),
+        )
+        if (
+            self._source_event.status != "uncertain"
+            or reference.review_status == "ignored"
+            or (reference.review_status == "needs_review" and not allow_held)
+        ):
+            return False
+        return not reference.sourceplaybackevent_set.filter(
+            status="deleted",
+            occurred_at=self._source_event.occurred_at,
+        ).exists()
+
+    def _claim_playback(self):
+        from integrations.models import SourcePlaybackEvent
+
+        event = getattr(self, "_source_event", None)
+        if not event:
+            return True
+        observation = SourcePlaybackEvent.objects.filter(
+            pk=event.pk, reference_id=event.reference_id, user_id=event.user_id
+        )
+        reference = external_references.lock_playback_references(observation).get(
+            event.reference_id
+        )
+        if not reference or reference.review_status in {"ignored", "needs_review"}:
+            return False
+        return observation.filter(status="uncertain").update(status="applying")
+
+    def _save_movie_state(self, movie, *, played):
+        event = getattr(self, "_source_event", None)
+        with transaction.atomic():
+            if played and not self._claim_playback():
+                return
+            movie.save()
+            if event and played:
+                play = app.models.MoviePlay.objects.create(
+                    movie=movie, end_date=movie.end_date, entry_source=self.SOURCE_LABEL
+                )
+                external_references.bind_source_play(event, play)
+
+    def _event_now(self):
+        """Return when this event happened, to the minute, for a new play.
+
+        Inside the worker that is the HTTP receipt time, not the processing
+        time: a redelivered or backlogged event runs late, and dating its play
+        by the clock would put it outside the duplicate-play window of the
+        original and save a second play (see webhook-delivery.md,
+        "Redelivery"). Outside the worker there is no receipt time.
+        """
+        event_ts = getattr(self, "_event_ts", None)
+        if event_ts is not None:
+            try:
+                moment = datetime.fromtimestamp(event_ts, tz=UTC)
+            except (OverflowError, OSError, TypeError, ValueError):
+                moment = None
+            if moment is not None:
+                return moment.replace(second=0, microsecond=0)
+        return timezone.now().replace(second=0, microsecond=0)
 
     def _get_played_at(self, payload):
         """Extract played-at timestamp if provided by the payload."""
@@ -110,7 +255,14 @@ class BaseWebhookProcessor:
         """Return the server's own item key, as stored in Now Playing state."""
         return
 
-    def _should_record(self, event, *, played, position_seconds):
+    def _should_record(
+        self,
+        event,
+        *,
+        played,
+        position_seconds,
+        duration_seconds=None,
+    ):
         """Check this integration's write policy before touching tracking rows.
 
         See integrations/webhooks/write_policy.py.
@@ -120,6 +272,7 @@ class BaseWebhookProcessor:
             event,
             played=played,
             position_seconds=position_seconds,
+            duration_seconds=duration_seconds,
         )
 
     def _extract_external_ids(self, payload):
@@ -142,6 +295,13 @@ class BaseWebhookProcessor:
         """
         return None, None
 
+    def _payload_numbering_is_tvdb(self):
+        """Return whether payload season/episode numbers follow TVDB, not TMDB.
+
+        Override in subclasses whose clients number episodes the TVDB way.
+        """
+        return False
+
     def _extract_series_title(self, payload):
         """Extract TV series title from payload for title-based TMDB search.
 
@@ -149,6 +309,34 @@ class BaseWebhookProcessor:
         Returns series title string or None if not found.
         """
         return
+
+    def _process_stored_playback(self, reference, target, payload, user):
+        from app.providers.services import cached_provider_reads
+        from app.services.unwatch import retract_watch
+        from integrations.imports.trakt import _retained_season
+
+        with cached_provider_reads(), transaction.atomic():
+            current = type(reference).objects.select_for_update().get(pk=reference.pk)
+            if external_references.reference_target(current) != target:
+                return None
+            if target.media_type == MediaTypes.MOVIE.value:
+                return self._apply_stored_movie(user, target, payload)
+            if self._is_unplayed(payload):
+                retract_watch(user, target)
+                return None
+            if target.media_type == MediaTypes.ANIME.value and reference.media_type == "movie":
+                event = getattr(self, "_source_event", None)
+                if self._is_played(payload):
+                    self._record_mapped_anime(user, target, 1, 1, payload, event)
+                return target
+            if target.media_type == MediaTypes.EPISODE.value:
+                season = _retained_season(user.pk, target)
+                if season is None:
+                    return None
+                self.record_episode_play(user, target, season, season.related_tv, payload)
+                self._queue_collection_metadata_update_for_tv(payload, user, season.related_tv.item)
+                return target
+        return None
 
     def _process_media(self, payload, user, ids):
         """Route processing based on media type."""
@@ -165,7 +353,10 @@ class BaseWebhookProcessor:
             return self._process_movie(payload, user, ids)
         return None
 
-    def _process_tv(self, payload, user, ids, season_number=None, episode_number=None):
+    def _process_tv(
+        self, payload, user, ids, season_number=None, episode_number=None, *,
+        allow_title_fallback=True,
+    ):
         """Process TV episode webhook.
 
         Args:
@@ -277,9 +468,11 @@ class BaseWebhookProcessor:
         media_id, found_season, found_episode = self._find_tv_media_id(
             ids,
             series_title=series_title,
-            allow_title_fallback=True,
+            allow_title_fallback=allow_title_fallback,
             season_number=payload_season,
             episode_ids=self.TV_IDS_ARE_EPISODE_LEVEL,
+            user=user,
+            raise_transient=True,
         )
         if not media_id:
             logger.warning("No matching TMDB ID found for TV show")
@@ -336,6 +529,8 @@ class BaseWebhookProcessor:
                 fallback_media_id, alt_season, alt_episode = self._find_tv_media_id(
                     alt_ids,
                     episode_ids=self.TV_IDS_ARE_EPISODE_LEVEL,
+                    user=user,
+                    raise_transient=True,
                 )
 
                 if fallback_media_id:
@@ -357,7 +552,7 @@ class BaseWebhookProcessor:
                         fallback_media_id = None  # Mark as failed so title search runs
 
             # Last resort: search by title if all ID-based lookups failed
-            if not fallback_media_id and not tv_metadata:
+            if allow_title_fallback and not fallback_media_id and not tv_metadata:
                 series_title = self._extract_series_title(payload)
                 if series_title:
                     logger.info(
@@ -399,6 +594,8 @@ class BaseWebhookProcessor:
                 allow_title_fallback=True,
                 season_number=season_number,
                 episode_ids=self.TV_IDS_ARE_EPISODE_LEVEL,
+                user=user,
+                raise_transient=True,
             )
             if fallback_media_id:
                 media_id = fallback_media_id
@@ -424,6 +621,7 @@ class BaseWebhookProcessor:
         elif (
             ids.get("tvdb_id")
             and not self.TV_IDS_ARE_EPISODE_LEVEL
+            and not ids.get("tvdb_is_episode")
             and not self._extract_payload_tmdb_id(payload)
             and str(tv_metadata.get("tvdb_id") or "") != str(ids["tvdb_id"])
         ):
@@ -445,11 +643,74 @@ class BaseWebhookProcessor:
                 )
 
         tvdb_id = tv_metadata.get("tvdb_id") if tv_metadata else None
+        # Existing tracking wins over the current provider preference. A user
+        # who switches Anime Provider still expects later episodes of a show
+        # they already track to land on that show, not to open a second home
+        # under the new provider. This is the same rule the importers apply
+        # through `AnimeRouteResolver`.
+        existing_anime_home = (
+            self._find_existing_anime_home(user, media_id, tvdb_id)
+            if user.anime_enabled
+            else None
+        )
+
+        # A TVDB-numbered payload can name a season TMDB also has but fills
+        # differently (TVDB Medabots S2E1 is TMDB S1E27), which the
+        # missing-season remap never sees. Lookups keyed by TVDB keep the
+        # payload's numbers; everything filed under the TMDB show uses these.
+        tmdb_season, tmdb_episode = season_number, episode_number
+        if self._payload_numbering_is_tvdb():
+            try:
+                translated = episode_remap.remap_via_anibridge(
+                    anime_mappings.fetch_mapping_data(),
+                    media_id,
+                    season_number,
+                    episode_number,
+                    {"tvdb_id": tvdb_id},
+                    lambda season: self._load_tmdb_season(media_id, season),
+                )
+            except Exception as exc:  # pragma: no cover - defensive network guard
+                logger.warning(
+                    "Failed to fetch anime mappings for TVDB numbering: %s",
+                    exception_summary(exc),
+                )
+                translated = None
+            if translated is not None:
+                tmdb_season, tmdb_episode, _ = translated
+                logger.info(
+                    "Translated TVDB-numbered episode %s S%sE%s to TMDB S%sE%s",
+                    media_id,
+                    season_number,
+                    episode_number,
+                    tmdb_season,
+                    tmdb_episode,
+                )
 
         prefers_grouped_anime = _metadata_resolution.prefers_grouped_anime(user)
 
         grouped_anime_match = None
-        if user.anime_enabled and prefers_grouped_anime:
+        existing_tv_item = (
+            self._find_existing_tracked_tv_item(
+                user, ids, media_id,
+                preferred_library_media_type=MediaTypes.ANIME.value,
+            )
+            if user.anime_enabled else None
+        )
+        if (
+            user.anime_enabled
+            and prefers_grouped_anime
+            and not (existing_anime_home and existing_anime_home[0] == "flat")
+            and not (
+                existing_tv_item
+                and existing_tv_item.library_media_type != MediaTypes.ANIME.value
+                and (
+                    self._tv_row_has_history(user, existing_tv_item)
+                    or not app.models.TV.objects.filter(
+                        user=user, item=existing_tv_item, entry_source="jellyseerr",
+                    ).exists()
+                )
+            )
+        ):
             grouped_anime_match = self._classify_grouped_anime(tv_metadata)
             if grouped_anime_match is not None and grouped_anime_match.is_grouped_anime:
                 logger.info(
@@ -458,8 +719,8 @@ class BaseWebhookProcessor:
                 )
                 return self._handle_tv_episode(
                     media_id,
-                    season_number,
-                    episode_number,
+                    tmdb_season,
+                    tmdb_episode,
                     payload,
                     user,
                     library_media_type=MediaTypes.ANIME.value,
@@ -468,12 +729,28 @@ class BaseWebhookProcessor:
 
         if user.anime_enabled:
             anime_route_refused = False
-            existing_tv_item = self._find_existing_tracked_tv_item(
-                user,
-                ids,
-                media_id,
-                preferred_library_media_type=MediaTypes.ANIME.value,
-            )
+            # A stray TV-bucket row (e.g. one a Plex show rating created) must
+            # not take episodes from a show the user tracks as flat MAL anime.
+            # Nor may a bare Seerr request take them from a user who keeps anime
+            # as MAL titles (#1598).
+            # A row with its own episode history is real tracking and keeps them.
+            if (
+                existing_tv_item
+                and existing_tv_item.library_media_type != MediaTypes.ANIME.value
+                and not self._tv_row_has_history(user, existing_tv_item)
+                and (
+                    (existing_anime_home and existing_anime_home[0] == "flat")
+                    or (
+                        not prefers_grouped_anime
+                        and app.models.TV.objects.filter(
+                            user=user,
+                            item=existing_tv_item,
+                            entry_source="jellyseerr",
+                        ).exists()
+                    )
+                )
+            ):
+                existing_tv_item = None
             if existing_tv_item:
                 logger.info(
                     "Routing episode to existing TV tracking item instead of flat "
@@ -483,8 +760,8 @@ class BaseWebhookProcessor:
                 )
                 return self._handle_tv_episode(
                     media_id,
-                    season_number,
-                    episode_number,
+                    tmdb_season,
+                    tmdb_episode,
                     payload,
                     user,
                     library_media_type=existing_tv_item.library_media_type or None,
@@ -496,8 +773,8 @@ class BaseWebhookProcessor:
                     *self._get_mal_id_from_provider_links(
                         Sources.TMDB.value,
                         media_id,
-                        season_number,
-                        episode_number,
+                        tmdb_season,
+                        tmdb_episode,
                     ),
                 ),
                 (
@@ -581,6 +858,25 @@ class BaseWebhookProcessor:
                     ),
                 ),
             )
+            # TMDB numbers some shows differently from TVDB (one long season
+            # where TVDB has three), so an episode in TMDB numbering needs the
+            # TMDB side of the mapping too (#1598). A payload with no TVDB id
+            # can only be TMDB-numbered, so TMDB is asked first.
+            if not self._payload_numbering_is_tvdb() or translated is not None:
+                tmdb_source = (
+                    "TMDB",
+                    *anime_mappings.get_mal_id_from_series(
+                        mapping_data,
+                        "tmdb",
+                        media_id,
+                        tmdb_season,
+                        tmdb_episode,
+                    ),
+                )
+                if ids.get("tvdb_id"):
+                    mapping_sources.append(tmdb_source)
+                else:
+                    mapping_sources.insert(len(mapping_sources) - 1, tmdb_source)
             for mapping_source, mal_id, mapped_episode in mapping_sources:
                 if not mal_id:
                     continue
@@ -615,7 +911,7 @@ class BaseWebhookProcessor:
             ):
                 return None
 
-            anime_home = self._find_existing_anime_home(user, media_id, tvdb_id)
+            anime_home = existing_anime_home
             if anime_home is not None:
                 home_kind, home_item = anime_home
                 if home_kind == "grouped":
@@ -625,8 +921,8 @@ class BaseWebhookProcessor:
                     )
                     return self._handle_tv_episode(
                         media_id,
-                        season_number,
-                        episode_number,
+                        tmdb_season,
+                        tmdb_episode,
                         payload,
                         user,
                         library_media_type=MediaTypes.ANIME.value,
@@ -661,8 +957,8 @@ class BaseWebhookProcessor:
                     )
                     return self._handle_tv_episode(
                         media_id,
-                        season_number,
-                        episode_number,
+                        tmdb_season,
+                        tmdb_episode,
                         payload,
                         user,
                         library_media_type=MediaTypes.ANIME.value,
@@ -696,8 +992,8 @@ class BaseWebhookProcessor:
         )
         return self._handle_tv_episode(
             media_id,
-            season_number,
-            episode_number,
+            tmdb_season,
+            tmdb_episode,
             payload,
             user,
             library_media_type=MediaTypes.TV.value if classified_not_anime else None,
@@ -801,6 +1097,21 @@ class BaseWebhookProcessor:
         if getattr(self, "_grouped_anime_mapping_loaded", False):
             snapshot = self._grouped_anime_snapshot
         return grouped_anime.classify(tv_metadata, snapshot=snapshot)
+
+    def _tmdb_season_available(self, tmdb_id, season_number):
+        """Return whether TMDB can describe this season right now."""
+        try:
+            metadata = app.providers.tmdb.tv_with_seasons(str(tmdb_id), [season_number])
+        except ProviderAPIError:
+            return False
+        return bool(metadata.get(f"season/{season_number}"))
+
+    def _tv_row_has_history(self, user, tv_item):
+        """Return whether the user's TV row for this show has any episode logged."""
+        return app.models.Episode.objects.filter(
+            related_season__related_tv__user=user,
+            related_season__related_tv__item=tv_item,
+        ).exists()
 
     def _find_existing_anime_home(self, user, tmdb_media_id, tvdb_id=None):
         """Return the user's existing Anime-library home for this show.
@@ -970,7 +1281,12 @@ class BaseWebhookProcessor:
     def _remember_tvdb_override(self, media_id, ids):
         """Persist a preferred TVDB ID for a resolved TMDB show when available."""
         tvdb_id = ids.get("tvdb_id")
-        if not media_id or not tvdb_id or self.TV_IDS_ARE_EPISODE_LEVEL:
+        if (
+            not media_id
+            or not tvdb_id
+            or self.TV_IDS_ARE_EPISODE_LEVEL
+            or ids.get("tvdb_is_episode")
+        ):
             return
 
         app.providers.tmdb.set_tvdb_id_override(media_id, tvdb_id)
@@ -1051,6 +1367,17 @@ class BaseWebhookProcessor:
 
         return False
 
+    def _user_tracks_movie(self, user, tmdb_id):
+        """Whether the user already tracks this TMDB title as a movie."""
+        if not tmdb_id:
+            return False
+        return app.models.Movie.objects.filter(
+            user=user,
+            item__source=Sources.TMDB.value,
+            item__media_id=str(tmdb_id),
+            item__media_type=MediaTypes.MOVIE.value,
+        ).exists()
+
     def _process_movie(self, payload, user, ids):
         tmdb_id = ids["tmdb_id"]
         imdb_id = ids["imdb_id"]
@@ -1100,7 +1427,12 @@ class BaseWebhookProcessor:
                     mal_id,
                     source,
                 )
-                if self._handle_anime(mal_id, 1, payload, user):
+                # The user's own Movie tracking wins over MAL classification:
+                # diverting would open a second, independent Anime record
+                # for a title already tracked as a movie (#2284).
+                if not self._user_tracks_movie(user, tmdb_id) and self._handle_anime(
+                    mal_id, 1, payload, user
+                ):
                     return None
 
         # Handle as regular movie
@@ -1132,6 +1464,68 @@ class BaseWebhookProcessor:
         logger.warning("No TMDB or IMDB ID found for movie, skipping processing")
         return None
 
+    def _find_local_tv_media_id(self, user, ids):
+        """Return a tracked show's TMDB id from its stored external IDs.
+
+        A webhook can know the show by TVDB/IMDb while TMDB is unreachable or
+        simply did not return it from ``find``. If the user already tracks the
+        show, its provider link is the answer and no provider request is needed.
+        """
+        tvdb_id = ids.get("tvdb_id")
+        imdb_id = ids.get("imdb_id")
+        if not tvdb_id and not imdb_id:
+            return None
+
+        filters = Q()
+        if tvdb_id:
+            filters |= Q(
+                provider=Sources.TVDB.value,
+                provider_media_id=str(tvdb_id),
+            )
+        if imdb_id:
+            filters |= Q(
+                provider=Sources.IMDB.value,
+                provider_media_id=str(imdb_id),
+            )
+
+        linked_item_ids = app.models.ItemProviderLink.objects.filter(
+            filters,
+            provider_media_type=MediaTypes.TV.value,
+            item__media_type=MediaTypes.TV.value,
+            item__tv__user=user,
+        ).values("item_id")
+
+        direct_filter = Q()
+        if imdb_id:
+            direct_filter = Q(provider_external_ids__imdb_id=str(imdb_id))
+
+        tmdb_item = (
+            app.models.Item.objects.filter(
+                Q(id__in=linked_item_ids) | direct_filter,
+                source=Sources.TMDB.value,
+                media_type=MediaTypes.TV.value,
+                tv__user=user,
+            )
+            .order_by("id")
+            .first()
+        )
+        if tmdb_item:
+            return str(tmdb_item.media_id)
+
+        # A manually-tracked TVDB row can still carry the show's TMDB link.
+        tmdb_link = (
+            app.models.ItemProviderLink.objects.filter(
+                provider=Sources.TMDB.value,
+                provider_media_type=MediaTypes.TV.value,
+                item_id__in=linked_item_ids,
+                item__media_type=MediaTypes.TV.value,
+                item__tv__user=user,
+            )
+            .order_by("item_id")
+            .first()
+        )
+        return str(tmdb_link.provider_media_id) if tmdb_link else None
+
     def _find_tv_media_id(
         self,
         ids,
@@ -1140,6 +1534,9 @@ class BaseWebhookProcessor:
         year=None,
         season_number=None,
         episode_ids=False,
+        user=None,
+        raise_transient=False,
+        show_ids_only=False,
     ):
         """Find TV media ID from external IDs, with optional title search fallback.
 
@@ -1155,11 +1552,19 @@ class BaseWebhookProcessor:
                 equal an unrelated series' TVDB id (#876, #1312), so that hit
                 is ignored and lookup moves on to the TVDB episode / title
                 fallbacks.
+            user: User whose existing library can satisfy a TVDB/IMDb lookup
+                without a provider request.
+            raise_transient: Re-raise a provider outage from the title search
+                so a tracking caller retries instead of dropping the event.
+                Live-playback helpers leave this off so a UI lookup cannot
+                block the scrobble itself.
+            show_ids_only: External IDs identify shows, never episodes.
 
         Returns:
             tuple: (media_id, season_number, episode_number)
         """
         ids = dict(ids)
+        episode_ids = episode_ids or bool(ids.get("tvdb_is_episode"))
         if ids.get("tvmaze_id") and not (
             ids.get("tvdb_id") or ids.get("imdb_id") or ids.get("tmdb_id")
         ):
@@ -1176,15 +1581,33 @@ class BaseWebhookProcessor:
                 ids["tvdb_id"] = resolved.get("tvdb_id")
                 ids["imdb_id"] = resolved.get("imdb_id")
 
-        # Prioritize TVDB/IMDB — TMDB find API resolves episode-level IDs to show IDs
+        # A show already in this user's library is known by its stored TVDB/IMDb
+        # link. Prefer that over a provider request, which may be unavailable or
+        # may not return a result even though the show is tracked (#1703).
+        if user is not None and not episode_ids and not ids.get("tmdb_id"):
+            local_media_id = self._find_local_tv_media_id(user, ids)
+            if local_media_id:
+                logger.info(
+                    "Resolved TV show %s from the user's existing library link",
+                    local_media_id,
+                )
+                return local_media_id, None, None
+
+        # Try external IDs in order, respecting whether they identify a show or episode.
         for ext_id, ext_type in [
             (ids["tvdb_id"], "tvdb_id"),
             (ids["imdb_id"], "imdb_id"),
         ]:
             if ext_id:
                 response = app.providers.tmdb.find(ext_id, ext_type)
-                if response.get("tv_episode_results"):
-                    result = response["tv_episode_results"][0]
+                if not show_ids_only and response.get("tv_episode_results"):
+                    candidates = response["tv_episode_results"]
+                    if episode_ids and len(candidates) != 1:
+                        logger.warning(
+                            "Ignoring ambiguous episode identifier from TMDB find"
+                        )
+                        return None, None, None
+                    result = candidates[0]
                     return (
                         result.get("show_id"),
                         result.get("season_number"),
@@ -1200,7 +1623,7 @@ class BaseWebhookProcessor:
         # TMDB's find endpoint does not resolve every TVDB episode, but TVDB
         # can map that ID to its series and the series' TMDB ID directly.
         tvdb_episode_id = ids.get("tvdb_id")
-        if tvdb_episode_id and app.providers.tvdb.enabled():
+        if not show_ids_only and tvdb_episode_id and app.providers.tvdb.enabled():
             try:
                 tvdb_episode = app.providers.tvdb.episode_by_id(tvdb_episode_id)
                 if tvdb_episode:
@@ -1246,6 +1669,10 @@ class BaseWebhookProcessor:
                 season_number=season_number,
             )
         except Exception as exc:
+            if raise_transient and _is_transient_provider_error(exc):
+                # Let the webhook task retry instead of recording a successful
+                # run that silently dropped the scrobble.
+                raise
             logger.warning(
                 "Title search failed during TV resolution: %s",
                 exception_summary(exc),
@@ -1270,13 +1697,16 @@ class BaseWebhookProcessor:
 
         This is the one title-search path for TV webhooks. ``year`` is the
         show's first-air year; a trailing "(YYYY)" in the title supplies it
-        when absent, and the provider is searched with the bare title. When
+        when absent, and a trailing country qualifier such as "(US)" keeps
+        only shows from that origin country. The provider is searched with
+        the bare title. When
         several shows share the title, the played season breaks the tie: a
         show that has no such season cannot be the one being watched. A miss
         or a remaining tie is remembered so the caller can queue the event
         for review instead of dropping it silently (issue #1279).
         """
         title, title_year = split_title_year(series_title)
+        title, country = split_title_country(title)
         if not title:
             return None
         search_results = app.providers.tmdb.search(
@@ -1284,14 +1714,21 @@ class BaseWebhookProcessor:
             title,
             page=1,
         )
+        matches = title_matches(
+            (search_results or {}).get("results") or [],
+            title,
+            year=year or title_year,
+        )
+        if country:
+            # A show with no listed origin country stays a candidate.
+            matches = [
+                result
+                for result in matches
+                if not result.get("origin_country")
+                or country in result["origin_country"]
+            ]
         candidate_ids = [
-            str(result["media_id"])
-            for result in title_matches(
-                (search_results or {}).get("results") or [],
-                title,
-                year=year or title_year,
-            )
-            if result.get("media_id")
+            str(result["media_id"]) for result in matches if result.get("media_id")
         ]
         if (
             len(candidate_ids) > 1
@@ -1344,7 +1781,7 @@ class BaseWebhookProcessor:
         ):
             return None, None
 
-        exact_link = (
+        exact_links = sorted(
             app.models.ItemProviderLink.objects.filter(
                 provider=provider,
                 provider_media_type=MediaTypes.TV.value,
@@ -1352,10 +1789,18 @@ class BaseWebhookProcessor:
                 season_number=season_number,
                 item__source=Sources.MAL.value,
                 item__media_type=MediaTypes.ANIME.value,
-            )
-            .select_related("item")
-            .first()
+            ).select_related("item"),
+            key=lambda link: (int(link.episode_offset or 0), link.item_id),
         )
+        # Several MAL entries can share one grouped season at different
+        # offsets; the episode belongs to the last entry whose offset
+        # precedes it. The caller still refuses episodes past that entry.
+        exact_link = None
+        for candidate in exact_links:
+            if int(candidate.episode_offset or 0) < episode_number:
+                exact_link = candidate
+        if exact_links and exact_link is None:
+            return None, None
         if exact_link is None:
             exact_link = (
                 app.models.ItemProviderLink.objects.filter(
@@ -1382,34 +1827,6 @@ class BaseWebhookProcessor:
     def _handle_movie(self, media_id, payload, user):
         """Handle movie playback event."""
         from app.services import metadata_resolution
-
-        if self._is_unplayed(payload):
-            # Marking unplayed reverts state; it does not delete history. The
-            # bare .delete() this replaces removed every rewatch row for the
-            # title, so one click in a media server could erase years of plays.
-            from app.services.unwatch import retract_watch
-
-            unplayed_item = app.models.Item.objects.filter(
-                media_id=media_id,
-                source=Sources.TMDB.value,
-                media_type=MediaTypes.MOVIE.value,
-            ).first()
-            if unplayed_item is None:
-                logger.debug(
-                    "Movie marked as unplayed but no item exists: %s",
-                    media_id,
-                )
-                return None
-
-            result = retract_watch(user, unplayed_item)
-            logger.info(
-                "Marked movie as unplayed: %s (rows reverted=%s, plays kept=%s)",
-                media_id,
-                result.rows_reverted,
-                result.preserved_plays,
-            )
-            return None
-
         from integrations.imports import helpers as import_helpers
 
         movie_metadata = app.providers.tmdb.movie(media_id)
@@ -1439,15 +1856,25 @@ class BaseWebhookProcessor:
             provider_media_type=MediaTypes.MOVIE.value,
         )
 
+        return self._record_mapped_movie(user, movie_item, payload)
+
+    def _apply_stored_movie(self, user, movie_item, payload):
+        """Apply an event for a movie matched on an earlier delivery."""
+        from app.services.unwatch import retract_movie_watch
+
+        if self._is_unplayed(payload):
+            retract_movie_watch(user, movie_item)
+            return None
+        return self._record_mapped_movie(user, movie_item, payload)
+
+    def _record_mapped_movie(self, user, movie_item, payload):
+        media_id = movie_item.media_id
         movie_instances = app.models.Movie.objects.filter(item=movie_item, user=user)
         current_instance = select_preferred_activity_entry(movie_instances)
         movie_played = self._is_played(payload)
 
         progress = 1 if movie_played else 0
-        now = self._get_played_at(payload) or timezone.now().replace(
-            second=0,
-            microsecond=0,
-        )
+        now = self._get_played_at(payload) or self._event_now()
 
         # Play never writes, so the row is created at stop/scrobble. Now Playing
         # saw the play start; use that as the start date (#1482).
@@ -1459,6 +1886,25 @@ class BaseWebhookProcessor:
         )
         if started_at is None or started_at > now:
             started_at = None
+
+        # Kodi and generic scrobbles can describe one player session. A
+        # non-completing stop delivered after its completed event is not a
+        # second viewing and must not open another In Progress row.
+        same_session = (
+            started_at is not None
+            and self.SOURCE_LABEL in {"kodi", "scrobble"}
+        )
+        if same_session and not movie_played and movie_instances.filter(
+            start_date=started_at,
+            status=Status.COMPLETED.value,
+            end_date__isnull=False,
+            entry_source__in=("kodi", "scrobble"),
+        ).exists():
+            logger.info(
+                "Ignoring unfinished movie stop after same-session completion: %s",
+                movie_item,
+            )
+            return movie_item
 
         if current_instance and current_instance.status != Status.COMPLETED.value:
             current_instance.progress = progress
@@ -1477,7 +1923,7 @@ class BaseWebhookProcessor:
                 current_instance.entry_source = self.SOURCE_LABEL
 
             if current_instance.tracker.changed():
-                current_instance.save()
+                self._save_movie_state(current_instance, played=movie_played)
                 logger.info(
                     "Updated existing movie instance to status: %s",
                     current_instance.status,
@@ -1511,8 +1957,9 @@ class BaseWebhookProcessor:
                     now,
                     movie_item,
                 )
+                live_playback.close_resume_point_without_play(user.id, movie_item.id)
             else:
-                app.models.Movie.objects.create(
+                new_movie = app.models.Movie(
                     item=movie_item,
                     user=user,
                     progress=progress,
@@ -1523,6 +1970,7 @@ class BaseWebhookProcessor:
                     end_date=now if movie_played else None,
                     entry_source=self.SOURCE_LABEL,
                 )
+                self._save_movie_state(new_movie, played=movie_played)
                 logger.info(
                     "Created new movie instance with status: %s",
                     Status.COMPLETED.value
@@ -1530,9 +1978,70 @@ class BaseWebhookProcessor:
                     else Status.IN_PROGRESS.value,
                 )
 
+        if same_session:
+            self._reconcile_kodi_scrobble_movie_session(user, movie_item, started_at)
+
         # Queue collection metadata update if supported
         self._queue_collection_metadata_update(payload, user, movie_item)
         return movie_item
+
+    def _reconcile_kodi_scrobble_movie_session(self, user, item, started_at):
+        """Collapse a competing unfinished write for the same player session.
+
+        A generic stop and a Kodi end can race. A timestamp-based completed
+        play check cannot dedupe the unfinished row, and their initial reads
+        can both predate either write. Only merge rows sharing the exact
+        session start; a later rewatch has a different start.
+        """
+        rows = app.models.Movie.objects.filter(
+            user=user,
+            item=item,
+            start_date=started_at,
+            entry_source__in=("kodi", "scrobble"),
+        )
+        completed = (
+            rows.filter(status=Status.COMPLETED.value, end_date__isnull=False)
+            .order_by("-end_date", "-pk")
+            .first()
+        )
+        if completed is None:
+            return
+
+        for pending in rows.filter(
+            status=Status.IN_PROGRESS.value,
+            end_date__isnull=True,
+        ):
+            if (
+                completed.score is not None
+                and pending.score is not None
+                and completed.score != pending.score
+            ) or (
+                completed.notes
+                and pending.notes
+                and completed.notes != pending.notes
+            ):
+                logger.warning(
+                    "Retaining conflicting same-session movie rows: %s and %s",
+                    completed.pk,
+                    pending.pk,
+                )
+                continue
+
+            updates = []
+            if completed.score is None and pending.score is not None:
+                completed.score = pending.score
+                updates.append("score")
+            if not completed.notes and pending.notes:
+                completed.notes = pending.notes
+                updates.append("notes")
+            if updates:
+                completed.save(update_fields=updates)
+            pending.delete()
+            logger.info(
+                "Reconciled same-session Kodi/scrobble movie rows: kept=%s removed=%s",
+                completed.pk,
+                pending.pk,
+            )
 
     def _queue_collection_metadata_update_for_tv(self, payload, user, tv_item):
         """Queue collection metadata update for TV show (not episode-specific)."""
@@ -1697,6 +2206,20 @@ class BaseWebhookProcessor:
         """
         return
 
+    def _load_tmdb_season(self, media_id, season_number):
+        """Return TMDB's payload for one season of a show, or None."""
+        try:
+            metadata = app.providers.tmdb.tv_with_seasons(media_id, [season_number])
+        except Exception as exc:  # pragma: no cover - defensive network guard
+            logger.warning(
+                "Season lookup failed during webhook remap of %s season %s: %s",
+                media_id,
+                season_number,
+                exception_summary(exc),
+            )
+            return None
+        return metadata.get(f"season/{season_number}")
+
     def _remap_episode_numbering(
         self,
         media_id,
@@ -1705,6 +2228,7 @@ class BaseWebhookProcessor:
         tv_metadata,
         external_ids,
         anime_mapping_data=None,
+        anibridge_only=False,
     ):
         """Recover TMDB's real (season, episode) for a Plex/TVDB-numbered event.
 
@@ -1716,20 +2240,7 @@ class BaseWebhookProcessor:
         """
 
         def load_season(candidate_season):
-            try:
-                candidate_metadata = app.providers.tmdb.tv_with_seasons(
-                    media_id,
-                    [candidate_season],
-                )
-            except Exception as exc:  # pragma: no cover - defensive network guard
-                logger.warning(
-                    "Season lookup failed during webhook remap of %s season %s: %s",
-                    media_id,
-                    candidate_season,
-                    exception_summary(exc),
-                )
-                return None
-            return candidate_metadata.get(f"season/{candidate_season}")
+            return self._load_tmdb_season(media_id, candidate_season)
 
         if anime_mapping_data:
             remapped = episode_remap.remap_via_anibridge(
@@ -1742,6 +2253,9 @@ class BaseWebhookProcessor:
             )
             if remapped is not None:
                 return remapped
+
+        if anibridge_only:
+            return None
 
         return episode_remap.remap_via_tmdb_find(
             external_ids,
@@ -1779,34 +2293,39 @@ class BaseWebhookProcessor:
             user,
             MediaTypes.TV.value,
         )
-        if (
-            preferred_source == Sources.TVDB.value
-            and show_tvdb_id
-            and app.providers.tvdb.enabled()
-        ):
-            try:
-                tvdb_show_metadata = app.providers.tvdb.tv_with_seasons(
-                    show_tvdb_id,
-                    [season_number],
-                )
-                tvdb_season_metadata = tvdb_show_metadata.get(f"season/{season_number}")
-            except Exception as exc:  # pragma: no cover - defensive network guard
-                logger.warning(
-                    "TVDB genesis lookup failed for show %s season %s: %s",
-                    show_tvdb_id,
-                    season_number,
-                    exception_summary(exc),
-                )
-            else:
-                if tvdb_season_metadata:
-                    return (
-                        Sources.TVDB.value,
-                        str(show_tvdb_id),
-                        tvdb_show_metadata,
-                        tvdb_season_metadata,
-                    )
+        if preferred_source == Sources.TVDB.value and show_tvdb_id:
+            tvdb_metadata = self._tvdb_season_metadata(show_tvdb_id, season_number)
+            if tvdb_metadata is not None:
+                return (Sources.TVDB.value, str(show_tvdb_id), *tvdb_metadata)
 
         return Sources.TMDB.value, str(media_id), tv_metadata, season_metadata
+
+    @staticmethod
+    def _tvdb_season_metadata(show_tvdb_id, season_number):
+        """Return TVDB ``(show_metadata, season_metadata)``, or None.
+
+        None when TVDB is not configured, the lookup fails, or TVDB has no such
+        season, so callers can fall back to TMDB instead of blocking on TVDB.
+        """
+        if not app.providers.tvdb.enabled():
+            return None
+        try:
+            show_metadata = app.providers.tvdb.tv_with_seasons(
+                show_tvdb_id,
+                [season_number],
+            )
+        except Exception as exc:  # pragma: no cover - defensive network guard
+            logger.warning(
+                "TVDB lookup failed for show %s season %s: %s",
+                show_tvdb_id,
+                season_number,
+                exception_summary(exc),
+            )
+            return None
+        season_metadata = show_metadata.get(f"season/{season_number}")
+        if not season_metadata:
+            return None
+        return show_metadata, season_metadata
 
     def _status_change_reason(self):
         """Label recorded in history when this webhook changes a status."""
@@ -1856,9 +2375,7 @@ class BaseWebhookProcessor:
                 user,
                 targets,
                 watched_at=(
-                    self._get_played_at(payload) or timezone.now().replace(
-                        second=0, microsecond=0,
-                    )
+                    self._get_played_at(payload) or self._event_now()
                 ) if self._is_played(payload) else None,
                 unplayed=self._is_unplayed(payload),
             )
@@ -1916,7 +2433,17 @@ class BaseWebhookProcessor:
         # Try remapping before show recovery: the payload's episode-level GUID
         # is authoritative, while recovery's title search only guesses at a
         # different show that happens to have a season with this number.
-        if not season_metadata and int(season_number) != 0:
+        # A season TMDB has but that lacks the episode is a TVDB/TMDB split
+        # (TVDB Demon Slayer S2E10 is TMDB S3E3), where only AniBridge may speak.
+        season_lacks_episode = (
+            season_metadata_authoritative
+            and bool(season_metadata)
+            and not episode_remap.episode_in_season(
+                int(episode_number),
+                season_metadata,
+            )
+        )
+        if int(season_number) != 0 and (not season_metadata or season_lacks_episode):
             anime_mapping_data = None
             if user.anime_enabled:
                 try:
@@ -1933,6 +2460,7 @@ class BaseWebhookProcessor:
                 tv_metadata,
                 external_ids,
                 anime_mapping_data,
+                anibridge_only=season_lacks_episode,
             )
             if remapped is not None:
                 remapped_season, remapped_episode, season_metadata = remapped
@@ -2042,12 +2570,25 @@ class BaseWebhookProcessor:
         if existing_tv_item:
             tv_item = existing_tv_item
             # `tv_metadata`/`season_metadata` were fetched from TMDB above
-            # regardless of the existing item's own source, so the display
-            # data being upserted here is always TMDB's — tag it as such
-            # even when `tv_item.source` is TVDB (a manually-tracked show).
+            # regardless of the existing item's own source. A TVDB-tracked
+            # show's season and episode items are keyed by TVDB ids, and
+            # `get_episode_item` checks the metadata's episode id against the
+            # TVDB episode evidence, so TMDB metadata here rejects every new
+            # episode (#2522). Use the show's own TVDB metadata when TVDB can
+            # supply it; otherwise keep the TMDB data, tagged as TMDB.
             item_source = Sources.TMDB.value
+            item_media_id = media_id
             item_tv_metadata = tv_metadata
             item_season_metadata = season_metadata
+            if tv_item.source == Sources.TVDB.value:
+                tvdb_metadata = self._tvdb_season_metadata(
+                    tv_item.media_id,
+                    season_number,
+                )
+                if tvdb_metadata is not None:
+                    item_source = Sources.TVDB.value
+                    item_media_id = tv_item.media_id
+                    item_tv_metadata, item_season_metadata = tvdb_metadata
             logger.info(
                 "Webhook using existing %s-tracked item for show: %s",
                 tv_item.source,
@@ -2076,7 +2617,7 @@ class BaseWebhookProcessor:
 
             try:
                 resolve_episode_coordinate(
-                    item_media_id if not existing_tv_item else media_id,
+                    item_media_id,
                     item_source,
                     season_number,
                     episode_number,
@@ -2085,7 +2626,7 @@ class BaseWebhookProcessor:
             except InvalidEpisodeCoordinateError:
                 cleanup_episode_history_for_route(
                     user,
-                    item_media_id if not existing_tv_item else media_id,
+                    item_media_id,
                     item_source,
                     season_number,
                     episode_number,
@@ -2197,7 +2738,10 @@ class BaseWebhookProcessor:
                 tv_instance.status,
                 item_tv_metadata["title"],
             )
-        elif tv_instance.status != Status.IN_PROGRESS.value:
+        elif not played and tv_instance.status != Status.IN_PROGRESS.value:
+            # A completed show is only reopened by a play that is actually
+            # recorded; reopening it here would strand it in progress when the
+            # scrobble below turns out to be a duplicate.
             tv_instance.status = Status.IN_PROGRESS.value
             tv_instance._change_reason = self._status_change_reason()
             tv_instance.save()
@@ -2320,7 +2864,11 @@ class BaseWebhookProcessor:
             )
         elif not played and season_instance.status in start_keeps:
             pass
-        elif season_instance.status != Status.IN_PROGRESS.value:
+        elif not played and season_instance.status != Status.IN_PROGRESS.value:
+            # Played events leave the status alone until the duplicate check
+            # below decides whether a play is really being added. The episode
+            # save derives the correct season status from the resulting
+            # history; a duplicate scrobble must not reopen a completed season.
             season_instance.status = Status.IN_PROGRESS.value
             season_instance._change_reason = self._status_change_reason()
             season_instance.save()
@@ -2336,11 +2884,20 @@ class BaseWebhookProcessor:
             item_season_metadata,
         )
 
+        if self.record_episode_play(user, episode_item, season_instance, tv_instance, payload) is False:
+            return None
+
+        self._queue_collection_metadata_update_for_tv(payload, user, tv_item)
+        return episode_item
+
+    def record_episode_play(
+        self, user, episode_item, season_instance, tv_instance, payload
+    ):
+        """Apply the shared play, duplicate, manual-mark and open-check-in rules."""
+        season_number = episode_item.season_number
+        episode_number = episode_item.episode_number
         if self._is_played(payload):
-            now = self._get_played_at(payload) or timezone.now().replace(
-                second=0,
-                microsecond=0,
-            )
+            now = self._get_played_at(payload) or self._event_now()
             # Check for duplicate episode records: webhooks are sometimes
             # triggered multiple times (#689), and the same play may already
             # have been recorded by a Trakt or Plex history import (#642).
@@ -2361,51 +2918,90 @@ class BaseWebhookProcessor:
                 logger.debug(
                     "Skipping duplicate episode record near %s: %s S%02dE%02d",
                     now,
-                    tv_metadata["title"],
+                    tv_instance.item.title,
                     season_number,
                     episode_number,
                 )
+                live_playback.close_resume_point_without_play(user.id, episode_item.id)
 
             if should_create:
+                # A real new play starts a planning show/season and reopens one
+                # the user had dropped or paused. Completed statuses are left
+                # for the episode save to derive, so a replay of an
+                # already-watched episode does not reopen them.
+                resumable_statuses = {
+                    Status.PLANNING.value,
+                    *app.models.USER_HELD_STATUSES,
+                }
+                if tv_instance.status in resumable_statuses:
+                    tv_instance.status = Status.IN_PROGRESS.value
+                    tv_instance._change_reason = self._status_change_reason()
+                    tv_instance.save()
+                if season_instance.status in resumable_statuses:
+                    season_instance.status = Status.IN_PROGRESS.value
+                    season_instance._change_reason = self._status_change_reason()
+                    season_instance.save()
+
                 # A manual check-in leaves an open play for this episode; the
                 # real play completes it rather than adding a second row.
-                open_play = app.models.Episode.objects.filter(
-                    item=episode_item,
-                    related_season=season_instance,
-                    status=Status.IN_PROGRESS.value,
-                    end_date__isnull=True,
-                ).first()
-                if open_play is not None:
-                    open_play.status = Status.COMPLETED.value
-                    open_play.end_date = now
-                    open_play.save()
-                else:
-                    app.models.Episode.objects.create(
+                with transaction.atomic():
+                    event = getattr(self, "_source_event", None)
+                    if event and event.reference.media_type != "episode":
+                        return
+                    if not self._claim_playback():
+                        return
+                    play = app.models.Episode.objects.select_for_update().filter(
                         item=episode_item,
                         related_season=season_instance,
-                        end_date=now,
-                        entry_source=self.SOURCE_LABEL,
-                    )
+                        status=Status.IN_PROGRESS.value,
+                        end_date__isnull=True,
+                    ).first()
+                    if play is None:
+                        play = app.models.Episode.objects.create(
+                            item=episode_item, related_season=season_instance,
+                            end_date=now, entry_source=self.SOURCE_LABEL,
+                        )
+                    else:
+                        play.status = Status.COMPLETED.value
+                        play.end_date = now
+                        play.save()
+                    if event:
+                        external_references.bind_source_play(event, play)
                 if self.SOURCE_LABEL and not season_instance.entry_source:
                     season_instance.entry_source = self.SOURCE_LABEL
                     season_instance.save(update_fields=["entry_source"])
                 logger.info(
                     "Marked episode as played: %s S%02dE%02d",
-                    tv_metadata["title"],
+                    tv_instance.item.title,
                     season_number,
                     episode_number,
                 )
         else:
             logger.debug(
                 "Episode not marked as played: %s S%02dE%02d",
-                tv_metadata["title"],
+                tv_instance.item.title,
                 season_number,
                 episode_number,
             )
 
-        # Queue collection metadata update for TV show (not episode-specific)
-        self._queue_collection_metadata_update_for_tv(payload, user, tv_item)
-        return episode_item
+    def _save_flat_anime(self, play, event):
+        if event is None:
+            play.save()
+            return
+        with transaction.atomic():
+            if not self._claim_playback():
+                return
+            if app.models.Anime.objects.filter(
+                user=play.user,
+                item=play.item,
+                status=Status.COMPLETED.value,
+                end_date=event.occurred_at,
+            ).exists():
+                type(event).objects.filter(pk=event.pk).update(status="uncertain")
+                return
+            play.entry_source = self.SOURCE_LABEL
+            play.save()
+            external_references.bind_source_play(event, play)
 
     def _handle_anime(self, media_id, episode_number, payload, user):
         """Handle anime playback event."""
@@ -2431,6 +3027,19 @@ class BaseWebhookProcessor:
 
         from integrations.imports import helpers as import_helpers
 
+        event = getattr(self, "_source_event", None)
+        reported_movie = (
+            event is not None
+            and event.reference.media_type == "movie"
+            and anime_metadata.get("source") == Sources.MAL.value
+            and str(anime_metadata.get("media_id")) == str(media_id)
+            and anime_metadata.get("media_type") == MediaTypes.ANIME.value
+            and (anime_metadata.get("details") or {}).get("format") == "Movie"
+        )
+        if event and event.reference.media_type == "movie" and (
+            not reported_movie or user.group_scrobbled_anime
+        ):
+            return ANIME_EPISODE_REFUSED
         anime_item, _ = import_helpers.get_or_create_item_across_buckets(
             user=user,
             media_id=media_id,
@@ -2439,7 +3048,21 @@ class BaseWebhookProcessor:
             defaults={
                 "title": anime_metadata["title"],
                 "image": anime_metadata["image"],
+                **({"format": "Movie"} if reported_movie else {}),
             },
+        )
+        if reported_movie and not anime_item.format:
+            app.models.Item.objects.filter(
+                pk=anime_item.pk, format=anime_item.format
+            ).update(format="Movie")
+            anime_item.refresh_from_db()
+        from app.services.floppy_identity import identity_for_item
+
+        movie_event = (
+            event
+            if reported_movie
+            and getattr(identity_for_item(anime_item), "kind", None) == "movie"
+            else None
         )
         metadata_resolution.upsert_provider_links(
             anime_item,
@@ -2449,9 +3072,10 @@ class BaseWebhookProcessor:
         )
 
         anibridge_data = anime_mappings.fetch_mapping_data()
-        for mapping_entry in anime_mappings.find_entries_for_mal_id(
+        mapping_entries = anime_mappings.find_entries_for_mal_id(
             anibridge_data, media_id
-        ):
+        )
+        for mapping_entry in mapping_entries:
             tmdb_id = mapping_entry.get("tmdb_id")
             tvdb_id = mapping_entry.get("tvdb_id")
             season_number = mapping_entry.get("season_number")
@@ -2489,11 +3113,32 @@ class BaseWebhookProcessor:
                     episode_offset=episode_offset,
                 )
 
+        if (
+            user.group_scrobbled_anime
+            and self._is_played(payload)
+            and self._scrobble_to_grouped_anime(
+                anime_item, episode_number, anibridge_data, payload, user
+            )
+        ):
+            return True
+
+        return self._record_mapped_anime(user, anime_item, episode_number, anime_metadata["max_progress"], payload, movie_event)
+
+    def _record_mapped_anime(self, user, anime_item, episode_number, max_progress, payload, movie_event):
         anime_instances = app.models.Anime.objects.filter(item=anime_item, user=user)
         current_instance = select_preferred_activity_entry(anime_instances)
+        if movie_event and current_instance and current_instance.addressed_identity_id:
+            current_instance = None
 
-        now = timezone.now().replace(second=0, microsecond=0)
-        is_completed = episode_number == anime_metadata["max_progress"]
+        if self._is_manual_mark(payload) and current_instance is not None:
+            # A tap on something already watched is agreement: it adds no
+            # rewatch row, and it never winds the saved progress back.
+            if current_instance.status == Status.COMPLETED.value:
+                return True
+            episode_number = max(episode_number, current_instance.progress or 0)
+
+        now = movie_event.occurred_at if movie_event else self._event_now()
+        is_completed = episode_number == max_progress
         status = Status.COMPLETED.value if is_completed else Status.IN_PROGRESS.value
 
         if current_instance and current_instance.status != Status.COMPLETED.value:
@@ -2508,7 +3153,9 @@ class BaseWebhookProcessor:
                 current_instance.status = status
 
             if current_instance.tracker.changed():
-                current_instance.save()
+                self._save_flat_anime(
+                    current_instance, movie_event if is_completed else None
+                )
                 logger.info(
                     "Updated existing anime instance to status: %s with progress %d",
                     current_instance.status,
@@ -2520,7 +3167,7 @@ class BaseWebhookProcessor:
                     current_instance.item,
                 )
         else:
-            app.models.Anime.objects.create(
+            play = app.models.Anime(
                 item=anime_item,
                 user=user,
                 progress=episode_number,
@@ -2528,10 +3175,82 @@ class BaseWebhookProcessor:
                 start_date=now if not is_completed else None,
                 end_date=now if is_completed else None,
             )
+            self._save_flat_anime(play, movie_event if is_completed else None)
             logger.info(
                 "Created new anime instance with status: %s and progress %d",
                 status,
                 episode_number,
+            )
+        return True
+
+    def _scrobble_to_grouped_anime(
+        self, anime_item, mal_episode_number, mapping_data, payload, user
+    ):
+        """Log a MAL-mapped episode as grouped anime, converting a flat entry first.
+
+        Returns False when no single TMDB season covers the MAL episode or the
+        conversion is refused, so the caller keeps the flat entry.
+        """
+        from app.services import anime_migration
+
+        target = anime_mappings.get_series_episode_from_mal(
+            mapping_data, anime_item.media_id, mal_episode_number,
+        )
+        if target is None:
+            return False
+        tmdb_id, season_number, tmdb_episode = target
+
+        if app.models.Anime.objects.filter(
+            user=user,
+            item=anime_item,
+            migrated_to_item__isnull=True,
+        ).exists():
+            # The episode must be loggable before the flat entry goes: after
+            # the conversion there's no flat entry to fall back to.
+            if not self._tmdb_season_available(tmdb_id, season_number):
+                logger.warning(
+                    "Keeping MAL %s flat; TMDB %s season %s is unavailable",
+                    anime_item.media_id,
+                    tmdb_id,
+                    season_number,
+                )
+                return False
+            try:
+                anime_migration.migrate_flat_anime_to_grouped(
+                    user,
+                    anime_item,
+                    Sources.TMDB.value,
+                )
+            # A refused conversion, or TMDB being unreachable for its
+            # preflight, keeps the flat entry so the play is still recorded.
+            except (anime_migration.AnimeMigrationError, ProviderAPIError) as exc:
+                logger.warning(
+                    "Keeping MAL %s flat; per-episode conversion refused: %s",
+                    anime_item.media_id,
+                    exc,
+                )
+                return False
+            logger.info(
+                "Converted MAL %s to per-episode tracking on scrobble",
+                anime_item.media_id,
+            )
+
+        logged = self._handle_tv_episode(
+            str(tmdb_id),
+            season_number,
+            tmdb_episode,
+            payload,
+            user,
+            library_media_type=MediaTypes.ANIME.value,
+        )
+        if logged is None:
+            # Past the conversion a flat fallback would start a second entry.
+            logger.error(
+                "Per-episode scrobble for MAL %s was not logged at TMDB %s S%sE%s",
+                anime_item.media_id,
+                tmdb_id,
+                season_number,
+                tmdb_episode,
             )
         return True
 

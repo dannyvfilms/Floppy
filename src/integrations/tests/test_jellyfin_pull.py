@@ -61,6 +61,45 @@ class PullJellyfinHistoryTaskTests(TestCase):
         return_value="api-key",
     )
     @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("integrations.jellyfin_client.JellyfinClient._submit_custom_query")
+    @patch("integrations.jellyfin_client.JellyfinClient.probe_playback_reporting")
+    def test_cursor_advances_when_plugin_returns_string_rowids(
+        self,
+        mock_probe,
+        mock_query,
+        mock_library,
+        mock_decrypt_task,
+        mock_decrypt_importer,
+    ):
+        """String rowids from the plugin still move the cursor to the true max."""
+        mock_probe.return_value = True
+        mock_library.return_value = []
+        other_user_row = ["", "2024-01-02 03:04:05", "other", "item", "Movie",
+                          "X", "DirectPlay", "Web", "Laptop", "60"]
+        mock_query.return_value = [
+            ["999", *other_user_row[1:]],
+            ["2000", *other_user_row[1:]],
+        ]
+
+        pull_jellyfin_history(self.user.id)
+
+        self.account.refresh_from_db()
+        self.assertEqual(self.account.playback_reporting_last_rowid, 2000)
+
+        mock_query.reset_mock(return_value=True)
+        mock_query.return_value = []
+        pull_jellyfin_history(self.user.id)
+        self.assertIn("rowid > 2000", mock_query.call_args.args[0])
+
+    @patch(
+        "integrations.imports.jellyfin_playback_reporting.decrypt_or_raise",
+        return_value="api-key",
+    )
+    @patch(
+        "integrations.tasks._jellyfin_pull.decrypt_or_raise",
+        return_value="api-key",
+    )
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
     @patch("integrations.jellyfin_client.JellyfinClient.fetch_playback_activity")
     @patch("integrations.jellyfin_client.JellyfinClient.probe_playback_reporting")
     def test_reprobes_after_a_prior_unavailable_result(
@@ -210,7 +249,7 @@ class PullJellyfinHistoryTaskTests(TestCase):
     @patch("integrations.jellyfin_client.JellyfinClient.fetch_max_playback_activity_rowid")
     @patch("integrations.jellyfin_client.JellyfinClient.fetch_playback_activity")
     @patch("integrations.jellyfin_client.JellyfinClient.probe_playback_reporting")
-    def test_skips_full_backfill_after_prior_manual_import(
+    def test_first_pull_reads_each_server_after_prior_manual_import(
         self,
         mock_probe,
         mock_fetch,
@@ -219,7 +258,6 @@ class PullJellyfinHistoryTaskTests(TestCase):
         mock_decrypt_task,
         mock_decrypt_importer,
     ):
-        """A prior manual TSV import means the first API pull starts fresh, not from 0."""
         ImportRun.objects.create(
             user=self.user,
             source="jellyfin_playback_reporting",
@@ -232,8 +270,8 @@ class PullJellyfinHistoryTaskTests(TestCase):
 
         pull_jellyfin_history(self.user.id)
 
-        mock_max_rowid.assert_called_once()
-        mock_fetch.assert_called_once_with(42, 2000)
+        mock_max_rowid.assert_not_called()
+        mock_fetch.assert_called_once_with(0, 2000)
 
     @patch(
         "integrations.imports.jellyfin_playback_reporting.decrypt_or_raise",

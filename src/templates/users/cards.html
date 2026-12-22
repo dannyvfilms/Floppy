@@ -1,4 +1,5 @@
 {% extends "users/base.html" %}
+{% load ui_tags %}
 {% load i18n %}
 
 {% block title %}{% translate "Media Cards" %} - Floppy{% endblock title %}
@@ -156,7 +157,7 @@
             <span class="cards-select-wrap">
               <select class="cards-select" x-model="active" @change="switchType(active)">
                 <template x-for="entry in catalog" :key="'type-' + entry.id">
-                  <option :value="entry.id" x-text="entry.label"></option>
+                  <option :value="entry.id" :selected="entry.id === active" x-text="entry.label"></option>
                 </template>
               </select>
               {% include "app/icons/chevron-down.svg" with classes="cards-select-arrow" %}
@@ -367,7 +368,7 @@
       </p>
 
       <div class="mt-4">
-        <button type="submit" class="px-4 py-2 rounded-md bg-indigo-600 text-white text-sm">{% translate "Save" %}</button>
+        {% button _("Save") submit=True %}
       </div>
     </div>
   </form>

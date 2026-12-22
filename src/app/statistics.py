@@ -1,10 +1,10 @@
-"""statistics.py — Core statistics orchestration for Cursor.
+"""statistics.py — Core statistics orchestration for Floppy.
 
 The heavy lifting has been extracted into focused submodules:
   - stats_utils.py    shared pure utilities (parse_runtime_to_minutes, etc.)
   - stats_charts.py   Chart.js dataset builders
   - stats_activity.py timeline, activity calendar, streaks
-  - stats_time.py     time-calculation pipeline
+  - stats_time.py     per-entry time helpers
   - stats_score.py    score distribution & top-rated
 
 Re-exports at the bottom of this file keep all callers that use
@@ -50,14 +50,19 @@ def get_user_media(user, start_date, end_date):
         if _all_time:
             # No date filtering for "All Time"
             base_episodes = Episode.all_objects.filter(
+                Episode.watch_q(),
                 related_season__user=user,
             )
         else:
             base_episodes = Episode.all_objects.filter(
+                Episode.watch_q(),
                 related_season__user=user,
                 end_date__range=(start_date, end_date),
             )
 
+    # Every episode prefetch below also loads its item: season progress reads
+    # each episode's number, and the legacy statistics API serializes that
+    # progress for every season, so a bare prefetch costs one query per episode.
     _status_filter = [
         Status.IN_PROGRESS.value,
         Status.COMPLETED.value,
@@ -125,7 +130,7 @@ def get_user_media(user, start_date, end_date):
                             "episodes",
                             queryset=base_episodes.filter(
                                 related_season__related_tv__in=_tv_ids,
-                            ),
+                            ).select_related("item"),
                         ),
                     ),
                 ),
@@ -145,7 +150,7 @@ def get_user_media(user, start_date, end_date):
             queryset = base_season_qs.exclude(
                 related_tv__item__library_media_type=MediaTypes.ANIME.value,
             ).prefetch_related(
-                Prefetch("episodes", queryset=base_episodes),
+                Prefetch("episodes", queryset=base_episodes.select_related("item")),
             )
         # For other models, apply date filtering conditionally
         elif start_date is None and end_date is None:
@@ -244,7 +249,7 @@ def get_user_media(user, start_date, end_date):
                     .prefetch_related(
                         Prefetch(
                             "episodes",
-                            queryset=_grouped_anime_episodes,
+                            queryset=_grouped_anime_episodes.select_related("item"),
                         ),
                     ),
                 ),
@@ -296,7 +301,7 @@ def get_user_media(user, start_date, end_date):
                             "episodes",
                             queryset=base_episodes.filter(
                                 related_season__related_tv__in=_tv_ids,
-                            ),
+                            ).select_related("item"),
                         ),
                     ),
                 ),
@@ -341,7 +346,7 @@ def get_media_type_distribution(media_count, minutes_per_type=None):
 
     dataset = chart_data["datasets"][0]
 
-    if minutes_per_type:
+    if minutes_per_type is not None:
         dataset["value_label"] = "Hours"
         dataset["value_suffix"] = "h"
         dataset["value_decimals"] = 1
@@ -462,7 +467,6 @@ def get_status_color(status):
 # `from app import statistics as stats` fully transparent.
 # ---------------------------------------------------------------------------
 from app.stats_activity import (  # noqa: E402,F401
-    _convert_chart_to_day_minutes,
     calculate_day_of_week_stats,
     calculate_most_active_weekday,
     calculate_streak_details,
@@ -479,75 +483,41 @@ from app.stats_charts import (  # noqa: E402,F401
     _build_media_charts,
     _build_release_year_chart,
     _build_single_series_chart,
-    _compute_metric_breakdown,
     _format_hour_label,
 )
-from app.stats_daily_hours import get_daily_hours_by_media_type  # noqa: E402,F401
 from app.stats_game import (  # noqa: E402,F401
     DAILY_AVERAGE_BANDS,
     _build_daily_average_band_top_games,
     _build_daily_average_distribution_chart,
-    _build_game_hours_charts,
-    _collect_game_data,
-    _collect_game_play_data,
-    _compute_game_platform_breakdown,
-    _compute_game_top_daily_average,
-    _compute_game_top_genres,
-    _game_entry_in_range,
     _get_daily_average_band_index,
-    get_game_consumption_stats,
 )
 from app.stats_music import (  # noqa: E402,F401
     COUNTRY_NAME_MAP,
-    _collect_music_play_data,
-    _compute_music_top_lists,
-    _compute_music_top_rollups,
     _country_name_from_code,
-    _hydrate_music_metadata_for_rollups,
-    _parse_release_date_str,
-    get_music_consumption_stats,
 )
 from app.stats_podcast import (  # noqa: E402,F401
-    _collect_podcast_play_data,
-    _compute_podcast_top_lists,
-    _get_podcast_history_data,
     _get_podcast_runtime_minutes,
-    get_podcast_consumption_stats,
 )
 from app.stats_reading import (  # noqa: E402,F401
     _build_reading_top_authors,
-    _build_weighted_media_charts,
     _extract_cached_item_authors,
     _extract_item_authors,
     _fetch_reading_items_with_authors,
     _format_reading_unit,
     _normalize_item_author_names,
     _reading_entry_in_range,
-    get_reading_consumption_stats,
+    _reading_entry_range_filter,
 )
 from app.stats_score import (  # noqa: E402,F401
     _annotate_top_rated_media,
     get_score_distribution,
 )
 from app.stats_time import (  # noqa: E402,F401
-    _calculate_anime_time,
     _calculate_episode_time_from_cache,
-    _calculate_episode_time_from_data,
     _calculate_game_time_in_range,
-    _calculate_movie_time,
-    _calculate_music_time,
-    _calculate_tv_time,
-    _get_anime_runtime_from_cache,
     _get_media_metadata_for_statistics,
-    _get_media_runtime_from_cache,
     _get_music_runtime_minutes,
-    _get_season_metadata,
-    _get_season_metadata_with_episodes,
-    _is_episode_in_range,
-    calculate_minutes_per_media_type,
-    get_hours_per_media_type,
 )
-from app.stats_top_played import get_top_played_media  # noqa: E402,F401
 from app.stats_utils import (  # noqa: E402,F401
     MEDIA_TYPE_HOURS_ORDER,
     _coerce_genre_list,
@@ -558,18 +528,7 @@ from app.stats_utils import (  # noqa: E402,F401
     _get_activity_datetime,
     _get_entry_play_dates,
     _infer_user_from_user_media,
-    _is_media_in_date_range,
     _iter_media_list,
     _localize_datetime,
     parse_runtime_to_minutes,
-)
-from app.stats_video import (  # noqa: E402,F401
-    _collect_episode_datetimes,
-    _collect_movie_datetimes,
-    _collect_movie_play_data,
-    _collect_tv_play_data,
-    _compute_movie_tv_top_genres,
-    get_anime_consumption_stats,
-    get_movie_consumption_stats,
-    get_tv_consumption_stats,
 )

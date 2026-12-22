@@ -1,6 +1,8 @@
 import contextlib
 import logging
+import math
 import time
+from calendar import monthrange
 from collections import defaultdict
 from datetime import date, timedelta
 from functools import partial
@@ -12,11 +14,20 @@ from django.conf import settings
 from django.core.paginator import EmptyPage, Paginator
 from django.db.models.functions import ExtractDay, ExtractMonth
 from django.db.utils import OperationalError
-from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseNotFound
+from django.http import (
+    HttpResponse,
+    HttpResponseBadRequest,
+    HttpResponseNotFound,
+    JsonResponse,
+)
+from django.middleware.csrf import get_token
 from django.shortcuts import render
+from django.urls import reverse
 from django.utils import formats, timezone
 from django.utils.dateparse import parse_date
-from django.utils.translation import gettext_noop
+from django.utils.html import strip_tags
+from django.utils.translation import gettext as _
+from django.utils.translation import gettext_noop, ngettext
 from django.views.decorators.http import require_GET, require_http_methods
 
 from app import (
@@ -26,12 +37,19 @@ from app import (
     history_cache_reader,
 )
 from app import statistics as stats
+from app.history_artwork import attach_list_art
+from app.history_cache_utils import (
+    history_entry_matches_genres,
+    history_genre_matches,
+    history_genre_names,
+)
 from app.models import (
     Anime,
     BoardGame,
     Book,
     Comic,
     Episode,
+    FloppyIdentity,
     Game,
     Manga,
     MediaTypes,
@@ -43,6 +61,7 @@ logger = logging.getLogger(__name__)
 
 MONTHS_PER_YEAR = 12
 SESSION_HISTORY_MAX_DAYS = 400
+HISTORY_PAGE_RADIUS = 2
 
 _MONTH_CACHE_UNSUPPORTED_FILTER_KEYS = frozenset(
     {
@@ -51,6 +70,7 @@ _MONTH_CACHE_UNSUPPORTED_FILTER_KEYS = frozenset(
         "person_source",
         "season",
         "season_number",
+        "episode_number",
         "tv",
     },
 )
@@ -77,7 +97,7 @@ def delete_history_record(request, media_type, history_id):
         )
         return HttpResponse("Record not found", status=404)
     except fork_services_history.HistoryDeletionError as e:
-        return HttpResponse(str(e), status=500)
+        return HttpResponse(e.message, status=500)
 
     if music_id and media_type.lower() == "music":
         from app.models import Music
@@ -115,7 +135,7 @@ def delete_history_record(request, media_type, history_id):
 
                 response = HttpResponse()
                 response.write(
-                    f'<p id="track-history-{music_id}" hx-swap-oob="true" '
+                    f'<p id="track-history-{music.id}" hx-swap-oob="true" '
                     'class="text-xs text-gray-400 mt-2 px-4">'
                     f"{history_text}</p>",
                 )
@@ -125,18 +145,18 @@ def delete_history_record(request, media_type, history_id):
                     else f"Listened {remaining_count} times"
                 )
                 response.write(
-                    f'<p id="modal-listen-count-{music_id}" hx-swap-oob="true" '
+                    f'<p id="modal-listen-count-{music.id}" hx-swap-oob="true" '
                     'class="text-sm text-gray-400 mt-1">'
                     f"{modal_text}</p>",
                 )
                 return response
             response = HttpResponse()
             response.write(
-                f'<p id="track-history-{music_id}" hx-swap-oob="true" '
+                f'<p id="track-history-{music.id}" hx-swap-oob="true" '
                 'class="text-xs text-gray-400 mt-2 px-4" style="display: none;"></p>',
             )
             response.write(
-                f'<p id="modal-listen-count-{music_id}" hx-swap-oob="true" '
+                f'<p id="modal-listen-count-{music.id}" hx-swap-oob="true" '
                 'class="text-sm text-gray-400 mt-1">Not listened yet</p>',
             )
         except Music.DoesNotExist:
@@ -151,13 +171,7 @@ def delete_history_record(request, media_type, history_id):
         try:
             podcast = Podcast.objects.get(id=podcast_id, user=request.user)
             remaining_history = list(
-                podcast.history.filter(
-                    history_user=request.user,
-                ).order_by("-end_date"),
-            ) or list(
-                podcast.history.filter(
-                    history_user__isnull=True,
-                ).order_by("-end_date"),
+                podcast.plays.filter(end_date__isnull=False).order_by("-end_date"),
             )
 
             remaining_count = len(remaining_history)
@@ -185,7 +199,7 @@ def delete_history_record(request, media_type, history_id):
                     else f"Played {remaining_count} times"
                 )
                 response.write(
-                    f'<p id="modal-listen-count-{podcast_id}" hx-swap-oob="true" '
+                    f'<p id="modal-listen-count-{podcast.id}" hx-swap-oob="true" '
                     'class="text-sm text-gray-400 mt-1">'
                     f"{modal_text}</p>",
                 )
@@ -193,7 +207,7 @@ def delete_history_record(request, media_type, history_id):
                 return response
             response = HttpResponse()
             response.write(
-                f'<p id="modal-listen-count-{podcast_id}" hx-swap-oob="true" '
+                f'<p id="modal-listen-count-{podcast.id}" hx-swap-oob="true" '
                 'class="text-sm text-gray-400 mt-1">Not played yet</p>',
             )
             response["HX-Trigger"] = "history-refresh-start"
@@ -208,25 +222,23 @@ def delete_history_record(request, media_type, history_id):
 
 
 def _build_anniversary_history_days(user, month, day, logging_style=None):
-    day_keys = history_cache.build_history_index(
-        user, logging_style_override=logging_style
-    )
-    history_days = []
-    for day_key in day_keys:
+    day_keys = []
+    for day_key in history_cache_reader.get_history_index_day_keys(
+        user, logging_style
+    ):
         try:
             day_date = date.fromisoformat(day_key)
         except ValueError:
             continue
-        if day_date.month != month or day_date.day != day:
-            continue
-        day_payload = history_cache.build_history_day(
-            user,
-            day_date,
-            logging_style_override=logging_style,
+        if day_date.month == month and day_date.day == day:
+            day_keys.append(day_key)
+    return [
+        day_payload
+        for day_payload in history_cache_reader.get_cached_history_days(
+            user, day_keys, logging_style
         )
-        if day_payload and day_payload.get("entries"):
-            history_days.append(day_payload)
-    return history_days
+        if day_payload.get("entries")
+    ]
 
 
 def _build_release_history_days(
@@ -262,7 +274,15 @@ def _build_release_history_days(
             [mt for mt in active_types if mt in other_types] if other_types else []
         )
 
-    def _matches_genre_filters(item, *, album=None):
+    genre_any = history_genre_names((filters or {}).get("genre_any", ""))
+
+    def _matches_genre_filters(item, *, album=None, related=None):
+        if genre_any and not history_genre_matches(
+            genre_any, item.genres, item.implied_genres,
+            getattr(album, "genres", None), getattr(album, "implied_genres", None),
+            getattr(related, "genres", None), getattr(related, "implied_genres", None),
+        ):
+            return False
         active_filters = filters or {}
         genre_filter = active_filters.get("genre")
         if genre_filter:
@@ -301,6 +321,8 @@ def _build_release_history_days(
         queryset = model.objects.filter(
             user=user, item__release_datetime__isnull=False
         ).select_related("item")
+        if genre_any and media_type == MediaTypes.MUSIC.value:
+            queryset = queryset.select_related("album__artist", "artist", "track")
         if month and day:
             queryset = queryset.annotate(
                 release_month=ExtractMonth("item__release_datetime"),
@@ -316,7 +338,11 @@ def _build_release_history_days(
             item = getattr(media, "item", None)
             if not item or item.id in seen_item_ids:
                 continue
-            if not _matches_genre_filters(item):
+            album = related = None
+            if genre_any and media_type == MediaTypes.MUSIC.value:
+                album = media.album
+                related = (album and album.artist) or media.artist or media.track
+            if not _matches_genre_filters(item, album=album, related=related):
                 continue
             seen_item_ids.add(item.id)
             release_dt = getattr(item, "release_datetime", None)
@@ -364,9 +390,12 @@ def _build_release_history_days(
             episode_item = getattr(episode, "item", None)
             if not episode_item or episode_item.id in seen_item_ids:
                 continue
+            tv_item = getattr(
+                getattr(episode.related_season, "related_tv", None), "item", None
+            )
             if not _matches_genre_filters(
                 episode_item,
-                album=None,
+                related=tv_item,
             ):
                 continue
             seen_item_ids.add(episode_item.id)
@@ -376,9 +405,6 @@ def _build_release_history_days(
                 continue
             release_date = localized.date()
             season_item = getattr(episode.related_season, "item", None)
-            tv_item = getattr(
-                getattr(episode.related_season, "related_tv", None), "item", None
-            )
             title = (
                 episode_item.title
                 or (season_item.title if season_item else None)
@@ -573,6 +599,39 @@ def _enabled_history_media_types(user):
     return allowed_types
 
 
+class _IndexedHistoryDays:
+    """Days of a date-bounded history, read a page at a time from the index."""
+
+    def __init__(self, user, filters, date_filters, logging_style, group_music=False):
+        self._user = user
+        self._filters = filters
+        self._date_filters = date_filters
+        self._logging_style = logging_style
+        self._group_music = group_music
+        self._total = None
+
+    def _window(self, limit, offset):
+        return history_cache_reader.get_cached_history_window(
+            self._user,
+            limit=limit,
+            offset=offset,
+            filters=self._filters or None,
+            logging_style_override=self._logging_style,
+            date_filters=self._date_filters,
+            allowed_media_types=_enabled_history_media_types(self._user),
+            group_music=self._group_music,
+        )
+
+    def __len__(self):
+        if self._total is None:
+            self._total = self._window(0, 0)[1]
+        return self._total
+
+    def __getitem__(self, key):
+        start, stop, _ = key.indices(len(self))
+        return self._window(stop - start, start)[0] if stop > start else []
+
+
 def _can_use_cached_month_history(
     history_mode,
     filters,
@@ -626,6 +685,10 @@ def _cached_history_entry_matches_filters(entry, filters):
         item_implied_genre_set = {str(g).lower() for g in implied_genres}
         if not (item_implied_genre_set & implied_genre_filters):
             return False
+
+    genre_any = filters.get("genre_any")
+    if genre_any and not history_entry_matches_genres(entry, history_genre_names(genre_any)):
+        return False
 
     album_filter = filters.get("album")
     if album_filter is not None:
@@ -744,7 +807,7 @@ def _attach_session_notes(days):
     ids_by_media_type = defaultdict(set)
     for day in days:
         for entry in day.get("entries", []):
-            instance_id = entry.get("instance_id")
+            instance_id = entry.get("tracker_id") or entry.get("instance_id")
             media_type = entry.get("media_type")
             if instance_id is not None and media_type != MediaTypes.MUSIC.value:
                 ids_by_media_type[media_type].add(instance_id)
@@ -772,7 +835,7 @@ def _attach_session_notes(days):
     for day in days:
         for entry in day.get("entries", []):
             media_notes = notes_by_media_type.get(entry.get("media_type"), {})
-            entry["notes"] = media_notes.get(entry.get("instance_id"), "")
+            entry["notes"] = media_notes.get(entry.get("tracker_id") or entry.get("instance_id"), "")
 
 
 def _build_session_history_stats(history_days):
@@ -810,11 +873,11 @@ def _build_session_history_stats(history_days):
         )
 
     def format_minutes(minutes):
-        return helpers.minutes_to_hhmm(round(minutes)) if minutes is not None else "—"
+        return helpers.minutes_to_hhmm(round(minutes)) if minutes is not None else "-"
 
     def format_days(days):
         if days is None:
-            return "—"
+            return "-"
         rounded = round(days, 1)
         return f"{rounded:g} day{'s' if rounded != 1 else ''}"
 
@@ -827,7 +890,7 @@ def _build_session_history_stats(history_days):
         },
         {
             "label": gettext_noop("Average per active day"),
-            "value": format_minutes(total_minutes / len(dates)) if dates else "—",
+            "value": format_minutes(total_minutes / len(dates)) if dates else "-",
         },
         {"label": gettext_noop("Average gap"), "value": format_days(average_gap)},
         {
@@ -835,20 +898,146 @@ def _build_session_history_stats(history_days):
             "value": (
                 f"{longest_streak} day{'s' if longest_streak != 1 else ''}"
                 if longest_streak
-                else "—"
+                else "-"
             ),
         },
         {
             "label": gettext_noop("Most active weekday"),
-            "value": most_active_weekday or "—",
+            "value": most_active_weekday or "-",
         },
     ]
+
+
+def _activity_day_intensity(history_days):
+    """Describe each dated day's activity relative to its month's matching unit."""
+    days = {}
+    maxima = {}
+    for day in history_days:
+        if not day.get("date") or not day.get("entries"):
+            continue
+        key = day["date"].isoformat()
+        minutes = sum(max(0, entry.get("runtime_minutes") or 0) for entry in day["entries"])
+        measure = "minutes" if minutes else "entries"
+        value = minutes or len(day["entries"])
+        days[key] = {"measure": measure, "value": value}
+        group = (key[:7], measure)
+        maxima[group] = max(maxima.get(group, 0), value)
+    for key, activity in days.items():
+        maximum = maxima[(key[:7], activity["measure"])]
+        activity["level"] = min(3, max(1, math.ceil(activity["value"] * 3 / maximum)))
+    return days
+
+
+def _history_feed_sessions(history_days, user):
+    """Return the activity dialog's bounded session list."""
+    from users.templatetags import user_tags
+
+    sessions = []
+    for day in history_days:
+        day_date = day.get("date")
+        for entry in day.get("entries", []):
+            played_at = entry.get("played_at_local")
+            date_key = (
+                played_at.date().isoformat()
+                if hasattr(played_at, "date")
+                else str(day_date) if day_date else ""
+            )
+            when = (
+                user_tags.user_datetime_format(played_at, user)
+                if played_at
+                else ""
+            )
+            label = _history_feed_verb(entry)
+            if entry.get("media_type") == MediaTypes.MUSIC.value and entry.get("title"):
+                label = _("%(action)s · %(title)s") % {
+                    "action": label,
+                    "title": entry["title"],
+                }
+            sessions.append(
+                {
+                    "key": entry.get("entry_key") or f"session-{len(sessions)}",
+                    "instance_id": entry.get("instance_id"),
+                    **({"record_type": entry["record_type"]} if entry.get("record_type") else {}),
+                    "date": date_key,
+                    "when": when,
+                    "label": label,
+                    "runtime": entry.get("runtime_display")
+                    or entry.get("progress_display")
+                    or "",
+                    "runtimeMinutes": entry.get("runtime_minutes") or 0,
+                    "score": entry.get("score"),
+                    "note": strip_tags(entry.get("notes") or "").strip(),
+                },
+            )
+    return sessions
+
+
+def _session_episode(request, filters):
+    from app.services.floppy_identity import (
+        can_view_identity,
+        resolve_identity,
+        source_identities,
+    )
+
+    if "floppy_id" in request.GET or "floppy_kind" in request.GET:
+        if request.GET.get("floppy_kind") != "episode":
+            raise FloppyIdentity.DoesNotExist
+        identity = resolve_identity("episode", request.GET.get("floppy_id"))
+    elif (
+        filters.get("media_type") in {"tv", "episode", "anime"}
+        and filters.get("source")
+        and filters.get("media_id")
+        and filters.get("season_number") is not None
+        and filters.get("episode_number") is not None
+    ):
+        addresses = source_identities(
+            filters["source"],
+            "episode",
+            filters["media_id"],
+            season_number=filters["season_number"],
+            episode_number=filters["episode_number"],
+            library_media_type=request.GET.get("library_media_type"),
+        )
+        if not request.GET.get("library_media_type"):
+            addresses = (
+                addresses.filter(library_media_type="anime")
+                if filters["media_type"] == "anime"
+                else addresses.exclude(library_media_type="anime")
+            )
+        candidates = list(addresses.select_related("item")[:2])
+        if not candidates:
+            return None
+        if len(candidates) != 1:
+            if not all(can_view_identity(candidate, request.user) for candidate in candidates):
+                raise FloppyIdentity.DoesNotExist
+            raise FloppyIdentity.MultipleObjectsReturned
+        identity = candidates[0]
+    else:
+        return None
+    if not can_view_identity(identity, request.user):
+        raise FloppyIdentity.DoesNotExist
+    return identity
 
 
 @require_GET
 def activity_sessions_modal(request):
     """Return the in-place, date-grouped activity history for one media item."""
     filters, logging_style = _parse_history_filters(request)
+
+    try:
+        episode = _session_episode(request, filters)
+    except FloppyIdentity.DoesNotExist:
+        return JsonResponse({"detail": "Episode not found."}, status=404)
+    except FloppyIdentity.MultipleObjectsReturned:
+        return JsonResponse(
+            {
+                "detail": "Choose a permanent episode address.",
+                "code": "ambiguous_episode",
+            },
+            status=409,
+        )
+    if episode:
+        filters = {"media_type": "tv", "episode_identity": episode}
     history_days = history_cache_reader.get_history_days(
         request.user,
         filters,
@@ -867,6 +1056,7 @@ def activity_sessions_modal(request):
         if (annotated_day := _annotate_history_day_for_template(day))
     ]
     session_history_stats = _build_session_history_stats(history_days)
+    activity_intensity = _activity_day_intensity(history_days)
 
     marker_days = sorted(
         {day["date"].isoformat() for day in history_days if day.get("date")},
@@ -879,6 +1069,42 @@ def activity_sessions_modal(request):
     visible_marker_days = sorted(
         {day["date"].isoformat() for day in visible_days if day.get("date")},
     )
+    calendar_props = {
+        "activityCalendar": True,
+        "activityIntensity": activity_intensity,
+        "selectableDays": visible_marker_days,
+        "initialMonth": newest_dated_day.strftime("%Y-%m"),
+        "weekStart": request.user.week_start_day or "monday",
+        "labels": {
+            "activity": _("View activity for"),
+            "activityIntensity": _("{activity} {date}, {level} {dots}, {value} {measure}"),
+            "dot": _("dot"),
+            "dots": _("dots"),
+            "minutes": _("minutes"),
+            "entries": _("entries"),
+            "previousMonth": _("Previous month"),
+            "nextMonth": _("Next month"),
+            "selectMonth": _("Select month"),
+            "previousYear": _("Previous year"),
+            "nextYear": _("Next year"),
+            "selectYear": _("Select year"),
+            "previousYears": _("Previous years"),
+            "nextYears": _("Next years"),
+            "year": _("Year"),
+            "back": _("Back"),
+        },
+    }
+    if request.GET.get("format") == "json":
+        return JsonResponse(
+            {
+                "sessions": _history_feed_sessions(visible_days, request.user),
+                "activityIntensity": activity_intensity,
+                "stats": [
+                    {"label": _(stat["label"]), "value": stat["value"]}
+                    for stat in session_history_stats
+                ],
+            },
+        )
     return render(
         request,
         "app/components/session_history_modal.html",
@@ -886,6 +1112,8 @@ def activity_sessions_modal(request):
             "user": request.user,
             "history_days": visible_days,
             "marker_days": marker_days,
+            "activity_intensity": activity_intensity,
+            "activity_calendar_props": calendar_props,
             "visible_marker_days": visible_marker_days,
             "session_history_stats": session_history_stats,
             "initial_month": newest_dated_day.strftime("%Y-%m"),
@@ -929,10 +1157,37 @@ def _prepare_history_day_page(day, user, filters, offset=0):
     return annotated_day
 
 
+# About two screens of cards render with the page; later days wait as
+# placeholders and load as the reader scrolls near them. Whole days only. The
+# browser and Expo feeds share the same rule (frontend/ui/historyFirstView.js).
+HISTORY_FIRST_VIEW_ENTRIES = 36
+
+
+def _first_view_day_count(history_days, budget=HISTORY_FIRST_VIEW_ENTRIES):
+    """Return how many leading days render in the first response.
+
+    The first day always renders; each later day renders while the running
+    entry count still fits the budget, and every day after the first that does
+    not fit waits.
+    """
+    if not history_days:
+        return 0
+    total = len(history_days[0].get("entries") or [])
+    count = 1
+    for day in history_days[1:]:
+        entries = len(day.get("entries") or [])
+        if total + entries > budget:
+            break
+        total += entries
+        count += 1
+    return count
+
+
 def _history_day_fragment_query(request, offset):
     """Preserve the current history filters for the next day fragment."""
     query = request.GET.copy()
     query.pop("entry_offset", None)
+    query.pop("format", None)
     query.pop("page", None)
     query["entry_offset"] = str(offset)
     return query.urlencode()
@@ -947,11 +1202,13 @@ def _parse_history_filters(request):
         "tv",
         "season",
         "season_number",
+        "episode_number",
         "podcast_show",
     )
     str_params = (
         "genre",
         "implied_genre",
+        "genre_any",
         "media_type",
         "media_id",
         "source",
@@ -976,57 +1233,571 @@ def _parse_history_filters(request):
 
 @require_GET
 def history_genres(request):
-    """Return sorted list of unique genres from the user's tracked items."""
-    from django.http import JsonResponse
+    """Return legacy genre lists and combined genres grouped by media type."""
+    from app.models import Music
+    from app.stats_utils import _coerce_genre_list
 
-    from app.models import (
-        BoardGame,
-        Episode,
-        Game,
-        Movie,
-        Music,
-        Podcast,
-    )
+    def names(values):
+        return {
+            name.strip() for name in _coerce_genre_list(values)
+            if name.strip() and not name.strip().lstrip("-").isdigit()
+        }
 
-    def _is_valid_genre(value) -> bool:
-        s = str(value).strip()
-        return bool(s) and not s.lstrip("-").isdigit()
+    groups = defaultdict(dict)
+    genres = set()
+    implied_genres = set()
 
-    genres: set[str] = set()
-    implied_genres: set[str] = set()
-    # Book, Comic, and Manga use Library of Congress subject headings in their genres
-    # field rather than real genre names, so exclude them from the genre list.
-    for model_cls in [Movie, Game, Music, BoardGame, Podcast]:
-        for genres_list in model_cls.objects.filter(user=request.user).values_list(
-            "item__genres", flat=True
-        ):
-            if genres_list:
-                genres.update(str(g).strip() for g in genres_list if _is_valid_genre(g))
-        for implied_genres_list in model_cls.objects.filter(
-            user=request.user
-        ).values_list(
-            "item__implied_genres",
-            flat=True,
-        ):
-            if implied_genres_list:
-                implied_genres.update(
-                    str(g).strip() for g in implied_genres_list if _is_valid_genre(g)
-                )
+    def add(media_type, *fields):
+        group = groups[media_type]
+        for field in fields:
+            for name in sorted(names(field)):
+                group.setdefault(name.casefold(), name)
 
-    for genres_list in Episode.all_objects.filter(
-        related_season__user=request.user
-    ).values_list("related_season__related_tv__item__genres", flat=True):
-        if genres_list:
-            genres.update(str(g).strip() for g in genres_list if _is_valid_genre(g))
+    # Book, Comic, and Manga store subject headings in their genre field.
+    for model in (Movie, Game, Music, BoardGame, Podcast):
+        tracked = model.objects.filter(user=request.user)
+        media_type = model._meta.model_name
+        for explicit, implied in tracked.values_list("item__genres", "item__implied_genres"):
+            genres.update(names(explicit))
+            implied_genres.update(names(implied))
+            add(media_type, explicit, implied)
+        if model is Music:
+            for album, implied, album_artist, artist, track in tracked.values_list(
+                "album__genres", "album__implied_genres", "album__artist__genres",
+                "artist__genres", "track__genres",
+            ):
+                add(media_type, album or album_artist or artist or track, implied)
 
-    genres.discard("")
-    implied_genres.discard("")
-    return JsonResponse(
-        {
-            "genres": sorted(genres, key=str.lower),
-            "implied_genres": sorted(implied_genres, key=str.lower),
+    for explicit, implied in Episode.all_objects.filter(
+        related_season__user=request.user,
+    ).values_list(
+        "related_season__related_tv__item__genres",
+        "related_season__related_tv__item__implied_genres",
+    ).distinct():
+        genres.update(names(explicit))
+        add(MediaTypes.TV.value, explicit, implied)
+
+    for explicit, implied in Anime.objects.filter(user=request.user).values_list(
+        "item__genres", "item__implied_genres",
+    ):
+        add(MediaTypes.ANIME.value, explicit, implied)
+
+    return JsonResponse({
+        "genres": sorted(genres, key=str.casefold),
+        "implied_genres": sorted(implied_genres, key=str.casefold),
+        "genre_groups": {
+            media_type: sorted(group.values(), key=str.casefold)
+            for media_type, group in groups.items() if group
         },
+    })
+
+
+def _history_feed_labels():
+    """Return the shared feed's labels without serializing template HTML."""
+    return {
+        "history": _("History"),
+        "previousYear": _("Go back one year"),
+        "previousMonth": _("Go to previous month"),
+        "nextMonth": _("Go to next month"),
+        "currentMonth": _("Go to current month"),
+        "filters": _("Filter"),
+        "filterTitle": _("Filter"),
+        "hideFilters": _("Hide filters"),
+        "clearFilters": _("Clear filters"),
+        "saveView": _("Save view"),
+        "apply": _("Apply"),
+        "allTypes": _("All types"),
+        "mediaType": _("Media type"),
+        "viewMode": _("View mode"),
+        "activity": _("History"),
+        "release": _("Releases"),
+        "genre": _("Genres"),
+        "allGenres": _("All genres"),
+        "impliedGenre": _("Implied genre"),
+        "allImpliedGenres": _("All implied genres"),
+        "from": _("From"),
+        "to": _("To"),
+        "dateRange": _("Date range"),
+        "refreshing": _("Refreshing history in background..."),
+        "dismiss": _("Dismiss refresh notice"),
+        "refreshFailed": _(
+            "History could not be refreshed. Showing saved activity.",
+        ),
+        "retryRefresh": _("Try again"),
+        "loadMore": _("Load more"),
+        "loadDay": _("Load this day"),
+        "loadingDay": _("Loading this day..."),
+        "loadDayError": _("This day could not be loaded."),
+        "retryDay": _("Retry day"),
+        "noHistory": _("No watch history yet"),
+        "noHistoryCopy": _("Start tracking movies and episodes to see them here."),
+        "loadError": _("History could not be loaded."),
+        "retry": _("Try again"),
+        "loading": _("Loading history..."),
+        "edit": _("Edit"),
+        "delete": _("Delete"),
+        "showMore": _("Show more"),
+        "showLess": _("Show less"),
+        "status": _("Status"),
+        "rate": _("Rate"),
+        "score": _("Score"),
+        "close": _("Close"),
+        "viewActivity": _("Activity"),
+        "open": _("Open"),
+        "items": _("items"),
+        "item": _("item"),
+        "releases": _("releases"),
+        "releaseOne": _("release"),
+        "previousPage": _("Previous page"),
+        "nextPage": _("Next page"),
+        "page": _("Page"),
+        "activityHistory": _("Activity history"),
+        "jumpToDay": _("Jump to a session day"),
+        "allDays": _("All days"),
+        "noSessions": _("No sessions recorded for this entry."),
+        "sessions": _("Sessions"),
+        "firstSession": _("First session"),
+        "lastSession": _("Last session"),
+        "averageSession": _("Average session"),
+        "editHistory": _("Edit history entry"),
+        "editHistoryCopy": _("Change the date, score or status for this entry."),
+        "editDate": _("Date"),
+        "deleteHistory": _("Delete history entry"),
+        "deleteConfirm": _("Delete this entry from your history? This cannot be undone."),
+        "save": _("Save"),
+        "cancel": _("Cancel"),
+        "clearDay": _("Show all days"),
+    }
+
+
+HISTORY_FEED_MEDIA_TYPE_LABELS = (
+    (MediaTypes.TV.value, "TV Show"),
+    (MediaTypes.MOVIE.value, "Movie"),
+    (MediaTypes.ANIME.value, "Anime"),
+    (MediaTypes.GAME.value, "Game"),
+    (MediaTypes.MUSIC.value, "Music"),
+    (MediaTypes.BOOK.value, "Book"),
+    (MediaTypes.MANGA.value, "Manga"),
+    (MediaTypes.COMIC.value, "Comic"),
+    (MediaTypes.PODCAST.value, "Podcast"),
+    (MediaTypes.VIDEO.value, "Video"),
+    (MediaTypes.BOARDGAME.value, "Board Game"),
+)
+
+
+def _split_filter_values(value):
+    """Return a comma filter as the list the shared feed edits."""
+    return [part.strip() for part in str(value or "").split(",") if part.strip()]
+
+
+def _history_feed_url(request, *, page=None, **updates):
+    """Build a History URL from the current query and overrides."""
+    query = request.GET.copy()
+    query.pop("entry_offset", None)
+    query.pop("format", None)
+    if page is None:
+        query.pop("page", None)
+    else:
+        query["page"] = str(page)
+    for key, value in updates.items():
+        if value is None:
+            query.pop(key, None)
+        else:
+            query[key] = str(value)
+    encoded = query.urlencode()
+    return f"{request.path}?{encoded}" if encoded else request.path
+
+
+def _history_feed_filters(context):
+    """Return the filter state the shared feed edits."""
+    active = context.get("active_filters") or {}
+    media_types = _split_filter_values(active.get("media_type"))
+    genres = _split_filter_values(active.get("genre"))
+    implied_genres = _split_filter_values(active.get("implied_genre"))
+    genre_any = _split_filter_values(active.get("genre_any"))
+    date_from = active.get("start-date") or ""
+    date_to = active.get("end-date") or ""
+    mode = context.get("history_mode") or "activity"
+    active_count = sum(
+        (
+            bool(date_from),
+            bool(date_to),
+            bool(media_types),
+            bool(genres or implied_genres or genre_any),
+            mode != "activity",
+        ),
     )
+    range_label = None
+    if date_from or date_to:
+        range_label = f"{date_from or 'earliest'} - {date_to or 'today'}"
+    return {
+        "from": date_from,
+        "to": date_to,
+        "mediaTypes": media_types,
+        "genres": genres,
+        "impliedGenres": implied_genres,
+        "genreAny": genre_any,
+        "mode": mode,
+        "activeCount": active_count,
+        "rangeLabel": range_label,
+    }
+
+
+def _history_feed_options():
+    """Return the shared filter options the server owns."""
+    return {
+        "mediaTypes": [
+            {"value": value, "label": _(label)}
+            for value, label in HISTORY_FEED_MEDIA_TYPE_LABELS
+        ],
+    }
+
+
+def _history_feed_nav(request, context):
+    """Return month navigation as feed intents, not template links."""
+    if not (context.get("use_month_view") or context.get("use_release_month")):
+        return {}
+    view_year = context.get("view_year")
+    view_month = context.get("view_month")
+    if not view_year or not view_month:
+        return {}
+    previous_year = context.get("prev_year")
+    previous_month = context.get("prev_month")
+    next_year = context.get("next_year")
+    next_month = context.get("next_month")
+    current_year = context.get("current_year")
+    current_month = context.get("current_month_num")
+    nav = {
+        "monthLabel": context.get("month_name") or "",
+        "previousYear": {
+            "label": str(view_year - 1),
+            "url": _history_feed_url(request, year=view_year - 1, m=view_month),
+        },
+        "previousMonth": {
+            "label": context.get("prev_month_name") or "",
+            "url": _history_feed_url(
+                request,
+                year=previous_year,
+                m=previous_month,
+            ),
+        },
+        "currentMonth": {
+            "label": str(current_year),
+            "url": _history_feed_url(
+                request,
+                year=current_year,
+                m=current_month,
+            ),
+            "disabled": bool(context.get("is_current_month")),
+        },
+    }
+    nav["nextMonth"] = {
+        "label": context.get("next_month_name") or "",
+        "url": _history_feed_url(request, year=next_year, m=next_month),
+        "disabled": not context.get("show_next_month"),
+    }
+    return nav
+
+
+def _history_feed_pagination(request, context):
+    """Return the filtered-view page controls as feed intents."""
+    if context.get("use_month_view"):
+        return None
+    total_pages = int(context.get("total_pages") or 0)
+    current_page = int(context.get("current_page") or 1)
+    if total_pages <= 1:
+        return None
+
+    def page_item(number):
+        return {
+            "number": number,
+            "url": _history_feed_url(request, page=number),
+            "current": number == current_page,
+        }
+
+    pages = []
+    previous = None
+    for number in range(1, total_pages + 1):
+        if number in {1, total_pages} or abs(number - current_page) <= HISTORY_PAGE_RADIUS:
+            if previous is not None and number - previous > 1:
+                pages.append(None)
+            pages.append(page_item(number))
+            previous = number
+    return {
+        "page": current_page,
+        "pageCount": total_pages,
+        "previousUrl": _history_feed_url(request, page=current_page - 1)
+        if current_page > 1
+        else None,
+        "nextUrl": _history_feed_url(request, page=current_page + 1)
+        if current_page < total_pages
+        else None,
+        "pages": pages,
+    }
+
+
+def _history_feed_day_url(request, day_key, offset=0):
+    """Return the bounded JSON day URL preserving the current filters."""
+    query = request.GET.copy()
+    query.pop("page", None)
+    query["entry_offset"] = str(max(int(offset or 0), 0))
+    query["format"] = "json"
+    return (
+        reverse("history_day_fragment", kwargs={"day_key": day_key})
+        + "?"
+        + query.urlencode()
+    )
+
+
+def _history_feed_activity_url(entry):
+    """Return the existing server activity-session dialog URL for an entry."""
+    item = entry.get("item") or {}
+    show = entry.get("show") or {}
+    album = entry.get("album") or {}
+    media_type = entry.get("media_type")
+    media_id = item.get("media_id")
+    source = item.get("source")
+    params = {}
+    if media_type == "episode" and item.get("floppy_kind") == "episode" and item.get("floppy_id"):
+        params = {"floppy_kind": "episode", "floppy_id": item["floppy_id"]}
+    elif entry.get("music_grouped") and album.get("id"):
+        params = {"album": album["id"]}
+    elif media_type == MediaTypes.MUSIC.value and media_id and source:
+        params = {"media_type": media_type, "media_id": media_id, "source": source}
+    elif media_type == MediaTypes.MUSIC.value and album.get("id"):
+        params["album"] = album["id"]
+    elif media_type == MediaTypes.PODCAST.value and show.get("id"):
+        params["media_type"] = MediaTypes.PODCAST.value
+        params["podcast_show"] = show["id"]
+    elif media_type == MediaTypes.EPISODE.value:
+        params["media_type"] = MediaTypes.TV.value
+        params["media_id"] = media_id
+        params["source"] = source
+        if item.get("season_number"):
+            params["season_number"] = item["season_number"]
+    else:
+        params["media_type"] = media_type
+        params["media_id"] = media_id
+        params["source"] = source
+    if media_type in {MediaTypes.GAME.value, MediaTypes.BOARDGAME.value}:
+        params["logging_style"] = "sessions"
+    params = {key: value for key, value in params.items() if value not in (None, "")}
+    return reverse("activity_sessions_modal") + "?" + urlencode(params)
+
+
+def _history_feed_verb(entry):
+    """Return the action word shown before an entry's timestamp."""
+    media_type = entry.get("media_type")
+    entry_key = str(entry.get("entry_key") or "")
+    if media_type in {MediaTypes.EPISODE.value, MediaTypes.MOVIE.value,
+                      MediaTypes.VIDEO.value, MediaTypes.ANIME.value}:
+        return _("Watched")
+    if media_type in {MediaTypes.GAME.value, MediaTypes.BOARDGAME.value}:
+        return _("Played")
+    if media_type in {MediaTypes.MUSIC.value, MediaTypes.PODCAST.value}:
+        return _("Listened")
+    if media_type == MediaTypes.BOOK.value and entry_key.startswith("book-session"):
+        return _("Listened")
+    return _("Read")
+
+
+def _history_feed_entry(entry, history_mode, user, request, index=0):
+    """Convert one cached history entry into the shared feed row contract."""
+    from app.media_card_model import history_actions, history_card_model
+    from users.templatetags import user_tags
+
+    media_type = entry.get("media_type")
+    card_class = (
+        "search-result-card-square"
+        if media_type in {MediaTypes.MUSIC.value, MediaTypes.PODCAST.value}
+        else "search-result-card"
+    )
+    card = history_card_model(
+        entry,
+        card_class,
+        history_mode,
+        user,
+        request,
+    ) or {}
+    actions = card.get("actions") or history_actions(
+        entry,
+        history_mode,
+        user,
+        request,
+    ) or {}
+    return_url = _history_feed_url(request, page=request.GET.get("page"))
+    for action in actions.get("items", []):
+        vals = action.get("vals") or {}
+        if "return_url" in vals:
+            vals["return_url"] = return_url
+    track = next(
+        (
+            action
+            for action in actions.get("items", [])
+            if action.get("modal") == "track"
+        ),
+        None,
+    )
+    played_at = entry.get("played_at_local")
+    item = entry.get("item") or {}
+    show = entry.get("show") or {}
+    when = ""
+    if played_at:
+        if history_mode == "release":
+            when = user_tags.user_date_format(played_at, user)
+        else:
+            when = user_tags.user_datetime_format(played_at, user)
+    detached = bool(entry.get("tracking_item") and not entry.get("item"))
+    subtitle = entry.get("episode_code") or entry.get("episode_label") or entry.get("time_range_display") or None
+    if entry.get("music_grouped") and history_mode == "activity":
+        count = entry["play_count"]
+        plays = ngettext("%(count)s play", "%(count)s plays", count) % {"count": count}
+        subtitle = " · ".join(filter(None, (plays, entry.get("time_range_display"))))
+    elif media_type == MediaTypes.MUSIC.value and history_mode == "activity":
+        subtitle = ""
+    return {
+        "unlinked": detached,
+        "key": entry.get("entry_key") or f"history-entry-{index}",
+        # The full shared card the release page renders: status/runtime chips,
+        # hover actions and the play-count line. Callers that only need the row
+        # contract keep using the flattened fields below.
+        "card": card,
+        "mediaType": card.get("mediaType") or media_type,
+        "listTitle": entry.get("display_title") or entry.get("title") or "",
+        "show": {"title": show.get("title")} if isinstance(show, dict)
+        else {"title": getattr(show, "title", "")},
+        "item": {"title": item.get("title")} if isinstance(item, dict)
+        else {"title": getattr(item, "title", "")},
+        "album": entry.get("album"),
+        "seasonNumber": item.get("season_number") if isinstance(item, dict)
+        else getattr(item, "season_number", None),
+        "episodeNumber": item.get("episode_number") if isinstance(item, dict)
+        else getattr(item, "episode_number", None),
+        "dateLine": (user_tags.user_date_format(played_at, user) if history_mode == "release"
+                     else user_tags.user_datetime_format(played_at, user)) if played_at else "",
+        "landscape": entry.get("landscape"),
+        "landscapePending": entry.get("landscape_pending", False),
+        "releaseYear": entry.get("release_year"),
+        "title": card.get("title") or entry.get("display_title")
+        or entry.get("title") or "",
+        "altTitle": card.get("altTitle") or None,
+        "href": card.get("href") or "",
+        "image": card.get("image") or {
+            "src": None,
+            "fallback": "",
+            "source": "primary",
+        },
+        "subtitle": subtitle,
+        "verb": _("Released") if history_mode == "release"
+        else _history_feed_verb(entry),
+        "when": when,
+        "runtime": entry.get("runtime_display")
+        or entry.get("progress_display") or "",
+        "score": card.get("scoreText"),
+        "status": entry.get("status") or None,
+        "date": played_at.date().isoformat() if hasattr(played_at, "date") else None,
+        "runtimeMinutes": entry.get("runtime_minutes") or 0,
+        "videoHistory": entry.get("video_history"),
+        "canEdit": bool(track),
+        "canDelete": False,
+        "canViewActivity": history_mode != "release" and not detached,
+        "listAction": next((action for action in actions.get("items", [])
+                            if action.get("modal") == "lists"), None),
+        "editUrl": track.get("url") if track else None,
+        "editTarget": track.get("target") if track else None,
+        "editVals": track.get("vals") if track else None,
+        "activityUrl": _history_feed_activity_url(entry)
+        if history_mode != "release" and not detached
+        else None,
+        "activityTarget": "#session-history-modal-host",
+        "activityVals": {},
+    }
+
+
+def _history_list_layout(request):
+    layout = request.GET.get("layout") or request.COOKIES.get("floppy_history_layout")
+    return layout == "list"
+
+
+def _history_list_artwork(days, request):
+    if not _history_list_layout(request):
+        return {}
+    from app.history_entry_builders import _serialize_item
+
+    entries = [entry for day in days if not day.get("lazy") for entry in day.get("entries", [])]
+    rows = [{**entry, "item": _serialize_item(entry.get("item"))} for entry in entries]
+    if rows:
+        attach_list_art([{"entries": rows}])
+    return {
+        id(entry): {
+            "landscape": art["landscape"],
+            "landscape_pending": art["landscape_pending"],
+            "release_year": art["release_year"],
+        }
+        for entry, art in zip(entries, rows, strict=True)
+    }
+
+
+def _history_feed_day(day, history_mode, user, request, artwork=None):
+    """Convert one prepared history day into the shared feed day contract."""
+    day_key = day.get("day_key") or _history_day_key(day)
+    lazy = bool(day.get("lazy"))
+    # Keep artwork queries bounded by the entries this response renders.
+    if artwork is None:
+        artwork = _history_list_artwork([day], request)
+    entries = [] if lazy else [
+        _history_feed_entry({**entry, **artwork[id(entry)]} if id(entry) in artwork else entry,
+                            history_mode, user, request, index)
+        for index, entry in enumerate(day.get("entries", []))
+    ]
+    entry_count = day.get("entry_count", len(day.get("entries", [])))
+    next_offset = day.get("next_entry_offset", len(day.get("entries", [])))
+    return {
+        "key": day_key,
+        "weekday": day.get("weekday", ""),
+        "dateLabel": day.get("date_display", ""),
+        "entryCount": entry_count,
+        "offset": day.get("entry_offset", 0),
+        "releaseCount": day.get("release_count")
+        if history_mode == "release"
+        else None,
+        "runtimeLabel": day.get("total_runtime_display", "")
+        if history_mode != "release"
+        else "",
+        "lazy": lazy,
+        "loading": False,
+        "loadingMore": False,
+        "hasMore": bool(day.get("has_more")),
+        "remaining": day.get("remaining_entry_count", 0),
+        "entries": entries,
+        "loadUrl": _history_feed_day_url(request, day_key, 0) if day_key else None,
+        "nextUrl": _history_feed_day_url(request, day_key, next_offset)
+        if day_key and day.get("has_more")
+        else None,
+    }
+
+
+def _history_feed_model(request, context):
+    """Return the bounded initial model for the browser History feed."""
+    history_days = context.get("history_days") or []
+    history_mode = context.get("history_mode") or "activity"
+    user = context["user"]
+    artwork = _history_list_artwork(history_days, request)
+    return {
+        "mode": history_mode,
+        "layout": "list" if _history_list_layout(request) else "grid",
+        "refreshing": bool(context.get("history_refreshing")),
+        "refreshError": bool(context.get("database_error")),
+        "summary": [],
+        "days": [
+            _history_feed_day(day, history_mode, user, request, artwork=artwork)
+            for day in history_days
+        ],
+        "filters": _history_feed_filters(context),
+        "options": _history_feed_options(),
+        "nav": _history_feed_nav(request, context),
+        "pagination": _history_feed_pagination(request, context),
+    }
 
 
 @require_GET
@@ -1092,6 +1863,9 @@ def history(request):
             anniversary_month,
             anniversary_day,
         )
+        use_release_month = history_mode == "release" and not (
+            date_filters or (anniversary_month and anniversary_day)
+        )
         history_refreshing = False
 
         if use_month_cache:
@@ -1107,6 +1881,7 @@ def history(request):
                 view_month,
                 logging_style_override=logging_style,
                 entry_filter=entry_filter,
+                group_music=not _history_list_layout(request),
             )
             history_days = [
                 prepared_day
@@ -1126,27 +1901,6 @@ def history(request):
             total_pages = 1
             total_days = len(history_days)
 
-            if view_month == 1:
-                prev_year, prev_month = view_year - 1, 12
-            else:
-                prev_year, prev_month = view_year, view_month - 1
-            if view_month == MONTHS_PER_YEAR:
-                next_year, next_month = view_year + 1, 1
-            else:
-                next_year, next_month = view_year, view_month + 1
-
-            prev_month_name = formats.date_format(
-                date(prev_year, prev_month, 1),
-                "M",
-            )
-            next_month_name = formats.date_format(
-                date(next_year, next_month, 1),
-                "M",
-            )
-            is_current_month = view_year == now.year and view_month == now.month
-            show_next_month = next_year < now.year or (
-                next_year == now.year and next_month <= now.month
-            )
         else:
             try:
                 page_number = int(request.GET.get("page", 1))
@@ -1154,11 +1908,18 @@ def history(request):
                 page_number = 1
 
             if history_mode == "release":
+                release_dates = date_filters
+                if use_release_month:
+                    last_day = monthrange(view_year, view_month)[1]
+                    release_dates = {
+                        "start_date": date(view_year, view_month, 1).isoformat(),
+                        "end_date": date(view_year, view_month, last_day).isoformat(),
+                    }
                 history_days_all = _build_release_history_days(
                     request.user,
                     month=anniversary_month,
                     day=anniversary_day,
-                    date_filters=date_filters,
+                    date_filters=release_dates,
                     filters=filters,
                 )
                 history_refreshing = False
@@ -1170,20 +1931,41 @@ def history(request):
                     logging_style=logging_style,
                 )
                 history_refreshing = False
+            elif date_filters and set(filters).issubset({"media_type"}):
+                # Date bounds only drop whole days, so page the day index
+                # rather than rebuilding every matching play.
+                history_days_all = None
             else:
                 history_days_all = history_cache.get_history_days(
                     request.user,
                     filters=filters,
                     date_filters=date_filters,
                     logging_style_override=logging_style,
+                    group_music=history_mode == "activity" and not _history_list_layout(request),
                 )
 
-            history_days_all = _filter_history_by_enabled_media_types(
-                history_days_all,
-                request.user,
-            )
-
-            paginator = Paginator(history_days_all, history_cache.HISTORY_DAYS_PER_PAGE)
+            if history_days_all is None:
+                history_days_all = _IndexedHistoryDays(
+                    request.user,
+                    filters,
+                    date_filters,
+                    logging_style,
+                    group_music=history_mode == "activity" and not _history_list_layout(request),
+                )
+                page_number = max(page_number, 1)
+                paginator = Paginator(
+                    history_days_all,
+                    history_cache.HISTORY_DAYS_PER_PAGE,
+                )
+            else:
+                history_days_all = _filter_history_by_enabled_media_types(
+                    history_days_all,
+                    request.user,
+                )
+                paginator = Paginator(
+                    history_days_all,
+                    last_day if use_release_month else history_cache.HISTORY_DAYS_PER_PAGE,
+                )
 
             if paginator.count == 0:
                 page_obj = None
@@ -1208,6 +1990,29 @@ def history(request):
                 if (annotated_day := _annotate_history_day_for_template(day))
             ]
 
+        if use_month_cache or use_release_month:
+            if view_month == 1:
+                prev_year, prev_month = view_year - 1, 12
+            else:
+                prev_year, prev_month = view_year, view_month - 1
+            if view_month == MONTHS_PER_YEAR:
+                next_year, next_month = view_year + 1, 1
+            else:
+                next_year, next_month = view_year, view_month + 1
+
+            prev_month_name = formats.date_format(
+                date(prev_year, prev_month, 1),
+                "M",
+            )
+            next_month_name = formats.date_format(
+                date(next_year, next_month, 1),
+                "M",
+            )
+            is_current_month = view_year == now.year and view_month == now.month
+            show_next_month = next_year < now.year or (
+                next_year == now.year and next_month <= now.month
+            )
+        else:
             prev_year = prev_month = next_year = next_month = None
             prev_month_name = next_month_name = None
             show_next_month = False
@@ -1228,7 +2033,7 @@ def history(request):
         month_nav_query = urlencode(active_filters)
         month_name = (
             formats.date_format(date(view_year, view_month, 1), "F")
-            if use_month_cache
+            if use_month_cache or use_release_month
             else None
         )
 
@@ -1238,6 +2043,17 @@ def history(request):
                     request,
                     day["next_entry_offset"],
                 )
+
+        if _can_use_cached_month_history("activity", filters, {}, None, None) and (
+            history_mode == "activity"
+        ):
+            # Days below the fold load as they scroll into view: a busy month is
+            # several MB of cards, and the day fragment renders the same markup
+            # (it takes the day from the request path, so date bounds and the
+            # anniversary pick need no handling there).
+            for day in history_days[_first_view_day_count(history_days):]:
+                day["lazy"] = True
+                day["lazy_query"] = _history_day_fragment_query(request, 0)
 
         context = {
             "user": request.user,
@@ -1251,6 +2067,7 @@ def history(request):
             "history_mode": history_mode,
             "media_type": context_media_type,
             "use_month_view": use_month_cache,
+            "use_release_month": use_release_month,
             "view_year": view_year,
             "view_month": view_month,
             "month_name": month_name,
@@ -1297,6 +2114,18 @@ def history(request):
             current_page,
             rendered_entries,
         )
+        context["history_feed"] = _history_feed_model(request, context)
+        if request.GET.get("format") == "json":
+            return JsonResponse({"model": context["history_feed"]})
+        context["history_feed_props"] = {
+            "model": context["history_feed"],
+            "labels": _history_feed_labels(),
+            "chrome": True,
+            "baseUrl": request.path,
+            "filterOptionsUrl": reverse("history_genres"),
+            "saveViewUrl": reverse("saved_view_create"),
+            "csrfToken": get_token(request),
+        }
         render_start = time.perf_counter()
         logger.info(
             "history_render_start user_id=%s page=%s",
@@ -1325,6 +2154,8 @@ def history(request):
         )
     except OperationalError:
         logger.exception("Database error in history view")
+        if request.GET.get("format") == "json":
+            return JsonResponse({"detail": "History could not be loaded."}, status=503)
         context = {
             "user": request.user,
             "history_days": [],
@@ -1338,6 +2169,7 @@ def history(request):
             "history_refreshing": False,
             "media_type": context_media_type,
         }
+        context["history_feed"] = _history_feed_model(request, context)
         return render(request, "app/history.html", context)
     else:
         return response
@@ -1383,6 +2215,7 @@ def history_day_fragment(request, day_key):
             filters=filters,
             allowed_types=_enabled_history_media_types(request.user),
         ),
+        group_music=not _history_list_layout(request),
     )
     if day is not None and entry_offset > day.get(
         "entry_count", len(day.get("entries", []))
@@ -1400,6 +2233,17 @@ def history_day_fragment(request, day_key):
         request,
         prepared_day["next_entry_offset"],
     )
+    if request.GET.get("format") == "json":
+        return JsonResponse(
+            {
+                "day": _history_feed_day(
+                    prepared_day,
+                    "activity",
+                    request.user,
+                    request,
+                ),
+            },
+        )
     return render(
         request,
         "app/components/history_day.html",

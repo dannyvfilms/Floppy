@@ -6,7 +6,7 @@ from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from app import tasks
+from app import metadata_utils, tasks
 from app import tasks_genre as genre_tasks
 from app.interactive_requests import (
     INTERACTIVE_REQUEST_CACHE_KEY,
@@ -41,6 +41,17 @@ User = get_user_model()
 
 
 class MetadataBackfillTaskTests(TestCase):
+    def test_progress_total_only_updates_reading_items_page_field(self):
+        for media_type in (MediaTypes.ANIME, MediaTypes.TV, MediaTypes.SEASON):
+            item = Item(media_type=media_type.value, number_of_pages=7)
+            changed = metadata_utils.apply_item_metadata(item, {"max_progress": 24})
+            self.assertEqual(item.number_of_pages, 7)
+            self.assertNotIn("number_of_pages", changed)
+        for media_type in (MediaTypes.BOOK, MediaTypes.MANGA, MediaTypes.COMIC):
+            item = Item(media_type=media_type.value)
+            metadata_utils.apply_item_metadata(item, {"max_progress": 24})
+            self.assertEqual(item.number_of_pages, 24)
+
     def setUp(self):
         cache.delete(INTERACTIVE_REQUEST_CACHE_KEY)
         super().setUp()
@@ -1666,6 +1677,60 @@ class MetadataBackfillTaskTests(TestCase):
         self.assertIn(missing_movie.id, candidate_ids)
         self.assertIn(episode_missing_strategy.id, candidate_ids)
         self.assertNotIn(complete_movie.id, candidate_ids)
+
+    def _completed_credits_items(self, count):
+        items = Item.objects.bulk_create(
+            [
+                Item(
+                    media_id=f"done-{i}",
+                    source=Sources.TMDB.value,
+                    media_type=MediaTypes.MOVIE.value,
+                    title=f"Done {i}",
+                    image="https://example.com/done.jpg",
+                )
+                for i in range(count)
+            ]
+        )
+        MetadataBackfillState.objects.bulk_create(
+            [
+                MetadataBackfillState(
+                    item=item,
+                    field=MetadataBackfillField.CREDITS,
+                    strategy_version=CREDITS_BACKFILL_VERSION,
+                    last_success_at=timezone.now(),
+                )
+                for item in items
+            ]
+        )
+        return items
+
+    def test_next_credits_backfill_item_ids_reaches_past_completed_window(self):
+        self._completed_credits_items(12)
+        missing = Item.objects.create(
+            media_id="late-missing",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Late Missing",
+            image="https://example.com/late.jpg",
+        )
+
+        # Window is batch_size * multiplier = 4, far smaller than the 12
+        # completed rows ahead of the missing one.
+        candidate_ids = tasks._next_credits_backfill_item_ids(
+            batch_size=2, scan_multiplier=2
+        )
+
+        self.assertEqual(candidate_ids, [missing.id])
+
+    def test_next_credits_backfill_item_ids_query_count_is_bounded(self):
+        self._completed_credits_items(40)
+
+        with self.assertNumQueries(1):
+            candidate_ids = tasks._next_credits_backfill_item_ids(
+                batch_size=2, scan_multiplier=2
+            )
+
+        self.assertEqual(candidate_ids, [])
 
     @patch("app.tasks.enqueue_credits_backfill_items", return_value=4)
     @patch("app.tasks.enqueue_episode_runtime_backfill", return_value=3)

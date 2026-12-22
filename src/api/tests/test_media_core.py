@@ -9,6 +9,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from app.models import (
+    TV,
     Episode,
     Item,
     MediaTypes,
@@ -17,6 +18,7 @@ from app.models import (
     Podcast,
     PodcastEpisode,
     PodcastShow,
+    Season,
     Sources,
     Status,
 )
@@ -95,10 +97,12 @@ class MediaCoreTests(FloppyApiTestCase):
                     "parent_id",
                     "tracked",
                     "created_at",
+                    "updated_at",
                     "score",
                     "scored_at",
                     "status",
                     "progress",
+                    "progress_volumes",
                     "episodes_left",
                     "total_episodes_left",
                     "progress_scope",
@@ -107,12 +111,32 @@ class MediaCoreTests(FloppyApiTestCase):
                     "start_date",
                     "end_date",
                     "notes",
+                    "review_visibility",
+                    "review_contains_spoilers",
+                    "review_url",
                     "source",
                     "lists",
                     "next_episode",
                     "show",
+                    # The library table's Tags column (viewer's tag names).
+                    "tags",
                 },
             )
+
+    def test_media_list_accepts_last_watched_sort(self):
+        """The opt-in activity sort is a valid media-list sort."""
+        response = self.call_api(
+            "get",
+            "api_media_list",
+            params={
+                "media_type": MediaTypes.MOVIE.value,
+                "sort": "last_watched",
+            },
+            headers=self.auth_headers,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("results", response.json())
 
     def test_tv_media_list_reports_released_and_total_remaining_episodes(self):
         """TV list responses expose released and provider-total remaining counts."""
@@ -428,6 +452,41 @@ class MediaCoreTests(FloppyApiTestCase):
         self.assertEqual(str(UUID(manual_media_id)), manual_media_id)
         self.assertEqual(payload["item"]["source"], "manual")
         self.assertEqual(payload["item"]["media_type"], MediaTypes.MOVIE.value)
+
+    @patch("api.views.services.get_media_metadata")
+    def test_media_type_list_post_lock_returns_machine_readable_503(
+        self,
+        mock_metadata,
+    ):
+        """A writer starvation must not look like an invalid game payload."""
+        mock_metadata.return_value = {
+            "media_id": "9992186",
+            "source": Sources.IGDB.value,
+            "media_type": MediaTypes.GAME.value,
+            "title": "Contended Game",
+            "image": "",
+        }
+        error = OperationalError("database is locked")
+        error.sqlite_errorcode = 5
+
+        with patch.object(Item.objects, "create", side_effect=error):
+            response = self.call_api(
+                "post",
+                "api_media_type_list",
+                args=(MediaTypes.GAME.value,),
+                payload={
+                    "source": Sources.IGDB.value,
+                    "media_id": "9992186",
+                    "status": 3,
+                },
+                headers=self.auth_headers,
+            )
+
+        self.assertEqual(response.status_code, 503)
+        payload = response.json()
+        self.assertEqual(payload["code"], "DATABASE_BUSY")
+        self.assertFalse(payload["retryable"])
+        self.assertIn("detail", payload)
 
     def test_media_type_list_post_accepts_multipart(self):
         """Multipart create should validate exactly like the JSON path (#1043)."""
@@ -908,6 +967,7 @@ class MediaCoreTests(FloppyApiTestCase):
                 "media_type",
                 "title",
                 "max_progress",
+                "max_progress_volumes",
                 "episodes_left",
                 "total_episodes_left",
                 "image",
@@ -929,9 +989,11 @@ class MediaCoreTests(FloppyApiTestCase):
                 "consumptions",
                 "lists",
                 "media_type_status",
+                "studios",
             },
         )
         self.assertEqual(payload["episodes_left"], 2)
+        self.assertEqual(payload["studios"], [])
         self.assertEqual(payload["total_episodes_left"], 10)
         self.assertEqual(payload["cast"], mock_metadata.return_value["cast"])
         self.assertEqual(payload["crew"], mock_metadata.return_value["crew"])
@@ -1242,7 +1304,10 @@ class MediaCoreTests(FloppyApiTestCase):
         )
 
         self.assertEqual(response.status_code, 404)
-        self.assertEqual(response.json(), {"detail": "Media not found."})
+        self.assertEqual(
+            response.json(),
+            {"detail": "Media not found.", "code": "MEDIA_NOT_FOUND"},
+        )
 
     @patch("api.views.services.get_media_metadata")
     def test_media_detail_get_book_publishers_shapes(self, mock_metadata):
@@ -1316,7 +1381,10 @@ class MediaCoreTests(FloppyApiTestCase):
         )
 
         self.assertEqual(response.status_code, 404)
-        self.assertEqual(response.json(), {"detail": "Media not found."})
+        self.assertEqual(
+            response.json(),
+            {"detail": "Media not found.", "code": "MEDIA_NOT_FOUND"},
+        )
 
     @patch("api.views.services.get_media_metadata")
     def test_media_detail_get_music_preserves_identity_metadata(self, mock_metadata):
@@ -1351,6 +1419,35 @@ class MediaCoreTests(FloppyApiTestCase):
         self.assertEqual(payload["source"], Sources.MUSICBRAINZ.value)
         self.assertEqual(payload["media_type"], MediaTypes.MUSIC.value)
         self.assertEqual(payload["title"], "API Song - API Artist")
+
+    def test_media_detail_provider_error_does_not_return_its_text(self):
+        """A provider failure other than 404 answers with the fixed detail only."""
+        error = provider_services.ProviderAPIError(
+            Sources.MUSICBRAINZ.value,
+            Mock(response=Mock(status_code=503, headers={})),
+            "upstream secret detail",
+        )
+        with patch("api.views.services.get_media_metadata", side_effect=error):
+            response = self.call_api(
+                "get",
+                "api_media_detail",
+                args=(MediaTypes.MUSIC.value, Sources.MUSICBRAINZ.value, "valid-looking-id"),
+                headers=self.auth_headers,
+            )
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.json(), {"detail": "Internal Server Error"})
+
+    def test_media_list_invalid_filter_names_the_parameter_and_message(self):
+        """A rejected list filter answers with the parser's own text."""
+        from app.media_list_filters import MediaListFilterError
+
+        with patch(
+            "api.views.parse_media_list_filters",
+            side_effect=MediaListFilterError("sort", "Unknown sort."),
+        ):
+            response = self.call_api("get", "api_media_list", headers=self.auth_headers)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {"detail": "Invalid sort: Unknown sort."})
 
     @patch("api.views.services.get_media_metadata", side_effect=RuntimeError("boom"))
     def test_media_detail_get_provider_failure_remains_internal_server_error(
@@ -2152,7 +2249,9 @@ class MediaCoreTests(FloppyApiTestCase):
             headers=self.auth_headers,
         )
 
-        self.assertEqual(patch_response.status_code, 200)
+        # A play stores no notes, so the request is refused rather than
+        # reported as saved (#1873), and the movie's own notes stay untouched.
+        self.assertEqual(patch_response.status_code, 400)
         movie.refresh_from_db()
         self.assertNotEqual(movie.notes, "collision-note")
 
@@ -2214,12 +2313,17 @@ class MediaCoreTests(FloppyApiTestCase):
                 "score",
                 "scored_at",
                 "progress",
+                "progress_volumes",
                 "progressed_at",
                 "status",
                 "start_date",
                 "end_date",
                 "notes",
+                "review_visibility",
+                "review_contains_spoilers",
+                "review_url",
                 "source",
+                "criteria",
             },
         )
 
@@ -2681,7 +2785,10 @@ class MediaCoreTests(FloppyApiTestCase):
         )
 
         self.assertEqual(response.status_code, 503)
-        self.assertIn("detail", response.json())
+        payload = response.json()
+        self.assertEqual(payload["code"], "DATABASE_BUSY")
+        self.assertFalse(payload["retryable"])
+        self.assertIn("detail", payload)
 
     def test_media_list_detail_put_invalid_list_id_returns_not_found(self):
         """Media list detail PUT should reject unknown list ids."""
@@ -2853,6 +2960,71 @@ class MediaCoreTests(FloppyApiTestCase):
         self.assertEqual(movie_item.title, "Movie 1 Synced")
         self.assertEqual(movie_item.image, "https://example.com/movie-1-synced.jpg")
 
+    @patch("app.history_cache.invalidate_history_cache")
+    @patch("api.views.enrich_synced_item", return_value=([], None))
+    @patch("app.models.Item.fetch_releases")
+    @patch("app.providers.tmdb.process_episodes")
+    @patch("api.views.services.get_media_metadata")
+    def test_media_sync_on_a_series_repairs_stored_episode_titles(
+        self,
+        mock_metadata,
+        mock_process_episodes,
+        _mock_fetch_releases,
+        _mock_enrich,
+        mock_invalidate_history_cache,
+    ):
+        """The app's series refresh rewrites episode titles saved as TBA."""
+        tv_item = Item.objects.create(
+            media_id="117488",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Yellowjackets",
+        )
+        tv = TV.objects.create(item=tv_item, user=self.user1)
+        season_item = Item.objects.create(
+            media_id="117488",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.SEASON.value,
+            season_number=4,
+            title="Yellowjackets",
+        )
+        season = Season.objects.create(item=season_item, user=self.user1, related_tv=tv)
+        episode_item = Item.objects.create(
+            media_id="117488",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            season_number=4,
+            episode_number=1,
+            title="TBA",
+        )
+        Episode.objects.create(item=episode_item, related_season=season)
+
+        def metadata(media_type, *args, **kwargs):
+            if media_type == MediaTypes.SEASON.value:
+                return {
+                    "title": "Yellowjackets",
+                    "image": "https://example.com/season.jpg",
+                    "episodes": [{"episode_number": 1, "name": "Hivemind"}],
+                }
+            return {"title": "Yellowjackets", "image": "https://example.com/tv.jpg"}
+
+        mock_metadata.side_effect = metadata
+        mock_process_episodes.return_value = [
+            {"episode_number": 1, "title": "Hivemind", "image": "", "air_date": None},
+        ]
+
+        response = self.call_api(
+            "post",
+            "api_media_sync",
+            args=(MediaTypes.TV.value, Sources.TMDB.value, "117488"),
+            headers=self.auth_headers,
+        )
+
+        self.assertEqual(response.status_code, 202)
+        episode_item.refresh_from_db()
+        self.assertEqual(episode_item.title, "Hivemind")
+        mock_invalidate_history_cache.assert_called_once_with(self.user1.id, force=True)
+
     @patch("api.views.services.get_media_metadata", side_effect=Exception("boom"))
     def test_media_sync_invalid_media_id_returns_internal_server_error(
         self, _mock_metadata
@@ -2884,6 +3056,258 @@ class MediaCoreTests(FloppyApiTestCase):
             "post",
             "api_media_sync",
             args=(MediaTypes.MOVIE.value, Sources.MANUAL.value, 701),
+            headers=self.auth_headers,
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+
+class MoviePlayExactHistoryReproTests(FloppyApiTestCase):
+    """Exact-play delete and edit contracts (#1873, B02 and B04)."""
+
+    def _detail(self, method, play_id, **kwargs):
+        item = self.items_by_type[MediaTypes.MOVIE.value][0]
+        return self.call_api(
+            method,
+            "api_media_consumption_entry_detail",
+            args=(MediaTypes.MOVIE.value, item.source, item.media_id, play_id),
+            headers=self.auth_headers,
+            **kwargs,
+        )
+
+    def _history_total(self):
+        item = self.items_by_type[MediaTypes.MOVIE.value][0]
+        response = self.call_api(
+            "get",
+            "api_media_consumption_history",
+            args=(MediaTypes.MOVIE.value, item.source, item.media_id),
+            headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, 200)
+        return response.json()["pagination"]["total"]
+
+    def test_deleting_the_only_play_leaves_no_watch(self):
+        """B02: the deleted play's date must not stay on the tracker row."""
+        movie = self.movie_medias[0]
+        movie.end_date = None
+        movie.save(update_fields=["end_date"])
+        play, _ = movie.watch(datetime.datetime(2024, 1, 1, tzinfo=datetime.UTC))
+        self.assertEqual(self._history_total(), 1)
+
+        self.assertEqual(self._detail("delete", play.id).status_code, 204)
+
+        item = self.items_by_type[MediaTypes.MOVIE.value][0]
+        response = self.call_api(
+            "get",
+            "api_media_consumption_history",
+            args=(MediaTypes.MOVIE.value, item.source, item.media_id),
+            headers=self.auth_headers,
+        )
+        self.assertEqual(
+            [entry["end_date"] for entry in response.json()["results"]],
+            [None] * response.json()["pagination"]["total"],
+        )
+        movie.refresh_from_db()
+        self.assertIsNone(movie.end_date)
+
+    def test_play_patch_rejects_fields_it_cannot_store(self):
+        """B04: a PATCH naming a field MoviePlay lacks must not report success."""
+        movie = self.movie_medias[0]
+        play, _ = movie.watch(datetime.datetime(2024, 1, 1, tzinfo=datetime.UTC))
+        movie.watch(datetime.datetime(2024, 2, 1, tzinfo=datetime.UTC))
+
+        response = self._detail(
+            "patch",
+            play.id,
+            payload={"notes": "kept?", "end_date": "2024-03-01T00:00:00Z"},
+        )
+
+        self.assertEqual(response.status_code, 400, response.content)
+        play.refresh_from_db()
+        self.assertEqual(play.end_date.year, 2024)
+        self.assertEqual(play.end_date.month, 1)
+
+    def test_play_patch_still_accepts_end_date(self):
+        movie = self.movie_medias[0]
+        play, _ = movie.watch(datetime.datetime(2024, 1, 1, tzinfo=datetime.UTC))
+
+        response = self._detail(
+            "patch",
+            play.id,
+            payload={"end_date": "2024-03-01T00:00:00Z"},
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        play.refresh_from_db()
+        self.assertEqual(play.end_date.month, 3)
+
+
+class MediaListRemovalBucketTests(FloppyApiTestCase):
+    """List removal must not guess between library buckets (#1873, B09)."""
+
+    def setUp(self):
+        """Put the same movie identity in the list in two library buckets."""
+        super().setUp()
+        self.list_id = self.lists_by_name["favorites"].id
+        self.default_item = self.items_by_type[MediaTypes.MOVIE.value][0]
+        self.anime_item = Item.objects.create(
+            media_id=self.default_item.media_id,
+            source=self.default_item.source,
+            media_type=MediaTypes.MOVIE.value,
+            library_media_type=MediaTypes.ANIME.value,
+            title=self.default_item.title,
+            image=self.default_item.image,
+        )
+        self.lists_by_name["favorites"].items.add(self.anime_item)
+
+    def _delete(self, **params):
+        return self.call_api(
+            "delete",
+            "api_media_list_detail",
+            args=(
+                MediaTypes.MOVIE.value,
+                self.default_item.source,
+                self.default_item.media_id,
+                self.list_id,
+            ),
+            params=params or None,
+            headers=self.auth_headers,
+        )
+
+    def test_ambiguous_removal_is_refused_before_any_write(self):
+        """Both buckets are in the list and none was named: refuse, delete nothing."""
+        response = self._delete()
+
+        self.assertEqual(response.status_code, 409, response.content)
+        self.assertEqual(
+            self.lists_by_name["favorites"].items.filter(
+                media_id=self.default_item.media_id,
+            ).count(),
+            2,
+        )
+
+    def test_named_bucket_removes_only_that_bucket(self):
+        response = self._delete(library_media_type=MediaTypes.ANIME.value)
+
+        self.assertEqual(response.status_code, 204, response.content)
+        remaining = list(
+            self.lists_by_name["favorites"].items.filter(
+                media_id=self.default_item.media_id,
+            ),
+        )
+        self.assertEqual(remaining, [self.default_item])
+
+
+class MangaVolumeProgressApiTests(FloppyApiTestCase):
+    """The manga API accepts volumes as an independent, nullable counter."""
+
+    def _url(self, media=None):
+        media = media or self.manga_medias[0]
+        return (
+            MediaTypes.MANGA.value,
+            media.item.source,
+            media.item.media_id,
+        )
+
+    def test_patch_sets_and_clears_volume_progress(self):
+        media = self.manga_medias[0]
+        response = self.call_api(
+            "patch",
+            "api_media_detail",
+            args=self._url(media),
+            payload={"progress_volumes": 7},
+            headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(
+            response.json()["consumptions"][0]["progress_volumes"],
+            7,
+        )
+        media.refresh_from_db()
+        self.assertEqual(media.progress_volumes, 7)
+
+        response = self.call_api(
+            "patch",
+            "api_media_detail",
+            args=self._url(media),
+            payload={"progress_volumes": None},
+            headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        media.refresh_from_db()
+        self.assertIsNone(media.progress_volumes)
+
+    def test_omitted_volume_progress_is_unchanged(self):
+        media = self.manga_medias[0]
+        media.progress_volumes = 4
+        media.save(update_fields=["progress_volumes"])
+
+        response = self.call_api(
+            "patch",
+            "api_media_detail",
+            args=self._url(media),
+            payload={"notes": "chapter only"},
+            headers=self.auth_headers,
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        media.refresh_from_db()
+        self.assertEqual(media.progress_volumes, 4)
+
+    def test_negative_and_fractional_volumes_are_rejected(self):
+        for value in (-1, 1.5):
+            with self.subTest(value=value):
+                response = self.call_api(
+                    "patch",
+                    "api_media_detail",
+                    args=self._url(),
+                    payload={"progress_volumes": value},
+                    headers=self.auth_headers,
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("progress_volumes", response.json()["detail"])
+
+    def test_exact_entry_patch_sets_volume_progress(self):
+        media = self.manga_medias[0]
+        response = self.call_api(
+            "patch",
+            "api_media_consumption_entry_detail",
+            args=(*self._url(media), media.id),
+            payload={"progress_volumes": 5},
+            headers=self.auth_headers,
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["progress_volumes"], 5)
+        media.refresh_from_db()
+        self.assertEqual(media.progress_volumes, 5)
+
+    def test_detail_returns_volume_progress_and_known_total(self):
+        media = self.manga_medias[0]
+        media.progress_volumes = 3
+        media.save(update_fields=["progress_volumes"])
+        media.item.provider_volume_count = 10
+        media.item.save(update_fields=["provider_volume_count"])
+
+        response = self.call_api(
+            "get",
+            "api_media_detail",
+            args=self._url(media),
+            headers=self.auth_headers,
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        payload = response.json()
+        self.assertEqual(payload["max_progress_volumes"], 10)
+        self.assertEqual(payload["consumptions"][0]["progress_volumes"], 3)
+
+    def test_non_manga_patch_rejects_volume_progress(self):
+        movie = self.movie_medias[0]
+        response = self.call_api(
+            "patch",
+            "api_media_detail",
+            args=(MediaTypes.MOVIE.value, movie.item.source, movie.item.media_id),
+            payload={"progress_volumes": 2},
             headers=self.auth_headers,
         )
 

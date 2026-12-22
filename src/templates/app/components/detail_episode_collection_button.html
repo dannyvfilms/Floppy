@@ -1,0 +1,3 @@
+{% load app_tags %}
+<div id="episode-collection-button-{{ episode.item.id }}"
+     {% if collection_button_oob %}hx-swap-oob="true"{% endif %}>{% episode_collection_button episode %}</div>

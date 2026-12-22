@@ -1,11 +1,27 @@
 import json
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase, tag
 from django.urls import reverse
+from django.utils import timezone
 
-from app.models import TV, Anime, Episode, Item, MediaTypes, Movie, Season, Status
+from app import live_playback
+from app.models import (
+    TV,
+    Anime,
+    Episode,
+    EpisodeEvidenceManifest,
+    Item,
+    MediaTypes,
+    Movie,
+    PlaybackProgress,
+    Season,
+    Status,
+)
+from integrations import tasks
+from integrations.models import EmbyAccount
 from integrations.webhooks.emby import EmbyWebhookProcessor
 
 
@@ -19,11 +35,158 @@ class EmbyWebhookTests(TestCase):
         self.user = get_user_model().objects.create_superuser(**self.credentials)
         self.url = reverse("emby_webhook", kwargs={"token": "test-token"})
 
+    def tearDown(self):
+        """Clear cached playback state created by webhook tests."""
+        live_playback.clear_user_playback_state(self.user.id)
+
+    @patch("app.providers.tmdb.movie")
+    def test_late_partial_stop_from_the_same_second_does_not_undo_completion(
+        self,
+        mock_movie,
+    ):
+        """A stop's receipt time reaches the durable row, not just the card.
+
+        Emby sends only start and stop, and start writes no durable progress,
+        so an earlier partial stop is the late event that can reset completion.
+        """
+        mock_movie.return_value = {
+            "title": "Zombie",
+            "image": "",
+            "max_progress": 1,
+            "provider_external_ids": {},
+        }
+        item = {
+            "Id": "emby-order",
+            "Name": "Zombie",
+            "Type": "Movie",
+            "RunTimeTicks": 54000000000,
+            "ProviderIds": {"Tmdb": "7219"},
+        }
+        second = timezone.now().replace(microsecond=0) - timedelta(seconds=5)
+        stop_received = second + timedelta(milliseconds=900)
+
+        def send(event, playback_info, received, event_id):
+            tasks.process_webhook(
+                "emby",
+                {"Event": event, "Item": item, "PlaybackInfo": playback_info},
+                self.user.id,
+                received_at=received.isoformat(),
+                event_id=event_id,
+            )
+
+        send(
+            "playback.start",
+            {"PositionTicks": 0},
+            second - timedelta(seconds=60),
+            "emby-start",
+        )
+        send(
+            "playback.stop",
+            {"PlayedToCompletion": True, "PositionTicks": 53000000000},
+            stop_received,
+            "emby-stop",
+        )
+        movie = Movie.objects.get(item__media_id="7219", user=self.user)
+        self.assertEqual(movie.status, Status.COMPLETED.value)
+
+        # Received before the completed stop, processed after it.
+        send(
+            "playback.stop",
+            {"PlayedToCompletion": False, "PositionTicks": 16200000000},
+            second + timedelta(milliseconds=100),
+            "emby-stop-late",
+        )
+
+        progress = PlaybackProgress.objects.get(user=self.user, item=movie.item)
+        self.assertTrue(progress.completed)
+        self.assertEqual(progress.position_seconds, 5300)
+        self.assertEqual(progress.last_event_at, stop_received)
+        state = live_playback.get_user_playback_state(self.user.id)
+        self.assertEqual(state["status"], live_playback.PLAYBACK_STATUS_STOPPED)
+        self.assertEqual(state["event_ts"], stop_received.timestamp())
+
     def test_invalid_token(self):
         """Test webhook with invalid token returns 401."""
         url = reverse("emby_webhook", kwargs={"token": "invalid-token"})
         response = self.client.post(url, data={}, content_type="application/json")
         self.assertEqual(response.status_code, 401)
+
+    def test_debug_logging_omits_account_and_activity_values(self):
+        payload = {
+            "Event": "unsupported",
+            "User": {"Name": "private-account"},
+            "Item": {"Name": "private-media", "Path": "/private/library/file"},
+        }
+        with self.assertLogs("integrations.webhooks.emby", level="DEBUG") as logs:
+            EmbyWebhookProcessor().process_payload(payload, self.user)
+        output = " ".join(logs.output)
+        for value in ("private-account", "private-media", "/private/library/file"):
+            self.assertNotIn(value, output)
+        self.assertIn("item_keys", output)
+
+    @patch("app.providers.tmdb.tv_with_seasons")
+    @patch("app.providers.tmdb.find")
+    def test_episode_report_requires_the_registered_server_and_profile(
+        self, find, tv_with_seasons
+    ):
+        find.return_value = {
+            "tv_episode_results": [
+                {"show_id": 1668, "season_number": 1, "episode_number": 1}
+            ],
+            "tv_results": [],
+        }
+        tv_with_seasons.return_value = {
+            "media_id": "1668",
+            "title": "Friends",
+            "image": "",
+            "related": {"seasons": [{"season_number": 1}]},
+            "season/1": {"episodes": [{"episode_number": 1}]},
+        }
+        EmbyAccount.objects.create(
+            user=self.user,
+            server_id="emby-a",
+            emby_user_id="viewer-a",
+            base_url="https://emby.invalid",
+            api_key="test-only",
+        )
+        payload = {
+            "Event": "playback.stop",
+            "Item": {
+                "Type": "Episode",
+                "Name": "Pilot",
+                "SeriesName": "Friends",
+                "ParentIndexNumber": 1,
+                "IndexNumber": 1,
+                "ServerId": "emby-a",
+                "ProviderIds": {"Tvdb": "303821", "Imdb": "tt0583459"},
+            },
+            "PlaybackInfo": {"PlayedToCompletion": True},
+        }
+        reports = EpisodeEvidenceManifest.objects.filter(issuer="emby")
+        for server, viewer in (
+            ("emby-a", ""),
+            ("emby-b", "viewer-a"),
+            ("emby-a", "viewer-b"),
+        ):
+            with self.subTest(server=server, viewer=viewer):
+                event = dict(payload, Server={"Id": server}, User={"Id": viewer})
+                tasks.process_webhook("emby", event, self.user.pk)
+                self.assertFalse(reports.exists())
+        event = dict(payload, Server={"Id": "emby-a"}, User={"Id": "viewer-a"})
+        tasks.process_webhook("emby", event, self.user.pk)
+        self.assertTrue(
+            Episode.ratings.filter(
+                related_season__user=self.user, item__media_id="1668"
+            ).exists()
+        )
+        report = reports.get()
+        self.assertEqual(
+            (report.kind, report.owner_id, report.valid),
+            ("server", self.user.pk, False),
+        )
+        self.assertEqual(
+            report.observations.get().cross_ids, {"tvdb": "303821", "imdb": "tt0583459"}
+        )
 
     @tag("network")
     def test_tv_episode_mark_played(self):

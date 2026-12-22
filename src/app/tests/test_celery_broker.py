@@ -45,7 +45,7 @@ class _FakeRedisClient:
     def __init__(self, data):
         self.data = {key: set(values) for key, values in data.items()}
 
-    def scan_iter(self, match=None):
+    def scan_iter(self, match=None, count=None):
         for key in self.data:
             if match is None or fnmatch.fnmatch(key, match):
                 yield key
@@ -138,6 +138,11 @@ class CeleryTaskPriorityTests(SimpleTestCase):
             with self.subTest(schedule=name):
                 self.assertNotIn("priority", entry.get("options", {}))
 
+    def test_opened_game_lookup_has_priority_on_the_default_queue(self):
+        route = settings.CELERY_TASK_ROUTES["Backfill opened game's YouTube history"]
+        self.assertNotIn("queue", route)
+        self.assertEqual(route["priority"], settings.CELERY_TASK_PRIORITY_INTERACTIVE)
+
 
 class CeleryDispatchRoutingTests(SimpleTestCase):
     """Exercise every non-eager dispatch path against the real route merge."""
@@ -171,6 +176,7 @@ class CeleryDispatchRoutingTests(SimpleTestCase):
         self.background_task = _register("Backfill item metadata")
         self.followup_task = _register("Import from Radarr (Recurring)")
         self.interactive_task = _register("Process media server webhook")
+        self.reconcile_task = _register("Reconcile statistics sync")
         self.fallback_task = _register("Unclassified priority test task")
 
     def _dispatch_and_capture(self, dispatch):
@@ -229,6 +235,27 @@ class CeleryDispatchRoutingTests(SimpleTestCase):
         call = self._dispatch_and_capture(self.fallback_task.delay)
 
         self.assertEqual(self._priority(call), settings.CELERY_TASK_PRIORITY_DEFAULT)
+
+    def test_periodic_reconciler_uses_default_queue_for_direct_and_beat_dispatch(self):
+        self.assertNotIn("queue", settings.CELERY_TASK_ROUTES[self.reconcile_task.name])
+        entry = ScheduleEntry(
+            name="reconcile_statistics_sync",
+            task=self.reconcile_task.name,
+            schedule=60,
+            options={"expires": 60},
+        )
+        scheduler = Scheduler(app=self.app, schedule={}, lazy=True)
+        for dispatch in (
+            self.reconcile_task.delay,
+            lambda: scheduler.apply_async(entry, advance=False),
+        ):
+            with self.subTest(dispatch=dispatch):
+                call = self._dispatch_and_capture(dispatch)
+                queue = call.kwargs.get("queue") or self.app.amqp.default_queue
+                self.assertEqual(queue.name, "celery")
+                self.assertEqual(
+                    self._priority(call), settings.CELERY_TASK_PRIORITY_STATISTICS_SYNC
+                )
 
     def test_explicit_priority_remains_a_contextual_override(self):
         call = self._dispatch_and_capture(
@@ -422,3 +449,31 @@ class RepairCeleryBrokerBindingsTaskTests(SimpleTestCase):
         result = repair_celery_broker_bindings()
 
         self.assertIsNone(result)
+
+
+class CeleryBrokerRepairScanTests(SimpleTestCase):
+    @override_settings(
+        CELERY_BROKER_URL="redis://example:6379/0",
+        CELERY_BROKER_TRANSPORT_OPTIONS={"sep": ":"},
+    )
+    @patch("app.celery_broker.redis.Redis.from_url")
+    def test_repair_scans_a_large_keyspace_in_few_round_trips(self, mock_from_url):
+        """Every cache key is in the same keyspace; ten per call took ~3 s a run."""
+        client = fakeredis.FakeStrictRedis(server=fakeredis.FakeServer())
+        for n in range(5000):
+            client.set(f"cache:{n}", 1)
+        client.sadd("_kombu.binding.celery", "celery::celery")
+        scans = []
+        original_scan = client.scan
+
+        def counting_scan(*args, **kwargs):
+            scans.append(kwargs.get("count"))
+            return original_scan(*args, **kwargs)
+
+        client.scan = counting_scan
+        mock_from_url.return_value = client
+
+        summary = celery_broker.repair_celery_redis_bindings()
+
+        self.assertEqual(summary["keys"], 1)
+        self.assertLessEqual(len(scans), 10)

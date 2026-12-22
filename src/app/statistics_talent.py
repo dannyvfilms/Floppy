@@ -6,10 +6,10 @@ from heapq import nsmallest
 from types import SimpleNamespace
 
 from django.conf import settings
+from django.db import connection
 from django.db.models import Q
 
 from app import credits as credit_helpers
-from app import statistics as stats
 from app.models import (
     CreditRoleType,
     Episode,
@@ -23,12 +23,24 @@ from app.models import (
     PersonGender,
     Studio,
 )
+from app.stats_utils import _format_hours_minutes
 
 logger = logging.getLogger(__name__)
 
 # Controls the maximum items shown in every top-N statistics card.
 # Change this ONE value to resize all top cards simultaneously.
 STATISTICS_TOP_N = 50
+# Scan credits sequentially for dense SQLite watch histories.
+DENSE_CREDIT_SCAN_MIN_ITEMS = 1_000
+DENSE_CREDIT_SCAN_RATIO = 0.8
+# Played items per credit query on the sparse path.
+TALENT_CREDIT_BATCH_SIZE = 500
+# Credited people per gender/name lookup.
+TALENT_PERSON_BATCH_SIZE = 2000
+# When a range credits most known people (All Time on a large library), one
+# sequential read of app_person costs a fraction of a key lookup per person.
+TALENT_PERSON_SCAN_MIN = 10_000
+TALENT_PERSON_SCAN_RATIO = 0.5
 # Cross-type global top-rated heap — intentionally same value but a distinct card.
 STATISTICS_TOP_RATED_OVERALL = 50
 
@@ -69,7 +81,7 @@ def _tv_episode_play_rows(user, start_date, end_date, *, is_all_time=None):
     """Return watched TV episode rows and the season/show items they touch."""
     if is_all_time is None:
         is_all_time = start_date is None and end_date is None
-    episodes_qs = Episode.objects.filter(related_season__user=user)
+    episodes_qs = Episode.objects.filter(Episode.watch_q(), related_season__user=user)
     if not is_all_time:
         if start_date or end_date:
             episodes_qs = episodes_qs.filter(end_date__isnull=False)
@@ -116,6 +128,7 @@ def _tv_episode_play_rows(user, start_date, end_date, *, is_all_time=None):
     if season_item_ids:
         for credit in (
             ItemPersonCredit.objects.filter(item_id__in=season_item_ids)
+            .order_by()
             .values_list("item_id", "role_type", "department", "role", named=True)
             .iterator(chunk_size=500)
         ):
@@ -346,18 +359,24 @@ def _get_person_talent_totals_from_context(user, person, context):
     director_credit_item_ids = set()
     writer_credit_item_ids = set()
 
-    person_credits = ItemPersonCredit.objects.filter(
-        item_id__in=played_item_ids,
-        person_id=person.id,
-    ).values_list(
-        "item_id",
-        "role_type",
-        "department",
-        "role",
-        "sort_order",
-        named=True,
+    # One person has at most a few hundred credits, read through the person
+    # index. Filtering by the played IDs in SQL meant an IN list of every
+    # played item, thousands of index probes that took a minute on slow disks.
+    person_credits = (
+        ItemPersonCredit.objects.filter(person_id=person.id)
+        .order_by()
+        .values_list(
+            "item_id",
+            "role_type",
+            "department",
+            "role",
+            "sort_order",
+            named=True,
+        )
     )
     for credit in person_credits.iterator(chunk_size=500):
+        if credit.item_id not in played_item_ids:
+            continue
         item_media_type = item_media_type_by_id.get(credit.item_id)
         if not item_media_type:
             continue
@@ -497,7 +516,7 @@ def _get_person_talent_totals_from_context(user, person, context):
             "bucket": bucket,
             "plays": int(bucket_plays.get(bucket, 0)),
             "watched_minutes": watched_minutes,
-            "watched_time": stats._format_hours_minutes(
+            "watched_time": _format_hours_minutes(
                 watched_minutes, user.duration_format
             ),
             "unique_movies": unique_movies,
@@ -762,14 +781,17 @@ def _aggregate_top_talent(
     )
     item_media_type_by_id = {}
     item_source_by_id = {}
-    for item_id, media_type_value, source in (
+    show_bucket_by_id = {}
+    for item_id, media_type_value, library_media_type, source in (
         Item.objects.filter(
             id__in=played_item_ids,
         )
-        .values_list("id", "media_type", "source")
+        .values_list("id", "media_type", "library_media_type", "source")
         .iterator(chunk_size=500)
     ):
         item_media_type_by_id[item_id] = media_type_value
+        if library_media_type == MediaTypes.ANIME.value:
+            show_bucket_by_id[item_id] = library_media_type
         item_source_by_id[item_id] = source
 
     cast_actor_ids_by_item = defaultdict(set)
@@ -782,49 +804,108 @@ def _aggregate_top_talent(
     people_by_id = {}
     studios_by_id = {}
 
-    # Project only aggregation fields. A cached select_related queryset keeps a
-    # separate Person instance (including biography) alive for every credit.
-    person_credits = ItemPersonCredit.objects.filter(
-        item_id__in=played_item_ids
-    ).values_list(
-        "item_id",
-        "person_id",
-        "role_type",
-        "role",
-        "department",
-        "sort_order",
-        "person__gender",
-        "person__name",
-        named=True,
+    # Project only aggregation fields, avoiding materialised Person objects.
+    # Sparse histories use the indexed, batched query introduced upstream in
+    # #1855. For dense SQLite histories, a sequential scan avoids repeated
+    # index probes and expensive person-join plans.
+    dense_credit_scan = (
+        connection.vendor == "sqlite"
+        and len(played_item_ids) >= DENSE_CREDIT_SCAN_MIN_ITEMS
+        and len(played_item_ids) >= Item.objects.count() * DENSE_CREDIT_SCAN_RATIO
     )
-    for credit in person_credits.iterator(chunk_size=500):
-        person_names[credit.person_id] = credit.person__name.lower()
-        if credit.role_type == CreditRoleType.CAST.value:
-            item_media_type = item_media_type_by_id.get(credit.item_id)
-            if (
-                item_media_type == MediaTypes.TV.value
-                and not credit_helpers.is_usable_tv_show_credit(
-                    item_source_by_id.get(credit.item_id),
-                    credit.role_type,
-                    credit.sort_order,
-                )
-            ):
+    played_item_id_batches = list(played_item_ids)
+    batch_size = TALENT_CREDIT_BATCH_SIZE
+    if dense_credit_scan:
+        credit_querysets = (ItemPersonCredit.objects.all().order_by(),)
+    else:
+        credit_querysets = (
+            ItemPersonCredit.objects.filter(
+                item_id__in=played_item_id_batches[offset : offset + batch_size]
+            ).order_by()
+            for offset in range(0, len(played_item_id_batches), batch_size)
+        )
+
+    # Credits are read without joining app_person: a person credited on many
+    # titles would be looked up again in every batch (about 2M page reads for
+    # an All Time range on PostgreSQL). Gender and name are read once per
+    # person below.
+    cast_ids_by_item = defaultdict(set)
+    talent_person_ids = set()
+    for person_credit_qs in credit_querysets:
+        person_credits = person_credit_qs.values_list(
+            "item_id",
+            "person_id",
+            "role_type",
+            "role",
+            "department",
+            "sort_order",
+            named=True,
+        )
+        chunk_size = 2000 if dense_credit_scan else batch_size
+        for credit in person_credits.iterator(chunk_size=chunk_size):
+            if dense_credit_scan and credit.item_id not in played_item_ids:
                 continue
-            if credit.person__gender == PersonGender.FEMALE.value:
-                cast_actress_ids_by_item[credit.item_id].add(credit.person_id)
-            else:
-                cast_actor_ids_by_item[credit.item_id].add(credit.person_id)
-            continue
-        if credit.role_type == CreditRoleType.CREW.value:
-            if _is_director_credit(credit):
-                director_ids_by_item[credit.item_id].add(credit.person_id)
-            if _is_writer_credit(credit):
-                writer_ids_by_item[credit.item_id].add(credit.person_id)
+            talent_person_ids.add(credit.person_id)
+            if credit.role_type == CreditRoleType.CAST.value:
+                item_media_type = item_media_type_by_id.get(credit.item_id)
+                if (
+                    item_media_type == MediaTypes.TV.value
+                    and not credit_helpers.is_usable_tv_show_credit(
+                        item_source_by_id.get(credit.item_id),
+                        credit.role_type,
+                        credit.sort_order,
+                    )
+                ):
+                    continue
+                cast_ids_by_item[credit.item_id].add(credit.person_id)
+                continue
+            if credit.role_type == CreditRoleType.CREW.value:
+                if _is_director_credit(credit):
+                    director_ids_by_item[credit.item_id].add(credit.person_id)
+                if _is_writer_credit(credit):
+                    writer_ids_by_item[credit.item_id].add(credit.person_id)
+
+    female_person_ids = set()
+    talent_person_id_list = list(talent_person_ids)
+    if (
+        len(talent_person_id_list) >= TALENT_PERSON_SCAN_MIN
+        and len(talent_person_id_list)
+        >= Person.objects.count() * TALENT_PERSON_SCAN_RATIO
+    ):
+        person_row_sets = (
+            Person.objects.order_by()
+            .values_list("id", "gender", "name")
+            .iterator(chunk_size=TALENT_PERSON_BATCH_SIZE),
+        )
+    else:
+        person_row_sets = (
+            Person.objects.filter(
+                pk__in=talent_person_id_list[offset : offset + TALENT_PERSON_BATCH_SIZE],
+            ).values_list("id", "gender", "name")
+            for offset in range(
+                0, len(talent_person_id_list), TALENT_PERSON_BATCH_SIZE
+            )
+        )
+    for person_rows in person_row_sets:
+        for person_id, gender, name in person_rows:
+            if person_id not in talent_person_ids:
+                continue
+            person_names[person_id] = name.lower()
+            if gender == PersonGender.FEMALE.value:
+                female_person_ids.add(person_id)
+    for item_id, cast_ids in cast_ids_by_item.items():
+        actress_ids = cast_ids & female_person_ids
+        if actress_ids:
+            cast_actress_ids_by_item[item_id] = actress_ids
+        if len(actress_ids) < len(cast_ids):
+            cast_actor_ids_by_item[item_id] = cast_ids - actress_ids
 
     studio_item_ids = movie_item_ids | show_item_ids | game_item_ids
-    studio_credits = ItemStudioCredit.objects.filter(
-        item_id__in=studio_item_ids
-    ).values_list("item_id", "studio_id", "studio__name")
+    studio_credits = (
+        ItemStudioCredit.objects.filter(item_id__in=studio_item_ids)
+        .order_by()
+        .values_list("item_id", "studio_id", "studio__name")
+    )
     for item_id, studio_id, name in studio_credits.iterator(chunk_size=500):
         studio_names[studio_id] = name.lower()
         studio_ids_by_item[item_id].add(studio_id)
@@ -849,6 +930,7 @@ def _aggregate_top_talent(
                 exc,
             )
 
+    minutes_by_role_and_type = defaultdict(Counter)
     actor_counts = Counter()
     actor_minutes = Counter()
     actress_counts = Counter()
@@ -882,18 +964,22 @@ def _aggregate_top_talent(
         for person_id in cast_actor_ids_by_item.get(item_id, ()):
             actor_counts[person_id] += plays
             actor_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("actor", person_id)]["movie"] += watched_minutes
             actor_movie_items[person_id].add(item_id)
         for person_id in cast_actress_ids_by_item.get(item_id, ()):
             actress_counts[person_id] += plays
             actress_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("actress", person_id)]["movie"] += watched_minutes
             actress_movie_items[person_id].add(item_id)
         for person_id in director_ids_by_item.get(item_id, ()):
             director_counts[person_id] += plays
             director_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("director", person_id)]["movie"] += watched_minutes
             director_movie_items[person_id].add(item_id)
         for person_id in writer_ids_by_item.get(item_id, ()):
             writer_counts[person_id] += plays
             writer_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("writer", person_id)]["movie"] += watched_minutes
             writer_movie_items[person_id].add(item_id)
         for studio_id in studio_ids_by_item.get(item_id, ()):
             studio_counts[studio_id] += plays
@@ -909,18 +995,22 @@ def _aggregate_top_talent(
         for person_id in cast_actor_ids_by_item.get(item_id, ()):
             actor_counts[person_id] += plays
             actor_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("actor", person_id)]["game"] += watched_minutes
             actor_game_items[person_id].add(item_id)
         for person_id in cast_actress_ids_by_item.get(item_id, ()):
             actress_counts[person_id] += plays
             actress_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("actress", person_id)]["game"] += watched_minutes
             actress_game_items[person_id].add(item_id)
         for person_id in director_ids_by_item.get(item_id, ()):
             director_counts[person_id] += plays
             director_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("director", person_id)]["game"] += watched_minutes
             director_game_items[person_id].add(item_id)
         for person_id in writer_ids_by_item.get(item_id, ()):
             writer_counts[person_id] += plays
             writer_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("writer", person_id)]["game"] += watched_minutes
             writer_game_items[person_id].add(item_id)
         for studio_id in studio_ids_by_item.get(item_id, ()):
             studio_counts[studio_id] += plays
@@ -936,6 +1026,7 @@ def _aggregate_top_talent(
         if not tv_item_id:
             continue
 
+        show_bucket = show_bucket_by_id.get(tv_item_id, item_media_type_by_id.get(tv_item_id, "tv"))
         season_has_cast_credits = (
             season_item_id in season_items_with_cast_credits
             and season_item_id in season_items_with_usable_credits
@@ -966,6 +1057,7 @@ def _aggregate_top_talent(
         for person_id in actor_ids:
             actor_counts[person_id] += 1
             actor_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("actor", person_id)][show_bucket] += watched_minutes
             actor_show_items[person_id].add(tv_item_id)
 
         actress_ids = cast_actress_ids_by_item.get(
@@ -985,6 +1077,7 @@ def _aggregate_top_talent(
         for person_id in actress_ids:
             actress_counts[person_id] += 1
             actress_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("actress", person_id)][show_bucket] += watched_minutes
             actress_show_items[person_id].add(tv_item_id)
 
         director_ids = director_ids_by_item.get(
@@ -1004,6 +1097,7 @@ def _aggregate_top_talent(
         for person_id in director_ids:
             director_counts[person_id] += 1
             director_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("director", person_id)][show_bucket] += watched_minutes
             director_show_items[person_id].add(tv_item_id)
 
         writer_ids = writer_ids_by_item.get(
@@ -1023,6 +1117,7 @@ def _aggregate_top_talent(
         for person_id in writer_ids:
             writer_counts[person_id] += 1
             writer_minutes[person_id] += watched_minutes
+            minutes_by_role_and_type[("writer", person_id)][show_bucket] += watched_minutes
             writer_show_items[person_id].add(tv_item_id)
 
         for studio_id in studio_ids_by_item.get(tv_item_id, ()):
@@ -1077,14 +1172,17 @@ def _aggregate_top_talent(
         game_items_by_person,
         show_items_by_person,
         mode,
+        role,
+        media_type=None,
     ):
         ranked = nsmallest(
-            limit,
-            counter_obj.items(),
+            1 if media_type else limit,
+            (row for row in counter_obj.items() if not media_type or minutes_by_role_and_type[role, row[0]].get(media_type)),
             key=lambda row: _person_sort_key(
                 row[0],
                 row[1],
-                int(minute_counter.get(row[0], 0)),
+                int(minutes_by_role_and_type[role, row[0]].get(media_type, 0)
+                    if media_type else minute_counter.get(row[0], 0)),
                 movie_items_by_person,
                 game_items_by_person,
                 show_items_by_person,
@@ -1105,7 +1203,13 @@ def _aggregate_top_talent(
             watched_minutes = int(minute_counter.get(person_id, 0))
             unique_movies = len(movie_items_by_person.get(person_id, set()))
             unique_games = len(game_items_by_person.get(person_id, set()))
-            unique_shows = len(show_items_by_person.get(person_id, set()))
+            shows = show_items_by_person.get(person_id, set())
+            unique_shows = len(shows)
+            titles_by_type = Counter(
+                show_bucket_by_id.get(item_id, item_media_type_by_id[item_id])
+                for item_id in shows if item_id in item_media_type_by_id
+            )
+            titles_by_type.update(movie=unique_movies, game=unique_games)
             payload.append(
                 {
                     "name": person.name,
@@ -1114,13 +1218,15 @@ def _aggregate_top_talent(
                     "person_id": person.source_person_id,
                     "plays": int(plays),
                     "watched_minutes": watched_minutes,
-                    "watched_time": stats._format_hours_minutes(
+                    "watched_time": _format_hours_minutes(
                         watched_minutes, user.duration_format
                     ),
                     "unique_movies": unique_movies,
                     "unique_games": unique_games,
                     "unique_shows": unique_shows,
                     "unique_titles": unique_movies + unique_games + unique_shows,
+                    "titles_by_type": dict(titles_by_type),
+                    "minutes_by_type": dict(minutes_by_role_and_type[role, person_id]),
                 },
             )
         return payload
@@ -1169,7 +1275,7 @@ def _aggregate_top_talent(
                     "studio_id": studio.source_studio_id,
                     "plays": int(plays),
                     "watched_minutes": watched_minutes,
-                    "watched_time": stats._format_hours_minutes(
+                    "watched_time": _format_hours_minutes(
                         watched_minutes, user.duration_format
                     ),
                     "unique_movies": unique_movies,
@@ -1180,41 +1286,18 @@ def _aggregate_top_talent(
             )
         return payload
 
+    role_specs = {
+        "top_actors": ("actor", actor_counts, actor_minutes, actor_movie_items, actor_game_items, actor_show_items),
+        "top_actresses": ("actress", actress_counts, actress_minutes, actress_movie_items, actress_game_items, actress_show_items),
+        "top_directors": ("director", director_counts, director_minutes, director_movie_items, director_game_items, director_show_items),
+        "top_writers": ("writer", writer_counts, writer_minutes, writer_movie_items, writer_game_items, writer_show_items),
+    }
     by_sort = {}
     for mode in valid_sort_modes:
         by_sort[mode] = {
-            "top_actors": _sorted_people(
-                actor_counts,
-                actor_minutes,
-                actor_movie_items,
-                actor_game_items,
-                actor_show_items,
-                mode,
-            ),
-            "top_actresses": _sorted_people(
-                actress_counts,
-                actress_minutes,
-                actress_movie_items,
-                actress_game_items,
-                actress_show_items,
-                mode,
-            ),
-            "top_directors": _sorted_people(
-                director_counts,
-                director_minutes,
-                director_movie_items,
-                director_game_items,
-                director_show_items,
-                mode,
-            ),
-            "top_writers": _sorted_people(
-                writer_counts,
-                writer_minutes,
-                writer_movie_items,
-                writer_game_items,
-                writer_show_items,
-                mode,
-            ),
+            key: _sorted_people(*spec[1:], mode, spec[0])
+            for key, spec in role_specs.items()
+        } | {
             "top_studios": _sorted_studios(
                 studio_counts,
                 studio_minutes,
@@ -1229,5 +1312,12 @@ def _aggregate_top_talent(
     return {
         "sort_by": sort_by,
         "by_sort": by_sort,
+        "highlights_by_type": {
+            kind: {
+                key: _sorted_people(*spec[1:], "time", spec[0], media_type=kind)
+                for key, spec in role_specs.items() if key != "top_writers"
+            }
+            for kind in ("movie", "tv", "anime")
+        },
         **selected_payload,
     }

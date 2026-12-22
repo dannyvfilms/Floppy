@@ -10,7 +10,7 @@ from django.db.models import Prefetch
 from django.utils import timezone
 from simple_history.utils import bulk_create_with_history, bulk_update_with_history
 
-from app import cache_utils
+from app import cache_utils, metadata_utils
 from app.models import TV, Item, MediaTypes, Season, Sources, Status
 from app.providers import services, tmdb, tvdb
 from events.models import Event
@@ -27,28 +27,35 @@ TVMAZE_MAP_CACHE_VERSION = 4
 MIN_VALID_RELEASE_YEAR = 1900
 
 
-def _clear_tv_time_left_cache(media_id, source, user_ids=None):
-    """Invalidate cached time-left values for users tracking a TV show."""
-    if not media_id or not source:
-        return
+def _evict_cached_metadata(tv_item, season_numbers=(), *, show=True):
+    """Drop cached provider payloads so this check reads current air dates.
 
-    if user_ids is None:
-        tv_user_ids = TV.objects.filter(
-            item__media_id=media_id,
-            item__source=source,
-            item__media_type=MediaTypes.TV.value,
-        ).values_list("user_id", flat=True)
-        season_user_ids = Season.objects.filter(
-            item__media_id=media_id,
-            item__source=source,
-            item__media_type=MediaTypes.SEASON.value,
-        ).values_list("user_id", flat=True)
-        user_ids = sorted(set(tv_user_ids).union(season_user_ids))
-    else:
-        user_ids = sorted(set(user_ids))
-
-    for user_id in user_ids:
-        cache_utils.clear_time_left_cache_for_user(user_id)
+    Provider metadata is cached for 12 to 24 hours, and a check that reads it
+    can miss a season the provider added, or dated, since (#1531). Only shows
+    selected for a check come through here, and each is about to be fetched.
+    """
+    show_keys = metadata_utils.provider_metadata_cache_keys(
+        tv_item.source,
+        MediaTypes.TV.value,
+        tv_item.media_id,
+    )
+    keys = list(show_keys) if show else []
+    for season_number in season_numbers:
+        # TVDB's season keys include the series payload; keep the one just fetched.
+        keys.extend(
+            key
+            for key in metadata_utils.provider_metadata_cache_keys(
+                tv_item.source,
+                MediaTypes.SEASON.value,
+                tv_item.media_id,
+                season_number=season_number,
+            )
+            if show or key not in show_keys
+        )
+    try:
+        cache.delete_many(keys)
+    except Exception:
+        logger.warning("Could not clear cached metadata for %s", tv_item, exc_info=True)
 
 
 def process_tv(tv_item, events_bulk, tv_metadata=None, force_seasons=None):
@@ -60,6 +67,9 @@ def process_tv(tv_item, events_bulk, tv_metadata=None, force_seasons=None):
     logger.info("Processing TV show: %s", tv_item)
 
     try:
+        if tv_metadata is None:
+            _evict_cached_metadata(tv_item)
+
         seasons_to_process = get_seasons_to_process(
             tv_item,
             tv_metadata=tv_metadata,
@@ -69,6 +79,9 @@ def process_tv(tv_item, events_bulk, tv_metadata=None, force_seasons=None):
         if not seasons_to_process:
             logger.info("%s - No seasons need processing", tv_item)
             return True
+
+        if tv_metadata is None:
+            _evict_cached_metadata(tv_item, seasons_to_process, show=False)
 
         process_tv_seasons(
             tv_item,
@@ -146,15 +159,20 @@ def get_seasons_to_process(tv_item, tv_metadata=None, force_seasons=None):
             or season_num in seasons_with_refreshable_events
         ]
 
-    if not seasons_to_process:
-        return []
-
+    # One line per checked show: it separates "the provider has no new season"
+    # from "the show was never checked" when a season is missing (#1531).
     logger.info(
-        "%s - Processing %d seasons (Next episode season: %s)",
+        "%s - Provider seasons %s, seasons with events %s, processing %s "
+        "(Next episode season: %s)",
         tv_item,
-        len(seasons_to_process),
+        sorted(season_numbers),
+        sorted(seasons_with_events),
+        sorted(seasons_to_process),
         next_episode_season,
     )
+
+    if not seasons_to_process:
+        return []
 
     return seasons_to_process
 
@@ -223,7 +241,11 @@ def process_tv_seasons(tv_item, seasons_to_process, events_bulk):
             item_changes = True
 
     if item_changes:
-        _clear_tv_time_left_cache(tv_item.media_id, tv_item.source)
+        cache_utils.clear_show_view_caches(
+            tv_item.media_id,
+            tv_item.source,
+            cache_utils.EPISODE_DETAILS,
+        )
 
     reopen_completed_tv_with_new_seasons(tv_item, processed_season_items, events_bulk)
 
@@ -366,6 +388,13 @@ def reopen_completed_tv_with_new_seasons(tv_item, season_items, events_bulk):
                 default_user=tv.user,
                 default_change_reason="New season announced",
             )
+            # bulk writes send no save signal: refresh the user's library
+            # pages, Home and Statistics the way a save would.
+            from app import signals
+
+            signals._handle_media_cache_change(
+                tv.user_id, MediaTypes.TV.value, reason="tv_reopened"
+            )
             logger.info(
                 "%s - Reopened TV for user %s and created %d planning seasons",
                 tv_item,
@@ -407,6 +436,7 @@ def process_season_episodes(item, metadata, events_bulk, tv_metadata=None):
     items_to_update = []
     new_items = []
     earliest_release = None
+    undated_count = 0
 
     for episode in metadata["episodes"]:
         episode_number = episode["episode_number"]
@@ -463,6 +493,8 @@ def process_season_episodes(item, metadata, events_bulk, tv_metadata=None):
         release_datetime = (
             episode_datetime if episode_datetime.year > MIN_VALID_RELEASE_YEAR else None
         )
+        if release_datetime is None:
+            undated_count += 1
 
         if release_datetime is not None and (
             earliest_release is None or release_datetime < earliest_release
@@ -490,6 +522,13 @@ def process_season_episodes(item, metadata, events_bulk, tv_metadata=None):
         if updated and episode_item not in new_items:
             items_to_update.append(episode_item)
 
+    logger.info(
+        "%s - %d episodes from the provider, %d without an air date",
+        item,
+        len(metadata["episodes"]),
+        undated_count,
+    )
+
     if new_items:
         Item.objects.bulk_create(new_items, batch_size=100)
 
@@ -500,13 +539,60 @@ def process_season_episodes(item, metadata, events_bulk, tv_metadata=None):
             batch_size=100,
         )
 
+    # An episode the provider no longer lists (dropped, or renumbered away)
+    # keeps its Item, since plays may point at it, but loses its air date:
+    # once cleanup_invalid_events removes its calendar event, the released
+    # episode count falls back to dated episode Items and would count it.
+    removed_count = 0
+    unlisted = Item.objects.filter(
+        media_id=item.media_id,
+        source=item.source,
+        media_type=MediaTypes.EPISODE.value,
+        season_number=item.season_number,
+        release_datetime__isnull=False,
+    ).exclude(episode_number__in=episode_numbers)
+    if unlisted.exists():
+        declared_count = _declared_episode_count(tv_metadata, item.season_number)
+        if declared_count == len(set(episode_numbers)):
+            removed_count = unlisted.update(release_datetime=None)
+            logger.info(
+                "%s - %d episode(s) no longer listed by the provider, "
+                "air date cleared",
+                item,
+                removed_count,
+            )
+        else:
+            # A truncated or partial episode list looks exactly like a
+            # removal; only the show's own season count tells them apart.
+            logger.warning(
+                "%s - provider lists %d episode(s) but declares %s for the "
+                "season; keeping air dates of unlisted episodes",
+                item,
+                len(set(episode_numbers)),
+                declared_count,
+            )
+
     season_release_updated = False
     if earliest_release is not None and item.release_datetime != earliest_release:
         item.release_datetime = earliest_release
         item.save(update_fields=["release_datetime"])
         season_release_updated = True
 
-    return bool(new_items or items_to_update or season_release_updated)
+    return bool(
+        new_items or items_to_update or removed_count or season_release_updated
+    )
+
+
+def _declared_episode_count(tv_metadata, season_number):
+    """Return the episode count the show payload declares for a season, or None."""
+    seasons = ((tv_metadata or {}).get("related") or {}).get("seasons") or []
+    for season in seasons:
+        if season.get("season_number") == season_number:
+            try:
+                return int(season.get("episode_count"))
+            except (TypeError, ValueError):
+                return None
+    return None
 
 
 _TVMAZE_ENTRY_UNSET = object()

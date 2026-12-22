@@ -100,6 +100,12 @@ def metadata(media_id, media_type):
         details,
         fallback_max_progress=fallback_max_progress,
     )
+    if media_type == MediaTypes.MANGA.value:
+        response["max_progress_volumes"] = custom_metadata.manual_max_progress_volumes(
+            item,
+            details,
+            fallback_max_progress=response.get("max_progress_volumes"),
+        )
     return response
 
 

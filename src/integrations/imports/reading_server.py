@@ -1,6 +1,6 @@
-"""Shared pieces for the self-hosted reading servers (Komga, Kavita).
+"""Shared pieces for the self-hosted reading servers (Komga, Kavita, BookOrbit).
 
-Both servers sync reading progress the same way: poll with a stored key, match
+The servers sync reading progress the same way: poll with a stored key, match
 each book or series to an item, write progress without overriding a status the
 user chose, and record health on the account. Each server keeps only its own
 client, matching rules and link table.
@@ -21,9 +21,12 @@ from app.models import Item, Sources, Status
 from app.services.synced_status import keep_held_status
 from integrations import connection_health, import_progress
 from integrations.imports.helpers import (
+    SELF_HOSTED_SYNC_TIMEOUT,
     ConnectionAuthError,
     MediaImportError,
     decrypt_or_raise,
+    retry_on_lock,
+    save_tracked_entry,
 )
 from integrations.imports.koreader import KoreaderImporter
 from integrations.safe_fetch import SelfHostedUrlError, send_to_self_hosted
@@ -34,7 +37,7 @@ logger = logging.getLogger(__name__)
 SYNC_OVERLAP = timedelta(minutes=5)
 
 
-def request_json(service, method, url, **kwargs):
+def request_json(service, method, url, *, timeout=SELF_HOSTED_SYNC_TIMEOUT, **kwargs):
     """Call a self-hosted server and return its JSON body.
 
     A rejected key raises ``ConnectionAuthError`` (the only failure that may
@@ -45,7 +48,7 @@ def request_json(service, method, url, **kwargs):
         response = send_to_self_hosted(
             getattr(requests, method),
             url,
-            timeout=20,
+            timeout=timeout,
             **kwargs,
         )
     except SelfHostedUrlError as error:
@@ -124,11 +127,13 @@ def write_reading_progress(
         getattr(existing, field) == value for field, value in defaults.items()
     ):
         return None
-    model.objects.update_or_create(
-        user=user,
-        item=item,
-        defaults=defaults,
-        create_defaults={**defaults, "entry_source": entry_source},
+    save_tracked_entry(
+        model,
+        user,
+        item,
+        existing,
+        defaults,
+        {**defaults, "entry_source": entry_source},
     )
     return existing is None
 
@@ -232,22 +237,29 @@ class ReadingServerImporter(KoreaderImporter):
         ``write(item)`` returns what ``write_reading_progress`` returns.
         """
         link = links.get(key)
-        item = resolve_item() if force_resolve else (link.item if link else resolve_item())
+        # A SQLite lock can fail a write at once, so retry each write step.
+        item = (
+            retry_on_lock(resolve_item)
+            if force_resolve or not link
+            else link.item
+        )
         if item is None:
             self.warnings.append(f"Could not match {self.service} item {label}")
             counts["skipped"] += 1
             return
         if link and link.item_id != item.id:
             link.item = item
-            link.save(update_fields=["item"])
+            retry_on_lock(lambda: link.save(update_fields=["item"]))
         if link is None and key:
-            links[key] = self.link_model.objects.update_or_create(
-                user=self.user,
-                **{self.link_field: key},
-                defaults={"item": item},
+            links[key] = retry_on_lock(
+                lambda: self.link_model.objects.update_or_create(
+                    user=self.user,
+                    **{self.link_field: key},
+                    defaults={"item": item},
+                ),
             )[0]
 
-        result = write(item)
+        result = retry_on_lock(lambda: write(item))
         if result is None:
             counts["skipped"] += 1
             return

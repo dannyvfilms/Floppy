@@ -39,7 +39,12 @@ class ItemProviderLink(models.Model):
             "provider_media_type",
             "provider_media_id",
             "season_number",
+            "episode_offset",
         ]
+        # Several flat MAL entries can occupy one grouped season at different
+        # episode offsets (e.g. specials in season 0), so the provider lookup
+        # key includes the offset. Season-item links carry no offset and must
+        # stay unique per season regardless, hence the conditional constraint.
         constraints = [
             UniqueConstraint(
                 fields=["item", "provider", "provider_media_type", "season_number"],
@@ -51,8 +56,21 @@ class ItemProviderLink(models.Model):
                     "provider_media_type",
                     "provider_media_id",
                     "season_number",
+                    "episode_offset",
                 ],
                 name="%(app_label)s_%(class)s_unique_provider_lookup",
+            ),
+            UniqueConstraint(
+                fields=[
+                    "provider",
+                    "provider_media_type",
+                    "provider_media_id",
+                    "season_number",
+                ],
+                condition=models.Q(
+                    provider_media_type=MediaTypes.SEASON.value,
+                ),
+                name="%(app_label)s_%(class)s_unique_provider_lookup_season",
             ),
         ]
         indexes = [
@@ -158,6 +176,7 @@ class MetadataBackfillField(models.TextChoices):
     GAME_LENGTHS = "game_lengths", "Game Lengths"
     TRAKT_POPULARITY = "trakt_popularity", "Trakt Popularity"
     IGDB_RATINGS = "igdb_ratings", "IGDB Ratings"
+    GAME_GROUPS = "game_groups", "Game Groups"
     WATCH_PROVIDERS = "watch_providers", "Watch Providers"
     EXTERNAL_IDS = "external_ids", "External IDs"
     STUDIOS = "studios", "Studios"
@@ -185,6 +204,10 @@ class MetadataBackfillState(models.Model):
     last_success_at = models.DateTimeField(null=True, blank=True)
     last_error = models.TextField(blank=True, default="")
     give_up = models.BooleanField(default=False)
+    # True when the last failure was the provider saying this identifier will
+    # never resolve (400/404/410/422), as opposed to an outage or an empty
+    # answer that a later retry might fill in.
+    terminal = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -408,6 +431,9 @@ class ItemStudioCredit(models.Model):
         related_name="item_credits",
     )
     sort_order = models.PositiveIntegerField(null=True, blank=True)
+    # What the company did, when the provider says (IGDB: developer, publisher,
+    # porting, supporting). Empty means unknown, as for every older row.
+    role = models.CharField(max_length=16, blank=True, default="")
 
     class Meta:
         """Meta options for the model."""

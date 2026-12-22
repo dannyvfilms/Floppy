@@ -5,6 +5,34 @@ had in production. This records what the cost actually was, what removed it,
 which history paths are still proportional to the history rather than to the
 response, and how index invalidation stays correct under concurrency.
 
+## History genre filters
+
+`GET /api/v1/history/genres/` includes `genre_groups`, a map from media type to
+the explicit and implied genre names associated with the viewer’s tracked
+items. The endpoint still returns the flat `genres` and `implied_genres` lists
+used by older clients.
+
+Django web and Expo send combined selections in `genre_any`. Any comma-separated name can
+match either genre field, case-insensitively. The activity feed, day overflow,
+release-date feed and saved History views use the same filter key. Existing
+`genre` and `implied_genre` parameters keep their field-specific semantics.
+
+## Django History refresh
+
+The mounted web feed requests the same History route with `format=json` after a
+filter is applied. The response preserves the server's pagination and long-day row
+limits. Only List requests and resolves wide artwork for its visible entries and
+subsequent day pages. Grid uses the existing responsive card markup. Browser
+navigation URLs omit the transport parameter, and the server still renders the
+grid and filter when the React feed cannot mount.
+
+Music listens remain separate in the day cache. Grid requests group matching
+listens by album and day before applying the entry window, so counts and time
+ranges include plays beyond the first page. List requests and flat API results
+retain individual plays. The day endpoint uses the same layout and offsets as
+the first page. Grouping changes presentation only; statistics and activity
+sessions continue to read the individual listens.
+
 ## Index invalidation and the era token
 
 Typed indexes (history narrowed to media types) used to be tracked in a
@@ -45,12 +73,57 @@ row commit reads pre-write rows and republishes them under the new era. The
 next invalidation (any save) or staleness timer repairs it; this window
 existed before the era protocol and is unchanged by it.
 
+Day refreshes are deduped per set of days (`_refresh_dedupe_key`): while one
+is queued or running, another request for the same days is not queued. Such a
+request leaves a marker (`_refresh_rerun_key`) instead of vanishing. The
+refresh reads the marker before it reads rows and again when it finishes; a
+marker that appeared in between means a change landed after its read, so it
+queues one more pass. A marker already there at the start is covered by the
+read and is cleared. A finishing refresh releases only its own dedupe key, and
+the style lock only while that lock still names it, so a request for other
+days that is still waiting keeps its lock. Regression:
+`app.tests.test_history_refresh_rerun`.
+
 Regression: `app.tests.test_history_index_race_safety` drives the original
 interleavings deterministically (patched cache/build calls, never sleeps):
 lost-registry registrations, invalidation between row read and publish,
 publication with a retired token, era-key eviction, registry loss, full and
 day invalidation, style/user isolation, empty indexes, and a bounded
 repeated schedule.
+
+## A missing index and which days stay warm
+
+The month view reads only the index days that start with its month; the
+previous and next month links are calendar arithmetic. So when no index is
+cached for the user and style (six quiet hours, a Redis restart, an eviction),
+`get_month_history` answers from `build_history_index(..., window=(first, last))`,
+which runs the same per-source day queries restricted to that month (games in
+repeats style by span overlap, so a play crossing midnight or a month boundary
+still lists every day). It schedules the whole-history build in the background
+once (`schedule_history_refresh`, deduplicated by the refresh lock, never
+inline) and **never publishes the month list as the index**: readers treat the
+index key as every day that exists, so a month-only list there would empty
+every other month. If the task queue is down, each request keeps answering
+from its month. The era protocol is untouched: the background build captures
+its era before reading rows, as before. On a 9,600-day fixture this took the
+cold-index month request from 84 to 145 ms of CPU (the whole library, read
+per source) to about 8 ms, and its peak allocation from 1.7 MiB to 0.3 MiB.
+The anniversary view, the paged API view and Statistics highlights still
+build the whole index when it is missing; they need every year.
+
+Day payloads are built ahead of a visit only for the **style the user reads**
+(`game_logging_style`) and only for the **recent window**:
+`history_coverage_day_keys` keeps the days of the last
+`HISTORY_COVERAGE_WINDOW_DAYS` (62, the current and previous month) and never
+fewer than one page, so someone who has been away still finds their latest
+page warm. Every older day, and every day of the other style, is built by the
+reader the first time a page asks for it and then lives for its TTL. A write
+still invalidates both styles: the user's style keeps its old payloads
+readable until the scheduled rebuild replaces them; the other style's changed
+days and its index are deleted at once (`history_rebuild_styles`), so it is
+never served from before the write. A style switch therefore starts cold and
+correct. `HISTORY_COVERAGE_WINDOW_DAYS=0` warms every day again and
+`HISTORY_COVERAGE_BOTH_STYLES=true` warms both styles again.
 
 ## What production showed
 
@@ -204,6 +277,15 @@ dictionaries rather than O(response).
 
 ## Measuring it
 
+Metadata language repair retains History caches when provider responses leave
+`title`, `original_title`, and `localized_title` unchanged. Synopsis is not stored
+in History cards. A changed title invalidates both History styles for every
+tracking owner of the repaired item, once per batch, and requests the existing
+default-style refresh. Earlier title writes are flushed even when a later fetch
+fails or a preference reset ends the batch. Language agreement, the second
+post-fetch preference check, cursor/backoff, and bulk continuation routing remain
+unchanged. Regressions live in `app.tests.test_metadata_language_repair`.
+
 `scripts/history_request_memory.py` runs inside the disposable benchmark
 container and reports the serving worker's RSS/PSS/private/anonymous around a
 request, with the response hash beside it so a candidate can be compared on
@@ -213,6 +295,22 @@ It deliberately does not warm up the scenario it measures. glibc keeps a grown
 arena, so a warm-up request moves the whole cost into an unmeasured call and
 leaves every later delta reading ~0 -- which is exactly how this cost stayed
 invisible in earlier aging runs.
+
+## Episode activity calendars
+
+A published episode address in a season card or History opens the signed-in viewer's completed watches across its current linked titles. The web calendar and the API use the same dates, notes and physical play IDs. Older clients can supply an exact provider episode coordinate. When multiple retained source records match that coordinate, the service requests the permanent address. The separate change log preserves the original tracking operations.
+
+## Movie rewatches
+
+The day index and range builder count each dated movie play once. A tracker with no play rows uses its own date. The owner, title and child dates are selected together, including for rewatches with the same timestamp. Moving or deleting a watch refreshes the affected dates in both History views. The global History API returns negative `instance_id` values for concrete movie plays and positive ones for legacy trackers. Send the returned value unchanged when editing or deleting an entry. The API also returns `record_type` and accepts a positive physical play ID with `record_type=movie_play`. Rating and status belong to the tracker.
+
+A completed flat anime movie with an individually addressed watch or a bound
+server play appears once on its watch date. The API returns `media_type=anime`
+and `record_type=anime_movie_play` for its date, rating and delete actions. A
+viewer's private server correction changes the displayed title. Unlinking the
+source leaves the viewing minutes on that day, labeled "Unlinked watch". The
+watch ID and runtime continue to identify the original play. Other flat anime
+entries still expand progress into episodes dated by their change log.
 
 ## The same columns in the import preload
 

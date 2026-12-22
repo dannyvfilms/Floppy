@@ -11,9 +11,73 @@ from app.services import metadata_resolution
 
 logger = logging.getLogger(__name__)
 
+# Stable presentation categories for Related Titles (#2335). Providers return
+# relationship keys that are sometimes display names (a Hardcover series name,
+# a TMDB collection name); those normalize to ``series``/``collections`` here
+# so the viewer's per-media-type display mode never keys off a heading.
+RELATED_CATEGORY_LABELS = {
+    "series": "Series",
+    "other_editions": "Other Editions",
+    "collections": "Collections",
+    "sequels": "Sequels",
+    "prequels": "Prequels",
+    "parent_game": "Parent game",
+    "expansions": "Expansions",
+    "standalone_expansions": "Standalone expansions",
+    "expanded_games": "Expanded games",
+    "dlcs": "DLCs",
+    "remakes": "Remakes",
+    "remasters": "Remasters",
+    "soundtracks": "Soundtracks",
+    "similar": "Similar media",
+    "related": "Related media",
+    "related_anime": "Related anime",
+    "related_manga": "Related manga",
+    "related_games": "Related games",
+}
+RELATED_CATEGORY_ORDER = tuple(RELATED_CATEGORY_LABELS)
+
+_KNOWN_RELATED_KEYS = frozenset(RELATED_CATEGORY_LABELS) | {"recommendations"}
+
+_SUPPORTED_RELATED_CATEGORIES = {
+    MediaTypes.BOOK.value: ("series", "other_editions"),
+    MediaTypes.MANGA.value: ("related_manga", "series"),
+    MediaTypes.COMIC.value: ("series", "related"),
+    MediaTypes.MOVIE.value: ("collections", "sequels", "prequels", "similar", "related", "remakes"),
+    MediaTypes.TV.value: ("similar", "related", "sequels", "prequels"),
+    MediaTypes.ANIME.value: ("related_anime", "similar", "related"),
+    MediaTypes.GAME.value: (
+        "parent_game", "expansions", "standalone_expansions", "expanded_games", "dlcs",
+        "remakes", "remasters", "soundtracks", "collections", "sequels",
+    ),
+    MediaTypes.SEASON.value: ("similar", "related"),
+}
+
+
+def related_category(name, media_type=None):
+    """Map a provider relationship key to its stable presentation category."""
+    key = str(name or "")
+    if key in _KNOWN_RELATED_KEYS:
+        return key
+    if media_type == MediaTypes.MOVIE.value:
+        return "collections"
+    return "series"
+
+
+def supported_related_categories(media_type):
+    """Categories a media type can carry, even when this title has none."""
+    return list(_SUPPORTED_RELATED_CATEGORIES.get(str(media_type or ""), ()))
+
 
 def enrich_detail_seasons(
-    media_metadata, *, media_id, source, user, detail_item, render_secondary_only
+    media_metadata,
+    *,
+    media_id,
+    source,
+    user,
+    detail_item,
+    render_secondary_only,
+    language=None,
 ):
     """Enrich season metadata in place; defer provider card fetches to the fragment."""
     details = media_metadata.get("details")
@@ -38,9 +102,8 @@ def enrich_detail_seasons(
                 media_id,
                 source,
                 [0],
-                language=metadata_resolution.metadata_language_default(
-                    user, detail_item
-                ),
+                language=language
+                or metadata_resolution.metadata_language_default(user, detail_item),
             )
             if isinstance(specials_metadata, dict) and specials_metadata.get(
                 "season/0"
@@ -76,9 +139,8 @@ def enrich_detail_seasons(
                     media_id,
                     source,
                     season_numbers,
-                    language=metadata_resolution.metadata_language_default(
-                        user, detail_item
-                    ),
+                    language=language
+                    or metadata_resolution.metadata_language_default(user, detail_item),
                 )
             except services.ProviderAPIError:
                 grouped_season_metadata = None
@@ -152,8 +214,19 @@ def drop_recommendations_if_hidden(request, metadata):
         }
 
 
-def enrich_detail_related_cards(request, media_metadata, *, media_type, tracking_user):
-    """Attach tracking and season labels using the owner selected by the view."""
+def enrich_detail_related_cards(
+    request,
+    media_metadata,
+    *,
+    media_type,
+    tracking_user,
+    preloaded_seasons=None,
+):
+    """Attach tracking and season labels using the owner selected by the view.
+
+    ``preloaded_seasons`` are the viewer's season rows the page already loaded
+    with their episodes; the season cards reuse them.
+    """
     for section_name, related_items in media_metadata["related"].items():
         if related_items:
             enriched_related_items = helpers.enrich_items_with_user_data(
@@ -161,6 +234,9 @@ def enrich_detail_related_cards(request, media_metadata, *, media_type, tracking
                 related_items,
                 section_name=section_name,
                 user=tracking_user,
+                preloaded_seasons=(
+                    preloaded_seasons if section_name == "seasons" else None
+                ),
                 library_media_type=(
                     MediaTypes.ANIME.value
                     if media_type == MediaTypes.ANIME.value

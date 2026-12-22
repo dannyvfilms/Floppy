@@ -13,9 +13,19 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from app import history_cache
-from app.models import Album, BasicMedia, Episode, Season
+from app.card_events import add_card_update
+from app.models import (
+    Album,
+    BasicMedia,
+    Episode,
+    Item,
+    MediaTypes,
+    PodcastShowTracker,
+    Season,
+)
 from app.services.episode_scores import rate_episode
 from integrations.state.ratings import rating_edit
+from users import rating_scales
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +76,41 @@ def update_media_score(request, media_type, instance_id):
     score_raw = request.POST.get("score")
     toggle = request.POST.get("toggle")
     score = None
+    pending_rating = None
+    keeps_score = False
+    if request.POST.get("criteria_submitted") and request.user.custom_rating_scale_id:
+        # Custom scale: the chip popup sends one value per criterion.
+        body = {
+            "criteria": {
+                key[len("criterion:"):]: value
+                for key, value in request.POST.items()
+                if key.startswith("criterion:")
+            },
+            "score": score_raw or None,
+            "score_is_manual": request.POST.get("score_is_manual"),
+        }
+        pending_rating, rating_error = rating_scales.criteria_from_body(
+            request.user,
+            body,
+            media,
+        )
+        if rating_error:
+            return HttpResponseBadRequest(rating_error)
+        score_raw = None if body["score"] is None else str(body["score"])
+        # Nothing filled in on an entry with only a historical score: leave it alone.
+        keeps_score = pending_rating is None
+        toggle = None
+    elif request.user.custom_rating_scale_id and (score_raw or "").strip() not in {"", "null"}:
+        # A flat score on a custom scale is a manual override of the calculation.
+        existing = rating_scales.get_entry_rating(media)
+        if existing is not None:
+            pending_rating = {
+                "user": request.user,
+                "values": {k: Decimal(str(v)) for k, v in existing.values.items()},
+                "computed": existing.computed_score,
+                "manual": True,
+                "scale": existing.scale,
+            }
     if score_raw is not None:
         score_raw = score_raw.strip()
         if score_raw and score_raw.lower() != "null":
@@ -80,7 +125,9 @@ def update_media_score(request, media_type, instance_id):
     if toggle and score is not None and media.score == score:
         score = None
 
-    media.score = score
+    if not keeps_score:
+        media.score = score
+    media._pending_entry_rating = pending_rating
     media.save()
     logger.info(
         "%s score updated to %s",
@@ -88,12 +135,20 @@ def update_media_score(request, media_type, instance_id):
         score,
     )
 
+    # The slot id on the posting page carries the library/route type, while the
+    # score URL now carries the concrete tracking type. For a grouped anime
+    # show (a TV row in the anime bucket) those differ ("tv" vs "anime"), so
+    # render the slot with the library type or its OOB swap target won't match.
+    slot_media_type = media_type
+    if media.item.media_type == MediaTypes.TV.value and media.item.library_media_type:
+        slot_media_type = media.item.library_media_type
+
     chip_html = render_to_string(
         "app/components/detail_score_chip_slot.html",
         {
             "media": media.item,
             "current_instance": media,
-            "media_type": media_type,
+            "media_type": slot_media_type,
             "user": request.user,
             "user_medias": [media],
             "public_view": False,
@@ -105,7 +160,7 @@ def update_media_score(request, media_type, instance_id):
     card_rating_html = render_to_string(
         "app/components/media_card_rating_oob.html",
         {
-            "media_instance_id": media.id,
+            "item": media.item,
             "rating_media_type": media.item.media_type,
             "rating_value": media.formatted_score,
             "rate_url": reverse(
@@ -116,7 +171,78 @@ def update_media_score(request, media_type, instance_id):
         },
         request=request,
     )
-    return HttpResponse(chip_html + card_rating_html)
+    return add_card_update(
+        HttpResponse(chip_html + card_rating_html),
+        media.item,
+        media,
+        request.user,
+    )
+
+
+@require_POST
+def update_podcast_show_score(request, tracker_id):
+    """Update the user's score for a podcast show tracker.
+
+    Podcasts are rated per show, so this cannot go through update_media_score,
+    which would look the id up among episode plays.
+    """
+    tracker = get_object_or_404(
+        PodcastShowTracker.objects.select_related("show"),
+        id=tracker_id,
+        user=request.user,
+    )
+
+    score_raw = (request.POST.get("score") or "").strip()
+    score = None
+    if score_raw and score_raw.lower() != "null":
+        try:
+            score = Decimal(score_raw)
+        except (InvalidOperation, TypeError):
+            return HttpResponseBadRequest("Invalid score.")
+        score = request.user.scale_score_for_storage(score)
+        if score is None:
+            return HttpResponseBadRequest("Invalid score.")
+    if request.POST.get("toggle") and score is not None and tracker.score == score:
+        score = None
+
+    tracker.score = score
+    tracker.save(update_fields=["score", "updated_at"])
+    logger.info("%s score updated to %s", tracker.show, score)
+
+    item = Item.objects.filter(
+        media_id=tracker.show.podcast_uuid,
+        source=tracker.show.source,
+        media_type=MediaTypes.PODCAST.value,
+    ).first()
+    chip_html = render_to_string(
+        "app/components/detail_score_chip_slot.html",
+        {
+            "media": item,
+            "current_instance": tracker,
+            "media_type": MediaTypes.PODCAST.value,
+            "user": request.user,
+            "user_medias": [tracker],
+            "public_view": False,
+            "csrf_token": request.META.get("CSRF_COOKIE", ""),
+            "score_chip_slot_oob": True,
+        },
+        request=request,
+    )
+    card_rating_html = ""
+    if item:
+        card_rating_html = render_to_string(
+            "app/components/media_card_rating_oob.html",
+            {
+                "item": item,
+                "rating_media_type": MediaTypes.PODCAST.value,
+                "rating_value": tracker.score,
+                "rate_url": reverse("update_podcast_show_score", args=[tracker.id]),
+                "user": request.user,
+            },
+            request=request,
+        )
+    response = HttpResponse(chip_html + card_rating_html)
+    return add_card_update(response, item, tracker, request.user) if item else response
 
 
 @login_required

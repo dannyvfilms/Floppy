@@ -4,7 +4,8 @@ import requests
 from django.conf import settings
 from django.core.cache import cache
 from django.db import models, transaction
-from django.db.models import Count, F, Max, OuterRef, Prefetch, Q, Subquery
+from django.db.models import Count, F, Max, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
 from django.urls import reverse
 
 from app.models import Item, MediaTypes, Sources
@@ -26,12 +27,48 @@ IGDB_CAROUSEL_FAILURE_TTL = 60 * 5
 MIN_ARTWORK_ASPECT_RATIO = 1.5
 MAX_ARTWORK_ASPECT_RATIO = 1.778
 
+LINK_VISIBLE_VISIBILITIES = ("public", "unlisted")
+
+
+def list_membership_item_ids(item, viewer):
+    """Return the item's viewer-scoped manual-list membership addresses."""
+    from app.services.floppy_identity import identity_for_item, member_item_ids
+
+    identity = identity_for_item(item)
+    if identity and (identity.has_relationships or identity.shared_group_id):
+        return member_item_ids(identity, viewer)
+    return (item.pk,)
+
+
+def _list_membership_query(item, viewer):
+    return Q(item=item) | Q(
+        custom_list__is_smart=False,
+        item_id__in=list_membership_item_ids(item, viewer),
+    )
+
 
 class CustomListManager(models.Manager):
     """Manager for custom lists."""
 
     def get_user_lists(self, user, search=""):
-        """Return the custom lists that the user owns or collaborates on."""
+        """Return the custom lists the user owns, collaborates on, or views."""
+        queryset = self.filter(
+            Q(owner=user) | Q(collaborators=user) | Q(viewers=user),
+        )
+
+        if search:
+            queryset = queryset.filter(
+                Q(name__icontains=search) | Q(description__icontains=search),
+            )
+
+        return (
+            queryset.select_related("owner")
+            .prefetch_related("collaborators", "viewers")
+            .distinct()
+        )
+
+    def get_editable_lists(self, user, search=""):
+        """Return the custom lists the user owns or can edit."""
         queryset = self.filter(Q(owner=user) | Q(collaborators=user))
 
         if search:
@@ -41,24 +78,23 @@ class CustomListManager(models.Manager):
 
         return (
             queryset.select_related("owner")
-            .prefetch_related(
-                "collaborators",
-                Prefetch(
-                    "items",
-                    queryset=Item.objects.order_by("-customlistitem__date_added"),
-                ),
-                Prefetch(
-                    "customlistitem_set",
-                    queryset=CustomListItem.objects.order_by("-date_added"),
-                ),
-            )
+            .prefetch_related("collaborators")
             .distinct()
         )
 
     def get_user_lists_with_stats(self, user, search=""):
         """Return user lists annotated with items_count and latest_update."""
         return self.get_user_lists(user, search=search).annotate(
-            items_count=Count("items", distinct=True),
+            items_count=Coalesce(
+                Subquery(
+                    CustomListItem.objects.filter(custom_list_id=OuterRef("pk"))
+                    .order_by()
+                    .values("custom_list_id")
+                    .annotate(total=Count("pk"))
+                    .values("total"),
+                ),
+                0,
+            ),
             latest_update=Subquery(
                 CustomListItem.objects.filter(
                     custom_list=OuterRef("pk"),
@@ -71,12 +107,31 @@ class CustomListManager(models.Manager):
     def get_user_lists_with_item(self, user, item):
         """Return user lists with item membership status."""
         return (
+            self.filter(
+                Q(owner=user) | Q(collaborators=user) | Q(viewers=user),
+            )
+            .annotate(
+                has_item=models.Exists(
+                    CustomListItem.objects.filter(
+                        _list_membership_query(item, user),
+                        custom_list_id=models.OuterRef("id"),
+                    ),
+                ),
+            )
+            .prefetch_related("collaborators", "viewers")
+            .distinct()
+            .order_by("name")
+        )
+
+    def get_editable_lists_with_item(self, user, item):
+        """Return editable user lists with item membership status."""
+        return (
             self.filter(Q(owner=user) | Q(collaborators=user))
             .annotate(
                 has_item=models.Exists(
                     CustomListItem.objects.filter(
+                        _list_membership_query(item, user),
                         custom_list_id=models.OuterRef("id"),
-                        item=item,
                     ),
                 ),
             )
@@ -86,26 +141,32 @@ class CustomListManager(models.Manager):
         )
 
     def get_by_reference(self, list_reference):
-        """Return a list by numeric ID or a public custom slug."""
+        """Return a list by numeric ID or a link-accessible custom slug."""
         reference = str(list_reference or "").strip()
         if not reference:
             return None
 
-        queryset = self.select_related("owner").prefetch_related("collaborators")
+        queryset = self.select_related("owner").prefetch_related(
+            "collaborators",
+            "viewers",
+        )
         if reference.isdigit():
             return queryset.filter(id=int(reference)).first()
-        return queryset.filter(public_slug=reference, visibility="public").first()
+        return queryset.filter(
+            public_slug=reference,
+            visibility__in=LINK_VISIBLE_VISIBILITIES,
+        ).first()
 
     def get_public_list(self, list_reference):
-        """Return a public list by numeric ID or custom slug."""
+        """Return a link-accessible list by numeric ID or custom slug."""
         reference = str(list_reference or "").strip()
         if not reference:
             return None
 
         queryset = (
-            self.filter(visibility="public")
+            self.filter(visibility__in=LINK_VISIBLE_VISIBILITIES)
             .select_related("owner")
-            .prefetch_related("collaborators")
+            .prefetch_related("collaborators", "viewers")
         )
         if reference.isdigit():
             return queryset.filter(id=int(reference)).first()
@@ -120,10 +181,12 @@ class CustomList(models.Model):
         ("trakt", "Trakt"),
         ("mdblist", "MDBList"),
         ("wetrakr", "WeTrakr"),
+        ("letterboxd", "Letterboxd"),
     ]
 
     VISIBILITY_CHOICES = [
         ("public", "Public"),
+        ("unlisted", "Unlisted"),
         ("private", "Private"),
     ]
 
@@ -139,6 +202,12 @@ class CustomList(models.Model):
         settings.AUTH_USER_MODEL,
         related_name="collaborated_lists",
         blank=True,
+    )
+    viewers = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        related_name="viewable_lists",
+        blank=True,
+        help_text="Users who can read this list without changing it.",
     )
     items = models.ManyToManyField(
         Item,
@@ -207,8 +276,15 @@ class CustomList(models.Model):
         return self.name
 
     def save(self, *args, **kwargs):
-        """Keep public-only settings disabled for private lists."""
-        if self.visibility != "public":
+        """Keep public-only and link-only settings consistent with visibility."""
+        if not self.is_public:
+            self.allow_recommendations = False
+            update_fields = kwargs.get("update_fields")
+            if update_fields is not None:
+                kwargs["update_fields"] = set(update_fields) | {
+                    "allow_recommendations",
+                }
+        if not self.is_viewable_by_link:
             self.include_notes = False
             update_fields = kwargs.get("update_fields")
             if update_fields is not None:
@@ -221,13 +297,17 @@ class CustomList(models.Model):
 
     def user_can_view(self, user):
         """Check if the user can view the list."""
-        # Public lists are viewable by anyone
-        if self.visibility == "public":
+        # Public and unlisted lists are viewable by anyone with the link.
+        if self.is_viewable_by_link:
             return True
         if not user or not user.is_authenticated:
             return False
-        # Private lists are only viewable by owner or collaborators
-        return self.owner == user or user in self.collaborators.all()
+        # Private lists are viewable by the owner, editors and viewers.
+        return (
+            self.owner == user
+            or user in self.collaborators.all()
+            or user in self.viewers.all()
+        )
 
     def user_can_edit(self, user):
         """Check if the user can edit the list."""
@@ -240,6 +320,18 @@ class CustomList(models.Model):
         if not user or not user.is_authenticated:
             return False
         return self.owner == user
+
+    def user_role(self, user):
+        """Return the user's role on this list, or an empty string."""
+        if not user or not user.is_authenticated:
+            return ""
+        if self.owner == user:
+            return "Owner"
+        if user in self.collaborators.all():
+            return "Collaborator"
+        if user in self.viewers.all():
+            return "Viewer"
+        return ""
 
     def get_list_item(self, list_item_id, *, include_item=False):
         """Return a list item by list-scoped id for this custom list."""
@@ -255,14 +347,23 @@ class CustomList(models.Model):
         media_type,
         season_number=None,
         episode_number=None,
+        library_media_type=None,
+        *,
+        viewer=None,
     ):
-        """Return a list item for this custom list matched by media identifiers."""
+        """Return a list item for this custom list matched by media identifiers.
+
+        Raises ``MultipleObjectsReturned`` for multiple exact matches and
+        ``AmbiguousLinkedListItems`` for multiple linked matches.
+        """
         filters = {
             "custom_list": self,
             "item__media_id": media_id,
             "item__source": source,
             "item__media_type": media_type,
         }
+        if library_media_type:
+            filters["item__library_media_type"] = library_media_type
 
         if season_number is not None:
             filters["item__season_number"] = season_number
@@ -270,17 +371,43 @@ class CustomList(models.Model):
         if episode_number is not None:
             filters["item__episode_number"] = episode_number
 
-        return CustomListItem.objects.select_related("item").get(**filters)
+        matching = CustomListItem.objects.filter(custom_list=self).select_related("item")
+        try:
+            return matching.get(**filters)
+        except CustomListItem.DoesNotExist:
+            if viewer is None or self.is_smart:
+                raise
+        from app.services.floppy_identity import items_with_linked_peers
+
+        addressed = Item.objects.filter(**{
+            key.removeprefix("item__"): value
+            for key, value in filters.items()
+            if key.startswith("item__")
+        })
+        try:
+            return matching.get(item__in=items_with_linked_peers(addressed, viewer))
+        except CustomListItem.MultipleObjectsReturned as error:
+            raise AmbiguousLinkedListItems from error
 
     @property
     def is_public(self):
-        """Return whether the list is public."""
+        """Return whether the list is publicly listed."""
         return self.visibility == "public"
+
+    @property
+    def is_unlisted(self):
+        """Return whether the list is reachable only by its link."""
+        return self.visibility == "unlisted"
+
+    @property
+    def is_viewable_by_link(self):
+        """Return whether anyone with the link can view the list."""
+        return self.visibility in LINK_VISIBLE_VISIBILITIES
 
     @property
     def public_reference(self):
         """Return the shareable list reference."""
-        if self.is_public and self.public_slug:
+        if self.is_viewable_by_link and self.public_slug:
             return self.public_slug
         return str(self.id)
 
@@ -410,43 +537,10 @@ class CustomList(models.Model):
         return first_item.image
 
     def _get_tmdb_backdrop(self, media_type, media_id):
-        """Get backdrop image URL from TMDB for movies and TV shows.
+        """Delegate shared TMDB artwork fetching outside list persistence."""
+        from app.backdrops import get_tmdb_backdrop
 
-        Uses caching to avoid repeated API calls for the same item.
-        """
-        cache_key = f"tmdb_backdrop_{media_type}_{media_id}"
-        cached_backdrop = cache.get(cache_key)
-        if cached_backdrop is not None:
-            return cached_backdrop
-
-        try:
-            from app.providers import tmdb
-
-            if media_type == MediaTypes.MOVIE.value:
-                url = f"{tmdb.base_url}/movie/{media_id}"
-            else:
-                url = f"{tmdb.base_url}/tv/{media_id}"
-
-            params = dict(tmdb.base_params())
-            response = services.api_request(
-                Sources.TMDB.value,
-                "GET",
-                url,
-                params=params,
-            )
-
-            backdrop_path = response.get("backdrop_path")
-            if backdrop_path:
-                backdrop_url = f"https://image.tmdb.org/t/p/w1280{backdrop_path}"
-                # Cache for 7 days (same as TMDB metadata cache)
-                cache.set(cache_key, backdrop_url, 60 * 60 * 24 * 7)
-                return backdrop_url
-        except Exception:  # noqa: S110  # deliberate best-effort; failure is non-fatal here
-            pass
-
-        # Cache the absence of backdrop to avoid repeated failed calls
-        cache.set(cache_key, settings.IMG_NONE, 60 * 60 * 24)
-        return settings.IMG_NONE
+        return get_tmdb_backdrop(media_type, media_id)
 
     def _get_igdb_backdrop(self, media_id):
         """Get widescreen backdrop image URL from IGDB for games.
@@ -946,14 +1040,19 @@ class CustomList(models.Model):
                 next(iter(videos), None),
             )
             if best_video:
-                video = {"key": best_video["video_id"], "name": best_video.get("name", "")}
+                video = {
+                    "key": best_video["video_id"],
+                    "name": best_video.get("name", ""),
+                }
 
             game_response = response[0] if response else {}
             artworks_raw = game_response.get("artworks") or []
             screenshots_raw = game_response.get("screenshots") or []
 
             artwork_ids = [a["id"] for a in artworks_raw if a.get("id")]
-            artwork_image_ids = {a["id"]: a["image_id"] for a in artworks_raw if a.get("image_id")}
+            artwork_image_ids = {
+                a["id"]: a["image_id"] for a in artworks_raw if a.get("image_id")
+            }
             screenshot_image_ids = [
                 s["image_id"] for s in screenshots_raw if s.get("image_id")
             ]
@@ -1005,7 +1104,9 @@ class CustomList(models.Model):
         except Exception:
             failed = True
             logger.warning(
-                "Failed to fetch IGDB carousel media for game %s", media_id, exc_info=True
+                "Failed to fetch IGDB carousel media for game %s",
+                media_id,
+                exc_info=True,
             )
 
         data = {
@@ -1172,33 +1273,47 @@ class CustomListItemManager(models.Manager):
         if user is None:
             return {}
 
-        item_ids = [item_id for item_id in item_ids if item_id is not None]
+        item_ids = list(dict.fromkeys(item_id for item_id in item_ids if item_id is not None))
         if not item_ids:
             return {}
 
+        from app.services.floppy_identity import linked_item_groups
+
+        related = Item.objects.filter(pk__in=item_ids).filter(
+            Q(floppy_identity__has_relationships=True)
+            | Q(floppy_identity__shared_group_id__isnull=False),
+        ).select_related("floppy_identity").only("floppy_identity")
+        groups = linked_item_groups(related, user)
+        candidate_ids = set(item_ids).union(*(groups.values()))
         list_items = (
-            self.filter(item_id__in=item_ids)
+            self.filter(item_id__in=candidate_ids)
             .filter(
                 Q(custom_list__owner=user) | Q(custom_list__collaborators=user),
             )
             .order_by("item_id", "custom_list_id", "list_item_id")
+            .values_list("item_id", "custom_list_id", "list_item_id", "custom_list__is_smart")
             .distinct()
         )
 
-        lists_by_item_id = {}
-        for list_item in list_items:
-            item_id = list_item.item_id
-            if item_id not in lists_by_item_id:
-                lists_by_item_id[item_id] = []
-
-            lists_by_item_id[item_id].append(
-                {
-                    "list_id": list_item.custom_list_id,
-                    "list_item_id": list_item.list_item_id,
-                },
-            )
-
-        return lists_by_item_id
+        memberships = {}
+        for item_id, list_id, list_item_id, is_smart in list_items:
+            memberships.setdefault(item_id, []).append((list_id, list_item_id, is_smart))
+        results = {}
+        for item_id in item_ids:
+            by_list = {
+                list_id: list_item_id
+                for list_id, list_item_id, _is_smart in memberships.get(item_id, ())
+            }
+            for peer_id in sorted(set(groups.get(item_id, ())) - {item_id}):
+                for list_id, list_item_id, is_smart in memberships.get(peer_id, ()):
+                    if not is_smart:
+                        by_list.setdefault(list_id, list_item_id)
+            if by_list:
+                results[item_id] = [
+                    {"list_id": list_id, "list_item_id": by_list[list_id]}
+                    for list_id in sorted(by_list)
+                ]
+        return results
 
     def get_next_list_item_id(self, custom_list_id):
         """Return the next sequential id for an item within a custom list."""
@@ -1339,6 +1454,47 @@ class CustomListItem(models.Model):
                     )
 
         return result
+
+
+class AmbiguousLinkedListItems(CustomListItem.MultipleObjectsReturned):
+    """Several linked list entries match the requested media address."""
+
+
+class CustomListPerson(models.Model):
+    """A cast or crew member saved on a custom list, beside its media items."""
+
+    custom_list = models.ForeignKey(
+        CustomList,
+        on_delete=models.CASCADE,
+        related_name="list_people",
+    )
+    person = models.ForeignKey(
+        "app.Person",
+        on_delete=models.CASCADE,
+        related_name="list_memberships",
+    )
+    added_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    date_added = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        """Meta options for the model."""
+
+        ordering = ["date_added", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["custom_list", "person"],
+                name="%(app_label)s_customlistperson_unique_person_list",
+            ),
+        ]
+
+    def __str__(self):
+        """Return the person's name."""
+        return self.person.name
 
 
 class ListRecommendation(models.Model):

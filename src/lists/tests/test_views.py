@@ -14,6 +14,7 @@ from django.utils import timezone
 from app.models import (
     TV,
     Album,
+    AlbumTracker,
     Anime,
     Artist,
     Episode,
@@ -21,11 +22,14 @@ from app.models import (
     Item,
     MediaTypes,
     Movie,
+    PodcastShow,
     Season,
     Sources,
     Status,
     Video,
 )
+from app.templatetags.app_tags import item_slot_id
+from app.tests.card_props import card_models
 from lists import smart_rules
 from lists.feeds import FloppyRssFeed
 from lists.models import CustomList, CustomListItem, ListActivity, ListRecommendation
@@ -206,7 +210,8 @@ class ListsViewTests(TestCase):
         fetch.assert_called_once()
         self.assertContains(response, f'src="{cover}"')
         self.assertNotContains(
-            response, f'hx-get="{reverse("list_cover_image", args=[self.list1.id])}"'
+            response,
+            '"coverUrl": "' + reverse("list_cover_image", args=[self.list1.id]),
         )
 
     def test_cover_cache_changes_with_first_item_or_artwork(self):
@@ -218,15 +223,11 @@ class ListsViewTests(TestCase):
         self.item1.image = "https://example.com/replacement.jpg"
         self.item1.save(update_fields=["image"])
         response = self.client.get(reverse("lists"))
-        self.assertContains(
-            response, f'hx-get="{reverse("list_cover_image", args=[self.list1.id])}"'
-        )
+        self.assertContains(response, '"coverUrl": "' + reverse("list_cover_image", args=[self.list1.id]))
         self.list1.items.clear()
         self.list1.items.add(self.item2)
         response = self.client.get(reverse("lists"))
-        self.assertContains(
-            response, f'hx-get="{reverse("list_cover_image", args=[self.list1.id])}"'
-        )
+        self.assertContains(response, '"coverUrl": "' + reverse("list_cover_image", args=[self.list1.id]))
 
     def test_cached_cover_still_checks_visibility(self):
         """A resolved private cover does not make the fragment public."""
@@ -488,11 +489,11 @@ class ListsViewTests(TestCase):
         self.assertEqual(len(response.context["custom_lists"]), 7)  # 7 remaining items
 
     @patch.object(get_user_model(), "update_preference")
-    def test_lists_view_keeps_card_actions_as_edit_buttons(
+    def test_lists_view_keeps_card_actions_in_options_menu(
         self,
         mock_update_preference,
     ):
-        """The list overview should keep card controls as edit buttons only."""
+        """List cards expose Settings and pinning as the shared card's hover buttons."""
         mock_update_preference.return_value = "name"
         self.client.login(**self.credentials)
 
@@ -505,13 +506,16 @@ class ListsViewTests(TestCase):
 
         response = self.client.get(reverse("lists"))
 
-        self.assertContains(response, 'title="Edit list"')
+        self.assertNotContains(response, 'aria-label="Options for ')
+        self.assertContains(response, '"title": "Settings"')
+        self.assertContains(response, '"modal": "list"')
+        self.assertNotContains(response, 'title="Edit list"')
         self.assertNotContains(response, reverse("list_add_item", args=[self.list1.id]))
         self.assertNotContains(
             response,
             f"{reverse('list_detail', args=[smart_list.id])}?edit_smart_rules=1",
         )
-        self.assertContains(response, "More list actions")
+        self.assertContains(response, '"kind": "pin"')
 
     @patch.object(get_user_model(), "update_preference")
     def test_lists_view_marks_only_smart_lists_with_badge(
@@ -523,7 +527,7 @@ class ListsViewTests(TestCase):
         self.client.login(**self.credentials)
 
         response = self.client.get(reverse("lists"))
-        self.assertNotContains(response, 'aria-label="Smart List"')
+        self.assertNotContains(response, '"position": "bottom-right"')
 
         CustomList.objects.create(
             name="Smart List",
@@ -532,7 +536,7 @@ class ListsViewTests(TestCase):
         )
 
         response = self.client.get(reverse("lists"))
-        self.assertContains(response, 'aria-label="Smart List"', count=1)
+        self.assertContains(response, '"position": "bottom-right"', count=1)
 
 
 class ListDetailViewTests(TestCase):
@@ -594,8 +598,26 @@ class ListDetailViewTests(TestCase):
             item=self.anime_item,
         )
 
+    def test_public_list_preserves_movie_and_show_kometa_anchors(self):
+        self.custom_list.visibility = "public"
+        self.custom_list.save(update_fields=["visibility"])
+        self.client.logout()
+        for layout in ("grid", "table"):
+            response = self.client.get(
+                reverse("list_detail", args=[self.custom_list.id]), {"layout": layout}
+            )
+            self.assertEqual(response.status_code, 200)
+            for kind, item in (("movie", self.movie_item), ("show", self.tv_item)):
+                self.assertContains(
+                    response,
+                    f"/details/{item.source}/{item.media_type}/{item.media_id}/",
+                )
+                self.assertContains(
+                    response,
+                    reverse("floppy_identity_detail", args=[kind, item.floppy_identity.pk]),
+                )
+
     def test_public_list_exposes_kometa_episode_identity(self):
-        """Expose an episode-aware TVDB anchor without changing its visible link."""
         self.custom_list.visibility = "public"
         self.custom_list.save(update_fields=["visibility"])
         self.tv_item.provider_external_ids = {"tvdb_id": "81189"}
@@ -623,7 +645,7 @@ class ListDetailViewTests(TestCase):
         )
         self.assertContains(
             response,
-            "/details/tmdb/tv/1668/pilot/season/1/episode/2",
+            reverse("floppy_identity_detail", args=["episode", episode_item.floppy_identity.pk]),
         )
 
     def test_public_list_exposes_kometa_anchor_for_non_tmdb_episode(self):
@@ -1166,9 +1188,9 @@ class ListDetailViewTests(TestCase):
         )
         self.assertLess(content.index("3 items"), content.index(self.user.username))
         self.assertLess(content.index(self.user.username), content.index("Links"))
-        self.assertLess(content.index("Links"), content.index("Recommend Item"))
+        self.assertLess(content.index("Links"), content.index("Add Recommendation"))
         self.assertLess(
-            content.index("Recommend Item"), content.index("Test Description")
+            content.index("Add Recommendation"), content.index("Test Description")
         )
 
     def test_public_list_detail_resolves_custom_slug(self):
@@ -1328,7 +1350,11 @@ class ListDetailViewTests(TestCase):
         self.assertEqual(response.context["current_sort"], "status")
 
     def test_release_date_sort_orders_items_and_renders_subtitles(self):
-        """Release-date sort should persist, order items, and render full dates."""
+        """Release-date sort should order items and render full dates.
+
+        Browsing with ``?sort=`` is transient (#1761): it must not rewrite
+        the saved global default, which only an explicit save changes.
+        """
         self.user.date_format = DateFormatChoices.ISO_8601
         self.user.save(update_fields=["date_format"])
 
@@ -1350,7 +1376,7 @@ class ListDetailViewTests(TestCase):
         self.assertEqual(ordered_titles, ["Test TV Show", "Test Movie", "Test Anime"])
 
         self.user.refresh_from_db()
-        self.assertEqual(self.user.list_detail_sort, "release_date")
+        self.assertEqual(self.user.list_detail_sort, "date_added")
 
         self.assertContains(response, "2019-03-10")
         self.assertContains(response, "2020-01-01")
@@ -1651,7 +1677,7 @@ class ListDetailViewTests(TestCase):
         mock_update_preference,
     ):
         """Full list detail renders the table layout when requested."""
-        mock_update_preference.side_effect = ["date_added", "table"]
+        mock_update_preference.side_effect = ["table"]
         mock_user_can_view.return_value = True
         mock_get_media_metadata.return_value = {
             "max_progress": 1,
@@ -1708,7 +1734,7 @@ class ListDetailViewTests(TestCase):
         mock_update_preference,
     ):
         """HTMX table layout requests should return the list-table partial."""
-        mock_update_preference.side_effect = ["date_added", "table"]
+        mock_update_preference.side_effect = ["table"]
         mock_user_can_view.return_value = True
         mock_get_media_metadata.return_value = {
             "max_progress": 1,
@@ -1740,7 +1766,7 @@ class ListDetailViewTests(TestCase):
         mock_update_preference,
     ):
         """Table view shows real platform values for a game-only list."""
-        mock_update_preference.side_effect = ["date_added", "table"]
+        mock_update_preference.side_effect = ["table"]
         mock_user_can_view.return_value = True
 
         game_list = CustomList.objects.create(
@@ -2109,9 +2135,87 @@ class ListDetailViewTests(TestCase):
         self.assertContains(
             response, reverse("list_add_item", args=[self.custom_list.id])
         )
-        self.assertContains(response, "Add New Item")
+        self.assertContains(response, "Add Item")
         self.assertContains(response, "More list actions")
         self.assertNotContains(response, 'aria-label="Edit list"')
+
+    def test_manual_list_actions_menu_is_alphabetical(self):
+        """The split-button dropdown uses the standard labels, in order."""
+        self.custom_list.visibility = "public"
+        self.custom_list.allow_recommendations = True
+        self.custom_list.save(update_fields=["visibility", "allow_recommendations"])
+
+        response = self.client.get(reverse("list_detail", args=[self.custom_list.id]))
+
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        menu_start = content.index('role="menu"')
+        menu = content[menu_start : menu_start + 4000]
+        labels = [
+            "Add Item",
+            "Add Recommendation",
+            "Edit List",
+            "Export CSV",
+            "List Activity",
+            "Pin to Sidebar",
+        ]
+        positions = [menu.index(label) for label in labels]
+        self.assertEqual(positions, sorted(positions))
+        self.assertNotContains(response, "Add New Item")
+        self.assertNotContains(response, "Export as CSV")
+        self.assertNotContains(response, "View Activity History")
+
+    def test_list_information_panel_replaces_hover_only_breakdown(self):
+        """List info opens from button triggers, not hover popovers."""
+        response = self.client.get(reverse("list_detail", args=[self.custom_list.id]))
+
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertContains(response, "List Information")
+        self.assertContains(response, "Test Description")
+        self.assertContains(response, 'role="progressbar"')
+        self.assertContains(response, "Media Types")
+        self.assertContains(response, "Private")
+        # Both entry points (desktop title button and mobile FAB) plus the
+        # completion button in the header open the same panel.
+        self.assertGreaterEqual(content.count('aria-label="List information"'), 2)
+        self.assertNotContains(response, "Media type breakdown")
+        self.assertNotContains(response, "Show completion details")
+
+    def test_smart_list_menu_omits_add_item(self):
+        """Smart lists offer smart-rule editing instead of manual adds."""
+        smart_list = CustomList.objects.create(
+            name="Panel Smart List",
+            owner=self.user,
+            is_smart=True,
+            smart_media_types=[MediaTypes.MOVIE.value],
+            smart_filters={"status": "all"},
+        )
+
+        response = self.client.get(reverse("list_detail", args=[smart_list.id]))
+
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        menu_start = content.index('role="menu"')
+        menu = content[menu_start : menu_start + 4000]
+        self.assertNotIn("Add Item", menu)
+        self.assertLess(menu.index("Edit List"), menu.index("Edit Smart Rules"))
+        self.assertLess(menu.index("Edit Smart Rules"), menu.index("Export CSV"))
+        self.assertContains(response, "List Information")
+
+    def test_readonly_viewer_gets_information_without_edit_actions(self):
+        """Public viewers can open list information but see no editor menu."""
+        self.custom_list.visibility = "public"
+        self.custom_list.save(update_fields=["visibility"])
+        self.client.login(**self.other_credentials)
+
+        response = self.client.get(reverse("list_detail", args=[self.custom_list.id]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "List Information")
+        self.assertContains(response, "Export CSV")
+        self.assertNotContains(response, "Edit List")
+        self.assertNotContains(response, "Add Item")
 
     def test_manual_list_detail_reorders_internal_header_like_public_layout(self):
         """Owner views should keep the same header stack as public manual lists."""
@@ -2124,9 +2228,9 @@ class ListDetailViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
         self.assertLess(content.index("3 items"), content.index("Links"))
-        self.assertLess(content.index("Links"), content.index("Add New Item"))
+        self.assertLess(content.index("Links"), content.index("Add Item"))
         self.assertLess(
-            content.index("Add New Item"), content.index("Test Description")
+            content.index("Add Item"), content.index("Test Description")
         )
 
     @patch("app.providers.services.get_media_metadata")
@@ -2245,9 +2349,9 @@ class ListDetailViewTests(TestCase):
         self.assertIn("border-indigo-400/18 bg-indigo-500/[0.07]", content)
         self.assertLess(content.index("1 item"), content.index(self.user.username))
         self.assertLess(content.index(self.user.username), content.index("Links"))
-        self.assertLess(content.index("Links"), content.index("Recommend Item"))
+        self.assertLess(content.index("Links"), content.index("Add Recommendation"))
         self.assertLess(
-            content.index("Recommend Item"), content.index("Smart Description")
+            content.index("Add Recommendation"), content.index("Smart Description")
         )
 
     @patch("app.providers.services.get_media_metadata")
@@ -2628,7 +2732,12 @@ class ListDetailViewTests(TestCase):
         response = self.client.get(reverse("list_detail", args=[episode_list.id]))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'title="Add to custom lists"')
+        titles = [
+            item["title"]
+            for model in card_models(response.content)
+            for item in (model["actions"] or {}).get("items", [])
+        ]
+        self.assertIn("Add to custom lists", titles)
 
     @patch.object(get_user_model(), "update_preference")
     @patch.object(CustomList, "user_can_view")
@@ -2710,14 +2819,23 @@ class ListDetailViewTests(TestCase):
                 "season_number": 1,
             },
         )
-        self.assertContains(response, f'hx-get="{expected_url}"')
-        self.assertContains(response, '"is_create": "1"')
-        self.assertContains(
-            response,
-            f'"instance_id": "{watched_episode.id}"',
+        actions = [
+            item
+            for model in card_models(response.content)
+            for item in (model["actions"] or {}).get("items", [])
+        ]
+        track = [a for a in actions if a.get("modal") == "track"]
+        self.assertIn(expected_url, [a["url"] for a in track])
+        self.assertTrue(any(a["vals"].get("is_create") == "1" for a in track))
+        self.assertTrue(
+            any(
+                a["vals"].get("instance_id") == str(watched_episode.id)
+                for a in track
+            )
         )
-        self.assertContains(response, 'title="Mark watched"')
-        self.assertContains(response, 'title="Watched"')
+        titles = [a["title"] for a in actions]
+        self.assertIn("Mark watched", titles)
+        self.assertIn("Watched", titles)
 
         # Regression: Django's {# #} comment syntax is single-line only —
         # spreading one across multiple lines silently stops it being
@@ -2759,7 +2877,7 @@ class ListDetailViewTests(TestCase):
         response = self.client.get(reverse("list_detail", args=[self.custom_list.id]))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Recommend Item")
+        self.assertContains(response, "Add Recommendation")
         self.assertNotContains(response, "toggleSelectMode()")
 
     @patch.object(get_user_model(), "update_preference")
@@ -2814,8 +2932,11 @@ class ListDetailViewTests(TestCase):
 
         response = self.client.get(reverse("list_detail", args=[episode_list.id]))
 
-        self.assertContains(response, f'id="media-card-rating-{episode.id}"')
-        self.assertContains(response, ">7.5</span>")
+        ratings = {
+            m["ratingId"]: m["rating"] for m in card_models(response.content)
+        }
+        rating = ratings[item_slot_id("media-card-rating", episode_item)]
+        self.assertEqual(rating["label"], "7.5")
 
     @patch("lists.views.services.get_media_metadata")
     @patch.object(get_user_model(), "update_preference")
@@ -3373,6 +3494,87 @@ class ListsModalViewTests(TestCase):
             owner=self.user,
         )
 
+    def test_lists_modal_json_form_model(self):
+        """format=json returns the form model the React Lists form renders."""
+        self.list1.tags = ["Movies", "Night"]
+        self.list1.save()
+        self.list1.items.add(self.item)
+        url = reverse(
+            "lists_modal",
+            args=[Sources.TMDB.value, MediaTypes.MOVIE.value, 10494],
+        )
+        response = self.client.get(url, {"format": "json"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/json")
+        data = response.json()
+        self.assertEqual(data["itemId"], self.item.id)
+        self.assertEqual(data["title"], "Test Movie")
+        self.assertEqual(data["tags"], ["Movies", "Night"])
+        self.assertEqual(data["toggleUrl"], reverse("list_item_toggle"))
+        self.assertEqual(data["createUrl"], reverse("list_create"))
+        self.assertTrue(data["csrfToken"])
+        by_name = {entry["name"]: entry for entry in data["lists"]}
+        self.assertTrue(by_name["Test List 1"]["hasItem"])
+        self.assertFalse(by_name["Test List 2"]["hasItem"])
+        self.assertEqual(by_name["Test List 1"]["tags"], ["Movies", "Night"])
+
+    def test_modal_create_reports_a_rejected_name_instead_of_redirecting(self):
+        """A name over the limit is a 400 with an error in JSON mode (issue #2116)."""
+        response = self.client.post(
+            reverse("list_create"),
+            {"name": "x" * 300, "format": "json"},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.json()["success"])
+        self.assertTrue(response.json()["error"])
+        ok = self.client.post(reverse("list_create"), {"name": "Fine", "format": "json"})
+        self.assertEqual(ok.status_code, 200)
+        self.assertTrue(ok.json()["success"])
+
+    def test_modal_create_url_makes_a_list_from_a_name_alone(self):
+        """The Lists modal creates a list with only a name (issue #2116)."""
+        response = self.client.post(reverse("list_create"), {"name": "From modal"})
+        self.assertIn(response.status_code, (200, 302))
+        self.assertTrue(CustomList.objects.filter(name="From modal", owner=self.user).exists())
+
+    def test_lists_modal_json_omits_smart_lists(self):
+        """Smart lists cannot be edited by hand, so the form never offers them."""
+        CustomList.objects.create(name="Smart", owner=self.user, is_smart=True)
+        response = self.client.get(
+            reverse(
+                "lists_modal",
+                args=[Sources.TMDB.value, MediaTypes.MOVIE.value, 10494],
+            ),
+            {"format": "json"},
+        )
+        names = [entry["name"] for entry in response.json()["lists"]]
+        self.assertNotIn("Smart", names)
+
+    def test_lists_modal_json_does_not_list_other_users_lists(self):
+        """A person only sees the lists they own or collaborate on."""
+        other = get_user_model().objects.create_user(username="other", password="x")
+        CustomList.objects.create(name="Private", owner=other)
+        response = self.client.get(
+            reverse(
+                "lists_modal",
+                args=[Sources.TMDB.value, MediaTypes.MOVIE.value, 10494],
+            ),
+            {"format": "json"},
+        )
+        names = [entry["name"] for entry in response.json()["lists"]]
+        self.assertNotIn("Private", names)
+
+    def test_lists_modal_anonymous_is_redirected(self):
+        """A signed-out request gets the login redirect, not a form model."""
+        response = Client().get(
+            reverse(
+                "lists_modal",
+                args=[Sources.TMDB.value, MediaTypes.MOVIE.value, 10494],
+            ),
+            {"format": "json"},
+        )
+        self.assertEqual(response.status_code, 302)
+
     def test_lists_modal_view(self):
         """Test the basic lists_modal view."""
         response = self.client.get(
@@ -3386,6 +3588,132 @@ class ListsModalViewTests(TestCase):
         self.assertIn("item", response.context)
         self.assertIn("custom_lists", response.context)
         self.assertIn("list_tags", response.context)
+
+    @patch("app.services.podcast_import.import_show_from_itunes_id")
+    def test_lists_modal_resolves_podcast_itunes_search_result(self, mock_import):
+        """A podcast search result's iTunes id adds the show under its uuid."""
+        show = PodcastShow.objects.create(
+            podcast_uuid="itunes:1532744254",
+            title="Sternstunde Philosophie",
+            image="http://example.com/podcast.jpg",
+            rss_feed_url="",
+        )
+        mock_import.return_value = show
+
+        response = self.client.get(
+            reverse(
+                "lists_modal",
+                args=[
+                    Sources.POCKETCASTS.value,
+                    MediaTypes.PODCAST.value,
+                    "1532744254",
+                ],
+            ),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "lists/components/fill_lists.html")
+        item = Item.objects.get(
+            media_id=show.podcast_uuid,
+            source=Sources.POCKETCASTS.value,
+            media_type=MediaTypes.PODCAST.value,
+        )
+        self.assertEqual(response.context["item"], item)
+        self.assertEqual(item.title, "Sternstunde Philosophie")
+        mock_import.assert_called_once_with("1532744254")
+
+    @patch("app.services.podcast_import.import_show_from_itunes_id")
+    def test_quick_add_podcast_search_result_uses_show_uuid_once(self, mock_import):
+        """Quick add files a searched podcast under its uuid, never twice."""
+        show = PodcastShow.objects.create(
+            podcast_uuid="itunes:1532744254",
+            title="The Belles",
+            image="http://example.com/podcast.jpg",
+            rss_feed_url="",
+        )
+        mock_import.return_value = show
+        custom_list = CustomList.objects.create(name="Pods", owner=self.user)
+        data = {
+            "media_id": "1532744254",
+            "media_type": MediaTypes.PODCAST.value,
+            "source": Sources.POCKETCASTS.value,
+        }
+
+        for _ in range(2):
+            self.client.post(
+                reverse("list_add_item_submit", args=[custom_list.id]),
+                data,
+            )
+
+        item = Item.objects.get(
+            media_id=show.podcast_uuid,
+            media_type=MediaTypes.PODCAST.value,
+        )
+        self.assertFalse(Item.objects.filter(media_id="1532744254").exists())
+        self.assertEqual(custom_list.items.filter(id=item.id).count(), 1)
+
+    def test_list_detail_merges_stray_podcast_item_into_tracked_show(self):
+        """A show filed under its iTunes id folds into the tracked show's Item."""
+        show = PodcastShow.objects.create(
+            podcast_uuid="itunes:1532744254",
+            title="The Belles",
+            image="http://example.com/podcast.jpg",
+            rss_feed_url="",
+        )
+        kwargs = {
+            "source": Sources.POCKETCASTS.value,
+            "media_type": MediaTypes.PODCAST.value,
+            "title": "The Belles",
+            "image": "http://example.com/podcast.jpg",
+        }
+        real = Item.objects.create(media_id=show.podcast_uuid, **kwargs)
+        stray = Item.objects.create(media_id="1532744254", **kwargs)
+        custom_list = CustomList.objects.create(name="Pods", owner=self.user)
+        CustomListItem.objects.create(custom_list=custom_list, item=real)
+        CustomListItem.objects.create(custom_list=custom_list, item=stray)
+
+        response = self.client.get(
+            reverse("list_detail", args=[custom_list.public_reference]),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Item.objects.filter(pk=stray.pk).exists())
+        self.assertEqual(
+            list(custom_list.items.values_list("pk", flat=True)),
+            [real.pk],
+        )
+
+    def test_merge_stray_podcast_items_rekeys_when_show_item_missing(self):
+        """Without a tracked Item the stray is re-keyed to the show's uuid."""
+        from app.services.podcast_import import merge_stray_podcast_items
+
+        show = PodcastShow.objects.create(
+            podcast_uuid="itunes:42",
+            title="Serial",
+            image="",
+            rss_feed_url="",
+        )
+        stray = Item.objects.create(
+            media_id="42",
+            source=Sources.POCKETCASTS.value,
+            media_type=MediaTypes.PODCAST.value,
+            title="Serial",
+            image="",
+        )
+        unknown = Item.objects.create(
+            media_id="999",
+            source=Sources.POCKETCASTS.value,
+            media_type=MediaTypes.PODCAST.value,
+            title="Unknown",
+            image="",
+        )
+
+        self.assertEqual(merge_stray_podcast_items(), 1)
+
+        stray.refresh_from_db()
+        unknown.refresh_from_db()
+        self.assertEqual(stray.media_id, show.podcast_uuid)
+        self.assertEqual(unknown.media_id, "999")
 
     @patch("app.providers.services.get_media_metadata")
     @patch("lists.models.CustomList.objects.get_user_lists_with_item")
@@ -3710,6 +4038,166 @@ class ListsModalViewTests(TestCase):
         self.assertContains(response, reverse("album_save"))
         mock_get_metadata.assert_not_called()
 
+    def test_list_album_tracker_is_displayed_and_filterable(self):
+        album = Album.objects.create(title="Tracked album", musicbrainz_release_id="album-test")
+        item = Item.objects.create(
+            title=album.title, media_type=MediaTypes.MUSIC.value,
+            source=Sources.MUSICBRAINZ.value, media_id="album-test",
+        )
+        CustomListItem.objects.create(custom_list=self.list1, item=item)
+        tracker = AlbumTracker.objects.create(
+            user=self.user, album=album, status=Status.COMPLETED.value, score=8,
+        )
+        url = reverse("list_detail", args=[self.list1.public_reference])
+        response = self.client.get(url, {"status": Status.COMPLETED.value})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, album.title)
+        from lists.views_helpers import (
+            _attach_media_with_aggregation,
+            _get_completed_item_ids,
+        )
+
+        self.assertEqual(_get_completed_item_ids(self.user, {item.pk}), {item.pk})
+        _attach_media_with_aggregation([item], self.user)
+        self.assertEqual(item.media.pk, tracker.pk)
+        self.assertEqual(item.media.score, 8)
+
+        from api.serializers import serialize_data
+
+        serialized = serialize_data(item.media)
+        self.assertEqual(serialized["score"], 8.0)
+        self.assertIsNone(serialized["consumption_id"])
+        self.assertEqual(serialized["album_id"], album.pk)
+
+    def test_list_album_tracker_resolves_duplicate_release_group(self):
+        group_id = "123e4567-e89b-12d3-a456-426614174100"
+        release_id = "123e4567-e89b-12d3-a456-426614174101"
+        Album.objects.create(title="Album", musicbrainz_release_id=release_id, musicbrainz_release_group_id=group_id)
+        tracked = Album.objects.create(title="Album", musicbrainz_release_group_id=group_id)
+        item = Item.objects.create(title="Album", media_type=MediaTypes.MUSIC.value, source=Sources.MUSICBRAINZ.value, media_id=release_id)
+        AlbumTracker.objects.create(user=self.user, album=tracked, status=Status.COMPLETED.value)
+        from lists.views_helpers import (
+            _attach_media_with_aggregation,
+            _get_completed_item_ids,
+        )
+
+        _attach_media_with_aggregation([item], self.user)
+        self.assertEqual(item.media.album_id, tracked.pk)
+        self.assertEqual(_get_completed_item_ids(self.user, {item.pk}), {item.pk})
+        other = get_user_model().objects.create_user(username="other")
+        self.assertEqual(_get_completed_item_ids(other, {item.pk}), set())
+
+    @patch("app.providers.services.get_media_metadata")
+    def test_album_id_routes_resolve_to_users_canonical_duplicate(
+        self,
+        mock_get_metadata,
+    ):
+        """Duplicate rows for one release open the one the user already tracks."""
+        release_id = "123e4567-e89b-12d3-a456-426614174003"
+        untracked = Album.objects.create(
+            title="Running",
+            artist=Artist.objects.create(name="Alan Braxe"),
+            musicbrainz_release_id=release_id,
+        )
+        tracked = Album.objects.create(
+            title="Running",
+            artist=Artist.objects.create(name="Alan Braxe & Fred Falke"),
+            musicbrainz_release_id=release_id,
+        )
+        AlbumTracker.objects.create(
+            user=self.user,
+            album=tracked,
+            status=Status.COMPLETED.value,
+        )
+        self.assertLess(untracked.id, tracked.id)
+
+        response = self.client.get(
+            reverse(
+                "track_modal",
+                args=[Sources.MUSICBRAINZ.value, MediaTypes.MUSIC.value, release_id],
+            ),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, f'value="{tracked.id}"')
+        self.assertNotContains(response, f'value="{untracked.id}"')
+        mock_get_metadata.assert_not_called()
+
+    @patch("app.providers.services.get_media_metadata")
+    def test_album_release_id_considers_duplicate_without_release_group(
+        self,
+        mock_get_metadata,
+    ):
+        """A tracked duplicate that lacks the group id still wins for its release id."""
+        release_id = "123e4567-e89b-12d3-a456-426614174005"
+        with_group = Album.objects.create(
+            title="Running",
+            artist=Artist.objects.create(name="Alan Braxe"),
+            musicbrainz_release_id=release_id,
+            musicbrainz_release_group_id="123e4567-e89b-12d3-a456-426614174006",
+        )
+        tracked = Album.objects.create(
+            title="Running",
+            artist=Artist.objects.create(name="Alan Braxe & Fred Falke"),
+            musicbrainz_release_id=release_id,
+        )
+        AlbumTracker.objects.create(
+            user=self.user,
+            album=tracked,
+            status=Status.COMPLETED.value,
+        )
+        self.assertLess(with_group.id, tracked.id)
+
+        response = self.client.get(
+            reverse(
+                "track_modal",
+                args=[Sources.MUSICBRAINZ.value, MediaTypes.MUSIC.value, release_id],
+            ),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, f'value="{tracked.id}"')
+        self.assertNotContains(response, f'value="{with_group.id}"')
+        mock_get_metadata.assert_not_called()
+
+    @patch("app.providers.services.get_media_metadata")
+    def test_anonymous_album_link_goes_to_album_page(self, mock_get_metadata):
+        """A public list's album card reaches the album route, not the provider."""
+        artist = Artist.objects.create(name="Alan Braxe")
+        album = Album.objects.create(
+            title="Running",
+            artist=artist,
+            musicbrainz_release_id="123e4567-e89b-12d3-a456-426614174004",
+        )
+        self.client.logout()
+
+        response = self.client.get(
+            reverse(
+                "media_details",
+                kwargs={
+                    "source": Sources.MUSICBRAINZ.value,
+                    "media_type": MediaTypes.MUSIC.value,
+                    "media_id": album.musicbrainz_release_id,
+                    "title": "running",
+                },
+            ),
+        )
+
+        self.assertRedirects(
+            response,
+            reverse(
+                "music_album_details",
+                kwargs={
+                    "artist_id": artist.id,
+                    "artist_slug": "alan-braxe",
+                    "album_id": album.id,
+                    "album_slug": "running",
+                },
+            ),
+            fetch_redirect_response=False,
+        )
+        mock_get_metadata.assert_not_called()
+
     def test_lists_modal_view_filters_lists_by_tag(self):
         """Tag query param should filter list options in the modal."""
         self.list1.tags = ["Active"]
@@ -3833,6 +4321,66 @@ class ListItemToggleTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertIn(self.item, self.list.items.all())
+
+    def test_json_toggle_reports_membership(self):
+        """format=json answers with the new membership instead of a button."""
+        self.client.login(**self.credentials)
+        post = {
+            "item_id": self.item.id,
+            "custom_list_id": self.list.id,
+            "format": "json",
+        }
+        response = self.client.post(reverse("list_item_toggle"), post)
+        self.assertEqual(response.json(), {"success": True, "hasItem": True})
+        response = self.client.post(reverse("list_item_toggle"), post)
+        self.assertEqual(response.json(), {"success": True, "hasItem": False})
+        self.assertNotIn(self.item, self.list.items.all())
+
+    def test_json_toggle_rejects_smart_list(self):
+        """Smart lists answer 403 with a message the form can show."""
+        self.client.login(**self.credentials)
+        smart = CustomList.objects.create(
+            name="Smart", owner=self.user, is_smart=True
+        )
+        response = self.client.post(
+            reverse("list_item_toggle"),
+            {"item_id": self.item.id, "custom_list_id": smart.id, "format": "json"},
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(response.json()["success"])
+
+    def test_json_toggle_not_found_for_stranger(self):
+        """A list the person cannot edit is a 404, as for the HTML button."""
+        self.client.login(**self.other_credentials)
+        response = self.client.post(
+            reverse("list_item_toggle"),
+            {
+                "item_id": self.item.id,
+                "custom_list_id": self.list.id,
+                "format": "json",
+            },
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_json_toggle_failure_returns_error_message(self):
+        """A failed write returns JSON the form shows, with the list unchanged."""
+        self.client.login(**self.credentials)
+        with patch(
+            "lists.views_list_actions._toggle_list_membership",
+            side_effect=RuntimeError("boom"),
+        ):
+            response = self.client.post(
+                reverse("list_item_toggle"),
+                {
+                    "item_id": self.item.id,
+                    "custom_list_id": self.list.id,
+                    "format": "json",
+                },
+            )
+        self.assertEqual(response.status_code, 500)
+        self.assertFalse(response.json()["success"])
+        self.assertTrue(response.json()["error"])
+        self.assertNotIn(self.item, self.list.items.all())
 
     def test_list_item_owner_toggle_remove(self):
         """Test removing an item from a list as owner."""
@@ -4954,6 +5502,7 @@ class ListRecommendationsViewTests(TestCase):
 
         content = response.content.decode()
         self.assertIn("Untracked Recommendation", content)
-        self.assertIn(f'id="media-card-rating-{movie.id}"', content)
-        self.assertIn(f'id="media-status-chip-{movie.id}"', content)
-        self.assertEqual(content.count('class="media-status-chip '), 1)
+        models = {m["ratingId"]: m for m in card_models(content)}
+        tracked = models[item_slot_id("media-card-rating", movie.item)]
+        self.assertEqual(tracked["statusId"], item_slot_id("media-status-chip", movie.item))
+        self.assertEqual(sum(1 for m in models.values() if m["statusChip"]), 1)

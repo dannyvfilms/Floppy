@@ -11,7 +11,9 @@ from defusedxml import ElementTree
 from django.conf import settings
 from requests import RequestException
 
+from app.helpers import coerce_int as _coerce_int
 from app.log_safety import exception_summary
+from integrations.safe_fetch import send_to_self_hosted
 
 logger = logging.getLogger(__name__)
 
@@ -317,6 +319,129 @@ def fetch_watchlist_metadata(token: str, rating_key: str) -> dict[str, Any]:
     return metadata[0]
 
 
+def fetch_cloud_metadata(token: str, rating_key: str) -> dict[str, Any]:
+    """Fetch a catalog title's full metadata, including its external GUIDs.
+
+    Catalog *search* results carry only a ``plex://`` guid, so the external
+    ids needed to identify a title without guessing live here. This is the
+    same endpoint the watchlist importer already uses, under a name that does
+    not imply the item is watchlisted.
+    """
+    return fetch_watchlist_metadata(token, rating_key)
+
+
+WATCHLIST_ACTIONS_URL = "https://discover.provider.plex.tv/actions"
+METADATA_PROVIDER_URL = "https://metadata.provider.plex.tv"
+
+
+CLOUD_SEARCH_URL = "https://discover.provider.plex.tv/library/search"
+CLOUD_SEARCH_TYPES = {"movie": "movies", "show": "tv"}
+
+
+def search_cloud_items(
+    token: str, query: str, *, kind: str = "", limit: int = 10
+) -> list[dict[str, Any]]:
+    """Search the Plex catalog (Discover) by title.
+
+    ``kind`` is a Plex push type (``movie``/``show``) mapped to the required
+    ``searchTypes`` param; without it Plex rejects the request. Rows arrive
+    nested as ``SearchResults[].SearchResult[].Metadata``. A title the user's
+    servers do not own still resolves here, because this is Plex's cloud
+    catalog, not a library section. Plex will happily answer a query with
+    loosely related titles, so callers must match candidates themselves.
+    """
+    params: dict[str, Any] = {
+        "query": query,
+        "limit": limit,
+        "searchProviders": "discover",
+        "includeMetadata": 1,
+    }
+    if kind:
+        params["searchTypes"] = CLOUD_SEARCH_TYPES.get(kind, kind)
+    try:
+        response = requests.get(
+            CLOUD_SEARCH_URL,
+            params=params,
+            headers=_headers(token),
+            timeout=10,
+            verify=settings.PLEX_SSL_VERIFY,
+        )
+    except RequestException as exc:
+        raise PlexClientError(str(exc)) from exc
+    _raise_for_auth(response)
+
+    if response.status_code != HTTPStatus.OK:
+        msg = f"Plex catalog search failed with HTTP {response.status_code}"
+        raise PlexClientError(msg)
+
+    container = _parse_response(response).get("MediaContainer") or {}
+    entries: list[dict[str, Any]] = []
+    for group in container.get("SearchResults") or []:
+        if not isinstance(group, dict):
+            continue
+        for result in group.get("SearchResult") or []:
+            if not isinstance(result, dict):
+                continue
+            metadata = result.get("Metadata")
+            if isinstance(metadata, dict):
+                entries.append(metadata)
+            elif isinstance(metadata, list):
+                entries.extend(m for m in metadata if isinstance(m, dict))
+    return entries
+
+
+WATCHLIST_PAGE_SIZE = 100
+WATCHLIST_MAX_PAGES = 20
+
+
+def watchlisted_at(token: str, rating_key: str) -> str | None:
+    """Return when the account watchlisted the cloud item, or None if not on it.
+
+    Membership is read from Plex's cloud watchlist section itself, the same
+    endpoint Floppy's watchlist import uses; a rating key present there is
+    the account's own watchlist state.
+    """
+    for page in range(WATCHLIST_MAX_PAGES):
+        entries, total = fetch_watchlist(
+            token, start=page * WATCHLIST_PAGE_SIZE, size=WATCHLIST_PAGE_SIZE
+        )
+        for entry in entries:
+            if str(entry.get("ratingKey") or "") == rating_key:
+                stamp = entry.get("watchlistedAt") or entry.get("addedAt")
+                return str(stamp) if stamp else "yes"
+        if not entries or (page + 1) * WATCHLIST_PAGE_SIZE >= total:
+            return None
+    return None
+
+
+def _watchlist_action(token: str, action: str, rating_key: str) -> None:
+    try:
+        response = requests.put(
+            f"{WATCHLIST_ACTIONS_URL}/{action}",
+            params={"ratingKey": rating_key},
+            headers=_headers(token),
+            timeout=10,
+            verify=settings.PLEX_SSL_VERIFY,
+        )
+    except RequestException as exc:
+        raise PlexClientError(str(exc)) from exc
+    _raise_for_auth(response)
+
+    if response.status_code not in (200, 201, 204):
+        msg = f"Plex watchlist '{action}' failed with HTTP {response.status_code}"
+        raise PlexClientError(msg)
+
+
+def add_to_watchlist(token: str, rating_key: str) -> None:
+    """Add the cloud item to the connected account's Plex watchlist."""
+    _watchlist_action(token, "addToWatchlist", rating_key)
+
+
+def remove_from_watchlist(token: str, rating_key: str) -> None:
+    """Remove the cloud item from the connected account's Plex watchlist."""
+    _watchlist_action(token, "removeFromWatchlist", rating_key)
+
+
 def fetch_history(
     token: str,
     uri: str,
@@ -341,7 +466,8 @@ def fetch_history(
         params["librarySectionID"] = section_id
 
     try:
-        response = requests.get(
+        response = send_to_self_hosted(
+            requests.get,
             f"{uri}/status/sessions/history/all",
             headers=_headers(token),
             params=params,
@@ -351,6 +477,10 @@ def fetch_history(
     except RequestException as exc:
         raise PlexClientError(str(exc)) from exc
     _raise_for_auth(response)
+
+    if response.status_code != HTTPStatus.OK:
+        msg = f"Plex history read failed with HTTP {response.status_code}"
+        raise PlexClientError(msg)
 
     content_type = response.headers.get("Content-Type", "")
     if "json" in content_type:
@@ -375,6 +505,8 @@ def fetch_section_all_items(
     start: int = 0,
     size: int | None = None,
     max_retries: int = 3,
+    item_type: int | None = None,
+    extra_params: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     """Fetch all items from a Plex library section.
 
@@ -385,6 +517,9 @@ def fetch_section_all_items(
         start: Starting offset for pagination
         size: Number of items to fetch per page
         max_retries: Maximum number of retry attempts for network errors
+        item_type: Plex metadata type to list instead of the section's
+            top-level items, e.g. 4 for every episode of a TV section
+        extra_params: Extra query parameters (e.g. ``type`` and ``sort``)
 
     Returns:
         Tuple of (items list, total count)
@@ -400,16 +535,19 @@ def fetch_section_all_items(
         # response so callers don't need a per-item detail fetch to
         # resolve TMDB/IMDB/TVDB ids.
         "includeGuids": 1,
+        **(extra_params or {}),
     }
+    if item_type is not None:
+        params["type"] = item_type
 
     # Ensure section_key is numeric (section ID) or use it as-is if it's already a path
     if not section_key.startswith("/"):
         section_key = f"/library/sections/{section_key}"
 
-    last_exc = None
     for attempt in range(max_retries):
         try:
-            response = requests.get(
+            response = send_to_self_hosted(
+                requests.get,
                 f"{uri}{section_key}/all",
                 headers=_headers(token),
                 params=params,
@@ -419,7 +557,6 @@ def fetch_section_all_items(
             _raise_for_auth(response)
             break  # Success, exit retry loop
         except (RequestException, TimeoutError, ConnectionError) as exc:
-            last_exc = exc
             if attempt < max_retries - 1:
                 # Exponential backoff: 1s, 2s, 4s
                 wait_time = 2**attempt
@@ -441,8 +578,9 @@ def fetch_section_all_items(
                 msg = f"Failed after {max_retries} attempts: {exc}"
                 raise PlexClientError(msg) from exc
 
-    if last_exc:
-        raise PlexClientError(str(last_exc)) from last_exc
+    if response.status_code != HTTPStatus.OK:
+        msg = f"Plex library read failed with HTTP {response.status_code}"
+        raise PlexClientError(msg)
 
     content_type = response.headers.get("Content-Type", "")
     if "json" in content_type:
@@ -472,7 +610,8 @@ def fetch_metadata(
         timeout: Request timeout in seconds (default: 20)
     """
     try:
-        response = requests.get(
+        response = send_to_self_hosted(
+            requests.get,
             f"{uri}/library/metadata/{rating_key}",
             headers=_headers(token),
             params={"X-Plex-Token": token},
@@ -497,6 +636,91 @@ def fetch_metadata(
         msg = f"Could not parse Plex metadata: {exc}"
         raise PlexClientError(msg) from exc
     return entries[0] if entries else None
+
+
+def list_home_users(token: str) -> list[dict[str, Any]]:
+    """Return the Plex Home users of the account, the owner included.
+
+    Unlike ``list_users`` this raises on failure, for callers that must not
+    mistake an outage for an empty Home.
+    """
+    try:
+        response = requests.get(
+            "https://plex.tv/api/v2/home/users",
+            headers=_headers(token),
+            timeout=10,
+        )
+    except RequestException as exc:
+        raise PlexClientError(exception_summary(exc)) from exc
+    _raise_for_auth(response)
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        msg = "Could not parse Plex Home users"
+        raise PlexClientError(msg) from exc
+    return [user for user in _extract_users_payload(payload) if isinstance(user, dict)]
+
+
+def switch_home_user(token: str, user_uuid: str, pin: str | None = None) -> str:
+    """Return an auth token for one Plex Home user of the owner's account.
+
+    The token acts as that user, so it is meant for the request at hand and
+    must not be stored. A protected Home user needs their PIN. A response
+    naming a different user is refused rather than trusted.
+    """
+    params = {"pin": pin} if pin else {}
+    try:
+        response = requests.post(
+            f"https://plex.tv/api/v2/home/users/{quote_plus(user_uuid)}/switch",
+            headers=_headers(token),
+            params=params,
+            timeout=15,
+        )
+    except RequestException as exc:
+        raise PlexClientError(exception_summary(exc)) from exc
+    if response.status_code == HTTPStatus.FORBIDDEN:
+        msg = "Plex rejected the Home user PIN"
+        raise PlexAuthError(msg)
+    _raise_for_auth(response)
+
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        msg = "Could not parse the Plex Home user switch response"
+        raise PlexClientError(msg) from exc
+    returned_uuid = payload.get("uuid")
+    if returned_uuid and returned_uuid != user_uuid:
+        msg = "Plex switched to a different Home user than requested"
+        raise PlexClientError(msg)
+    auth_token = payload.get("authToken")
+    if not auth_token:
+        msg = "Plex did not return a token for the Home user"
+        raise PlexClientError(msg)
+    return auth_token
+
+
+def mark_watched(token: str, uri: str, rating_key: str) -> None:
+    """Mark one movie or episode watched for the user the token belongs to.
+
+    ``/:/scrobble`` is undocumented and adds a play rather than setting a flag,
+    so callers must confirm the item is unwatched first or every call becomes
+    another play in that user's Plex history.
+    """
+    try:
+        response = send_to_self_hosted(
+            requests.get,
+            f"{uri}/:/scrobble",
+            headers=_headers(token),
+            params={
+                "key": rating_key,
+                "identifier": "com.plexapp.plugins.library",
+            },
+            timeout=15,
+            verify=settings.PLEX_SSL_VERIFY,
+        )
+    except RequestException as exc:
+        raise PlexClientError(exception_summary(exc)) from exc
+    _raise_for_auth(response)
 
 
 def find_cached_section(
@@ -558,7 +782,8 @@ def fetch_children(
         timeout: Request timeout in seconds
     """
     try:
-        response = requests.get(
+        response = send_to_self_hosted(
+            requests.get,
             f"{uri}/library/metadata/{rating_key}/children",
             headers=_headers(token),
             params={"X-Plex-Token": token},
@@ -596,7 +821,8 @@ def _fetch_sections_from_connection(
         raise PlexClientError(msg)
 
     try:
-        response = requests.get(
+        response = send_to_self_hosted(
+            requests.get,
             f"{uri}/library/sections",
             headers=_headers(token),
             params={"X-Plex-Token": token},
@@ -773,14 +999,6 @@ def _extract_users_payload(payload: Any) -> list[dict[str, Any]]:
             return [users]
 
     return []
-
-
-def _coerce_int(value: Any, default: int) -> int:
-    """Best-effort int conversion with fallback."""
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return default
 
 
 def extract_external_ids_from_guids(

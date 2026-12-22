@@ -12,6 +12,7 @@ import logging
 import re
 from http import HTTPStatus
 
+from billiard.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
 from django.utils import timezone
 
@@ -21,7 +22,10 @@ from app.models import Item, MediaTypes, Sources
 from app.providers import comicvine, services
 from app.services import metadata_resolution
 from app.services.item_merge import merge_item
+from integrations import import_progress
 from integrations.imports.helpers import (
+    SELF_HOSTED_CHECK_TIMEOUT,
+    SELF_HOSTED_SYNC_TIMEOUT,
     ConnectionAuthError,
     find_item_across_buckets,
 )
@@ -72,7 +76,7 @@ class KavitaClient:
             **kwargs,
         )
 
-    def _authenticate(self):
+    def _authenticate(self, timeout=SELF_HOSTED_SYNC_TIMEOUT):
         """Exchange the API key for a short-lived token, once per run."""
         if self._token is None:
             payload = request_json(
@@ -80,6 +84,7 @@ class KavitaClient:
                 "post",
                 f"{self.base_url}/api/Plugin/authenticate",
                 params={"apiKey": self.api_key, "pluginName": PLUGIN_NAME},
+                timeout=timeout,
             )
             self._token = (payload or {}).get("token")
             if not self._token:
@@ -89,7 +94,7 @@ class KavitaClient:
 
     def healthcheck(self):
         """Verify the server is reachable and the key is accepted."""
-        self._authenticate()
+        self._authenticate(timeout=SELF_HOSTED_CHECK_TIMEOUT)
 
     def series_with_progress(self):
         """Yield every series the user has started reading."""
@@ -368,14 +373,21 @@ def _provider_item(media_id, media_type, title, user, enrich):
     return item
 
 
+# Comic Vine answers a rate-limited request with 420 ("Enhance Your Calm"),
+# not 429. Treating it as permanent aborted the entire Kavita import.
+_PROVIDER_RATE_LIMIT_STATUSES = frozenset(
+    {420, HTTPStatus.REQUEST_TIMEOUT, HTTPStatus.TOO_MANY_REQUESTS},
+)
+
+
 def _provider_unavailable(error):
-    """Return whether a provider error is transient: no response, 429 or a 5xx."""
+    """Return whether a provider error is transient: no response, 420/429 or a 5xx."""
     if not isinstance(error, services.ProviderAPIError):
         return False
     status = error.status_code
     return (
         status is None
-        or status in (HTTPStatus.REQUEST_TIMEOUT, HTTPStatus.TOO_MANY_REQUESTS)
+        or status in _PROVIDER_RATE_LIMIT_STATUSES
         or status >= HTTPStatus.INTERNAL_SERVER_ERROR
     )
 
@@ -405,11 +417,27 @@ class KavitaImporter(ReadingServerImporter):
 
     def sync(self, cutoff, counts, links):
         """Import every started series read after the cutoff."""
-        for series in self.client.series_with_progress():
+        all_series = list(self.client.series_with_progress())
+        total = len(all_series)
+        for index, series in enumerate(all_series, start=1):
+            import_progress.report(index, total, "Kavita")
             read_at = parse_datetime(series.get("latestReadDate"))
             if cutoff and read_at and read_at < cutoff:
                 continue
-            self._import_series(series, read_at, cutoff, links, counts)
+            try:
+                self._import_series(series, read_at, cutoff, links, counts)
+            except SoftTimeLimitExceeded:
+                logger.warning(
+                    "Kavita import for %s hit the time limit at entry %s/%s",
+                    self.user.username,
+                    index,
+                    total,
+                )
+                self.warnings.append(
+                    "Import stopped partway through because it was taking too "
+                    "long. Run the import again to pick up the remaining entries.",
+                )
+                break
 
     def _import_series(self, series, read_at, cutoff, links, counts):
         """Write one series' progress as a manga, book or comic issues."""

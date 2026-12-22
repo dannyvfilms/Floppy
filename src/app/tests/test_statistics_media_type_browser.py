@@ -1,6 +1,7 @@
 import datetime
 import os
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import tag
 from django.utils import timezone
@@ -28,8 +29,8 @@ class StatisticsMediaTypeSelectionTests(SerialStaticLiveServerTestCase):
         super().tearDownClass()
 
     def setUp(self):
-        self.credentials = {"username": "stats-types", "password": "12345"}
-        user = get_user_model().objects.create_user(**self.credentials)
+        user = get_user_model().objects.create_user(username="stats-types")
+        self.client.force_login(user)
         now = timezone.now()
         for index in range(2):
             item = Item.objects.create(
@@ -64,60 +65,98 @@ class StatisticsMediaTypeSelectionTests(SerialStaticLiveServerTestCase):
     def open_statistics(self, query=""):
         context = self.browser.new_context()
         self.addCleanup(context.close)
+        cookie = self.client.cookies[settings.SESSION_COOKIE_NAME]
+        context.add_cookies(
+            [{"name": cookie.key, "value": cookie.value, "url": self.live_server_url}]
+        )
         page = context.new_page()
-        page.goto(f"{self.live_server_url}/")
-        page.get_by_placeholder("Enter your username").fill(
-            self.credentials["username"],
-        )
-        page.get_by_placeholder("Enter your password").fill(
-            self.credentials["password"],
-        )
-        page.get_by_role("button", name="Sign in").click()
         page.goto(f"{self.live_server_url}/statistics{query}")
         return page
 
     def pick(self, page, name):
-        menu = page.locator(".stats-mediatype-wrapper .stats-dropdown-panel")
+        menu = page.get_by_test_id("stats-media-menu")
         if not menu.is_visible():
-            page.locator(".stats-mediatype-button").click()
-        menu.get_by_role("button", name=name, exact=True).click()
+            page.get_by_test_id("stats-media-trigger").click()
+        role = "menuitem" if name == "All media" else "checkbox"
+        menu.get_by_role(role, name=name, exact=True).click()
 
     def trigger(self, page):
-        return page.locator(".stats-mediatype-button .stats-button-title")
+        return page.get_by_test_id("stats-media-trigger")
 
     def test_first_click_selects_only_that_type_then_more_can_be_added(self):
         page = self.open_statistics()
-        expect(self.trigger(page)).to_have_text("All media")
-        expect(page.locator(".stats-hero-title").nth(1)).to_contain_text("3 titles")
+        expect(self.trigger(page)).to_have_accessible_name("Media type: All media")
+        expect(page.locator('[data-testid="stats-hero-count"]')).to_contain_text("3 titles")
 
         self.pick(page, "Movies")
-        expect(self.trigger(page)).to_have_text("Movies")
-        expect(page.locator(".stats-hero-title").nth(1)).to_contain_text("2 films")
+        expect(self.trigger(page)).to_have_accessible_name("Media type: Movies")
+        border = page.get_by_test_id("stats-range-trigger").evaluate("(el) => getComputedStyle(el).borderColor")
+        expect(self.trigger(page)).to_have_css("border-color", border)
+        expect(page.get_by_role("checkbox", name="Movies")).to_be_checked()
+        expect(page.locator('[data-testid="stats-hero-count"]')).to_contain_text("2 films")
         self.assertIn("media-type=movie", page.url)
         self.assertNotIn("game", page.url)
 
         self.pick(page, "Games")
-        expect(self.trigger(page)).to_have_text("Movies, Games")
-        expect(page.locator(".stats-hero-title").nth(1)).to_contain_text("3 titles")
+        expect(self.trigger(page)).to_have_accessible_name("Media type: Movies, Games")
+        expect(page.locator('[data-testid="stats-hero-count"]')).to_contain_text("3 titles")
         self.assertIn("media-type=movie%2Cgame", page.url)
+
+    def test_menu_does_not_shift_as_the_trigger_label_changes(self):
+        page = self.open_statistics()
+        page.get_by_test_id("stats-media-trigger").click()
+        menu = page.get_by_test_id("stats-media-menu")
+        button = page.get_by_test_id("stats-media-trigger")
+        expect(menu).to_be_visible()
+        before_menu = menu.bounding_box()
+        before_button = button.bounding_box()
+
+        self.pick(page, "Movies")
+        self.pick(page, "Games")
+        expect(self.trigger(page)).to_have_accessible_name("Media type: Movies, Games")
+
+        expect(menu).to_be_visible()
+        after_menu = menu.bounding_box()
+        after_button = button.bounding_box()
+        self.assertAlmostEqual(before_menu["x"], after_menu["x"], delta=1)
+        self.assertAlmostEqual(before_menu["width"], after_menu["width"], delta=1)
+        self.assertAlmostEqual(before_button["width"], after_button["width"], delta=1)
 
     def test_unticking_the_last_type_and_all_media_return_to_all(self):
         page = self.open_statistics()
         self.pick(page, "Movies")
         self.pick(page, "Movies")
-        expect(self.trigger(page)).to_have_text("All media")
+        expect(self.trigger(page)).to_have_accessible_name("Media type: All media")
         self.assertNotIn("media-type", page.url)
 
         self.pick(page, "Games")
         self.pick(page, "Movies")
         self.pick(page, "All media")
-        expect(self.trigger(page)).to_have_text("All media")
+        expect(self.trigger(page)).to_have_accessible_name("Media type: All media")
         self.assertNotIn("media-type", page.url)
 
     def test_selection_survives_a_reload_and_old_single_links(self):
         page = self.open_statistics("?media-type=movie,game")
-        expect(self.trigger(page)).to_have_text("Movies, Games")
+        expect(self.trigger(page)).to_have_accessible_name("Media type: Movies, Games")
 
         page = self.open_statistics("?media-type=game")
-        expect(self.trigger(page)).to_have_text("Games")
-        expect(page.locator(".stats-hero-title").nth(1)).to_contain_text("1 games")
+        expect(self.trigger(page)).to_have_accessible_name("Media type: Games")
+        expect(page.locator('[data-testid="stats-hero-count"]')).to_contain_text("1 games")
+
+    def test_selection_is_remembered_for_the_next_visit(self):
+        page = self.open_statistics()
+        with page.expect_response("**/statistics/media-types") as saved:
+            self.pick(page, "Movies")
+        self.assertTrue(saved.value.ok)
+        expect(self.trigger(page)).to_have_accessible_name("Media type: Movies")
+
+        page.goto(f"{self.live_server_url}/statistics")
+        expect(self.trigger(page)).to_have_accessible_name("Media type: Movies")
+        expect(page.locator('[data-testid="stats-hero-count"]')).to_contain_text("2 films")
+        self.assertIn("media-type=movie", page.url)
+
+        with page.expect_response("**/statistics/media-types"):
+            self.pick(page, "All media")
+        page.goto(f"{self.live_server_url}/statistics")
+        expect(self.trigger(page)).to_have_accessible_name("Media type: All media")
+        self.assertNotIn("media-type", page.url)

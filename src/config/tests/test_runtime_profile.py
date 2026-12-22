@@ -96,6 +96,7 @@ class MemoryDetectionTests(SimpleTestCase):
         with mock.patch.multiple(
             runtime_profile,
             _CGROUP_V2_MEMORY_MAX=path,
+            _CGROUP_V1_MEMORY_MAX=self.tmp_v2 / "absent-v1-memory.limit_in_bytes",
             _PROC_MEMINFO=meminfo,
         ):
             self.assertEqual(runtime_profile.detect_memory_bytes(), 8 * GIB)
@@ -111,6 +112,7 @@ class MemoryDetectionTests(SimpleTestCase):
         )
         with mock.patch.multiple(
             runtime_profile,
+            _CGROUP_V2_MEMORY_MAX=self.tmp_v2 / "absent-v2-memory.max",
             _CGROUP_V1_MEMORY_MAX=path,
             _PROC_MEMINFO=meminfo,
         ):
@@ -389,6 +391,14 @@ class SizingTests(SimpleTestCase):
         self.assertEqual(minimal["start_discover"], "false")
         self.assertEqual(minimal["role"], "combined")
 
+    def test_no_tier_starts_a_separate_discover_worker(self):
+        """Discover rides the background worker; its own worker is never started."""
+        for tier in (TIER_MINIMAL, TIER_CONSTRAINED, TIER_STANDARD, "unrecognised"):
+            with self.subTest(tier=tier):
+                plan = celery_queue_plan(self._profile(tier))
+                self.assertEqual(plan["start_discover"], "false")
+                self.assertIn("discover", plan["queues"].split(","))
+
     def test_every_queue_is_served_on_every_tier(self):
         """No tier may leave a queue with no consumer, or tasks vanish."""
         for tier in (TIER_MINIMAL, TIER_CONSTRAINED, TIER_STANDARD):
@@ -413,7 +423,9 @@ class SizingTests(SimpleTestCase):
         self.assertIn("background=on(celery,discover)", stderr.getvalue())
         self.assertIn("interactive=on(interactive)", stderr.getvalue())
         self.assertIn("discover=off(merged)", stderr.getvalue())
-        self.assertIn("export FLOPPY_START_INTERACTIVE_WORKER='true'", stdout.getvalue())
+        self.assertIn(
+            "export FLOPPY_START_INTERACTIVE_WORKER='true'", stdout.getvalue()
+        )
 
 
 class SizingSourceTests(SimpleTestCase):
@@ -449,7 +461,9 @@ class SizingSourceTests(SimpleTestCase):
                 self.subTest(environment=environment),
                 mock.patch.dict(runtime_profile.os.environ, environment, clear=True),
             ):
-                self.assertEqual(runtime_profile.sizing_source("WEB_CONCURRENCY"), "auto")
+                self.assertEqual(
+                    runtime_profile.sizing_source("WEB_CONCURRENCY"), "auto"
+                )
 
     def test_a_number_is_an_override_and_a_word_is_invalid(self):
         """A value that cannot be parsed is ignored, so it must be reported."""
@@ -534,6 +548,8 @@ class SizingSourceTests(SimpleTestCase):
         ):
             runtime_profile.emit_env(profile)
 
-        self.assertIn("export FLOPPY_WEB_CONCURRENCY_SOURCE='override'", stdout.getvalue())
+        self.assertIn(
+            "export FLOPPY_WEB_CONCURRENCY_SOURCE='override'", stdout.getvalue()
+        )
         self.assertIn("export FLOPPY_GUNICORN_THREADS_SOURCE='auto'", stdout.getvalue())
         self.assertIn("WEB_CONCURRENCY=2 is set explicitly", stderr.getvalue())

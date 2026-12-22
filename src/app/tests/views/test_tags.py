@@ -18,6 +18,8 @@ from app.models import (
     MediaTypes,
     Movie,
     Music,
+    Person,
+    PersonTag,
     PodcastEpisode,
     PodcastShow,
     PodcastShowTracker,
@@ -77,6 +79,29 @@ class TagsModalViewTest(TestCase):
         self.assertEqual(response.status_code, 200)
         # tag1 is applied, so its button should show "Remove"
         self.assertContains(response, "Remove")
+
+    def test_tags_modal_exposes_assignment_mount(self):
+        """The modal carries the shared assignment model while keeping its fallback."""
+        ItemTag.objects.create(tag=self.tag1, item=self.item)
+        response = self.client.get(
+            reverse(
+                "tags_modal",
+                kwargs={
+                    "source": Sources.TMDB.value,
+                    "media_type": MediaTypes.MOVIE.value,
+                    "media_id": "278",
+                },
+            )
+        )
+
+        self.assertContains(response, "data-tag-assignment-root")
+        self.assertContains(response, "data-tag-row")
+        data = response.context["tag_assignment_data"]
+        self.assertEqual(data["item"]["id"], self.item.id)
+        self.assertEqual(
+            {tag["name"]: tag["hasTag"] for tag in data["tags"]},
+            {"Favorite": True, "Must Watch": False},
+        )
 
 
 class TagItemToggleViewTest(TestCase):
@@ -140,6 +165,8 @@ class TagItemToggleViewTest(TestCase):
         self.assertContains(response, 'hx-swap-oob="outerHTML"')
         self.assertContains(response, 'id="tag-preview-movie-278"')
         self.assertContains(response, 'data-has-preview="true"')
+        self.assertContains(response, "data-tag-preview-root")
+        self.assertContains(response, 'data-preview-id="tag-preview-movie-278"')
         self.assertContains(response, "Genres")
         self.assertContains(response, "Drama")
         self.assertContains(response, "Tags")
@@ -208,6 +235,26 @@ class TagCreateViewTest(TestCase):
         response = self.client.post(url, {"name": "New Tag", "item_id": self.item.id})
         self.assertEqual(response.status_code, 200)
         self.assertTrue(Tag.objects.filter(user=self.user, name="New Tag").exists())
+
+    def test_create_from_track_tab_returns_the_tab_editor(self):
+        """A create made inside the edit modal keeps the tab shell, not the popup one."""
+        url = reverse("tag_create")
+        response = self.client.post(
+            url,
+            {
+                "name": "New Tag",
+                "item_id": self.item.id,
+                "tag_surface": "track",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'name="tag_surface"')
+        self.assertContains(response, 'value="track"')
+        self.assertNotContains(response, "tagsOpen = false")
+        self.assertContains(response, "data-tag-assignment-root")
+        self.assertContains(response, 'data-tag-surface="track"')
+        self.assertContains(response, "New Tag")
 
     def test_create_returns_oob_preview_refresh(self):
         """Create response refreshes the detail-tag preview via OOB swap."""
@@ -595,6 +642,19 @@ class TagIndexViewTest(TestCase):
         tags_by_name = {tag.name: tag for tag in response.context["tags"]}
         self.assertEqual(tags_by_name["Favorite"].item_count, 2)
         self.assertEqual(tags_by_name["Someday"].item_count, 0)
+
+    def test_index_exposes_mount_model(self):
+        """The index carries shared search/sort data and keeps its server fallback."""
+        response = self.client.get(reverse("tag_index"))
+
+        self.assertContains(response, "data-tag-index-root")
+        self.assertContains(response, 'id="tag-index-list"')
+        data = response.context["tag_index_data"]
+        favorite = next(tag for tag in data["tags"] if tag["name"] == "Favorite")
+        self.assertEqual(favorite["count"], 2)
+        self.assertEqual(favorite["types"][0]["label"], "Movie")
+        self.assertEqual(favorite["types"][0]["count"], 2)
+        self.assertIn("Favorite", favorite["confirmMessage"])
 
     def test_tag_link_ignores_saved_status_filter(self):
         """Following a tag link lists every tagged entry, whatever status was saved."""
@@ -1049,3 +1109,68 @@ class NormalizeTagNamesMigrationTest(TestCase):
         self.migration.normalize_tag_names(django_apps, None)
 
         self.assertContains(self.client.get(url, {"tag": "Will Not Play"}), "Stray Game")
+
+
+class TagPeopleViewTest(TestCase):
+    """People carry tags too: counts, the People page and global delete."""
+
+    def setUp(self):
+        self.credentials = {"username": "ptest", "password": "12345"}
+        self.user = get_user_model().objects.create_user(**self.credentials)
+        self.client.login(**self.credentials)
+        self.person = Person.objects.create(
+            source="tmdb", source_person_id="287", name="Brad Pitt",
+            known_for_department="Acting",
+        )
+        self.tag = Tag.objects.create(user=self.user, name="Heroes")
+        PersonTag.objects.create(tag=self.tag, person=self.person)
+
+    def test_index_counts_people_and_links_to_the_people_page(self):
+        movie = Item.objects.create(
+            media_id="1", source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value, title="Movie",
+            image="http://example.com/a.jpg",
+        )
+        ItemTag.objects.create(tag=self.tag, item=movie)
+
+        response = self.client.get(reverse("tag_index"))
+
+        row = response.context["tag_index_data"]["tags"][0]
+        self.assertEqual(row["count"], 2)
+        people = [entry for entry in row["types"] if entry["key"] == "people"]
+        self.assertEqual(people[0]["count"], 1)
+        self.assertEqual(people[0]["url"], reverse("tag_people", args=[self.tag.id]))
+        self.assertIn("every item and person", row["confirmMessage"])
+
+    def test_people_page_lists_only_the_viewers_tagged_people(self):
+        other = get_user_model().objects.create_user(username="other", password="x")
+        theirs = Tag.objects.create(user=other, name="Heroes")
+        PersonTag.objects.create(
+            tag=theirs,
+            person=Person.objects.create(
+                source="tmdb", source_person_id="9", name="Not Mine",
+            ),
+        )
+
+        response = self.client.get(reverse("tag_people", args=[self.tag.id]))
+
+        self.assertContains(response, "Brad Pitt")
+        self.assertNotContains(response, "Not Mine")
+        self.assertEqual(response.context["list_people_props"]["people"][0]["name"], "Brad Pitt")
+
+    def test_people_page_has_an_empty_state_and_hides_other_users_tags(self):
+        empty = Tag.objects.create(user=self.user, name="Nobody")
+        self.assertContains(
+            self.client.get(reverse("tag_people", args=[empty.id])),
+            "data-tag-people-empty",
+        )
+        other = get_user_model().objects.create_user(username="other2", password="x")
+        foreign = Tag.objects.create(user=other, name="Secret")
+        self.assertEqual(
+            self.client.get(reverse("tag_people", args=[foreign.id])).status_code, 404,
+        )
+
+    def test_deleting_the_tag_removes_person_memberships(self):
+        self.client.post(reverse("tag_delete"), {"tag_id": self.tag.id})
+        self.assertFalse(PersonTag.objects.exists())
+        self.assertTrue(Person.objects.filter(pk=self.person.pk).exists())

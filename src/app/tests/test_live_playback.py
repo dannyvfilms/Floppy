@@ -1,6 +1,7 @@
 """Tests for cache-backed live playback state and request-path purity."""
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from threading import Barrier
 from unittest import skipUnless
 from unittest.mock import patch
@@ -10,6 +11,7 @@ from django.core.cache import cache
 from django.db import close_old_connections, connection
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse, set_script_prefix
+from django.utils import timezone
 
 from app import live_playback
 from app.models import Item, MediaTypes, PlaybackProgress, Sources
@@ -153,6 +155,64 @@ class OffsetlessPauseTests(TestCase):
         self.assertEqual(state["view_offset_seconds"], 42)
 
 
+class CardEventOrderTests(TestCase):
+    """The card orders queued events by fractional receipt time."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="cardorder",
+            password="pw",
+        )
+        self.base = float(live_playback._now_ts())
+
+    def tearDown(self):
+        live_playback.clear_user_playback_state(self.user.id)
+        cache.clear()
+        super().tearDown()
+
+    @patch("app.live_playback._attach_resolved_image")
+    def _event(self, _mock_image, *, event_type, offset, event_ts):
+        live_playback.apply_playback_event(
+            user_id=self.user.id,
+            event_type=event_type,
+            playback_media_type=MediaTypes.MOVIE.value,
+            media_id="701",
+            source=Sources.TMDB.value,
+            rating_key="rk-1",
+            title="A Movie",
+            view_offset_seconds=offset,
+            duration_seconds=5340,
+            event_ts=event_ts,
+        )
+
+    def _state(self):
+        return live_playback.get_user_playback_state(self.user.id)
+
+    def test_older_event_in_the_same_second_is_ignored(self):
+        self._event(event_type="media.pause", offset=900, event_ts=self.base + 0.9)
+        self._event(event_type="media.play", offset=0, event_ts=self.base + 0.1)
+
+        state = self._state()
+        self.assertEqual(state["status"], live_playback.PLAYBACK_STATUS_PAUSED)
+        self.assertEqual(state["view_offset_seconds"], 900)
+        self.assertEqual(state["event_ts"], self.base + 0.9)
+        # The card's display timestamps stay whole seconds.
+        self.assertEqual(state["updated_at_ts"], int(self.base))
+
+    def test_card_from_before_fractional_times_orders_by_whole_seconds(self):
+        """A cached card with only ``updated_at_ts`` still drops older events."""
+        self._event(event_type="media.pause", offset=900, event_ts=self.base)
+        state = self._state()
+        state.pop("event_ts", None)
+        live_playback.set_user_playback_state(self.user.id, state)
+
+        self._event(event_type="media.play", offset=0, event_ts=self.base - 1)
+        self.assertEqual(self._state()["view_offset_seconds"], 900)
+
+        self._event(event_type="media.play", offset=950, event_ts=self.base + 0.5)
+        self.assertEqual(self._state()["view_offset_seconds"], 950)
+
+
 class ApplyPlaybackEventImageTests(TestCase):
     """Image resolution happens when webhook events are applied."""
 
@@ -268,6 +328,83 @@ class FetchEpisodeStillCacheTests(TestCase):
         mock_episode.assert_called_once()
 
 
+class PlaybackExpiryTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="playbackexpiry")
+        self.client.force_login(self.user)
+        self.started_at = timezone.now().replace(microsecond=0)
+        self.addCleanup(live_playback.clear_user_playback_state, self.user.id)
+
+    def _event(self, event_type="media.play", *, duration=3480, offset=0, **kwargs):
+        with patch("app.live_playback.timezone.now", return_value=self.started_at):
+            live_playback.apply_playback_event(
+                user_id=self.user.id,
+                event_type=event_type,
+                playback_media_type=MediaTypes.EPISODE.value,
+                media_id="87012",
+                rating_key="bread-week",
+                series_title="The Great British Baking Show",
+                episode_title="Bread Week",
+                season_number=9,
+                episode_number=3,
+                view_offset_seconds=offset,
+                duration_seconds=duration,
+                image="https://example.test/bread-week.jpg",
+                **kwargs,
+            )
+
+    def test_play_without_a_follow_up_expires_on_web_and_native_home(self):
+        # Seed the last event and clock from the shape of an existing Plex card.
+        self._event()
+        for elapsed, expected in ((3509, True), (3510, False)):
+            with (
+                self.subTest(elapsed=elapsed),
+                patch(
+                    "app.live_playback.timezone.now",
+                    return_value=self.started_at + timedelta(seconds=elapsed),
+                ),
+            ):
+                web = self.client.get(reverse("active_playback_fragment"))
+                native = self.client.get("/api/v1/playback/home-cards/")
+                self.assertEqual(web.status_code, 200)
+                self.assertEqual(native.status_code, 200)
+                self.assertEqual(
+                    (b"Bread Week" in web.content, bool(native.json()["cards"])),
+                    (expected, expected),
+                    "Bread Week visible on Web and included in native Home cards",
+                )
+
+    def test_play_uses_the_remaining_runtime_after_a_seek(self):
+        self._event(offset=3000)
+        self.assertIsNotNone(self._state_at(509))
+        self.assertIsNone(self._state_at(510))
+
+    def test_play_without_runtime_keeps_the_hard_expiry(self):
+        self._event(duration=0)
+        self.assertIsNotNone(self._state_at(14399))
+        self.assertIsNone(self._state_at(14400))
+
+    def test_paused_card_uses_pause_expiry_even_at_the_end(self):
+        self._event("media.pause", offset=3470)
+        self.assertIsNotNone(self._state_at(40))
+        self.assertIsNone(self._state_at(2700))
+
+    def test_checkin_keeps_its_explicit_end(self):
+        self._event(
+            duration=60,
+            checkin_token="manual",
+            ends_at_ts=int(self.started_at.timestamp()) + 120,
+        )
+        self.assertIsNotNone(self._state_at(119))
+        self.assertIsNone(self._state_at(120))
+
+    def _state_at(self, elapsed):
+        return live_playback.get_user_playback_state(
+            self.user.id,
+            now=self.started_at + timedelta(seconds=elapsed),
+        )
+
+
 class RequestPathPurityTests(TestCase):
     """The playback card endpoints never call metadata providers."""
 
@@ -324,7 +461,7 @@ class RequestPathPurityTests(TestCase):
         response = self.client.get(reverse("active_playback_fragment"))
 
         self.assertEqual(response.status_code, 200)
-        mock_fill.assert_called_once_with(self.user.id)
+        mock_fill.assert_called_once_with(self.user.id, None)
 
     @patch("app.tasks.resolve_playback_image.delay")
     @patch(
@@ -354,7 +491,7 @@ class RequestPathPurityTests(TestCase):
         live_playback.build_home_playback_card(self.user)
         live_playback.build_home_playback_card(self.user)
 
-        mock_fill.assert_called_once_with(self.user.id)
+        mock_fill.assert_called_once_with(self.user.id, None)
 
 
 class MalCourCardTests(TestCase):
@@ -792,6 +929,31 @@ class UnknownRuntimeCardTests(TestCase):
         cache.clear()
         super().tearDown()
 
+    def test_mapped_item_supplies_the_card_and_api_without_a_provider_id(self):
+        from api.fork_views_playback import build_now_playing_payload
+
+        item = Item.objects.create(
+            media_id="5",
+            source="tmdb",
+            media_type="movie",
+            title="Mapped film",
+            image="https://example.com/cover.jpg",
+            runtime_minutes=45,
+        )
+        live_playback.set_user_playback_state(self.user.pk, {
+            "mapped_item_id": item.pk,
+            "media_type": "movie",
+            "image": item.image,
+        })
+
+        card = live_playback.build_home_playback_card(self.user)
+        payload = build_now_playing_payload(self.user)
+
+        self.assertEqual(card["details_url"], f"/floppy/movie/{item.floppy_identity.pk}/")
+        self.assertEqual(card["duration_seconds"], 2700)
+        self.assertEqual(payload["floppy_id"], str(item.floppy_identity.pk))
+        self.assertEqual(payload["url"], card["details_url"])
+
     def _play(self, *, runtime_minutes, duration_seconds=None, offset=479):
         Item.objects.create(
             media_id="5",
@@ -926,3 +1088,126 @@ class UnknownRuntimeCardTests(TestCase):
             )
 
         self.assertEqual(Item.objects.get(media_id="88").runtime_minutes, 100)
+
+
+class WebhookEventTimeScopeTests(TestCase):
+    """The receipt-time scope nests and is restored when processing fails."""
+
+    def test_nested_scopes_restore_the_outer_time(self):
+        self.assertIsNone(live_playback.current_webhook_event_at())
+        with live_playback.webhook_event_time(100.5):
+            with live_playback.webhook_event_time(200.25):
+                self.assertEqual(live_playback.current_webhook_event_at(), 200.25)
+            self.assertEqual(live_playback.current_webhook_event_at(), 100.5)
+        self.assertIsNone(live_playback.current_webhook_event_at())
+
+    def test_failure_inside_the_scope_restores_it(self):
+        with (
+            self.assertRaises(RuntimeError),
+            live_playback.webhook_event_time(100.5),
+        ):
+            raise RuntimeError
+        self.assertIsNone(live_playback.current_webhook_event_at())
+
+
+class ResumePointClosedOnWatchedTests(TestCase):
+    """Marking a title watched closes its open resume point (#1809)."""
+
+    def test_completed_movie_closes_open_resume_point(self):
+        from app.models import Movie, Status
+
+        user = get_user_model().objects.create_user(username="resume", password="pw")
+        item = Item.objects.create(
+            media_id="1809",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Resume",
+            image="none",
+        )
+        PlaybackProgress.objects.create(
+            user=user,
+            item=item,
+            position_seconds=1200,
+            duration_seconds=1320,
+        )
+
+        Movie.objects.create(user=user, item=item, status=Status.COMPLETED.value)
+
+        self.assertTrue(PlaybackProgress.objects.get(user=user, item=item).completed)
+
+    def test_deduplicated_episode_order_play_still_dates_the_closure(self):
+        """A repeat play mapped through an episode order saves nothing either."""
+        from datetime import UTC, datetime, timedelta
+
+        from api.fork_views_playback import upsert_playback_progress
+        from app.models import TV, Episode, Season, Status
+        from integrations.episode_orders import apply_targets
+
+        user = get_user_model().objects.create_user(username="order", password="pw")
+        show = Item.objects.create(
+            media_id="1396",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Show",
+        )
+        season_item = Item.objects.create(
+            media_id="1396",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.SEASON.value,
+            season_number=1,
+            title="Show",
+        )
+        episode_item = Item.objects.create(
+            media_id="1396",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            season_number=1,
+            episode_number=1,
+            title="Pilot",
+        )
+        tv = TV.objects.create(item=show, user=user, status=Status.IN_PROGRESS.value)
+        season = Season.objects.create(
+            item=season_item,
+            related_tv=tv,
+            user=user,
+            status=Status.IN_PROGRESS.value,
+        )
+        watched_at = datetime(2026, 1, 1, 20, tzinfo=UTC)
+        Episode.objects.create(
+            item=episode_item,
+            related_season=season,
+            end_date=watched_at,
+        )
+        first = datetime(2026, 1, 2, tzinfo=UTC)
+        progress = PlaybackProgress.objects.create(
+            user=user,
+            item=episode_item,
+            position_seconds=1300,
+            duration_seconds=1320,
+            completed=True,
+            last_event_at=first,
+        )
+        updated_at = progress.updated_at
+        repeated = first + timedelta(seconds=2)
+
+        # Outside a webhook there is no receipt time to record.
+        apply_targets(user, [episode_item], watched_at=watched_at)
+        progress.refresh_from_db()
+        self.assertEqual(progress.last_event_at, first)
+
+        with live_playback.webhook_event_time(repeated.timestamp()):
+            apply_targets(user, [episode_item], watched_at=watched_at)
+        upsert_playback_progress(
+            user,
+            episode_item,
+            600,
+            1320,
+            event_at=(first + timedelta(seconds=1)).timestamp(),
+        )
+
+        progress.refresh_from_db()
+        self.assertEqual(Episode.objects.filter(item=episode_item).count(), 1)
+        self.assertTrue(progress.completed)
+        self.assertEqual(progress.position_seconds, 1300)
+        self.assertEqual(progress.last_event_at, repeated)
+        self.assertEqual(progress.updated_at, updated_at)

@@ -1,5 +1,7 @@
+import contextlib
 import logging
-from datetime import UTC
+import uuid
+from datetime import UTC, datetime
 
 from django.conf import settings
 from django.core.validators import (
@@ -18,13 +20,32 @@ from simple_history.utils import bulk_create_with_history, bulk_update_with_hist
 
 import events
 from app import cache_utils, providers
-from app.models.choices import USER_HELD_STATUSES, MediaTypes, Sources, Status
+from app.models.choices import (
+    USER_HELD_STATUSES,
+    MediaTypes,
+    ReviewVisibility,
+    Sources,
+    Status,
+)
 from app.models.item import Item
 from app.models.manager import MediaManager
 from app.models.media import Media, ScoreMonitorField
+from app.public_errors import PublicMessageError
+from app.services.sync_lock import serialized_state_write
 from integrations.import_scope import ImportScopedManager
 
 logger = logging.getLogger(__name__)
+
+
+def _announce_status_write(user_id, media_type, reason):
+    """Tell the library pages and Statistics about a status bulk_update wrote.
+
+    ``bulk_update_with_history`` sends no save signal, so these helpers run
+    the same refresh a save would (docs/architecture/view-caches.md).
+    """
+    from app import signals
+
+    signals._handle_media_cache_change(user_id, media_type, reason=reason)
 
 # Sentinel distinguishing "no explicit end_date supplied" (fall back to the
 # user's resolve_watch_date behavior) from an explicit value, including None
@@ -114,7 +135,7 @@ def classify_production_status(raw_status):
     return PRODUCTION_STATUS_UNKNOWN
 
 
-class RewatchAlreadyCompleteError(Exception):
+class RewatchAlreadyCompleteError(PublicMessageError):
     """Raised when a rewatch's start date leaves nothing left to rewatch."""
 
 
@@ -131,9 +152,24 @@ def _runtime_minutes(value):
     return minutes if minutes > 0 else None
 
 
+def _percent_of_max(count, max_progress):
+    """Return count as a 0-100 percent of max_progress, or None when it is unknown."""
+    try:
+        max_progress = int(max_progress)
+    except (TypeError, ValueError):
+        return None
+    if max_progress <= 0:
+        return None
+    return max(0, min(round(count / max_progress * 100), 100))
+
+
 class TV(Media):
     """Model for TV shows."""
 
+    provider_switch_origin = models.ForeignKey(
+        Item, null=True, blank=True, editable=False, on_delete=models.PROTECT,
+        related_name="+",
+    )
     active_episode_order = models.ForeignKey(
         "app.EpisodeOrder", null=True, blank=True, on_delete=models.PROTECT,
         related_name="trackers",
@@ -163,9 +199,14 @@ class TV(Media):
         ]
 
     @tracker  # postpone field reset until after the save
+    @serialized_state_write
     def save(self, *args, **kwargs):
         """Save the media instance."""
+        from app.services.sync_lock import check_tracker_address
+
+        check_tracker_address(self, kwargs.get("update_fields"))
         is_create = self._state.adding
+        self._include_updated_at(kwargs)
         super(Media, self).save(*args, **kwargs)
 
         # A show created directly as COMPLETED (rather than transitioned into it)
@@ -174,31 +215,7 @@ class TV(Media):
         if (
             not is_create and self.tracker.has_changed("status")
         ) or completed_on_create:
-            if self.status == Status.COMPLETED.value:
-                try:
-                    self._completed()
-                except (
-                    providers.services.ProviderAPIError,
-                    RequestException,
-                    KeyError,
-                    TypeError,
-                    ValueError,
-                ) as error:
-                    logger.warning(
-                        "Skipping completion fan-out due to missing metadata"
-                        " for %s: %s",
-                        self.tracking_media_id,
-                        error,
-                    )
-
-            elif self.status == Status.DROPPED.value:
-                self._mark_in_progress_seasons_as_dropped()
-
-            elif (
-                self.status == Status.IN_PROGRESS.value
-                and not self.seasons.filter(status=Status.IN_PROGRESS.value).exists()
-            ):
-                self._start_next_available_season()
+            self._propagate_status_to_seasons(self.tracker.previous("status"))
 
             self.item.fetch_releases(delay=True)
         elif (
@@ -209,8 +226,10 @@ class TV(Media):
             # Keep TV+Season state aligned even when status was already IN_PROGRESS.
             self._start_next_available_season()
 
-        cache_utils.clear_time_left_cache_for_user(self.user_id)
-        cache_utils.clear_media_list_cache_for_user(self.user_id)
+        cache_utils.clear_library_view_caches(
+            self.user_id,
+            media_types=(MediaTypes.TV.value,),
+        )
 
     @cached_property
     def progress(self):
@@ -220,6 +239,39 @@ class TV(Media):
             for season in self.seasons.all()
             if season.item.season_number != 0 and season.status != Status.DROPPED.value
         )
+
+    @cached_property
+    def watched_once_count(self):
+        """Return the episodes finished at least once, excluding specials and dropped seasons."""
+        return sum(
+            len(season.watched_once_numbers)
+            for season in self.seasons.all()
+            if season.item.season_number != 0 and season.status != Status.DROPPED.value
+        )
+
+    @property
+    def watched_once_percentage(self):
+        """Return percent of the show watched at least once (0-100), or None."""
+        return _percent_of_max(
+            self.watched_once_count,
+            getattr(self, "max_progress", None),
+        )
+
+    @property
+    def rewatch_percentage(self):
+        """Return percent of the open rewatch pass completed, or None outside one."""
+        if not self.is_rewatching:
+            return None
+        # Only seasons with an open pass count, so rewatching one season of a
+        # show reads as that season's share of the whole show.
+        done = sum(
+            len(season.completed_episode_numbers)
+            for season in self.seasons.all()
+            if season.item.season_number != 0
+            and season.status != Status.DROPPED.value
+            and season.is_rewatching
+        )
+        return _percent_of_max(done, getattr(self, "max_progress", None))
 
     @cached_property
     def completed_episode_count(self):
@@ -325,6 +377,7 @@ class TV(Media):
             self.status = Status.IN_PROGRESS.value
             bulk_update_with_history([self], TV, fields=["status"])
 
+        _announce_status_write(self.user_id, MediaTypes.TV.value, "rewatch_started")
         return skipped
 
     def stop_rewatch(self, max_progress=None):
@@ -357,6 +410,7 @@ class TV(Media):
         if self.status != Status.IN_PROGRESS.value:
             self.status = Status.IN_PROGRESS.value
             bulk_update_with_history([self], TV, fields=["status"])
+            _announce_status_write(self.user_id, MediaTypes.TV.value, "rewatch_stopped")
 
     @property
     def progress_percentage(self):
@@ -458,8 +512,45 @@ class TV(Media):
 
         return None
 
-    def next_episode_target(self):
-        """Return the first tracked season and episode that can be watched next."""
+    def _season_catalogue_identity(self):
+        """Identify the active season catalogue and library bucket."""
+        return (
+            self.tracking_source,
+            self.tracking_media_id,
+            self.active_episode_order_id,
+            (
+                MediaTypes.ANIME.value
+                if self.item.library_media_type == MediaTypes.ANIME.value
+                else MediaTypes.SEASON.value
+            ),
+        )
+
+    def _released_untracked_season_events(
+        self, tracked_numbers, *, after=0, before=None,
+    ):
+        """Return released events from eligible untracked seasons."""
+        from events.models import Event, released_q
+
+        source, media_id, order_id, library_type = self._season_catalogue_identity()
+        events = (
+            Event.objects.filter(
+                item__media_type=MediaTypes.SEASON.value,
+                item__media_id=media_id,
+                item__source=source,
+                item__episode_order_id=order_id,
+                item__library_media_type=library_type,
+                item__season_number__gt=after,
+                content_number__isnull=False,
+            )
+            .filter(released_q("datetime", timezone.now()))
+            .exclude(item__season_number__in=tracked_numbers)
+        )
+        if before is not None:
+            events = events.filter(item__season_number__lt=before)
+        return events.order_by("item__season_number", "content_number", "datetime")
+
+    def next_episode_target(self, *, episode_numbers_by_season=None):
+        """Return the next tracked target, or None if continuation is untracked."""
         seasons = sorted(
             (season for season in self.seasons.all() if season.item.season_number != 0),
             key=lambda season: season.item.season_number,
@@ -472,7 +563,12 @@ class TV(Media):
             if season.status == Status.DROPPED.value:
                 continue
 
-            next_episode_number = season.next_episode_number()
+            next_episode_number = season.next_episode_number(
+                episode_numbers=(
+                    episode_numbers_by_season.get(season.item.season_number, [])
+                    if episode_numbers_by_season is not None else None
+                ),
+            )
             if next_episode_number is None:
                 has_caught_up_season = (
                     season.status == Status.COMPLETED.value or season.progress > 0
@@ -489,7 +585,11 @@ class TV(Media):
                 has_caught_up_season = False
                 continue
 
-            if season.progress > 0 or season.status == Status.IN_PROGRESS.value:
+            if (
+                season.progress > 0
+                or season.status == Status.IN_PROGRESS.value
+                or season.is_rewatching
+            ):
                 return season, next_episode_number
 
             if (
@@ -500,6 +600,33 @@ class TV(Media):
                 planning_continuation = season, next_episode_number
 
             has_caught_up_season = False
+
+        if planning_continuation is not None:
+            number = planning_continuation[0].item.season_number
+            tracked_numbers = {
+                season.item.season_number for season in seasons
+            }
+            earlier_tracked = sum(
+                0 < tracked < number for tracked in tracked_numbers
+            )
+            if earlier_tracked < number - 1:
+                if episode_numbers_by_season is not None:
+                    earlier_untracked = any(
+                        episodes
+                        and 0 < season_number < number
+                        and season_number not in tracked_numbers
+                        for season_number, episodes
+                        in episode_numbers_by_season.items()
+                    )
+                else:
+                    earlier_untracked = self._released_untracked_season_events(
+                        tracked_numbers, before=number,
+                    ).exists()
+
+                if earlier_untracked:
+                    # No persisted tracker represents the correct target yet.
+                    # Read-only callers must not create one.
+                    return None
 
         return planning_continuation or paused_continuation
 
@@ -668,12 +795,71 @@ class TV(Media):
         if episodes_to_create:
             # The bulk write fires no signals, and the show's own save signal
             # ran before these episodes existed.
-            from app import statistics_sync
+            from app import signals, statistics_sync
 
             statistics_sync.mark_rows(
                 self.user_id, episodes_to_create, reason="tv_completed_fan_out"
             )
+            signals.invalidate_bulk_episode_history(
+                self.user_id, episodes_to_create, reason="tv_completed_fan_out"
+            )
         return None
+
+    def _propagate_status_to_seasons(self, previous_status):
+        """Apply a show's status change to its seasons (the one dispatcher).
+
+        Show to season rules live here. Season to show rules are in
+        `Season.save`. Rules must stay narrow: only the transitions below
+        touch seasons, never episodes, plays or rewatch boundaries.
+        """
+        if self.status == Status.COMPLETED.value:
+            try:
+                self._completed()
+            except (
+                providers.services.ProviderAPIError,
+                RequestException,
+                KeyError,
+                TypeError,
+                ValueError,
+            ) as error:
+                logger.warning(
+                    "Skipping completion fan-out due to missing metadata"
+                    " for %s: %s",
+                    self.tracking_media_id,
+                    error,
+                )
+
+        elif self.status == Status.DROPPED.value:
+            self._mark_in_progress_seasons_as_dropped()
+
+        elif (
+            self.status == Status.PAUSED.value
+            and previous_status == Status.IN_PROGRESS.value
+        ):
+            self._pause_in_progress_seasons()
+
+        elif (
+            self.status == Status.IN_PROGRESS.value
+            and not self.seasons.filter(status=Status.IN_PROGRESS.value).exists()
+        ):
+            self._start_next_available_season()
+
+    def _pause_in_progress_seasons(self):
+        """Pause the show's in-progress seasons; other seasons keep their status."""
+        in_progress_seasons = list(
+            self.seasons.filter(status=Status.IN_PROGRESS.value),
+        )
+
+        for season in in_progress_seasons:
+            season.status = Status.PAUSED.value
+
+        if in_progress_seasons:
+            bulk_update_with_history(
+                in_progress_seasons,
+                Season,
+                fields=["status"],
+                default_change_reason="Show paused",
+            )
 
     def _mark_in_progress_seasons_as_dropped(self):
         """Mark all in-progress seasons as dropped."""
@@ -757,30 +943,137 @@ class TV(Media):
         )
         return str(raw_status).strip()
 
+    @staticmethod
+    def _first_air_date_has_passed(value):
+        """Return whether a provider season's first air date is in the past."""
+        if not value:
+            return False
+        if isinstance(value, str):
+            try:
+                value = datetime.strptime(value[:10], "%Y-%m-%d")  # noqa: DTZ007
+            except ValueError:
+                return False
+        try:
+            if timezone.is_naive(value):
+                value = timezone.make_aware(value, timezone.get_current_timezone())
+            return timezone.localtime(value).date() <= timezone.localdate()
+        except (AttributeError, TypeError, ValueError):
+            return False
+
+    @staticmethod
+    def _first_air_date_is_future(value):
+        """Return whether a provider season's first air date is known and ahead."""
+        if not value:
+            return False
+        if isinstance(value, str):
+            try:
+                value = datetime.strptime(value[:10], "%Y-%m-%d")  # noqa: DTZ007
+            except ValueError:
+                return False
+        try:
+            if timezone.is_naive(value):
+                value = timezone.make_aware(value, timezone.get_current_timezone())
+            return timezone.localtime(value).date() > timezone.localdate()
+        except (AttributeError, TypeError, ValueError):
+            return False
+
+    def has_unfinished_aired_seasons(self):
+        """Return whether any season still has aired episodes left to finish.
+
+        A Planning season the provider dates in the future, with no history
+        and no released episode, is announced rather than unfinished, so it
+        never blocks the show from completing (rule R3 in
+        docs/architecture/status-rules.md). A season with no provider date
+        still counts: undated is not the same as unaired.
+        """
+        unfinished = list(
+            self.seasons.filter(item__season_number__gt=0).exclude(
+                status=Status.COMPLETED.value,
+            ),
+        )
+        announced = [
+            season
+            for season in unfinished
+            if season.status == Status.PLANNING.value
+            and not self._season_has_local_episode_evidence(season)
+        ]
+        if len(announced) < len(unfinished):
+            return True
+        if not announced:
+            return False
+
+        metadata = self._fetch_tv_metadata()
+        related = metadata.get("related") if isinstance(metadata, dict) else None
+        seasons_data = related.get("seasons") if isinstance(related, dict) else None
+        air_dates = {}
+        for season_data in seasons_data if isinstance(seasons_data, list) else []:
+            if isinstance(season_data, dict):
+                air_dates.setdefault(
+                    season_data.get("season_number"),
+                    season_data.get("first_air_date"),
+                )
+        return any(
+            not self._first_air_date_is_future(
+                air_dates.get(season.item.season_number),
+            )
+            for season in announced
+        )
+
+    def _season_has_local_episode_evidence(self, season):
+        """Return whether local history proves a season has episodes to watch."""
+        return (
+            season.status == Status.IN_PROGRESS.value
+            or season.progress > 0
+            or bool(season.available_episode_numbers())
+        )
+
     def _start_next_available_season(
         self,
         min_season_number=0,
     ):
-        """Find the next available season to watch and set it to in-progress."""
+        """Find the next season that has aired and set it to in-progress."""
         min_season_number = int(min_season_number or 0)
 
-        all_seasons = self.seasons.filter(
-            item__season_number__gt=min_season_number,
-        ).order_by("item__season_number")
+        all_seasons = list(
+            self.seasons.filter(
+                item__season_number__gt=min_season_number,
+            ).order_by("item__season_number"),
+        )
+        candidates = [
+            season
+            for season in all_seasons
+            if season.status != Status.COMPLETED.value
+            and season.status not in USER_HELD_STATUSES
+        ]
 
-        next_unwatched_season = all_seasons.exclude(
-            status__in=[Status.COMPLETED.value],
-        ).first()
+        candidates.sort(
+            key=lambda season: (
+                not (
+                    season.status == Status.IN_PROGRESS.value
+                    or season.progress > 0
+                    or season.is_rewatching
+                ),
+                season.item.season_number,
+            ),
+        )
+        next_unwatched_season = None
+        unaired_candidates = []
+        for season in candidates:
+            if self._season_has_local_episode_evidence(season):
+                next_unwatched_season = season
+                break
+            unaired_candidates.append(season)
 
-        season_started = False
+        tv_metadata = None
+        related_seasons = []
+        related_by_number = {}
 
-        if not next_unwatched_season:
-            # If all existing seasons are watched, get the next available season
-            tv_metadata = self._fetch_tv_metadata()
-
-            if not isinstance(tv_metadata, dict):
-                tv_metadata = {}
-
+        def load_tv_related_seasons():
+            nonlocal tv_metadata, related_seasons
+            if tv_metadata is not None:
+                return
+            metadata = self._fetch_tv_metadata()
+            tv_metadata = metadata if isinstance(metadata, dict) else {}
             related = (
                 tv_metadata.get("related")
                 if isinstance(tv_metadata.get("related"), dict)
@@ -791,69 +1084,146 @@ class TV(Media):
                 if isinstance(related.get("seasons"), list)
                 else []
             )
-
-            existing_season_numbers = set(
-                all_seasons.values_list("item__season_number", flat=True),
-            )
-
             for season_data in related_seasons:
                 if not isinstance(season_data, dict):
                     continue
                 season_number = season_data.get("season_number")
                 if season_number is None:
                     continue
-                if (
-                    season_number > min_season_number
-                    and season_number not in existing_season_numbers
+                try:
+                    season_number = int(season_number)
+                except (TypeError, ValueError):
+                    continue
+                related_by_number.setdefault(season_number, season_data)
+
+        if unaired_candidates and (
+            next_unwatched_season is None
+            or (
+                next_unwatched_season.status != Status.IN_PROGRESS.value
+                and next_unwatched_season.progress == 0
+                and not next_unwatched_season.is_rewatching
+            )
+        ):
+            # A planning season with no local history is only promoted when
+            # the provider says its first episode has already aired.
+            load_tv_related_seasons()
+            for season in unaired_candidates:
+                related_data = related_by_number.get(season.item.season_number, {})
+                if self._first_air_date_has_passed(
+                    related_data.get("first_air_date"),
                 ):
-                    # Use season poster if available, otherwise fallback to TV show poster
-                    season_image = season_data.get("image") or self.item.image
-
-                    item, _ = Item.objects.get_or_create(
-                        media_id=self.tracking_media_id,
-                        source=self.tracking_source,
-                        media_type=MediaTypes.SEASON.value,
-                        episode_order=self.active_episode_order,
-                        library_media_type=(
-                            MediaTypes.ANIME.value
-                            if self.item.library_media_type == MediaTypes.ANIME.value
-                            else MediaTypes.SEASON.value
-                        ),
-                        season_number=season_data["season_number"],
-                        defaults={
-                            **Item.title_fields_from_metadata(
-                                season_data,
-                                fallback_title=self.item.title,
-                            ),
-                            "image": season_image,
-                        },
-                    )
-
-                    next_unwatched_season = Season(
-                        item=item,
-                        user=self.user,
-                        related_tv=self,
-                        status=Status.IN_PROGRESS.value,
-                    )
-                    bulk_create_with_history(
-                        [next_unwatched_season],
-                        Season,
-                        default_change_reason=NEXT_SEASON_REASON,
-                    )
-                    season_started = True
+                    next_unwatched_season = season
                     break
 
-        elif next_unwatched_season.status != Status.IN_PROGRESS.value:
-            next_unwatched_season.status = Status.IN_PROGRESS.value
-            bulk_update_with_history(
-                [next_unwatched_season],
-                Season,
-                fields=["status"],
-                default_change_reason=NEXT_SEASON_REASON,
+        existing_season_numbers = {
+            season.item.season_number for season in all_seasons
+        }
+        untracked_candidates = []
+        if next_unwatched_season is None:
+            search_untracked = True
+        else:
+            number = next_unwatched_season.item.season_number
+            earlier_tracked = sum(
+                min_season_number < tracked < number
+                for tracked in existing_season_numbers
             )
+            search_untracked = (
+                next_unwatched_season.status == Status.PLANNING.value
+                and next_unwatched_season.progress == 0
+                and not next_unwatched_season.is_rewatching
+                and earlier_tracked < number - min_season_number - 1
+            )
+
+        if search_untracked:
+            load_tv_related_seasons()
+            upper_bound = (
+                next_unwatched_season.item.season_number
+                if next_unwatched_season is not None
+                else None
+            )
+            untracked_by_number = {
+                number: season_data
+                for number, season_data in related_by_number.items()
+                if number > min_season_number
+                and number not in existing_season_numbers
+                and (upper_bound is None or number < upper_bound)
+                and self._first_air_date_has_passed(
+                    season_data.get("first_air_date"),
+                )
+            }
+            local_numbers = set(
+                self._released_untracked_season_events(
+                    existing_season_numbers,
+                    after=min_season_number,
+                    before=upper_bound,
+                ).values_list("item__season_number", flat=True)
+            )
+            for number in local_numbers:
+                untracked_by_number.setdefault(
+                    number,
+                    related_by_number.get(number, {"season_number": number}),
+                )
+            untracked_candidates = [
+                untracked_by_number[number]
+                for number in sorted(untracked_by_number)
+            ]
+            if untracked_candidates:
+                next_unwatched_season = None
+
+        season_started = False
+
+        if next_unwatched_season is not None:
+            if next_unwatched_season.status != Status.IN_PROGRESS.value:
+                next_unwatched_season.status = Status.IN_PROGRESS.value
+                bulk_update_with_history(
+                    [next_unwatched_season],
+                    Season,
+                    fields=["status"],
+                    default_change_reason=NEXT_SEASON_REASON,
+                )
             season_started = True
         else:
-            season_started = True
+            # Create only a released, eligible untracked season, using
+            # chronological order rather than provider response order.
+            for season_data in untracked_candidates:
+                season_number = int(season_data["season_number"])
+
+                # Use season poster if available, otherwise fallback to TV show poster
+                season_image = season_data.get("image") or self.item.image
+
+                item, _ = Item.objects.get_or_create(
+                    media_id=self.tracking_media_id,
+                    source=self.tracking_source,
+                    media_type=MediaTypes.SEASON.value,
+                    episode_order=self.active_episode_order,
+                    library_media_type=(
+                        MediaTypes.ANIME.value
+                        if self.item.library_media_type == MediaTypes.ANIME.value
+                        else MediaTypes.SEASON.value
+                    ),
+                    season_number=season_number,
+                    defaults={
+                        **Item.title_fields_from_metadata(
+                            season_data,
+                            fallback_title=self.item.title,
+                        ),
+                        "image": season_image,
+                    },
+                )
+
+                next_unwatched_season = Season(
+                    item=item,
+                    user=self.user,
+                    related_tv=self,
+                    status=Status.IN_PROGRESS.value,
+                )
+                bulk_create_with_history(
+                    [next_unwatched_season],
+                    Season,
+                    default_change_reason=NEXT_SEASON_REASON,
+                )
+                season_started = True
+                break
 
         if season_started and self.status != Status.IN_PROGRESS.value:
             self.status = Status.IN_PROGRESS.value
@@ -898,17 +1268,7 @@ class TV(Media):
         ):
             return
 
-        incomplete_seasons_exist = (
-            self.seasons.filter(
-                item__season_number__gt=0,
-            )
-            .exclude(
-                status=Status.COMPLETED.value,
-            )
-            .exists()
-        )
-
-        if not incomplete_seasons_exist:
+        if not self.has_unfinished_aired_seasons():
             production_status = self.resolve_production_status()
 
             if production_status is None:
@@ -972,6 +1332,10 @@ class ActiveSeasonManager(MediaManager):
 class Season(Media):
     """Model for seasons of TV shows."""
 
+    provider_switch_origin = models.ForeignKey(
+        Item, null=True, blank=True, editable=False, on_delete=models.PROTECT,
+        related_name="+",
+    )
     related_tv = models.ForeignKey(
         TV,
         on_delete=models.CASCADE,
@@ -1019,6 +1383,8 @@ class Season(Media):
         else:
             event_rows = prefetched_events
 
+        from events.models import is_released_datetime
+
         now = timezone.now()
         episode_numbers = set()
         for event in event_rows:
@@ -1026,7 +1392,10 @@ class Season(Media):
             event_datetime = getattr(event, "datetime", None)
             if episode_number is None or event_datetime is None:
                 continue
-            if event_datetime.year < MIN_VALID_RELEASE_YEAR or event_datetime > now:
+            if (
+                event_datetime.year < MIN_VALID_RELEASE_YEAR
+                or not is_released_datetime(event_datetime, now)
+            ):
                 continue
             try:
                 episode_numbers.add(int(episode_number))
@@ -1055,13 +1424,18 @@ class Season(Media):
         )
 
     @tracker  # postpone field reset until after the save
+    @serialized_state_write
     def save(self, *args, **kwargs):
         """Save the media instance."""
+        from app.services.sync_lock import check_tracker_address
+
+        check_tracker_address(self, kwargs.get("update_fields"))
         # if related_tv is not set
         if self.related_tv_id is None:
             self.related_tv = self.get_tv()
 
         is_create = self._state.adding
+        self._include_updated_at(kwargs)
         super(Media, self).save(*args, **kwargs)
 
         # A season created directly as COMPLETED (rather than transitioned into
@@ -1087,9 +1461,14 @@ class Season(Media):
                             episodes_to_create,
                             Episode,
                         )
-                        from app import statistics_sync
+                        from app import signals, statistics_sync
 
                         statistics_sync.mark_rows(
+                            self.user_id,
+                            episodes_to_create,
+                            reason="season_completed_fan_out",
+                        )
+                        signals.invalidate_bulk_episode_history(
                             self.user_id,
                             episodes_to_create,
                             reason="season_completed_fan_out",
@@ -1105,7 +1484,19 @@ class Season(Media):
                             fields=["rewatch_started_at"],
                         )
 
-                    self.related_tv._handle_completed_season(
+                    related_tv = self.related_tv
+                    if related_tv.status == Status.PLANNING.value:
+                        # Marking a season complete starts the show even when
+                        # the next season has not aired yet. That next season
+                        # stays planning, so this is the only status change.
+                        related_tv.status = Status.IN_PROGRESS.value
+                        bulk_update_with_history(
+                            [related_tv],
+                            TV,
+                            fields=["status"],
+                            default_change_reason="Season completed",
+                        )
+                    related_tv._handle_completed_season(
                         self.item.season_number,
                     )
                 except (
@@ -1149,8 +1540,10 @@ class Season(Media):
 
             self.item.fetch_releases(delay=True)
 
-        cache_utils.clear_time_left_cache_for_user(self.user_id)
-        cache_utils.clear_media_list_cache_for_user(self.user_id)
+        cache_utils.clear_library_view_caches(
+            self.user_id,
+            media_types=(MediaTypes.SEASON.value,),
+        )
 
     @property
     def progress(self):
@@ -1161,6 +1554,34 @@ class Season(Media):
         # _get_episode_stats already limits explicit rewatches by their start
         # date. Uneven lifetime repeat counts do not define another pass (#1584).
         return stats["max_episode_number"]
+
+    @property
+    def completed_episode_numbers(self):
+        """Return the episode numbers with a completed play in the current pass."""
+        return set(self._get_episode_stats()["completed_episode_numbers"])
+
+    @property
+    def watched_once_numbers(self):
+        """Return the episode numbers completed in any pass, rewatches or not."""
+        return set(self._get_episode_stats()["watched_once_numbers"])
+
+    @property
+    def watched_once_percentage(self):
+        """Return percent of the season watched at least once (0-100), or None."""
+        return _percent_of_max(
+            len(self._get_episode_stats()["watched_once_numbers"]),
+            getattr(self, "max_progress", None),
+        )
+
+    @property
+    def rewatch_percentage(self):
+        """Return percent of the open rewatch pass completed, or None outside one."""
+        if not self.is_rewatching:
+            return None
+        return _percent_of_max(
+            self.completed_episode_count,
+            getattr(self, "max_progress", None),
+        )
 
     @property
     def completed_episode_count(self):
@@ -1253,15 +1674,25 @@ class Season(Media):
             return Status.PLANNING.value
         return self.status
 
-    def promote_to_completed_if_fully_watched(self, max_progress=None):
-        """Persist a completed season when local episode history proves it."""
+    def promote_to_completed_if_fully_watched(
+        self,
+        max_progress=None,
+        *,
+        allow_in_progress=False,
+    ):
+        """Persist a completed season when local episode history proves it.
+
+        ``allow_in_progress`` lets a provider's lowered episode count finish a
+        season the old count left In progress. A play does that too when its
+        count is reached; this is the path for a count that moved without one.
+        """
         desired_status = self.derived_status_from_episode_progress(
             max_progress=max_progress,
         )
-        if desired_status != Status.COMPLETED.value or self.status in {
-            Status.COMPLETED.value,
-            Status.IN_PROGRESS.value,
-        }:
+        blocked = {Status.COMPLETED.value}
+        if not allow_in_progress:
+            blocked.add(Status.IN_PROGRESS.value)
+        if desired_status != Status.COMPLETED.value or self.status in blocked:
             return False
 
         self.status = Status.COMPLETED.value
@@ -1271,8 +1702,34 @@ class Season(Media):
             self._invalidate_episode_stats()
             update_fields.append("rewatch_started_at")
         bulk_update_with_history([self], Season, fields=update_fields)
+        _announce_status_write(self.user_id, MediaTypes.SEASON.value, "season_completed")
         self.related_tv._handle_completed_season(self.item.season_number)
         return True
+
+    @classmethod
+    def reconcile_lowered_episode_counts(cls, item_ids):
+        """Complete seasons a lowered provider count now covers entirely.
+
+        Runs in the background after a season payload lowers its stored count.
+        Paused and Dropped seasons keep the user's choice, and an open rewatch
+        window still follows its own pass rules.
+        """
+        if not item_ids:
+            return 0
+        seasons = (
+            cls.objects.filter(item_id__in=item_ids)
+            .exclude(status__in=[Status.PAUSED.value, Status.DROPPED.value])
+            .select_related("item", "related_tv")
+        )
+        changed = 0
+        for season in seasons:
+            max_progress = season.item.provider_episode_count
+            if max_progress and season.promote_to_completed_if_fully_watched(
+                max_progress=max_progress,
+                allow_in_progress=True,
+            ):
+                changed += 1
+        return changed
 
     @property
     def is_rewatching(self):
@@ -1375,6 +1832,7 @@ class Season(Media):
             Season,
             fields=["rewatch_started_at", "status"],
         )
+        _announce_status_write(self.user_id, MediaTypes.SEASON.value, "rewatch_started")
 
     def stop_rewatch(self, max_progress=None):
         """Abandon the current pass; the full history decides the status again.
@@ -1400,6 +1858,7 @@ class Season(Media):
             Season,
             fields=["rewatch_started_at", "status"],
         )
+        _announce_status_write(self.user_id, MediaTypes.SEASON.value, "rewatch_stopped")
 
     def finish_rewatch_if_complete(self, max_progress=None):
         """Close the pass and complete the season once every episode is replayed.
@@ -1425,6 +1884,7 @@ class Season(Media):
             Season,
             fields=["rewatch_started_at", "status"],
         )
+        _announce_status_write(self.user_id, MediaTypes.SEASON.value, "rewatch_finished")
         return True
 
     def _get_episode_stats(self):
@@ -1435,17 +1895,33 @@ class Season(Media):
 
         # Filter in Python: season querysets prefetch `episodes`, and a
         # queryset filter here would bypass that cache and turn every list
-        # page into an N+1.
-        episodes = [ep for ep in self.episodes.all() if self.play_counts_for_pass(ep)]
+        # page into an N+1. Without a prefetch, join the catalogue rows so
+        # reading each episode number below is not one query per episode.
+        prefetched = getattr(self, "_prefetched_objects_cache", {}).get("episodes")
+        all_episodes = list(
+            prefetched if prefetched is not None else self.episodes.select_related("item")
+        )
+        episodes = [ep for ep in all_episodes if self.play_counts_for_pass(ep)]
         completed_episode_numbers = set()
         max_episode_number = 0
+
+        # Every episode ever finished, in any pass: "have I watched it all once".
+        watched_once_numbers = {
+            ep.item.episode_number
+            for ep in all_episodes
+            if (
+                ep._card_completed_count
+                if getattr(ep, "_card_is_summary", False)
+                else Episode.is_watch(ep)
+            )
+        }
 
         for ep in episodes:
             ep_num = ep.item.episode_number
             count = (
                 ep._card_completed_count
                 if getattr(ep, "_card_is_summary", False)
-                else int(ep.status == Status.COMPLETED.value)
+                else int(Episode.is_watch(ep))
             )
             if count:
                 completed_episode_numbers.add(ep_num)
@@ -1462,6 +1938,7 @@ class Season(Media):
 
         cached = {
             "completed_episode_numbers": completed_episode_numbers,
+            "watched_once_numbers": watched_once_numbers,
             "max_episode_number": max_episode_number,
         }
         self._episode_stats_cache = cached
@@ -1543,12 +2020,14 @@ class Season(Media):
         end_date,
         watch_operation_id=None,
         external_id=None,
+        *,
+        episode_item=None,
         **episode_fields,
     ):
         """Create or add a repeat to an episode of the season."""
         from app import fork_services_episode
 
-        item = self.get_episode_item(episode_number)
+        item = episode_item if episode_item is not None else self.get_episode_item(episode_number)
 
         result = fork_services_episode.create_episode_watch(
             self,
@@ -1560,8 +2039,10 @@ class Season(Media):
         )
         if result.created:
             logger.info("%s created successfully.", result.episode)
-            cache_utils.clear_time_left_cache_for_user(self.user_id)
-            cache_utils.clear_media_list_cache_for_user(self.user_id)
+            cache_utils.clear_library_view_caches(
+                self.user_id,
+                media_types=(MediaTypes.EPISODE.value,),
+            )
 
             entry_source = episode_fields.get("entry_source")
             if entry_source and self.entry_source != entry_source:
@@ -1616,8 +2097,10 @@ class Season(Media):
         if hasattr(self, "_episode_stats_cache"):
             delattr(self, "_episode_stats_cache")
         self._sync_status_after_episode_change()
-        cache_utils.clear_time_left_cache_for_user(self.user_id)
-        cache_utils.clear_media_list_cache_for_user(self.user_id)
+        cache_utils.clear_library_view_caches(
+            self.user_id,
+            media_types=(MediaTypes.EPISODE.value,),
+        )
 
     def _sync_status_after_episode_change(self, *, max_progress=None, plays_added=False):
         """Recalculate season (and TV) status from local episode history.
@@ -1646,12 +2129,15 @@ class Season(Media):
         episode_numbers.discard(None)
 
         # Best local hint for total episodes: release events in the DB
+        from events.models import released_q
+
         total_eps = (
             events.models.Event.objects.filter(
                 item=self.item,
                 content_number__isnull=False,
-                datetime__lte=timezone.now(),
-            ).aggregate(max_ep=Max("content_number"))["max_ep"]
+            )
+            .filter(released_q("datetime", timezone.now()))
+            .aggregate(max_ep=Max("content_number"))["max_ep"]
             or 0
         )
         local_total = self.item.local_season_episode_count or 0
@@ -1692,12 +2178,15 @@ class Season(Media):
         tv = getattr(self, "related_tv", None)
         if not tv or tv.status == Status.DROPPED.value or not desired_status:
             return
+        if self.item.season_number == 0:
+            # Specials never decide the show's status: a show whose main
+            # seasons are watched is complete whether or not Specials are
+            # (#1949), and watching a special must not reopen it.
+            return
         if desired_status == Status.COMPLETED.value and (
             became_completed
             or plays_added
-            or not tv.seasons.filter(item__season_number__gt=0)
-            .exclude(status=Status.COMPLETED.value)
-            .exists()
+            or not tv.has_unfinished_aired_seasons()
         ):
             if tv.status == Status.PLANNING.value:
                 # Logged plays mean the show has started, whether or not
@@ -1800,7 +2289,11 @@ class Season(Media):
                 media_id=self.item.media_id,
                 source=self.item.source,
                 media_type=MediaTypes.TV.value,
-                library_media_type=self.item.library_media_type,
+                library_media_type=(
+                    MediaTypes.ANIME.value
+                    if is_anime_bucket
+                    else MediaTypes.TV.value
+                ),
                 defaults={
                     **Item.title_fields_from_metadata(
                         tv_metadata,
@@ -2027,34 +2520,20 @@ class Season(Media):
             # Extract release_datetime from episode air_date
             air_date = matched_episode.get("air_date")
             if air_date:
-                from datetime import UTC, datetime
+                from events.calendar.helpers import date_parser
 
-                from django.utils import timezone
-
-                try:
+                with contextlib.suppress(ValueError, TypeError):
                     # Providers return a date-only value (TMDB as a
                     # "YYYY-MM-DD" string, TVDB sometimes as a naive
                     # datetime) with no real-world timezone attached - it's
-                    # a calendar date, not a local wall-clock moment. Anchor
-                    # it to UTC rather than the server's configured
-                    # TIME_ZONE: using the server's local zone here shifted
-                    # dates by that zone's UTC offset (e.g. Europe/Berlin's
-                    # +2h in summer pushed a July 15 air date to July 14
-                    # 22:00 UTC), which can flip the calendar date shown to
-                    # users depending on deployment timezone.
-                    if isinstance(air_date, str):
-                        date_obj = datetime.strptime(air_date, "%Y-%m-%d")  # noqa: DTZ007  # date-only value; no timezone applies
-                        release_datetime = date_obj.replace(tzinfo=UTC)
-                    elif hasattr(air_date, "year"):
-                        # Already a datetime object
-                        release_datetime = (
-                            air_date
-                            if timezone.is_aware(air_date)
-                            else air_date.replace(tzinfo=UTC)
-                        )
-                except (ValueError, TypeError):
-                    # If parsing fails, keep release_datetime as None
-                    pass
+                    # a calendar date, not a local wall-clock moment. Store
+                    # the unknown-time sentinel so release state treats it as
+                    # an all-day date instead of counting it from midday UTC.
+                    release_datetime = (
+                        air_date
+                        if hasattr(air_date, "year") and timezone.is_aware(air_date)
+                        else date_parser(air_date)
+                    )
 
         # An episode's library bucket should mirror the show's grouping bucket
         # (e.g. 'tv'/'anime' for grouped anime), never the season's own 'season'
@@ -2069,6 +2548,31 @@ class Season(Media):
         )
 
         item, created = existing_item, False
+        from app.services.episode_coordinates import InvalidEpisodeCoordinateError
+        from app.services.episode_evidence import native_id
+
+        displayed_native = None
+        if self.item.source in (Sources.TMDB.value, Sources.TVDB.value):
+            displayed_native = native_id(
+                matched_episode.get("provider_episode_id") or matched_episode.get("id")
+            )
+
+        def initial_native_id():
+            # get_or_create evaluates defaults under its creation transaction.
+            from app.services.episode_evidence import (
+                listed_episode_id,
+                lock_episode_series,
+            )
+
+            pair = (self.item.source, self.item.media_id)
+            lock_episode_series([pair])
+            listed = listed_episode_id(
+                *pair, self.item.season_number, normalized_episode_number
+            )
+            if listed and listed != displayed_native:
+                raise InvalidEpisodeCoordinateError
+            return listed or ""
+
         if item is None:
             item, created = Item.objects.get_or_create(
                 media_id=self.item.media_id,
@@ -2085,8 +2589,17 @@ class Season(Media):
                     "image": image,
                     "runtime_minutes": runtime_minutes,
                     "release_datetime": release_datetime,
+                    "provider_episode_id": initial_native_id
+                    if displayed_native
+                    else "",
                 },
             )
+        if (
+            displayed_native
+            and item.provider_episode_id
+            and item.provider_episode_id != displayed_native
+        ):
+            raise InvalidEpisodeCoordinateError
 
         # Update fields if not set and we have them now
         updated = False
@@ -2158,28 +2671,46 @@ class PlayEpisodeManager(ImportScopedManager):
 class Episode(models.Model):
     """Model for episodes of a season."""
 
-    tracker = FieldTracker(fields=["status", "dropped"])
+    selected_edition = models.ForeignKey(
+        "app.FloppyIdentity", null=True, blank=True, editable=False, on_delete=models.PROTECT, related_name="+"
+    )
+    addressed_identity = models.ForeignKey(
+        "app.FloppyIdentity", null=True, blank=True, editable=False, on_delete=models.PROTECT, related_name="+"
+    )
+    provider_switch_origin = models.ForeignKey(
+        Item, null=True, blank=True, editable=False, on_delete=models.PROTECT,
+        related_name="+",
+    )
+    tracker = FieldTracker(fields=["status", "dropped", "item_id"])
     order_archived = models.BooleanField(default=False)
     history = HistoricalRecords(
         cascade_delete_history=True,
         excluded_fields=[
             "item",
+            "provider_switch_origin",
+            "addressed_identity",
+            "selected_edition",
             "related_season",
             "created_at",
             "score",
             "scored_at",
             "watch_operation_id",
+            "portable_play_id",
             "external_id",
             "rating_only",
             # `start_date` and `status` are tracked: a play can be left in
             # progress, and the history modal must tell it apart from a finish
             # without a date (issues #377, #1278).
             "notes",
+            "review_visibility",
+            "review_contains_spoilers",
+            "review_uuid",
             "entry_source",
         ],
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
+    portable_play_id = models.UUIDField(null=True, blank=True, editable=False, db_index=True)
     watch_operation_id = models.UUIDField(null=True, unique=True, editable=False)
     external_id = models.CharField(max_length=255, null=True, blank=True)
     item = models.ForeignKey(Item, on_delete=models.CASCADE, null=True)
@@ -2196,6 +2727,16 @@ class Episode(models.Model):
         default=Status.COMPLETED.value,
     )
     notes = models.TextField(blank=True, default="")
+    # Review publication for this play's note (issue #2449); see Media.
+    review_visibility = models.CharField(
+        max_length=10,
+        choices=ReviewVisibility.choices,
+        default=ReviewVisibility.PRIVATE,
+    )
+    review_contains_spoilers = models.BooleanField(default=False)
+    review_uuid = models.UUIDField(
+        null=True, blank=True, default=uuid.uuid4, editable=False, db_index=True
+    )
     entry_source = models.CharField(max_length=50, blank=True, default="")
     dropped = models.BooleanField(default=False)
     # A rating for an episode nobody has watched. It is not a play, so the
@@ -2234,6 +2775,18 @@ class Episode(models.Model):
         # range; without this they walked every episode the user watched.
         indexes = [
             models.Index(fields=["end_date"], name="app_episode_end_date_idx"),
+            # The user predicate reaches episodes through their seasons; these
+            # let each season be probed by date. The partial index serves the
+            # open-play branch (`end_date IS NULL AND start_date ...`).
+            models.Index(
+                fields=["related_season", "end_date"],
+                name="app_episode_season_end_idx",
+            ),
+            models.Index(
+                fields=["related_season", "start_date"],
+                name="app_episode_season_open_idx",
+                condition=models.Q(end_date__isnull=True),
+            ),
         ]
         constraints = [
             models.UniqueConstraint(
@@ -2249,12 +2802,16 @@ class Episode(models.Model):
         """Return the season and episode number."""
         return self.item.__str__()
 
-    def save(self, *args, **kwargs):
+    @serialized_state_write
+    def save(self, *args, project_after_commit=False, **kwargs):
         """Save the episode instance."""
         from app.services.completion import (
             finalize_completed_entry,
             prepare_completed_entry,
         )
+        from app.services.sync_lock import check_tracker_address
+
+        check_tracker_address(self, kwargs.get("update_fields"))
 
         if self.tracker.has_changed("status"):
             self.dropped = self.status == Status.DROPPED.value
@@ -2302,57 +2859,57 @@ class Episode(models.Model):
             rating_only=True,
         ).delete()
 
+        if project_after_commit:
+            transaction.on_commit(
+                lambda: self._project_committed_watch(
+                    self.pk, self.related_season.user_id
+                ),
+                robust=True,
+            )
+        else:
+            self._sync_season_after_watch()
+
+    @classmethod
+    def _project_committed_watch(cls, play_id, owner_id):
+        from app.services.sync_lock import state_transaction
+
+        with state_transaction(owner_id):
+            play = (
+                cls.objects.select_related(
+                    "item", "related_season__item", "related_season__related_tv"
+                )
+                .filter(pk=play_id, related_season__user_id=owner_id)
+                .first()
+            )
+            if play and play._sync_season_after_watch():
+                _announce_status_write(owner_id, MediaTypes.TV.value, "episode_parent_status")
+
+    def _sync_season_after_watch(self):
         season_number = self.item.season_number
         if season_number is None:
-            return
-        try:
-            tv_with_seasons_metadata = providers.services.get_media_metadata(
-                "tv_with_seasons",
-                self.item.media_id,
-                self.item.source,
-                [season_number],
-            )
-            season_metadata = tv_with_seasons_metadata[f"season/{season_number}"]
-            max_progress = len(season_metadata["episodes"])
-            self.related_season.max_progress = max_progress
-        except (
-            providers.services.ProviderAPIError,
-            RequestException,
-            KeyError,
-            TypeError,
-            ValueError,
-        ) as error:
-            max_progress = self._local_season_max_progress()
-            if not max_progress:
-                logger.warning(
-                    "Skipping Episode status sync due to missing metadata for "
-                    "%s S%sE%s: %s",
-                    self.item.media_id,
-                    season_number,
-                    self.item.episode_number,
-                    error,
-                )
-                return
-            logger.info(
-                "Using locally recorded episode count %s for %s S%s "
-                "(provider metadata missing)",
-                max_progress,
-                self.item.media_id,
-                season_number,
-            )
-            self.related_season.max_progress = max_progress
+            return False
+        stored_count = self._stored_season_episode_count()
 
         # clear prefetch cache to get the updated episodes
         if hasattr(self.related_season, "_episode_stats_cache"):
             delattr(self.related_season, "_episode_stats_cache")
         self.related_season.refresh_from_db()
 
+        max_progress = self._max_progress_for_status_sync(
+            season_number,
+            stored_count,
+        )
+        if max_progress is None:
+            return False
+        self.related_season.max_progress = max_progress
+
         desired_status = self.related_season.derived_status_from_episode_progress(
             max_progress=max_progress,
             resume_paused=True,
         )
 
-        if desired_status != self.related_season.status:
+        changed = desired_status != self.related_season.status
+        if changed:
             self.related_season.status = desired_status
             bulk_update_with_history(
                 [self.related_season],
@@ -2366,8 +2923,23 @@ class Episode(models.Model):
         self.related_season.finish_rewatch_if_complete(max_progress=max_progress)
 
         if desired_status == Status.COMPLETED.value:
-            self.related_season.related_tv._handle_completed_season(season_number)
+            related_tv = self.related_season.related_tv
+            if related_tv.status == Status.PLANNING.value:
+                # Logging a play starts the show even when that play also
+                # completes its only aired season and a later season is only
+                # planned. Future planning seasons no longer auto-start, so
+                # this is the remaining place that marks the show as watched.
+                changed = True
+                related_tv.status = Status.IN_PROGRESS.value
+                bulk_update_with_history(
+                    [related_tv],
+                    TV,
+                    fields=["status"],
+                    default_change_reason=EPISODE_PLAYED_REASON,
+                )
+            related_tv._handle_completed_season(season_number)
         elif self.related_season.related_tv.status != Status.IN_PROGRESS.value:
+            changed = True
             self.related_season.related_tv.status = Status.IN_PROGRESS.value
             bulk_update_with_history(
                 [self.related_season.related_tv],
@@ -2375,10 +2947,39 @@ class Episode(models.Model):
                 fields=["status"],
                 default_change_reason=EPISODE_PLAYED_REASON,
             )
+        return changed or desired_status == Status.COMPLETED.value
 
     # Episode is not a Media subclass; share its score formatting so an episode
     # card shows its rating like every other card.
+
+    @serialized_state_write
+    def delete(self, *args, **kwargs):
+        """Delete inside the same per-user barrier as a save."""
+        return super().delete(*args, **kwargs)
+
     formatted_score = Media.formatted_score
+
+    # One rule for "this play is a watch": only a finished play counts. An open
+    # play (a check-in, a paused scrobble) is not one yet, and a dropped row
+    # never is. Every play count, watched flag and sync push reads it here.
+    @staticmethod
+    def watch_q(prefix=""):
+        """Return the filter for plays that count as a watch.
+
+        ``prefix`` reaches episodes through a relation, e.g. ``"episodes__"``.
+        """
+        return models.Q(
+            **{f"{prefix}status": Status.COMPLETED.value, f"{prefix}dropped": False},
+        )
+
+    @staticmethod
+    def is_watch(row):
+        """Return whether a play row counts as a watch (Episode or values row)."""
+        return getattr(row, "status", None) == Status.COMPLETED.value and not getattr(
+            row,
+            "dropped",
+            False,
+        )
 
     @property
     def progress(self):
@@ -2408,6 +3009,88 @@ class Episode(models.Model):
     def progressed_at(self):
         """Return the progressed at."""
         return None
+
+    def _stored_season_episode_count(self):
+        """Return the season item's stored provider episode count, if usable.
+
+        None for a custom episode order: its seasons are the order's, not the
+        provider's, and `get_media_metadata` resolves them from the order.
+        Reads the loaded season item when there is one, else one column.
+        """
+        if str(self.item.media_id).startswith("order_"):
+            return None
+        season = self.related_season
+        if Season._meta.get_field("item").is_cached(season):
+            count = season.item.provider_episode_count
+        else:
+            count = (
+                Item.objects.filter(pk=season.item_id)
+                .values_list("provider_episode_count", flat=True)
+                .first()
+            )
+        return count if count and count > 0 else None
+
+    def _max_progress_for_status_sync(self, season_number, stored_count):
+        """Return the season's episode count for the status sync, or None to skip.
+
+        The stored count may only answer "not finished yet". It is refreshed
+        when a payload is fetched, which can be long ago: a season that was
+        still airing then has a stored count that is too low, and trusting it
+        would complete the season early. So it is used only while the plays
+        of this pass are below it; a play that reaches it asks the provider
+        payload, exactly as before. The remaining difference is a count that
+        is too high (the provider removed episodes), which leaves the season
+        open until the next payload fetch lowers it.
+        """
+        season = self.related_season
+        if stored_count and season.completed_episode_count < stored_count:
+            return stored_count
+
+        try:
+            tv_with_seasons_metadata = providers.services.get_media_metadata(
+                "tv_with_seasons",
+                self.item.media_id,
+                self.item.source,
+                [season_number],
+            )
+            season_metadata = tv_with_seasons_metadata[f"season/{season_number}"]
+            max_progress = len(season_metadata["episodes"])
+        except (
+            providers.services.ProviderAPIError,
+            RequestException,
+            KeyError,
+            TypeError,
+            ValueError,
+        ) as error:
+            max_progress = self._local_season_max_progress()
+            if not max_progress:
+                logger.warning(
+                    "Skipping Episode status sync due to missing metadata for "
+                    "%s S%sE%s: %s",
+                    self.item.media_id,
+                    season_number,
+                    self.item.episode_number,
+                    error,
+                )
+                return None
+            logger.info(
+                "Using locally recorded episode count %s for %s S%s "
+                "(provider metadata missing)",
+                max_progress,
+                self.item.media_id,
+                season_number,
+            )
+            return max_progress
+
+        if max_progress != stored_count and not str(self.item.media_id).startswith(
+            "order_",
+        ):
+            # The payload is in hand, so later plays of this season need not
+            # ask for it. A queryset update sends no post_save.
+            Item.objects.filter(pk=season.item_id).exclude(
+                provider_episode_count=max_progress,
+            ).update(provider_episode_count=max_progress)
+        return max_progress
 
     def _local_season_max_progress(self):
         """Return the media-server-sourced episode count for this season, if any.

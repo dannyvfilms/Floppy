@@ -1,9 +1,11 @@
 from datetime import timedelta
 from unittest.mock import patch
 
+from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.template.loader import render_to_string
 from django.test import SimpleTestCase, TestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from app import carousel
@@ -311,6 +313,55 @@ class CarouselOverviewTests(SimpleTestCase):
         self.assertLess(html.index("Overview"), html.index("mqdefault.jpg"))
         self.assertIn("detail-carousel-overview-logo", html)
 
+    def test_season_logo_links_to_the_show(self):
+        carousel = {
+            "overview": {
+                "url": "https://images.example.com/backdrop.jpg",
+                "thumb_url": "https://images.example.com/thumb.jpg",
+                "logo_url": "https://images.example.com/logo.png",
+            },
+            "video": None,
+            "photos": [],
+        }
+
+        linked = render_to_string(
+            "app/components/detail_carousel_fragment.html",
+            {"carousel": carousel, "carousel_logo_url": "/details/tmdb/tv/1/silo"},
+        )
+        plain = render_to_string(
+            "app/components/detail_carousel_fragment.html",
+            {"carousel": carousel},
+        )
+
+        self.assertIn(
+            '<a href="/details/tmdb/tv/1/silo" class="detail-carousel-overview-logo-link">',
+            linked,
+        )
+        self.assertNotIn("detail-carousel-overview-logo-link", plain)
+
+
+    def test_season_title_block_marks_the_season_picker_so_a_logo_keeps_it(self):
+        # The overview CSS hides every title-block child except the ones it
+        # names. The season picker must carry the class it is exempted by.
+        html = render_to_string(
+            "app/components/detail_title_block.html",
+            {
+                "media": {
+                    "media_type": "season",
+                    "source": "tmdb",
+                    "media_id": "1",
+                    "title": "Silo",
+                    "season_header_title": "Season 2",
+                },
+                "tv": {"related": {"seasons": []}},
+                "season_number": 2,
+                "user": get_user_model()(),
+                "MediaTypes": MediaTypes,
+            },
+        )
+
+        self.assertIn('class="detail-season-switcher ', html)
+        self.assertIn('aria-label="Select season"', html)
 
     def test_fragment_renders_the_phone_hero_only_when_there_is_one(self):
         base = {"video": {"key": "trailer"}, "photos": [], "overview": None}
@@ -594,3 +645,84 @@ class GameGalleryTests(TestCase):
         sgdb.return_value = [{"url": f"https://x/{i}.jpg"} for i in range(60)]
         with patch("app.game_artwork.provider_order", return_value=[steamgriddb]):
             self.assertEqual(len(game_artwork.gallery("123")), game_artwork.MAX_GALLERY_PHOTOS)
+
+
+class GameArtworkWarmTests(SimpleTestCase):
+    @patch("app.tasks_backdrops.warm_game_artwork_task.delay")
+    @patch("app.carousel.credentials.is_configured", return_value=True)
+    def test_chunks_unique_ids(self, _configured, delay):
+        count = carousel.schedule_game_artwork_warm(["1", 1, "2", "3"])
+
+        self.assertEqual(count, 3)
+        delay.assert_called_once_with(["1", "2", "3"])
+
+    @patch("app.tasks_backdrops.warm_game_artwork_task.delay")
+    @patch("app.carousel.credentials.is_configured", return_value=False)
+    def test_skipped_without_igdb(self, _configured, delay):
+        self.assertEqual(carousel.schedule_game_artwork_warm(["1"]), 0)
+        delay.assert_not_called()
+
+    @patch("app.carousel.resolve_carousel_media")
+    def test_task_resolves_each_game_and_survives_errors(self, resolve):
+        from app.tasks_backdrops import warm_game_artwork_task
+
+        resolve.side_effect = [RuntimeError("boom"), None]
+        warm_game_artwork_task(["1", "2"])
+
+        self.assertEqual(resolve.call_count, 2)
+
+
+@patch("app.carousel.resolve_carousel_media")
+class SeasonCarouselLogoLinkTests(TestCase):
+    """A season's title logo hides its title link, so the logo opens the show."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="viewer", password="unused-test-pass"
+        )
+        self.client.force_login(self.user)
+        self.carousel = {
+            "overview": {
+                "url": "https://x.test/backdrop.jpg",
+                "thumb_url": "https://x.test/thumb.jpg",
+                "logo_url": "https://x.test/logo.png",
+            },
+            "video": None,
+            "photos": [],
+        }
+
+    def fragment(self):
+        url = reverse(
+            "season_details",
+            kwargs={
+                "source": Sources.TMDB.value,
+                "media_id": "125988",
+                "title": "silo",
+                "season_number": 4,
+            },
+        )
+        return self.client.get(url, {"fragment": "carousel"}).content.decode()
+
+    def test_tv_season_logo_links_to_the_tv_show(self, resolve):
+        resolve.return_value = self.carousel
+
+        self.assertIn('<a href="/details/tmdb/tv/125988/silo"', self.fragment())
+
+    def test_anime_library_season_logo_links_to_the_anime_page(self, resolve):
+        resolve.return_value = self.carousel
+        show = Item.objects.create(
+            media_id="125988",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.ANIME.value,
+            title="Silo",
+        )
+
+        url = reverse("floppy_identity_detail", args=("show", show.floppy_identity.pk))
+        self.assertIn(f'<a href="{url}"', self.fragment())
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.wsgi_request.floppy_controls["model"]["floppy_id"],
+            str(show.floppy_identity.pk),
+        )

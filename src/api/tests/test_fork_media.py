@@ -1,17 +1,22 @@
 # FORK: tests for fork-only API surface (media-type overlay, progress,
 # collection). Mirrors the fixture/request style of the upstream api tests.
+from datetime import UTC, datetime
 from http import HTTPStatus as HTTP  # noqa: N814
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.conf import settings
 from django.core.cache import cache
 
 from app.models import (
+    TV,
     CollectionEntry,
     ComicIssue,
+    Episode,
     Item,
     MediaTypes,
     Music,
+    Season,
     Sources,
     Status,
 )
@@ -191,6 +196,112 @@ class ForkProgressEndpointTests(FloppyApiTestCase):
         self.assertIn(response.status_code, (HTTP.UNAUTHORIZED, HTTP.FORBIDDEN))
 
 
+class ForkProgressWatchOperationTests(FloppyApiTestCase):
+    """The progress endpoint honours the web buttons' retry protection."""
+
+    def setUp(self):
+        """Track a show with its first episode watched, metadata mocked."""
+        super().setUp()
+        episodes = [
+            {"episode_number": 1, "name": "Episode 1", "still_path": None},
+            {"episode_number": 2, "name": "Episode 2", "still_path": None},
+        ]
+
+        def mock_metadata(media_type, _media_id, _source, _season_numbers=None, _episode_number=None):
+            if media_type == MediaTypes.SEASON.value:
+                return {
+                    "season_number": 1,
+                    "episodes": [dict(episode) for episode in episodes],
+                    "max_progress": len(episodes),
+                    "_tvdb_episode_image_map": {},
+                }
+            return {
+                "max_progress": len(episodes),
+                "related": {"seasons": [{"season_number": 1}]},
+            }
+
+        def mock_next(progress, items):
+            following = progress + 1
+            return following if following <= len(items) else None
+
+        for target, side_effect in (
+            ("app.models.providers.services.get_media_metadata", mock_metadata),
+            ("app.models.providers.tmdb.find_next_episode", mock_next),
+        ):
+            patcher = patch(target, side_effect=side_effect)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+        tv_item = Item.objects.create(
+            media_id="1668",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Friends",
+            image="http://example.com/image.jpg",
+        )
+        self.tv = TV.objects.create(
+            item=tv_item, user=self.user1, status=Status.IN_PROGRESS.value,
+        )
+        season_item = Item.objects.create(
+            media_id="1668",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.SEASON.value,
+            title="Friends",
+            image="http://example.com/image.jpg",
+            season_number=1,
+        )
+        self.season = Season.objects.create(
+            item=season_item,
+            user=self.user1,
+            related_tv=self.tv,
+            status=Status.IN_PROGRESS.value,
+        )
+        Episode.objects.create(
+            item=Item.objects.create(
+                media_id="1668",
+                source=Sources.TMDB.value,
+                media_type=MediaTypes.EPISODE.value,
+                title="Friends",
+                image="http://example.com/image.jpg",
+                season_number=1,
+                episode_number=1,
+            ),
+            related_season=self.season,
+            end_date=datetime(2023, 6, 1, tzinfo=UTC),
+        )
+        self.url = "/api/v1/media/tv/tmdb/1668/progress/"
+
+    def _post(self, body):
+        return self.client.post(
+            self.url, body, format="json", **self.auth_headers,
+        )
+
+    def test_retry_with_same_watch_operation_logs_once(self):
+        """A retried press returns its original watch instead of advancing."""
+        operation_id = str(uuid4())
+        first = self._post(
+            {"operation": "increase", "watch_operation_id": operation_id},
+        )
+        retry = self._post(
+            {"operation": "increase", "watch_operation_id": operation_id},
+        )
+        self.assertEqual(first.status_code, HTTP.OK)
+        self.assertEqual(retry.status_code, HTTP.OK)
+        self.assertEqual(
+            Episode.objects.filter(related_season=self.season).count(), 2,
+        )
+
+    def test_malformed_watch_operation_is_rejected(self):
+        """A malformed operation id is a 400 and logs nothing."""
+        response = self._post(
+            {"operation": "increase", "watch_operation_id": "not-a-uuid"},
+        )
+        self.assertEqual(response.status_code, HTTP.BAD_REQUEST)
+        self.assertEqual(
+            Episode.objects.filter(related_season=self.season).count(), 1,
+        )
+
+
 class ForkCollectionEndpointTests(FloppyApiTestCase):
     """Collection CRUD wraps the owned-media flows."""
 
@@ -234,6 +345,27 @@ class ForkCollectionEndpointTests(FloppyApiTestCase):
         self.assertEqual(response.status_code, HTTP.NO_CONTENT)
         self.assertFalse(CollectionEntry.objects.filter(id=entry_id).exists())
 
+    def test_collection_list_returns_pages_past_the_first(self):
+        """An offset page lists the next entries instead of none."""
+        item = self._movie_item()
+        entries = [
+            CollectionEntry.objects.create(
+                user=self.user1,
+                item=item,
+                media_type="bluray",
+            )
+            for _ in range(3)
+        ]
+        response = self.client.get(
+            "/api/v1/collection",
+            {"limit": 2, "offset": 2},
+            **self.auth_headers,
+        )
+        self.assertEqual(response.status_code, HTTP.OK)
+        data = response.json()
+        self.assertEqual(data["pagination"]["total"], 3)
+        self.assertEqual([row["id"] for row in data["results"]], [entries[0].id])
+
     def test_collection_entry_scoped_to_user(self):
         """Another user's entry is invisible and immutable."""
         item = self._movie_item()
@@ -254,6 +386,46 @@ class ForkCollectionEndpointTests(FloppyApiTestCase):
         self.assertEqual(response.status_code, HTTP.NOT_FOUND)
         self.assertTrue(CollectionEntry.objects.filter(id=entry.id).exists())
 
+    def test_collection_update_keeps_fields_it_is_not_sent(self):
+        """A PATCH changes only the fields in the request."""
+        item = self._movie_item()
+        entry = CollectionEntry.objects.create(
+            user=self.user1,
+            item=item,
+            media_type="bluray",
+            is_3d=True,
+            bitrate=320,
+            purchase_price="9.99",
+            purchase_location="Shop",
+        )
+
+        response = self.client.patch(
+            f"/api/v1/collection/{entry.id}",
+            {"resolution": "4k"},
+            format="json",
+            **self.auth_headers,
+        )
+        self.assertEqual(response.status_code, HTTP.OK)
+        entry.refresh_from_db()
+        self.assertEqual(entry.resolution, "4k")
+        self.assertEqual(entry.media_type, "bluray")
+        self.assertTrue(entry.is_3d)
+        self.assertEqual(entry.bitrate, 320)
+        self.assertEqual(str(entry.purchase_price), "9.99")
+        self.assertEqual(entry.purchase_location, "Shop")
+
+        response = self.client.patch(
+            f"/api/v1/collection/{entry.id}",
+            {"is_3d": False, "bitrate": None},
+            format="json",
+            **self.auth_headers,
+        )
+        self.assertEqual(response.status_code, HTTP.OK)
+        entry.refresh_from_db()
+        self.assertFalse(entry.is_3d)
+        self.assertIsNone(entry.bitrate)
+        self.assertEqual(str(entry.purchase_price), "9.99")
+
     def test_collection_add_requires_item(self):
         """POST without item_id is a 400."""
         response = self.client.post(
@@ -263,6 +435,43 @@ class ForkCollectionEndpointTests(FloppyApiTestCase):
             **self.auth_headers,
         )
         self.assertEqual(response.status_code, HTTP.BAD_REQUEST)
+
+    def test_collection_add_and_update_store_collected_at(self):
+        """POST and PATCH keep the collected date they are sent."""
+        item = self._movie_item()
+        response = self.client.post(
+            "/api/v1/collection",
+            {
+                "item_id": item.id,
+                "media_type": "bluray",
+                "collected_at": "2024-05-01T10:30:00+02:00",
+            },
+            format="json",
+            **self.auth_headers,
+        )
+        self.assertEqual(response.status_code, HTTP.CREATED)
+        entry = CollectionEntry.objects.get(id=response.json()["id"])
+        self.assertEqual(entry.collected_at, datetime(2024, 5, 1, 8, 30, tzinfo=UTC))
+
+        response = self.client.patch(
+            f"/api/v1/collection/{entry.id}",
+            {"collected_at": "2023-01-02T03:04:05Z"},
+            format="json",
+            **self.auth_headers,
+        )
+        self.assertEqual(response.status_code, HTTP.OK)
+        entry.refresh_from_db()
+        self.assertEqual(entry.collected_at, datetime(2023, 1, 2, 3, 4, 5, tzinfo=UTC))
+
+        response = self.client.patch(
+            f"/api/v1/collection/{entry.id}",
+            {"resolution": "4k"},
+            format="json",
+            **self.auth_headers,
+        )
+        self.assertEqual(response.status_code, HTTP.OK)
+        entry.refresh_from_db()
+        self.assertEqual(entry.collected_at, datetime(2023, 1, 2, 3, 4, 5, tzinfo=UTC))
 
 
 class ForkBackdropFieldTests(FloppyApiTestCase):
@@ -301,7 +510,7 @@ class ForkBackdropFieldTests(FloppyApiTestCase):
         )
 
     @patch("api.views.services.get_media_metadata")
-    @patch("lists.models.CustomList._get_tmdb_backdrop")
+    @patch("app.backdrops.get_tmdb_backdrop")
     def test_detail_serves_cached_backdrop_without_calling_tmdb(
         self,
         mock_backdrop,
@@ -321,7 +530,7 @@ class ForkBackdropFieldTests(FloppyApiTestCase):
 
     @patch("app.tasks_backdrops.warm_backdrops_task.apply_async")
     @patch("api.views.services.get_media_metadata")
-    @patch("lists.models.CustomList._get_tmdb_backdrop", return_value=BACKDROP_URL)
+    @patch("app.backdrops.get_tmdb_backdrop", return_value=BACKDROP_URL)
     def test_detail_never_calls_the_provider_for_a_cold_backdrop(
         self,
         mock_backdrop,
@@ -339,7 +548,7 @@ class ForkBackdropFieldTests(FloppyApiTestCase):
         mock_warm.assert_called_once()
 
     @patch("api.views.services.get_media_metadata")
-    @patch("lists.models.CustomList._get_tmdb_backdrop")
+    @patch("app.backdrops.get_tmdb_backdrop")
     def test_detail_serves_the_backdrop_once_the_warm_lands(
         self,
         mock_backdrop,
@@ -369,9 +578,7 @@ class ForkBackdropFieldTests(FloppyApiTestCase):
         """Clients need to distinguish "no artwork" from "a poster", so: null."""
         mock_metadata.return_value = self._tv_metadata()
         # The provider's cached "no backdrop" answer.
-        cache.set(
-            f"tmdb_backdrop_tv_{self.tv_item.media_id}", settings.IMG_NONE, 60
-        )
+        cache.set(f"tmdb_backdrop_tv_{self.tv_item.media_id}", settings.IMG_NONE, 60)
 
         payload = self._get_detail().json()
 
@@ -381,7 +588,7 @@ class ForkBackdropFieldTests(FloppyApiTestCase):
         mock_warm.assert_not_called()
 
     @patch("api.views.services.get_media_metadata")
-    @patch("lists.models.CustomList._get_tmdb_backdrop", return_value=BACKDROP_URL)
+    @patch("app.backdrops.get_tmdb_backdrop", return_value=BACKDROP_URL)
     def test_episode_detail_carries_the_show_backdrop(
         self,
         mock_backdrop,

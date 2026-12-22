@@ -15,6 +15,7 @@ from app.interactive_requests import interactive_request_active
 from app.log_safety import exception_summary
 from app.models import Item, MediaTypes, MetadataBackfillField, Sources
 from app.providers import services
+from app.services.metadata_observations import capture_provider_observations
 from app.task_cooperation import CooperativeRun
 from app.tasks_backfill_state import (
     GENRE_BACKFILL_VERSION,
@@ -229,11 +230,12 @@ def _populate_genres_for_items(items, delay_seconds):
     run = CooperativeRun("genre_backfill")
     for item in run.iter(items):
         try:
-            metadata = services.get_media_metadata(
-                item.media_type.lower(),
-                item.media_id,
-                item.source,
-            )
+            with capture_provider_observations():
+                metadata = services.get_media_metadata(
+                    item.media_type.lower(),
+                    item.media_id,
+                    item.source,
+                )
 
             if not isinstance(metadata, dict):
                 logger.warning(
@@ -423,21 +425,16 @@ def populate_genre_data_for_items(item_ids: list[int], delay_seconds: float = 0.
 @shared_task(name="app.tasks.populate_genre_backfill_queue")
 def populate_genre_backfill_queue(batch_size: int = 50, delay_seconds: float = 0.0):
     """Drain the genre backfill queue and process items in small batches."""
-    batch, more_remaining = backfill_queue.take(
+    with backfill_queue.drain(
         GENRE_BACKFILL_ITEMS_QUEUE_KEY,
         GENRE_BACKFILL_ITEMS_SCHEDULED_KEY,
         batch_size,
-    )
-    if not batch:
-        return {"processed": 0, "message": "No queued genre items"}
+        drain_task=populate_genre_backfill_queue,
+    ) as batch:
+        if not batch:
+            return {"processed": 0, "message": "No queued genre items"}
 
-    if more_remaining:
-        backfill_queue.reschedule(
-            GENRE_BACKFILL_ITEMS_SCHEDULED_KEY,
-            populate_genre_backfill_queue,
-        )
-
-    return populate_genre_data_for_items(batch, delay_seconds=delay_seconds)
+        return populate_genre_data_for_items(batch, delay_seconds=delay_seconds)
 
 
 @shared_task(name="app.tasks.reconcile_genre_backfill")
@@ -502,6 +499,19 @@ def reconcile_genre_backfill(
         resolved_version,
     )
     return {"selected": selected, "enqueued": enqueued, "cursor": cursor}
+
+
+@shared_task(name="Refresh genre counts")
+def refresh_genre_counts_task(user_id, media_type):
+    """Rebuild one viewer's cached genre tallies for the detail sidebar.
+
+    Queued (deduplicated) by the request path on a cache miss, so the tally
+    query never runs inside a page render. Imported lazily: the props module
+    imports this task to queue it.
+    """
+    from app.detail_secondary_props import refresh_genre_counts
+
+    return refresh_genre_counts(user_id, media_type)
 
 
 @shared_task(name="Ensure genre backfill reconcile")

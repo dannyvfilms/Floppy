@@ -1,9 +1,12 @@
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
 from app.models import Episode, Item, MediaTypes, Season, Sources, Status
+from app.services.floppy_identity import identity_for_item, set_relationship
 
 
 class EpisodeHistoryPollTests(TestCase):
@@ -61,13 +64,69 @@ class EpisodeHistoryPollTests(TestCase):
         self.assertContains(response, "season-progress-mobile-", html=False)
         self.assertContains(response, "season-progress-desktop-", html=False)
 
+    def test_linked_row_displays_the_latest_owned_play_and_keeps_its_physical_editor(
+        self,
+    ):
+        peer_season_item = Item.objects.create(
+            media_id="88",
+            source="tvdb",
+            media_type="season",
+            season_number=1,
+        )
+        peer_season = Season.objects.create(
+            item=peer_season_item, user=self.user, status="In progress"
+        )
+        peer = Item.objects.create(
+            media_id="88",
+            source="tvdb",
+            media_type="episode",
+            season_number=1,
+            episode_number=1,
+        )
+        now = timezone.now()
+        physical = Episode.objects.create(
+            item=self.episode_item,
+            related_season=self.season,
+            end_date=now - timedelta(days=1),
+        )
+        Episode.objects.create(item=peer, related_season=peer_season, end_date=now)
+        latest = Episode.objects.create(
+            item=peer,
+            related_season=peer_season,
+            start_date=now - timedelta(hours=1),
+            end_date=now,
+            notes="My private note",
+        )
+        set_relationship(
+            self.user,
+            identity_for_item(self.episode_item),
+            identity_for_item(peer),
+            "link",
+        )
+        other = get_user_model().objects.create_user(username="other")
+        other_season = Season.objects.create(
+            item=peer_season_item, user=other, status="In progress"
+        )
+        Episode.objects.create(
+            item=peer, related_season=other_season, end_date=now + timedelta(days=1)
+        )
+        response = self.client.get(
+            reverse("episode_history_poll", args=[self.season.pk])
+        )
+        self.assertContains(response, "3\N{MULTIPLICATION SIGN} watched")
+        self.assertContains(response, "Started:")
+        self.assertContains(response, "You wrote a note")
+        self.assertNotContains(response, "My private note")
+        self.assertContains(response, f'"instance_id": "{physical.pk}"')
+        self.assertNotContains(response, f'"instance_id": "{latest.pk}"')
+
     def test_stale_history_is_not_included(self):
         """History outside the lookback window shouldn't be re-sent every poll."""
         old_entry = Episode.objects.create(
             item=self.episode_item,
             related_season=self.season,
         )
-        old_entry.created_at = timezone.now() - timezone.timedelta(minutes=5)
+        old_entry.created_at = timezone.now() - timedelta(minutes=5)
         old_entry.save(update_fields=["created_at"])
 
         response = self.client.get(
@@ -111,3 +170,19 @@ class EpisodeHistoryPollTests(TestCase):
 
         self.assertContains(response, "data-track-action-root", html=False)
         self.assertContains(response, "data-polled", html=False)
+
+    def test_gap_widens_lookback_for_hidden_tab_catch_up(self):
+        """A play older than the default lookback is caught when `gap` covers it."""
+        episode = Episode.objects.create(
+            item=self.episode_item,
+            related_season=self.season,
+        )
+        Episode.objects.filter(pk=episode.pk).update(
+            created_at=timezone.now() - timedelta(minutes=10),
+        )
+        url = reverse("episode_history_poll", args=[self.season.id])
+        marker = f'id="episode-history-{self.episode_item.id}"'
+
+        self.assertNotContains(self.client.get(url), marker)
+        self.assertNotContains(self.client.get(url, {"gap": "junk"}), marker)
+        self.assertContains(self.client.get(url, {"gap": "600"}), marker)

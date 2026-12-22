@@ -15,7 +15,28 @@ def canonical_openapi_path(relative_path: str) -> str:
 
 
 MCP_HTTP_MANIFEST = (
+    HTTPRoute(
+        "record_floppy_watch",
+        "post",
+        canonical_openapi_path("floppy/{kind}/{public_id}/watch"),
+    ),
+    HTTPRoute(
+        "set_floppy_relationship",
+        "post",
+        canonical_openapi_path("floppy/{kind}/{public_id}/link"),
+    ),
+    HTTPRoute(
+        "set_floppy_relationship",
+        "post",
+        canonical_openapi_path("floppy/{kind}/{public_id}/unlink"),
+    ),
+    HTTPRoute(
+        "get_floppy_identity",
+        "get",
+        canonical_openapi_path("floppy/{kind}/{public_id}"),
+    ),
     HTTPRoute("search_media", "get", canonical_openapi_path("search/{media_type}")),
+    HTTPRoute("resolve_game", "get", canonical_openapi_path("search/{media_type}")),
     HTTPRoute("search_tracked_media", "get", canonical_openapi_path("media")),
     HTTPRoute("get_discover", "get", canonical_openapi_path("discover")),
     HTTPRoute("get_home", "get", canonical_openapi_path("home")),
@@ -36,6 +57,49 @@ MCP_HTTP_MANIFEST = (
         "get",
         canonical_openapi_path(
             "media/{media_type}/{source}/{media_id}/{season_number}/{episode_number}"
+        ),
+    ),
+    HTTPRoute(
+        "get_media_state",
+        "get",
+        canonical_openapi_path("media/{media_type}/{source}/{media_id}/state"),
+    ),
+    HTTPRoute(
+        "get_media_state",
+        "get",
+        canonical_openapi_path(
+            "media/{media_type}/{source}/{media_id}/{season_number}/state"
+        ),
+    ),
+    HTTPRoute(
+        "get_media_state",
+        "get",
+        canonical_openapi_path(
+            "media/{media_type}/{source}/{media_id}/{season_number}/{episode_number}/state"
+        ),
+    ),
+    HTTPRoute(
+        "manage_rewatch",
+        "get",
+        canonical_openapi_path("media/{media_type}/{source}/{media_id}/rewatch"),
+    ),
+    HTTPRoute(
+        "manage_rewatch",
+        "post",
+        canonical_openapi_path("media/{media_type}/{source}/{media_id}/rewatch"),
+    ),
+    HTTPRoute(
+        "manage_rewatch",
+        "get",
+        canonical_openapi_path(
+            "media/{media_type}/{source}/{media_id}/{season_number}/rewatch"
+        ),
+    ),
+    HTTPRoute(
+        "manage_rewatch",
+        "post",
+        canonical_openapi_path(
+            "media/{media_type}/{source}/{media_id}/{season_number}/rewatch"
         ),
     ),
     HTTPRoute("list_tracked_media", "get", canonical_openapi_path("media")),
@@ -62,6 +126,16 @@ MCP_HTTP_MANIFEST = (
         canonical_openapi_path("media/{media_type}/{source}/{media_id}"),
     ),
     HTTPRoute("track_media", "post", canonical_openapi_path("media/{media_type}")),
+    HTTPRoute(
+        "manage_consumption_batch",
+        "post",
+        canonical_openapi_path("consumptions/batch"),
+    ),
+    HTTPRoute(
+        "manage_consumption_batch",
+        "get",
+        canonical_openapi_path("consumptions/batch/{operation_id}"),
+    ),
     HTTPRoute(
         "untrack_media",
         "delete",

@@ -1,6 +1,6 @@
 
 {% load i18n %}
-      {% if featured_person or role_leaders.columns or studio_footprint.studios %}
+      {% if featured_person or role_leaders.columns %}
       <div class="mb-4 sm:mb-8 space-y-4 sm:space-y-4"
            style="margin-top: 1rem;"
            x-show="isTalentVisible()">
@@ -27,15 +27,6 @@
         <div class="bg-[var(--color-surface)] rounded-lg p-4 sm:p-6" id="person-media-strip">
           <div x-ref="personStrip">
             {% include "app/components/person_media_strip_row.html" %}
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 lg:grid-cols-5 gap-3 sm:gap-4 items-start">
-          <div class="bg-[var(--color-surface)] rounded-lg p-4 sm:p-6 lg:col-span-2 overflow-hidden">
-            {% include "app/components/studio_footprint.html" %}
-          </div>
-          <div class="bg-[var(--color-surface)] rounded-lg p-4 sm:p-6 lg:col-span-3 overflow-hidden">
-            {% include "app/components/taste_signals.html" %}
           </div>
         </div>
       </div>

@@ -29,7 +29,9 @@ class JellyfinWebhookEventsUpdateTests(TestCase):
             },
         )
 
-        self.assertRedirects(response, reverse("integrations"))
+        self.assertRedirects(
+            response, reverse("provider_detail", args=["jellyfin"]) + "?tab=tracking"
+        )
         self.user.refresh_from_db()
         self.assertTrue(self.user.jellyfin_mark_played_enabled)
         self.assertTrue(self.user.jellyfin_mark_unplayed_enabled)
@@ -79,9 +81,14 @@ class JellyfinTemplateOutdatedNoticeTests(TestCase):
 
     def test_notice_hidden_by_default(self):
         """No old-template traffic means no notice."""
-        response = self.client.get(reverse("integrations"))
+        response = self.client.get(
+            reverse("provider_detail", args=["jellyfin"]) + "?tab=connection"
+        )
         self.assertNotContains(response, 'data-testid="jellyfin-template-outdated"')
-        self.assertContains(response, "Manual Watched Changes")
+        tracking = self.client.get(
+            reverse("provider_detail", args=["jellyfin"]) + "?tab=tracking"
+        )
+        self.assertContains(tracking, "Manual Watched Changes")
 
     def test_notice_shown_after_old_template_event(self):
         """An old-template UserDataSaved shows the re-copy notice."""
@@ -92,7 +99,9 @@ class JellyfinTemplateOutdatedNoticeTests(TestCase):
             },
             self.user,
         )
-        response = self.client.get(reverse("integrations"))
+        response = self.client.get(
+            reverse("provider_detail", args=["jellyfin"]) + "?tab=connection"
+        )
         self.assertContains(response, 'data-testid="jellyfin-template-outdated"')
 
     def test_current_template_event_clears_notice(self):
@@ -106,5 +115,30 @@ class JellyfinTemplateOutdatedNoticeTests(TestCase):
             },
             self.user,
         )
-        response = self.client.get(reverse("integrations"))
+        response = self.client.get(
+            reverse("provider_detail", args=["jellyfin"]) + "?tab=connection"
+        )
         self.assertNotContains(response, 'data-testid="jellyfin-template-outdated"')
+
+
+class JellyfinTemplateFieldsTests(TestCase):
+    """The template users paste must carry what the webhook needs."""
+
+    def test_template_sends_series_id_for_episodes(self):
+        """Episode events need SeriesId so the series link can be saved (#2108)."""
+        from users.provider_guides import JELLYFIN_TEMPLATE
+
+        self.assertIn('"SeriesId": "{{SeriesId}}"', JELLYFIN_TEMPLATE)
+
+    def test_shared_and_fallback_templates_send_the_registered_source_scope(self):
+        from pathlib import Path
+
+        from django.conf import settings
+
+        from users.provider_guides import JELLYFIN_TEMPLATE
+
+        fallback = (Path(settings.BASE_DIR) / "templates/users/providers/integrations/jellyfin.html").read_text()
+        for name in ("ServerId", "UserId", "MediaSourceId"):
+            field = f'"{name}": "{{{{{name}}}}}"'
+            self.assertIn(field, JELLYFIN_TEMPLATE)
+            self.assertIn(field, fallback)

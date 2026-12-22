@@ -1,17 +1,9 @@
 """Service capability map used by the first-run setup wizard.
 
-Answers, for a given import source, which media types it's relevant to and
-whether the current user already has it connected. This is additive: it
-reads the same account relations the ``import_data`` view already exposes
-in its template context (``src/users/views.py:import_data``) rather than
-introducing a new notion of "connected", and it doesn't change
-``import_data.html``, ``SOURCES_CONFIG``, or any existing import view.
-
-The wizard opens a source's existing setup/import UI via
-``import_data`` (``?open=<slug>``) rather than duplicating its forms, so
-this module only needs to know *which* sources are relevant to *which*
-media types and whether they're already connected — not their connect/
-import URLs.
+Maps sources to media types, account relations, and the existing connect/import
+views used by the wizard's inline forms. Connection state comes from the same
+account relations as Settings > Import. Sources without inline setup support
+use a deep link into that settings page instead; see ``users.onboarding_views``.
 """
 
 from __future__ import annotations
@@ -172,6 +164,15 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         connect_fields=(("base_url", "Server URL", "url"), ("api_key", "API Key", "password")),
     ),
     OnboardingSource(
+        "bookorbit",
+        (BOOK, COMIC),
+        "host_url",
+        "bookorbit_account",
+        tags=("reading",),
+        connect_url_name="bookorbit_connect",
+        connect_fields=(("base_url", "Server URL", "url"), ("api_key", "API Key", "password")),
+    ),
+    OnboardingSource(
         "komga",
         (BOOK, COMIC),
         "host_url",
@@ -283,11 +284,12 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         "mangabaka",
         (MANGA,),
         "api_key",
+        "mangabaka_account",
         tags=("anime_manga",),
         # MangaBaka keeps other people's libraries off the API entirely, so a
-        # token is the only way in and there is nothing to connect persistently.
-        connect_url_name="import_mangabaka",
-        connect_fields=(("token", "MangaBaka API Token", "password"),),
+        # token is the only way in.
+        connect_url_name="mangabaka_connect",
+        connect_fields=(("api_token", "MangaBaka API Token", "password"),),
     ),
     OnboardingSource(
         "hltb",
@@ -323,6 +325,14 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         connect_fields=(("user", "Steam ID", "text"),),
     ),
     OnboardingSource(
+        "letterboxd",
+        (MOVIE,),
+        "upload",
+        tags=("screen",),
+        connect_url_name="import_letterboxd",
+        upload_field_name="letterboxd_export",
+    ),
+    OnboardingSource(
         "imdb",
         (MOVIE, TV),
         "upload",
@@ -353,6 +363,14 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         tags=("reading",),
         connect_url_name="import_storygraph",
         upload_field_name="storygraph_csv",
+    ),
+    OnboardingSource(
+        "listenbrainz",
+        (MUSIC,),
+        "upload",
+        tags=("music",),
+        connect_url_name="import_listenbrainz",
+        upload_field_name="listenbrainz_export",
     ),
     OnboardingSource(
         "yamtrack",

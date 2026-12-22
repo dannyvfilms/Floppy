@@ -12,6 +12,8 @@ manually curated items, and have their own template (smart_list_detail.html).
 import json
 import logging
 
+from django.http import JsonResponse
+from django.middleware.csrf import get_token
 from django.shortcuts import render
 from django.urls import reverse
 
@@ -23,14 +25,17 @@ from app.columns import (
     resolve_default_column_config,
 )
 from app.library_query import FilterValues
+from app.library_query.alphabet import normalize_initial
 from app.library_query.spec import STATUS_MATCH_ANY
 from app.models import Item, MediaTypes
 from app.release_years import prefill_display_release_years
+from app.table_browser import build_table_browser_props, table_json_url
 from lists import smart_rules
 from lists.forms import CustomListForm
+from lists.sort_preferences import resolve_view_sort, sort_preference_state
 from lists.views_helpers import (
     _adapt_list_items_for_table,
-    _attach_kometa_episode_urls,
+    _attach_kometa_detail_urls,
     _build_collection_platforms_by_item_id,
     _build_list_count_trigger,
     _build_list_url_template,
@@ -64,14 +69,36 @@ def _smart_list_detail_response(
     ) or ListDetailSortChoices.DATE_ADDED
     if saved_sort not in valid_sorts:
         saved_sort = ListDetailSortChoices.DATE_ADDED
-    sort_by = request.GET.get("sort", saved_sort)
-    if sort_by not in valid_sorts:
-        sort_by = ListDetailSortChoices.DATE_ADDED
-    saved_direction = (custom_list.smart_filters or {}).get("sort_direction") or ""
-    direction = _resolve_list_sort_direction(
-        sort_by,
-        request.GET.get("direction", saved_direction) or None,
+    # Rule editing resolves from the rule itself (#1761): a personal saved
+    # default must never rewrite (or preview over) the rule being edited.
+    # Ordinary browsing resolves explicit > personal override > rule order,
+    # so the rule stays the list's own default ahead of the global one.
+    smart_edit_mode_early = can_edit and str(
+        request.GET.get("edit_smart_rules", "")
+    ).lower() in {"1", "true", "yes"}
+    sort_default_state = (
+        sort_preference_state(request.user, custom_list)
+        if request.user.is_authenticated and not smart_edit_mode_early
+        else None
     )
+    if smart_edit_mode_early:
+        sort_by = request.GET.get("sort", saved_sort)
+        if sort_by not in valid_sorts:
+            sort_by = ListDetailSortChoices.DATE_ADDED
+        saved_direction = (custom_list.smart_filters or {}).get("sort_direction") or ""
+        direction = _resolve_list_sort_direction(
+            sort_by,
+            request.GET.get("direction", saved_direction) or None,
+        )
+    else:
+        sort_by, direction, _sort_source = resolve_view_sort(
+            request.user,
+            custom_list,
+            explicit_sort=request.GET.get("sort"),
+            explicit_direction=request.GET.get("direction"),
+            allowed=valid_sorts,
+            state=sort_default_state,
+        )
 
     if request.user.is_authenticated:
         layout = request.user.update_preference(
@@ -210,6 +237,10 @@ def _smart_list_detail_response(
         custom_list=custom_list,
         media_user=media_user,
         candidates=matched_items,
+        initial=request.GET.get("initial"),
+        title_user=request.user,
+        include_alphabet=not helpers.is_htmx_fragment(request),
+        media_types=filtered_media_types,
         filters=FilterValues(status_match=STATUS_MATCH_ANY),
         sort_by=sort_by,
         direction=direction,
@@ -219,7 +250,7 @@ def _smart_list_detail_response(
     total_items_count = filtered_items_count
     collection_platforms_by_item_id = {}
 
-    _attach_kometa_episode_urls(items_page)
+    _attach_kometa_detail_urls(items_page)
     prefill_display_release_years(items_page)
 
     if layout == "table":
@@ -305,6 +336,7 @@ def _smart_list_detail_response(
         "user": request.user,
         "custom_list": custom_list,
         "items": items_page,
+        "alphabet_other_initial": items_page.alphabet_other_initial,
         "has_next": items_page.has_next(),
         "next_page_number": items_page.next_page_number()
         if items_page.has_next()
@@ -313,6 +345,12 @@ def _smart_list_detail_response(
         "filtered_items_count": filtered_items_count,
         "current_sort": sort_by,
         "current_direction": direction,
+        "sort_default_state": sort_default_state,
+        "sort_default_url": (
+            reverse("list_sort_default", args=[custom_list.id])
+            if request.user.is_authenticated and not smart_edit_mode
+            else ""
+        ),
         "chip_sort": "score" if sort_by == ListDetailSortChoices.RATING else sort_by,
         "current_status": active_rules["status"],
         "current_layout": layout,
@@ -339,6 +377,7 @@ def _smart_list_detail_response(
         ),
         "list_ordering_enabled": can_edit and sort_by == ListDetailSortChoices.CUSTOM,
         "is_public_view": is_public_view,
+        "list_user_role": custom_list.user_role(request.user),
         "recommendation_count": recommendation_count,
         "base_template": "base_public.html" if public_view else "base.html",
         "is_partial": is_partial,
@@ -354,6 +393,7 @@ def _smart_list_detail_response(
         "has_media_type_filter": bool(active_rules["media_types"]),
         "has_active_filters": has_active_filters,
         "collaborators_count": custom_list.collaborators.count() + 1,
+        "viewers_count": custom_list.viewers.count(),
         "column_config": resolve_column_config(
             current_media_type,
             sort_by,
@@ -398,6 +438,39 @@ def _smart_list_detail_response(
                 "table_include_selector": "#smart-filter-form",
             },
         )
+        next_url = (
+            table_json_url(request, items_page.next_page_number())
+            if items_page.has_next()
+            else ""
+        )
+        context["table_browser_props"] = build_table_browser_props(
+            rows=list(items_page.object_list),
+            resolved_columns=context["resolved_columns"],
+            column_config=context["column_config"],
+            default_column_config=context["default_column_config"],
+            user=request.user,
+            table_type="list",
+            media_type=current_media_type,
+            current_sort=sort_by,
+            current_direction=direction,
+            update_url=context["table_column_update_url"],
+            refresh_url=context["table_refresh_url"],
+            refresh_target="#items-view",
+            refresh_include="#smart-filter-form",
+            csrf_token=get_token(request),
+            public_view=public_view,
+            public_list_reference=context["public_list_reference"],
+            show_public_notes=context["show_public_notes"],
+            next_url=next_url,
+        )
+        if request.GET.get("table_json") == "1":
+            return JsonResponse(
+                {
+                    "rows": context["table_browser_props"]["table"]["rows"],
+                    "nextUrl": next_url,
+                    "resultCount": filtered_items_count,
+                },
+            )
 
     if is_partial:
         if layout == "table":
@@ -408,6 +481,9 @@ def _smart_list_detail_response(
         else:
             template_name = "lists/components/media_grid.html"
 
+        if normalize_initial(request.GET.get("initial")) and not items_page and not is_pagination:
+            template_name = "app/components/alphabet_results_empty.html"
+            context["alphabet_form_id"] = "smart-filter-form"
         response = render(request, template_name, context)
         response["HX-Trigger"] = json.dumps(
             _build_list_count_trigger(total_items_count),

@@ -5,7 +5,6 @@ public RSS feeds to get the complete episode list, not just what's in
 Pocket Casts history.
 """
 
-import contextlib
 import logging
 import re
 from datetime import datetime
@@ -16,10 +15,12 @@ from defusedxml import ElementTree as ET  # noqa: N817  # long-standing alias
 from django.utils import timezone
 
 from app.log_safety import exception_summary, safe_url
+from integrations.safe_fetch import UnsafeUrlError, safe_fetch
 
 logger = logging.getLogger(__name__)
 
 USER_AGENT = "Floppy/1.0 (https://github.com/dannyvfilms/Floppy)"
+MAX_FEED_BYTES = 10 * 1024 * 1024
 
 # Component counts for duration strings formatted as "MM:SS" or "HH:MM:SS".
 DURATION_PARTS_MM_SS = 2
@@ -35,11 +36,16 @@ def _fetch_feed_root(rss_feed_url: str) -> Element | None:
     page does on every view.
     """
     try:
-        response = requests.get(
-            rss_feed_url, headers={"User-Agent": USER_AGENT}, timeout=30
+        response, body = safe_fetch(
+            rss_feed_url,
+            headers={
+                "User-Agent": USER_AGENT,
+                "Accept": "application/rss+xml, application/atom+xml, application/xml",
+            },
+            max_bytes=MAX_FEED_BYTES,
         )
         response.raise_for_status()
-    except requests.RequestException as e:
+    except (requests.RequestException, UnsafeUrlError) as e:
         logger.exception(
             "Failed to fetch RSS feed %s: %s",
             safe_url(rss_feed_url),
@@ -55,7 +61,7 @@ def _fetch_feed_root(rss_feed_url: str) -> Element | None:
         return None
 
     try:
-        return ET.fromstring(response.content)
+        return ET.fromstring(body)
     except ET.ParseError:
         logger.exception("Failed to parse RSS feed XML")
         return None
@@ -102,6 +108,16 @@ def _extract_show_metadata(root: Element) -> dict:
         author_elem = channel.find("itunes:author", namespaces)
         if author_elem is not None and author_elem.text:
             metadata["author"] = author_elem.text.strip()
+
+        # Apple categories, top level and nested ("Leisure" > "Video Games").
+        genres = []
+        for category in channel.findall("itunes:category", namespaces):
+            for element in (category, *category.findall("itunes:category", namespaces)):
+                name = (element.get("text") or "").strip()
+                if name and name.casefold() not in {g.casefold() for g in genres}:
+                    genres.append(name)
+        if genres:
+            metadata["genres"] = genres[:10]
 
         # Artwork, preferring the iTunes namespace image, falling back to
         # the plain RSS <image><url> element.
@@ -234,6 +250,21 @@ def fetch_feed_from_rss(
     return metadata, episodes
 
 
+def _parse_non_negative_int(value: str) -> int | None:
+    """Parse a season/episode number from a feed.
+
+    PodcastEpisode.season_number/episode_number are PositiveIntegerFields,
+    so a negative value in a feed (or a non-numeric one) means "unknown"
+    rather than a number to store. Storing it would abort the whole import
+    on the database CHECK constraint (#2364).
+    """
+    try:
+        number = int(value)
+    except ValueError:
+        return None
+    return number if number >= 0 else None
+
+
 def _parse_rss_feed(root: Element, limit: int | None) -> list[dict]:
     """Parse RSS 2.0 format feed."""
     episodes = []
@@ -260,7 +291,7 @@ def _parse_rss_feed(root: Element, limit: int | None) -> list[dict]:
         # Published date
         pub_date_elem = item.find("pubDate")
         if pub_date_elem is not None and pub_date_elem.text:
-            episode["published"] = _parse_date(pub_date_elem.text.strip())
+            episode["published"] = _parse_feed_datetime(pub_date_elem.text.strip())
 
         # GUID
         guid_elem = item.find("guid")
@@ -289,14 +320,16 @@ def _parse_rss_feed(root: Element, limit: int | None) -> list[dict]:
         # Episode number (iTunes)
         episode_elem = item.find("itunes:episode", namespaces)
         if episode_elem is not None and episode_elem.text:
-            with contextlib.suppress(ValueError):
-                episode["episode_number"] = int(episode_elem.text.strip())
+            episode_number = _parse_non_negative_int(episode_elem.text.strip())
+            if episode_number is not None:
+                episode["episode_number"] = episode_number
 
         # Season number (iTunes)
         season_elem = item.find("itunes:season", namespaces)
         if season_elem is not None and season_elem.text:
-            with contextlib.suppress(ValueError):
-                episode["season_number"] = int(season_elem.text.strip())
+            season_number = _parse_non_negative_int(season_elem.text.strip())
+            if season_number is not None:
+                episode["season_number"] = season_number
 
         # Description
         description_elem = item.find("description")
@@ -345,7 +378,7 @@ def _parse_atom_feed(root: Element, limit: int | None) -> list[dict]:
         if published_elem is None:
             published_elem = entry.find("published")
         if published_elem is not None and published_elem.text:
-            episode["published"] = _parse_date(published_elem.text.strip())
+            episode["published"] = _parse_feed_datetime(published_elem.text.strip())
 
         # ID (used as GUID)
         id_elem = entry.find("{http://www.w3.org/2005/Atom}id")
@@ -382,14 +415,16 @@ def _parse_atom_feed(root: Element, limit: int | None) -> list[dict]:
         # Episode number (iTunes)
         episode_elem = entry.find("itunes:episode", namespaces)
         if episode_elem is not None and episode_elem.text:
-            with contextlib.suppress(ValueError):
-                episode["episode_number"] = int(episode_elem.text.strip())
+            episode_number = _parse_non_negative_int(episode_elem.text.strip())
+            if episode_number is not None:
+                episode["episode_number"] = episode_number
 
         # Season number (iTunes)
         season_elem = entry.find("itunes:season", namespaces)
         if season_elem is not None and season_elem.text:
-            with contextlib.suppress(ValueError):
-                episode["season_number"] = int(season_elem.text.strip())
+            season_number = _parse_non_negative_int(season_elem.text.strip())
+            if season_number is not None:
+                episode["season_number"] = season_number
 
         # Description/Summary
         summary_elem = entry.find("{http://www.w3.org/2005/Atom}summary")
@@ -405,7 +440,7 @@ def _parse_atom_feed(root: Element, limit: int | None) -> list[dict]:
     return episodes
 
 
-def _parse_date(date_str: str) -> datetime | None:
+def _parse_feed_datetime(date_str: str) -> datetime | None:
     """Parse date string from RSS feed.
 
     Handles common formats:
@@ -464,11 +499,16 @@ def _parse_duration(duration_str: str) -> int | None:
     if not duration_str:
         return None
 
-    # Try simple integer (seconds)
+    # Try simple integer (seconds). A negative duration is meaningless and
+    # would fail PodcastEpisode.duration's PositiveIntegerField CHECK
+    # constraint just like a negative season/episode number (#2364), so it
+    # reads as unknown.
     try:
-        return int(duration_str)
+        seconds = int(duration_str)
     except ValueError:
         pass
+    else:
+        return seconds if seconds >= 0 else None
 
     # Try MM:SS or HH:MM:SS format
     parts = duration_str.split(":")
@@ -477,18 +517,22 @@ def _parse_duration(duration_str: str) -> int | None:
         try:
             minutes = int(parts[0])
             seconds = int(parts[1])
-            return minutes * 60 + seconds
+            total = minutes * 60 + seconds
         except ValueError:
             pass
+        else:
+            return total if total >= 0 else None
     elif len(parts) == DURATION_PARTS_HH_MM_SS:
         # HH:MM:SS
         try:
             hours = int(parts[0])
             minutes = int(parts[1])
             seconds = int(parts[2])
-            return hours * 3600 + minutes * 60 + seconds
+            total = hours * 3600 + minutes * 60 + seconds
         except ValueError:
             pass
+        else:
+            return total if total >= 0 else None
 
     logger.debug("Failed to parse duration: %s", duration_str)
     return None

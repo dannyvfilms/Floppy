@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, tag
@@ -9,6 +9,7 @@ from app.models import (
     Anime,
     Episode,
     Item,
+    ItemProviderLink,
     MediaTypes,
     Movie,
     Season,
@@ -91,6 +92,75 @@ class ResolveAnimeLiveIdentityTests(TestCase):
         self.assertIsNone(self._resolve())
 
 
+class MovieScrobbleRoutingTests(TestCase):
+    """A movie scrobble follows the user's own Movie tracking (#2284)."""
+
+    def setUp(self):
+        """A processor whose two handlers record the routing decision."""
+        self.processor = GenericScrobbleProcessor()
+        self.processor._handle_anime = Mock(return_value=True)
+        self.processor._handle_movie = Mock(return_value="movie-result")
+        self.user = get_user_model().objects.create_user(username="movie-tracker")
+        self.user.anime_enabled = True
+        self.user.save(update_fields=["anime_enabled"])
+
+    def _route(self, user):
+        with (
+            patch(
+                "integrations.webhooks.base.anime_mappings.fetch_mapping_data",
+                return_value=[],
+            ),
+            patch(
+                "integrations.webhooks.base.anime_mappings.get_mal_id_from_tmdb_movie",
+                return_value="32281",
+            ),
+        ):
+            return self.processor._process_movie(
+                {},
+                user,
+                {"tmdb_id": "372058", "imdb_id": None},
+            )
+
+    def _track_movie(self, user):
+        item = Item.objects.create(
+            media_id="372058",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Your Name.",
+        )
+        Movie.objects.create(item=item, user=user)
+
+    def test_tracked_as_movie_routes_to_the_movie_handler(self):
+        """Existing Movie tracking beats the MAL anime classification."""
+        self._track_movie(self.user)
+
+        result = self._route(self.user)
+
+        self.assertEqual(result, "movie-result")
+        self.processor._handle_movie.assert_called_once()
+        self.processor._handle_anime.assert_not_called()
+
+    def test_untracked_movie_still_diverts_to_mal_anime(self):
+        """Without Movie tracking, a MAL-mapped film is a legitimate anime movie."""
+        result = self._route(self.user)
+
+        self.assertIsNone(result)
+        self.processor._handle_anime.assert_called_once()
+        self.processor._handle_movie.assert_not_called()
+
+    def test_other_users_movie_tracking_does_not_claim_the_event(self):
+        """Stickiness is per user: another user's Movie row changes nothing."""
+        other = get_user_model().objects.create_user(username="other-tracker")
+        other.anime_enabled = True
+        other.save(update_fields=["anime_enabled"])
+        self._track_movie(other)
+
+        self._route(self.user)
+
+        self.processor._handle_anime.assert_called_once()
+        self.processor._handle_movie.assert_not_called()
+
+
 class GenericScrobbleHeuristicTests(TestCase):
     """Unit tests for GenericScrobbleProcessor's hook methods."""
 
@@ -111,6 +181,31 @@ class GenericScrobbleHeuristicTests(TestCase):
         self.assertIsNone(
             self.processor._get_media_type({"media_type": "unknown"}),
         )
+
+    def test_mal_provider_link_resolution_picks_the_cour_by_offset(self):
+        """Episodes resolve to the MAL entry whose season offset precedes them.
+
+        Two specials can share grouped season 0 at different offsets; the
+        resolver must not return the first cour for a later special (#2362).
+        """
+        for mal_id, offset in (("37078", 0), ("40080", 3)):
+            ItemProviderLink.objects.create(
+                item=Item.objects.create(
+                    media_id=mal_id,
+                    source=Sources.MAL.value,
+                    media_type=MediaTypes.ANIME.value,
+                    title=f"Special {mal_id}",
+                ),
+                provider=Sources.TVDB.value,
+                provider_media_id="326270",
+                provider_media_type=MediaTypes.TV.value,
+                season_number=0,
+                episode_offset=offset,
+            )
+
+        resolve = self.processor._get_mal_id_from_provider_links
+        self.assertEqual(resolve(Sources.TVDB.value, "326270", 0, 2), ("37078", 2))
+        self.assertEqual(resolve(Sources.TVDB.value, "326270", 0, 4), ("40080", 1))
 
     def test_extract_external_ids_reads_normalized_ids(self):
         """Ids are read straight through from the already-normalized payload."""
@@ -152,10 +247,15 @@ class GenericScrobbleHeuristicTests(TestCase):
         )
 
     def test_is_played_uses_buffer_when_duration_known(self):
-        """Position within the scrobble buffer of duration counts as played."""
+        """Position at 90% or more of duration counts as played."""
         self.assertTrue(
             self.processor._is_played(
                 {"position_seconds": 5380, "duration_seconds": 5400},
+            ),
+        )
+        self.assertTrue(
+            self.processor._is_played(
+                {"position_seconds": 1254, "duration_seconds": 1320},
             ),
         )
         self.assertFalse(
@@ -176,6 +276,85 @@ class GenericScrobbleHeuristicTests(TestCase):
     def test_is_played_false_without_position(self):
         """No position data at all means not played."""
         self.assertFalse(self.processor._is_played({}))
+
+    def test_is_played_uses_a_supplied_threshold_for_percent(self):
+        """An explicit threshold replaces the 90% default for percentage-only clients."""
+        self.assertTrue(
+            self.processor._is_played(
+                {"progress_percent": 85, "min_progress": 80},
+            ),
+        )
+        self.assertFalse(
+            self.processor._is_played(
+                {"progress_percent": 92, "min_progress": 95},
+            ),
+        )
+        self.assertTrue(
+            self.processor._is_played(
+                {"progress_percent": 95, "min_progress": 95},
+            ),
+        )
+
+    def test_is_played_uses_a_supplied_threshold_for_position_and_duration(self):
+        """Absolute progress is compared against the supplied threshold."""
+        self.assertFalse(
+            self.processor._is_played(
+                {
+                    "position_seconds": 920,
+                    "duration_seconds": 1000,
+                    "min_progress": 95,
+                },
+            ),
+        )
+        self.assertTrue(
+            self.processor._is_played(
+                {
+                    "position_seconds": 950,
+                    "duration_seconds": 1000,
+                    "min_progress": 95,
+                },
+            ),
+        )
+
+    def test_is_played_explicit_threshold_skips_elapsed_fallback(self):
+        """Without a duration, a supplied threshold never guesses from elapsed time."""
+        self.assertFalse(
+            self.processor._is_played(
+                {"position_seconds": 3600, "min_progress": 95},
+            ),
+        )
+        self.assertTrue(
+            self.processor._is_played(
+                {"position_seconds": 3600},
+            ),
+        )
+
+    def test_is_played_explicit_completed_overrides_threshold(self):
+        """The client's own completed decision still wins over min_progress."""
+        self.assertFalse(
+            self.processor._is_played(
+                {
+                    "completed": False,
+                    "progress_percent": 100,
+                    "min_progress": 50,
+                },
+            ),
+        )
+        self.assertTrue(
+            self.processor._is_played(
+                {
+                    "completed": True,
+                    "progress_percent": 10,
+                    "min_progress": 100,
+                },
+            ),
+        )
+
+    def test_is_played_explicit_threshold_without_progress_is_false(self):
+        """No progress cannot satisfy a threshold."""
+        self.assertFalse(
+            self.processor._is_played({"min_progress": 95}),
+        )
 
 
 class GenericScrobbleProcessPayloadTests(TestCase):
@@ -227,6 +406,92 @@ class GenericScrobbleProcessPayloadTests(TestCase):
         movie = Movie.objects.get(item__media_id="603", user=self.user)
         self.assertEqual(movie.status, Status.IN_PROGRESS.value)
         self.assertEqual(movie.progress, 0)
+
+    @patch("app.services.grouped_anime.classify_tv_metadata")
+    @patch("integrations.webhooks.anime_mappings.fetch_mapping_data")
+    @patch("app.providers.mal.anime")
+    @patch("app.providers.tmdb.tv_with_seasons")
+    @patch("app.providers.tmdb.find")
+    def test_provider_switch_keeps_scrobble_on_existing_flat_home(
+        self,
+        mock_find,
+        mock_tv_with_seasons,
+        mock_mal_anime,
+        mock_load_mapping_data,
+        mock_classify,
+    ):
+        """The scrobble API follows the same existing-home-first rule as webhooks."""
+        self.user.anime_enabled = True
+        self.user.anime_metadata_source_default = Sources.TVDB.value
+        self.user.save()
+
+        mock_find.return_value = {
+            "tv_episode_results": [],
+            "tv_results": [{"id": 12345}],
+        }
+        mock_tv_with_seasons.return_value = {
+            "media_id": "12345",
+            "title": "Split Cour Show",
+            "image": "https://example.com/show.jpg",
+            "genres": ["Animation"],
+            "tvdb_id": "402474",
+            "season/2": {"episodes": [{"episode_number": 1}]},
+        }
+        mock_load_mapping_data.return_value = {
+            "tvdb_show:402474:s1": {"mal:46569": {"1-12": "1-12"}},
+            "tvdb_show:402474:s2": {"mal:46569": {"1-12": "13-24"}},
+        }
+        mock_mal_anime.return_value = {
+            "media_id": "46569",
+            "title": "Split Cour Show",
+            "image": "https://example.com/anime.jpg",
+            "max_progress": 24,
+        }
+        mock_classify.return_value = GroupedAnimeMatch(
+            decision="move",
+            reason="exact_external_id_and_animation_genre",
+            tmdb_id="12345",
+            tvdb_id="402474",
+            mal_ids=("46569",),
+        )
+
+        anime_item = Item.objects.create(
+            media_id="46569",
+            source=Sources.MAL.value,
+            media_type=MediaTypes.ANIME.value,
+            title="Split Cour Show",
+            image="https://example.com/anime.jpg",
+        )
+        ItemProviderLink.objects.create(
+            item=anime_item,
+            provider=Sources.TMDB.value,
+            provider_media_type=MediaTypes.TV.value,
+            provider_media_id="12345",
+            season_number=1,
+            episode_offset=0,
+        )
+        anime = Anime.objects.create(
+            item=anime_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+            progress=12,
+        )
+
+        self.processor.process_payload(
+            {
+                "media_type": "episode",
+                "ids": {"tmdb": "12345", "tvdb": "402474"},
+                "series_title": "Split Cour Show",
+                "season_number": 2,
+                "episode_number": 1,
+                "completed": True,
+            },
+            self.user,
+        )
+
+        self.assertEqual(TV.objects.filter(user=self.user).count(), 0)
+        anime.refresh_from_db()
+        self.assertEqual(anime.progress, 13)
 
     def test_movie_completion_prefers_pending_activity_row(self):
         """Scrobble completion upgrades Planning before older completed history."""
