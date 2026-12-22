@@ -194,7 +194,7 @@ export default function App({ playbackSession }) {
     if (base && base !== '/' && path.startsWith(`${base}/`)) path = path.slice(base.length);
     if (path === '/') { openTab('home'); return; }
     if (path === '/discover') { openTab('discover'); return; }
-    if (path === '/discover/anime-seasons' || path === '/discover/anime-seasons/') { navigate('AnimeSeasons'); return; }
+    if (path === '/discover/anime-seasons' || path === '/discover/anime-seasons/') { navigate('AnimeSeasons', { query: Object.fromEntries(new URLSearchParams(search)) }); return; }
     if (path === '/calendar') { openTab('calendar'); return; }
     if (path.startsWith('/settings') || path === '/appearance') { openTab('settings'); return; }
     if (path === '/create') { navigate('Search', { createEntry: true }); return; }

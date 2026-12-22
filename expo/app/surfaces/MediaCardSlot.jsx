@@ -598,6 +598,9 @@ export default function MediaCardSlot({
   selectedKeys = [],
   onToggleSelection,
   gridLayout = 'lists',
+  // A horizontal row instead of the grid: (items, renderCard) => element. The
+  // card actions and their sheets stay here.
+  renderRow,
   mobileGridLayout = 'compact',
   cardWidth: cardWidthProp,
   gridGap: gridGapProp,
@@ -865,6 +868,14 @@ export default function MediaCardSlot({
         onClose={() => setPendingAction(null)} /> : null}
     </MediaCardActionHost>
   </>;
+
+  if (renderRow) {
+    return <>
+      {renderRow(orderedItems, (item, index) => renderCard(item, index))}
+      {errorText}
+      {host}
+    </>;
+  }
 
   if (virtualized) {
     // Native-only windowing: hundreds of mounted cards in a ScrollView is the

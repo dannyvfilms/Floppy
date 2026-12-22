@@ -106,7 +106,7 @@ class AnimeSeasonsPageTests(AnimeSeasonsTestCase):
         self.assertEqual(props["season"]["label"], "Winter 2026")
         self.assertEqual(
             props["filters"]["fields"],
-            {"season": "winter", "season_year": "2026", "format": "movie"},
+            {"cour": "2026-winter", "format": "movie"},
         )
         self.assertEqual(props["filters"]["sort"], "score")
         self.assertEqual(props["filters"]["direction"], "desc")
@@ -249,13 +249,11 @@ class AnimeSeasonsPageTests(AnimeSeasonsTestCase):
                 "statuses": ["Planning"],
             },
         )
-        self.assertEqual(props["previous"]["label"], "Spring 2026")
-        self.assertEqual(props["next"]["label"], "Fall 2026")
 
     @patch(CONFIGURED, return_value=True)
     @patch(SEASONAL, return_value=[])
     @patch(LOCALDATE)
-    def test_navigation_wraps_years_and_stops_at_the_range_ends(
+    def test_season_filter_offers_the_presets_first_then_every_season(
         self,
         mock_localdate,
         _mock_seasonal_anime,
@@ -263,35 +261,42 @@ class AnimeSeasonsPageTests(AnimeSeasonsTestCase):
     ):
         mock_localdate.return_value = date(2026, 1, 10)
 
-        def page(year, season):
-            return self._props(
-                self.client.get(
-                    reverse("anime_seasons"),
-                    {"year": year, "season": season},
-                ),
-            )
+        props = self._props(self.client.get(reverse("anime_seasons")))
 
-        winter = page(2026, "winter")
-        oldest = page(ANIME_SEASON_MIN_YEAR, "winter")
-        newest = page(2028, "fall")
-
-        self.assertEqual(
-            winter["previous"],
-            {"year": 2025, "season": "fall", "label": "Fall 2025"},
-        )
-        self.assertIsNone(oldest["previous"])
-        self.assertEqual(oldest["season"]["year"], ANIME_SEASON_MIN_YEAR)
-        self.assertEqual(newest["season"]["year"], 2028)
-        self.assertIsNone(newest["next"])
-        year = next(
+        (season,) = [
             section
-            for section in winter["options"]["sections"]
-            if section["key"] == "season_year"
+            for section in props["options"]["sections"]
+            if section["key"] == "cour"
+        ]
+        self.assertEqual(
+            season["options"][:3],
+            [
+                {"value": "2026-spring", "label": "Next season · Spring 2026"},
+                {"value": "2026-winter", "label": "This season · Winter 2026"},
+                {"value": "2025-fall", "label": "Last season · Fall 2025"},
+            ],
         )
-        self.assertEqual(year["options"][0]["value"], "2028")
-        self.assertEqual(year["options"][-1], {"value": "1917", "label": "1917"})
-        # The current season is the default, so it does not count as a filter.
-        self.assertEqual(year["clearValue"], "2026")
+        self.assertEqual(season["options"][3]["value"], "2028-fall")
+        self.assertEqual(
+            season["options"][-1]["value"], f"{ANIME_SEASON_MIN_YEAR}-winter"
+        )
+        values = [option["value"] for option in season["options"]]
+        self.assertEqual(len(values), len(set(values)))
+
+    @patch(CONFIGURED, return_value=True)
+    @patch(SEASONAL, return_value=[])
+    @patch(LOCALDATE)
+    def test_named_seasons_resolve_from_today(
+        self,
+        mock_localdate,
+        mock_seasonal_anime,
+        _mock_is_configured,
+    ):
+        mock_localdate.return_value = date(2026, 12, 22)
+
+        self.client.get(reverse("anime_seasons"), {"season": "next"})
+
+        mock_seasonal_anime.assert_called_once_with(2027, "winter")
 
     @patch(CONFIGURED, return_value=True)
     @patch(SEASONAL)
@@ -366,18 +371,36 @@ class AnimeSeasonsPageTests(AnimeSeasonsTestCase):
         self.assertEqual([entry["title"] for entry in listing], ["Zeta", "Alpha"])
         self.assertNotIn("item", listing[0])
 
-    def test_discover_page_links_to_anime_seasons(self):
-        response = self.client.get(reverse("discover"))
+    def test_discover_anime_tab_loads_the_season_row(self):
+        response = self.client.get(reverse("discover"), {"media_type": "anime"})
 
-        self.assertContains(response, reverse("anime_seasons"))
+        self.assertContains(response, reverse("anime_season_row"))
 
-    def test_discover_hides_the_chip_when_anime_is_disabled(self):
-        self.user.anime_enabled = False
-        self.user.save(update_fields=["anime_enabled"])
+    @patch(CONFIGURED, return_value=True)
+    @patch(SEASONAL)
+    @patch(LOCALDATE)
+    def test_season_row_shows_next_season_and_links_its_title_to_the_grid(
+        self,
+        mock_localdate,
+        mock_seasonal_anime,
+        _mock_is_configured,
+    ):
+        mock_localdate.return_value = date(2026, 12, 22)
+        mock_seasonal_anime.return_value = [anime(1, "Winter Show")]
 
-        response = self.client.get(reverse("discover"))
+        response = self.client.get(reverse("anime_season_row"))
 
-        self.assertNotContains(response, reverse("anime_seasons"))
+        self.assertContains(response, "data-rails-row-root")
+        self.assertContains(response, "Winter 2027")
+        self.assertContains(response, "Winter Show")
+        self.assertContains(response, "year=2027&amp;season=winter")
+        self.assertContains(response, "Select the title to see the whole season.")
+
+    @patch(CONFIGURED, return_value=False)
+    def test_season_row_is_left_out_without_a_listing(self, _mock_is_configured):
+        response = self.client.get(reverse("anime_season_row"))
+
+        self.assertEqual(response.content, b"")
 
     def test_anime_seasons_requires_login(self):
         self.client.logout()

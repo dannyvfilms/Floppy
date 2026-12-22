@@ -1,4 +1,4 @@
-// Anime Seasons: FilterBar intents and season steps become the next page query
+// Anime Seasons: FilterBar intents become the next page query
 // the same way on web (a URL) and native (an API call).
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -6,10 +6,12 @@ import { animeSeasonsParams, applyAnimeSeasonsIntent } from '../frontend/pages/u
 
 const query = { year: 2026, season: 'fall', format: 'all', sort: 'score', direction: 'desc', statuses: [] };
 
-test('Filters sections set the season, year and format', () => {
-  assert.equal(applyAnimeSeasonsIntent(query, { type: 'field', key: 'season', value: 'spring' }).season, 'spring');
-  assert.equal(applyAnimeSeasonsIntent(query, { type: 'field', key: 'season_year', value: '2001' }).year, '2001');
+test('the one Season field sets year and season, and Format stays separate', () => {
+  const next = applyAnimeSeasonsIntent(query, { type: 'field', key: 'cour', value: '2001-spring' });
+  assert.deepEqual([next.year, next.season], [2001, 'spring']);
   assert.equal(applyAnimeSeasonsIntent(query, { type: 'field', key: 'format', value: 'movie' }).format, 'movie');
+  const cleared = applyAnimeSeasonsIntent(query, { type: 'clearField', key: 'cour' });
+  assert.equal('year' in cleared || 'season' in cleared, false);
 });
 
 test('clearing a section or all filters hands the default back to the server', () => {
@@ -29,11 +31,6 @@ test('statuses toggle and clear', () => {
   assert.deepEqual(one.statuses, ['untracked']);
   assert.deepEqual(applyAnimeSeasonsIntent(one, { type: 'toggle', key: 'statuses', value: 'untracked' }).statuses, []);
   assert.deepEqual(applyAnimeSeasonsIntent(one, { type: 'set', key: 'statuses', value: [] }).statuses, []);
-});
-
-test('a season step keeps the other filters', () => {
-  const next = applyAnimeSeasonsIntent({ ...query, format: 'tv' }, { type: 'step', year: 2027, season: 'winter' });
-  assert.deepEqual([next.year, next.season, next.format], [2027, 'winter', 'tv']);
 });
 
 test('an unknown intent leaves the query untouched', () => {

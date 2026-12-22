@@ -7,6 +7,7 @@ import { useAccountDisplay } from '../data/accountDisplay';
 import { DiscoverView } from '../../../frontend/pages/DiscoverView';
 import { createListTransport } from '../data/listTransport';
 import { DiscoverListPicker } from './DiscoverListPicker';
+import AnimeSeasonRow from './AnimeSeasonRow';
 import { defaultLabels } from '../../../frontend/discover/DiscoverScreen';
 import { mediaCardPalette, palette } from '../theme';
 import { getActiveAuthSession, subscribeAuthSession } from '../data/authSession';
@@ -19,9 +20,7 @@ import {
 } from '../data/discoverTransport';
 
 const STATUS_POLL_MS = 4000;
-// Not a media type: the chip opens the Anime Seasons screen, as the web chip
-// beside the Discover media chips opens /discover/anime-seasons.
-const ANIME_SEASONS_CHIP = { value: 'anime-seasons', label: 'Anime Seasons' };
+
 const STATUS_POLL_LIMIT = 30;
 
 export const surface = {
@@ -307,11 +306,10 @@ export function useDiscoverSurface({ navigate, transport: injectedTransport } = 
   }
 
   return {
-    mediaOptions: mediaOptions.some(option => option.value === 'anime')
-      ? [...mediaOptions, ANIME_SEASONS_CHIP]
-      : mediaOptions,
+    mediaOptions,
     selectedMediaType: selectedMedia,
-    onSelectMedia: value => (value === ANIME_SEASONS_CHIP.value ? navigate?.('AnimeSeasons') : setSelectedMedia(value)),
+    onSelectMedia: setSelectedMedia,
+    lead: selectedMedia === 'anime' ? <AnimeSeasonRow navigate={navigate} /> : null,
     showMore,
     onToggleShowMore: () => setShowMore(current => !current),
     onRefresh: refresh,

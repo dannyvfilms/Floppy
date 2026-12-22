@@ -8280,7 +8280,7 @@
     },
     "frontend/pages/mountAnimeSeasonsPage.jsx": {
       "register": "DISCOVER",
-      "purpose": "Mount AnimeSeasonsPageView on /discover/anime-seasons from the server page model, adopt the server media-card grid through a page slot, and load the page for the next query on a filter change or season step."
+      "purpose": "Mount AnimeSeasonsPageView on /discover/anime-seasons from the server page model, adopt the server media-card grid through a page slot, and load the page for the next query on a filter change."
     }
   }
 }

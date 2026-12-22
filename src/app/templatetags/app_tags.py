@@ -2589,6 +2589,7 @@ def rails_row_props(context, row):
             "rowId": str(row_id),
             "title": title_main,
             "titleDetail": title_detail,
+            "titleInfo": str(row.get("title_info") or ""),
             "summary": str(row.get("summary") or ""),
             "summaryInline": summary_inline,
             "direction": str(row.get("direction") or "desc"),

@@ -597,7 +597,9 @@ Status: `Partial / coexisting`
 
 Status: `Legacy`
 
-- `src/templates/app/anime_seasons.html`, `src/app/anime_seasons.py`, `src/app/anime_seasons_views.py` (Anime Seasons page: the mount root over server media cards in a page slot; the season read for web and native), `expo/app/screens/AnimeSeasonsScreen.jsx`
+- `src/templates/app/anime_seasons.html`, `src/app/anime_seasons.py`, `src/app/anime_seasons_views.py` (Anime Seasons page: the mount root over server media cards in a page slot; the season read for web and native), `expo/app/screens/AnimeSeasonsScreen.jsx`, `src/templates/app/components/anime_season_row.html`, `src/templates/app/components/anime_season_row_cards.html`, `expo/app/surfaces/AnimeSeasonRow.jsx`, `expo/app/data/animeSeasonCards.js` (the next season preset row)
+- `src/templates/app/components/anime_season_row.html`
+- `src/templates/app/components/anime_season_row_cards.html`
 - `src/templates/app/components/discover_row.html`
 - `src/templates/app/components/discover_row_preview.html`
 - `src/templates/app/components/discover_rows.html`

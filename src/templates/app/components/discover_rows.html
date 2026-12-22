@@ -27,6 +27,13 @@
       </div>
     {% endif %}
   </div>
+{% elif selected_media_type == "anime" and not discover_debug %}
+  <div hx-get="{% url 'anime_season_row' %}"
+       hx-trigger="load"
+       hx-target="this"
+       hx-swap="outerHTML"></div>
+{% endif %}
+{% if selected_media_type == "hidden" %}
 {% elif rows %}
   <div class="space-y-8">
     {% for row in rows %}

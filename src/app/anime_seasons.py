@@ -30,6 +30,10 @@ ANIME_SEASON_FORMATS = ("all", "tv", "movie", "ova", "ona", "special", "music")
 # Each sort's natural first direction: most popular, highest score, A to Z.
 ANIME_SEASON_SORTS = {"popularity": "desc", "score": "desc", "title": "asc"}
 UNTRACKED = "untracked"
+# Seasons a URL or client may name instead of giving a year: offset from today.
+ANIME_SEASON_PRESETS = {"next": 1, "current": 0, "last": -1}
+# Cards in the Discover preset row.
+ANIME_SEASON_ROW_LIMIT = 20
 ANIME_SEASON_STATUSES = (UNTRACKED, *Status.values)
 
 
@@ -66,10 +70,17 @@ def normalize_query(params):
     """Read a query mapping, replacing any unknown value with its default."""
     current_year, current_season = anime_cour_for_date(timezone.localdate())
     season = str(params.get("season") or current_season).lower()
+    year_value = params.get("year", current_year)
+    if season in ANIME_SEASON_PRESETS:
+        year_value, season = adjacent_anime_cour(
+            current_year,
+            current_season,
+            ANIME_SEASON_PRESETS[season],
+        )
     if season not in ANIME_SEASONS:
         season = current_season
     try:
-        year = int(params.get("year", current_year))
+        year = int(year_value)
     except (TypeError, ValueError):
         year = current_year
     if not ANIME_SEASON_MIN_YEAR <= year <= _max_year():
@@ -213,16 +224,34 @@ def load_anime_season(user, query):
     return _sorted(entries, query["sort"], query["direction"]), total, None
 
 
-def _link(year, season):
-    """Return a neighbouring season inside the browsable range, else None."""
-    if ANIME_SEASON_MIN_YEAR <= year <= _max_year():
-        return {"year": year, "season": season, "label": season_label(year, season)}
-    return None
+def _season_options(current_year, current_season):
+    """Return every browsable season, the three presets first, then newest first."""
+    presets = (
+        (_("Next season"), 1),
+        (_("This season"), 0),
+        (_("Last season"), -1),
+    )
+    options = []
+    for name, offset in presets:
+        year, season = adjacent_anime_cour(current_year, current_season, offset)
+        options.append(
+            {
+                "value": f"{year}-{season}",
+                "label": f"{name} · {season_label(year, season)}",
+            },
+        )
+    listed = {option["value"] for option in options}
+    options.extend(
+        {"value": f"{year}-{season}", "label": season_label(year, season)}
+        for year in range(_max_year(), ANIME_SEASON_MIN_YEAR - 1, -1)
+        for season in reversed(ANIME_SEASONS)
+        if f"{year}-{season}" not in listed
+    )
+    return options
 
 
 def _options(current_year, current_season):
     """Return the FilterBar options: Season, Year and Format, the statuses and sorts."""
-    names = _season_names()
 
     def choices(pairs):
         return [{"value": value, "label": str(label)} for value, label in pairs]
@@ -230,26 +259,11 @@ def _options(current_year, current_season):
     return {
         "sections": [
             {
-                "key": "season",
+                "key": "cour",
                 "label": pgettext("anime season", "Season"),
                 "type": "single",
-                # The current season is the default, so it reads as no filter.
-                "clearValue": current_season,
-                "idleLabel": str(names[current_season]),
-                "options": choices(names.items()),
-            },
-            {
-                # Not "year": the FilterBar files a "year" section under Release date.
-                "key": "season_year",
-                "label": _("Year"),
-                "type": "single",
                 "searchable": True,
-                "clearValue": str(current_year),
-                "idleLabel": str(current_year),
-                "options": [
-                    {"value": str(year), "label": str(year)}
-                    for year in range(_max_year(), ANIME_SEASON_MIN_YEAR - 1, -1)
-                ],
+                "options": _season_options(current_year, current_season),
             },
             {
                 "key": "format",
@@ -304,12 +318,9 @@ def anime_seasons_page_model(query, entries, total, error):
             "season": season,
             "label": season_label(year, season),
         },
-        "previous": _link(*adjacent_anime_cour(year, season, -1)),
-        "next": _link(*adjacent_anime_cour(year, season, 1)),
         "filters": {
             "fields": {
-                "season": season,
-                "season_year": str(year),
+                "cour": f"{year}-{season}",
                 "format": query["format"],
             },
             "statuses": query["statuses"],
@@ -330,8 +341,8 @@ def anime_seasons_page_model(query, entries, total, error):
             "title": _("Anime Seasons"),
             "subtitle": _("Seasonal anime from MyAnimeList."),
             "countLabel": _("anime"),
-            "previous": _("Previous season"),
-            "next": _("Next season"),
+            "rowTitle": _("Next season"),
+            "rowInfo": _("Select the title to see the whole season."),
             "openSettings": _("Open MyAnimeList settings"),
             "retry": _("Try again"),
             "loading": _("Loading the season…"),
@@ -345,6 +356,25 @@ def anime_seasons_page_model(query, entries, total, error):
             "ascending": _("ascending"),
             "descending": _("descending"),
         },
+    }
+
+
+def anime_season_row(user):
+    """Return next season's most popular anime for the Discover preset row.
+
+    ``entries`` is empty when the provider is not set up, fails or lists nothing,
+    and the row is then left out.
+    """
+    query = normalize_query({"season": "next"})
+    entries, _total, _error = load_anime_season(user, query)
+    year, season = query["year"], query["season"]
+    return {
+        "year": year,
+        "season": season,
+        "title": str(_("Next season")),
+        "detail": season_label(year, season),
+        "info": str(_("Select the title to see the whole season.")),
+        "entries": entries[:ANIME_SEASON_ROW_LIMIT],
     }
 
 

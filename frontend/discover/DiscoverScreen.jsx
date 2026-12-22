@@ -397,6 +397,8 @@ export function DiscoverScreen({
   onUndo,
   onDismissRefreshStatus,
   onDismissToast,
+  // A preset shelf above the recommendation rows (native anime season row).
+  lead = null,
 }) {
   const palette = resolvePalette(paletteOverrides);
   const copy = copyFor(labels);
@@ -417,6 +419,7 @@ export function DiscoverScreen({
       refreshStatus={refreshStatus} toast={toast} labels={labels} palette={palette}
       toastStyle={toastStyle} onDismissRefreshStatus={onDismissRefreshStatus}
       onDismissToast={onDismissToast} onUndo={onUndo} />
+    {isHidden ? null : lead}
     {isHidden
       ? <DiscoverHidden mobileGridLayout={mobileGridLayout} entries={hidden.entries || []} count={hidden.count}
         countLabel={hidden.countLabel} labels={labels}

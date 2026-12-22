@@ -7,9 +7,9 @@ import { usePalette } from '../ui/ProgressDetailTheme.web';
 import { rootStyle } from '../ui/rootStyle.web';
 
 // The server renders the page model and the media cards. The shared view owns
-// the heading, stepper, filters and states; the cards stay server media cards
+// the heading, filters and states; the cards stay server media cards
 // (Track popup, status chip, hover actions) adopted through a page slot. A
-// filter change or season step loads the page for the new query.
+// filter change loads the page for the new query.
 function AnimeSeasonsPageAdapter({ host, props }) {
   const slots = useMemo(() => collectPageSlots(host), [host]);
   const [busy, setBusy] = useState(false);
@@ -38,7 +38,6 @@ function AnimeSeasonsPageAdapter({ host, props }) {
   return <AnimeSeasonsPageView page={props} palette={palette} busy={busy}
     content={<PageSlot source={slots['anime-seasons-content']} />}
     onChange={go}
-    onStep={target => go({ type: 'step', year: target.year, season: target.season })}
     onOpenSettings={href => window.location.assign(href)}
     onRetry={() => window.location.reload()}
     testID="anime-seasons-page" />;

@@ -1,6 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { actionIcons } from '../ui/actionIcons';
+import { StyleSheet, View } from 'react-native';
 import { Button } from '../ui/Button';
 import { FilterBar } from '../ui/FilterBar';
 import { PageHeading, PageState } from './PageChrome';
@@ -10,8 +9,6 @@ export const animeSeasonsLabels = {
   title: 'Anime Seasons',
   subtitle: 'Seasonal anime from MyAnimeList.',
   countLabel: 'anime',
-  previous: 'Previous season',
-  next: 'Next season',
   openSettings: 'Open MyAnimeList settings',
   loading: 'Loading the season…',
   errorTitle: 'This season could not be loaded',
@@ -19,7 +16,7 @@ export const animeSeasonsLabels = {
 };
 
 // One Anime Seasons page for web and native, in the media list's order: the
-// heading with its count and the season stepper, the filter toolbar, the
+// heading with its count, the filter toolbar (season included), the
 // states, then the cards. `page` is the server's page model (app.anime_seasons);
 // the adapter supplies the cards as `content`, the theme and the navigation.
 export function AnimeSeasonsPageView({
@@ -30,7 +27,6 @@ export function AnimeSeasonsPageView({
   content,
   busy = false,
   onChange,
-  onStep,
   onOpenSettings,
   onRetry,
   style,
@@ -51,19 +47,9 @@ export function AnimeSeasonsPageView({
       hovered: palette.accentStrong || palette.accent, text: palette.accentText, border: 'transparent',
     },
   };
-  const step = (target, label, icon) => <Button tone="surface" icon={icon} palette={buttons}
-    accessibilityLabel={target ? `${label}: ${target.label}` : label}
-    disabled={!target || busy} onPress={() => onStep?.(target)} />;
   return <View style={[styles.root, style]} testID={testID}>
     <PageHeading title={text.title} subtitle={text.subtitle} palette={palette}
-      count={settled ? page?.count : undefined} countLabel={text.countLabel}
-      actions={page ? <View style={styles.stepper}>
-        {step(page.previous, text.previous, actionIcons.chevronLeft)}
-        <Text role="heading" aria-level={2} style={[styles.season, { color: palette.text }]}>
-          {page.season?.label}
-        </Text>
-        {step(page.next, text.next, actionIcons.chevronRight)}
-      </View> : null} />
+      count={settled ? page?.count : undefined} countLabel={text.countLabel} />
     {page ? <FilterBar variant="toolbar" filters={page.filters} options={page.options} labels={text}
       palette={palette} busy={busy} onChange={onChange} /> : null}
     <PageState state={state} labels={text} palette={palette} empty={page?.empty}
@@ -77,6 +63,4 @@ export function AnimeSeasonsPageView({
 
 const styles = StyleSheet.create({
   root: { gap: 16, minWidth: 0 },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  season: { minWidth: 112, textAlign: 'center', fontSize: 18, lineHeight: 24, fontWeight: '600' },
 });

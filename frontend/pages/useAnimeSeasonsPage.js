@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 // The server builds the page model (app.anime_seasons), so the client only
 // turns FilterBar intents and season steps into the next query.
 
-const FIELD_KEYS = { season: 'season', season_year: 'year', format: 'format' };
+const FIELD_KEYS = { format: 'format' };
 
 // Apply one intent to a query ({ year, season, format, sort, direction, statuses }).
 // A removed key falls back to the server default (current season, all formats,
@@ -12,7 +12,16 @@ const FIELD_KEYS = { season: 'season', season_year: 'year', format: 'format' };
 export function applyAnimeSeasonsIntent(query = {}, intent = {}) {
   const next = { ...query };
   if (intent.type === 'clear') return {};
-  if (intent.type === 'step') return { ...next, year: intent.year, season: intent.season };
+  // The one Season field carries "year-season"; clearing it returns to today.
+  if (intent.key === 'cour' && intent.type === 'field') {
+    const [year, season] = String(intent.value).split('-');
+    return { ...next, year: Number(year), season };
+  }
+  if (intent.key === 'cour' && intent.type === 'clearField') {
+    delete next.year;
+    delete next.season;
+    return next;
+  }
   if (intent.type === 'field' && FIELD_KEYS[intent.key]) {
     next[FIELD_KEYS[intent.key]] = intent.value;
   } else if (intent.type === 'clearField' && FIELD_KEYS[intent.key]) {
@@ -45,8 +54,8 @@ export function animeSeasonsParams(query = {}) {
 
 // Native loads the page model from the API; `request(path, { query })` resolves
 // the parsed JSON of an authenticated /api/v1 call.
-export function useAnimeSeasonsPage({ request }) {
-  const [query, setQuery] = useState({});
+export function useAnimeSeasonsPage({ request, initialQuery }) {
+  const [query, setQuery] = useState(() => initialQuery || {});
   const [page, setPage] = useState(null);
   const [status, setStatus] = useState('loading');
   const [reload, setReload] = useState(0);
@@ -74,7 +83,6 @@ export function useAnimeSeasonsPage({ request }) {
     page,
     status,
     change,
-    step: target => change({ type: 'step', year: target.year, season: target.season }),
     retry: () => setReload(value => value + 1),
   };
 }
