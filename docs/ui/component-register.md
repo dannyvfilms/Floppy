@@ -262,6 +262,7 @@ System theme resolution uses the React Native-supported `auto` override on iOS a
 
 ### ARTWORK-LOADING — Image loading and fallback
 
+- 2026-12-22: `ArtworkImage` on the web handles its own failed images; `image-fallback.js` skips any image with `data-artwork-state`. Both answered the same failure before, so Statistics and list rows showed a picture or a title at random. Every platform now draws `missingArtwork` (`missingArtwork.js`) and prints no words in the frame. C-ARTWORK asks for the media-type icon instead; that change belongs in `missingArtwork.js` once callers pass the type. Checked by `scripts/artworkImage.test.mjs`.
 - Purpose/usage: cards, rails, posters/backdrops and detail images.
 - Status: `Legacy`. Image loading is plain JavaScript (`artwork-loading.js`, lazySizes); no React component.
 - Implementation: `src/static/js/artwork-loading.js`, `image-fallback.js`, lazySizes; `src/templates/app/components/home_artwork_poller.html` is the deferred shelf consumer.

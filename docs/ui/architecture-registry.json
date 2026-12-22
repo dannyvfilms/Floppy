@@ -5165,6 +5165,26 @@
         }
       }
     },
+    "frontend/ui/missingArtwork.js": {
+      "components": [
+        "missingArtwork"
+      ],
+      "register": "ARTWORK-LOADING",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "PENDING"
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Moved from ArtworkImage.jsx unchanged; not reopened on a device."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Moved from ArtworkImage.jsx unchanged; not reopened on a device."
+        }
+      }
+    },
     "frontend/ui/actionIcons.js": {
       "components": [
         "actionIcons"
