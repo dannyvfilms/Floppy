@@ -7,8 +7,11 @@ import { actionIcons } from './actionIcons';
 import { DropdownItem, DropdownMenu } from './DropdownMenu';
 import { IconButton } from './IconButton';
 import { AlbumMergePicker } from './MusicParts';
-import { palette } from './mountCollectionCopyFields';
+import { palette as pagePalette } from './mountCollectionCopyFields';
 import { createRemoteMusicActions, mapAlbumMergeCandidates, mapAlbumMergePlan } from '../../expo/app/data/musicTransportCore';
+
+// Web follows the page theme's corner for the sheet's buttons; the shared Button reads it from the palette.
+const palette = { ...pagePalette, radiusSmall: 'var(--theme-radius, 6px)' };
 
 // Web adapter for the superuser-only "Merge albums" action: the shared picker over the same
 // /api/v1 merge endpoints the app uses, with the browser's session cookie and CSRF token.
