@@ -162,6 +162,9 @@ class TrackMediaRequestSerializer(serializers.Serializer):
     score = serializers.FloatField(required=False, allow_null=True)
     status = StatusInputField(required=False, allow_null=True)
     progress = serializers.FloatField(required=False, allow_null=True)
+    progress_volumes = serializers.IntegerField(
+        required=False, allow_null=True, min_value=0,
+    )
     start_date = DateOrDateTimeField(required=False, allow_null=True)
     end_date = DateOrDateTimeField(required=False, allow_null=True)
     notes = serializers.CharField(required=False, allow_blank=True, allow_null=True)
@@ -173,6 +176,9 @@ class MediaUpdateRequestSerializer(serializers.Serializer):
     score = serializers.FloatField(required=False, allow_null=True)
     status = StatusInputField(required=False, allow_null=True)
     progress = serializers.FloatField(required=False, allow_null=True)
+    progress_volumes = serializers.IntegerField(
+        required=False, allow_null=True, min_value=0,
+    )
     start_date = DateOrDateTimeField(required=False, allow_null=True)
     end_date = DateOrDateTimeField(required=False, allow_null=True)
     notes = serializers.CharField(required=False, allow_blank=True, allow_null=True)
@@ -246,6 +252,7 @@ class TrackedMediaResponseSerializer(serializers.Serializer):
     )
     status = serializers.IntegerField(allow_null=True)
     progress = serializers.FloatField(allow_null=True)
+    progress_volumes = serializers.IntegerField(allow_null=True)
     episodes_left = serializers.IntegerField(allow_null=True)
     total_episodes_left = serializers.IntegerField(allow_null=True)
     progress_scope = serializers.CharField(allow_null=True)
@@ -278,6 +285,7 @@ class ConsumptionResponseSerializer(serializers.Serializer):
         help_text=SCORED_AT_HELP,
     )
     progress = serializers.FloatField(allow_null=True)
+    progress_volumes = serializers.IntegerField(allow_null=True)
     progressed_at = serializers.DateTimeField(allow_null=True)
     status = serializers.IntegerField(allow_null=True)
     start_date = serializers.DateTimeField(allow_null=True)
@@ -321,6 +329,7 @@ class CompleteMediaResponseSerializer(serializers.Serializer):
     media_type = serializers.CharField()
     title = serializers.CharField(allow_blank=True, allow_null=True)
     max_progress = serializers.IntegerField()
+    max_progress_volumes = serializers.IntegerField(allow_null=True)
     episodes_left = serializers.IntegerField(allow_null=True)
     total_episodes_left = serializers.IntegerField(allow_null=True)
     image = serializers.CharField(allow_blank=True, allow_null=True)
