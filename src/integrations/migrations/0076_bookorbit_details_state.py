@@ -2,6 +2,8 @@
 
 from django.db import migrations, models
 
+from app.migration_operations import AddFieldIfNotExists
+
 
 class Migration(migrations.Migration):
     dependencies = [
@@ -9,13 +11,9 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AddField(
+        AddFieldIfNotExists(
             model_name="bookorbitbooklink",
             name="details_state",
-            field=models.TextField(
-                blank=True,
-                default="",
-                help_text="Which cover and series were last taken from BookOrbit",
-            ),
+            field=models.TextField(blank=True, default=""),
         ),
     ]
