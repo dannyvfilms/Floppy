@@ -58,6 +58,14 @@ class RunnerUseTests(unittest.TestCase):
         self.assertNotIn("if", load("lint")["jobs"]["lint"])
         self.assertIn("edited", load("lint")[True]["pull_request"]["types"])
 
+    def test_code_scanning_covers_latest_and_other_repositories(self):
+        # Not head.repo.fork: this repository is a fork, so that is always true.
+        self.assertEqual(
+            load("codeql")["jobs"]["analyze"]["if"],
+            "github.event_name != 'pull_request' || "
+            "github.event.pull_request.head.repo.full_name != github.repository",
+        )
+
     def test_the_publish_gate_keeps_every_optional_check(self):
         docker = load("docker-image")
         self.assertNotIn("paths", docker[True]["push"])
