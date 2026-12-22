@@ -1056,6 +1056,29 @@ def follow_chosen_image(item, url) -> list[str]:
     return ["manual_metadata"]
 
 
+_FIELD_ICONS = {
+    "title": "edit",
+    "original_title": "edit",
+    "localized_title": "globe",
+    "image": "image",
+    "image_url": "image",
+    "genres": "tag",
+    "release_date": "calendar",
+    "start_date": "calendar",
+    "end_date": "calendar",
+    "status": "circleCheck",
+    "runtime": "clock",
+    "studios": "building",
+    "country": "mapPin",
+    "languages": "globe",
+}
+
+
+def field_icon(name) -> str:
+    """Return the icon of an editor field; web and app rows show the same one."""
+    return _FIELD_ICONS.get(name, "page")
+
+
 def editor_payload(item, viewer) -> dict:
     """Return the editable field specs and current values for API clients."""
     state = editor_state(item, viewer)
@@ -1065,6 +1088,7 @@ def editor_payload(item, viewer) -> dict:
         fields.append(
             {
                 "name": spec.name,
+                "icon": field_icon(spec.name),
                 "label": spec.label,
                 "widget": spec.widget,
                 "value": "" if value is None else str(value),

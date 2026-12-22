@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { actionIcons } from './actionIcons';
 import { Button } from './Button';
-import { RowGroup, GroupedRow, GroupHeading, GroupedSelectRow, FieldLock, GroupedTextRow, GroupNote, Explanation } from './GroupedRows';
+import { RowGroup, GroupedRow, GroupHeading, GroupedSelectRow, GroupedTextRow, GroupNote, Explanation } from './GroupedRows';
 import { DateTimePicker } from './DateTimePicker';
 import { RelatedMediaRow } from './DetailSecondary';
 
@@ -21,8 +21,8 @@ export function MetadataSection({
     const change = value => onChange?.(spec.name, value);
     const key = spec.name || spec.href || spec.label;
     const lock = model.lockInput && locked
-      ? <FieldLock label={spec.label} locked={locked.has(spec.name)} palette={palette}
-        onPress={() => onToggleLock?.(spec.name)} /> : undefined;
+      ? { label: spec.label, locked: locked.has(spec.name), onPress: () => onToggleLock?.(spec.name) }
+      : undefined;
     let control;
     if (spec.type === 'link') {
       return <GroupedRow key={key} icon={icon} label={spec.label} chevron palette={palette}
@@ -38,13 +38,13 @@ export function MetadataSection({
       control = <GroupedSelectRow icon={icon} label={spec.label} value={values[spec.name] ?? ''}
         options={spec.options} onChange={({ target }) => change(target.value)} filter popover palette={palette} />;
     } else if (spec.type === 'date') {
-      control = <GroupedRow icon={icon} label={spec.label} accessory={lock} wrap palette={palette}>
+      control = <GroupedRow icon={icon} label={spec.label} lock={lock} wrap palette={palette}>
         <DateTimePicker value={values[spec.name] ?? ''} onChange={change} palette={palette} />
       </GroupedRow>;
     } else {
       control = <GroupedTextRow icon={icon} label={spec.label} required={spec.required}
         multiline={spec.type === 'multiline'} value={values[spec.name] ?? ''} placeholder={spec.placeholder}
-        keyboardType={spec.type === 'number' ? 'decimal-pad' : undefined} onChangeText={change} accessory={lock}
+        keyboardType={spec.type === 'number' ? 'decimal-pad' : undefined} onChangeText={change} lock={lock}
         palette={palette} />;
     }
     if (!spec.help) return React.cloneElement(control, { key });

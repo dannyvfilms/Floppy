@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils.http import urlencode
 from django.utils.translation import gettext as _
 
-from app.custom_metadata import LOCKS_INPUT
+from app.custom_metadata import LOCKS_INPUT, field_icon
 from app.models import MediaTypes
 from app.services import media_associations as association_service
 from app.templatetags import app_tags
@@ -214,24 +214,6 @@ def _library_move(ctx):
     }
 
 
-_FIELD_ICONS = {
-    "title": "edit",
-    "original_title": "edit",
-    "localized_title": "globe",
-    "image": "image",
-    "image_url": "image",
-    "genres": "tag",
-    "release_date": "calendar",
-    "start_date": "calendar",
-    "end_date": "calendar",
-    "status": "circleCheck",
-    "runtime": "clock",
-    "studios": "building",
-    "country": "mapPin",
-    "languages": "globe",
-}
-
-
 def _form_row(field):
     widget = field.field.widget
     if isinstance(widget, forms.Textarea):
@@ -243,7 +225,7 @@ def _form_row(field):
     value = field.value()
     return {
         "type": kind,
-        "icon": _FIELD_ICONS.get(field.name, "page"),
+        "icon": field_icon(field.name),
         "name": field.html_name,
         "label": _(str(field.label)),
         "value": "" if value is None else str(value),
@@ -259,7 +241,7 @@ def _custom(ctx):
         return None
     return {
         "title": _("Edit Metadata") if form.lockable else _("Custom Metadata"),
-        "help": _("Tap a lock to stop provider updates.")
+        "help": _("Tap a field icon to lock it.")
         if form.lockable
         else "",
         "rows": [

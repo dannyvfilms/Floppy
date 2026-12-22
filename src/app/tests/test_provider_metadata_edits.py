@@ -187,7 +187,7 @@ class ProviderMetadataEditTests(TestCase):
         self.assertTrue(response.context["can_edit_custom_metadata"])
         self.assertIsNotNone(response.context["manual_metadata_form"])
         self.assertContains(response, "Custom Metadata")
-        self.assertContains(response, "Tap a lock to stop provider updates.")
+        self.assertContains(response, "Tap a field icon to lock it.")
 
     def test_a_refresh_cannot_overwrite_a_locked_column(self):
         self._post(self.comic, {"metadata-title": "Fables", "metadata-genres": "Drama"})

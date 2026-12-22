@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
-import { RowGroup, GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, GroupNote, FieldLock } from './GroupedRows';
+import { RowGroup, GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, GroupNote } from './GroupedRows';
 import { FormError } from './MediaCardFormControls';
+import { actionIcons } from './actionIcons';
 import { lockedInput, useFieldLocks } from './fieldLocks';
 
 // The Tracking tabs in the iOS grouped-list layout the Collection modal and the Media Details
@@ -122,14 +123,15 @@ function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave }) {
     </>}
     {editing ? <View style={styles.stack}>
       <RowGroup variant="inset" title={labels.editMetadata || 'Edit metadata'} palette={palette}
-        intro={labels.editMetadataHelp || 'Tap a lock to stop provider updates.'}>
+        intro={labels.editMetadataHelp || 'Tap a field icon to lock it.'}>
         {editor.editorFields.map(field => <GroupedTextRow key={field.name} label={field.label}
           value={editor.drafts[field.name] ?? ''} placeholder={field.placeholder || undefined}
           multiline={field.widget === 'textarea'}
           keyboardType={field.widget === 'number' ? 'decimal-pad' : undefined}
           help={field.help || undefined}
-          accessory={editor.lockable ? <FieldLock label={field.label} locked={editor.locked.has(field.name)}
-            palette={palette} onPress={() => editor.toggleLock(field.name)} /> : undefined}
+          icon={actionIcons[field.icon]}
+          lock={editor.lockable ? { label: field.label, locked: editor.locked.has(field.name),
+            onPress: () => editor.toggleLock(field.name) } : undefined}
           palette={palette}
           onChangeText={value => editor.update(field.name, value)} />)}
       </RowGroup>
