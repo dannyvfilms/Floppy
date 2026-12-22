@@ -356,8 +356,6 @@ Status: `Partial / coexisting`
 - `src/templates/app/components/media_card_rating.html`
 - `src/templates/app/components/media_card_rating_oob.html`
 - `src/templates/app/components/rating_picker.html`
-- `src/templates/app/rapid_rating.html` (Rapid Rating queue page)
-- `src/static/css/rapid-rating.css` (Rapid Rating queue styles)
 
 ## LIBRARY
 
@@ -1039,6 +1037,7 @@ Status: `Legacy`
 - `src/templates/app/components/session_history_row.html` (also the audiobook "stopped at" and book "at page" fragments)
 - `src/templates/app/history.html`
 - `src/templates/app/progress.html`, `src/app/progress_page.py`, `src/api/fork_views_progress_page.py` (Progress page heading and mount root; the list read for web and native), `expo/app/screens/ProgressScreen.jsx`
+- `src/templates/app/ratings.html`, `src/app/ratings_views.py`, `src/app/ratings_page.py`, `src/api/fork_views_ratings.py` (Ratings page mount root; its reads and the rating write for web and native), `expo/app/screens/RatingsScreen.jsx`
 - `expo/app/screens/HistoryScreen.jsx`, `expo/app/data/historyTransportCore.js` (+ `historyTransportCore.test.mjs`) (native History screen and transport; release-date mode pages by day through `limit`/`offset` on `/api/v1/history/release/`, like the activity feed)
 - `frontend/ui/historyScrollAnchor.web.js` (browser adapter: Back or reload returns History to the day the reader left; loads the waiting days down to it first).
 - `frontend/ui/historyFirstView.js` (shared first-view rule: about two screens of entries, whole days; `scripts/historyFirstView.test.mjs`). The server mirrors it in `src/app/history_views.py` (`HISTORY_FIRST_VIEW_ENTRIES`, `_first_view_day_count`). Waiting days load as they come near the screen through `HistoryFeed.web.jsx`'s own observer (1.5-screen look-ahead from `homeRowLoading.js`) on web and the Home watcher `expo/app/data/homeRowWatcherCore.js` in `HistoryScreen.jsx` on Expo. `frontend/ui/historyScrollAnchor.web.js` (browser only) returns Back to the day the reader left.
@@ -1625,6 +1624,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/pages/PageChrome.jsx`
 - `frontend/pages/PeopleView.jsx`
 - `frontend/pages/ProgressPageView.jsx`, `frontend/pages/useProgressPage.js` (the Progress page composition and its loading state)
+- `frontend/pages/RatingsPageView.jsx`, `frontend/pages/useRatingsPage.js`, `frontend/pages/useRatingSession.js`, `frontend/pages/mountRatingsPage.jsx` (the Ratings page composition, its loading and filter state, the Rapid Rating queue and the web mount)
 - `frontend/pages/ProvidersView.jsx`
 - `frontend/pages/SearchPageView.jsx`
 - `frontend/pages/SettingsAboutView.jsx`
@@ -1749,6 +1749,8 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/RatingScaleEditor.jsx`
 - `frontend/ui/RatingSheet.jsx` provides the shared React sheet frame for Rating Scale and Rating Criteria. Statistics Preferences uses its content-fitting mode on the PWA.
 - `frontend/ui/ratingScaleModel.js`
+- `frontend/ui/ratingSessionModel.js`
+- `frontend/ui/RatingSession.jsx`
 - `frontend/ui/RatingStarIcon.native.jsx`
 - `frontend/ui/RatingStarIcon.web.jsx`
 - `frontend/ui/RefreshNotice.jsx`
