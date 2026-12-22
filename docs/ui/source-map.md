@@ -7,6 +7,24 @@ sheet mounts `WatchEvidence` (`frontend/ui/ActivityTimeline.jsx`, through
 renders `ActivityTimeline` from `MediaActivityTimelineView`. Position observations
 belong to the play and are shown as context, never as extra plays.
 
+Average Daily Activity: `StatisticsInsights.jsx` owns composition and context;
+`StatisticsRankings.jsx` owns the shared interest rows and
+`statisticsInterestRows.js` supplies their merged populations.
+Active-day figures are rows in the Habits group, not a second line under the
+headline (C-HEADING).
+`StatisticsActivity.jsx` owns `TrendBars` and `Insight`, used by the daily mix,
+yearly counts, Rating Distribution and Activity Trends.
+`expo/app/components/SheetHost.ios.jsx` keeps the navigable Statistics sheet body
+out of flow: in flow, a tall body sized the sheet to itself and nothing scrolled.
+`StatisticsSummary.jsx` owns the sheet state; the PWA summary island and
+`expo/app/screens/StatisticsScreen.jsx` host it. These surfaces are fully React
+owned; the server summary remains a first paint fallback until the PWA page
+owns first paint. The Expo host uses the full detent for the activity sheet.
+Verification: the PWA renders in Chromium at desktop and phone widths; the Expo
+preview renders on an iPhone 16 simulator and an Android API 35 emulator. Native
+frames use the preview fixture. Platform evidence is recorded separately in the
+change review.
+
 For interaction ownership run `npm run ui:find`. The [registry](architecture-registry.json)
 maps each family to the implementation and a live consumer. Follow the
 [selection workflow](../architecture/ui-modernization.md#interaction-contract-required-before-ui-edits)
