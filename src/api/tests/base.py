@@ -50,8 +50,8 @@ class FloppyApiTestCase(APITestCase):
     def setUp(self):
         """Patch the noisy provider calls for the length of the test."""
         super().setUp()
-        # Rolled-back tests reuse ids, so an earlier test's cached page would
-        # otherwise answer for this one.
+        # Test transactions roll back, so user and row ids repeat. A cache entry
+        # left by an earlier test would answer for this test's rows.
         cache.clear()
         self._fetch_releases_patcher = patch(
             "app.models.Item.fetch_releases",
