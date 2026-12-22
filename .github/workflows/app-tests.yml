@@ -13,6 +13,15 @@ on:
         default: false
   workflow_dispatch:
 
+# A newer push to a pull request replaces the older run: the old commit can no
+# longer merge, and its jobs would hold runners the new commit is waiting for.
+# Every other caller gets a group of its own, so a run on latest, a release or
+# the publish gate is never cancelled. The group is spelled out because
+# github.workflow names the caller when this file is called.
+concurrency:
+  group: app-tests-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
   pull-requests: read
@@ -32,6 +41,9 @@ jobs:
       docs_only: >-
         ${{ (github.event_name == 'pull_request' &&
         steps.scope.outputs.docs_only == 'true') && 'true' || 'false' }}
+      upgrade: >-
+        ${{ (github.event_name == 'pull_request' &&
+        steps.upgrade.outputs.upgrade == 'skip') && 'skip' || 'run' }}
     steps:
       # Depth 2: the pull request's test merge commit and both its parents.
       - name: Checkout repository
@@ -51,6 +63,54 @@ jobs:
           fi
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
           echo "Documentation only: $docs_only"
+      # The upgrade replay is not required to merge, and the publish gate runs it
+      # on every push to latest before an image is published. A pull request runs
+      # it only when it changes what an upgrade does.
+      - name: Look for changes to the upgrade path
+        id: upgrade
+        run: |
+          set -euo pipefail
+          upgrade=run
+          if git rev-parse -q --verify "HEAD^2" >/dev/null \
+            && git diff --quiet --no-renames HEAD^1 HEAD -- \
+              'src/*/migrations/**' 'src/*/models.py' 'src/*/models/**' 'src/config/**' \
+              src/manage.py pyproject.toml uv.lock mcp_server/pyproject.toml \
+              scripts/replay_upgrade_matrix.sh .github/workflows/app-tests.yml; then
+            upgrade=skip
+          fi
+          echo "upgrade=$upgrade" >> "$GITHUB_OUTPUT"
+          echo "Upgrade replay: $upgrade"
+
+  # Mistakes that take seconds to find. The long jobs wait for this one, so a
+  # pull request that fails here never occupies a runner per shard. It starts
+  # with docs_scope and beside test_db_template, which the shards wait for
+  # anyway, so it does not delay a good run. Keep it under a minute: no
+  # database, no Node.
+  quick_checks:
+    name: Quick checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Set up uv
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: "0.12.3"
+      - name: Install lint dependencies
+        run: uv sync --locked --only-group lint
+      - name: Ruff
+        run: uv run --no-sync ruff check src mcp_server
+      - name: Code map points at existing files
+        run: python3 scripts/check_code_map.py
+      - name: UI register and source map agree with the code
+        run: python3 scripts/check_ui_docs.py
 
   # Some tests read documentation, so a documentation-only pull request still
   # runs those. None of them needs a database. A new test that reads a document
@@ -247,12 +307,14 @@ jobs:
 
   test_shards:
     name: test (${{ matrix.suite }}, ${{ matrix.python-version }})
-    needs: [docs_scope, reuse_decision, test_db_template]
-    # Skipped for a documentation-only pull request, or when the decision job
+    needs: [docs_scope, quick_checks, reuse_decision, test_db_template]
+    # Skipped when the quick checks failed ("test (3.12)" then fails), for a
+    # documentation-only pull request, or when the decision job
     # succeeded and said "reuse". A decision job that failed, timed out or wrote nothing runs the shards. So does a
     # database job that failed or was switched off: the shards then replay.
     if: >-
-      ${{ !cancelled() && needs.docs_scope.outputs.docs_only != 'true' &&
+      ${{ !cancelled() && needs.quick_checks.result == 'success' &&
+      needs.docs_scope.outputs.docs_only != 'true' &&
       !(needs.reuse_decision.result == 'success' &&
       needs.reuse_decision.outputs.decision == 'reuse') }}
     # Each shard is its own serial process (FLOPPY_TEST_PARALLEL=1), never
@@ -410,8 +472,10 @@ jobs:
 
   oauth_postgres:
     name: OAuth (PostgreSQL)
-    needs: docs_scope
-    if: ${{ !cancelled() && needs.docs_scope.outputs.docs_only != 'true' }}
+    needs: [docs_scope, quick_checks]
+    if: >-
+      ${{ !cancelled() && needs.quick_checks.result == 'success' &&
+      needs.docs_scope.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -497,7 +561,7 @@ jobs:
   test:
     name: test (3.12)
     needs:
-      [docs_scope, docs_checks, reuse_decision, discover, test_shards,
+      [docs_scope, quick_checks, docs_checks, reuse_decision, discover, test_shards,
       migration_checks, oauth_postgres]
     if: always()
     runs-on: ubuntu-latest
@@ -508,6 +572,7 @@ jobs:
         env:
           SCOPE_RESULT: ${{ needs.docs_scope.result }}
           DOCS_ONLY: ${{ needs.docs_scope.outputs.docs_only }}
+          QUICK_RESULT: ${{ needs.quick_checks.result }}
           DOCS_RESULT: ${{ needs.docs_checks.result }}
           DECISION_RESULT: ${{ needs.reuse_decision.result }}
           DECISION: ${{ needs.reuse_decision.outputs.decision }}
@@ -517,6 +582,10 @@ jobs:
           OAUTH_RESULT: ${{ needs.oauth_postgres.result }}
         run: |
           set -eu
+          if [ "$QUICK_RESULT" != success ]; then
+            echo "::error::Quick checks did not pass, so the test suite was not run. Fix that job first."
+            exit 1
+          fi
           # A documentation-only pull request: the documentation checks passed
           # and every test job was skipped for that reason.
           if [ "$DOCS_ONLY" = true ]; then
@@ -583,8 +652,11 @@ jobs:
 
   upgrade:
     name: Upgrade (${{ matrix.database }})
-    needs: docs_scope
-    if: ${{ !cancelled() && needs.docs_scope.outputs.docs_only != 'true' }}
+    needs: [docs_scope, quick_checks]
+    if: >-
+      ${{ !cancelled() && needs.quick_checks.result == 'success' &&
+      needs.docs_scope.outputs.docs_only != 'true' &&
+      needs.docs_scope.outputs.upgrade != 'skip' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:

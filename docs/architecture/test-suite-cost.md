@@ -103,6 +103,36 @@ the cache in `setUp`. Regrouping also surfaced a real bug in
 the serving thread.
 
 
+## Runner use on pull requests
+
+The account has 20 concurrent runners for everything. When they are full, the
+wait for a runner costs more than the tests do, so a job is judged by what it
+holds up as well as by how long it takes. Measured over 25 hours in December
+2026, all 20 were busy, a shard waited about an hour to start, and 52% of the
+runner minutes tested commits a newer push had already replaced.
+
+* **A newer push cancels the older run** of App Tests and Lint, as Docker Image
+  and CodeQL already did. Pull requests only: any other event gets a
+  concurrency group of its own, so latest, releases and the publish gate are
+  never cancelled.
+* **`Quick checks` come first.** Ruff, the code map and the UI register take
+  under a minute without a database. The shards, OAuth and upgrade jobs wait for
+  them, and `test (3.12)` fails if they do. A mistake that takes seconds to find
+  belongs there, not in a shard.
+* **Checks that cannot block a merge run only where they apply.** On a pull
+  request the image jobs run for changes to the image or its start-up, the
+  upgrade replay for changes to migrations, models, settings or dependencies,
+  and CodeQL for forks. Every push to latest still runs all of them before an
+  image is published.
+* **Dependency audits block the pull requests that change dependencies.** An
+  advisory published today turned every open pull request red. Pushes to latest,
+  the publish gate and a daily Lint run always audit.
+* **Lint re-runs when the pull request description is edited,** because the UI
+  selection check reads it.
+
+More shards do not help while runners are the limit: they only start later.
+`scripts/tests/test_ci_runner_use.py` holds these rules.
+
 ## Documentation-only pull requests
 
 `test (3.12)` is a required check, so `app-tests.yml` starts for every pull
