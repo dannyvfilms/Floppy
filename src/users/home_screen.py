@@ -17,12 +17,23 @@ from django.apps import apps
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Case, F, IntegerField, Min, Q, Subquery, Value, When
+from django.db.models import (
+    Case,
+    DateTimeField,
+    F,
+    IntegerField,
+    Min,
+    Q,
+    Subquery,
+    Value,
+    When,
+)
 from django.db.models.functions import Coalesce, Lower, Replace, Trim
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.translation import gettext
+from django.utils.translation import gettext, ngettext
 
+from app.artwork_sizes import card_image_url
 from app.helpers import progress_activity
 from app.library_query import FilterValues, LibraryQuery, LibraryQueryExecutor, SortSpec
 from app.library_query.adapters import (
@@ -475,6 +486,7 @@ def get_allowed_sort_choices(media_type: str, row_type: str) -> list[dict]:
         (MediaSortChoices.PROGRESS, gettext("Progress")),
         (MediaSortChoices.RELEASE_DATE, gettext("Release Date")),
         (MediaSortChoices.NEXT_EPISODE_AIR_DATE, gettext("Episode Air Date")),
+        (MediaSortChoices.ACTIVITY_OR_RELEASE, gettext("Activity & Releases")),
         (MediaSortChoices.DATE_ADDED, gettext("Date Added")),
         (MediaSortChoices.START_DATE, gettext("Start Date")),
         (MediaSortChoices.END_DATE, gettext("Last Watched")),
@@ -756,20 +768,30 @@ def _rows_match_signature(
     )
 
 
-def ensure_home_screen_rows(user) -> list[HomeScreenRow]:
-    """Ensure each enabled media type has a default Home row set."""
-    enabled_media_types = get_enabled_home_media_types(user)
-    rows = list(
+def _fetch_home_screen_rows(user) -> list[HomeScreenRow]:
+    return list(
         user.home_screen_rows.select_related("custom_list").order_by(
-            "media_type", "position", "id"
+            "position", "id"
         ),
     )
+
+
+def ensure_home_screen_rows(user) -> list[HomeScreenRow]:
+    """Ensure each enabled media type has a default Home row set.
+
+    `position` is the row's place in the user's whole Home layout (#2356),
+    so rows are returned in that single global order and different media
+    types may interleave. Seeded defaults for a newly enabled media type are
+    appended at the end; a media type whose rows the user removed is in the
+    saved media-type order and is not recreated.
+    """
+    enabled_media_types = get_enabled_home_media_types(user)
+    rows = _fetch_home_screen_rows(user)
     rows_by_media_type: dict[str, list[HomeScreenRow]] = defaultdict(list)
     for row in rows:
         rows_by_media_type[row.media_type].append(row)
 
-    media_types_to_reset: list[str] = []
-    replacement_rows: list[HomeScreenRow] = []
+    replacements_by_media_type: dict[str, list[HomeScreenRow]] = {}
     for media_type in enabled_media_types:
         media_rows = rows_by_media_type.get(media_type, [])
         if not media_rows:
@@ -790,22 +812,35 @@ def ensure_home_screen_rows(user) -> list[HomeScreenRow]:
         desired_defaults = _build_default_rows_for_media_type(user, media_type)
         if _rows_match_signature(media_rows, desired_defaults, media_type):
             continue
-        media_types_to_reset.append(media_type)
-        replacement_rows.extend(desired_defaults)
+        replacements_by_media_type[media_type] = desired_defaults
 
-    if media_types_to_reset:
+    if replacements_by_media_type:
+        # Splice each type's defaults where its first row was, then renumber
+        # the whole layout so positions stay a single global sequence.
+        ordered_rows: list[HomeScreenRow] = []
+        spliced: set[str] = set()
+        for row in rows:
+            replacement = replacements_by_media_type.get(row.media_type)
+            if replacement is None:
+                ordered_rows.append(row)
+            elif row.media_type not in spliced:
+                ordered_rows.extend(replacement)
+                spliced.add(row.media_type)
+        for index, row in enumerate(ordered_rows):
+            row.position = index
         with transaction.atomic():
             HomeScreenRow.objects.filter(
                 user=user,
-                media_type__in=media_types_to_reset,
+                media_type__in=replacements_by_media_type,
             ).delete()
-            if replacement_rows:
-                HomeScreenRow.objects.bulk_create(replacement_rows)
-        rows = list(
-            user.home_screen_rows.select_related("custom_list").order_by(
-                "media_type", "position", "id"
-            ),
-        )
+            HomeScreenRow.objects.bulk_create(
+                [row for row in ordered_rows if row.id is None]
+            )
+            HomeScreenRow.objects.bulk_update(
+                [row for row in ordered_rows if row.id is not None],
+                ["position"],
+            )
+        rows = _fetch_home_screen_rows(user)
 
     existing_media_types = {row.media_type for row in rows}
     saved_media_types = set(getattr(user, "home_screen_media_type_order", None) or [])
@@ -816,18 +851,13 @@ def ensure_home_screen_rows(user) -> list[HomeScreenRow]:
         and media_type not in saved_media_types
     ]
     if missing_media_types:
-        HomeScreenRow.objects.bulk_create(
-            [
-                row
-                for media_type in missing_media_types
-                for row in _build_default_rows_for_media_type(user, media_type)
-            ],
-        )
-        rows = list(
-            user.home_screen_rows.select_related("custom_list").order_by(
-                "media_type", "position", "id"
-            ),
-        )
+        new_rows: list[HomeScreenRow] = []
+        for media_type in missing_media_types:
+            for row in _build_default_rows_for_media_type(user, media_type):
+                row.position = len(rows) + len(new_rows)
+                new_rows.append(row)
+        HomeScreenRow.objects.bulk_create(new_rows)
+        rows = _fetch_home_screen_rows(user)
     return rows
 
 
@@ -1178,6 +1208,89 @@ def describe_library_query(filters: dict, user, media_type: str) -> str:
     return " • ".join(parts)
 
 
+def settings_editor_labels() -> dict[str, str]:
+    """Return translated copy for the browser Home Screen editor."""
+    return {
+        "copy": gettext(
+            "These are the rows on the home screen, in order. Drag to reorder, click to edit."
+        ),
+        "expand": gettext("Expand section"),
+        "collapse": gettext("Collapse section"),
+        "reorderSection": gettext("Reorder section"),
+        "reorderRow": gettext("Reorder row"),
+        "labelColor": gettext("label color"),
+        "noRows": gettext("No Home rows configured yet."),
+        "rowName": gettext("Row name"),
+        "allItems": gettext("All items"),
+        "filter": gettext("Filter"),
+        "sort": gettext("Sort"),
+        "sortA11y": gettext("Sort: %s"),
+        "all": gettext("All"),
+        "active": gettext("Active"),
+        "any": gettext("Any"),
+        "none": gettext("None"),
+        "back": gettext("Back"),
+        "searchField": gettext("Search %s..."),
+        "displayLevel": gettext("Display level for %s"),
+        "mediaTypes": gettext("Media types"),
+        "noMedia": gettext("No media"),
+        "library": gettext("Library"),
+        "listRow": gettext("List / Smart List"),
+        "recentlyUnrated": gettext("Recently Played - Not Rated"),
+        "statusCount": ngettext("%s status", "%s Statuses", 5),
+        "tagCount": ngettext("%s tag", "%s Tags", 5),
+        "typeCount": "%s " + gettext("Types"),
+        "tags": gettext("Tags"),
+        "notTagged": gettext("Not tagged"),
+        "notTaggedPrefix": gettext("Not tagged "),
+        "or": gettext(" or "),
+        "and": gettext("and"),
+        "orMode": gettext("or"),
+        "not": gettext("not"),
+        "showCaughtUp": gettext("Show Caught Up"),
+        "hideCaughtUp": gettext("Hide Caught Up"),
+        "hideCaughtUpHelp": gettext(
+            "Leave out shows you have watched up to the latest episode until the next one airs."
+        ),
+        "chooseList": gettext("Choose List"),
+        "album": gettext("Album"),
+        "artist": gettext("Artist"),
+        "track": gettext("Track"),
+        "allRecent": gettext("Album, artist, and track"),
+        "recentUnrated": gettext("Recent unrated plays"),
+        "deleteRow": gettext("Delete row"),
+        "addRow": gettext("Add Row"),
+        "libraryRow": gettext("Library Row"),
+        "lastWatched": gettext("Last Watched"),
+        "notYetRated": gettext("Not Yet Rated"),
+        "upNext": gettext("Up Next"),
+        "recentlyPlayed": gettext("Recently Played Row"),
+        "addList": gettext("Add List"),
+        "listSelection": gettext("List Selection"),
+        "listHelp": gettext(
+            "Search your owned and collaborator lists. Smart lists are included here too."
+        ),
+        "searchLists": gettext("Search lists and smart lists"),
+        "selected": gettext("Selected:"),
+        "noList": gettext("No list selected yet"),
+        "smartList": gettext("Smart list"),
+        "manualList": gettext("Manual list"),
+        "mediaTypeHeaders": gettext("Media Type Headers"),
+        "mediaTypeHeadersHelp": gettext(
+            "Show the media type above each run of Home rows of the same type. "
+            "When rows of different types are interleaved, the header appears "
+            "again where the type changes."
+        ),
+        "labelColors": gettext("Label colors"),
+        "mediaTypeLabels": gettext("Media Type Labels"),
+        "mediaTypeLabelsHelp": gettext(
+            "Show labels on posters in Home rows that mix media types."
+        ),
+        "labelAppearance": gettext("Label appearance"),
+        "save": gettext("Save Home Screen"),
+    }
+
+
 def serialize_settings_sections(user) -> list[dict]:
     """Return Home Screen settings sections for the enabled sidebar media types.
 
@@ -1229,6 +1342,63 @@ def serialize_settings_sections(user) -> list[dict]:
             },
         )
     return sections
+
+
+def serialize_settings_editor(user) -> dict:
+    """Return the row-centric Home Screen editor payload (#2356).
+
+    `rows` is every configured row in its global Home order, each carrying
+    its own `media_type`; `media_types` is the per-media-type metadata the
+    editor needs to add or edit a row (label, icon, sort choices, the media
+    families an All media row can pick, and that type's label colour).
+    Filter fields stay lazy per media type, as with the sections payload.
+    Row types that are currently turned off in the sidebar are left out of
+    `rows`, matching the sections payload; their saved rows return when the
+    type is re-enabled.
+    """
+    rows = ensure_home_screen_rows(user)
+    configurable_media_types = get_home_configurable_media_types(user)
+    media_types = [
+        {
+            "media_type": media_type,
+            "label": _media_type_group_label(media_type),
+            "available_media_types": get_all_media_row_types(user)
+            if media_type == HOME_ALL_MEDIA_TYPE
+            else [],
+            "icon_svg": str(
+                app_tags.icon(
+                    _media_type_group_icon_name(media_type),
+                    False,
+                    "w-5 h-5 text-slate-300",
+                )
+            ),
+            "sort_choices": {
+                HomeScreenRowTypeChoices.LIBRARY_QUERY: get_allowed_sort_choices(
+                    media_type,
+                    HomeScreenRowTypeChoices.LIBRARY_QUERY,
+                ),
+                HomeScreenRowTypeChoices.CUSTOM_LIST: get_allowed_sort_choices(
+                    media_type,
+                    HomeScreenRowTypeChoices.CUSTOM_LIST,
+                ),
+                HomeScreenRowTypeChoices.UP_NEXT: get_allowed_sort_choices(
+                    media_type,
+                    HomeScreenRowTypeChoices.UP_NEXT,
+                ),
+            },
+            "filter_fields": [],
+        }
+        for media_type in configurable_media_types
+    ]
+    configurable_set = set(configurable_media_types)
+    return {
+        "rows": [
+            _serialize_settings_row(user, row, row.media_type)
+            for row in rows
+            if row.media_type in configurable_set
+        ],
+        "media_types": media_types,
+    }
 
 
 def serialize_settings_filter_fields(user, media_type: str) -> list[dict]:
@@ -1407,7 +1577,9 @@ def _all_media_type_selection(user, filters: dict | None) -> list[str]:
 def _serialize_settings_row(user, row: HomeScreenRow, media_type: str) -> dict:
     """Return one Home Screen settings row for the client."""
     raw_filters = {
-        key: value for key, value in (row.filters or {}).items() if key != "recent_show"
+        key: value
+        for key, value in (row.filters or {}).items()
+        if key not in {"recent_show", "hide_caught_up"}
     }
     filters = _normalized_filter_payload(raw_filters, media_type)
     if media_type == HOME_ALL_MEDIA_TYPE:
@@ -1421,6 +1593,7 @@ def _serialize_settings_row(user, row: HomeScreenRow, media_type: str) -> dict:
     return {
         "id": row.id,
         "client_id": f"row-{row.id}",
+        "media_type": row.media_type,
         "enabled": row.enabled,
         "row_type": row.row_type,
         "custom_list_id": row.custom_list_id,
@@ -1429,6 +1602,7 @@ def _serialize_settings_row(user, row: HomeScreenRow, media_type: str) -> dict:
         "direction": row.direction,
         "filters": filters,
         "recent_show": recent_show,
+        "hide_caught_up": hides_caught_up(row),
         "title": row_title(row, user),
         "custom_title": row.title or "",
         "summary": row_summary(row, user),
@@ -1471,6 +1645,8 @@ def _row_payload_to_model(
             raise HomeScreenValidationError(msg)
         sort_choices = get_allowed_sort_choices(media_type, row_type)
     elif row_type == HomeScreenRowTypeChoices.UP_NEXT:
+        if row_payload.get("hide_caught_up") is True:
+            filters = {"hide_caught_up": True}
         sort_choices = get_allowed_sort_choices(media_type, row_type)
     elif row_type == HomeScreenRowTypeChoices.RECENTLY_UNRATED:
         sort_choices = []
@@ -1638,55 +1814,111 @@ def validate_library_row_filters(
 
 
 def save_home_screen_configuration(user, raw_payload: str) -> None:
-    """Validate and persist Home screen settings from a JSON payload."""
+    """Validate and persist Home screen settings from a JSON payload.
+
+    Two payload shapes are accepted. The current row-centric shape is an
+    object with a flat `rows` list — every row carries its own `media_type`,
+    and the list order is the global Home order (#2356). The legacy shape is
+    a list of media-type sections, kept so existing clients and saved posts
+    keep working: sections are flattened in submission order. Rows for
+    media types that are not currently configurable are kept untouched and
+    renumbered after the submitted rows.
+    """
     try:
         parsed_payload = json.loads(raw_payload or "[]")
     except (TypeError, ValueError) as exc:
         msg = "Home Screen settings payload is invalid JSON."
         raise HomeScreenValidationError(msg) from exc
 
-    if not isinstance(parsed_payload, list):
-        msg = "Home Screen settings payload must be a list."
-        raise HomeScreenValidationError(msg)
-
     allowed_media_types = set(get_home_configurable_media_types(user))
     replacement_rows: list[HomeScreenRow] = []
     seen_recent_rows: set[str] = set()
     media_type_order: list[str] = []
+    flat_items: list[tuple[str, dict]] = []
+    row_centric = False
 
-    for section in parsed_payload:
-        if not isinstance(section, dict):
-            msg = "Invalid Home Screen section payload."
-            raise HomeScreenValidationError(msg)
-        media_type = str(section.get("media_type") or "").strip()
-        if media_type not in allowed_media_types:
-            msg = f"Unsupported media type '{media_type}'."
-            raise HomeScreenValidationError(msg)
-        media_type_order.append(media_type)
-        rows = section.get("rows")
-        if not isinstance(rows, list):
-            msg = f"Rows payload for {media_type} must be a list."
-            raise HomeScreenValidationError(msg)
-
-        for index, row_payload in enumerate(rows):
+    if isinstance(parsed_payload, dict) and isinstance(
+        parsed_payload.get("rows"), list
+    ):
+        row_centric = True
+        for index, row_payload in enumerate(parsed_payload["rows"]):
             if not isinstance(row_payload, dict):
-                msg = f"Row {index + 1} for {media_type} is invalid."
+                msg = f"Row {index + 1} is invalid."
                 raise HomeScreenValidationError(msg)
-            model_row = _row_payload_to_model(user, media_type, row_payload, index)
-            if model_row.row_type == HomeScreenRowTypeChoices.RECENTLY_UNRATED:
-                if media_type in seen_recent_rows:
-                    msg = f"Only one '{RECENTLY_UNRATED_LABEL}' row is allowed for {media_type}."
-                    raise HomeScreenValidationError(
-                        msg,
-                    )
-                seen_recent_rows.add(media_type)
-            replacement_rows.append(model_row)
+            media_type = str(row_payload.get("media_type") or "").strip()
+            if media_type not in allowed_media_types:
+                msg = f"Unsupported media type '{media_type}'."
+                raise HomeScreenValidationError(msg)
+            flat_items.append((media_type, row_payload))
+    elif isinstance(parsed_payload, list):
+        for section in parsed_payload:
+            if not isinstance(section, dict):
+                msg = "Invalid Home Screen section payload."
+                raise HomeScreenValidationError(msg)
+            media_type = str(section.get("media_type") or "").strip()
+            if media_type not in allowed_media_types:
+                msg = f"Unsupported media type '{media_type}'."
+                raise HomeScreenValidationError(msg)
+            media_type_order.append(media_type)
+            rows = section.get("rows")
+            if not isinstance(rows, list):
+                msg = f"Rows payload for {media_type} must be a list."
+                raise HomeScreenValidationError(msg)
+            flat_items.extend((media_type, row_payload) for row_payload in rows)
+    else:
+        msg = "Home Screen settings payload must be a list of sections or an object with rows."
+        raise HomeScreenValidationError(msg)
+
+    for index, (media_type, row_payload) in enumerate(flat_items):
+        if not isinstance(row_payload, dict):
+            msg = f"Row {index + 1} for {media_type} is invalid."
+            raise HomeScreenValidationError(msg)
+        model_row = _row_payload_to_model(user, media_type, row_payload, index)
+        if model_row.row_type == HomeScreenRowTypeChoices.RECENTLY_UNRATED:
+            if media_type in seen_recent_rows:
+                msg = f"Only one '{RECENTLY_UNRATED_LABEL}' row is allowed for {media_type}."
+                raise HomeScreenValidationError(
+                    msg,
+                )
+            seen_recent_rows.add(media_type)
+        replacement_rows.append(model_row)
+
+    if row_centric:
+        # Flat payloads carry no sections to record. The saved order is the
+        # order media types first appear in, followed by every media type
+        # that had rows before this save and any type already in the saved
+        # order, so removing a type's last row does not silently recreate
+        # its defaults on the next Home load. A type enabled later was in
+        # neither list and still seeds.
+        for media_type, _row_payload in flat_items:
+            if media_type not in media_type_order:
+                media_type_order.append(media_type)
+        previous_row_types = dict.fromkeys(
+            HomeScreenRow.objects.filter(user=user)
+            .order_by("position", "id")
+            .values_list("media_type", flat=True)
+        )
+        for media_type in previous_row_types:
+            if media_type not in media_type_order:
+                media_type_order.append(media_type)
+        for media_type in getattr(user, "home_screen_media_type_order", None) or []:
+            if media_type not in media_type_order:
+                media_type_order.append(media_type)
 
     with transaction.atomic():
+        kept_rows = list(
+            HomeScreenRow.objects.filter(user=user).exclude(
+                media_type__in=allowed_media_types
+            ).order_by("position", "id")
+        )
         HomeScreenRow.objects.filter(
             user=user, media_type__in=allowed_media_types
         ).delete()
         HomeScreenRow.objects.bulk_create(replacement_rows)
+        for index, row in enumerate(kept_rows):
+            row.position = len(replacement_rows) + index
+        if kept_rows:
+            HomeScreenRow.objects.bulk_update(kept_rows, ["position"])
         user.home_screen_media_type_order = media_type_order
         user.save(update_fields=["home_screen_media_type_order"])
 
@@ -1795,6 +2027,7 @@ def _music_shell_items_bulk(
                     media_id=mid,
                     source=Sources.MANUAL.value,
                     media_type=MediaTypes.MUSIC.value,
+                    library_media_type=MediaTypes.MUSIC.value,
                     title=specs_map[mid][1],
                     image=specs_map[mid][2] or settings.IMG_NONE,
                 )
@@ -1814,6 +2047,7 @@ def _music_shell_items_bulk(
                 media_id=mid,
                 source=Sources.MANUAL.value,
                 media_type=MediaTypes.MUSIC.value,
+                library_media_type=MediaTypes.MUSIC.value,
                 title=specs_map[mid][1],
                 image=specs_map[mid][2] or settings.IMG_NONE,
             )
@@ -1891,6 +2125,14 @@ def recent_show_mode(row: HomeScreenRow) -> str:
     if raw not in RECENT_SHOW_MODES:
         return RECENT_SHOW_ALBUM
     return raw
+
+
+def hides_caught_up(row: HomeScreenRow) -> bool:
+    """Return whether an Up Next row leaves out shows with nothing released to watch."""
+    return (
+        row.row_type == HomeScreenRowTypeChoices.UP_NEXT
+        and (row.filters or {}).get("hide_caught_up") is True
+    )
 
 
 def _clean_recent_show(raw) -> str:
@@ -2177,6 +2419,7 @@ def _podcast_show_shell_items_bulk(
             media_id=show.podcast_uuid,
             source=show.source,
             media_type=MediaTypes.PODCAST.value,
+            library_media_type=MediaTypes.PODCAST.value,
             title=show.title,
             image=show.image or settings.IMG_NONE,
         )
@@ -2596,9 +2839,18 @@ def _entry_recent_timestamp(entry: HomeRowEntry):
     if not media:
         return None
     progress = getattr(media, "progress", 0) or 0
+    # A planned entry with nothing recorded was never played: its progress
+    # time is its creation time, so it must not outrank entries actually
+    # in progress (#1797).
+    status = getattr(media, "aggregated_status", None) or getattr(
+        media, "status", None
+    )
+    progressed_at = getattr(media, "progressed_at", None)
+    if status == Status.PLANNING.value and not progress:
+        progressed_at = None
     candidate = (
         getattr(media, "last_played_at", None)
-        or getattr(media, "progressed_at", None)
+        or progressed_at
         or (getattr(media, "created_at", None) if progress > 0 else None)
     )
     dt_value = _coerce_datetime(candidate)
@@ -2633,6 +2885,36 @@ def _entry_last_watched_timestamp(entry: HomeRowEntry):
     )
     dt_value = _coerce_datetime(candidate)
     return dt_value.timestamp() if dt_value else None
+
+
+def _entry_activity_or_release_timestamp(entry: HomeRowEntry):
+    """Return the "Activity & Releases" value: later of activity and release.
+
+    The release side is the latest eligible released episode when the shared
+    episode projection is attached (the branch below attaches it in bulk);
+    standalone entries rank by their item's release once it has occurred.
+    """
+    activity = _entry_last_watched_timestamp(entry)
+    media = _entry_media(entry)
+    release = None
+    projection = getattr(media, "next_episode_queue", None) if media else None
+    if isinstance(projection, dict):
+        release = projection.get("latest_eligible_release_date")
+    if release is None and getattr(entry.item, "media_type", None) not in (
+        MediaTypes.TV.value,
+        MediaTypes.SEASON.value,
+    ):
+        from events.models import MIN_VALID_RELEASE_DATETIME, is_released_datetime
+
+        candidate = _coerce_datetime(_entry_release_date(entry.item))
+        if (
+            candidate is not None
+            and candidate.year >= MIN_VALID_RELEASE_DATETIME.year
+            and is_released_datetime(candidate)
+        ):
+            release = candidate
+    release_ts = _coerce_datetime(release).timestamp() if release else None
+    return max(filter(None, (activity, release_ts)), default=None)
 
 
 def _entry_date_added_timestamp(entry: HomeRowEntry):
@@ -2891,6 +3173,18 @@ def sort_home_entries(
             ),
             direction,
         )
+    if sort_by == MediaSortChoices.ACTIVITY_OR_RELEASE:
+        BasicMedia.objects.attach_episode_queue(
+            [
+                entry.media
+                for entry in entries
+                if entry.media is not None
+                and hasattr(entry.media, "seasons")
+                and hasattr(entry.media, "active_episode_order_id")
+                and hasattr(entry.media, "next_episode_target")
+            ]
+        )
+        return _sort_numeric(entries, _entry_activity_or_release_timestamp, direction)
     if sort_by == MediaSortChoices.RELEASE_DATE:
         return _sort_numeric(entries, _entry_release_timestamp, direction)
     if sort_by == MediaSortChoices.DATE_ADDED:
@@ -2984,9 +3278,19 @@ def _recent_sql_order(ctx, seed, direction):
     newest = source.item_rows(ctx.user).order_by("-created_at", "-id")
     recent = Subquery(
         newest.annotate(
-            value=Coalesce(
-                F("progressed_at"),
-                Case(When(progress__gt=0, then=F("created_at"))),
+            # A planned entry with nothing recorded was never played: its
+            # progress time is its creation time (#1797). Mirrors
+            # _entry_recent_timestamp's gate on the newest row.
+            value=Case(
+                When(
+                    Q(status=Status.PLANNING.value, progress=0),
+                    then=Value(None, output_field=DateTimeField()),
+                ),
+                default=Coalesce(
+                    F("progressed_at"),
+                    Case(When(progress__gt=0, then=F("created_at"))),
+                ),
+                output_field=DateTimeField(),
             ),
         ).values("value")[:1],
     )
@@ -3073,12 +3377,14 @@ for _definition in (
         batch_values=_episode_feed_sort_values,
         direction_in_value=True,
         needs=_MEDIA_AND_MAX,
+        tv_facts=True,
     ),
     SortDef(
         ("home_upcoming",),
         batch_values=_upcoming_values,
         direction_in_value=True,
         needs=_MEDIA,
+        tv_facts=True,
     ),
     SortDef(
         ("home_recent",),
@@ -3086,16 +3392,19 @@ for _definition in (
         sql_order=_recent_sql_order,
         direction_in_value=True,
         needs=_MEDIA,
+        tv_facts=True,
     ),
     SortDef(
         ("home_completion",),
         batch_values=_entry_value_sort(_completion_value),
         needs=_MEDIA_AND_MAX,
+        tv_facts=True,
     ),
     SortDef(
         ("home_episodes_left",),
         batch_values=_entry_value_sort(_episodes_left_value),
         needs=_MEDIA_AND_MAX,
+        tv_facts=True,
     ),
 ):
     register_sort(_definition)
@@ -3131,7 +3440,7 @@ def _library_row_executor(user, row, normalized_filters, *, seed: int):
         seed=seed,
         mixed=mixed,
     )
-    return LibraryQueryExecutor(user, query)
+    return LibraryQueryExecutor(user, query, share_shows=True)
 
 
 def _row_items(user, row, executor, offset, limit, *, seed):
@@ -3183,11 +3492,19 @@ def _row_items(user, row, executor, offset, limit, *, seed):
 
 
 def _row_entries(
-    user, items, *, planning_subtitle: bool = False, podcast_episodes: bool = False,
+    user,
+    items,
+    *,
+    planning_subtitle: bool = False,
+    podcast_episodes: bool = False,
+    upcoming: bool = False,
 ) -> list[HomeRowEntry]:
     """Decorate one window of a shelf as Home cards."""
     with boundary("home_cards"):
         media_lookup = _media_lookup_for_items(user, items)
+        if upcoming:
+            # Cached rankings store item IDs; the visible trackers are loaded again.
+            BasicMedia.objects._annotate_next_event(media_lookup.values())
     from app.media_list_filters import attach_card_collection_platforms
 
     attach_card_collection_platforms(user, items)
@@ -3240,7 +3557,7 @@ def _custom_list_row_executor(user, row, *, seed: int):
         sort_list_id=row.custom_list_id,
         dedupe_cross_provider=False,
     )
-    return LibraryQueryExecutor(user, query)
+    return LibraryQueryExecutor(user, query, share_shows=True)
 
 
 def _custom_list_row_window(user, row, offset, limit, *, seed):
@@ -3296,7 +3613,13 @@ def _library_row_window(user, row, offset, limit, *, seed):
     executor = _library_row_executor(user, row, normalized, seed=seed)
     items, total = _row_items(user, row, executor, offset, limit, seed=seed)
     planning = (normalized.get("status") or []) == [Status.PLANNING.value]
-    return _row_entries(user, items, planning_subtitle=planning, podcast_episodes=row.media_type == HOME_ALL_MEDIA_TYPE), total
+    return _row_entries(
+        user,
+        items,
+        planning_subtitle=planning,
+        podcast_episodes=row.media_type == HOME_ALL_MEDIA_TYPE,
+        upcoming=row.sort_by == HomeSortChoices.UPCOMING,
+    ), total
 
 
 def _recently_unrated_episode_entries(user, media_type: str) -> list[HomeRowEntry]:
@@ -3578,8 +3901,9 @@ def _opposite_direction_artwork(user, row, limit: int = 8, *, seed: int = 0) -> 
     normalized = _normalized_filter_payload(row.filters or {}, row.media_type)
     executor = _library_row_executor(user, flipped, normalized, seed=seed)
     items, _total = _row_items(user, flipped, executor, 0, limit, seed=seed)
+    # The same card-size URL the card will load, so the prefetch warms that file.
     return [
-        item.image
+        card_image_url(item.image)
         for item in items
         if item.image and item.image != settings.IMG_NONE and item.image.startswith("http")
     ]
@@ -3685,7 +4009,7 @@ def _cached_released_ids(user, query) -> list[int]:
     released_ids = cache.get(key)
     if released_ids is None:
         with boundary("home_rank"):
-            released_ids = LibraryQueryExecutor(user, query).ranked_ids()
+            released_ids = LibraryQueryExecutor(user, query, share_shows=True).ranked_ids()
         cache.set(key, released_ids, cache_utils.HOME_ROW_RELEASED_CACHE_TTL)
         cache_utils.register_home_row_cache_key(user.id, key)
     return released_ids
@@ -3707,21 +4031,24 @@ def _episode_feed_row_window(user, row, offset, limit, seed):
     released_ids = _cached_released_ids(
         user, query.with_sort(MediaSortChoices.TITLE, DirectionChoices.ASC),
     )
-    continuing = Item.objects.annotate(
-        production_status=Lower(Replace(Trim("status"), Value("_"), Value(" "))),
-    ).exclude(production_status__in=TERMINAL_PRODUCTION_STATUSES)
+    within = Q(pk__in=released_ids)
+    # By default a caught-up show that is still airing stays, counting down to
+    # its next episode; the row's option leaves it out until one is released.
+    if not hides_caught_up(row):
+        continuing = Item.objects.annotate(
+            production_status=Lower(Replace(Trim("status"), Value("_"), Value(" "))),
+        ).exclude(production_status__in=TERMINAL_PRODUCTION_STATUSES)
+        within |= Q(pk__in=continuing.values("pk"))
     query = replace(
         query,
         filters=replace(query.filters, progress="all"),
         include_collection_only=False,
-        within=Item.objects.filter(
-            Q(pk__in=released_ids) | Q(pk__in=continuing.values("pk")),
-        ).values("pk"),
+        within=Item.objects.filter(within).values("pk"),
     )
     items, total = _row_items(
         user,
         row,
-        LibraryQueryExecutor(user, query),
+        LibraryQueryExecutor(user, query, share_shows=True),
         offset,
         limit,
         seed=seed,
@@ -3753,29 +4080,37 @@ def build_home_page_manifest(
     """
     with boundary("home_config"):
         rows = ensure_home_screen_rows(user)
-        enabled_media_types = get_home_configurable_media_types(user)
-    rows_by_media_type: dict[str, list[HomeScreenRow]] = defaultdict(list)
-    for row in rows:
-        if row.enabled and (only_row_ids is None or row.id in only_row_ids):
-            rows_by_media_type[row.media_type].append(row)
+        configurable_media_types = set(get_home_configurable_media_types(user))
 
+    # Rows render in their single global order (#2356), so different media
+    # types can interleave. The manifest still hands the page groups: each
+    # maximal run of consecutive rows of one media type is a group, with a
+    # unique `key` because the same media type can appear in several runs.
+    # With media-type headers on, a run gets the header — so an interleaved
+    # layout repeats a header where the type changes back, rather than the
+    # header preference silently turning off.
     groups = []
-    for media_type in enabled_media_types:
-        media_rows = rows_by_media_type.get(media_type, [])
-        if not media_rows:
+    for row in rows:
+        if not row.enabled or row.media_type not in configurable_media_types:
+            continue
+        if only_row_ids is not None and row.id not in only_row_ids:
+            continue
+        if groups and groups[-1]["media_type"] == row.media_type:
+            groups[-1]["rows"].append(row)
             continue
         groups.append(
             {
-                "media_type": media_type,
-                "label": _media_type_group_label(media_type),
+                "key": f"{row.media_type}-{len(groups)}",
+                "media_type": row.media_type,
+                "label": _media_type_group_label(row.media_type),
                 "icon_svg": str(
                     app_tags.icon(
-                        _media_type_group_icon_name(media_type),
+                        _media_type_group_icon_name(row.media_type),
                         False,
                         "w-6 h-6 text-gray-300",
                     ),
                 ),
-                "rows": media_rows,
+                "rows": [row],
             },
         )
     return groups
@@ -3883,6 +4218,7 @@ def build_home_page_groups(
         if row_sections:
             built_groups.append(
                 {
+                    "key": group.get("key"),
                     "media_type": media_type,
                     "label": group["label"],
                     "icon_svg": group["icon_svg"],

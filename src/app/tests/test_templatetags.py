@@ -29,6 +29,19 @@ from app.tests.card_props import card_model, card_text, render_card_template
 from users.models import DateFormatChoices, TimeFormatChoices
 
 
+class WatchedCountTests(SimpleTestCase):
+    def test_counts_only_finished_plays(self):
+        """An open check-in play and a dropped row are history, not watches."""
+        history = [
+            SimpleNamespace(status=Status.COMPLETED.value, dropped=False),
+            SimpleNamespace(status=Status.IN_PROGRESS.value, dropped=False),
+            SimpleNamespace(status=Status.DROPPED.value, dropped=True),
+        ]
+        self.assertEqual(app_tags.watched_count(history), 1)
+        self.assertEqual(app_tags.watched_count(history[1:]), 0)
+        self.assertEqual(app_tags.watched_count([]), 0)
+
+
 class FutureDateTests(SimpleTestCase):
     def test_only_known_dates_after_today_are_future(self):
         today = timezone.localdate()
@@ -164,7 +177,18 @@ class AppTagsTests(TestCase):
         self.assertEqual(app_tags.slug("//"), "2f2f")
         self.assertEqual(app_tags.slug("."), "2e")
         self.assertEqual(app_tags.slug(".."), "2e2e")
-        self.assertEqual(app_tags.slug("..."), "...")
+        self.assertEqual(app_tags.slug("..."), "2e2e2e")
+        self.assertEqual(app_tags.slug("~"), "7e")
+
+    def test_music_album_url_for_punctuation_titles(self):
+        """An album titled "..." still gets a URL, so search results render (#2454)."""
+        url = app_tags.music_album_url(
+            {"id": 50358, "title": "...", "artist_id": 7979, "artist_name": "Substance"},
+        )
+        self.assertEqual(
+            url,
+            "/details/music/artist/7979/substance/album/50358/2e2e2e/",
+        )
 
     def test_media_url_episode_titled_slash(self):
         """An episode titled "/" links to its page instead of raising (#1322)."""
@@ -1276,6 +1300,11 @@ class AppTagsTests(TestCase):
         self.assertFalse(app_tags.show_media_score(None, mock_user_hide))
 
 
+# A fixed past release time. timezone.now() is wrong for one second an hour:
+# a time ending :59:59 marks a date-only release, so it is not yet released today.
+RELEASED = datetime(2020, 1, 1, 12, tzinfo=UTC)
+
+
 class NextEpisodeUrlTests(TestCase):
     """Test the next_episode_url template tag."""
 
@@ -1339,7 +1368,7 @@ class NextEpisodeUrlTests(TestCase):
         Event.objects.create(
             item=untracked_season_item,
             content_number=1,
-            datetime=timezone.now(),
+            datetime=RELEASED,
             notification_sent=False,
         )
 
@@ -1438,7 +1467,7 @@ class NextEpisodeUrlTests(TestCase):
             Event.objects.create(
                 item=season_item,
                 content_number=episode_number,
-                datetime=timezone.now(),
+                datetime=RELEASED,
             )
         for episode_number in range(1, watched_episodes + 1):
             episode_item = Item.objects.create(
@@ -1521,7 +1550,7 @@ class NextEpisodeUrlTests(TestCase):
             Event.objects.create(
                 item=season_item,
                 content_number=episode_number,
-                datetime=timezone.now(),
+                datetime=RELEASED,
             )
         for episode_number in (1, 2, 3):
             episode_item = Item.objects.create(
@@ -1586,7 +1615,7 @@ class NextEpisodeUrlTests(TestCase):
             Event.objects.create(
                 item=season_item,
                 content_number=episode_number,
-                datetime=timezone.now(),
+                datetime=RELEASED,
             )
         episode_item = Item.objects.create(
             media_id="202851",
@@ -1648,7 +1677,7 @@ class NextEpisodeUrlTests(TestCase):
             Event.objects.create(
                 item=season_item,
                 content_number=episode_number,
-                datetime=timezone.now(),
+                datetime=RELEASED,
             )
         episode_item = Item.objects.create(
             media_id="202851",
@@ -1769,7 +1798,7 @@ class NextEpisodeUrlTests(TestCase):
                 Event.objects.create(
                     item=season_item,
                     content_number=episode_number,
-                    datetime=timezone.now(),
+                    datetime=RELEASED,
                 )
             for episode_number in range(1, watched + 1):
                 episode_item = Item.objects.create(
@@ -2166,23 +2195,24 @@ class DetailActivitySubtitleTemplateTests(SimpleTestCase):
             },
         )
 
-    def test_duration_subtitle_stacks_when_its_box_is_narrow(self):
+    def test_duration_subtitle_uses_shared_presentation(self):
         html = self._render(
             duration_text="52h 42min watched",
             primary_text="Progress: 35/44",
             date_start=None,
             date_end=None,
         )
-        self.assertIn("@container", html)
-        self.assertIn("@max-[26rem]:flex-col", html)
+        self.assertIn("data-detail-activity-subtitle-root", html)
+        self.assertIn('data-duration="52h 42min watched"', html)
 
-    def test_bullet_is_hidden_while_stacked(self):
+    def test_dates_precede_duration_and_bullet_is_white(self):
         html = self._render(
             duration_text="1h watched",
             date_start=date(2020, 10, 10),
             date_end=date(2026, 9, 26),
         )
-        self.assertIn("text-gray-600 @max-[26rem]:hidden", html)
+        self.assertIn('style="color: white"', html)
+        self.assertIn('data-duration="1h watched"', html)
 
 
 class EntrySourceLabelTests(TestCase):
@@ -2218,66 +2248,95 @@ class DetailActionRowTests(SimpleTestCase):
         source=Sources.TMDB.value,
         media_type="movie",
         seerr=False,
+        plex=False,
         links=False,
-        podcast_show=None,
     ):
         user = SimpleNamespace(
+            is_authenticated=True,
             seerr_url="https://seerr.test" if seerr else "",
             seerr_api_key="key" if seerr else "",
             seerr_user_id=1 if seerr else None,
+            **({"plex_account": SimpleNamespace(plex_token="token")} if plex else {}),
         )
         context = {
-            "request": SimpleNamespace(user=user),
+            "request": SimpleNamespace(user=user, META={}),
             "detail_link_sections": [{"title": "Links"}] if links else [],
-            "podcast_show": podcast_show,
         }
-        return app_tags.detail_action_row(context, {"source": source}, media_type)
+        return app_tags.detail_action_row(
+            context, {"source": source, "media_id": "603"}, media_type
+        )
 
     def test_plain_page_keeps_every_icon_inline(self):
         row = self.row()
         self.assertEqual(row["overflow"], [])
         self.assertFalse(row["link"])
-        self.assertFalse(row["seerr"])
+        self.assertFalse(row["request"])
+        self.assertNotIn("request_props", row)
 
     def test_manual_items_have_no_sync_icon(self):
         self.assertFalse(self.row(source=Sources.MANUAL.value)["sync"])
         self.assertTrue(self.row()["sync"])
 
-    def test_seerr_needs_a_configured_server_and_a_tmdb_movie_or_show(self):
-        self.assertTrue(self.row(seerr=True)["seerr"])
-        self.assertTrue(self.row(seerr=True, media_type="tv")["seerr"])
-        self.assertFalse(self.row(seerr=False)["seerr"])
-        self.assertFalse(self.row(seerr=True, media_type="season")["seerr"])
-        self.assertFalse(self.row(seerr=True, source=Sources.MAL.value)["seerr"])
+    def test_request_offers_seerr_for_a_tmdb_movie_or_show(self):
+        for media_type in ("movie", "tv"):
+            props = self.row(seerr=True, media_type=media_type)["request_props"]
+            self.assertEqual(
+                props["seerrUrl"], f"/api/v1/media/{media_type}/tmdb/603/request"
+            )
+            self.assertEqual(props["plexUrl"], "")
+        self.assertFalse(self.row(seerr=True, media_type="season")["request"])
+        self.assertFalse(self.row(seerr=True, source=Sources.MAL.value)["request"])
 
-    def test_podcast_shows_have_no_notes_icon(self):
-        self.assertFalse(self.row(podcast_show=object())["notes"])
-        self.assertTrue(self.row()["notes"])
+    def test_request_offers_plex_on_routes_plex_can_match(self):
+        for media_type in ("movie", "tv", "anime", "season"):
+            props = self.row(plex=True, media_type=media_type)["request_props"]
+            self.assertEqual(
+                props["plexUrl"],
+                f"/api/v1/media/{media_type}/tmdb/603/plex-watchlist",
+            )
+        # MAL anime resolves through the MAL->TMDB mapping; other MAL routes do not.
+        self.assertTrue(
+            self.row(plex=True, source=Sources.MAL.value, media_type="anime")["request"]
+        )
+        self.assertFalse(
+            self.row(plex=True, source=Sources.MAL.value, media_type="movie")["request"]
+        )
+
+    def test_plex_needs_a_token_not_just_an_account(self):
+        user = SimpleNamespace(
+            is_authenticated=True,
+            seerr_url="",
+            seerr_api_key="",
+            seerr_user_id=None,
+            plex_account=SimpleNamespace(plex_token=""),
+        )
+        context = {
+            "request": SimpleNamespace(user=user, META={}),
+            "detail_link_sections": [],
+        }
+        self.assertFalse(
+            app_tags.detail_action_row(
+                context, {"source": Sources.TMDB.value}, "movie"
+            )["request"]
+        )
 
     def test_five_icons_do_not_overflow(self):
-        # tags, notes, lists, history, sync
-        self.assertEqual(self.row()["overflow"], [])
-        # tags, notes, lists, history (manual: no sync) + links
+        # links, tags, lists, history, sync
+        self.assertEqual(self.row(links=True)["overflow"], [])
+        # tags, request, lists, history (manual: no sync) + links
         self.assertEqual(
             self.row(source=Sources.MANUAL.value, links=True)["overflow"], []
         )
 
     def test_six_icons_move_the_last_two_into_more(self):
-        row = self.row(links=True)
+        row = self.row(links=True, seerr=True)
         self.assertEqual(row["overflow"], ["history", "sync"])
 
-    def test_seven_icons_move_the_last_three_into_more(self):
-        row = self.row(links=True, seerr=True)
-        self.assertEqual(row["overflow"], ["seerr", "history", "sync"])
-
-    def test_overflow_never_holds_the_first_four_icons(self):
+    def test_request_never_folds_into_more(self):
         for links in (False, True):
-            for seerr in (False, True):
-                for source in (Sources.TMDB.value, Sources.MANUAL.value):
-                    overflow = self.row(links=links, seerr=seerr, source=source)[
-                        "overflow"
-                    ]
-                    self.assertTrue(set(overflow) <= {"history", "seerr", "sync"})
+            for source in (Sources.TMDB.value, Sources.MANUAL.value):
+                overflow = self.row(links=links, seerr=True, source=source)["overflow"]
+                self.assertTrue(set(overflow) <= {"history", "sync"})
 
 
 class MusicRelationsReactPropsTests(SimpleTestCase):
@@ -2325,9 +2384,9 @@ class MusicRelationsReactPropsTests(SimpleTestCase):
 
 
 class MusicRelationGridTemplateTests(SimpleTestCase):
-    """The relation grid keeps its server fallback and mounts shared cards."""
+    """The relation grid mounts shared cards over a poster-and-title first paint."""
 
-    def test_grid_mounts_with_server_fallback(self):
+    def test_grid_mounts_over_the_shared_shell(self):
         member = SimpleNamespace(id=7, name="Grid Member", image="")
         html = render_to_string(
             "app/components/artist_relation_grid.html",
@@ -2345,8 +2404,8 @@ class MusicRelationGridTemplateTests(SimpleTestCase):
 
         self.assertIn("data-music-relations-root", html)
         self.assertIn("Grid Member", html)
-        self.assertIn("Drums", html)
-        self.assertIn("Former", html)
+        self.assertIn("media-card-title", html)
+        self.assertIn("Drums", html)  # in the props the card reads
 
 
 class MusicAlbumsReactPropsTests(SimpleTestCase):
@@ -2404,9 +2463,9 @@ class MusicAlbumsReactPropsTests(SimpleTestCase):
 
 
 class MusicAlbumGridTemplateTests(SimpleTestCase):
-    """The discography grid keeps its server fallback and mounts shared cards."""
+    """The discography grid mounts shared cards over a poster-and-title first paint."""
 
-    def test_grid_mounts_with_server_fallback(self):
+    def test_grid_mounts_over_the_shared_shell(self):
         artist = SimpleNamespace(id=3, name="Mira Vale")
         album = SimpleNamespace(
             id=11,
@@ -2425,4 +2484,5 @@ class MusicAlbumGridTemplateTests(SimpleTestCase):
 
         self.assertIn("data-music-albums-root", html)
         self.assertIn("Grid Album", html)
-        self.assertIn('data-media-type="music"', html)
+        self.assertIn("media-card-title", html)
+        self.assertNotIn("search-result-card-square", html)

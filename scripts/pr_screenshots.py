@@ -11,7 +11,7 @@ Output lands in .floppy/pr-shots/<pr>/<before|after>/.
 you can push to) and rewrites a marked section of the PR description.
 """
 
-# ruff: noqa: INP001, T201, S603, S607, S108
+# ruff: noqa: T201, S603, S607, S108
 import argparse
 import json
 import os
@@ -19,6 +19,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -28,6 +29,9 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 SEED = ROOT / "scripts" / "pr_screenshots_seed.py"
+# The shared sample library the seed builds (also opened by the every-page
+# test). Copied into each captured worktree so both captures match.
+LIBRARY = ROOT / "src" / "app" / "tests" / "catalogue_fixtures.py"
 REDIS_PORT = 6391
 CREDENTIALS = ("shots", "shots-pass-12345")
 VIEWPORTS = {"desktop": (1280, 900), "phone": (390, 844)}
@@ -41,6 +45,7 @@ PR_PAGES = {
     1375: ("home",),
     1372: ("music-track",),
     1311: ("music-artist", "music-album", "music-track"),
+    2378: ("every-type-list",),
 }
 MARK_START, MARK_END = "<!-- pr-screenshots:start -->", "<!-- pr-screenshots:end -->"
 
@@ -56,6 +61,14 @@ def run(cmd, cwd=ROOT, env=None, check=True):
         check=check,
     )
     return result.stdout.strip()
+
+
+def shared_trees_root(cwd=ROOT):
+    """Find the workspace's shared trees folder from any linked checkout."""
+    common = Path(
+        run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=cwd)
+    )
+    return common.parent.parent / "trees"
 
 
 def gh_json(*args):
@@ -145,6 +158,7 @@ class Server:
     def start(self):
         """Migrate, seed, collect static, serve, and return the seeded paths."""
         self.manage("migrate", "--noinput")
+        shutil.copyfile(LIBRARY, self.src / "shots_library.py")
         seeded = self.manage("shell", stdin=SEED.read_text())
         self.manage("collectstatic", "--noinput")
         self.process = subprocess.Popen(
@@ -314,6 +328,8 @@ def main():
     parser.add_argument("--port", type=int, default=8299)
     args = parser.parse_args()
 
+    trees_root = shared_trees_root()
+    trees_root.mkdir(parents=True, exist_ok=True)
     started_redis = redis_up()
     root_out = ROOT / ".floppy" / "pr-shots"
     try:
@@ -333,21 +349,22 @@ def main():
                     out_dir = root_out / str(number) / label
                     shutil.rmtree(out_dir, ignore_errors=True)
                     out_dir.mkdir(parents=True)
-                    server = Server(
-                        sha, root_out / "work" / f"{number}-{label}", args.port
-                    )
-                    try:
-                        paths = server.start()
-                        files = capture(
-                            browser,
-                            f"http://localhost:{args.port}",
-                            paths,
-                            pages,
-                            out_dir,
-                        )
-                        print(f"#{number} {label}: {len(files)} shots in {out_dir}")
-                    finally:
-                        server.stop()
+                    with tempfile.TemporaryDirectory(
+                        prefix=f"pr-shots-{number}-{label}-", dir=trees_root
+                    ) as workdir:
+                        server = Server(sha, Path(workdir), args.port)
+                        try:
+                            paths = server.start()
+                            files = capture(
+                                browser,
+                                f"http://localhost:{args.port}",
+                                paths,
+                                pages,
+                                out_dir,
+                            )
+                            print(f"#{number} {label}: {len(files)} shots in {out_dir}")
+                        finally:
+                            server.stop()
                 if args.post:
                     post(args.repo, number, root_out / str(number), pages)
                     print(f"#{number}: description updated")

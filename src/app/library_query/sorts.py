@@ -2,7 +2,7 @@
 
 A ``SortDef`` has a SQL expression, or is computed in Python from the
 hydrated candidate (reusing the media list's value function). Every surface
-orders the same way: the value with nulls last, then the lower-cased title,
+orders the same way: the value with nulls last, then the lower-cased title without a leading article (``app.title_sort``),
 season and episode numbers, then the item id, all following the requested
 direction (``executor.tie_breakers``). Equal values therefore cannot move
 between pages.
@@ -10,6 +10,7 @@ between pages.
 
 from __future__ import annotations
 
+import inspect
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -18,6 +19,8 @@ from django.db.models import (
     Case,
     CharField,
     Count,
+    DateTimeField,
+    Exists,
     ExpressionWrapper,
     F,
     IntegerField,
@@ -30,8 +33,9 @@ from django.db.models import (
     When,
 )
 from django.db.models.fields.json import KeyTextTransform, KeyTransform
-from django.db.models.functions import Coalesce, Lower, NullIf
+from django.db.models.functions import Coalesce, Greatest, Lower, NullIf
 from django.db.models.lookups import Exact, IsNull
+from django.utils import timezone
 
 from app.library_query.filters import (
     NEEDS_MAX_PROGRESS,
@@ -41,6 +45,7 @@ from app.library_query.filters import (
     latest_value,
 )
 from app.models.choices import Status
+from app.title_sort import title_sort_expr
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -81,6 +86,18 @@ class SortDef:
     # expensive subquery is computed once per row. It must order exactly like
     # ``batch_values``, which still serves queries a Python filter scans.
     sql_order: Callable[[TypeContext, int, str], tuple | None] | None = None
+    # The Python value reads nothing from a show's tracker row beyond what
+    # ``app.tv_show_facts.TrackedShow`` carries, so a scan need not hydrate
+    # seasons and plays to compute it. Other media types are unaffected.
+    tv_facts: bool = False
+    # The Python value reads the candidate's item and nothing of its tracker
+    # rows, so a scan ordering by it loads no tracker. Only for a sort without
+    # a SQL form; a filter that reads the tracker still loads it.
+    item_only: bool = False
+    # For a movie the Python value reads the item and the tracker's own
+    # columns (status, progress, end date, creation), so a scan attaches an
+    # ``app.movie_rows.MovieRow`` instead of a model. Other types unaffected.
+    movie_rows: bool = False
 
 
 def _field(name: str):
@@ -138,6 +155,63 @@ def _tracker_aggregate(sort_key: str):
 def _latest_score(ctx: TypeContext, seed: int):
     """Order by the score on the most recently active scored row."""
     return latest_value(ctx, "score", Q(score__isnull=False))
+
+
+def _stores_progressed_at(model) -> bool:
+    """Return whether ``progressed_at`` on this model is its stored column.
+
+    TV and Season inherit the column but replace the attribute with a value
+    derived from their episodes; Episode reports none. Only the column can be
+    read in SQL.
+    """
+    from functools import cached_property
+
+    stored = any(field.attname == "progressed_at" for field in model._meta.concrete_fields)
+    attribute = inspect.getattr_static(model, "progressed_at", None)
+    return stored and not isinstance(attribute, (property, cached_property))
+
+
+def _progressed_at(ctx: TypeContext, seed: int):
+    """Order by ``progressed_at`` on the row a scan displays.
+
+    That is the item's newest tracker row by ``created_at`` (``_attach_media``
+    keeps it; ``_aggregate_item_data`` leaves the value alone), not the
+    latest ``progressed_at`` across repeat viewings.
+    """
+    from app.library_query.trackers import AlbumSource, PodcastShowSource
+    from app.models import Podcast, PodcastShowTracker
+
+    subqueries = []
+    for source in ctx.sources:
+        if source.is_episode:
+            # An episode card reports no progressed_at.
+            continue
+        if isinstance(source, PodcastShowSource):
+            # Handled below: a show tracker replaces the podcast row.
+            continue
+        if isinstance(source, AlbumSource) or not _stores_progressed_at(source.model):
+            return None
+        value = Subquery(
+            source.item_rows(ctx.user)
+            .order_by("-created_at", "-id")
+            .values("progressed_at")[:1],
+        )
+        if source.model is Podcast:
+            # A tracked show is displayed through its show tracker, which has
+            # no progressed_at.
+            show_tracked = PodcastShowTracker.objects.filter(
+                user=ctx.user,
+                show__podcast_uuid=OuterRef("media_id"),
+                show__source=OuterRef("source"),
+            )
+            value = Case(
+                When(Exists(show_tracked), then=Value(None)),
+                default=value,
+            )
+        subqueries.append(value)
+    if not subqueries:
+        return Value(None, output_field=DateTimeField())
+    return subqueries[0] if len(subqueries) == 1 else Coalesce(*subqueries)
 
 
 def _first_created(ctx: TypeContext, seed: int):
@@ -294,6 +368,103 @@ def _random_sql(ctx: TypeContext, seed: int):
 
 # Measurements where zero means "not measured": such items sort last.
 MEASURED_SORT_KEYS = frozenset({"runtime", "time_watched", "time_to_beat"})
+# An empty value is unknown and sorts last: measurements, and a title with no
+# author (the media list's value for it is an empty string).
+EMPTY_IS_UNKNOWN_SORT_KEYS = MEASURED_SORT_KEYS | {"author"}
+
+
+def _activity_or_release(ctx: TypeContext, seed: int):
+    """MAX(last activity, already-released release date) for one context.
+
+    Activity is the Last Watched value (``_tracker_aggregate``'s notion). The
+    release term is the item's own release date, counted only once released
+    (``events.models.released_q``: date-only releases count after their local
+    date ends). Types whose dates are derived in Python (TV, Season) and
+    identity-based sources (music albums, podcast shows) return ``None`` so
+    the query scans and ``batch_values`` prices them. The release term is
+    gated on this context's media type: in a mixed-type query the executor
+    coalesces the per-type expressions, and an ungated term would leak one
+    type's release date into another type's rows.
+    """
+    from app.library_query.trackers import AlbumSource, PodcastShowSource
+    from app.models import BasicMedia
+    from events.models import released_q
+
+    now = timezone.now()
+    release = Case(
+        When(
+            Q(media_type=ctx.media_type) & released_q("release_datetime", now),
+            then=F("release_datetime"),
+        ),
+        output_field=DateTimeField(),
+    )
+    subqueries = []
+    for source in ctx.sources:
+        if isinstance(source, (AlbumSource, PodcastShowSource)):
+            return None
+        if source.is_episode:
+            activity = Subquery(
+                source.item_rows(ctx.user).order_by().values("item_id")
+                .annotate(value=Max(Coalesce(
+                    "end_date",
+                    Case(When(status=Status.IN_PROGRESS.value, then=F("start_date"))),
+                ))).values("value")[:1],
+            )
+        else:
+            if not source.has_field("end_date"):
+                return None
+            activity = BasicMedia.objects._aggregated_sort_subquery(
+                source.model,
+                ctx.user,
+                source.model._meta.model_name,
+                "last_watched",
+                outer_ref="pk",
+            )
+            if activity is None:
+                return None
+        # Greatest ignores nulls on Postgres but returns null when either
+        # side is null on SQLite; coalescing each side with the other makes
+        # the maximum portable, and null when neither is known.
+        combined = Greatest(Coalesce(activity, release), Coalesce(release, activity))
+        subqueries.append(ExpressionWrapper(combined, output_field=DateTimeField()))
+    if not subqueries:
+        return Value(None, output_field=DateTimeField())
+    return subqueries[0] if len(subqueries) == 1 else Coalesce(*subqueries)
+
+
+def _activity_or_release_values(user, candidates, direction):
+    """Return each candidate's Activity & Releases value, reading episodes in bulk."""
+    from app.models import BasicMedia
+    from events.models import MIN_VALID_RELEASE_DATETIME, is_released_datetime
+
+    medias = [candidate.media for candidate in candidates if candidate.media is not None]
+    values_by_id = {}
+    if medias:
+        values_by_id = {
+            id(media): value
+            for media, value in zip(
+                medias,
+                BasicMedia.objects.activity_or_release_values(medias),
+                strict=True,
+            )
+        }
+    now = timezone.now()
+    values = []
+    for candidate in candidates:
+        if candidate.media is not None:
+            values.append(values_by_id[id(candidate.media)])
+            continue
+        # No tracker row: no activity, but a released item still ranks by
+        # its release, exactly as the SQL expression reads it.
+        release = getattr(candidate.item, "release_datetime", None)
+        values.append(
+            release
+            if release is not None
+            and release.year >= MIN_VALID_RELEASE_DATETIME.year
+            and is_released_datetime(release, now)
+            else None
+        )
+    return values
 
 
 def _next_episode_air_date_values(user, candidates, direction):
@@ -316,7 +487,7 @@ def _media_list_value(sort_key: str):
             sort_key,
             None,
         )
-        if sort_key in MEASURED_SORT_KEYS and not result:
+        if sort_key in EMPTY_IS_UNKNOWN_SORT_KEYS and not result:
             return None
         return result
 
@@ -327,7 +498,7 @@ _MEDIA = frozenset({NEEDS_MEDIA})
 _MEDIA_RUNTIME = frozenset({NEEDS_MEDIA, NEEDS_MAX_PROGRESS, NEEDS_RUNTIME})
 
 SORTS: tuple[SortDef, ...] = (
-    SortDef(("title", ""), sql=lambda ctx, seed: Lower("title")),
+    SortDef(("title", ""), sql=lambda ctx, seed: title_sort_expr("title")),
     SortDef(("release_date", "release_datetime"), sql=_field("release_datetime")),
     SortDef(("critic_rating",), sql=_field("provider_rating")),
     SortDef(("popularity",), sql=_field("trakt_popularity_rank")),
@@ -335,27 +506,47 @@ SORTS: tuple[SortDef, ...] = (
     SortDef(("source",), sql=_field("source")),
     SortDef(("type",), sql=_field("media_type")),
     SortDef(("date_added", "added", "created_at"), sql=_first_created, tracker=True),
-    SortDef(("start_date", "started"), sql=_tracker_aggregate("start_date"), tracker=True),
-    SortDef(("end_date", "ended"), sql=_tracker_aggregate("end_date"), tracker=True),
-    SortDef(("last_watched",), sql=_tracker_aggregate("last_watched"), tracker=True),
+    # A show has no SQL form for these (its dates and progress come from its
+    # seasons' plays) and one tracker row, so its value is the ``TV``
+    # property, which ``TrackedShow`` reads from grouped facts.
+    SortDef(("start_date", "started"), sql=_tracker_aggregate("start_date"), tracker=True, tv_facts=True),
+    SortDef(("end_date", "ended"), sql=_tracker_aggregate("end_date"), tracker=True, tv_facts=True),
+    SortDef(("last_watched",), sql=_tracker_aggregate("last_watched"), tracker=True, tv_facts=True),
     SortDef(("score",), sql=_latest_score, tracker=True),
-    SortDef(("progress", "plays"), sql=_tracker_aggregate("progress"), tracker=True),
+    SortDef(("progress", "plays"), sql=_tracker_aggregate("progress"), tracker=True, tv_facts=True),
     SortDef(("random",), sql=_random_sql),
     SortDef(("list_added",), sql=_list_added),
     SortDef(("list_tier",), sql=_list_tier),
     SortDef(("status",), sql=_status_rank, tracker=True),
     SortDef(("platform",), sql=_platform),
     # The rest are computed in Python from the hydrated candidate.
-    SortDef(("runtime",), needs=_MEDIA_RUNTIME),
-    SortDef(("time_watched",), needs=_MEDIA_RUNTIME),
-    SortDef(("time_to_beat",), needs=_MEDIA),
-    SortDef(("author",), needs=_MEDIA),
-    SortDef(("updated", "progressed_at"), needs=_MEDIA),
-    SortDef(("time_left",), needs=frozenset({NEEDS_MEDIA, NEEDS_MAX_PROGRESS})),
+    # Shows rank from facts (plus the episode runtime index), movies from
+    # their columns; other types hydrate their tracker rows.
+    SortDef(("runtime",), needs=_MEDIA_RUNTIME, tv_facts=True, movie_rows=True),
+    SortDef(("time_watched",), needs=_MEDIA_RUNTIME, tv_facts=True, movie_rows=True),
+    SortDef(("time_to_beat",), item_only=True),
+    SortDef(("author",), item_only=True),
+    # SQL for types that store the column; TV and seasons scan.
+    SortDef(("updated", "progressed_at"), sql=_progressed_at, needs=_MEDIA, tracker=True),
+    # Episodes left (``max_progress - progress``), both of which a
+    # ``TrackedShow`` carries. The web list's grouped time-left order is its
+    # own pipeline (``app.tv_sort``); this one serves the API and Expo.
+    SortDef(("time_left",), needs=frozenset({NEEDS_MEDIA, NEEDS_MAX_PROGRESS}), tv_facts=True),
     SortDef(
         ("next_episode_air_date",),
         needs=_MEDIA,
         batch_values=_next_episode_air_date_values,
+    ),
+    # The most recent of last activity and the latest eligible release that
+    # has already occurred. SQL for types that store their dates; TV and
+    # seasons price their episodes in ``batch_values``.
+    SortDef(
+        ("activity_or_release",),
+        sql=_activity_or_release,
+        needs=_MEDIA,
+        tracker=True,
+        tv_facts=True,
+        batch_values=_activity_or_release_values,
     ),
 )
 
@@ -380,3 +571,255 @@ def sort_def(sort_key: str) -> SortDef:
 def python_key(sort_key: str):
     """Return the Python value function for a key without a SQL expression."""
     return _media_list_value(sort_key)
+
+
+# --- Child (episode / issue / track) sorts --------------------------------
+#
+# The one catalog of user-facing sorts for a detail page's child list. Keys
+# reuse the library sort keys where the meaning is the same (``title``,
+# ``release_date``, ``runtime``, ``score`` …); ``number`` is the child's own
+# canonical number (episode, issue or track). A surface declares the
+# capabilities its rows can actually execute, and the options it advertises
+# are generated from that declaration — adding a sort here is the only edit
+# a new surface needs. Labels come from ``users.models`` choices so web and
+# native never drift apart. Execution lives with each surface (SQL ordering
+# for catalog rows, ``sort_child_dicts`` for provider dicts); both honour
+# the same contract: unknown values last in either direction, then the
+# number, the normalized title and the stable original position.
+
+
+@dataclass(frozen=True)
+class ChildSortDef:
+    """One user-facing child-list sort and the capability it needs."""
+
+    key: str
+    default_direction: str = "asc"
+    aliases: tuple[str, ...] = ()
+
+
+CHILD_SORTS: tuple[ChildSortDef, ...] = (
+    ChildSortDef("number", aliases=("episode_number", "issue_number", "track_number")),
+    ChildSortDef("title"),
+    ChildSortDef("release_date", aliases=("published", "air_date", "cover_date", "date")),
+    ChildSortDef("runtime", default_direction="desc", aliases=("duration",)),
+    ChildSortDef("score", default_direction="desc"),
+    ChildSortDef("critic_rating", default_direction="desc"),
+    ChildSortDef("popularity", default_direction="desc"),
+    ChildSortDef("status"),
+    ChildSortDef("plays", default_direction="desc"),
+    ChildSortDef("time_watched", default_direction="desc"),
+    ChildSortDef("date_added", default_direction="desc", aliases=("added",)),
+    ChildSortDef("start_date", aliases=("started",)),
+    ChildSortDef("end_date", default_direction="desc", aliases=("last_watched", "ended")),
+    ChildSortDef("time_left"),
+)
+
+CHILD_SORTS_BY_KEY = {
+    alias: definition
+    for definition in CHILD_SORTS
+    for alias in (definition.key, *definition.aliases)
+}
+
+# Viewer-derived sorts: a value is unknown (not zero) until the viewer has
+# activity on that child, so only surfaces that join the viewer's rows may
+# advertise them.
+CHILD_VIEWER_SORT_KEYS = frozenset({
+    "score", "critic_rating", "popularity", "status", "plays", "time_watched",
+    "date_added", "start_date", "end_date", "time_left",
+})
+
+# Catalog sorts: values carried by the child row itself, untracked or not.
+CHILD_CATALOG_SORT_KEYS = frozenset({"number", "title", "release_date", "runtime"})
+
+
+def child_sort_def(sort_key: str):
+    """Return the child sort definition for ``sort_key`` (aliases included)."""
+    return CHILD_SORTS_BY_KEY.get(sort_key or "")
+
+
+def resolve_child_sort(sort_key, direction, capabilities, *, default_key, default_direction):
+    """Resolve a requested child sort, falling back to the surface default.
+
+    ``capabilities`` is the set of sort keys the surface can execute.
+    An unknown or unsupported key — or a missing direction for a valid
+    key, which takes that sort's catalog default direction — never
+    raises: the surface default ``(default_key, default_direction)``
+    is returned instead.
+    """
+    definition = child_sort_def(sort_key)
+    if definition is None or definition.key not in capabilities:
+        return default_key, default_direction
+    if direction not in ("asc", "desc"):
+        direction = definition.default_direction
+    return definition.key, direction
+
+
+def child_sort_options(capabilities, *, media_type=None, number_label=None, release_label=None):
+    """Return the advertised ``{value, label, direction}`` options.
+
+    Only sorts whose key is in ``capabilities`` are offered, in catalog
+    order, with the catalog's default direction for each. ``media_type``
+    relabels ``end_date`` the way the library does (Last Listened, Last
+    Read …); ``number_label``/``release_label`` let a surface name its
+    number and date in its own words (Issue Number, Published …).
+    """
+    from django.utils.translation import gettext_lazy
+
+    from users.models import (
+        ListDetailSortChoices,
+        MediaSortChoices,
+        relabel_end_date_sort_choice,
+    )
+
+    labels = {
+        "title": MediaSortChoices.TITLE.label,
+        "release_date": release_label or MediaSortChoices.RELEASE_DATE.label,
+        "runtime": MediaSortChoices.RUNTIME.label,
+        "score": MediaSortChoices.SCORE.label,
+        "critic_rating": MediaSortChoices.CRITIC_RATING.label,
+        "popularity": MediaSortChoices.POPULARITY.label,
+        "status": ListDetailSortChoices.STATUS.label,
+        "plays": MediaSortChoices.PLAYS.label,
+        "time_watched": MediaSortChoices.TIME_WATCHED.label,
+        "date_added": MediaSortChoices.DATE_ADDED.label,
+        "start_date": MediaSortChoices.START_DATE.label,
+        "end_date": MediaSortChoices.END_DATE.label,
+        "time_left": MediaSortChoices.TIME_LEFT.label,
+        "number": number_label or gettext_lazy("Episode Number"),
+    }
+    end_date_label = None
+    if media_type is not None:
+        relabeled = relabel_end_date_sort_choice(
+            media_type, [(MediaSortChoices.END_DATE.value, labels["end_date"])],
+        )
+        end_date_label = relabeled[0][1]
+    options = []
+    for definition in CHILD_SORTS:
+        if definition.key not in capabilities:
+            continue
+        label = end_date_label if definition.key == "end_date" and end_date_label else labels[definition.key]
+        options.append({
+            "value": definition.key,
+            "label": str(label),
+            "direction": definition.default_direction,
+        })
+    return options
+
+
+def _child_number(row):
+    for name in ("episode_number", "issue_number", "track_number", "number"):
+        value = row.get(name)
+        if value is not None and value != "":
+            try:
+                return int(value)
+            except (TypeError, ValueError):
+                return None
+    return None
+
+
+def _child_title_key(row):
+    from app.title_sort import title_sort_key
+
+    title = row.get("title") or row.get("name") or ""
+    key = title_sort_key(str(title))
+    return key or None
+
+
+def _child_release_key(row):
+    from datetime import date, datetime
+
+    for name in ("air_date", "release_date", "published", "cover_date", "date"):
+        value = row.get(name)
+        if value is None or value == "":
+            continue
+        if isinstance(value, (datetime, date)):
+            return value.isoformat()
+        return str(value)
+    return None
+
+
+def _child_runtime_key(row):
+    for name in ("runtime", "duration", "duration_seconds"):
+        value = row.get(name)
+        if value is None or value == "":
+            continue
+        if isinstance(value, (int, float)):
+            return float(value)
+        text = str(value).strip()
+        try:
+            return float(text)
+        except ValueError:
+            pass
+        parts = text.split(":")
+        if len(parts) in (2, 3) and all(part.isdigit() for part in parts):
+            seconds = 0
+            for part in parts:
+                seconds = seconds * 60 + int(part)
+            return float(seconds)
+        return None
+    return None
+
+
+def _child_raw_value(row, key):
+    """Return a dict row's value for ``key``, or ``None`` when unknown."""
+    if key == "number":
+        return _child_number(row)
+    if key == "title":
+        return _child_title_key(row)
+    if key == "release_date":
+        return _child_release_key(row)
+    if key == "runtime":
+        return _child_runtime_key(row)
+    if key == "score":
+        value = row.get("score", row.get("unwatched_score"))
+        return float(value) if value is not None else None
+    if key == "status":
+        return row.get("status") or None
+    if key == "plays":
+        value = row.get("lifetime_watches", row.get("watch_count", row.get("plays")))
+        return float(value) if value is not None else None
+    if key == "date_added":
+        return _child_release_key({"release_date": row.get("date_added") or row.get("added")})
+    if key in ("start_date", "end_date"):
+        fields = ("start_date",) if key == "start_date" else ("end_date", "last_watched_at", "last_watched")
+        for field in fields:
+            if row.get(field):
+                return _child_release_key({"release_date": row.get(field)})
+        return None
+    return None
+
+
+def sort_child_dicts(rows, sort_key, direction):
+    """Return provider episode/issue dicts ordered by a resolved child sort.
+
+    ``sort_key``/``direction`` must already be resolved by
+    ``resolve_child_sort`` (or ``None`` to keep the rows' canonical
+    order). Unknown values sort last in either direction; ties break on
+    the number, then the normalized title, then the original position,
+    so paging a sorted list never repeats or drops a row.
+    """
+    from functools import cmp_to_key
+
+    if not sort_key or not rows:
+        return list(rows or [])
+    descending = direction == "desc"
+    indexed = list(enumerate(rows))
+
+    def compare(left, right):
+        left_index, left_row = left
+        right_index, right_row = right
+        for key in (sort_key, "number", "title", "release_date"):
+            left_value = _child_raw_value(left_row, key)
+            right_value = _child_raw_value(right_row, key)
+            if left_value is None and right_value is None:
+                continue
+            if left_value is None:
+                return 1
+            if right_value is None:
+                return -1
+            if left_value != right_value:
+                result = -1 if left_value < right_value else 1
+                return -result if descending else result
+        return (left_index > right_index) - (left_index < right_index)
+
+    return [row for _, row in sorted(indexed, key=cmp_to_key(compare))]

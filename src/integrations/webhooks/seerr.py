@@ -4,7 +4,8 @@ from django.db import IntegrityError
 from django.utils import timezone
 
 from app import providers
-from app.models import TV, Item, MediaTypes, Movie, Sources, Status
+from app.models import TV, Anime, Item, MediaTypes, Movie, Sources, Status
+from app.services import grouped_anime
 from integrations.imports import helpers as import_helpers
 
 logger = logging.getLogger(__name__)
@@ -124,15 +125,38 @@ class SeerrWebhookProcessor:
             desired_status,
         )
 
-        item = self._get_or_create_tmdb_item(yamtrack_media_type, tmdb_id)
+        metadata = self._fetch_tmdb_metadata(yamtrack_media_type, tmdb_id)
+        if metadata is None:
+            return
+
+        anime = grouped_anime.route_requested_title(
+            user,
+            yamtrack_media_type,
+            tmdb_id,
+            metadata,
+        )
+        if anime is not None and anime.kind == "existing":
+            logger.info("Seerr: tmdb=%s is already tracked as anime", tmdb_id)
+            return
+        if anime is not None and anime.kind == "flat":
+            self._get_or_create_user_media(user, anime.item, Anime, desired_status)
+            return
+
+        item = self._get_or_create_tmdb_item(
+            yamtrack_media_type,
+            tmdb_id,
+            metadata,
+            library_media_type=MediaTypes.ANIME.value if anime else None,
+        )
         if not item:
             return
 
-        self._get_or_create_user_media(user, item, yamtrack_media_type, desired_status)
+        model = Movie if yamtrack_media_type == MediaTypes.MOVIE.value else TV
+        self._get_or_create_user_media(user, item, model, desired_status)
 
-    def _get_or_create_tmdb_item(self, media_type, tmdb_id):
+    def _fetch_tmdb_metadata(self, media_type, tmdb_id):
         try:
-            metadata = providers.services.get_media_metadata(
+            return providers.services.get_media_metadata(
                 media_type,
                 tmdb_id,
                 Sources.TMDB.value,
@@ -146,6 +170,9 @@ class SeerrWebhookProcessor:
             )
             return None
 
+    def _get_or_create_tmdb_item(
+        self, media_type, tmdb_id, metadata, *, library_media_type=None
+    ):
         title = metadata.get("title") or f"TMDB {tmdb_id}"
         image = metadata.get("image") or "https://example.com/placeholder.jpg"
 
@@ -153,11 +180,17 @@ class SeerrWebhookProcessor:
         # get_or_create on (media_id, source, media_type) raises
         # MultipleObjectsReturned as soon as this show exists in two buckets
         # (e.g. tv + season). Reuse any existing row across buckets first.
+        bucket = (
+            {"library_media_type": library_media_type} if library_media_type else {}
+        )
         item = import_helpers.find_item_across_buckets(
             media_id=str(tmdb_id),
             source=Sources.TMDB.value,
             media_type=media_type,
         )
+        # Another user's TV Shows row for this anime is not this user's home.
+        if item and library_media_type and item.library_media_type != library_media_type:
+            item = None
         created = False
         if item is None:
             try:
@@ -165,6 +198,7 @@ class SeerrWebhookProcessor:
                     media_id=str(tmdb_id),
                     source=Sources.TMDB.value,
                     media_type=media_type,
+                    **bucket,
                     defaults={"title": title, "image": image},
                 )
             except IntegrityError as exc:
@@ -201,10 +235,9 @@ class SeerrWebhookProcessor:
 
         return item
 
-    def _get_or_create_user_media(self, user, item, media_type, desired_status):
+    def _get_or_create_user_media(self, user, item, model, desired_status):
         defaults = {"status": desired_status, "entry_source": "jellyseerr"}
 
-        model = Movie if media_type == MediaTypes.MOVIE.value else TV
         model_fields = {field.name for field in model._meta.fields}
 
         if desired_status == Status.IN_PROGRESS.value and "start_date" in model_fields:

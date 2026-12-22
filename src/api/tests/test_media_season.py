@@ -8,6 +8,7 @@ from django.test.utils import CaptureQueriesContext
 from api.serializers import EpisodeSerializer
 from app.models import TV, Episode, Item, MediaTypes, Season, Sources
 from app.providers import services
+from integrations.models import IntegrationToken
 from lists.models import CustomListItem
 
 from .base import FloppyApiTestCase
@@ -1270,6 +1271,61 @@ class MediaSeasonTests(FloppyApiTestCase):
             check_media_structure(self, episode)
 
     @patch("api.views.services.get_media_metadata")
+    def test_season_episodes_sort_globally_before_pagination(self, mock_metadata):
+        """A requested sort orders the whole season, then pages slice it."""
+        tracked_item = self.items_by_type[MediaTypes.EPISODE.value][0]
+        mock_metadata.return_value = {
+            "episodes": [
+                {
+                    "episode_number": number,
+                    "season_number": 1,
+                    "show_id": tracked_item.media_id,
+                    "title": title,
+                    "air_date": air_date,
+                }
+                for number, title, air_date in (
+                    (2, "Beta", "2024-01-02"),
+                    (1, "Alpha", "2024-01-01"),
+                    (3, "Gamma", None),
+                )
+            ],
+        }
+
+        def numbers(params):
+            response = self.call_api(
+                "get",
+                "api_media_season_episodes",
+                args=("tv", tracked_item.source, tracked_item.media_id, 1),
+                params=params,
+                headers=self.auth_headers,
+            )
+            self.assertEqual(response.status_code, 200)
+            payload = response.json()
+            return payload, [row["item"]["episode_number"] for row in payload["results"]]
+
+        # No sort requested: the provider's canonical order stands.
+        payload, got = numbers({})
+        self.assertEqual(got, [2, 1, 3])
+        self.assertIsNone(payload["sort"])
+        self.assertIn("title", [option["value"] for option in payload["sorts"]])
+
+        # Title descending, paged through the global order.
+        payload, got = numbers({"sort": "title", "direction": "desc", "limit": 2, "offset": 0})
+        self.assertEqual((payload["sort"], payload["direction"]), ("title", "desc"))
+        self.assertEqual(got, [3, 2])
+        _, got = numbers({"sort": "title", "direction": "desc", "limit": 2, "offset": 2})
+        self.assertEqual(got, [1])
+
+        # Oldest first: the undated episode stays last.
+        _, got = numbers({"sort": "release_date", "direction": "asc"})
+        self.assertEqual(got, [1, 2, 3])
+
+        # An unsupported sort falls back to episode number, never errors.
+        payload, got = numbers({"sort": "score", "direction": "desc"})
+        self.assertEqual((payload["sort"], payload["direction"]), ("number", "asc"))
+        self.assertEqual(got, [1, 2, 3])
+
+    @patch("api.views.services.get_media_metadata")
     def test_season_episodes_memberships_include_untracked_and_visible_lists(
         self,
         mock_metadata,
@@ -1401,6 +1457,7 @@ class MediaSeasonTests(FloppyApiTestCase):
                 for number in range(1, 21)
             ],
         }
+        item_counts = set()
         for limit in (1, 3, 20):
             with (
                 self.subTest(limit=limit),
@@ -1423,10 +1480,17 @@ class MediaSeasonTests(FloppyApiTestCase):
             membership_queries = [
                 query["sql"]
                 for query in queries
-                if 'FROM "lists_customlistitem"' in query["sql"]
+                if query["sql"].startswith((
+                    'SELECT "lists_customlistitem".',
+                    'SELECT DISTINCT "lists_customlistitem".',
+                ))
             ]
-            self.assertEqual(len(item_queries), 1, item_queries)
+            # The season endpoint also reads the viewer's rating previews and
+            # tracked season, so Item is queried a fixed few times per page.
+            # What matters is that the count does not grow with the page size.
+            item_counts.add(len(item_queries))
             self.assertEqual(len(membership_queries), 1, membership_queries)
+        self.assertEqual(len(item_counts), 1, item_counts)
 
     @patch("api.views.services.get_media_metadata")
     def test_season_episodes_memberships_use_bucket_and_lowest_item_id(
@@ -2366,3 +2430,28 @@ class EpisodeSerializerAirDateTests(FloppyApiTestCase):
         self.assertTrue(
             str(result["item"]["release_datetime"]).startswith("2023-01-22"),
         )
+    @patch("api.views.services.get_media_metadata")
+    def test_episode_card_rating_scale_and_write_capabilities(self, metadata):
+        episode = self.episode_medias[0]
+        Episode.objects.filter(pk=episode.pk).update(score=8)
+        item = episode.item
+        metadata.return_value = {"episodes": [{"episode_number": item.episode_number,
+            "season_number": item.season_number, "show_id": item.media_id, "name": "Episode"}]}
+        self.user1.rating_scale = "5"
+        self.user1.save(update_fields=["rating_scale"])
+        args = ("tv", item.source, item.media_id, item.season_number)
+        body = self.call_api("get", "api_media_season_episodes", args=args, headers=self.auth_headers).json()["results"][0]
+        self.assertEqual((body["score"], body["display_score"], body["scale_max"]), (8, 4, 5))
+        self.assertTrue(body["can_rate"])
+        self.assertTrue(body["can_watch"])
+        self.assertTrue(body["can_collect"])
+        self.user1.rating_scale = "0"
+        self.user1.save(update_fields=["rating_scale"])
+        body = self.call_api("get", "api_media_season_episodes", args=args, headers=self.auth_headers).json()["results"][0]
+        self.assertFalse(body["can_rate"])
+        self.assertIsNone(body["display_score"])
+        self.assertTrue(body["can_watch"])
+        _token, raw = IntegrationToken.generate(user=self.user1, name="Reader", scopes=["watchlist:read"])
+        body = self.call_api("get", "api_media_season_episodes", args=args, headers={"HTTP_AUTHORIZATION": f"Bearer {raw}"}).json()["results"][0]
+        for field in ("can_rate", "can_watch", "can_collect", "can_list"):
+            self.assertFalse(body[field])

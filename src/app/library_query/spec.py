@@ -43,7 +43,11 @@ class FilterValues:
     include_no_status: bool = False
     status_match: str = STATUS_MATCH_LATEST
     search: str = ""
+    title: str = ""
+    title_mode: str = "contains"
     initial: str = ""
+    game_group_by: str = "item"
+    game_group: str = ""
     rating: str = "all"
     rating_min: str = ""
     rating_max: str = ""
@@ -73,6 +77,9 @@ class FilterValues:
     platforms: tuple[str, ...] = ()
     platform_mode: str = "or"
     format: str = ""
+    # Video format class (short/regular/live/archive/unknown); videos only.
+    # Separate from ``format`` so a collected copy's format never matches.
+    video_format: str = ""
     author: str = ""
     provider: str = ""
     tags: tuple[str, ...] = ()
@@ -122,6 +129,7 @@ class LibraryQuery:
     sort_list_id: int | None = None
     union_list_ids: tuple[int, ...] = ()
     include_collection_only: bool = False
+    include_podcast_shows: bool = False
     dedupe_cross_provider: bool = True
     routing: str = ROUTING_LIBRARY
     provider_region: str = ""

@@ -35,20 +35,21 @@ from lists import smart_rules
 from lists import tasks as list_tasks
 from lists.forms import CustomListForm
 from lists.models import CustomList, CustomListItem
+from lists.sort_preferences import resolve_view_sort, sort_preference_state
 from lists.tiers import MAX_TIERS, TIER_BOARD_LIMIT
 from lists.views_helpers import (
     _adapt_list_items_for_table,
-    _attach_kometa_episode_urls,
+    _attach_kometa_detail_urls,
     _build_collection_platforms_by_item_id,
     _build_list_count_trigger,
     _build_list_url_template,
     _build_media_type_breakdown,
     _get_completed_item_ids,
-    _resolve_list_sort_direction,
     _resolve_list_table_media_type,
     build_tier_columns,
     paginate_list_items,
 )
+from lists.views_people import list_people_for_display, list_people_props
 from lists.views_smart_list import _smart_list_detail_response
 from users.models import (
     ListDetailLayoutChoices,
@@ -162,22 +163,21 @@ def list_detail(request, list_reference):
     valid_sorts = [choice[0] for choice in ListDetailSortChoices.choices]
     valid_statuses = [choice[0] for choice in MediaStatusChoices.choices]
 
-    if request.user.is_authenticated:
-        sort_by = request.user.update_preference(
-            "list_detail_sort",
-            request.GET.get("sort"),
-        )
-        if sort_by not in valid_sorts:
-            sort_by = "date_added"
-    else:
-        # Default sort for anonymous users
-        sort_by = request.GET.get("sort", "date_added")
-        # Validate sort choice
-        if sort_by not in valid_sorts:
-            sort_by = "date_added"
-    direction = _resolve_list_sort_direction(
-        sort_by,
-        request.GET.get("direction"),
+    # Browsing never rewrites the saved default (#1761): an explicit sort in
+    # the URL wins for this view only, then the user's saved order for this
+    # list, then their global default. Anonymous viewers get the fallback.
+    sort_default_state = (
+        sort_preference_state(request.user, custom_list)
+        if request.user.is_authenticated
+        else None
+    )
+    sort_by, direction, _sort_source = resolve_view_sort(
+        request.user,
+        custom_list,
+        explicit_sort=request.GET.get("sort"),
+        explicit_direction=request.GET.get("direction"),
+        allowed=valid_sorts,
+        state=sort_default_state,
     )
 
     raw_status_filter = request.GET.getlist("status")
@@ -253,9 +253,12 @@ def list_detail(request, list_reference):
     completion_percent = None
     completed_count = 0
     if total_items_count > 0 and not is_public_view:
-        all_item_ids = set(custom_list.items.values_list("id", flat=True))
-        completed_ids = _get_completed_item_ids(request.user, all_item_ids)
-        completed_count = len(completed_ids)
+        # A subquery, not the ids: a 10,000-item list would otherwise send
+        # 10,000 parameters with each per-type query.
+        member_ids = CustomListItem.objects.filter(custom_list=custom_list).values(
+            "item_id"
+        )
+        completed_count = len(_get_completed_item_ids(request.user, member_ids))
         completion_percent = round(completed_count / total_items_count * 100)
 
     if params["media_types"]:
@@ -275,6 +278,10 @@ def list_detail(request, list_reference):
     status_filter = tuple(params["status_filter"] or ())
     parsed_filters = replace(
         parse_media_list_filters(request, strict=False),
+        initial="",  # Applied below with the viewer's title preference.
+        # Grouping is an API/library view option, not a custom-list filter.
+        group_by="item",
+        group="",
         statuses=tuple(v for v in status_filter if v != MEDIA_LIST_NO_STATUS),
         include_no_status=MEDIA_LIST_NO_STATUS in status_filter,
         search=params["search_query"],
@@ -300,7 +307,7 @@ def list_detail(request, list_reference):
     )
     collection_platforms_by_item_id = {}
 
-    _attach_kometa_episode_urls(items_page)
+    _attach_kometa_detail_urls(items_page)
     prefill_display_release_years(items_page)
 
     if layout == "table":
@@ -335,6 +342,8 @@ def list_detail(request, list_reference):
     context = {
         "user": request.user,
         "custom_list": custom_list,
+        "list_people": (list_people := list_people_for_display(custom_list)),
+        "list_people_props": list_people_props(list_people),
         "items": items_page,
         "alphabet_other_initial": items_page.alphabet_other_initial,
         "has_next": items_page.has_next(),
@@ -345,6 +354,12 @@ def list_detail(request, list_reference):
         "filtered_items_count": filtered_items_count,
         "current_sort": params["sort_by"],
         "current_direction": params["direction"],
+        "sort_default_state": sort_default_state,
+        "sort_default_url": (
+            reverse("list_sort_default", args=[custom_list.id])
+            if request.user.is_authenticated
+            else ""
+        ),
         "chip_sort": chip_sort,
         "current_statuses": params["status_filter"],
         "current_layout": layout,
@@ -505,6 +520,7 @@ def list_detail(request, list_reference):
                 },
                 "completion_percent": completion_percent,
                 "completed_count": completed_count,
+                "remaining_count": total_items_count - completed_count,
                 "media_type_breakdown": media_type_breakdown,
                 "list_filter_data": smart_rules.build_filter_data_for_items(
                     media_user,
@@ -555,6 +571,7 @@ def list_export_csv(request, list_reference):
     if not custom_list.user_can_view(request.user):
         raise Http404(msg)
 
+    list_tasks.schedule_smart_list_sync(custom_list)
     filename = slugify(custom_list.name) or "list"
     return StreamingHttpResponse(
         exports.generate_list_csv(custom_list),

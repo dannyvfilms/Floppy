@@ -1139,6 +1139,30 @@ class Metadata(TestCase):
             1,
         )
 
+    @patch("app.providers.tmdb.services.api_request")
+    def test_verified_series_id_uses_the_addressed_series_assertion(self, request):
+        tmdb.set_tvdb_id_override("1396", "9999")
+        self.addCleanup(cache.clear)
+        request.return_value = {"id": 1396, "tvdb_id": 81189}
+        self.assertEqual(tmdb.verified_tvdb_series_id("1396"), "81189")
+        self.assertEqual(request.call_args.args, (
+            Sources.TMDB.value, "GET", f"{tmdb.base_url}/tv/1396/external_ids",
+        ))
+        for payload in (
+            None, [], {}, {"tvdb_id": 81189}, {"id": 1, "tvdb_id": 81189},
+            {"id": "1396", "tvdb_id": 81189}, {"id": 1396, "tvdb_id": None},
+            {"id": 1396, "tvdb_id": -1}, {"id": 1396, "tvdb_id": True},
+            {"id": 1396, "tvdb_id": "81189/episodes/3"},
+        ):
+            with self.subTest(payload=payload):
+                request.return_value = payload
+                self.assertIsNone(tmdb.verified_tvdb_series_id("1396"))
+        request.reset_mock()
+        for invalid in (None, "", "0", "01", "12/season/1", "\N{FULLWIDTH DIGIT ONE}"):
+            with self.subTest(invalid=invalid):
+                self.assertIsNone(tmdb.verified_tvdb_series_id(invalid))
+        request.assert_not_called()
+
     @patch("app.providers.tvdb.search")
     @override_settings(TVDB_API_KEY="test-tvdb-key")
     def test_resolve_tvdb_id_for_tmdb_show_uses_existing_tvdb_id_without_search(
@@ -1451,6 +1475,7 @@ class Metadata(TestCase):
                 return {
                     "name": "Pilot",
                     "still_path": "/path/to/still1.jpg",
+                    "runtime": 58,
                     "credits": {"cast": [], "crew": []},
                     "guest_stars": [],
                     "crew": [],
@@ -1475,7 +1500,13 @@ class Metadata(TestCase):
         self.assertEqual(result["title"], "Breaking Bad")
         self.assertEqual(result["season_title"], "Season 1")
         self.assertEqual(result["episode_title"], "Pilot")
+        self.assertEqual(result["runtime_minutes"], 58)
         self.assertEqual(result["image"], tmdb.get_image_url("/path/to/still1.jpg"))
+
+        # Entries cached before runtime was retained must be fetched again.
+        tmdb.cache.set(tmdb._episode_cache_key("1396", "1", "1"), {"title": "old"})
+        refreshed = tmdb.episode("1396", "1", "1", require_runtime=True)
+        self.assertEqual(refreshed["runtime_minutes"], 58)
 
         with self.assertRaises(services.ProviderAPIError) as cm:
             tmdb.episode("1396", "1", "3")
@@ -1696,9 +1727,50 @@ class Metadata(TestCase):
         self.assertEqual(response["details"]["country"], None)
         self.assertEqual(response["details"]["languages"], None)
 
+    def test_get_steam_store_links(self):
+        """Build Steam ecosystem links only from an IGDB Steam AppID."""
+        response = {
+            "external_games": [
+                {"uid": "292030", "external_game_source": igdb.ExternalGameSource.STEAM},
+                {"uid": "other", "external_game_source": igdb.ExternalGameSource.ITCH_IO},
+            ],
+        }
+        self.assertEqual(
+            igdb.get_steam_store_links(response),
+            {
+                "Steam": "https://store.steampowered.com/app/292030/",
+                "SteamDB": "https://steamdb.info/app/292030/",
+                "ProtonDB": "https://www.protondb.com/app/292030",
+                "PCGamingWiki": (
+                    "https://www.pcgamingwiki.com/api/appid.php?appid=292030"
+                ),
+            },
+        )
+        self.assertEqual(igdb.get_steam_store_links({"external_games": []}), {})
+        self.assertEqual(igdb.get_steam_store_links({}), {})
+        self.assertEqual(
+            igdb.get_steam_store_links(
+                {
+                    "external_games": [
+                        {
+                            "uid": "1116480/invalid",
+                            "external_game_source": igdb.ExternalGameSource.STEAM,
+                        },
+                    ],
+                },
+            ),
+            {},
+        )
+
+    @patch("app.providers.igdb.get_steam_dlcs", return_value=[])
     @patch("app.providers.igdb.services.api_request")
     @patch("app.providers.igdb.get_access_token", return_value="test-access-token")
-    def test_games(self, _mock_get_access_token, mock_api_request):
+    def test_games(
+        self,
+        _mock_get_access_token,
+        mock_api_request,
+        _mock_get_steam_dlcs,
+    ):
         """Test the metadata method for games."""
         igdb.cache.clear()
         mock_api_request.return_value = [
@@ -1743,13 +1815,30 @@ class Metadata(TestCase):
                 "expanded_games": [],
                 "similar_games": [],
                 "dlcs": [],
-                "external_games": [],
+                "external_games": [
+                    {
+                        "uid": "292030",
+                        "external_game_source": igdb.ExternalGameSource.STEAM,
+                    },
+                ],
                 "websites": [],
             },
         ]
 
         response = igdb.game("1942")
         self.assertEqual(response["title"], "The Witcher 3: Wild Hunt")
+        self.assertEqual(
+            response["external_links"],
+            {
+                "Steam": "https://store.steampowered.com/app/292030/",
+                "SteamDB": "https://steamdb.info/app/292030/",
+                "ProtonDB": "https://www.protondb.com/app/292030",
+                "PCGamingWiki": (
+                    "https://www.pcgamingwiki.com/api/appid.php?appid=292030"
+                ),
+                "HowLongToBeat": "https://howlongtobeat.com/?q=The+Witcher+3%3A+Wild+Hunt",
+            },
+        )
         self.assertEqual(response["score"], 9.3)
         self.assertEqual(response["score_count"], 123456)
         self.assertEqual(response["igdb_user_rating"], 8.8)
@@ -1764,6 +1853,14 @@ class Metadata(TestCase):
             response["provider_collection_name"], "The Witcher Series"
         )
         self.assertEqual(
+            response["provider_franchise_ids"],
+            [{"id": "10", "name": "The Witcher"}],
+        )
+        self.assertEqual(
+            response["provider_collection_ids"],
+            [{"id": "20", "name": "The Witcher Series"}],
+        )
+        self.assertEqual(
             response["details"]["themes"],
             ["Action", "Fantasy", "Open world"],
         )
@@ -1775,6 +1872,7 @@ class Metadata(TestCase):
                     "name": "CD Projekt Red",
                     "logo": "https://images.igdb.com/igdb/image/upload/t_logo_med/logo123.png",
                     "sort_order": 0,
+                    "role": "",
                 },
             ],
         )
@@ -1846,6 +1944,116 @@ class Metadata(TestCase):
         self.assertEqual(response["games"][0]["role"], "Publisher")
         self.assertEqual(response["games"][1]["role"], "Developer, Publisher")
 
+    def test_get_group_fields_collects_every_membership(self):
+        """Multi-membership keeps each id once, named refs filling bare ids."""
+        response = {
+            "franchise": 10,
+            "franchises": [
+                {"id": 10, "name": "The Witcher"},
+                {"id": 30, "name": "CD Projekt"},
+                40,
+                {"id": 30, "name": "Duplicate"},
+                None,
+                "",
+            ],
+            "collections": [{"id": 20, "name": "The Witcher Series"}],
+        }
+
+        self.assertEqual(
+            igdb.get_group_fields(response, "franchise", "franchises"),
+            [
+                {"id": "10", "name": ""},
+                {"id": "30", "name": "CD Projekt"},
+                {"id": "40", "name": ""},
+            ],
+        )
+        self.assertEqual(
+            igdb.get_group_fields(response, "collections"),
+            [{"id": "20", "name": "The Witcher Series"}],
+        )
+        # The primary (singular) fields keep their first-named-ref behaviour.
+        self.assertEqual(
+            igdb.get_group_field(response, "franchise", "franchises"),
+            ("10", "The Witcher"),
+        )
+
+    @patch("app.providers.igdb.services.api_request")
+    @patch("app.providers.igdb.get_access_token", return_value="test-access-token")
+    def test_game_group_profile(self, _mock_get_access_token, mock_api_request):
+        """A franchise entity hydrates its games list, oldest release first."""
+        igdb.cache.clear()
+        calls = []
+
+        def _mock_api_request(
+            source, _method, url, data=None, params=None, headers=None
+        ):
+            calls.append(url)
+            if source == Sources.IGDB.value and url.endswith("/franchises"):
+                self.assertIn("fields name,slug,url,games;", data)
+                self.assertIn("where id = 10;", data)
+                return [
+                    {
+                        "id": 10,
+                        "name": "The Witcher",
+                        "slug": "the-witcher",
+                        "url": "https://www.igdb.com/franchises/the-witcher",
+                        "games": [1942, 3989],
+                    }
+                ]
+            if source == Sources.IGDB.value and url.endswith("/games"):
+                self.assertIn("where id = (1942,3989);", data)
+                return [
+                    {
+                        "id": 1942,
+                        "name": "The Witcher 3: Wild Hunt",
+                        "cover": {"image_id": "abcd1234"},
+                        "first_release_date": 1431993600,
+                    },
+                    {
+                        "id": 3989,
+                        "name": "The Witcher",
+                        "cover": {"image_id": "efgh5678"},
+                        "first_release_date": 1318963200,
+                    },
+                ]
+            raise AssertionError(f"Unexpected request in test: {source} {url}")
+
+        mock_api_request.side_effect = _mock_api_request
+
+        response = igdb.game_group_profile("franchise", "10")
+        self.assertIsNotNone(response)
+        self.assertEqual(response["kind"], "franchise")
+        self.assertEqual(response["name"], "The Witcher")
+        self.assertEqual(response["slug"], "the-witcher")
+        self.assertEqual(
+            response["source_url"], "https://www.igdb.com/franchises/the-witcher"
+        )
+        self.assertEqual(
+            [game["title"] for game in response["games"]],
+            ["The Witcher", "The Witcher 3: Wild Hunt"],
+        )
+        self.assertEqual(response["games"][0]["release_date"], "2011-10-18")
+        self.assertEqual(response["details"]["games_count"], 2)
+
+        # The cached entity answers without another provider round trip.
+        again = igdb.game_group_profile("franchise", "10")
+        self.assertEqual(again["games"], response["games"])
+        self.assertEqual(len(calls), 2)
+
+    @patch("app.providers.igdb.services.api_request")
+    @patch("app.providers.igdb.get_access_token", return_value="test-access-token")
+    def test_game_group_profile_rejects_bad_ids_and_missing_entities(
+        self, _mock_get_access_token, mock_api_request
+    ):
+        """Non-numeric ids never reach IGDB; an empty answer means no entity."""
+        igdb.cache.clear()
+        self.assertIsNone(igdb.game_group_profile("franchise", "10; drop"))
+        self.assertIsNone(igdb.game_group_profile("studio", "10"))
+        mock_api_request.assert_not_called()
+
+        mock_api_request.return_value = []
+        self.assertIsNone(igdb.game_group_profile("collection", "99999"))
+
     @patch("app.providers.igdb.requests.get")
     def test_get_steam_dlcs(self, mock_get):
         """Steam DLC ids are resolved to names, links and images, then cached."""
@@ -1893,6 +2101,22 @@ class Metadata(TestCase):
         """Non-numeric IGDB IDs should raise ValueError before any API call."""
         with self.assertRaises(ValueError, msg="IGDB game IDs must be numeric"):
             igdb.game("game-123")
+
+    @patch("app.providers.igdb.get_access_token", return_value="token")
+    @patch("app.providers.igdb.services.api_request")
+    def test_external_games_reads_every_page(self, mock_request, _mock_token):
+        """A full page of IGDB rows is followed by the next one."""
+        row = {"uid": "10", "game": {"id": 1, "name": "One"}}
+        mock_request.side_effect = [
+            [row] * 500,
+            [{"uid": "11", "game": {"id": 2, "name": "Two"}}, {"uid": "12"}],
+        ]
+
+        matches = igdb.external_games(["10", "11", "12"])
+
+        self.assertEqual(set(matches), {"10", "11"})
+        self.assertEqual(matches["11"][0]["media_id"], "2")
+        self.assertIn("offset 500;", mock_request.call_args.kwargs["data"])
 
     @tag("network")
     def test_external_game_steam(self):

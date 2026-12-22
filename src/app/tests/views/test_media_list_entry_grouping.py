@@ -8,7 +8,11 @@ from django.urls import reverse
 from django.utils import timezone
 
 from app import cache_utils, media_list_entry_grouping
-from app.media_list_entry_grouping import entry_grouping_mode
+from app.media_list_entry_grouping import (
+    active_entry_grouping_mode,
+    entry_grouping_mode,
+)
+from app.media_list_filters import MediaListFilters
 from app.models import (
     TV,
     BasicMedia,
@@ -18,6 +22,7 @@ from app.models import (
     Sources,
     Status,
 )
+from app.tests.card_props import card_models
 from users.models import MediaStatusChoices
 
 
@@ -79,24 +84,25 @@ class MediaListEntryGroupingTests(TestCase):
         )
 
     def test_entry_modes_have_distinct_processed_list_cache_keys(self):
-        key_args = {
-            "user_id": self.user.id,
-            "media_type": MediaTypes.MOVIE.value,
-            "sort_filter": "title",
-            "direction": "asc",
-            "status_filter": "",
-            "search_query": "",
-            "rating_filter": "all",
-        }
+        filters = MediaListFilters(media_type=MediaTypes.MOVIE.value)
+
+        def key(mode):
+            return cache_utils.build_media_list_cache_key(
+                self.user.id,
+                filters,
+                sort="title",
+                entry_grouping=mode,
+            )
 
         with entry_grouping_mode(False):
-            grouped_key = cache_utils.build_media_list_cache_key(**key_args)
+            grouped_key = key(active_entry_grouping_mode())
         with entry_grouping_mode(True):
-            separate_key = cache_utils.build_media_list_cache_key(**key_args)
+            separate_key = key(active_entry_grouping_mode())
 
         self.assertNotEqual(grouped_key, separate_key)
-        self.assertTrue(grouped_key.endswith("_entry_grouping_grouped"))
-        self.assertTrue(separate_key.endswith("_entry_grouping_separate"))
+        self.assertNotEqual(key(None), grouped_key)
+        self.assertTrue(grouped_key.endswith("_grouped"))
+        self.assertTrue(separate_key.endswith("_separate"))
 
     def test_get_query_cannot_change_the_saved_preference(self):
         response = self.client.get(f"{self.movie_url}?separate_plays=1")
@@ -192,6 +198,20 @@ class MediaListEntryGroupingTests(TestCase):
         separate_response = self.client.get(list_url)
         self.assertEqual(separate_response.context["media_list"].paginator.count, 2)
 
+    def test_separate_movie_cards_link_directly_to_the_permanent_record(self):
+        self.user.update_preference("movie_show_each_play", True)
+        address = reverse(
+            "floppy_identity_detail", args=["movie", self.movie_item.floppy_identity.pk],
+        )
+        for fetch in ("cold", "warm"):
+            with self.subTest(fetch=fetch):
+                response = self.client.get(self.movie_url, {"layout": "grid"})
+                cards = [
+                    card for card in card_models(response.content)
+                    if card["title"] == self.movie_item.title
+                ]
+                self.assertEqual([card["href"] for card in cards], [address, address])
+
     def test_tv_backed_anime_uses_the_same_separate_entry_mode(self):
         anime_item = Item.objects.create(
             media_id="grouped-entry-anime",
@@ -224,7 +244,7 @@ class MediaListEntryGroupingTests(TestCase):
         ) as separate_media_list:
             response = self.client.get(
                 reverse("medialist", args=[MediaTypes.ANIME.value])
-                + "?search=Grouped+Entry+Anime&sort=title",
+                + "?search=Grouped+Entry+Anime&sort=title&layout=grid",
             )
 
         called_media_types = {
@@ -233,15 +253,17 @@ class MediaListEntryGroupingTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["media_list"].paginator.count, 1)
+        address = reverse("floppy_identity_detail", args=["show", anime_item.floppy_identity.pk])
+        self.assertIn(address, [card["href"] for card in card_models(response.content)])
         self.assertIn(MediaTypes.ANIME.value, called_media_types)
         self.assertIn(MediaTypes.TV.value, called_media_types)
 
-    def test_control_exposes_clear_state_and_keyboard_support(self):
+    def test_control_hands_the_settings_menu_its_entry_grouping_state(self):
+        """The gear is a React island; the server supplies its labels and the grouping form."""
         response = self.client.get(self.movie_url)
 
-        self.assertContains(response, 'aria-label="View settings"')
-        self.assertContains(response, ':aria-expanded="open.toString()"')
-        self.assertContains(response, 'aria-pressed="false"')
+        self.assertContains(response, "data-settings-menu-root")
+        self.assertContains(response, "View settings")
         self.assertContains(response, "Show matching entries separately")
-        self.assertContains(response, "Off")
-        self.assertContains(response, "@keydown.escape.window")
+        self.assertContains(response, '"stateLabel": "Off"')
+        self.assertContains(response, '"nextValue": "true"')

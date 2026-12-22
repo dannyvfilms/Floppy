@@ -10,9 +10,11 @@ from app.models import (
     TV,
     Episode,
     Item,
+    MediaAssociation,
     MediaTypes,
     Movie,
     MoviePlay,
+    Person,
     PlaybackProgress,
     ProgressChange,
     Season,
@@ -182,6 +184,111 @@ class MatchCorrectionTests(TestCase):
             reference.review_status,
             ExternalReferenceReviewStatus.CORRECTED.value,
         )
+
+    def test_movie_move_rehomes_media_associations(self):
+        """Associations move at either end, deduplicated, owner-scoped."""
+        source = self._item("801", MediaTypes.MOVIE.value, "Wrong Movie")
+        destination = self._item("802", MediaTypes.MOVIE.value, "Right Movie")
+        other_target = self._item("803", MediaTypes.MOVIE.value, "Other Movie")
+        linking = self._item("804", MediaTypes.MOVIE.value, "Linking Movie")
+        linking_dup = self._item("805", MediaTypes.MOVIE.value, "Duplicate Movie")
+        for item in (source, destination):
+            Movie.objects.create(
+                user=self.user,
+                item=item,
+                status=Status.COMPLETED.value,
+                progress=1,
+            )
+        person = Person.objects.create(
+            source="tmdb", source_person_id="42", name="Ada Actor"
+        )
+        other_person = Person.objects.create(
+            source="tmdb", source_person_id="43", name="Bob Actor"
+        )
+
+        def link(user, source_item, **target):
+            return MediaAssociation.objects.create(
+                user=user, source_item=source_item, **target
+            )
+
+        def item_link(user, source_item, target_item):
+            return link(
+                user,
+                source_item,
+                target_kind=MediaAssociation.TargetKind.ITEM,
+                target_item=target_item,
+            )
+
+        def person_link(user, source_item, target_person):
+            return link(
+                user,
+                source_item,
+                target_kind=MediaAssociation.TargetKind.PERSON,
+                target_person=target_person,
+            )
+
+        moved_source = person_link(self.user, source, person)
+        moved_target = item_link(self.user, linking, source)
+        dup_source = item_link(self.user, source, other_target)
+        item_link(self.user, destination, other_target)
+        dup_person = person_link(self.user, source, other_person)
+        person_link(self.user, destination, other_person)
+        dup_target = item_link(self.user, linking_dup, source)
+        item_link(self.user, linking_dup, destination)
+        self_from_source = item_link(self.user, source, destination)
+        self_from_destination = item_link(self.user, destination, source)
+        other_users = person_link(self.other_user, source, person)
+
+        preview = preview_match_correction(self.user, source, destination)
+        with patch("app.models.Item.fetch_releases"):
+            apply_match_correction(
+                self.user, source.pk, destination.pk, preview["token"]
+            )
+
+        moved_source.refresh_from_db()
+        self.assertEqual(moved_source.source_item_id, destination.pk)
+        moved_target.refresh_from_db()
+        self.assertEqual(moved_target.target_item_id, destination.pk)
+        for row in (dup_source, dup_person, dup_target, self_from_source, self_from_destination):
+            self.assertFalse(MediaAssociation.objects.filter(pk=row.pk).exists())
+        self.assertEqual(
+            MediaAssociation.objects.filter(
+                user=self.user, source_item=destination, target_item=other_target
+            ).count(),
+            1,
+        )
+        self.assertEqual(
+            MediaAssociation.objects.filter(
+                user=self.user, source_item=linking_dup, target_item=destination
+            ).count(),
+            1,
+        )
+        other_users.refresh_from_db()
+        self.assertEqual(other_users.source_item_id, source.pk)
+
+    def test_association_added_after_preview_is_stale(self):
+        source = self._item("811", MediaTypes.MOVIE.value, "Wrong Movie")
+        destination = self._item("812", MediaTypes.MOVIE.value, "Right Movie")
+        Movie.objects.create(
+            user=self.user,
+            item=source,
+            status=Status.COMPLETED.value,
+            progress=1,
+        )
+        preview = preview_match_correction(self.user, source, destination)
+        MediaAssociation.objects.create(
+            user=self.user,
+            source_item=source,
+            target_kind=MediaAssociation.TargetKind.PERSON,
+            target_person=Person.objects.create(
+                source="tmdb", source_person_id="44", name="Late Actor"
+            ),
+        )
+
+        with self.assertRaises(StaleCorrectionPreviewError):
+            apply_match_correction(
+                self.user, source.pk, destination.pk, preview["token"]
+            )
 
     def _merge_progress(self, *, source_clock, destination_clock, source_newer):
         """Merge two existing progress rows; return (destination item, row)."""
@@ -464,6 +571,87 @@ class MatchCorrectionTests(TestCase):
         self.assertEqual(episode.item.media_id, "502")
         self.assertEqual(episode.item.source, Sources.TMDB.value)
         self.assertEqual(episode.related_season_id, source_season.pk)
+
+    def test_episode_mapped_to_another_season_moves_to_that_season(self):
+        """A play mapped to a special must sit under the specials season row.
+
+        The season row used to follow its first mapping key, and every play
+        stayed under it: 3x22 mapped to S0E14 kept S0E14's item under season 3.
+        """
+        source = Item.objects.create(
+            media_id="601",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Wrong Show",
+        )
+        destination = self._item("602", MediaTypes.TV.value, "Right Show")
+        source_tv = TV.objects.create(
+            user=self.user,
+            item=source,
+            status=Status.COMPLETED.value,
+        )
+        source_season = Season.objects.create(
+            user=self.user,
+            item=Item.objects.create(
+                media_id="601",
+                source=Sources.TVDB.value,
+                media_type=MediaTypes.SEASON.value,
+                title="Season 3",
+                season_number=3,
+            ),
+            related_tv=source_tv,
+            status=Status.COMPLETED.value,
+        )
+        plays = {}
+        for number in (1, 2, 22):
+            plays[number] = Episode.objects.create(
+                item=Item.objects.create(
+                    media_id="601",
+                    source=Sources.TVDB.value,
+                    media_type=MediaTypes.EPISODE.value,
+                    title=f"Episode {number}",
+                    season_number=3,
+                    episode_number=number,
+                ),
+                related_season=source_season,
+                end_date="2024-01-01T00:00:00Z",
+            )
+        mapping = {
+            "3:22": {"season": 0, "episode": 14},
+            "3:1": {"season": 3, "episode": 1},
+            "3:2": {"season": 3, "episode": 2},
+        }
+
+        preview = preview_match_correction(
+            self.user, source, destination, episode_mapping=mapping
+        )
+        with (
+            patch("app.models.Item.fetch_releases"),
+            patch("events.tasks.reload_calendar.apply_async") as reload_calendar,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            apply_match_correction(
+                self.user,
+                source.pk,
+                destination.pk,
+                preview["token"],
+                episode_mapping=mapping,
+            )
+
+        seasons = {
+            season.item.season_number: season
+            for season in Season.objects.filter(related_tv=source_tv).select_related("item")
+        }
+        self.assertEqual(sorted(seasons), [0, 3])
+        for number, season_number in ((1, 3), (2, 3), (22, 0)):
+            plays[number].refresh_from_db()
+            self.assertEqual(plays[number].related_season_id, seasons[season_number].pk)
+            self.assertEqual(plays[number].item.season_number, season_number)
+        self.assertEqual(seasons[0].item.media_id, "602")
+        reload_calendar.assert_called_once_with(
+            kwargs={"item_ids": [destination.pk]},
+            countdown=3,
+        )
 
     @patch("integrations.views.services.search")
     def test_match_fix_search_does_not_persist_candidate_items(self, mock_search):

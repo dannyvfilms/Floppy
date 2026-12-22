@@ -29,7 +29,11 @@ from app.models import Item, MediaTypes, Sources, Status
 from app.providers import services
 from integrations import import_progress
 from integrations.imports import helpers
-from integrations.imports.helpers import MediaImportError, MediaImportUnexpectedError
+from integrations.imports.helpers import (
+    ConnectionAuthError,
+    MediaImportError,
+    MediaImportUnexpectedError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +67,23 @@ def _int_or_zero(value):
         return int(value)
     except (TypeError, ValueError):
         return 0
+
+
+def check_token(token):
+    """Raise when MangaBaka does not accept a raw token."""
+    try:
+        services.api_request(
+            Sources.MANGABAKA.value,
+            "GET",
+            f"{app.providers.mangabaka.base_url}/my/library",
+            params={"limit": 1, "page": 1},
+            headers={**app.providers.mangabaka.HEADERS, "x-api-key": token},
+        )
+    except requests.exceptions.HTTPError as error:
+        if getattr(error.response, "status_code", None) in (401, 403):
+            msg = "MangaBaka rejected the API token. Check the token is current."
+            raise ConnectionAuthError(msg) from error
+        raise
 
 
 def importer(token, user, mode):
@@ -177,7 +198,7 @@ class MangaBakaImporter:
                 # A bad or revoked token is the user's to fix, not a retryable
                 # fault, so surface the real cause instead of a traceback.
                 msg = "MangaBaka rejected the API token. Check the token is current."
-                raise MediaImportError(msg) from error
+                raise ConnectionAuthError(msg) from error
             raise
 
     def _process_entry(self, entry):

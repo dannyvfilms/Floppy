@@ -22,7 +22,6 @@ from app.history_cache_utils import (
     _music_history_user_q,
     _normalize_logging_style,
     _resolve_genres,
-    _resolve_music_genres,
     expand_history_media_types,
     history_deferred_item_fields,
     history_entry_sort_key,
@@ -31,21 +30,23 @@ from app.history_entry_builders import (
     _attach_entry_score,
     _build_episode_entry,
     _build_movie_entry,
+    _build_music_play_entry,
     _build_video_play_entry,
     _entry_dates,
     _format_boardgame_plays,
     _format_game_hours,
-    _get_music_runtime_minutes,
-    _serialize_album,
     _serialize_item,
     _serialize_show,
+    build_anime_movie_entry,
     build_book_page_entries,
     build_listening_session_entry,
     flat_anime_episode_entries,
     flat_anime_episode_watches,
+    history_anime_rows,
+    history_bound_items,
+    history_movie_rows,
 )
 from app.models import (
-    Album,
     AlbumTracker,
     Anime,
     BoardGame,
@@ -57,13 +58,14 @@ from app.models import (
     Item,
     Manga,
     MediaTypes,
-    Movie,
     Music,
     Podcast,
     PodcastPlay,
     Track,
     VideoPlay,
 )
+from app.play_duration import boardgame_recorded_minutes, elapsed_minutes, play_minutes
+from app.services.identity_watches import include_episode_addresses
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +82,10 @@ def _span_may_touch_day(queryset, day_start, day_end):
     last = Coalesce("end_date", "start_date", "created_at")
     margin = timedelta(days=1)
     return (
-        queryset.filter(progress__gt=0)
+        queryset.filter(
+            models.Q(progress__gt=0)
+            | models.Q(start_date__isnull=False, end_date__isnull=False)
+        )
         .alias(span_lo=Least(first, last), span_hi=Greatest(first, last))
         .filter(span_lo__lt=day_end + margin, span_hi__gte=day_start - margin)
     )
@@ -139,8 +144,12 @@ def history_media_types_by_day(user, day_keys, logging_style):
         point
     ).values_list("end_date", "start_date"):
         mark(MediaTypes.EPISODE.value, *row)
+    for end, start in history_movie_rows(user).filter(
+        models.Q(history_end__gte=win_start, history_end__lt=win_end)
+        | models.Q(history_end__isnull=True, history_start__gte=win_start, history_start__lt=win_end)
+    ).values_list("history_end", "history_start"):
+        mark(MediaTypes.MOVIE.value, end or start)
     for media_type, model in (
-        (MediaTypes.MOVIE.value, Movie),
         (MediaTypes.BOOK.value, Book),
         (MediaTypes.COMIC.value, Comic),
         (MediaTypes.MANGA.value, Manga),
@@ -260,9 +269,11 @@ def build_history_day(
     if prefetch:
         episodes = prefetch.episodes(day_date) if include_episode else []
         episode_title_map = prefetch.episode_titles
+        episode_bound_items = prefetch.episode_bound_items
     else:
-        episodes = list(episodes)
+        episodes = list(include_episode_addresses(episodes))
         episode_title_map = {}
+        episode_bound_items = history_bound_items(episodes)
     if episodes and not prefetch:
         episode_keys = []
         for ep in episodes:
@@ -314,7 +325,7 @@ def build_history_day(
                     episode_title_map[key] = item.title
 
     for episode in episodes:
-        entry = _build_episode_entry(episode, episode_title_map)
+        entry = _build_episode_entry(episode, episode_title_map, episode_bound_items)
         if entry:
             entries.append(entry)
     # Entries contain serialized data; release the episode model graph before
@@ -322,16 +333,9 @@ def build_history_day(
     del episodes, episode_title_map
 
     # Movies
-    movies_qs = (
-        Movie.objects.filter(user=user)
-        .filter(
-            models.Q(end_date__isnull=False) | models.Q(start_date__isnull=False),
-        )
-        .select_related("item")
-        .defer(*history_deferred_item_fields("item"))
-        if include_movie
-        else Movie.objects.none()
-    )
+    movies_qs = history_movie_rows(user, details=True)
+    if not include_movie:
+        movies_qs = movies_qs.none()
 
     if prefetch:
         movies = prefetch.movies(day_date) if include_movie else []
@@ -339,21 +343,23 @@ def build_history_day(
     else:
         movies = list(
             movies_qs.filter(
-                models.Q(end_date__gte=day_start, end_date__lt=day_end)
+                models.Q(history_end__gte=day_start, history_end__lt=day_end)
                 | (
-                    models.Q(end_date__isnull=True)
-                    & models.Q(start_date__gte=day_start, start_date__lt=day_end)
+                    models.Q(history_end__isnull=True)
+                    & models.Q(history_start__gte=day_start, history_start__lt=day_end)
                 ),
-            ).order_by("-end_date")
+            ).order_by("-history_end")
         )
         movie_play_map = {}
 
     # Play counts only for this day's titles, not the user's whole library.
-    if movies and not prefetch:
+    if not prefetch and (legacy_movies := [movie for movie in movies if not movie.history_play_id]):
         movie_play_counts = (
-            movies_qs.filter(
-                item__media_id__in={movie.item.media_id for movie in movies},
-                item__source__in={movie.item.source for movie in movies},
+            history_movie_rows(user).filter(
+                models.Q(history_end__isnull=False) | models.Q(history_start__isnull=False),
+                history_play_id__isnull=True,
+                item__media_id__in={movie.item.media_id for movie in legacy_movies},
+                item__source__in={movie.item.source for movie in legacy_movies},
             )
             .values("item__media_id", "item__source")
             .annotate(play_count=models.Count("id"))
@@ -364,14 +370,14 @@ def build_history_day(
             for row in movie_play_counts
         }
 
+    bound_items = prefetch.movie_bound_items if prefetch else history_bound_items(movies)
     for movie in movies:
-        entry = _build_movie_entry(movie)
+        entry = _build_movie_entry(movie, bound_items)
         if not entry:
             continue
-        key = (movie.item.media_id, movie.item.source)
-        annotated = movie_play_map.get(key)
-        repeat_attr = getattr(movie, "repeats", None)
-        entry["play_count"] = annotated or repeat_attr or 1
+        if not movie.history_play_id:
+            key = (movie.item.media_id, movie.item.source)
+            entry["play_count"] = movie_play_map.get(key) or getattr(movie, "repeats", None) or 1
         entries.append(entry)
 
     # Reading (books, comics, manga) and flat anime — single tracking records
@@ -411,13 +417,16 @@ def build_history_day(
                 else prefetch.reading(media_type_value, day_date)
             )
             episode_watches = prefetch.anime_watches if model is Anime else {}
+            anime_bound_items = prefetch.anime_bound_items if model is Anime else {}
         else:
-            records = list(
+            rows = (
                 model.objects.filter(user=user)
                 .filter(day_filter)
                 .select_related("item")
                 .defer(*history_deferred_item_fields("item"))
             )
+            records = list(history_anime_rows(rows) if model is Anime else rows)
+            anime_bound_items = history_bound_items(records) if model is Anime else {}
             episode_watches = (
                 flat_anime_episode_watches(records) if model is Anime else {}
             )
@@ -425,6 +434,16 @@ def build_history_day(
             item = getattr(record, "item", None)
             if not item:
                 continue
+            if model is Anime and record.history_is_movie_play:
+                when = record.end_date or record.start_date
+                if when and day_start <= when < day_end:
+                    entries.append(build_anime_movie_entry(record, anime_bound_items))
+                continue
+            runtime_minutes = 0
+            if model is not Anime and not (model is Book and item.format == "audiobook"):
+                runtime_minutes = play_minutes(
+                    record.start_date, record.end_date, record.reading_time
+                )
             watches = [
                 (number, watched_at)
                 for number, watched_at in episode_watches.get(record.id, [])
@@ -449,8 +468,9 @@ def build_history_day(
                 "episode_code": None,
                 "played_at_local": played_at_local,
                 **_entry_dates(record),
-                "runtime_minutes": 0,
-                "runtime_display": None,
+                "runtime_minutes": runtime_minutes,
+                "runtime_display": helpers.minutes_to_hhmm(runtime_minutes)
+                if runtime_minutes else None,
                 "instance_id": record.id,
                 "entry_key": f"{media_type_value}-{record.id}",
             }
@@ -531,8 +551,6 @@ def build_history_day(
         music_ids = {record["id"] for record in music_history if record["id"]}
 
         if prefetch:
-            album_map = prefetch.album_map
-            track_map = prefetch.track_map
             music_map = prefetch.music_map
             track_duration_cache = prefetch.track_durations
             album_scores = prefetch.album_scores
@@ -552,27 +570,6 @@ def build_history_day(
             album_ids = {music.album_id for music in music_map.values() if music.album_id}
             album_ids.update(
                 record["album_id"] for record in music_history if record["album_id"]
-            )
-
-            track_ids = {music.track_id for music in music_map.values() if music.track_id}
-            track_ids.update(
-                record["track_id"] for record in music_history if record["track_id"]
-            )
-
-            album_map = (
-                {
-                    album.id: album
-                    for album in Album.objects.filter(id__in=album_ids).select_related(
-                        "artist"
-                    )
-                }
-                if album_ids
-                else {}
-            )
-            track_map = (
-                {track.id: track for track in Track.objects.filter(id__in=track_ids)}
-                if track_ids
-                else {}
             )
 
             track_duration_cache = {}
@@ -601,110 +598,16 @@ def build_history_day(
                     if tracker["score"] is not None:
                         album_scores[tracker["album_id"]] = tracker["score"]
 
-        album_groups = {}
+        seen_music_plays = set()
         for record in music_history:
-            played_at_local = _localize_datetime(record["end_date"])
-            if not played_at_local:
+            play_time = _localize_datetime(record["end_date"])
+            play_key = (record["id"], play_time)
+            if not play_time or play_key in seen_music_plays:
                 continue
-            music_entry = music_map.get(record["id"])
-
-            album_id = (
-                music_entry.album_id
-                if music_entry and music_entry.album_id
-                else record["album_id"]
-            )
-            track_id = (
-                music_entry.track_id
-                if music_entry and music_entry.track_id
-                else record["track_id"]
-            )
-            runtime_minutes = 0
-
-            if music_entry:
-                runtime_minutes = _get_music_runtime_minutes(
-                    music_entry, track_duration_cache
-                )
-            if not runtime_minutes:
-                track = track_map.get(track_id)
-                if track and track.duration_ms:
-                    runtime_minutes = track.duration_ms // 60000
-
-            group = album_groups.setdefault(
-                album_id,
-                {
-                    "play_times": [],
-                    "play_count": 0,
-                    "total_runtime_minutes": 0,
-                    "latest_play_time": None,
-                    "primary_music_id": None,
-                },
-            )
-            group["play_times"].append(played_at_local)
-            group["play_count"] += 1
-            group["total_runtime_minutes"] += runtime_minutes
-            latest_play_time = group["latest_play_time"]
-            if latest_play_time is None or played_at_local > latest_play_time:
-                group["latest_play_time"] = played_at_local
-                group["primary_music_id"] = record["id"]
-
-        for album_id, group in album_groups.items():
-            play_times = group["play_times"]
-            if not play_times:
-                continue
-            play_times.sort()
-            earliest_time = play_times[0]
-            latest_time = play_times[-1]
-            if len(play_times) == 1:
-                time_range_display = formats.time_format(earliest_time, "g:i A")
-            else:
-                time_range_display = f"{formats.time_format(earliest_time, 'g:i A')} - {formats.time_format(latest_time, 'g:i A')}"
-
-            album = album_map.get(album_id)
-            album_name = album.title if album else "Unknown Album"
-            artist_name = (
-                album.artist.name if album and album.artist else "Unknown Artist"
-            )
-            poster = album.image if album and album.image else settings.IMG_NONE
-            entry_music = music_map.get(group["primary_music_id"])
-            entry_item = entry_music.item if entry_music else None
-            track = entry_music.track if entry_music else None
-            genres = _resolve_music_genres(
-                album=album, artist=album.artist if album else None, track=track
-            )
-            entry_key = f"{album_id or 'album'}-{day_key}"
-
-            album_score = None
-            if album_scores and album_id:
-                album_score = album_scores.get(album_id)
-
-            entry = {
-                "media_type": MediaTypes.MUSIC.value,
-                "item": _serialize_item(entry_item),
-                "album": _serialize_album(album),
-                "poster": poster,
-                "title": album_name,
-                "display_title": album_name,
-                "artist_name": artist_name,
-                "play_count": group["play_count"],
-                "time_range_display": time_range_display,
-                "episode_label": None,
-                "episode_code": None,
-                "played_at_local": latest_time,
-                **_entry_dates(entry_music),
-                "end_date": latest_time,
-                "runtime_minutes": group["total_runtime_minutes"],
-                "runtime_display": helpers.minutes_to_hhmm(
-                    group["total_runtime_minutes"]
-                )
-                if group["total_runtime_minutes"]
-                else None,
-                "instance_id": group["primary_music_id"],
-                "entry_key": entry_key,
-                "score": album_score,
-            }
-            if genres:
-                entry["genres"] = genres
-            entries.append(entry)
+            seen_music_plays.add(play_key)
+            music = music_map.get(record["id"])
+            if music:
+                entries.append(_build_music_play_entry(music, play_time, track_duration_cache, album_scores))
 
     # Podcasts (one entry per PodcastPlay for the day)
     podcast_history_records = []
@@ -851,7 +754,7 @@ def build_history_day(
             played_at_local = _localize_datetime(activity_dt)
             if not played_at_local:
                 continue
-            runtime_minutes = game.progress or 0
+            runtime_minutes = play_minutes(game.start_date, game.end_date, game.progress)
             start_local = (
                 _localize_datetime(game.start_date).date() if game.start_date else None
             )
@@ -870,7 +773,7 @@ def build_history_day(
                 "poster": game.item.image or settings.IMG_NONE,
                 "title": game.item.title,
                 "display_title": game.item.title,
-                "progress_display": _format_game_hours(runtime_minutes),
+                "progress_display": _format_game_hours(int(runtime_minutes)),
                 "date_range_display": date_range_display,
                 "episode_label": None,
                 "episode_code": None,
@@ -921,6 +824,10 @@ def build_history_day(
             if not played_at_local:
                 continue
             plays = boardgame.progress or 0
+            runtime_minutes = play_minutes(
+                boardgame.start_date, boardgame.end_date,
+                boardgame_recorded_minutes(boardgame.item.runtime_minutes, plays),
+            )
             start_local = (
                 _localize_datetime(boardgame.start_date).date()
                 if boardgame.start_date
@@ -948,8 +855,11 @@ def build_history_day(
                 "episode_code": None,
                 "played_at_local": played_at_local,
                 **_entry_dates(boardgame),
-                "runtime_minutes": 0,
-                "runtime_display": progress_display,
+                "runtime_minutes": runtime_minutes,
+                "runtime_display": (
+                    f"{progress_display} · {helpers.minutes_to_hhmm(runtime_minutes)}"
+                    if runtime_minutes else progress_display
+                ),
                 "instance_id": boardgame.id,
                 "entry_key": str(boardgame.id),
             }
@@ -970,7 +880,7 @@ def build_history_day(
         else:
             games = games.iterator(chunk_size=500)
         for game in games:
-            total_minutes = game.progress or 0
+            total_minutes = play_minutes(game.start_date, game.end_date, game.progress)
             if total_minutes <= 0:
                 continue
             start_dt = game.start_date or game.end_date or game.created_at
@@ -988,12 +898,18 @@ def build_history_day(
             if day_date < start_date or day_date > end_date:
                 continue
             day_count = (end_date - start_date).days + 1
-            base = total_minutes // day_count
-            remainder = total_minutes % day_count
-            offset = (day_date - start_date).days
-            minutes_for_day = base + (1 if offset < remainder else 0)
+            if game.progress:
+                base = total_minutes // day_count
+                remainder = total_minutes % day_count
+                offset = (day_date - start_date).days
+                minutes_for_day = base + (1 if offset < remainder else 0)
+            else:
+                minutes_for_day = elapsed_minutes(
+                    game.start_date, game.end_date,
+                    range_start=day_start, range_end=day_end,
+                )
             date_range_display = f"{formats.date_format(start_date, 'M j')} - {formats.date_format(end_date, 'M j')}"
-            total_progress_display = _format_game_hours(total_minutes)
+            total_progress_display = _format_game_hours(int(total_minutes))
             genres = _resolve_genres(game.item)
             day_dt = timezone.make_aware(
                 datetime.combine(day_date, datetime.min.time()),
@@ -1038,7 +954,10 @@ def build_history_day(
             boardgames = boardgames.iterator(chunk_size=500)
         for boardgame in boardgames:
             total_plays = boardgame.progress or 0
-            if total_plays <= 0:
+            recorded_minutes = boardgame_recorded_minutes(
+                boardgame.item.runtime_minutes, total_plays
+            )
+            if total_plays <= 0 and not elapsed_minutes(boardgame.start_date, boardgame.end_date):
                 continue
             start_dt = (
                 boardgame.start_date or boardgame.end_date or boardgame.created_at
@@ -1061,6 +980,9 @@ def build_history_day(
             remainder = total_plays % day_count
             offset = (day_date - start_date).days
             plays_for_day = base + (1 if offset < remainder else 0)
+            minutes_for_day = (recorded_minutes / day_count if recorded_minutes else
+                elapsed_minutes(boardgame.start_date, boardgame.end_date,
+                                range_start=day_start, range_end=day_end))
             date_range_display = f"{formats.date_format(start_date, 'M j')} - {formats.date_format(end_date, 'M j')}"
             total_progress_display = _format_boardgame_plays(total_plays)
             genres = _resolve_genres(boardgame.item)
@@ -1080,10 +1002,11 @@ def build_history_day(
                 "episode_code": None,
                 "played_at_local": day_dt,
                 **_entry_dates(boardgame),
-                "runtime_minutes": 0,
-                "runtime_display": _format_boardgame_plays(plays_for_day)
-                if plays_for_day
-                else None,
+                "runtime_minutes": minutes_for_day,
+                "runtime_display": " · ".join(filter(None, (
+                    _format_boardgame_plays(plays_for_day) if plays_for_day else None,
+                    helpers.minutes_to_hhmm(minutes_for_day) if minutes_for_day else None,
+                ))) or None,
                 "instance_id": boardgame.id,
                 "entry_key": f"{boardgame.id}-{day_key}",
             }
@@ -1102,7 +1025,7 @@ def build_history_day(
                 end_date__gte=day_start,
                 end_date__lt=day_end,
             )
-            .select_related("video__item")
+            .select_related("video__item__video_game_tag")
             .defer(*history_deferred_item_fields("video__item"))
         )
         for play in plays:

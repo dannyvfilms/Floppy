@@ -14,7 +14,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import FieldError
 from django.core.paginator import Paginator
-from django.db.models import Count, F, Min, Prefetch, Q
+from django.db.models import Count, F, Min, Prefetch, Q, prefetch_related_objects
 from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import render
@@ -41,7 +41,10 @@ from app.library_query.alphabet import (
     normalize_initial,
     query_other_initial,
 )
-from app.media_list_entry_grouping import entry_grouping_is_separate
+from app.media_list_entry_grouping import (
+    active_entry_grouping_mode,
+    entry_grouping_is_separate,
+)
 from app.media_list_filters import (
     apply_media_list_collection_filter,
     apply_media_list_progress_filter,
@@ -62,6 +65,7 @@ from app.models import (
     Tag,
     prefill_episode_runtime_index,
 )
+from app.models.manager import title_filter_q
 from app.providers import tmdb
 from app.release_years import prefill_display_release_years
 from app.search_views import _mark_grouped_anime_route
@@ -69,11 +73,17 @@ from app.services import metadata_resolution
 from app.stats_music import _country_name_from_code
 from app.table_browser import build_table_browser_props, table_json_url
 from app.templatetags import app_tags
-from app.tv_sort import _sort_tv_media_by_time_left
+from app.title_sort import title_sort_expr, title_sort_key
+from app.tv_sort import (
+    _sort_tv_media_by_time_left,
+    build_time_left_records_for_items,
+)
 from lists import smart_rules
 from users.models import (
+    SAVED_VIEW_PARAM,
     MediaSortChoices,
     MediaStatusChoices,
+    SavedView,
     relabel_author_sort_choice,
     relabel_end_date_sort_choice,
 )
@@ -398,24 +408,196 @@ def _tracked_media_entries(entries):
     return tracked_entries
 
 
-def _serialize_time_left_order(entries):
+def _time_left_candidate_items(user, media_type, sql_media_filters):
+    """Return the filtered TV candidates as narrow item rows, not trackers.
+
+    The library-query engine resolves every filter; the menu columns are read
+    as values. A manual show needs its full row for its own episode count.
+    """
+    engine = LibraryQueryExecutor(
+        user,
+        from_media_list_filters(sql_media_filters, (media_type,)),
+    )
+    item_ids = engine.ids()
+    if not item_ids:
+        return []
+    rows = list(
+        BasicMedia.objects.item_values_for_menu(
+            Item.objects.filter(pk__in=item_ids).order_by(),
+        ),
+    )
+    manual_ids = {
+        row["id"] for row in rows if row["source"] == Sources.MANUAL.value
+    }
+    manual_items = Item.objects.in_bulk(manual_ids) if manual_ids else {}
+    items = []
+    for row in rows:
+        item = manual_items.get(row["id"])
+        if item is None:
+            item = SimpleNamespace(pk=row["id"], **row)
+        items.append(item)
+    return items
+
+
+def _build_media_list_filter_data_from_engine(
+    user,
+    media_type,
+    sql_media_filters,
+    *,
+    platform_values,
+    watch_provider_region,
+    collection_formats_by_item_id,
+    collection_platforms_by_item_id,
+    tag_values,
+):
+    """Build the filter menu from engine ids and narrow value rows."""
+    menu_filters = replace(
+        sql_media_filters,
+        rating="all",
+        rating_min="",
+        rating_max="",
+        release_date_from="",
+        release_date_to="",
+        date_added_from="",
+        date_added_to="",
+        collection="all",
+        progress="all",
+        author="",
+        format="",
+        video_format="",
+        provider="",
+        platforms=(
+            () if media_type == MediaTypes.GAME.value else platform_values
+        ),
+    )
+    provider_region_for_values = (
+        watch_provider_region if media_type in PROVIDER_MEDIA_TYPES else None
+    )
+    # The "More" provider panel and its catalog are only rendered when a
+    # region or a pinned provider gives the user something to filter by. Do
+    # not make a provider request to build data the page never shows (#2273).
+    show_providers = media_type in PROVIDER_MEDIA_TYPES and bool(
+        (watch_provider_region and watch_provider_region != "UNSET")
+        or user.pinned_watch_providers
+    )
+
+    def _menu_rows(filters):
+        menu_engine = LibraryQueryExecutor(
+            user,
+            from_media_list_filters(filters, (media_type,)),
+        )
+        return list(
+            BasicMedia.objects.item_values_for_menu(
+                Item.objects.filter(
+                    pk__in=menu_engine.filtered.values("pk"),
+                ).order_by(),
+                provider_region_for_values,
+            ),
+        )
+
+    filter_data_rows = _menu_rows(menu_filters)
+    item_ids = {row["id"] for row in filter_data_rows}
+    if media_type == MediaTypes.GAME.value and item_ids:
+        for item_id, collection_platform in CollectionEntry.objects.filter(
+            user=user,
+            item_id__in=item_ids,
+        ).values_list("item_id", "resolution"):
+            platform_value = str(collection_platform or "").strip()
+            if platform_value:
+                collection_platforms_by_item_id[item_id].add(platform_value)
+    if media_type in AUTHOR_MEDIA_TYPES and item_ids:
+        for item_id, collection_format in (
+            CollectionEntry.objects.filter(
+                user=user,
+                item_id__in=item_ids,
+            )
+            .exclude(media_type="")
+            .values_list("item_id", "media_type")
+        ):
+            normalized_collection_format = _normalize_filter_value(
+                collection_format,
+            )
+            if normalized_collection_format:
+                collection_formats_by_item_id[item_id].add(
+                    normalized_collection_format,
+                )
+    filter_data = build_filter_data_from_item_values(
+        filter_data_rows,
+        collection_formats_by_item_id=collection_formats_by_item_id,
+        collection_platforms_by_item_id=collection_platforms_by_item_id,
+        region=watch_provider_region,
+        pinned_providers=user.pinned_watch_providers,
+        include_providers=show_providers,
+    )
+    filter_data["show_languages"] = media_type in (
+        MediaTypes.TV.value,
+        MediaTypes.MOVIE.value,
+        MediaTypes.ANIME.value,
+        MediaTypes.PODCAST.value,
+    )
+    filter_data["show_countries"] = media_type in (
+        MediaTypes.TV.value,
+        MediaTypes.MOVIE.value,
+        MediaTypes.ANIME.value,
+        MediaTypes.PODCAST.value,
+    )
+    filter_data["show_platforms"] = media_type == MediaTypes.GAME.value
+    filter_data["show_origins"] = media_type == MediaTypes.MUSIC.value
+    filter_data["show_formats"] = media_type in AUTHOR_MEDIA_TYPES
+    filter_data["show_video_formats"] = media_type == MediaTypes.VIDEO.value
+    filter_data["show_authors"] = media_type in AUTHOR_FILTER_MEDIA_TYPES
+    filter_data["author_is_channel"] = media_type == MediaTypes.VIDEO.value
+    filter_data["show_providers"] = show_providers
+    filter_data["show_progress"] = media_type in PROGRESS_MEDIA_TYPES
+    # Tag counts ignore the tag filter itself, or every other tag would
+    # count 0 (#1072). Counting reads only the item ids.
+    tag_item_ids = (
+        LibraryQueryExecutor(
+            user,
+            from_media_list_filters(
+                replace(menu_filters, tags=()),
+                (media_type,),
+            ),
+        )
+        .filtered.order_by()
+        .values_list("pk", flat=True)
+        if tag_values
+        else item_ids
+    )
+    filter_data.update(
+        _build_media_list_tag_data(
+            user,
+            [SimpleNamespace(id=pk) for pk in tag_item_ids],
+        ),
+    )
+    return filter_data
+
+
+def _cache_media_list_filter_data(user, cache_key, filter_data, build_lock_key):
+    """Store a built filter menu and release its build lock."""
+    if not cache_key:
+        return
+    cache.set(cache_key, filter_data, cache_utils.MEDIA_LIST_FILTER_CACHE_TTL)
+    cache_utils.register_media_list_cache_key(user.id, cache_key)
+    if build_lock_key:
+        cache_utils.release_media_list_build_lock(build_lock_key)
+
+
+def _serialize_time_left_order(records):
     """Compact, cache-friendly representation of a time_left sorted list.
 
     Stores primary keys plus the display values computed during the sort so
-    cache hits can hydrate a single page without re-sorting the library.
+    any page can be hydrated without re-sorting the library.
     """
-    order = []
-    for entry in entries:
-        media = getattr(entry, "media", None)
-        order.append(
-            {
-                "media_pk": getattr(media, "pk", None),
-                "item_pk": entry.item_id,
-                "time_left_display": entry.__dict__.get("time_left_display"),
-                "episodes_left_display": entry.__dict__.get("episodes_left_display", 0),
-            }
-        )
-    return order
+    return [
+        {
+            "media_pk": record.media_pk,
+            "item_pk": record.item_pk,
+            "time_left_display": record.time_left_display,
+            "episodes_left_display": record.episodes_left_display,
+        }
+        for record in records
+    ]
 
 
 def _hydrate_time_left_page(user, order_slice):
@@ -761,6 +943,9 @@ def build_filter_data_from_items(
     fetch is skipped entirely rather than run and then discarded.
     """
     pinned_providers = list(pinned_providers or [])
+    from app.services.video_format import FORMATS as VIDEO_FORMATS
+    from app.services.video_format import LABELS as VIDEO_FORMAT_LABELS
+
     genres_set = set()
     implied_genres_set = set()
     years_set = set()
@@ -769,6 +954,8 @@ def build_filter_data_from_items(
     countries_set = set()
     platforms_set = set()
     formats_set = set()
+    video_formats_set = set()
+    has_unclassified_video = False
     authors_set = set()
     providers_set = set()
     media_statuses_set = set()
@@ -813,6 +1000,12 @@ def build_filter_data_from_items(
         item_formats = _extract_item_formats(item, collection_formats_by_item_id)
         if item_formats:
             formats_set.update(item_formats)
+        if getattr(item, "media_type", "") == MediaTypes.VIDEO.value:
+            video_format_value = str(getattr(item, "video_format", "") or "").strip().lower()
+            if video_format_value in VIDEO_FORMATS:
+                video_formats_set.add(video_format_value)
+            else:
+                has_unclassified_video = True
         if include_providers and has_region:
             providers_set.update(_extract_item_providers(item, region) or [])
     if include_providers:
@@ -857,6 +1050,15 @@ def build_filter_data_from_items(
         }
         for value in sorted(formats_set, key=lambda val: val.lower())
     ]
+    video_formats = [
+        {"value": value, "label": VIDEO_FORMAT_LABELS[value]}
+        for value in VIDEO_FORMATS
+        if value in video_formats_set
+    ] + (
+        [{"value": "unknown", "label": VIDEO_FORMAT_LABELS["unknown"]}]
+        if has_unclassified_video
+        else []
+    )
     authors = [
         {"value": value, "label": value}
         for value in sorted(authors_set, key=lambda val: val.lower())
@@ -889,6 +1091,8 @@ def build_filter_data_from_items(
         "platforms": platforms,
         "origins": [],
         "formats": formats,
+        "video_formats": video_formats,
+        "show_video_formats": False,
         "authors": authors,
         "providers": providers,
         "all_providers": all_providers,
@@ -1193,18 +1397,49 @@ def _sort_media_items_by_numeric_value(media_items, sort_direction, value_key):
     return [media for media, _value in with_values] + without_values
 
 
-def _resolve_media_list_preferences(request, route_media_type, comic_subview):
-    """Persist valid layout/sort preferences and prepare the matching sort choices."""
+def _saved_view_marker_valid(request, route_media_type):
+    """Say whether the URL names one of the viewer's saved views for this type.
+
+    A saved view applies its filters and presentation for this visit only;
+    it must not overwrite the ordinary last-used preferences (#2294).
+    """
+    raw = request.GET.get(SAVED_VIEW_PARAM)
+    if not raw or not raw.isdigit():
+        return False
+    return SavedView.objects.filter(
+        id=int(raw),
+        user=request.user,
+        media_type=route_media_type,
+    ).exists()
+
+
+def _resolve_media_list_preferences(request, route_media_type, comic_subview, persist=True):
+    """Resolve layout/sort preferences and prepare the matching sort choices.
+
+    With ``persist`` false (a saved view is open) the requested values are
+    validated and returned but never stored as the viewer's defaults.
+    """
     previous_sort = getattr(request.user, f"{route_media_type}_sort")
+
+    def _pref(field_name, new_value):
+        if persist:
+            return request.user.update_preference(field_name, new_value)
+        if new_value is None:
+            return getattr(request.user, field_name)
+        field = request.user._meta.get_field(field_name)
+        if field.choices and new_value not in [choice[0] for choice in field.choices]:
+            return getattr(request.user, field_name)
+        return new_value
+
     sorted_media_sort_choices = sorted(
         MediaSortChoices.choices,
         key=lambda choice: str(choice[1]).lower(),
     )
-    layout = request.user.update_preference(
+    layout = _pref(
         f"{route_media_type}_layout",
         request.GET.get("layout"),
     )
-    sort_filter = request.user.update_preference(
+    sort_filter = _pref(
         f"{route_media_type}_sort",
         request.GET.get("sort"),
     )
@@ -1236,7 +1471,7 @@ def _resolve_media_list_preferences(request, route_media_type, comic_subview):
     ):
         sort_filter = "title"  # Default fallback
         # Update the user's preference to the fallback
-        request.user.update_preference(f"{route_media_type}_sort", "title")
+        _pref(f"{route_media_type}_sort", "title")
         # Reset direction to the default for the fallback sort
         direction_param = None
     elif (
@@ -1244,7 +1479,7 @@ def _resolve_media_list_preferences(request, route_media_type, comic_subview):
         and effective_media_type not in NEXT_EPISODE_AIR_DATE_MEDIA_TYPES
     ):
         sort_filter = "title"  # Default fallback
-        request.user.update_preference(f"{route_media_type}_sort", "title")
+        _pref(f"{route_media_type}_sort", "title")
         direction_param = None
     elif (
         sort_filter == "author"
@@ -1252,7 +1487,7 @@ def _resolve_media_list_preferences(request, route_media_type, comic_subview):
     ):
         sort_filter = "title"  # Default fallback
         # Update the user's preference to the fallback
-        request.user.update_preference(f"{route_media_type}_sort", "title")
+        _pref(f"{route_media_type}_sort", "title")
         # Reset direction to the default for the fallback sort
         direction_param = None
     elif (
@@ -1263,14 +1498,14 @@ def _resolve_media_list_preferences(request, route_media_type, comic_subview):
         and effective_media_type not in POPULARITY_MEDIA_TYPES
     ):
         sort_filter = "title"
-        request.user.update_preference(f"{route_media_type}_sort", "title")
+        _pref(f"{route_media_type}_sort", "title")
         direction_param = None
 
     # Resolve and persist sort direction with the same preference flow as sort
     direction_pref = getattr(request.user, direction_field, None)
     if direction_param is not None:
         direction = BasicMedia.objects.resolve_direction(sort_filter, direction_param)
-        request.user.update_preference(direction_field, direction)
+        _pref(direction_field, direction)
     else:
         if sort_filter != previous_sort or direction_pref is None:
             direction = BasicMedia.objects.resolve_direction(sort_filter, None)
@@ -1278,7 +1513,7 @@ def _resolve_media_list_preferences(request, route_media_type, comic_subview):
             direction = BasicMedia.objects.resolve_direction(
                 sort_filter, direction_pref
             )
-        request.user.update_preference(direction_field, direction)
+        _pref(direction_field, direction)
     media_type = effective_media_type
 
     # Pre-filter sort choices to only include those valid for the current media type.
@@ -1344,6 +1579,53 @@ def _matches_release_filter_value(release_value, filter_value, today):
     return True
 
 
+def _matches_music_range_filters(
+    tracker,
+    range_filters,
+    *,
+    release_value=None,
+):
+    """Say whether one music tracker row sits inside the menu's ranges.
+
+    The music artist and album subviews read from their own trackers instead of
+    the shared library-query engine, so they applied no rating or date range at
+    all: the menu offered the controls and every row passed (issue #2104). The
+    meanings here match ``app.library_query.filters`` — rating is the row's
+    ``score``, date added is ``created_at``, release is the album's release
+    date — so one set of query parameters selects the same rows everywhere.
+    """
+    if not range_filters:
+        return True
+    rating_min = range_filters.get("rating_min") or ""
+    rating_max = range_filters.get("rating_max") or ""
+    score = getattr(tracker, "score", None)
+    if rating_min or rating_max:
+        if score is None:
+            return False
+        if rating_min and score < Decimal(rating_min):
+            return False
+        if rating_max and score > Decimal(rating_max):
+            return False
+    added_from = range_filters.get("date_added_from") or ""
+    added_to = range_filters.get("date_added_to") or ""
+    if added_from or added_to:
+        added = timezone.localtime(tracker.created_at).date().isoformat()
+        if (added_from and added < added_from) or (added_to and added > added_to):
+            return False
+    release_from = range_filters.get("release_date_from") or ""
+    release_to = range_filters.get("release_date_to") or ""
+    if release_from or release_to:
+        released = _release_date_from_value(release_value)
+        if released is None:
+            return False
+        released_text = released.isoformat()
+        if (release_from and released_text < release_from) or (
+            release_to and released_text > release_to
+        ):
+            return False
+    return True
+
+
 def _build_artist_list_context(
     user,
     *,
@@ -1359,12 +1641,15 @@ def _build_artist_list_context(
     layout,
     page,
     is_pagination_req,
+    range_filters=None,
 ):
     """Build the artist page and facets without mutating the route's context.
 
     Status, search, rating and release constrain the facet universe; genre and
-    origin then narrow the page. Image refresh/backfill is limited to that page.
-    The route owns preferences, shared context, and full-page/HTMX rendering.
+    origin then narrow the page, and the range filters do too, so the menu's
+    rating and date ranges mean here what they mean on every other list.
+    Image refresh/backfill is limited to that page. The route owns
+    preferences, shared context, and full-page/HTMX rendering.
     """
     from app.models import Artist, ArtistTracker
 
@@ -1393,7 +1678,11 @@ def _build_artist_list_context(
         artist_trackers = artist_trackers.filter(score__isnull=True)
 
     should_annotate_first_release_date = (
-        release_filter != "all" or sort_filter == "release_date" or layout == "table"
+        release_filter != "all"
+        or sort_filter == "release_date"
+        or layout == "table"
+        or bool(range_filters and range_filters.get("release_date_from"))
+        or bool(range_filters and range_filters.get("release_date_to"))
     )
     if should_annotate_first_release_date:
         artist_trackers = artist_trackers.annotate(
@@ -1402,8 +1691,10 @@ def _build_artist_list_context(
 
     # Apply sorting (limited to what makes sense for artists)
     if sort_filter == "title":
-        order = "artist__name" if direction == "asc" else "-artist__name"
-        artist_trackers = artist_trackers.order_by(order)
+        expr = title_sort_expr("artist__name")
+        artist_trackers = artist_trackers.order_by(
+            expr.asc() if direction == "asc" else expr.desc()
+        )
     elif sort_filter == "score":
         order = "score" if direction == "asc" else "-score"
         artist_trackers = artist_trackers.order_by(order, "artist__name")
@@ -1496,6 +1787,17 @@ def _build_artist_list_context(
             tracker
             for tracker in artist_trackers_list
             if _normalize_filter_value(tracker.artist.country) == target_country
+        ]
+
+    if range_filters:
+        artist_trackers_list = [
+            tracker
+            for tracker in artist_trackers_list
+            if _matches_music_range_filters(
+                tracker,
+                range_filters,
+                release_value=getattr(tracker, "first_release_date", None),
+            )
         ]
 
     # Paginate artist trackers first
@@ -1616,8 +1918,14 @@ def media_list(request, media_type):
         if music_subview not in {"artists", "albums", "tracks"}:
             music_subview = "artists"
 
+    persist_preferences = not _saved_view_marker_valid(request, route_media_type)
     layout, sort_filter, direction, media_type, sorted_media_sort_choices = (
-        _resolve_media_list_preferences(request, route_media_type, comic_subview)
+        _resolve_media_list_preferences(
+            request,
+            route_media_type,
+            comic_subview,
+            persist=persist_preferences,
+        )
     )
 
     supports_untracked_status_filter = media_type not in {
@@ -1646,10 +1954,11 @@ def media_list(request, media_type):
                 value for value in raw_status_filter if value in allowed_status_values
             ),
         )
-        request.user.update_preference(
-            f"{route_media_type}_status",
-            ",".join(status_filter),
-        )
+        if persist_preferences:
+            request.user.update_preference(
+                f"{route_media_type}_status",
+                ",".join(status_filter),
+            )
     else:
         status_filter = persisted_status_filter
 
@@ -1660,7 +1969,12 @@ def media_list(request, media_type):
     # One parser for the web list and the API, so a filter reaches both.
     initial = normalize_initial(request.GET.get("initial"))
     parsed_filters = replace(
-        parse_media_list_filters(request, strict=False), initial=initial
+        parse_media_list_filters(request, strict=False),
+        initial=initial,
+        # The web grouping path below owns drilldown and ordering. Keep the
+        # shared engine's alphabet scope identical to the ungrouped library.
+        group_by="item",
+        group="",
     )
     rating_filter = parsed_filters.rating
     collection_filter = parsed_filters.collection
@@ -1875,6 +2189,8 @@ def media_list(request, media_type):
 
     list_sql_filters = {
         "initial": initial,
+        "title": parsed_filters.title,
+        "title_mode": parsed_filters.title_mode,
         "genre": genre_filter,
         "implied_genre": implied_genre_filter,
         "year": year_filter,
@@ -1891,6 +2207,13 @@ def media_list(request, media_type):
         "tag_excluded_ids": tag_excluded_ids,
     }
     provider_media_types = PROVIDER_MEDIA_TYPES
+    # The "More" provider panel and its catalog are only rendered when a
+    # region or a pinned provider gives the user something to filter by. Do
+    # not make a provider request to build data the page never shows (#2273).
+    show_providers = media_type in provider_media_types and bool(
+        (watch_provider_region and watch_provider_region != "UNSET")
+        or request.user.pinned_watch_providers
+    )
     sql_media_filters = replace(
         parsed_filters,
         statuses=tuple(
@@ -1918,7 +2241,7 @@ def media_list(request, media_type):
         or (sort_filter == "time_left" and media_type == MediaTypes.TV.value)
         or _skip_generic_media_list
     )
-    if use_sql_media_pagination and request.GET.get("bulk_ids") == "1":
+    if (use_sql_media_pagination or entry_grouping_is_separate()) and request.GET.get("bulk_ids") == "1":
         # The bulk toolbar asks for the ids behind the current filters so
         # "Select all matching" does not have to page through the library.
         # Resolve before any list/order cache work, including its build lock.
@@ -1926,7 +2249,7 @@ def media_list(request, media_type):
             request.user,
             from_media_list_filters(sql_media_filters, (media_type,)),
         )
-        return JsonResponse({"item_ids": sorted(engine.ids())})
+        return JsonResponse({"item_ids": engine.bulk_item_ids(separate=entry_grouping_is_separate())})
 
     anime_library_mode = getattr(
         request.user,
@@ -2083,7 +2406,10 @@ def media_list(request, media_type):
         filtered_items = []
         candidate_items = list(
             Item.objects.filter(id__in=candidate_item_ids)
-            .filter(initial_condition(initial, request.user))
+            .filter(
+                initial_condition(initial, request.user),
+                title_filter_q(parsed_filters.title, parsed_filters.title_mode),
+            )
             .order_by("title", "id"),
         )
         for item in candidate_items:
@@ -2168,6 +2494,7 @@ def media_list(request, media_type):
 
     # Cache tracker-backed list results and filter summaries separately.
     _time_left_active = sort_filter == "time_left" and media_type == MediaTypes.TV.value
+
     # Platform ordering is resolved from collection entries after the base query,
     # so cache only the database-backed sort orders.
     _use_media_list_cache = (
@@ -2199,50 +2526,23 @@ def media_list(request, media_type):
                 search=search_query,
                 direction=direction,
                 list_sql_filters=tag_free_filters,
+                prefetch_graph=not _time_left_active,
             )
         ]
         if _include_untracked_entries:
             items.extend(_build_untracked_media_entries(tracked_item_ids))
         return apply_latest_status_filter(items, status_filter)
 
-    _status_cache_key = ",".join(sorted(status_filter))
-    _tag_cache_key = ",".join(sorted(tag_values))
-    _platform_cache_key = ",".join(sorted(platform_values))
+    # The keys come from the effective filters, so every filter reaches them.
+    _title_display = request.user.title_display_preference
     _media_list_cache_key = (
         cache_utils.build_media_list_cache_key(
             request.user.id,
-            media_type,
-            sort_filter,
-            direction,
-            _status_cache_key,
-            search_query,
-            rating_filter,
-            progress_filter,
-            collection_filter,
-            author_filter,
-            format_filter,
-            genre_filter,
-            implied_genre_filter,
-            year_filter,
-            release_filter,
-            source_filter,
-            language_filter,
-            country_filter,
-            _platform_cache_key,
-            platform_mode,
-            origin_filter,
-            _tag_cache_key,
-            tag_mode,
-            cache_variant,
-            provider_filter=provider_filter,
-            watch_provider_region=watch_provider_region,
-            media_status_filter=media_status_filter,
-            pinned_providers=",".join(
-                sorted(request.user.pinned_watch_providers or [])
-            ),
-            completed_date_from=completed_date_from,
-            completed_date_to=completed_date_to,
-            range_filters=range_cache_key,
+            sql_media_filters,
+            sort=sort_filter,
+            library_mode=cache_variant,
+            title_display=_title_display,
+            entry_grouping=active_entry_grouping_mode(),
         )
         if _use_media_list_cache
         else None
@@ -2250,43 +2550,13 @@ def media_list(request, media_type):
     _media_list_filter_cache_key = (
         cache_utils.build_media_list_filter_cache_key(
             request.user.id,
-            media_type,
-            _status_cache_key,
-            search_query,
-            progress_filter,
-            genre_filter,
-            implied_genre_filter,
-            year_filter,
-            release_filter,
-            source_filter,
-            language_filter,
-            country_filter,
-            _platform_cache_key,
-            platform_mode,
-            author_filter,
-            format_filter,
-            _tag_cache_key,
-            tag_mode,
-            cache_variant,
-            provider_filter=provider_filter,
-            watch_provider_region=watch_provider_region,
-            media_status_filter=media_status_filter,
-            pinned_providers=",".join(
-                sorted(request.user.pinned_watch_providers or [])
-            ),
-            completed_date_from=completed_date_from,
-            completed_date_to=completed_date_to,
+            sql_media_filters,
+            library_mode=cache_variant,
+            title_display=_title_display,
         )
         if (_use_media_list_cache or _time_left_active)
         else None
     )
-    # The alphabet follows the viewer's displayed title, including on warm caches.
-    if initial:
-        alphabet_variant = f":initial={initial}:title={request.user.title_display_preference}"
-        if _media_list_cache_key:
-            _media_list_cache_key += alphabet_variant
-        if _media_list_filter_cache_key:
-            _media_list_filter_cache_key += alphabet_variant
     _media_list_cached = (
         cache.get(_media_list_cache_key) if _media_list_cache_key else None
     )
@@ -2326,36 +2596,9 @@ def media_list(request, media_type):
     if _time_left_active:
         _time_left_cache_key = cache_utils.build_time_left_cache_key(
             request.user.id,
-            media_type,
-            _status_cache_key,
-            search_query,
-            direction,
-            rating_filter,
-            progress_filter,
-            collection_filter,
-            genre_filter,
-            year_filter,
-            release_filter,
-            source_filter,
-            language_filter,
-            country_filter,
-            _platform_cache_key,
-            platform_mode,
-            origin_filter,
-            _tag_cache_key,
-            tag_mode,
-            provider_filter=provider_filter,
-            watch_provider_region=watch_provider_region,
-            media_status_filter=media_status_filter,
-            pinned_providers=",".join(
-                sorted(request.user.pinned_watch_providers or [])
-            ),
-            completed_date_from=completed_date_from,
-            completed_date_to=completed_date_to,
-            range_filters=range_cache_key,
+            sql_media_filters,
+            title_display=_title_display,
         )
-        if initial:
-            _time_left_cache_key += alphabet_variant
         _time_left_cached_order = cache.get(_time_left_cache_key)
         if _time_left_cached_order is not None and filter_data is not None:
             # Sentinel: skips the list build below; the page is hydrated
@@ -2373,7 +2616,36 @@ def media_list(request, media_type):
     _sql_media_page = None
     _media_list_full = None
     _cached_media_list_order = None
-    if use_sql_media_pagination:
+    _time_left_cold_records = None
+    if _time_left_active:
+        media_list = []
+        if filter_data is None:
+            filter_data = _build_media_list_filter_data_from_engine(
+                request.user,
+                media_type,
+                sql_media_filters,
+                platform_values=platform_values,
+                watch_provider_region=watch_provider_region,
+                collection_formats_by_item_id=collection_formats_by_item_id,
+                collection_platforms_by_item_id=collection_platforms_by_item_id,
+                tag_values=tag_values,
+            )
+            _cache_media_list_filter_data(
+                request.user,
+                _media_list_filter_cache_key,
+                filter_data,
+                _media_list_build_lock_key,
+            )
+        if _time_left_cached_order is None:
+            _time_left_cold_records = build_time_left_records_for_items(
+                request.user,
+                _time_left_candidate_items(
+                    request.user,
+                    media_type,
+                    sql_media_filters,
+                ),
+            )
+    elif use_sql_media_pagination:
         items_per_page = 32
         engine_query = from_media_list_filters(sql_media_filters, (media_type,))
         engine = LibraryQueryExecutor(request.user, engine_query)
@@ -2417,132 +2689,22 @@ def media_list(request, media_type):
             # The menu lists what the status and list filters leave, before
             # the per-item filters narrow it - the same candidates the list
             # always offered - read as narrow Item rows, not hydrated media.
-            menu_filters = replace(
+            filter_data = _build_media_list_filter_data_from_engine(
+                request.user,
+                media_type,
                 sql_media_filters,
-                rating="all",
-                rating_min="",
-                rating_max="",
-                release_date_from="",
-                release_date_to="",
-                date_added_from="",
-                date_added_to="",
-                collection="all",
-                progress="all",
-                author="",
-                format="",
-                provider="",
-                platforms=()
-                if media_type == MediaTypes.GAME.value
-                else platform_values,
-            )
-            provider_region_for_values = (
-                watch_provider_region if media_type in provider_media_types else None
-            )
-
-            def _menu_rows(filters):
-                menu_engine = LibraryQueryExecutor(
-                    request.user,
-                    from_media_list_filters(filters, (media_type,)),
-                )
-                return list(
-                    BasicMedia.objects.item_values_for_menu(
-                        Item.objects.filter(
-                            pk__in=menu_engine.filtered.values("pk")
-                        ).order_by(),
-                        provider_region_for_values,
-                    ),
-                )
-
-            filter_data_rows = _menu_rows(menu_filters)
-            item_ids = {row["id"] for row in filter_data_rows}
-            if media_type == MediaTypes.GAME.value and item_ids:
-                for item_id, collection_platform in CollectionEntry.objects.filter(
-                    user=request.user,
-                    item_id__in=item_ids,
-                ).values_list("item_id", "resolution"):
-                    platform_value = str(collection_platform or "").strip()
-                    if platform_value:
-                        collection_platforms_by_item_id[item_id].add(platform_value)
-            if media_type in AUTHOR_MEDIA_TYPES and item_ids:
-                for item_id, collection_format in (
-                    CollectionEntry.objects.filter(
-                        user=request.user,
-                        item_id__in=item_ids,
-                    )
-                    .exclude(media_type="")
-                    .values_list("item_id", "media_type")
-                ):
-                    normalized_collection_format = _normalize_filter_value(
-                        collection_format
-                    )
-                    if normalized_collection_format:
-                        collection_formats_by_item_id[item_id].add(
-                            normalized_collection_format
-                        )
-            filter_data = build_filter_data_from_item_values(
-                filter_data_rows,
+                platform_values=platform_values,
+                watch_provider_region=watch_provider_region,
                 collection_formats_by_item_id=collection_formats_by_item_id,
                 collection_platforms_by_item_id=collection_platforms_by_item_id,
-                region=watch_provider_region,
-                pinned_providers=request.user.pinned_watch_providers,
-                include_providers=media_type in provider_media_types,
+                tag_values=tag_values,
             )
-            filter_data["show_languages"] = media_type in (
-                MediaTypes.TV.value,
-                MediaTypes.MOVIE.value,
-                MediaTypes.ANIME.value,
-                MediaTypes.PODCAST.value,
+            _cache_media_list_filter_data(
+                request.user,
+                _media_list_filter_cache_key,
+                filter_data,
+                _media_list_build_lock_key,
             )
-            filter_data["show_countries"] = media_type in (
-                MediaTypes.TV.value,
-                MediaTypes.MOVIE.value,
-                MediaTypes.ANIME.value,
-                MediaTypes.PODCAST.value,
-            )
-            filter_data["show_platforms"] = media_type == MediaTypes.GAME.value
-            filter_data["show_origins"] = media_type == MediaTypes.MUSIC.value
-            filter_data["show_formats"] = media_type in AUTHOR_MEDIA_TYPES
-            filter_data["show_authors"] = media_type in AUTHOR_FILTER_MEDIA_TYPES
-            filter_data["author_is_channel"] = media_type == MediaTypes.VIDEO.value
-            filter_data["show_providers"] = media_type in provider_media_types and bool(
-                (watch_provider_region and watch_provider_region != "UNSET")
-                or request.user.pinned_watch_providers
-            )
-            filter_data["show_progress"] = media_type in PROGRESS_MEDIA_TYPES
-            # Tag counts ignore the tag filter itself, or every other tag
-            # would count 0 (#1072).
-            # Counting reads only the item ids, so the tag-free pass skips the
-            # menu columns.
-            tag_item_ids = (
-                LibraryQueryExecutor(
-                    request.user,
-                    from_media_list_filters(
-                        replace(menu_filters, tags=()), (media_type,)
-                    ),
-                )
-                .filtered.order_by()
-                .values_list("pk", flat=True)
-                if tag_values
-                else item_ids
-            )
-            filter_data.update(
-                _build_media_list_tag_data(
-                    request.user,
-                    [SimpleNamespace(id=pk) for pk in tag_item_ids],
-                ),
-            )
-            if _media_list_filter_cache_key:
-                cache.set(
-                    _media_list_filter_cache_key,
-                    filter_data,
-                    cache_utils.MEDIA_LIST_FILTER_CACHE_TTL,
-                )
-                cache_utils.register_media_list_cache_key(
-                    request.user.id,
-                    _media_list_filter_cache_key,
-                )
-                if _media_list_build_lock_key:
-                    cache_utils.release_media_list_build_lock(_media_list_build_lock_key)
     elif _media_list_cached is None:
         # Podcasts always render from PodcastShowTracker further below, and
         # music's artists/albums subviews render from ArtistTracker/
@@ -2562,6 +2724,7 @@ def media_list(request, media_type):
                 search=search_query,
                 direction=direction,
                 list_sql_filters=list_sql_filters,
+                prefetch_graph=not _time_left_active,
             )
         )
 
@@ -2737,7 +2900,7 @@ def media_list(request, media_type):
                 collection_platforms_by_item_id=collection_platforms_by_item_id,
                 region=watch_provider_region,
                 pinned_providers=request.user.pinned_watch_providers,
-                include_providers=media_type in provider_media_types,
+                include_providers=show_providers,
             )
             filter_data["show_languages"] = media_type in (
                 MediaTypes.TV.value,
@@ -2754,12 +2917,10 @@ def media_list(request, media_type):
             filter_data["show_platforms"] = media_type == MediaTypes.GAME.value
             filter_data["show_origins"] = media_type == MediaTypes.MUSIC.value
             filter_data["show_formats"] = media_type in AUTHOR_MEDIA_TYPES
+            filter_data["show_video_formats"] = media_type == MediaTypes.VIDEO.value
             filter_data["show_authors"] = media_type in AUTHOR_FILTER_MEDIA_TYPES
             filter_data["author_is_channel"] = media_type == MediaTypes.VIDEO.value
-            filter_data["show_providers"] = media_type in provider_media_types and bool(
-                (watch_provider_region and watch_provider_region != "UNSET")
-                or request.user.pinned_watch_providers
-            )
+            filter_data["show_providers"] = show_providers
             filter_data["show_progress"] = media_type in PROGRESS_MEDIA_TYPES
             filter_data.update(
                 _build_media_list_tag_data(
@@ -2781,23 +2942,28 @@ def media_list(request, media_type):
                 )
                 if _media_list_build_lock_key:
                     cache_utils.release_media_list_build_lock(_media_list_build_lock_key)
-        media_list = apply_rating_filter(media_list, rating_filter)
-        media_list = apply_range_filters(media_list)
-        media_list = apply_collection_filter(
-            media_list, collection_filter, request.user, media_type
-        )
-        media_list = apply_progress_filter(media_list, progress_filter, media_type)
-        if media_type in AUTHOR_FILTER_MEDIA_TYPES:
-            media_list = apply_author_filter(media_list, author_filter)
-        if media_type in AUTHOR_MEDIA_TYPES:
-            media_list = apply_format_filter(media_list, format_filter)
-        if media_type in provider_media_types:
-            media_list = apply_provider_filter(
-                media_list,
-                provider_filter,
-                watch_provider_region,
-                request.user.pinned_watch_providers,
+        if not _time_left_active:
+            # The time-left order reads its filtered candidates from the
+            # library-query engine, so these Python filters would run twice.
+            media_list = apply_rating_filter(media_list, rating_filter)
+            media_list = apply_range_filters(media_list)
+            media_list = apply_collection_filter(
+                media_list, collection_filter, request.user, media_type
             )
+            media_list = apply_progress_filter(
+                media_list, progress_filter, media_type
+            )
+            if media_type in AUTHOR_FILTER_MEDIA_TYPES:
+                media_list = apply_author_filter(media_list, author_filter)
+            if media_type in AUTHOR_MEDIA_TYPES:
+                media_list = apply_format_filter(media_list, format_filter)
+            if media_type in provider_media_types:
+                media_list = apply_provider_filter(
+                    media_list,
+                    provider_filter,
+                    watch_provider_region,
+                    request.user.pinned_watch_providers,
+                )
         if sort_filter == "author" and media_type in AUTHOR_FILTER_MEDIA_TYPES:
             media_list = _sort_media_items_by_author(media_list, direction)
         if sort_filter == "runtime" and media_type in RUNTIME_MEDIA_TYPES:
@@ -2844,6 +3010,10 @@ def media_list(request, media_type):
                 collection_platforms_by_item_id,
                 platform_filter,
             )
+        if sort_filter == "activity_or_release":
+            media_list = BasicMedia.objects._sort_media_items_by_activity_or_release(
+                media_list, direction
+            )
         if (
             media_type == MediaTypes.ANIME.value
             and any(
@@ -2851,7 +3021,7 @@ def media_list(request, media_type):
                 == MediaTypes.TV.value
                 for media in media_list
             )
-            and sort_filter not in {"plays", "time_watched"}
+            and sort_filter not in {"plays", "time_watched", "activity_or_release"}
         ):
 
             def _sortable_dt(value):
@@ -2912,7 +3082,7 @@ def media_list(request, media_type):
                         media, "next_episode_air_date", None
                     )
                     return (_sortable_dt(next_episode_air_date), title.lower())
-                return title.lower()
+                return title_sort_key(title)
 
             _sort_reverse = direction == "desc"
             media_list = sorted(media_list, key=_mixed_sort_key, reverse=_sort_reverse)
@@ -3020,7 +3190,7 @@ def media_list(request, media_type):
             collection_platforms_by_item_id=collection_platforms_by_item_id,
             region=watch_provider_region,
             pinned_providers=request.user.pinned_watch_providers,
-            include_providers=media_type in provider_media_types,
+            include_providers=show_providers,
         )
         filter_data["show_languages"] = media_type in (
             MediaTypes.TV.value,
@@ -3037,12 +3207,10 @@ def media_list(request, media_type):
         filter_data["show_platforms"] = media_type == MediaTypes.GAME.value
         filter_data["show_origins"] = media_type == MediaTypes.MUSIC.value
         filter_data["show_formats"] = media_type in AUTHOR_MEDIA_TYPES
+        filter_data["show_video_formats"] = media_type == MediaTypes.VIDEO.value
         filter_data["show_authors"] = media_type in AUTHOR_FILTER_MEDIA_TYPES
         filter_data["author_is_channel"] = media_type == MediaTypes.VIDEO.value
-        filter_data["show_providers"] = media_type in provider_media_types and bool(
-            (watch_provider_region and watch_provider_region != "UNSET")
-            or request.user.pinned_watch_providers
-        )
+        filter_data["show_providers"] = show_providers
         filter_data["show_progress"] = media_type in PROGRESS_MEDIA_TYPES
         filter_data.update(
             _build_media_list_tag_data(
@@ -3066,9 +3234,12 @@ def media_list(request, media_type):
                 cache_utils.release_media_list_build_lock(_media_list_build_lock_key)
 
     # Handle time_left sorting for TV shows
+    _time_left_records_by_item_pk = {}
     if _time_left_active:
         items_per_page = 32
         if _time_left_cached_order is not None:
+            if request.GET.get("bulk_ids") == "1":
+                return JsonResponse({"item_ids": sorted(row["item_pk"] for row in _time_left_cached_order)})
             # Cached sort order: paginate the compact order and hydrate only
             # this page's rows — no library-wide sort or annotation.
             logger.debug("DEBUG: Using cached time_left sort (page %s)", page)
@@ -3079,40 +3250,60 @@ def media_list(request, media_type):
                 media_page.object_list,
             )
         else:
-            logger.debug("DEBUG: Starting time_left sort for page %s (no cache)", page)
-
-            # media_list already has filters applied from above
-            logger.debug("DEBUG: Got %s media objects after filtering", len(media_list))
-
-            # Annotate max_progress first
-            BasicMedia.objects.annotate_max_progress(
-                _tracked_media_entries(media_list),
-                media_type,
+            # No cached order. The engine has already filtered the library;
+            # rank it from grouped facts, then hydrate this page exactly as a
+            # cache hit does.
+            _time_left_records_by_item_pk = {
+                record.item_pk: record
+                for record in _time_left_cold_records
+                if record.media_pk is not None
+            }
+            _time_left_order = _serialize_time_left_order(
+                _sort_tv_media_by_time_left(
+                    _time_left_cold_records,
+                    direction,
+                ),
             )
 
-            prefill_episode_runtime_index(media_list)
+            from app.library_query.executor import first_in_groups
+            from app.services.floppy_identity import item_group_keys
 
-            # Apply time_left sorting
-            media_list = _sort_tv_media_by_time_left(media_list, direction)
+            keys = item_group_keys(
+                request.user, Item.objects.all(), (row["item_pk"] for row in _time_left_order),
+            )
+            _time_left_order = first_in_groups(_time_left_order, keys, lambda r: r["item_pk"])
 
             # Cache the compact sort order for 5 minutes (300 seconds)
-            cache.set(
-                _time_left_cache_key,
-                _serialize_time_left_order(media_list),
-                300,
-            )
+            cache.set(_time_left_cache_key, _time_left_order, 300)
             cache_utils.register_time_left_cache_key(
                 request.user.id,
                 _time_left_cache_key,
             )
 
-            paginator = Paginator(media_list, items_per_page)
+            if request.GET.get("bulk_ids") == "1":
+                return JsonResponse({"item_ids": sorted(row["item_pk"] for row in _time_left_order)})
+            paginator = Paginator(_time_left_order, items_per_page)
             media_page = paginator.get_page(page)
+            media_page.object_list = _hydrate_time_left_page(
+                request.user,
+                media_page.object_list,
+            )
 
-        BasicMedia.objects.annotate_max_progress(
-            _tracked_media_entries(media_page.object_list),
-            media_type,
-        )
+        if _time_left_cold_records is not None:
+            # The cold ranking already read every show's released breakdown;
+            # reuse it for the page instead of asking for it a second time.
+            for entry in media_page.object_list:
+                record = _time_left_records_by_item_pk.get(entry.item_id)
+                media = getattr(entry, "media", None)
+                if record is None or media is None:
+                    continue
+                media.released_episode_breakdown = record.breakdown
+                media.max_progress = record.max_progress
+        else:
+            BasicMedia.objects.annotate_max_progress(
+                _tracked_media_entries(media_page.object_list),
+                media_type,
+            )
         prefill_episode_runtime_index(media_page.object_list)
     else:
         # Paginate results normally. A grouped Games view needs every filtered
@@ -3141,6 +3332,13 @@ def media_list(request, media_type):
         # Table runtime/time-watched cells read total_runtime_minutes per row;
         # prefill so the page renders with one episode-runtime query.
         prefill_episode_runtime_index(media_page.object_list)
+    if entry_grouping_is_separate() and media_type in {
+        MediaTypes.MOVIE.value,
+        MediaTypes.ANIME.value,
+    }:
+        prefetch_related_objects(
+            [entry.item for entry in media_page.object_list], "floppy_identity"
+        )
     prefill_display_release_years(media_page.object_list)
 
     if media_type == MediaTypes.MUSIC.value:
@@ -3159,13 +3357,7 @@ def media_list(request, media_type):
                 continue
             parts = [video.channel] if video.channel else []
             if video.length_seconds:
-                minutes, seconds = divmod(video.length_seconds, 60)
-                hours, minutes = divmod(minutes, 60)
-                parts.append(
-                    f"{hours}:{minutes:02d}:{seconds:02d}"
-                    if hours
-                    else f"{minutes}:{seconds:02d}",
-                )
+                parts.append(helpers.seconds_to_clock(video.length_seconds))
             video.home_music_card = True
             video.card_subtitle_text = " · ".join(parts)
 
@@ -3415,8 +3607,10 @@ def media_list(request, media_type):
 
         # Apply sorting
         if sort_filter == "title":
-            order = "show__title" if direction == "asc" else "-show__title"
-            show_trackers = show_trackers.order_by(order)
+            expr = title_sort_expr("show__title")
+            show_trackers = show_trackers.order_by(
+                expr.asc() if direction == "asc" else expr.desc()
+            )
         elif sort_filter == "score":
             order = "score" if direction == "asc" else "-score"
             show_trackers = show_trackers.order_by(order, "show__title")
@@ -3651,6 +3845,8 @@ def media_list(request, media_type):
                 release_filter != "all"
                 or sort_filter == "release_date"
                 or layout == "table"
+                or bool(range_filters and range_filters.get("release_date_from"))
+                or bool(range_filters and range_filters.get("release_date_to"))
             )
             if should_annotate_release_date:
                 album_trackers = album_trackers.annotate(
@@ -3658,8 +3854,10 @@ def media_list(request, media_type):
                 )
 
             if sort_filter == "title":
-                order = "album__title" if direction == "asc" else "-album__title"
-                album_trackers = album_trackers.order_by(order)
+                expr = title_sort_expr("album__title")
+                album_trackers = album_trackers.order_by(
+                    expr.asc() if direction == "asc" else expr.desc()
+                )
             elif sort_filter == "score":
                 order = "score" if direction == "asc" else "-score"
                 album_trackers = album_trackers.order_by(order, "album__title")
@@ -3729,6 +3927,17 @@ def media_list(request, media_type):
                     )
                 ]
 
+            if range_filters:
+                album_trackers_list = [
+                    tracker
+                    for tracker in album_trackers_list
+                    if _matches_music_range_filters(
+                        tracker,
+                        range_filters,
+                        release_value=getattr(tracker, "first_release_date", None),
+                    )
+                ]
+
             album_paginator = Paginator(album_trackers_list, 32)
             album_page = album_paginator.get_page(page)
 
@@ -3762,6 +3971,7 @@ def media_list(request, media_type):
                     layout=layout,
                     page=page,
                     is_pagination_req=page > 1,
+                    range_filters=range_filters,
                 )
             )
 
@@ -3797,12 +4007,16 @@ def media_list(request, media_type):
             list_url=reverse("bulk_list_add"),
             collection_url=reverse("bulk_collection_quick_add"),
             tag_url=reverse("tag_bulk_toggle"),
+            delete_url=reverse("bulk_delete"),
             select_all_url=(
                 reverse("medialist", args=[route_media_type]) + "?bulk_ids=1"
                 if use_sql_media_pagination
                 else ""
             ),
         )
+
+    if route_media_type == MediaTypes.VIDEO.value and context.get("bulk_action_data"):
+        context["bulk_action_data"]["videoGameUrl"] = reverse("api_library_bulk_video_game")
 
     if context.get("is_artist_list", False):
         table_type = "artist"

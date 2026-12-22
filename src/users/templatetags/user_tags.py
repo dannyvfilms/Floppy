@@ -199,6 +199,18 @@ SOURCES_CONFIG = {
         "name": "Plex",
         "logo": static("img/plex-logo.svg"),
     },
+    "jellyfin": {
+        "name": "Jellyfin",
+        "logo": static("img/jellyfin-logo.svg"),
+    },
+    "emby": {
+        "name": "Emby",
+        "logo": static("img/emby-logo.png"),
+    },
+    "seerr": {
+        "name": "Seerr",
+        "logo": static("img/seerr-logo.svg"),
+    },
     "audiobookshelf": {
         "name": "Audiobookshelf",
         "logo": static("img/audiobookshelf-logo.svg"),
@@ -210,6 +222,10 @@ SOURCES_CONFIG = {
     "kavita": {
         "name": "Kavita",
         "logo": static("img/kavita-logo.svg"),
+    },
+    "bookorbit": {
+        "name": "BookOrbit",
+        "logo": static("img/bookorbit-logo.svg"),
     },
     "komga": {
         "name": "Komga",
@@ -234,6 +250,10 @@ SOURCES_CONFIG = {
     "lastfm": {
         "name": "Last.fm",
         "logo": static("img/lastfm-logo.png"),
+    },
+    "tautulli": {
+        "name": "Tautulli",
+        "logo": static("img/tautulli-logo.svg"),
     },
     "koito": {
         "name": "Koito",
@@ -263,9 +283,13 @@ SOURCES_CONFIG = {
         "name": "Letterboxd",
         "logo": static("img/letterboxd-logo.png"),
     },
+    "listenbrainz": {
+        "name": "ListenBrainz",
+        "logo": static("img/listenbrainz-logo.svg"),
+    },
     "storygraph": {
         "name": "StoryGraph",
-        "logo": static("img/storygraph-logo.svg"),
+        "logo": static("img/storygraph-logo.png"),
     },
     "youtube": {
         "name": "YouTube",
@@ -281,11 +305,11 @@ SOURCES_CONFIG = {
     },
     "radarr": {
         "name": "Radarr",
-        "logo": static("img/plex-logo.svg"),
+        "logo": static("img/radarr-logo.svg"),
     },
     "sonarr": {
         "name": "Sonarr",
-        "logo": static("img/plex-logo.svg"),
+        "logo": static("img/sonarr-logo.svg"),
     },
     "mylar": {
         "name": "Mylar3",
@@ -329,14 +353,14 @@ def source_display(source_name, label=None, heading_level=4):
 def date_format_display(format_value):
     """Display the human-readable name for date format values."""
     format_display_map = {
-        "system_default": "System default — Aug 12, 2025 / 12 Aug 2025",
-        "iso_8601": "ISO 8601 — 2025-08-12",
-        "month_d_yyyy": "Month D, YYYY — Aug 12, 2025",
-        "d_mon_yyyy": "D Mon YYYY — 12 Aug 2025",
-        "m_d_yyyy": "M/D/YYYY — 08/12/2025",
-        "d_m_yyyy": "D/M/YYYY — 12/08/2025",
-        "dd_mm_yyyy": "DD.MM.YYYY — 12.08.2025",
-        "yyyy_mm_dd": "YYYY/MM/DD — 2025/08/12",
+        "system_default": "System default: Aug 12, 2025 / 12 Aug 2025",
+        "iso_8601": "ISO 8601: 2025-08-12",
+        "month_d_yyyy": "Month D, YYYY: Aug 12, 2025",
+        "d_mon_yyyy": "D Mon YYYY: 12 Aug 2025",
+        "m_d_yyyy": "M/D/YYYY: 08/12/2025",
+        "d_m_yyyy": "D/M/YYYY: 12/08/2025",
+        "dd_mm_yyyy": "DD.MM.YYYY: 12.08.2025",
+        "yyyy_mm_dd": "YYYY/MM/DD: 2025/08/12",
     }
     return format_display_map.get(format_value, format_value)
 
@@ -363,6 +387,12 @@ def detail_section_attrs(user, family, zone, section, visibility_only=False):
         getattr(user, "detail_page_layouts", {}) if user.is_authenticated else {}
     )
     section_order = layouts.get(family, {}).get(zone, [])
+    if zone == "sidebar" and section == "personal_media":
+        if visibility_only:
+            return format_html('data-detail-section="{}"', section)
+        # The sidebar includes personal media immediately after Details in DOM order.
+        order = section_order.index("details") if "details" in section_order else -1
+        return format_html('data-detail-section="{}" style="order: {}"', section, order)
     if section not in section_order:
         return format_html('data-detail-section="{}" hidden', section)
     if visibility_only:
@@ -392,11 +422,11 @@ def detail_layout_family(media_type):
 def time_format_display(format_value):
     """Display the human-readable name for time format values."""
     format_display_map = {
-        "system_default": "System default — 6:45 PM / 18:45",
-        "h_mm_ampm": "12-hour (h:mm AM/PM) — 6:45 PM",
-        "hh_mm_ampm": "12-hour, leading zero (hh:mm AM/PM) — 06:45 PM",
-        "hh_mm": "24-hour (HH:mm) — 18:45",
-        "hh_mm_ss": "24-hour with seconds (HH:mm:ss) — 18:45:00",
+        "system_default": "System default: 6:45 PM / 18:45",
+        "h_mm_ampm": "12-hour (h:mm AM/PM): 6:45 PM",
+        "hh_mm_ampm": "12-hour, leading zero (hh:mm AM/PM): 06:45 PM",
+        "hh_mm": "24-hour (HH:mm): 18:45",
+        "hh_mm_ss": "24-hour with seconds (HH:mm:ss): 18:45:00",
     }
     return format_display_map.get(format_value, format_value)
 

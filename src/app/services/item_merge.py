@@ -24,6 +24,17 @@ Every relation that FKs `Item` falls into one of two buckets:
 cascade into `Episode`, so a naive repoint can collide and, on delete,
 destroy watch history. They get the same "fold the loser's children onto
 the matching survivor row" treatment `0148` uses.
+
+Before a duplicate tracking row (`TV`, `Season`, or any other `Media` row
+that collides on a unique constraint, such as `Video`) is deleted, its
+score, notes, dates and status are folded into the surviving row by
+`app.services.tracker_fold`, which never lowers what the user recorded.
+Tracking models without a unique constraint (Movie, Game, Book, Music,
+Podcast and the rest) store a repeat as another row, so a repointed row
+that meets one already on the keeper is kept as a repeat, not deleted.
+
+The merge's deletes leave no deletion tombstone (`app.signals.merging_items`):
+the user still tracks the title under the keeper's identity.
 """
 
 from __future__ import annotations
@@ -33,17 +44,13 @@ import logging
 from django.db import transaction
 from django.db.utils import IntegrityError
 
-from app.models import TV, Episode, Item, MediaTypes, Season, Sources
+from app.models import TV, Episode, Item, Media, MediaTypes, Season, Sources, VideoPlay
 from app.providers import tmdb
 from app.services.sync_lock import invalidate_item_contexts
+from app.services.tracker_fold import fold_tracker_into
+from app.signals import merging_items
 
 logger = logging.getLogger(__name__)
-
-
-def _relation_key(relation):
-    """Return the (app_label, model_name) of a relation's model."""
-    meta = relation.related_model._meta
-    return (meta.app_label, meta.model_name)
 
 
 def _absorb_tv_rows(loser: Item, keeper: Item) -> None:
@@ -61,6 +68,7 @@ def _absorb_tv_rows(loser: Item, keeper: Item) -> None:
 
         for season in Season._base_manager.filter(related_tv=loser_tv):
             _rehome_season(season, surviving_tv)
+        fold_tracker_into(loser_tv, surviving_tv)
         loser_tv.delete()
 
 
@@ -83,6 +91,7 @@ def _absorb_season_rows(loser: Item, keeper: Item) -> None:
         Episode._base_manager.filter(related_season=loser_season).update(
             related_season=surviving_season,
         )
+        fold_tracker_into(loser_season, surviving_season)
         loser_season.delete()
 
 
@@ -102,6 +111,7 @@ def _rehome_season(season: Season, surviving_tv: TV) -> None:
         return
 
     Episode._base_manager.filter(related_season=season).update(related_season=rival)
+    fold_tracker_into(season, rival)
     season.delete()
 
 
@@ -125,10 +135,79 @@ def _keeper_has_equivalent(related, field_name: str) -> bool:
     return False
 
 
+def _fold_media_twin(related, field_name: str, keeper: Item) -> None:
+    """Keep a colliding tracking row's user fields on the keeper's twin."""
+    if not isinstance(related, Media) or field_name != "item":
+        return
+    twin = (
+        type(related)
+        ._base_manager.filter(user_id=related.user_id, item=keeper)
+        .exclude(pk=related.pk)
+        .order_by("id")
+        .first()
+    )
+    if twin is None:
+        return
+    fold_tracker_into(related, twin)
+    _move_children(related, twin)
+
+
+def _move_children(row, twin) -> None:
+    """Move rows that cascade from `row` (plays, links) onto `twin`.
+
+    Without this, deleting the duplicate tracking row would delete its
+    plays with it. Duplicate video plays may contain evidence from different
+    sources, so combine it before dropping the duplicate.
+    """
+    for relation in type(row)._meta.related_objects:
+        if relation.many_to_many or relation.one_to_one:
+            continue
+        field = relation.field
+        manager = relation.related_model._base_manager
+        for child in list(manager.filter(**{field.name: row})):
+            setattr(child, field.name, twin)
+            try:
+                with transaction.atomic():
+                    child.save(update_fields=[field.attname])
+            except IntegrityError:
+                if isinstance(child, VideoPlay):
+                    play = twin.plays.select_for_update().get(external_id=child.external_id)
+                    play.progress = max(play.progress, child.progress)
+                    play.end_date = max(play.end_date, child.end_date)
+                    if child.observed_seconds is not None:
+                        play.observed_seconds = max(play.observed_seconds or 0, child.observed_seconds)
+                    if child.observed_started_at:
+                        play.observed_started_at = min(
+                            play.observed_started_at or child.observed_started_at,
+                            child.observed_started_at,
+                        )
+                    play.takeout_times = sorted(set(play.takeout_times) | set(child.takeout_times))
+                    if play.history_day is None:
+                        play.history_day = child.history_day
+                        play.history_order = child.history_order
+                        play.history_observed_at = child.history_observed_at
+                        play.window_start = child.window_start
+                        play.window_end = child.window_end
+                    play.estimated_seconds = None
+                    play.duration_evidence = []
+                    play.from_takeout |= child.from_takeout
+                    play.from_progress_report |= child.from_progress_report
+                    play.from_history_sync |= child.from_history_sync
+                    play.save(update_fields=[
+                        "progress", "end_date", "from_takeout", "from_progress_report",
+                        "from_history_sync", "observed_seconds", "observed_started_at", "takeout_times",
+                        "history_day", "history_order", "history_observed_at",
+                        "window_start", "window_end", "estimated_seconds", "duration_evidence",
+                    ])
+                child.delete()
+
+
 def _repoint(loser: Item, keeper: Item) -> None:
     """Move everything referencing loser onto keeper."""
     for relation in Item._meta.related_objects:
         field = relation.field
+        if field.name in getattr(relation.related_model, "IMMUTABLE_ITEM_FIELDS", ()):
+            continue
         related_manager = relation.related_model._base_manager
         related_name = relation.related_model._meta.model_name
 
@@ -151,6 +230,7 @@ def _repoint(loser: Item, keeper: Item) -> None:
         for related in list(related_manager.filter(**{field.name: loser})):
             setattr(related, field.name, keeper)
             if _keeper_has_equivalent(related, field.name):
+                _fold_media_twin(related, field.name, keeper)
                 related.delete()
                 continue
             try:
@@ -161,7 +241,8 @@ def _repoint(loser: Item, keeper: Item) -> None:
                     related.save(update_fields=[field.attname])
             except IntegrityError:
                 # The keeper already has the equivalent row; the loser's
-                # copy is redundant.
+                # copy is redundant once what the user wrote on it is kept.
+                _fold_media_twin(related, field.name, keeper)
                 related.delete()
 
 
@@ -175,7 +256,7 @@ def merge_item(loser: Item, keeper: Item) -> None:
         msg = "cannot merge an item into itself"
         raise ValueError(msg)
 
-    with transaction.atomic():
+    with transaction.atomic(), merging_items():
         invalidate_item_contexts([loser.pk, keeper.pk])
         _repoint(loser, keeper)
         loser.delete()
@@ -273,7 +354,7 @@ def dedupe_cross_provider_items(items: list[Item], preferred_source: str) -> lis
     """Collapse TV/season `Item`s that are a verified alias of another in the list.
 
     Multi-provider imports can leave a TMDB and a TVDB `Item` both tracking
-    the same show/season until `app.services.tv_provider_migration` next
+    the same show/season until `app.services.tv_switch_decision` next
     reconciles them (#620), and a user may legitimately track a show under
     both identities on purpose - in which case both trees stay, and only the
     non-preferred one should be hidden from render-time listings (#639).

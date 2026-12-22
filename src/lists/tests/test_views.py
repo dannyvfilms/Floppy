@@ -210,7 +210,8 @@ class ListsViewTests(TestCase):
         fetch.assert_called_once()
         self.assertContains(response, f'src="{cover}"')
         self.assertNotContains(
-            response, f'hx-get="{reverse("list_cover_image", args=[self.list1.id])}"'
+            response,
+            '"coverUrl": "' + reverse("list_cover_image", args=[self.list1.id]),
         )
 
     def test_cover_cache_changes_with_first_item_or_artwork(self):
@@ -222,15 +223,11 @@ class ListsViewTests(TestCase):
         self.item1.image = "https://example.com/replacement.jpg"
         self.item1.save(update_fields=["image"])
         response = self.client.get(reverse("lists"))
-        self.assertContains(
-            response, f'hx-get="{reverse("list_cover_image", args=[self.list1.id])}"'
-        )
+        self.assertContains(response, '"coverUrl": "' + reverse("list_cover_image", args=[self.list1.id]))
         self.list1.items.clear()
         self.list1.items.add(self.item2)
         response = self.client.get(reverse("lists"))
-        self.assertContains(
-            response, f'hx-get="{reverse("list_cover_image", args=[self.list1.id])}"'
-        )
+        self.assertContains(response, '"coverUrl": "' + reverse("list_cover_image", args=[self.list1.id]))
 
     def test_cached_cover_still_checks_visibility(self):
         """A resolved private cover does not make the fragment public."""
@@ -496,7 +493,7 @@ class ListsViewTests(TestCase):
         self,
         mock_update_preference,
     ):
-        """List cards expose Settings and pinning through an options menu."""
+        """List cards expose Settings and pinning as the shared card's hover buttons."""
         mock_update_preference.return_value = "name"
         self.client.login(**self.credentials)
 
@@ -509,15 +506,16 @@ class ListsViewTests(TestCase):
 
         response = self.client.get(reverse("lists"))
 
-        self.assertContains(response, 'aria-label="Options for ')
-        self.assertContains(response, "Settings")
+        self.assertNotContains(response, 'aria-label="Options for ')
+        self.assertContains(response, '"title": "Settings"')
+        self.assertContains(response, '"modal": "list"')
         self.assertNotContains(response, 'title="Edit list"')
         self.assertNotContains(response, reverse("list_add_item", args=[self.list1.id]))
         self.assertNotContains(
             response,
             f"{reverse('list_detail', args=[smart_list.id])}?edit_smart_rules=1",
         )
-        self.assertContains(response, "Pin to sidebar")
+        self.assertContains(response, '"kind": "pin"')
 
     @patch.object(get_user_model(), "update_preference")
     def test_lists_view_marks_only_smart_lists_with_badge(
@@ -529,7 +527,7 @@ class ListsViewTests(TestCase):
         self.client.login(**self.credentials)
 
         response = self.client.get(reverse("lists"))
-        self.assertNotContains(response, 'aria-label="Smart List"')
+        self.assertNotContains(response, '"position": "bottom-right"')
 
         CustomList.objects.create(
             name="Smart List",
@@ -538,7 +536,7 @@ class ListsViewTests(TestCase):
         )
 
         response = self.client.get(reverse("lists"))
-        self.assertContains(response, 'aria-label="Smart List"', count=1)
+        self.assertContains(response, '"position": "bottom-right"', count=1)
 
 
 class ListDetailViewTests(TestCase):
@@ -600,8 +598,26 @@ class ListDetailViewTests(TestCase):
             item=self.anime_item,
         )
 
+    def test_public_list_preserves_movie_and_show_kometa_anchors(self):
+        self.custom_list.visibility = "public"
+        self.custom_list.save(update_fields=["visibility"])
+        self.client.logout()
+        for layout in ("grid", "table"):
+            response = self.client.get(
+                reverse("list_detail", args=[self.custom_list.id]), {"layout": layout}
+            )
+            self.assertEqual(response.status_code, 200)
+            for kind, item in (("movie", self.movie_item), ("show", self.tv_item)):
+                self.assertContains(
+                    response,
+                    f"/details/{item.source}/{item.media_type}/{item.media_id}/",
+                )
+                self.assertContains(
+                    response,
+                    reverse("floppy_identity_detail", args=[kind, item.floppy_identity.pk]),
+                )
+
     def test_public_list_exposes_kometa_episode_identity(self):
-        """Expose an episode-aware TVDB anchor without changing its visible link."""
         self.custom_list.visibility = "public"
         self.custom_list.save(update_fields=["visibility"])
         self.tv_item.provider_external_ids = {"tvdb_id": "81189"}
@@ -629,7 +645,7 @@ class ListDetailViewTests(TestCase):
         )
         self.assertContains(
             response,
-            "/details/tmdb/tv/1668/pilot/season/1/episode/2",
+            reverse("floppy_identity_detail", args=["episode", episode_item.floppy_identity.pk]),
         )
 
     def test_public_list_exposes_kometa_anchor_for_non_tmdb_episode(self):
@@ -1172,9 +1188,9 @@ class ListDetailViewTests(TestCase):
         )
         self.assertLess(content.index("3 items"), content.index(self.user.username))
         self.assertLess(content.index(self.user.username), content.index("Links"))
-        self.assertLess(content.index("Links"), content.index("Recommend Item"))
+        self.assertLess(content.index("Links"), content.index("Add Recommendation"))
         self.assertLess(
-            content.index("Recommend Item"), content.index("Test Description")
+            content.index("Add Recommendation"), content.index("Test Description")
         )
 
     def test_public_list_detail_resolves_custom_slug(self):
@@ -1334,7 +1350,11 @@ class ListDetailViewTests(TestCase):
         self.assertEqual(response.context["current_sort"], "status")
 
     def test_release_date_sort_orders_items_and_renders_subtitles(self):
-        """Release-date sort should persist, order items, and render full dates."""
+        """Release-date sort should order items and render full dates.
+
+        Browsing with ``?sort=`` is transient (#1761): it must not rewrite
+        the saved global default, which only an explicit save changes.
+        """
         self.user.date_format = DateFormatChoices.ISO_8601
         self.user.save(update_fields=["date_format"])
 
@@ -1356,7 +1376,7 @@ class ListDetailViewTests(TestCase):
         self.assertEqual(ordered_titles, ["Test TV Show", "Test Movie", "Test Anime"])
 
         self.user.refresh_from_db()
-        self.assertEqual(self.user.list_detail_sort, "release_date")
+        self.assertEqual(self.user.list_detail_sort, "date_added")
 
         self.assertContains(response, "2019-03-10")
         self.assertContains(response, "2020-01-01")
@@ -1657,7 +1677,7 @@ class ListDetailViewTests(TestCase):
         mock_update_preference,
     ):
         """Full list detail renders the table layout when requested."""
-        mock_update_preference.side_effect = ["date_added", "table"]
+        mock_update_preference.side_effect = ["table"]
         mock_user_can_view.return_value = True
         mock_get_media_metadata.return_value = {
             "max_progress": 1,
@@ -1714,7 +1734,7 @@ class ListDetailViewTests(TestCase):
         mock_update_preference,
     ):
         """HTMX table layout requests should return the list-table partial."""
-        mock_update_preference.side_effect = ["date_added", "table"]
+        mock_update_preference.side_effect = ["table"]
         mock_user_can_view.return_value = True
         mock_get_media_metadata.return_value = {
             "max_progress": 1,
@@ -1746,7 +1766,7 @@ class ListDetailViewTests(TestCase):
         mock_update_preference,
     ):
         """Table view shows real platform values for a game-only list."""
-        mock_update_preference.side_effect = ["date_added", "table"]
+        mock_update_preference.side_effect = ["table"]
         mock_user_can_view.return_value = True
 
         game_list = CustomList.objects.create(
@@ -2115,9 +2135,87 @@ class ListDetailViewTests(TestCase):
         self.assertContains(
             response, reverse("list_add_item", args=[self.custom_list.id])
         )
-        self.assertContains(response, "Add New Item")
+        self.assertContains(response, "Add Item")
         self.assertContains(response, "More list actions")
         self.assertNotContains(response, 'aria-label="Edit list"')
+
+    def test_manual_list_actions_menu_is_alphabetical(self):
+        """The split-button dropdown uses the standard labels, in order."""
+        self.custom_list.visibility = "public"
+        self.custom_list.allow_recommendations = True
+        self.custom_list.save(update_fields=["visibility", "allow_recommendations"])
+
+        response = self.client.get(reverse("list_detail", args=[self.custom_list.id]))
+
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        menu_start = content.index('role="menu"')
+        menu = content[menu_start : menu_start + 4000]
+        labels = [
+            "Add Item",
+            "Add Recommendation",
+            "Edit List",
+            "Export CSV",
+            "List Activity",
+            "Pin to Sidebar",
+        ]
+        positions = [menu.index(label) for label in labels]
+        self.assertEqual(positions, sorted(positions))
+        self.assertNotContains(response, "Add New Item")
+        self.assertNotContains(response, "Export as CSV")
+        self.assertNotContains(response, "View Activity History")
+
+    def test_list_information_panel_replaces_hover_only_breakdown(self):
+        """List info opens from button triggers, not hover popovers."""
+        response = self.client.get(reverse("list_detail", args=[self.custom_list.id]))
+
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertContains(response, "List Information")
+        self.assertContains(response, "Test Description")
+        self.assertContains(response, 'role="progressbar"')
+        self.assertContains(response, "Media Types")
+        self.assertContains(response, "Private")
+        # Both entry points (desktop title button and mobile FAB) plus the
+        # completion button in the header open the same panel.
+        self.assertGreaterEqual(content.count('aria-label="List information"'), 2)
+        self.assertNotContains(response, "Media type breakdown")
+        self.assertNotContains(response, "Show completion details")
+
+    def test_smart_list_menu_omits_add_item(self):
+        """Smart lists offer smart-rule editing instead of manual adds."""
+        smart_list = CustomList.objects.create(
+            name="Panel Smart List",
+            owner=self.user,
+            is_smart=True,
+            smart_media_types=[MediaTypes.MOVIE.value],
+            smart_filters={"status": "all"},
+        )
+
+        response = self.client.get(reverse("list_detail", args=[smart_list.id]))
+
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        menu_start = content.index('role="menu"')
+        menu = content[menu_start : menu_start + 4000]
+        self.assertNotIn("Add Item", menu)
+        self.assertLess(menu.index("Edit List"), menu.index("Edit Smart Rules"))
+        self.assertLess(menu.index("Edit Smart Rules"), menu.index("Export CSV"))
+        self.assertContains(response, "List Information")
+
+    def test_readonly_viewer_gets_information_without_edit_actions(self):
+        """Public viewers can open list information but see no editor menu."""
+        self.custom_list.visibility = "public"
+        self.custom_list.save(update_fields=["visibility"])
+        self.client.login(**self.other_credentials)
+
+        response = self.client.get(reverse("list_detail", args=[self.custom_list.id]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "List Information")
+        self.assertContains(response, "Export CSV")
+        self.assertNotContains(response, "Edit List")
+        self.assertNotContains(response, "Add Item")
 
     def test_manual_list_detail_reorders_internal_header_like_public_layout(self):
         """Owner views should keep the same header stack as public manual lists."""
@@ -2130,9 +2228,9 @@ class ListDetailViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
         self.assertLess(content.index("3 items"), content.index("Links"))
-        self.assertLess(content.index("Links"), content.index("Add New Item"))
+        self.assertLess(content.index("Links"), content.index("Add Item"))
         self.assertLess(
-            content.index("Add New Item"), content.index("Test Description")
+            content.index("Add Item"), content.index("Test Description")
         )
 
     @patch("app.providers.services.get_media_metadata")
@@ -2251,9 +2349,9 @@ class ListDetailViewTests(TestCase):
         self.assertIn("border-indigo-400/18 bg-indigo-500/[0.07]", content)
         self.assertLess(content.index("1 item"), content.index(self.user.username))
         self.assertLess(content.index(self.user.username), content.index("Links"))
-        self.assertLess(content.index("Links"), content.index("Recommend Item"))
+        self.assertLess(content.index("Links"), content.index("Add Recommendation"))
         self.assertLess(
-            content.index("Recommend Item"), content.index("Smart Description")
+            content.index("Add Recommendation"), content.index("Smart Description")
         )
 
     @patch("app.providers.services.get_media_metadata")
@@ -2779,7 +2877,7 @@ class ListDetailViewTests(TestCase):
         response = self.client.get(reverse("list_detail", args=[self.custom_list.id]))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Recommend Item")
+        self.assertContains(response, "Add Recommendation")
         self.assertNotContains(response, "toggleSelectMode()")
 
     @patch.object(get_user_model(), "update_preference")
@@ -3413,11 +3511,31 @@ class ListsModalViewTests(TestCase):
         self.assertEqual(data["title"], "Test Movie")
         self.assertEqual(data["tags"], ["Movies", "Night"])
         self.assertEqual(data["toggleUrl"], reverse("list_item_toggle"))
+        self.assertEqual(data["createUrl"], reverse("list_create"))
         self.assertTrue(data["csrfToken"])
         by_name = {entry["name"]: entry for entry in data["lists"]}
         self.assertTrue(by_name["Test List 1"]["hasItem"])
         self.assertFalse(by_name["Test List 2"]["hasItem"])
         self.assertEqual(by_name["Test List 1"]["tags"], ["Movies", "Night"])
+
+    def test_modal_create_reports_a_rejected_name_instead_of_redirecting(self):
+        """A name over the limit is a 400 with an error in JSON mode (issue #2116)."""
+        response = self.client.post(
+            reverse("list_create"),
+            {"name": "x" * 300, "format": "json"},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.json()["success"])
+        self.assertTrue(response.json()["error"])
+        ok = self.client.post(reverse("list_create"), {"name": "Fine", "format": "json"})
+        self.assertEqual(ok.status_code, 200)
+        self.assertTrue(ok.json()["success"])
+
+    def test_modal_create_url_makes_a_list_from_a_name_alone(self):
+        """The Lists modal creates a list with only a name (issue #2116)."""
+        response = self.client.post(reverse("list_create"), {"name": "From modal"})
+        self.assertIn(response.status_code, (200, 302))
+        self.assertTrue(CustomList.objects.filter(name="From modal", owner=self.user).exists())
 
     def test_lists_modal_json_omits_smart_lists(self):
         """Smart lists cannot be edited by hand, so the form never offers them."""
@@ -3919,6 +4037,55 @@ class ListsModalViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, reverse("album_save"))
         mock_get_metadata.assert_not_called()
+
+    def test_list_album_tracker_is_displayed_and_filterable(self):
+        album = Album.objects.create(title="Tracked album", musicbrainz_release_id="album-test")
+        item = Item.objects.create(
+            title=album.title, media_type=MediaTypes.MUSIC.value,
+            source=Sources.MUSICBRAINZ.value, media_id="album-test",
+        )
+        CustomListItem.objects.create(custom_list=self.list1, item=item)
+        tracker = AlbumTracker.objects.create(
+            user=self.user, album=album, status=Status.COMPLETED.value, score=8,
+        )
+        url = reverse("list_detail", args=[self.list1.public_reference])
+        response = self.client.get(url, {"status": Status.COMPLETED.value})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, album.title)
+        from lists.views_helpers import (
+            _attach_media_with_aggregation,
+            _get_completed_item_ids,
+        )
+
+        self.assertEqual(_get_completed_item_ids(self.user, {item.pk}), {item.pk})
+        _attach_media_with_aggregation([item], self.user)
+        self.assertEqual(item.media.pk, tracker.pk)
+        self.assertEqual(item.media.score, 8)
+
+        from api.serializers import serialize_data
+
+        serialized = serialize_data(item.media)
+        self.assertEqual(serialized["score"], 8.0)
+        self.assertIsNone(serialized["consumption_id"])
+        self.assertEqual(serialized["album_id"], album.pk)
+
+    def test_list_album_tracker_resolves_duplicate_release_group(self):
+        group_id = "123e4567-e89b-12d3-a456-426614174100"
+        release_id = "123e4567-e89b-12d3-a456-426614174101"
+        Album.objects.create(title="Album", musicbrainz_release_id=release_id, musicbrainz_release_group_id=group_id)
+        tracked = Album.objects.create(title="Album", musicbrainz_release_group_id=group_id)
+        item = Item.objects.create(title="Album", media_type=MediaTypes.MUSIC.value, source=Sources.MUSICBRAINZ.value, media_id=release_id)
+        AlbumTracker.objects.create(user=self.user, album=tracked, status=Status.COMPLETED.value)
+        from lists.views_helpers import (
+            _attach_media_with_aggregation,
+            _get_completed_item_ids,
+        )
+
+        _attach_media_with_aggregation([item], self.user)
+        self.assertEqual(item.media.album_id, tracked.pk)
+        self.assertEqual(_get_completed_item_ids(self.user, {item.pk}), {item.pk})
+        other = get_user_model().objects.create_user(username="other")
+        self.assertEqual(_get_completed_item_ids(other, {item.pk}), set())
 
     @patch("app.providers.services.get_media_metadata")
     def test_album_id_routes_resolve_to_users_canonical_duplicate(

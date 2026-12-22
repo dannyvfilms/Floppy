@@ -14,8 +14,70 @@ from app.models import (
     Sources,
     Status,
 )
+from app.providers.services import ProviderAPIError
 
 from .base import FloppyApiTestCase
+
+
+class EpisodeRuntimeTests(FloppyApiTestCase):
+    """Episode runtime resolution also works before an item has been tracked."""
+
+    @patch("app.providers.tmdb.episode", return_value={"runtime_minutes": 42})
+    def test_resolves_and_persists_existing_episode(self, provider):
+        item = Item.objects.create(media_id="runtime-show", source="tmdb", media_type="episode",
+                                   season_number=9, episode_number=11, title="Episode")
+        response = self.call_api("post", "api_media_episode_runtime",
+                                 args=("tv", "tmdb", "runtime-show", 9, 11),
+                                 payload={}, headers=self.auth_headers)
+        self.assertEqual(response.status_code, HTTP.OK)
+        self.assertEqual(response.json()["runtime_minutes"], 42)
+        item.refresh_from_db()
+        self.assertEqual(item.runtime_minutes, 42)
+        self.call_api("post", "api_media_episode_runtime",
+                      args=("tv", "tmdb", "runtime-show", 9, 11),
+                      payload={}, headers=self.auth_headers)
+        provider.assert_called_once()
+
+    @patch("app.providers.services.get_media_metadata", return_value={})
+    @patch("app.providers.tmdb.episode", return_value={"runtime_minutes": None})
+    def test_untracked_missing_runtime_is_safe(self, provider, _season):
+        response = self.call_api("post", "api_media_episode_runtime",
+                                 args=("tv", "tmdb", "unknown-show", 9, 11),
+                                 payload={}, headers=self.auth_headers)
+        self.assertEqual(response.status_code, HTTP.OK)
+        self.assertIsNone(response.json()["runtime_minutes"])
+        self.assertFalse(Item.objects.filter(media_id="unknown-show").exists())
+        provider.assert_called_once()
+
+    @patch("app.providers.services.get_media_metadata", return_value={
+        "season/9": {"episodes": [{"episode_number": 11, "runtime": 75}]},
+    })
+    @patch("app.providers.tmdb.episode", return_value={"runtime_minutes": None})
+    def test_uses_episode_runtime_from_season(self, _episode, _season):
+        response = self.call_api("post", "api_media_episode_runtime",
+                                 args=("tv", "tmdb", "runtime-show", 9, 11),
+                                 payload={}, headers=self.auth_headers)
+        self.assertEqual(response.status_code, HTTP.OK)
+        self.assertEqual(response.json()["runtime_minutes"], 75)
+
+    @patch("app.providers.services.get_media_metadata", return_value={})
+    @patch("app.providers.tmdb.episode", side_effect=ProviderAPIError("tmdb", "unavailable"))
+    def test_provider_failure_keeps_runtime_unknown(self, _episode, _season):
+        response = self.call_api("post", "api_media_episode_runtime",
+                                 args=("tv", "tmdb", "runtime-show", 9, 11),
+                                 payload={}, headers=self.auth_headers)
+        self.assertEqual(response.status_code, HTTP.OK)
+        self.assertIsNone(response.json()["runtime_minutes"])
+
+    @patch("app.providers.services.get_media_metadata", return_value={
+        "season/9": {"episodes": [{"episode_number": 11, "runtime": 75}]},
+    })
+    @patch("app.providers.tmdb.episode", side_effect=ProviderAPIError("tmdb", "not found"))
+    def test_episode_lookup_failure_falls_back_to_season(self, _episode, _season):
+        response = self.call_api("post", "api_media_episode_runtime",
+                                 args=("tv", "tmdb", "runtime-show", 9, 11),
+                                 payload={}, headers=self.auth_headers)
+        self.assertEqual(response.json()["runtime_minutes"], 75)
 
 
 class ItemImageTests(FloppyApiTestCase):
@@ -107,6 +169,25 @@ class ItemMetadataTests(FloppyApiTestCase):
 class MediaMetadataReadTests(FloppyApiTestCase):
     """GET /media/{type}/{source}/{id}/metadata returns a tracked item."""
 
+    def test_tv_runtime_reuses_stored_episode_total_without_provider_fetch(self):
+        """Both tracked and untracked detail reads use the web runtime property."""
+        item = Item.objects.create(source="tmdb", media_type="tv", media_id="runtime-metadata", title="Runtime show")
+        for number, minutes in ((1, 30), (2, 45)):
+            Item.objects.create(
+                source="tmdb", media_type="episode", media_id=item.media_id, title=f"Episode {number}",
+                season_number=1, episode_number=number, runtime_minutes=minutes,
+                release_datetime=datetime.datetime(2020, 1, number, tzinfo=datetime.UTC),
+            )
+        self.client.force_login(self.user1)
+        with patch("app.providers.services.get_media_metadata", side_effect=AssertionError("must not fetch")):
+            response = self.client.get(f"/api/v1/media/tv/tmdb/{item.media_id}/metadata/")
+            self.assertEqual(response.status_code, HTTP.OK, response.content)
+            self.assertEqual(response.json()["total_runtime"], "1h 15min")
+            TV.objects.create(user=self.user1, item=item, status="Planning")
+            response = self.client.get(f"/api/v1/media/tv/tmdb/{item.media_id}/metadata/")
+            self.assertEqual(response.status_code, HTTP.OK, response.content)
+            self.assertEqual(response.json()["total_runtime"], "1h 15min")
+
     def test_tracked_item_is_projected_by_identity(self):
         """The native detail page resolves the same item the card names."""
         item = self.items_by_type[MediaTypes.MOVIE.value][0]
@@ -120,8 +201,25 @@ class MediaMetadataReadTests(FloppyApiTestCase):
         self.assertEqual(body["identity"]["media_id"], item.media_id)
         self.assertEqual(body["fields"]["title"], item.title)
 
-    def test_untracked_item_is_not_found(self):
-        """Another user's item is not readable through this endpoint."""
+    def test_untracked_item_is_served(self):
+        """A catalog item outside the caller's library still projects metadata."""
+        Item.objects.create(
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            media_id="untracked-metadata",
+            title="Untracked film",
+        )
+        self.client.force_login(self.user1)
+        response = self.client.get(
+            f"/api/v1/media/{MediaTypes.MOVIE.value}/{Sources.TMDB.value}"
+            "/untracked-metadata/metadata/"
+        )
+        self.assertEqual(response.status_code, HTTP.OK)
+        body = response.json()
+        self.assertEqual(body["fields"]["title"], "Untracked film")
+
+    def test_unknown_item_is_not_found(self):
+        """An identity no catalog item carries is a 404."""
         item = self.items_by_type[MediaTypes.MOVIE.value][0]
         self.client.force_login(self.user1)
         response = self.client.get(
@@ -422,6 +520,16 @@ class EpisodeScoreTests(FloppyApiTestCase):
             payload=payload,
             headers=self.auth_headers,
         )
+
+    def test_resolution_failure_does_not_return_exception_text(self):
+        """A failed episode lookup answers with the fixed detail only."""
+        with patch(
+            "api.fork_views_metadata.resolve_episode_coordinate_for_request",
+            side_effect=RuntimeError("secret /srv/private/path"),
+        ):
+            response = self._score_untracked({"score": 8})
+        self.assertEqual(response.status_code, HTTP.NOT_FOUND)
+        self.assertEqual(response.json(), {"detail": "Could not resolve episode."})
 
     def _rating_rows(self, media_id="424242"):
         return Episode.ratings.filter(related_season__item__media_id=media_id)

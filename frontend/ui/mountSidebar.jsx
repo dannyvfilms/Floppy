@@ -3,6 +3,8 @@ import { View } from 'react-native';
 import { mountRoot } from '../settings/root';
 import { Icon } from './Icon';
 import { Sidebar } from './Sidebar';
+import { markCurrentSavedViews } from './savedViewHref.mjs';
+import { rootStyle } from './rootStyle.web';
 
 // Browser integration for the shared sidebar: theme tokens, HTMX boost, the
 // localStorage pin/view keys, Sortable drag, navigation forms and the mobile
@@ -25,7 +27,7 @@ function resolveColor(value, fallback) {
 }
 
 function readPalette() {
-  const css = getComputedStyle(document.documentElement);
+  const css = rootStyle();
   const token = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
   const color = (name, fallback) => resolveColor(token(name, fallback), fallback);
   const accent = color('--color-accent', '#6366f1');
@@ -36,6 +38,7 @@ function readPalette() {
     textMuted: color('--color-text-muted', '#adb5bd'),
     surface: color('--color-surface', '#2a2f35'),
     surfaceStrong: color('--color-surface-strong', '#343a40'),
+    surfaceMuted: color('--color-surface-muted', '#343a40'),
     surfaceHover: color('--color-surface-hover', '#3f3f46'),
     hoverDim: color('--color-hover-dim', 'rgba(255, 255, 255, 0.05)'),
     border: color('--color-border', '#343a40'),
@@ -181,7 +184,23 @@ function SidebarView({ host, props }) {
   const [pins, setPins] = useState(readPins);
   const pinned = pins.nav.filter(key => props.pinKeys.includes(key));
   const rawLists = pins.lists;
-  const [pathname] = useState(() => window.location.pathname);
+  const [currentHref, setCurrentHref] = useState(
+    () => `${window.location.pathname}${window.location.search}`,
+  );
+  const pathname = currentHref.split('?')[0];
+
+  // Boosted swaps and filter URL syncs change the address without remounting
+  // the preserved sidebar, so its current-view indication follows the URL.
+  useEffect(() => {
+    const sync = () => setCurrentHref(`${window.location.pathname}${window.location.search}`);
+    const events = ['popstate', 'htmx:pushedIntoHistory', 'htmx:popstate', 'floppy:url-synced'];
+    events.forEach(name => window.addEventListener(name, sync));
+    document.body.addEventListener('htmx:afterRequest', sync);
+    return () => {
+      events.forEach(name => window.removeEventListener(name, sync));
+      document.body.removeEventListener('htmx:afterRequest', sync);
+    };
+  }, []);
 
   useEffect(() => {
     const onPins = () => setPins(readPins());
@@ -224,24 +243,37 @@ function SidebarView({ host, props }) {
   }), [pinned, decoratedLists, togglePin, unpinList]);
 
   const model = useMemo(() => {
-    const decorate = item => ({
-      ...item,
-      open: item.type === 'group'
-        ? item.views.some(view => view.current) || readOpen(item.key) === '1'
-        : item.type === 'lists'
-          ? readOpen('lists') === null
-            ? rawLists.length > 0
-            : readOpen('lists') === '1' || rawLists.some(entry => entry.url === pathname)
-          : undefined,
-      platformProps: item.href ? { href: item.href } : undefined,
-      views: item.views?.map(view => ({ ...view, platformProps: { href: view.href } })),
-    });
+    const decorate = item => {
+      const views = item.views
+        ? markCurrentSavedViews(
+          item.views.map(view => ({ ...view, platformProps: { href: view.href } })),
+          currentHref,
+        )
+        : item.views;
+      return {
+        ...item,
+        open: item.type === 'group'
+          ? views.some(view => view.current) || readOpen(item.key) === '1'
+          : item.type === 'lists'
+            ? readOpen('lists') === null
+              ? rawLists.length > 0
+              : readOpen('lists') === '1' || rawLists.some(entry => entry.url === pathname)
+            : undefined,
+        platformProps: item.href ? { href: item.href } : undefined,
+        views,
+      };
+    };
     return {
       ...props,
       primary: props.primary.map(decorate),
       secondary: props.secondary.map(decorate),
+      bottom: {
+        ...props.bottom,
+        settings: decorate(props.bottom.settings),
+        logoutPlatformProps: { href: props.bottom.logoutAction, 'data-hx-boost': 'false' },
+      },
     };
-  }, [props, rawLists, pathname]);
+  }, [props, rawLists, pathname, currentHref]);
 
   const renderIcon = useCallback(spec => <Icon spec={spec} />, []);
 
@@ -257,7 +289,9 @@ function SidebarView({ host, props }) {
     reorderViews(props.reorderUrl, props.csrfToken, key, views.map(view => view.id));
   }, [props]);
 
-  const onLogout = useCallback(() => {
+  const onLogout = useCallback(event => {
+    if (event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
     submitForm(props.bottom.logoutAction, { csrfmiddlewaretoken: props.csrfToken });
   }, [props]);
 

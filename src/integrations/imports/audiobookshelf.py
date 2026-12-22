@@ -12,6 +12,7 @@ from typing import Any
 from urllib.parse import urljoin, urlparse
 
 import requests
+from billiard.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
@@ -33,9 +34,14 @@ from app.providers import services
 from app.services.synced_status import keep_held_status
 from integrations import audiobookshelf_cover, connection_health, import_progress
 from integrations.imports.helpers import (
+    SELF_HOSTED_SYNC_TIMEOUT,
+    ConnectionUnreachableError,
     MediaImportError,
+    UnreachableLimit,
     decrypt_or_raise,
+    request_failure_class,
     retry_on_lock,
+    save_tracked_entry,
     stamp_entry_source,
 )
 from integrations.models import AudiobookshelfAccount
@@ -44,6 +50,8 @@ from lists.models import CustomList, CustomListItem
 from lists.smart_rules import sync_smart_lists_for_item
 
 logger = logging.getLogger(__name__)
+
+READ_TIMEOUT_ATTEMPTS = 2
 
 ENTRY_SOURCE = "audiobookshelf"
 # ABS's own "Continue Series" home shelf: the next unstarted book of each
@@ -94,12 +102,20 @@ class AudiobookshelfClient:
         self.base_url = base_url.rstrip("/")
         self.token = token
 
-    def _request(self, path: str, max_retries: int = 3, base_delay: float = 0.5):
+    def _request(
+        self,
+        path: str,
+        max_retries: int = 3,
+        base_delay: float = 0.5,
+        timeout=SELF_HOSTED_SYNC_TIMEOUT,
+    ):
         """GET a path, retrying transient network failures.
 
         A single dropped connection (TLS handshake timeout, reset, etc.) is
         common on self-hosted setups and shouldn't be treated the same as a
         real API error - retry it a few times before giving up (see #1047).
+        A read timeout has already waited the full timeout on a server that has
+        the request, so it gets one more try rather than two (#1592).
         """
         url = f"{self.base_url}{path}"
         attempt = 0
@@ -109,11 +125,14 @@ class AudiobookshelfClient:
                     requests.get,
                     url,
                     headers={"Authorization": f"Bearer {self.token}"},
-                    timeout=20,
+                    timeout=timeout,
                 )
-            except requests.exceptions.RequestException:
+            except requests.exceptions.RequestException as error:
                 attempt += 1
-                if attempt >= max_retries:
+                limit = max_retries
+                if isinstance(error, requests.exceptions.ReadTimeout):
+                    limit = min(limit, READ_TIMEOUT_ATTEMPTS)
+                if attempt >= limit:
                     raise
                 time.sleep(base_delay * attempt)
                 continue
@@ -126,9 +145,9 @@ class AudiobookshelfClient:
             raise AudiobookshelfClientError(msg)
         return response.json()
 
-    def get_me(self):
+    def get_me(self, timeout=SELF_HOSTED_SYNC_TIMEOUT):
         """Return authenticated user payload."""
-        return self._request("/api/me")
+        return self._request("/api/me", timeout=timeout)
 
     def get_listening_sessions(self, page: int, items_per_page: int):
         """Return one page (0-indexed, newest first) of the user's sessions."""
@@ -181,6 +200,7 @@ class AudiobookshelfImporter:
 
         self.client = AudiobookshelfClient(self.account.base_url, token)
         self.warnings = []
+        self._unreachable = UnreachableLimit()
         self.enable_provider_enrichment = not settings.TESTING
 
     def import_data(self):
@@ -203,89 +223,112 @@ class AudiobookshelfImporter:
 
         progress_entries = me.get("mediaProgress") or []
         last_sync_ms = self.account.last_sync_ms or 0
-        book_progress_entries, podcast_progress_entries = self._split_progress_entries(
-            progress_entries,
-        )
-        existing_items = self._existing_book_items(book_progress_entries)
-        changed_entries, unchanged_entries = self._partition_book_progress_entries(
-            book_progress_entries,
-            last_sync_ms,
-        )
-        max_seen, changed_processed = self._import_changed_books(
-            changed_entries,
-            existing_items,
-            imported_counts,
-            last_sync_ms,
-        )
-
-        if changed_entries:
-            logger.info(
-                "Audiobookshelf changed book entries processed=%s imported=%s",
-                len(changed_entries),
-                changed_processed,
+        try:
+            book_progress_entries, podcast_progress_entries = (
+                self._split_progress_entries(
+                    progress_entries,
+                )
+            )
+            existing_items = self._existing_book_items(book_progress_entries)
+            changed_entries, unchanged_entries = (
+                self._partition_book_progress_entries(
+                    book_progress_entries,
+                    last_sync_ms,
+                )
+            )
+            max_seen, changed_processed = self._import_changed_books(
+                changed_entries,
+                existing_items,
+                imported_counts,
+                last_sync_ms,
             )
 
-        repair_candidates, skipped_healthy_repairs = self._select_repair_candidates(
-            unchanged_entries,
-            existing_items,
-        )
+            if changed_entries:
+                logger.info(
+                    "Audiobookshelf changed book entries processed=%s imported=%s",
+                    len(changed_entries),
+                    changed_processed,
+                )
 
-        if unchanged_entries:
-            logger.info(
-                "Audiobookshelf unchanged repair candidates=%s skipped_healthy=%s",
-                len(repair_candidates),
-                skipped_healthy_repairs,
+            repair_candidates, skipped_healthy_repairs = (
+                self._select_repair_candidates(
+                    unchanged_entries,
+                    existing_items,
+                )
             )
 
-        repaired_count = self._repair_unchanged_books(
-            repair_candidates,
-            existing_items,
-            imported_counts,
-        )
+            if unchanged_entries:
+                logger.info(
+                    "Audiobookshelf unchanged repair candidates=%s skipped_healthy=%s",
+                    len(repair_candidates),
+                    skipped_healthy_repairs,
+                )
 
-        if repair_candidates:
-            logger.info(
-                "Audiobookshelf unchanged book repairs applied=%s",
-                repaired_count,
+            repaired_count = self._repair_unchanged_books(
+                repair_candidates,
+                existing_items,
+                imported_counts,
             )
 
-        self._import_listening_sessions()
+            if repair_candidates:
+                logger.info(
+                    "Audiobookshelf unchanged book repairs applied=%s",
+                    repaired_count,
+                )
 
-        changed_podcast_entries, _ = self._partition_book_progress_entries(
-            podcast_progress_entries,
-            last_sync_ms,
-        )
-        podcast_max_seen, podcast_processed = self._import_changed_podcast_episodes(
-            changed_podcast_entries,
-            imported_counts,
-            last_sync_ms,
-        )
-        # The cursor is shared with the book pass, so it has to cover podcast
-        # entries too or their progress is replayed on every run.
-        max_seen = max(max_seen, podcast_max_seen)
+            self._import_listening_sessions()
 
-        if changed_podcast_entries:
-            logger.info(
-                "Audiobookshelf changed podcast entries processed=%s imported=%s",
-                len(changed_podcast_entries),
-                podcast_processed,
+            changed_podcast_entries, _ = self._partition_book_progress_entries(
+                podcast_progress_entries,
+                last_sync_ms,
             )
+            podcast_max_seen, podcast_processed = (
+                self._import_changed_podcast_episodes(
+                    changed_podcast_entries,
+                    imported_counts,
+                    last_sync_ms,
+                )
+            )
+            # The cursor is shared with the book pass, so it has to cover podcast
+            # entries too or their progress is replayed on every run.
+            max_seen = max(max_seen, podcast_max_seen)
 
-        self._sync_continue_series()
+            if changed_podcast_entries:
+                logger.info(
+                    "Audiobookshelf changed podcast entries processed=%s imported=%s",
+                    len(changed_podcast_entries),
+                    podcast_processed,
+                )
 
-        self.account.last_sync_ms = max_seen
-        self.account.last_sync_at = timezone.now()
-        self.account.connection_broken = False
-        self.account.last_error_message = ""
-        self.account.save(
-            update_fields=[
-                "last_sync_ms",
-                "last_sync_at",
-                "connection_broken",
-                "last_error_message",
-                "updated_at",
-            ],
-        )
+            self._sync_continue_series()
+
+            self.account.last_sync_ms = max_seen
+            self.account.last_sync_at = timezone.now()
+            self.account.connection_broken = False
+            self.account.last_error_message = ""
+            self.account.save(
+                update_fields=[
+                    "last_sync_ms",
+                    "last_sync_at",
+                    "connection_broken",
+                    "last_error_message",
+                    "updated_at",
+                ],
+            )
+        except SoftTimeLimitExceeded:
+            # The cursor is only advanced after a full pass, so an early
+            # return resumes where this run stopped instead of replaying
+            # nothing or skipping unprocessed entries.
+            logger.warning(
+                "Audiobookshelf import hit the soft time limit; the sync "
+                "cursor is unchanged, so the next run resumes where this "
+                "one stopped.",
+            )
+            self.warnings.append(
+                "Import stopped partway through because it was taking too "
+                "long. Run the import again to pick up the remaining entries.",
+            )
+            return dict(imported_counts), "\n".join(dict.fromkeys(self.warnings))
 
         return dict(imported_counts), "\n".join(dict.fromkeys(self.warnings))
 
@@ -329,14 +372,17 @@ class AudiobookshelfImporter:
                 "status": status,
                 "start_date": started_at,
                 "end_date": finished_at if is_finished else None,
-                "notes": "Format: Audiobook (Audiobookshelf)",
             },
             self._parse_datetime(progress_entry.get("lastUpdate")),
         )
-        media, _ = app.models.Book.objects.update_or_create(
-            user=self.user,
-            item=item,
-            defaults=defaults,
+        # The format note only seeds a new entry; later syncs keep the user's notes.
+        media = save_tracked_entry(
+            app.models.Book,
+            self.user,
+            item,
+            existing,
+            defaults,
+            {**defaults, "notes": "Format: Audiobook (Audiobookshelf)"},
         )
         return stamp_entry_source(media, ENTRY_SOURCE)
 
@@ -553,14 +599,27 @@ class AudiobookshelfImporter:
         ).first()
         if book is None:
             return False
+        session_id = str(row.get("id") or started_ms)
+        values = {
+            "started_at": datetime.fromtimestamp(started_ms / 1000, tz=UTC),
+            "minutes": minutes,
+            "position_minutes": position_minutes,
+        }
+        # Each run re-reads the newest page of sessions. Re-saving one that
+        # has not changed would refresh History and Statistics for its day and
+        # mark Discover stale on every scheduled run.
+        existing = app.models.BookListeningSession.objects.filter(
+            book=book,
+            session_id=session_id,
+        ).first()
+        if existing and all(
+            getattr(existing, field) == value for field, value in values.items()
+        ):
+            return False
         _, created = app.models.BookListeningSession.objects.update_or_create(
             book=book,
-            session_id=str(row.get("id") or started_ms),
-            defaults={
-                "started_at": datetime.fromtimestamp(started_ms / 1000, tz=UTC),
-                "minutes": minutes,
-                "position_minutes": position_minutes,
-            },
+            session_id=session_id,
+            defaults=values,
         )
         return created
 
@@ -722,12 +781,20 @@ class AudiobookshelfImporter:
 
         changed_item_ids = set()
 
+        list_key = {
+            "owner": self.user,
+            "source": ENTRY_SOURCE,
+            "source_id": CONTINUE_SERIES_SHELF_ID,
+        }
+        # No list until the shelf has had a book: an account that never uses
+        # series must not get an empty list.
+        if not desired_item_ids and not CustomList.objects.filter(**list_key).exists():
+            return
+
         def _apply():
             with transaction.atomic():
                 custom_list, _ = CustomList.objects.get_or_create(
-                    owner=self.user,
-                    source=ENTRY_SOURCE,
-                    source_id=CONTINUE_SERIES_SHELF_ID,
+                    **list_key,
                     defaults={"name": CONTINUE_SERIES_LIST_NAME},
                 )
                 stale = custom_list.customlistitem_set.exclude(
@@ -789,10 +856,26 @@ class AudiobookshelfImporter:
     def _fetch_library_item(self, library_item_id: str, *, expanded: bool = False):
         kwargs = {"expanded": True} if expanded else {}
         try:
-            return self.client.get_library_item(library_item_id, **kwargs)
-        except (AudiobookshelfClientError, requests.exceptions.RequestException):
+            item = self.client.get_library_item(library_item_id, **kwargs)
+        except requests.exceptions.RequestException as error:
+            if request_failure_class(error) is ConnectionUnreachableError:
+                try:
+                    self._unreachable.failed(error)
+                except requests.exceptions.RequestException:
+                    msg = (
+                        "Audiobookshelf server stopped responding "
+                        f"({exception_summary(error)})"
+                    )
+                    connection_health.record_failure(self.account, msg, auth=False)
+                    raise ConnectionUnreachableError(msg) from error
             self.warnings.append(f"{library_item_id}: failed to fetch metadata")
             return None
+        except AudiobookshelfClientError:
+            self.warnings.append(f"{library_item_id}: failed to fetch metadata")
+            return None
+        else:
+            self._unreachable.succeeded()
+            return item
 
     def _import_changed_podcast_episodes(
         self,

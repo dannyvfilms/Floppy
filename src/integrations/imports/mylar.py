@@ -5,22 +5,27 @@ from collections import defaultdict
 from http import HTTPStatus
 
 import requests
+from billiard.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
 from django.utils import timezone
 
 from app.models import Item, MediaTypes, Sources
 from integrations import connection_health, import_progress
 from integrations.imports.helpers import (
+    SELF_HOSTED_CHECK_TIMEOUT,
+    SELF_HOSTED_SYNC_TIMEOUT,
     ConnectionAuthError,
     MediaImportError,
     decrypt_or_raise,
     find_item_across_buckets,
+    request_failure_class,
+    status_failure_class,
 )
 from integrations.models import MylarInstance
 from integrations.safe_fetch import SelfHostedUrlError, send_to_self_hosted
 from integrations.source_sync import (
     prune_collection_source_states,
-    upsert_collection_source_state,
+    sync_collection_source_state,
 )
 
 logger = logging.getLogger(__name__)
@@ -39,13 +44,13 @@ class MylarClient:
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
 
-    def _request(self, cmd: str, **params):
+    def _request(self, cmd: str, *, timeout=SELF_HOSTED_SYNC_TIMEOUT, **params):
         try:
             response = send_to_self_hosted(
                 requests.get,
                 f"{self.base_url}/api",
                 params={"apikey": self.api_key, "cmd": cmd, **params},
-                timeout=20,
+                timeout=timeout,
             )
         except SelfHostedUrlError as error:
             msg = f"Could not reach Mylar3: {error}"
@@ -54,13 +59,13 @@ class MylarClient:
             # The key travels in the query string, so the exception text (which
             # repeats the URL) must not reach the stored error message.
             msg = f"Could not reach Mylar3 ({type(error).__name__})"
-            raise MediaImportError(msg) from error
+            raise request_failure_class(error)(msg) from error
         if response.status_code in (401, 403):
             msg = "Mylar3 API key is invalid or unauthorized"
             raise ConnectionAuthError(msg)
         if response.status_code >= HTTPStatus.BAD_REQUEST:
             msg = f"Mylar3 request failed ({response.status_code}) for {cmd}"
-            raise MediaImportError(msg)
+            raise status_failure_class(response.status_code)(msg)
         try:
             payload = response.json()
         except ValueError as error:
@@ -78,7 +83,7 @@ class MylarClient:
 
     def healthcheck(self):
         """Verify connection."""
-        return self._request("getVersion")
+        return self._request("getVersion", timeout=SELF_HOSTED_CHECK_TIMEOUT)
 
     def series(self):
         """Fetch the series rows in the library."""
@@ -177,14 +182,18 @@ class MylarImporter:
                     imported_counts["skipped_missing_ids"] += 1
                     continue
                 owned_item_ids.add(item.id)
-                upsert_collection_source_state(
+                _entry, changed = sync_collection_source_state(
                     user=self.user,
                     item=item,
                     source=self.source,
                     source_instance_id=self.instance.pk,
                 )
-                imported_counts["collection"] += 1
-                imported_counts["updated"] += 1
+                # An unchanged copy is not an import (see radarr.py).
+                if changed:
+                    imported_counts["collection"] += 1
+                    imported_counts["updated"] += 1
+                else:
+                    imported_counts["unchanged"] += 1
         except MediaImportError as error:
             connection_health.record_failure(
                 self.instance,
@@ -192,6 +201,21 @@ class MylarImporter:
                 auth=isinstance(error, ConnectionAuthError),
             )
             raise
+        except SoftTimeLimitExceeded:
+            # A partial pass must not prune: owned_item_ids is incomplete, so
+            # pruning would drop copies the sync never reached. The next run
+            # finishes the list and does the prune.
+            logger.warning(
+                "%s import for %s hit the time limit; skipping prune",
+                self.label,
+                self.user.username,
+            )
+            self.warnings.append(
+                "Import stopped partway through because it was taking too "
+                "long. Run the import again to finish; no owned copies were "
+                "removed in this run.",
+            )
+            return dict(imported_counts), "\n".join(dict.fromkeys(self.warnings))
 
         # Only after every series was read: a partial run must not drop copies.
         removed = prune_collection_source_states(

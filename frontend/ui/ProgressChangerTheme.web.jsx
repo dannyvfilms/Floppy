@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ProgressChanger as SharedProgressChanger } from './ProgressChanger';
+import { rootStyle } from './rootStyle.web';
 
 const canvas = document.createElement('canvas');
 canvas.width = canvas.height = 1;
@@ -19,7 +20,7 @@ function resolveColor(value, fallback) {
 
 // Resolve the existing document theme and responsive card rules to native values.
 function readAppearance(host, unit) {
-  const css = getComputedStyle(document.documentElement);
+  const css = rootStyle();
   const token = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
   const color = (name, fallback) => resolveColor(token(name, fallback), fallback);
   const rem = Number.parseFloat(css.fontSize) || 16;
@@ -31,6 +32,9 @@ function readAppearance(host, unit) {
     ?? document.body.dataset.quickSeasonMobile;
   const mobileGrid = host.closest('[data-mobile-grid]')?.getAttribute('data-mobile-grid')
     ?? document.body.dataset.mobileGrid;
+  // Library cards carry their own opt-in (Preferences → Library Buttons), so
+  // their buttons show on a phone without the Home Buttons mobile setting.
+  const libraryCard = host.closest('[data-library-progress]')?.getAttribute('data-library-progress') === 'true';
   const mobile = window.matchMedia('(max-width: 768px)').matches;
   return {
     text: color('--color-info-text', '#adb5bd'),
@@ -51,9 +55,39 @@ function readAppearance(host, unit) {
     fontSize,
     minWidth: ch * 4,
     compact: window.innerWidth < 600,
-    showButtons: !mobile || quick === 'true',
+    showButtons: !mobile || quick === 'true' || libraryCard,
     unit: mobile && mobileGrid === 'compact' ? '' : unit,
   };
+}
+
+// The height this control takes under a card, so Home's waiting rows can
+// reserve it before their cards arrive.
+export function progressControlHeight(host = document.body) {
+  const appearance = readAppearance(host, '');
+  return appearance.showButtons ? appearance.buttonSize : Math.ceil(appearance.fontSize * 1.25);
+}
+
+// A library card whose new status no longer matches the page's status filter
+// (completing the last episode while filtered to In Progress, say) leaves the
+// grid in place: no reload, so pagination and scroll stay where they were.
+// The next-page sentinel moves to the new last card when it leaves with this one.
+function leaveFilteredCard(host) {
+  const cell = host.closest('[data-library-card]');
+  if (!cell) return;
+  const status = cell.querySelector('[data-progress-changer-root]')?.dataset.progressStatus;
+  const wanted = (cell.dataset.libraryStatusFilter || '')
+    .split(',').map(value => value.trim()).filter(value => value && value !== 'All' && value !== 'all');
+  if (!status || !wanted.length || wanted.includes(status)) return;
+  const sentinel = ['hx-get', 'hx-trigger', 'hx-swap', 'hx-include', 'hx-indicator']
+    .map(name => [name, cell.getAttribute(name)]).filter(([, value]) => value);
+  cell.remove();
+  if (sentinel.length) {
+    const cards = document.querySelectorAll('[data-library-card]');
+    const last = cards[cards.length - 1];
+    if (last && !last.hasAttribute('hx-get')) {
+      sentinel.forEach(([name, value]) => last.setAttribute(name, value));
+    }
+  }
 }
 
 export function ProgressChanger({ host, props }) {
@@ -92,11 +126,15 @@ export function ProgressChanger({ host, props }) {
     if (target.current) target.current.dataset.lastOperation = operation;
     const values = { operation };
     if (operation === 'increase' && props.watchOperationId) values.watch_operation_id = props.watchOperationId;
+    if (props.libraryCard) values.library_card = '1';
     const request = window.htmx?.ajax('POST', props.url, {
       target: `#${props.target}`, swap: 'innerHTML',
       headers: { 'X-CSRFToken': props.csrfToken }, values,
     });
-    Promise.resolve(request).then(() => setBusy(null), () => setBusy(null));
+    Promise.resolve(request).then(
+      () => { setBusy(null); if (props.libraryCard) leaveFilteredCard(host); },
+      () => setBusy(null),
+    );
   }
   return <SharedProgressChanger
     value={props.value}

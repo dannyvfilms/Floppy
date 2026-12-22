@@ -17,17 +17,18 @@ The coverage test has already paid for itself: the watched-state sync endpoints
 landed unmapped, and unmapped means denied, so the change feed was unreachable
 by exactly the clients it exists for until they were added here.
 
-## The three credential kinds
+## Credential kinds
 
 | Credential | `request.auth` | Access |
 |---|---|---|
 | Session login | `None` | Everything the user can reach |
-| Legacy `User.token` | `None` | Everything the user can reach |
+| Legacy `User.token` | `None` | Everything except session-only credential actions |
 | `IntegrationToken` | the token | Only what its scopes name |
+| Floppy app device token with full access | the token | Everything except session-only credential actions |
 
-Legacy account tokens are deliberately unrestricted. They predate scopes, they
-are the credential every existing integration was set up with, and narrowing
-them would break working installs. Scoping is what the named tokens are for.
+Legacy account tokens predate scopes and retain access to ordinary integration
+operations. Credential disclosure and issuance require a session, so no bearer
+credential can mint access that survives its own revocation.
 
 `SessionAuthentication` is in `REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"]`,
 so the table above holds for every endpoint rather than only the ones that opt
@@ -35,6 +36,48 @@ in with a mixin. DRF enforces CSRF on unsafe methods for sessions; the native
 client sends `X-CSRFToken` and refreshes it from `/accounts/login/` when the
 server rotates it. Token clients are unaffected: they authenticate before the
 session class is reached.
+
+### The Floppy app's full-access token
+
+People who sign in with a social or OIDC account cannot give the app a
+password, so the app signs them in through the OAuth device flow. It uses the
+server-defined client id `flp_oauth_floppy_app`
+(`integrations.oauth_scope_info.FIRST_PARTY_CLIENT_ID`). Registration issues
+`flp_oauth_` plus 32 random characters, so no registered application can hold
+that id. For that client only, the device-authorization step adds the marker
+scope `floppy:account` to the grant, and the approval page says plainly that
+approving signs the Floppy app in with full access. No client can request the
+marker, and the settings token form cannot store it, because it is in neither
+`OAUTH_ALLOWED_SCOPES` nor `ALL_SCOPES`. A refresh keeps the marker only when
+the original grant held it and the client is the first-party app. It never adds
+the marker.
+
+`has_full_account_access(token)` requires that client id, the marker and the
+`FLOPPY_APP_FULL_ACCESS` setting. `HasScope` and `CanWriteBoundList` then treat
+the token like a session for ordinary access, so `NEVER` endpoints pass. The
+second tier, `SESSION_ONLY`, refuses every bearer credential: reading or
+regenerating the legacy account token (including calendar/RSS subscription URLs)
+and creating app tokens or catalog grants require a session (password sign-in
+in the native app). OAuth device approval and admin account creation, role/active
+changes and password reset use the same tier. Account password, authenticator
+and recovery-code actions are session-only within the account endpoint;
+bearer reads neither generate nor expose pending authenticator secrets. Profile
+username changes and account deletion retain their existing full-access rules.
+Provider details retain configuration but withhold token-bearing webhook/addon
+guides and copy URLs from every bearer credential, including existing catalog
+install secrets; `guidesSessionRequired` describes that state. Listing and revoking
+remain available with first-party full access. OAuth client registration is a
+public protocol endpoint; it registers an unauthorised client, grants no account
+access and still needs interactive approval. Everything that does not
+come from the scope map still applies: the user's own data only, superuser
+checks, the demo-account guards, throttles, token expiry and revocation. CSRF
+does not apply because a bearer token is not a cookie. Revoke the token like any
+other application, under Settings > Access & Tokens, where it is listed as
+"Floppy app (full access)". Set `FLOPPY_APP_FULL_ACCESS=False` to withdraw full
+access from every live token at once. New sign-ins then get a scoped token.
+
+Every other token, including one from a registered application that asks for
+the same scopes, keeps the restrictions described below.
 
 ## Enforcement rules
 
@@ -47,17 +90,29 @@ recheck account activity before processing.
    reachable by every scoped token.
 2. `ANY_SCOPE` means any valid token passes. It is for endpoints that carry no
    user data of their own, or that a client needs before it knows its grants
-   (health, info, task status, ListenBrainz token validation).
-3. `NEVER` means no scoped token passes, whatever it holds — including `"*"`.
-   It guards account-token rotation, which would otherwise let a scoped token
-   mint an unscoped one.
-4. `"*"` in a token's scopes is a full grant over every mapped endpoint. It does
-   not defeat `NEVER`.
+   (health, info, capabilities, task status, ListenBrainz token validation).
+3. `NEVER` refuses ordinary scoped tokens, including `"*"`. Sessions, legacy
+   account tokens and the Floppy app's full-access token pass.
+4. `SESSION_ONLY` requires `SessionAuthentication`, before any token bypass.
+   Account-token reads/rotation, calendar and RSS subscription URLs, app-token
+   and catalog-grant issuance, OAuth device approval and admin account credential
+   mutations use this tier. Even first-party full access and legacy tokens fail.
+   Mixed account/provider endpoints additionally withhold credential actions and
+   disclosure while preserving ordinary profile and configuration access.
+5. `"*"` grants every mapped ordinary scope. It defeats neither `NEVER` nor
+   `SESSION_ONLY`.
 
 `GET /api/v1/media/{media_type}/{source}/{media_id}/detail/` is public metadata
 for anonymous readers. Authenticated requests also receive only that viewer's
 tracking row and require `watchlist:read`; `?public_view=1` suppresses personal
 state and action capabilities even when the request is authenticated.
+
+`GET /api/v1/capabilities/` lets any valid token discover the API contract
+version, the reviewed operations, writable fields per media type and record kind,
+and the import modes each service actually executes. It is a hint about server
+support, not an authorization grant: every endpoint still enforces its own scope,
+account state and item ownership. A missing capability means the server does not
+support it; it never means the caller's request was temporarily denied.
 
 `ScopeMapCoverageTests` fails the build when a routed view or method is missing
 from the map, when a map entry no longer matches a route, or when a mapped scope
@@ -171,6 +226,292 @@ on every request, and concurrent requests would race on the same row.
 
 Treat it as "seen recently", not as a request log.
 
+## Endpoint map (fork API v1)
+
+Scope each endpoint needs, as enforced by `VIEW_SCOPES`. `NEVER` endpoints carry
+account secrets or administer accounts. They accept sessions, legacy account tokens
+and the built-in Floppy app's full-access device token; other scoped tokens are refused.
+`SESSION_ONLY` credential disclosure and issuance accepts sessions only, refusing
+legacy and first-party tokens too.
+Every routed fork view is listed, generated from the URL resolver and
+`VIEW_SCOPES`; `VIEW_SCOPES` stays the source of truth. The account endpoint
+additionally requires a session for password/authenticator/recovery actions and
+omits pending credentials for bearer reads. Provider detail responses omit
+protected guide/copy URLs for bearer credentials without denying configuration.
+The IGDB game-group reads (`/franchises/{source}/{group_id}/`,
+`/franchises/{source}/{group_id}/games/`, and the `collections` twins) return
+one provider entity plus a page of its games — tracked and untracked alike,
+with the viewer's card state on tracked rows. Query params: `page` (default 1),
+`limit` (default 60, max 200), `sort` (`release_asc` default, `release_desc`,
+`title`, `title_desc`), and `library_only=true` to keep only tracked games.
+Responses carry `entity` (kind/source/id/name/slug/source_url, catalogue and
+library counts), localized `labels`, the shared `filterBar` state/options,
+`pagination`, and credit-shaped `results` with shared media cards. Unknown
+groups are 404, bad params 400, and an unconfigured/unavailable IGDB is 502
+naming the provider and its settings path. Reads never write trackers.
+
+| Path | Methods | Scope |
+|---|---|---|
+| `/api/v1/admin/users/` | GET POST | GET NEVER; POST SESSION_ONLY |
+| `/api/v1/admin/users/{user_id}/` | DELETE PATCH | DELETE NEVER; PATCH SESSION_ONLY |
+| `/api/v1/admin/users/{user_id}/password/` | POST | SESSION_ONLY |
+| `/api/v1/associations/candidates/` | GET | `watchlist:read` |
+| `/api/v1/associations/media/{media_type}/{source}/{media_id}/` | GET POST | GET `watchlist:read`; POST `watchlist:write` |
+| `/api/v1/associations/media/{media_type}/{source}/{media_id}/{association_id}/` | DELETE | `watchlist:write` |
+| `/api/v1/associations/personal/` | GET | `watchlist:read` |
+| `/api/v1/calendar/links/` | GET | SESSION_ONLY |
+| `/api/v1/calendar/statuses/` | GET | `catalog:read` |
+| `/api/v1/collection/` | GET POST | GET `watchlist:read`; POST `watchlist:write` |
+| `/api/v1/collection/fields/` | GET PUT | GET `watchlist:read`; PUT `user:write` |
+| `/api/v1/collection/seasons/{season_item_id}/` | DELETE | `watchlist:write` |
+| `/api/v1/collection/status/{item_id}/` | GET | `watchlist:read` |
+| `/api/v1/collection/{entry_id}/` | DELETE GET PATCH | DELETE `watchlist:write`; GET `watchlist:read`; PATCH `watchlist:write` |
+| `/api/v1/collections/{source}/{group_id}/` | GET | `catalog:read` |
+| `/api/v1/collections/{source}/{group_id}/games/` | GET | `catalog:read` |
+| `/api/v1/connections/` | GET | NEVER |
+| `/api/v1/connections/device/` | GET POST | GET NEVER; POST SESSION_ONLY |
+| `/api/v1/connections/{binding_id}/direction/` | POST | NEVER |
+| `/api/v1/connections/{binding_id}/pause/` | POST | NEVER |
+| `/api/v1/consumptions/batch/` | POST | `watchlist:write` |
+| `/api/v1/consumptions/batch/{operation_id}/` | GET | `watchlist:read` |
+| `/api/v1/discover/` | GET | `catalog:read` |
+| `/api/v1/discover/hidden/` | GET POST | GET `catalog:read`; POST `catalog:write` |
+| `/api/v1/discover/refresh/` | POST | `catalog:write` |
+| `/api/v1/discover/status/` | GET | `catalog:read` |
+| `/api/v1/export/csv/` | GET | `exports:read` |
+| `/api/v1/export/letterboxd/` | GET | `exports:read` |
+| `/api/v1/export/template/` | GET | `exports:read` |
+| `/api/v1/exports/backup-status/` | GET | NEVER |
+| `/api/v1/exports/history/` | GET | `exports:read` |
+| `/api/v1/exports/schedules/` | DELETE GET POST | DELETE NEVER; GET `exports:read`; POST NEVER |
+| `/api/v1/floppy/{kind}/{public_id}/` | GET | `watchlist:read` |
+| `/api/v1/floppy/{kind}/{public_id}/fields/{field}/` | DELETE PUT | `metadata:write` |
+| `/api/v1/floppy/{kind}/{public_id}/link/` | POST | `metadata:write` |
+| `/api/v1/floppy/{kind}/{public_id}/unlink/` | POST | `metadata:write` |
+| `/api/v1/floppy/{kind}/{public_id}/watch/` | POST | `watchlist:write` |
+| `/api/v1/floppy/{kind}/{public_id}/watch/{play_type}/{play_id}/` | DELETE PATCH | `watchlist:write` |
+| `/api/v1/franchises/{source}/{group_id}/` | GET | `catalog:read` |
+| `/api/v1/franchises/{source}/{group_id}/games/` | GET | `catalog:read` |
+| `/api/v1/history/` | GET | `watchlist:read` |
+| `/api/v1/history/days/{day_key}/` | GET | `watchlist:read` |
+| `/api/v1/history/entries/{media_type}/{instance_id}/` | DELETE PATCH | `watchlist:write` |
+| `/api/v1/history/genres/` | GET | `watchlist:read` |
+| `/api/v1/history/release/` | GET | `watchlist:read` |
+| `/api/v1/history/saved-views/` | POST | `user:write` |
+| `/api/v1/history/sessions/` | GET | `watchlist:read` |
+| `/api/v1/history/{media_type}/{history_id}/` | DELETE | `watchlist:write` |
+| `/api/v1/home/` | GET | `catalog:read` |
+| `/api/v1/home/artwork/` | GET | `catalog:read` |
+| `/api/v1/home/row/{row_id}/` | GET | `catalog:read` |
+| `/api/v1/home/row/{row_id}/sort/` | POST | `catalog:write` |
+| `/api/v1/imports/activity/` | GET POST | GET `imports:read`; POST NEVER |
+| `/api/v1/imports/{service}/` | POST | `imports:write` |
+| `/api/v1/library/activity/` | GET | `watchlist:read` |
+| `/api/v1/library/bulk/collection/` | POST | `watchlist:write` |
+| `/api/v1/library/bulk/delete/` | POST | `watchlist:write` |
+| `/api/v1/library/bulk/plays/` | POST | `watchlist:write` |
+| `/api/v1/library/bulk/plays/{operation_id}/` | GET | `watchlist:read` |
+| `/api/v1/library/bulk/status/` | POST | `watchlist:write` |
+| `/api/v1/library/bulk/tags/` | POST | `watchlist:write` |
+| `/api/v1/library/deleted/` | GET | `watchlist:read` |
+| `/api/v1/library/game-groups/` | GET | `watchlist:read` |
+| `/api/v1/library/preferences/{media_type}/` | GET PATCH | GET `user:read`; PATCH `user:write` |
+| `/api/v1/library/saved-views/` | GET POST | GET `user:read`; POST `user:write` |
+| `/api/v1/library/saved-views/reorder/` | POST | `user:write` |
+| `/api/v1/library/saved-views/{view_id}/` | DELETE GET | DELETE `user:write`; GET `user:read` |
+| `/api/v1/library/share-view/` | POST | `lists:write` |
+| `/api/v1/lists/import/` | GET | `imports:read` |
+| `/api/v1/lists/import/csv/` | POST | `imports:write` |
+| `/api/v1/lists/import/mdblist/` | POST | NEVER |
+| `/api/v1/lists/import/trakt/` | POST | NEVER |
+| `/api/v1/lists/{list_id}/activity/` | GET | `lists:read` |
+| `/api/v1/lists/{list_id}/collaborators/` | GET PUT | GET `lists:read`; PUT `lists:write` |
+| `/api/v1/lists/{list_id}/export/` | GET | `lists:read` |
+| `/api/v1/lists/{list_id}/items/bulk/` | POST | `lists:write` |
+| `/api/v1/lists/{list_id}/items/order/` | PUT | `lists:write` |
+| `/api/v1/lists/{list_id}/items/ranks/` | PUT | `lists:write` |
+| `/api/v1/lists/{list_id}/items/reorder/` | POST | `lists:write` |
+| `/api/v1/lists/{list_id}/recommendations/` | GET POST | GET `lists:read`; POST `lists:write` |
+| `/api/v1/lists/{list_id}/recommendations/{recommendation_id}/{decision}/` | POST | `lists:write` |
+| `/api/v1/lists/{list_id}/smart-rules/` | GET PUT | GET `lists:read`; PUT `lists:write` |
+| `/api/v1/lists/{list_id}/smart-rules/options/` | GET | `lists:read` |
+| `/api/v1/lists/{list_id}/smart-sync/` | POST | `lists:write` |
+| `/api/v1/lists/{list_id}/sort-default/` | GET PUT DELETE | GET `lists:read`; PUT/DELETE `lists:write` |
+| `/api/v1/lists/{list_id}/tiers/` | GET PUT | GET `lists:read`; PUT `lists:write` |
+| `/api/v1/lists/{list_id}/tiers/fill/` | POST | `lists:write` |
+| `/api/v1/lists/{list_id}/tiers/fill/undo/` | POST | `lists:write` |
+| `/api/v1/lists/{list_id}/tiers/move/` | POST | `lists:write` |
+| `/api/v1/lists/{list_id}/viewers/` | GET PUT | GET `lists:read`; PUT `lists:write` |
+| `/api/v1/media/{media_type}/filter-options/` | GET | `watchlist:read` |
+| `/api/v1/media/{media_type}/item-ids/` | GET | `watchlist:read` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/activity-timeline/` | GET | `watchlist:read` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/checkin/` | GET POST | GET `watchlist:read`; POST `watchlist:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/collect/` | PUT | `watchlist:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/collection/` | DELETE PUT | `watchlist:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/collection/entries/` | GET | `watchlist:read` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/detail/` | GET | `watchlist:read` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/detail/gallery/` | GET | `metadata:read` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/episode-preview/` | GET | `watchlist:read` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/episodes/bulk/` | POST | `watchlist:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/issues/` | GET | `watchlist:read` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/metadata/` | GET | `metadata:read` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/progress-card/` | GET | `watchlist:read` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/progress/` | POST | `progress:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/provider-preference/` | GET PUT | GET `metadata:read`; PUT `metadata:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/request/` | GET POST | GET `catalog:read`; POST `catalog:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/rewatch/` | GET POST | GET `watchlist:read`; POST `watchlist:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/scores/` | GET | `watchlist:read` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/state/` | GET | `watchlist:read` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/tags/` | GET PUT | GET `watchlist:read`; PUT `watchlist:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/watch/` | DELETE POST | `watchlist:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/watched-state/` | GET PUT | GET `watchlist:read`; PUT `watchlist:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/activity-timeline/` | GET | `watchlist:read` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/collect/` | PUT | `watchlist:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/collection/entries/` | GET | `watchlist:read` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/episodes/{episode_number}/collection/` | DELETE PUT | `watchlist:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/episodes/{episode_number}/drop/` | POST | `watchlist:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/episodes/{episode_number}/score/` | PATCH | `watchlist:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/episodes/{episode_number}/watch/` | DELETE POST | `watchlist:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/metadata/` | GET | `metadata:read` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/progress-card/` | GET | `watchlist:read` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/progress/` | POST | `progress:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/rewatch/` | GET POST | GET `watchlist:read`; POST `watchlist:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/scores/` | GET | `watchlist:read` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/state/` | GET | `watchlist:read` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/{episode_number}/activity-timeline/` | GET | `watchlist:read` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/{episode_number}/collection/entries/` | GET | `watchlist:read` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/{episode_number}/metadata/` | GET | `metadata:read` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/{episode_number}/state/` | GET | `watchlist:read` |
+| `/api/v1/metadata-review/` | GET | NEVER |
+| `/api/v1/metadata-review/items/{item_id}/apply/` | POST | NEVER |
+| `/api/v1/metadata-review/items/{item_id}/candidates/` | GET | NEVER |
+| `/api/v1/metadata-review/items/{item_id}/preview/` | POST | NEVER |
+| `/api/v1/metadata-review/references/{reference_id}/` | POST | NEVER |
+| `/api/v1/metadata/items/{item_id}/` | GET PATCH | GET `metadata:read`; PATCH `metadata:write` |
+| `/api/v1/metadata/items/{item_id}/cover/` | GET POST | GET `metadata:read`; POST `metadata:write` |
+| `/api/v1/metadata/items/{item_id}/hardcover-editions/` | GET POST | GET `metadata:read`; POST `metadata:write` |
+| `/api/v1/metadata/items/{item_id}/image/` | PATCH | `metadata:write` |
+| `/api/v1/music/albums/` | GET POST | GET `music:read`; POST `music:write` |
+| `/api/v1/music/albums/{album_id}/` | DELETE GET PATCH | DELETE `music:write`; GET `music:read`; PATCH `music:write` |
+| `/api/v1/music/albums/{album_id}/plays/` | DELETE | `music:write` |
+| `/api/v1/music/albums/{album_id}/releases/` | GET POST | GET `music:read`; POST `music:write` |
+| `/api/v1/music/albums/{album_id}/sync-metadata/` | POST | `music:write` |
+| `/api/v1/music/albums/{album_id}/tracks/` | GET | `music:read` |
+| `/api/v1/music/artists/` | GET POST | GET `music:read`; POST `music:write` |
+| `/api/v1/music/artists/{artist_id}/` | DELETE GET PATCH | DELETE `music:write`; GET `music:read`; PATCH `music:write` |
+| `/api/v1/music/artists/{artist_id}/albums/` | GET | `music:read` |
+| `/api/v1/music/artists/{artist_id}/plays/` | DELETE | `music:write` |
+| `/api/v1/music/artists/{artist_id}/relations/` | GET | `music:read` |
+| `/api/v1/music/artists/{artist_id}/sync-discography/` | POST | `music:write` |
+| `/api/v1/music/artists/{artist_id}/sync-members/` | POST | `music:write` |
+| `/api/v1/music/bulk-plays/` | POST | `music:write` |
+| `/api/v1/music/songs/plays/` | POST | `music:write` |
+| `/api/v1/music/tracks/{music_id}/score/` | PATCH | `music:write` |
+| `/api/v1/music/tracks/{track_id}/` | GET | `music:read` |
+| `/api/v1/music/tracks/{track_id}/notes/` | PATCH | `music:write` |
+| `/api/v1/music/tracks/{track_id}/plays/` | GET | `music:read` |
+| `/api/v1/music/tracks/{track_id}/plays/{history_id}/` | DELETE | `music:write` |
+| `/api/v1/people/{source}/{person_id}/` | GET | `catalog:read` |
+| `/api/v1/playback/home-cards/` | GET POST | NEVER |
+| `/api/v1/playback/now-playing/` | GET | `progress:read` |
+| `/api/v1/playback/progress/` | DELETE GET PUT | DELETE `progress:write`; GET `progress:read`; PUT `progress:write` |
+| `/api/v1/podcasts/episodes/plays/` | POST | `podcasts:write` |
+| `/api/v1/podcasts/episodes/plays/{consumption_id}/` | DELETE GET PATCH | DELETE `podcasts:write`; GET `podcasts:read`; PATCH `podcasts:write` |
+| `/api/v1/podcasts/episodes/{episode_id}/` | DELETE PATCH | `podcasts:write` |
+| `/api/v1/podcasts/episodes/{episode_id}/notes/` | PATCH | `podcasts:write` |
+| `/api/v1/podcasts/episodes/{episode_id}/score/` | PATCH | `podcasts:write` |
+| `/api/v1/podcasts/lookup/{itunes_id}/` | GET | `podcasts:read` |
+| `/api/v1/podcasts/shows/` | GET POST | GET `podcasts:read`; POST `podcasts:write` |
+| `/api/v1/podcasts/shows/{show_id}/` | DELETE GET PATCH | DELETE `podcasts:write`; GET `podcasts:read`; PATCH `podcasts:write` |
+| `/api/v1/podcasts/shows/{show_id}/episodes/` | GET | `podcasts:read` |
+| `/api/v1/podcasts/shows/{show_id}/episodes/manage/` | GET POST | GET `podcasts:read`; POST `podcasts:write` |
+| `/api/v1/podcasts/shows/{show_id}/mark-all-played/` | POST | `podcasts:write` |
+| `/api/v1/providers/` | GET | NEVER |
+| `/api/v1/providers/pin/` | POST | NEVER |
+| `/api/v1/providers/{slug}/` | GET | NEVER |
+| `/api/v1/providers/{slug}/connect/` | POST | NEVER |
+| `/api/v1/providers/{slug}/connect/cancel/` | POST | NEVER |
+| `/api/v1/providers/{slug}/connect/poll/` | GET | NEVER |
+| `/api/v1/providers/{slug}/connect/start/` | POST | NEVER |
+| `/api/v1/providers/{slug}/credentials/` | DELETE PUT | NEVER |
+| `/api/v1/providers/{slug}/disconnect/` | POST | NEVER |
+| `/api/v1/providers/{slug}/file-import/` | POST | NEVER |
+| `/api/v1/providers/{slug}/forms/{form_key}/` | POST | NEVER |
+| `/api/v1/providers/{slug}/import/` | POST | NEVER |
+| `/api/v1/providers/{slug}/metadata/` | POST | NEVER |
+| `/api/v1/providers/{slug}/schedules/` | DELETE GET | NEVER |
+| `/api/v1/providers/{slug}/sync/` | POST | NEVER |
+| `/api/v1/providers/{slug}/test/` | POST | NEVER |
+| `/api/v1/recommendations/` | GET | `catalog:read` |
+| `/api/v1/scrobble/` | POST | `scrobble:write` |
+| `/api/v1/scrobble/completions/v1/` | GET, POST | `scrobble:write` |
+| `/api/v1/search/manual-entry/` | GET POST | GET `catalog:read`; POST NEVER |
+| `/api/v1/search/music/create/` | POST | `music:write` |
+| `/api/v1/search/parents/` | GET | `catalog:read` |
+| `/api/v1/search/results/` | GET | `catalog:read` |
+| `/api/v1/search/sources/` | GET | `catalog:read` |
+| `/api/v1/search/suggestions/` | GET | `catalog:read` |
+| `/api/v1/search/type/` | PUT | `catalog:write` |
+| `/api/v1/statistics/featured-person/` | POST | `statistics:write` |
+| `/api/v1/statistics/overview/` | GET | `statistics:read` |
+| `/api/v1/statistics/preferences/` | GET PATCH | GET `statistics:read`; PATCH `statistics:write` |
+| `/api/v1/statistics/refresh/` | GET | `statistics:read` |
+| `/api/v1/statistics/refresh/` | POST | `statistics:write` |
+| `/api/v1/statistics/talent/` | GET | `statistics:read` |
+| `/api/v1/studios/{source}/{studio_id}/` | GET | `catalog:read` |
+| `/api/v1/sync/bootstrap/` | POST | `sync:read` |
+| `/api/v1/sync/changes/` | GET | `sync:read` |
+| `/api/v1/sync/conflicts/` | GET | `sync:read` |
+| `/api/v1/sync/conflicts/{conflict_id}/resolve/` | POST | `sync:write` |
+| `/api/v1/sync/connections/` | GET | `sync:read` |
+| `/api/v1/sync/progress-changes/` | GET | `sync:read` |
+| `/api/v1/sync/snapshot/` | GET | `sync:read` |
+| `/api/v1/tags/` | GET POST | GET `watchlist:read`; POST `watchlist:write` |
+| `/api/v1/tags/{tag_id}/` | DELETE PATCH | `watchlist:write` |
+| `/api/v1/tasks/{task_id}/` | GET | ANY_SCOPE |
+| `/api/v1/user/about/` | GET | `user:read` |
+| `/api/v1/user/about/whats-new/` | GET | `user:read` |
+| `/api/v1/user/account/` | GET POST | NEVER |
+| `/api/v1/user/advanced/` | GET | NEVER |
+| `/api/v1/user/advanced/caches/{kind}/` | DELETE | NEVER |
+| `/api/v1/user/advanced/diagnostics/` | GET | NEVER |
+| `/api/v1/user/advanced/image-cache/` | DELETE PUT | NEVER |
+| `/api/v1/user/advanced/logs/` | GET | NEVER |
+| `/api/v1/user/advanced/server-port/` | DELETE PUT | NEVER |
+| `/api/v1/user/appearance/` | GET PUT | GET `user:read`; PUT `user:write` |
+| `/api/v1/user/cards/` | GET PUT | GET `user:read`; PUT `user:write` |
+| `/api/v1/user/cards/preview/` | POST | `user:read` |
+| `/api/v1/user/catalog-grants/` | GET POST | GET NEVER; POST SESSION_ONLY |
+| `/api/v1/user/catalog-grants/{grant_id}/` | DELETE | NEVER |
+| `/api/v1/user/home-screen/` | GET PUT | GET `user:read`; PUT `user:write` |
+| `/api/v1/user/home-screen/filter-fields/` | GET | `user:read` |
+| `/api/v1/user/home-screen/lists/` | GET | `user:read` |
+| `/api/v1/user/import-settings/` | GET PUT | GET `user:read`; PUT `user:write` |
+| `/api/v1/user/library-maintenance/` | GET POST | GET `user:read`; POST NEVER |
+| `/api/v1/user/metadata-preferences/` | GET PATCH | GET `user:read`; PATCH `user:write` |
+| `/api/v1/user/navigation/` | GET | `user:read` |
+| `/api/v1/user/notifications/` | GET PATCH | GET `user:read`; PATCH `user:write` |
+| `/api/v1/user/notifications/exclusions/` | DELETE GET POST | DELETE `user:write`; GET `user:read`; POST `user:write` |
+| `/api/v1/user/notifications/test/` | POST | `user:write` |
+| `/api/v1/user/oauth-applications/` | GET | NEVER |
+| `/api/v1/user/oauth-applications/{client_id}/` | DELETE | NEVER |
+| `/api/v1/user/onboarding/` | GET POST | GET `user:read`; POST `user:write` |
+| `/api/v1/user/preferences/` | GET PATCH | GET `user:read`; PATCH `user:write` |
+| `/api/v1/user/preferences/choices/` | GET | `user:read` |
+| `/api/v1/user/restore/` | POST | NEVER |
+| `/api/v1/user/rss/` | GET | SESSION_ONLY |
+| `/api/v1/user/rss/preview/` | GET | NEVER |
+| `/api/v1/user/sidebar/` | GET PUT | GET `user:read`; PUT `user:write` |
+| `/api/v1/user/token/` | GET | SESSION_ONLY |
+| `/api/v1/user/token/regenerate/` | POST | SESSION_ONLY |
+| `/api/v1/user/tokens/` | GET POST | GET NEVER; POST SESSION_ONLY |
+| `/api/v1/user/tokens/{token_id}/` | DELETE | NEVER |
+| `/api/v1/videos/{source}/{media_id}/associations/` | GET POST | GET `watchlist:read`; POST `watchlist:write` |
+| `/api/v1/videos/{source}/{media_id}/associations/{association_id}/` | DELETE | `watchlist:write` |
+| `/api/v1/videos/{source}/{media_id}/game/` | DELETE GET PATCH PUT | DELETE `watchlist:write`; GET `watchlist:read`; PATCH `watchlist:write`; PUT `watchlist:write` |
+| `/api/v1/videos/{source}/{media_id}/plays/` | GET POST | GET `watchlist:read`; POST `watchlist:write` |
+| `/api/v1/videos/{source}/{media_id}/plays/{external_id}/` | DELETE | `watchlist:write` |
+
 ## Adding an endpoint
 
 1. Add the route and view as usual.
@@ -181,3 +522,19 @@ Treat it as "seen recently", not as a request log.
 
 If no existing scope fits, add one to `SCOPE_DESCRIPTIONS` and document it here.
 Do not reach for `ANY_SCOPE` to avoid the decision.
+
+### Permanent movie, show, season and episode addresses
+
+Video detail and stored metadata responses include `field_selection` entries with the displayed value, origin, provider and language. A value from a related source can also include its typed Floppy address. `metadata_active_fields` lists the fields to apply over legacy presentation. `provider_ratings` keeps each visible provider's score, scale and vote count together. Public views use public defaults.
+
+Read or PATCH `/api/v1/user/metadata-preferences/` to manage `default_order`, individual `field_orders` and `rating_visibility`. Each submitted field order replaces that field's priority list. An empty list restores the default. The preference and provider keys appear in the verified OpenAPI schema. A viewer with `metadata:write` and an owned record can PUT a single `value` at the supplied `metadata_field_url_template`. An empty string explicitly displays a blank. DELETE the same URL to restore the normal selection. Both operations return the updated private projection.
+
+The existing item metadata PATCH also saves supported display fields privately for an ordinary video catalog record. Manual Items and the viewer's explicit Custom provider retain their shared editing behavior. An archived Floppy address retains its original source label and the viewer's existing overrides. Its owner can clear an existing override while the address remains visible. New overrides require a live, owned Item.
+
+The typed resource is `/api/v1/floppy/{kind}/{uuid}/`. It reads the saved Item and cached provider data without contacting a catalog. Stored public shows and seasons retain the published children in their own library and episode order. Public reads see only public catalogue metadata or an exact item in the supplied public list. A signed-in read uses `watchlist:read`. Detail responses include the original bookmark, the viewer's permitted relationship and edition choices, and action URLs. Links and controls are filtered by both account and token authority. An unavailable source retains its original title and address.
+
+The `link/` and `unlink/` operations require `metadata:write`. Both endpoints of a personal correction must be in the viewer's own records or lists. A shared decision also requires the Django permission `app.manage_floppy_catalog`. Supply the other Floppy UUID in `target`, a `relationship` of `title`, `edition`, `version` or `part`, and a `scope` of `personal` or `shared`. Parts are directional, from the package to its part. An edition link identifies selectable alternatives. A version link states that two provider records refer to the same edition.
+
+Use `relationship: source`, `scope: personal` and an integer `source_reference_id` in place of `target` to attach or detach an imported server record. The caller must own that reference. A detach must name its original or current authorized title.
+
+Use `watchlist:write` and POST `watch/` for an individual movie or episode. Supply `operation_id` to retry the same watch and `played_at` to set its date. An ambiguous edition returns HTTP 409 with `code: edition_required`. Resubmit with an available edition UUID. The play retains its original Floppy address through a later split. PATCH or DELETE the returned `play_url` to change that instance's date or remove it. Its address qualifies the integer play ID with the storage type (`movieplay`, `episode` or `anime`). Each request checks the original viewer's entitlement to the play. Show and season reads can publish the permanent addresses of individually available children.

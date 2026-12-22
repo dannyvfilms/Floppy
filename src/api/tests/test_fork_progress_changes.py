@@ -80,6 +80,22 @@ class ProgressChangeRecordingTests(FloppyApiTestCase):
 class ProgressChangeFeedTests(FloppyApiTestCase):
     """The feed pages in server order and reports its retained range."""
 
+    def test_both_legacy_feeds_reject_negative_page_sizes(self):
+        for url in (FEED, "/api/v1/sync/changes/"):
+            with self.subTest(url=url):
+                response = self.client.get(url, {"limit": -1}, **self.auth_headers)
+                self.assertEqual(response.status_code, HTTP.BAD_REQUEST)
+                self.assertEqual(response.json()["detail"], "limit must be non-negative.")
+
+    def test_zero_page_size_does_not_advertise_another_page(self):
+        for url in (FEED, "/api/v1/sync/changes/"):
+            with self.subTest(url=url):
+                response = self.client.get(url, {"limit": 0}, **self.auth_headers)
+                self.assertEqual(response.status_code, HTTP.OK)
+                self.assertEqual(response.json()["results"], [])
+                self.assertEqual(response.json()["next_cursor"], 0)
+                self.assertFalse(response.json()["has_more"])
+
     def setUp(self):
         """Create changes to read back."""
         super().setUp()

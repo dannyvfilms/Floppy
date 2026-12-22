@@ -15,6 +15,8 @@ from django.utils import timezone
 from app.log_safety import redact_secrets
 from app.models import TV, Episode, Item, Movie, Season, Status
 from app.services.episode_scores import rate_episode
+from app.services.floppy_identity import set_relationship
+from integrations import pending_auth
 from integrations.imports.helpers import decrypt, encrypt
 from integrations.models import (
     CAPABILITY_RATING_PUSH,
@@ -30,6 +32,7 @@ from integrations.state.identity import activate_binding, get_or_create_binding
 from integrations.state.ratings import rating_edit
 from integrations.tasks._ratings import _latest_rating, export_tmdb_ratings
 from integrations.tmdb_api import TMDbAuthError, TMDbClient
+from lists.models import CustomList, CustomListItem
 
 
 class RatingSyncTestCase(TestCase):
@@ -201,6 +204,46 @@ class DirectRatingTests(RatingSyncTestCase):
         )
         self.assertEqual(response.status_code, 200, response.content[:300])
         self.assertEqual(OutboundStateDelivery.objects.get().rating, Decimal("6.3"))
+
+    def test_linked_list_season_rating_records_edits_for_the_exact_tracker(self):
+        season, _ = self.episode_fixture()
+        listed = Item.objects.create(
+            source="tvdb",
+            media_type="season",
+            media_id="200",
+            season_number=2,
+        )
+        custom_list = CustomList.objects.create(owner=self.user, name="Series")
+        CustomListItem.objects.create(custom_list=custom_list, item=listed)
+        set_relationship(
+            self.user, listed.floppy_identity, season.item.floppy_identity, "link"
+        )
+        headers = {"HTTP_X_API_KEY": self.user.token}
+        response = self.client.get(
+            reverse("api_list_detail", args=[custom_list.pk]), **headers
+        )
+        self.assertEqual(response.status_code, 200)
+        (row,) = response.json()["items"]["results"]
+
+        for rating in (7.5, 7.5, None):
+            body = {"score": rating}
+            response = self.client.patch(
+                row["tracking_address"],
+                body,
+                content_type="application/json",
+                **headers,
+            )
+            self.assertEqual(response.status_code, 200, response.content)
+            season.refresh_from_db()
+            self.assertEqual(season.score, rating)
+            self.assertEqual(RatingSyncEdit.objects.get(item=season.item).score, rating)
+
+        first, last = OutboundStateDelivery.objects.order_by("pk")
+        self.assertEqual(
+            (first.item_id, first.rating, first.status),
+            (season.item_id, Decimal("7.5"), "superseded"),
+        )
+        self.assertEqual((last.item_id, last.rating), (season.item_id, None))
 
     def test_repeated_api_decimal_score_is_not_a_fresh_rating(self):
         url = reverse("api_media_detail", args=["movie", "tmdb", "550"])
@@ -589,14 +632,12 @@ class ConnectionTests(RatingSyncTestCase):
 
     def authorization(self, **overrides):
         """Store a pending authorization just as the start view does."""
-        session = self.client.session
-        session["tmdb_auth"] = {
+        pending_auth.put("tmdb_auth", self.user.pk, {
             "request_token": "approved-token",
             "user_id": self.user.pk,
             "expires_at": (timezone.now() + timedelta(minutes=30)).timestamp(),
             **overrides,
-        }
-        session.save()
+        })
 
     def callback(self, **overrides):
         """Return to the real callback route."""
@@ -625,7 +666,7 @@ class ConnectionTests(RatingSyncTestCase):
                 "https://www.themoviedb.org/authenticate/request-123?"
             )
         )
-        self.assertEqual(self.client.session["tmdb_auth"]["user_id"], self.user.pk)
+        self.assertEqual(pending_auth.get("tmdb_auth", self.user.pk)["user_id"], self.user.pk)
 
     def test_start_accepts_tmdb_utc_expiry_format(self):
         expiry = (timezone.now() + timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S UTC")
@@ -636,7 +677,7 @@ class ConnectionTests(RatingSyncTestCase):
         ):
             response = self.client.post(reverse("tmdb_connect"))
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(self.client.session["tmdb_auth"]["request_token"], "utc-token")
+        self.assertEqual(pending_auth.get("tmdb_auth", self.user.pk)["request_token"], "utc-token")
 
     def test_invalid_or_expired_provider_expiry_does_not_start_authorization(self):
         for expiry in [
@@ -656,7 +697,7 @@ class ConnectionTests(RatingSyncTestCase):
             ):
                 response = self.client.post(reverse("tmdb_connect"))
             self.assertEqual(response.url, reverse("provider_detail", args=["tmdb"]) + "?tab=connection")
-            self.assertNotIn("tmdb_auth", self.client.session)
+            self.assertIsNone(pending_auth.get("tmdb_auth", self.user.pk))
 
     def test_callback_encrypts_session_and_does_not_enable_sync(self):
         self.authorization()
@@ -674,7 +715,7 @@ class ConnectionTests(RatingSyncTestCase):
         self.assertEqual(decrypt(self.account.session_id), "new-private-session")
         self.assertEqual(self.account.account_id, "43")
         self.assertFalse(self.user.sync_bindings.filter(status="active").exists())
-        self.assertNotIn("tmdb_auth", self.client.session)
+        self.assertIsNone(pending_auth.get("tmdb_auth", self.user.pk))
 
     def test_mismatched_expired_denied_and_other_user_tokens_do_not_exchange(self):
         scenarios = [

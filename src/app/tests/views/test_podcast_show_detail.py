@@ -47,7 +47,10 @@ class PodcastShowDetailWebsiteLinkTests(TestCase):
             website_url="https://example.com/show/episode-one",
         )
 
-        response = self.client.get(reverse("podcast_show_detail", args=[show.id]))
+        response = self.client.get(
+            reverse("podcast_show_detail", args=[show.id]),
+            follow=True,
+        )
 
         self.assertContains(response, "https://example.com/show")
         self.assertContains(response, "https://example.com/show/episode-one")
@@ -63,7 +66,10 @@ class PodcastShowDetailWebsiteLinkTests(TestCase):
             title="Episode Without A Link",
         )
 
-        response = self.client.get(reverse("podcast_show_detail", args=[show.id]))
+        response = self.client.get(
+            reverse("podcast_show_detail", args=[show.id]),
+            follow=True,
+        )
 
         self.assertNotContains(response, "Visit show website")
         self.assertNotContains(response, "Episode website")
@@ -110,6 +116,268 @@ class CompletedPlaysByPodcastIdTests(TestCase):
             [record.end_date for record in newest],
             [record.end_date for record in everything[:10]],
         )
+
+
+class PodcastDisplayAdapterTests(TestCase):
+    """The shared adapters carry what the song-style template reads."""
+
+    def test_episode_adapter_formats_duration_and_runtime(self):
+        from datetime import UTC, datetime
+
+        from app.podcast_views import PodcastEpisodeAdapter
+
+        show = PodcastShow.objects.create(
+            podcast_uuid="adapter-show",
+            title="Adapter Show",
+        )
+        episode = PodcastEpisode.objects.create(
+            show=show,
+            episode_uuid="adapter-episode",
+            title="Adapter Episode",
+            description="An episode description",
+            duration=1577,
+            published=datetime(2024, 1, 1, tzinfo=UTC),
+        )
+
+        adapter = PodcastEpisodeAdapter(episode)
+
+        self.assertEqual(adapter.title, "Adapter Episode")
+        self.assertEqual(adapter.description, "An episode description")
+        self.assertEqual(adapter.duration_formatted, "26:17")
+        self.assertEqual(adapter.runtime_minutes, 26)
+        self.assertEqual(adapter.episode_uuid, "adapter-episode")
+
+    def test_episode_adapter_leaves_unknown_duration_empty(self):
+        from app.podcast_views import PodcastEpisodeAdapter
+
+        show = PodcastShow.objects.create(
+            podcast_uuid="adapter-no-duration",
+            title="Adapter Show",
+        )
+        episode = PodcastEpisode.objects.create(
+            show=show,
+            episode_uuid="adapter-no-duration-episode",
+            title="Adapter Episode",
+        )
+
+        adapter = PodcastEpisodeAdapter(episode)
+
+        self.assertIsNone(adapter.duration_formatted)
+        self.assertEqual(adapter.runtime_minutes, "")
+
+
+class PodcastHistoryWrapperTests(TestCase):
+    """The shared wrapper aggregates every tracking row for one episode."""
+
+    def test_wrapper_merges_plays_newest_first_and_finds_in_progress(self):
+        from datetime import UTC, datetime
+
+        from app.models import Item, Podcast, PodcastPlay, Status
+        from app.podcast_views import (
+            completed_plays_by_podcast_id,
+            podcast_history_wrapper,
+        )
+        from app.services.podcast_plays import service_write
+
+        user = get_user_model().objects.create_user(username="wrapper")
+        show = PodcastShow.objects.create(
+            podcast_uuid="wrapper-show",
+            title="Wrapper Show",
+        )
+        episode = PodcastEpisode.objects.create(
+            show=show,
+            episode_uuid="wrapper-episode",
+            title="Wrapper Episode",
+        )
+        item = Item.objects.create(
+            media_id=episode.episode_uuid,
+            source=Sources.POCKETCASTS.value,
+            media_type=MediaTypes.PODCAST.value,
+            title=episode.title,
+        )
+        with service_write():
+            older = Podcast.objects.create(
+                item=item,
+                user=user,
+                show=show,
+                episode=episode,
+                status=Status.COMPLETED.value,
+                end_date=datetime(2024, 1, 1, tzinfo=UTC),
+            )
+            newer = Podcast.objects.create(
+                item=item,
+                user=user,
+                show=show,
+                episode=episode,
+                status=Status.COMPLETED.value,
+                end_date=datetime(2024, 1, 1, tzinfo=UTC),
+            )
+            active = Podcast.objects.create(
+                item=item,
+                user=user,
+                show=show,
+                episode=episode,
+                status=Status.IN_PROGRESS.value,
+            )
+        PodcastPlay.objects.create(
+            podcast=older,
+            end_date=datetime(2024, 1, 2, tzinfo=UTC),
+        )
+        PodcastPlay.objects.create(
+            podcast=newer,
+            end_date=datetime(2024, 3, 4, tzinfo=UTC),
+        )
+
+        plays = completed_plays_by_podcast_id({older.id, newer.id, active.id})
+        wrapper = podcast_history_wrapper([older, newer, active], item, plays)
+
+        self.assertEqual(wrapper.id, older.id)
+        self.assertEqual(wrapper.in_progress_instance_id, active.id)
+        self.assertTrue(wrapper.has_in_progress_entry)
+        self.assertEqual(wrapper.completed_play_count, 2)
+        self.assertEqual(
+            [play.end_date for play in wrapper.history.all()],
+            [
+                datetime(2024, 3, 4, tzinfo=UTC),
+                datetime(2024, 1, 2, tzinfo=UTC),
+            ],
+        )
+
+
+class PodcastShowPageHistoryTests(TestCase):
+    """The show page and the track modal share one newest-first history."""
+
+    def test_show_page_aggregates_every_tracking_row_newest_first(self):
+        from datetime import UTC, datetime
+
+        from app.models import Item, Podcast, PodcastPlay, Status
+        from app.services.podcast_plays import service_write
+
+        user = get_user_model().objects.create_user(username="show-history")
+        self.client.force_login(user)
+        show = PodcastShow.objects.create(
+            podcast_uuid="show-history",
+            title="Show History",
+            image="https://example.com/show.jpg",
+            rss_feed_url="",
+        )
+        episode = PodcastEpisode.objects.create(
+            show=show,
+            episode_uuid="show-history-episode",
+            title="Episode One",
+            duration=1800,
+        )
+        item = Item.objects.create(
+            media_id=episode.episode_uuid,
+            source=Sources.POCKETCASTS.value,
+            media_type=MediaTypes.PODCAST.value,
+            title=episode.title,
+        )
+        with service_write():
+            older = Podcast.objects.create(
+                item=item,
+                user=user,
+                show=show,
+                episode=episode,
+                status=Status.COMPLETED.value,
+                end_date=datetime(2024, 1, 1, tzinfo=UTC),
+            )
+            newer = Podcast.objects.create(
+                item=item,
+                user=user,
+                show=show,
+                episode=episode,
+                status=Status.COMPLETED.value,
+                end_date=datetime(2024, 1, 1, tzinfo=UTC),
+            )
+        PodcastPlay.objects.create(
+            podcast=older,
+            end_date=datetime(2024, 1, 2, tzinfo=UTC),
+        )
+        PodcastPlay.objects.create(
+            podcast=newer,
+            end_date=datetime(2024, 3, 4, tzinfo=UTC),
+        )
+
+        response = self.client.get(
+            reverse(
+                "media_details",
+                kwargs={
+                    "source": Sources.POCKETCASTS.value,
+                    "media_type": MediaTypes.PODCAST.value,
+                    "media_id": show.podcast_uuid,
+                    "title": "show-history",
+                },
+            ),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        wrapper = response.context["media"]["episodes"][0]["music_wrapper"]
+        self.assertEqual(wrapper.completed_play_count, 2)
+        self.assertEqual(
+            [play.end_date for play in wrapper.history.all()],
+            [
+                datetime(2024, 3, 4, tzinfo=UTC),
+                datetime(2024, 1, 2, tzinfo=UTC),
+            ],
+        )
+
+
+class PodcastSaveFragmentTests(TestCase):
+    """The post-save fragment uses the same episode row as the page."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="fragment",
+            password="12345",
+        )
+        self.client.force_login(self.user)
+        self.show = PodcastShow.objects.create(
+            podcast_uuid="fragment-show",
+            title="Fragment Show",
+            image="https://example.com/show.jpg",
+        )
+        self.episode = PodcastEpisode.objects.create(
+            show=self.show,
+            episode_uuid="fragment-episode",
+            title="Fragment Episode",
+            description="Fragment description",
+            image="https://example.com/episode.jpg",
+            duration=1577,
+            episode_number=3,
+        )
+        self.url = reverse("podcast_save")
+
+    def _save(self, **extra):
+        return self.client.post(
+            self.url,
+            {
+                "show_id": self.show.id,
+                "episode_id": self.episode.id,
+                "episode_uuid": self.episode.episode_uuid,
+                **extra,
+            },
+            headers={"hx-request": "true"},
+        )
+
+    def test_fragment_carries_the_shared_episode_details(self):
+        response = self._save()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Fragment description")
+        self.assertContains(response, "https://example.com/episode.jpg")
+        self.assertContains(response, "26:17")
+        self.assertContains(response, '"runtimeMinutes": "26"')
+        self.assertContains(response, "Played once")
+
+    def test_fragment_keeps_show_artwork_when_the_episode_has_none(self):
+        self.episode.image = ""
+        self.episode.save(update_fields=["image"])
+
+        response = self._save()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "https://example.com/show.jpg")
 
 
 class PodcastShowDetailRssRefreshTests(TestCase):
@@ -171,3 +439,263 @@ class PodcastShowDetailRssRefreshTests(TestCase):
             refresh_podcast_show_from_rss_task(self.show.id + 999)
 
         refresh.assert_called_once()
+
+
+def build_long_show(user, size, *, prefix="long"):
+    """Return a show with ``size`` episodes, every other one listened to.
+
+    One listen in ten is a repeat. Shared with the detail-page census
+    (assignment 49), so keep it cheap: bulk inserts, no signals.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    from app.models import Item, Podcast, Status
+
+    show = PodcastShow.objects.create(
+        podcast_uuid=f"{prefix}-{size}",
+        source=Sources.POCKETCASTS.value,
+        title=f"Long Show {size}",
+        image="https://example.com/show.jpg",
+    )
+    base = datetime(2015, 1, 1, tzinfo=UTC)
+    PodcastEpisode.objects.bulk_create(
+        [
+            PodcastEpisode(
+                show=show,
+                episode_uuid=f"{prefix}-{size}-ep-{index}",
+                title=f"Episode {index}",
+                published=None if index % 97 == 0 else base + timedelta(days=index),
+                duration=1800 + index,
+                episode_number=index,
+            )
+            for index in range(size)
+        ],
+    )
+    listened = list(PodcastEpisode.objects.filter(show=show).order_by("id"))[::2]
+    Item.objects.bulk_create(
+        [
+            Item(
+                media_id=episode.episode_uuid,
+                source=Sources.POCKETCASTS.value,
+                media_type=MediaTypes.PODCAST.value,
+                title=episode.title,
+                image=show.image,
+            )
+            for episode in listened
+        ],
+    )
+    items = {
+        item.media_id: item
+        for item in Item.objects.filter(
+            media_id__in=[episode.episode_uuid for episode in listened],
+        )
+    }
+    rows = []
+    for index, episode in enumerate(listened):
+        completed = bool(index % 3)
+        rows.append(
+            Podcast(
+                item=items[episode.episode_uuid],
+                user=user,
+                show=show,
+                episode=episode,
+                status=Status.COMPLETED.value if completed else Status.IN_PROGRESS.value,
+                progress=30,
+                end_date=base + timedelta(days=index) if completed else None,
+            ),
+        )
+        if index % 10 == 0:
+            rows.append(
+                Podcast(
+                    item=items[episode.episode_uuid],
+                    user=user,
+                    show=show,
+                    episode=episode,
+                    status=Status.COMPLETED.value,
+                    progress=45,
+                    end_date=base + timedelta(days=index, hours=5),
+                ),
+            )
+    Podcast.objects.bulk_create(rows)
+    return show
+
+
+class PodcastShowPageBoundedTests(TestCase):
+    """A show's page costs the same however long its catalogue is.
+
+    The old show page listed every episode and compared each with every
+    listen, so a 2,000-episode show took 16 to 18 seconds.
+    """
+
+    PAGE_SIZE = 20
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = get_user_model().objects.create_user(username="bounded")
+        cls.short_show = build_long_show(cls.user, 50, prefix="short")
+        cls.long_show = build_long_show(cls.user, 500)
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.client.force_login(self.user)
+
+    def _page(self, show):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        url = reverse("podcast_show_detail", args=[show.id])
+        self.client.get(url, follow=True)  # first view creates the page's Items
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get(url, follow=True)
+        self.assertEqual(response.status_code, 200)
+        return response, len(queries.captured_queries)
+
+    def test_old_url_redirects_to_the_one_show_page(self):
+        from app.podcast_views import podcast_show_url
+
+        response = self.client.get(
+            reverse("podcast_show_detail", args=[self.long_show.id]),
+        )
+
+        self.assertRedirects(
+            response,
+            podcast_show_url(self.long_show),
+            fetch_redirect_response=False,
+        )
+        self.assertIn(self.long_show.podcast_uuid, response.url)
+
+    def test_long_show_renders_one_page_of_episodes(self):
+        response, _ = self._page(self.long_show)
+
+        self.assertEqual(
+            response.content.count(b"episode-card"),
+            self.PAGE_SIZE,
+        )
+        self.assertContains(response, "page=2&page_size=20&format=html")
+
+    def test_long_show_costs_the_same_queries_as_a_short_one(self):
+        _, short_queries = self._page(self.short_show)
+        _, long_queries = self._page(self.long_show)
+
+        self.assertEqual(long_queries, short_queries)
+        self.assertLessEqual(long_queries, 60)
+
+    def test_totals_cover_the_whole_catalogue(self):
+        from app.models import Podcast
+
+        response, _ = self._page(self.long_show)
+        listens = list(Podcast.objects.filter(user=self.user, show=self.long_show))
+
+        self.assertEqual(response.context["total_episodes"], 500)
+        self.assertEqual(response.context["total_listened"], len(listens))
+        self.assertEqual(
+            response.context["total_minutes"],
+            sum(listen.progress for listen in listens),
+        )
+
+    def test_play_stats_match_the_listens(self):
+        from app.models import Podcast, Status
+
+        response, _ = self._page(self.long_show)
+        listens = list(Podcast.objects.filter(user=self.user, show=self.long_show))
+        stats = response.context["play_stats"]
+        minutes = sum(listen.progress for listen in listens)
+
+        self.assertEqual(
+            stats["first_played"],
+            min(
+                listen.start_date or listen.end_date or listen.created_at
+                for listen in listens
+            ),
+        )
+        self.assertEqual(
+            stats["last_played"],
+            max(
+                listen.end_date or listen.start_date or listen.created_at
+                for listen in listens
+            ),
+        )
+        self.assertEqual(stats["total_minutes"], minutes)
+        self.assertEqual(stats["total_hours"], minutes // 60)
+        self.assertEqual(stats["total_minutes_remainder"], minutes % 60)
+        self.assertEqual(
+            stats["total_plays"],
+            sum(
+                1
+                for listen in listens
+                if listen.end_date or listen.status == Status.COMPLETED.value
+            ),
+        )
+
+    def test_first_page_is_newest_first_with_undated_last(self):
+        from app.podcast_views import ordered_episodes
+
+        response, _ = self._page(self.long_show)
+        expected = [
+            episode.title for episode in ordered_episodes(self.long_show)[: self.PAGE_SIZE]
+        ]
+
+        self.assertEqual(
+            [episode["title"] for episode in response.context["episodes"]],
+            expected,
+        )
+        self.assertEqual(expected[0], "Episode 499")
+        last = list(ordered_episodes(self.long_show))[-1]
+        self.assertIsNone(last.published)
+
+    def test_unlistened_show_has_no_stats(self):
+        other = get_user_model().objects.create_user(username="newcomer")
+        self.client.force_login(other)
+
+        response, _ = self._page(self.long_show)
+
+        self.assertEqual(response.context["total_listened"], 0)
+        self.assertEqual(response.context["total_minutes"], 0)
+        self.assertIsNone(response.context["play_stats"])
+        self.assertFalse(response.context["user_medias"])
+
+
+class PodcastShowSaveRedirectTests(TestCase):
+    """Saving or removing a show without a return URL lands on its page."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="saver")
+        self.client.force_login(self.user)
+        self.show = PodcastShow.objects.create(
+            podcast_uuid="save-redirect-show",
+            source=Sources.GPODDER.value,
+            title="Save Redirect",
+        )
+
+    def test_save_and_delete_redirect_to_the_show_page(self):
+        from app.models import PodcastShowTracker, Status
+        from app.podcast_views import podcast_show_url
+
+        saved = self.client.post(
+            reverse("podcast_show_save"),
+            {"show_id": self.show.id, "status": Status.IN_PROGRESS.value},
+        )
+        self.assertTrue(
+            PodcastShowTracker.objects.filter(user=self.user, show=self.show).exists(),
+        )
+        removed = self.client.post(
+            reverse("podcast_show_delete"),
+            {"show_id": self.show.id},
+        )
+
+        for response in (saved, removed):
+            self.assertRedirects(
+                response,
+                podcast_show_url(self.show),
+                fetch_redirect_response=False,
+            )
+        self.assertIn("/gpodder/", podcast_show_url(self.show))
+
+    def test_unrouted_source_opens_under_pocket_casts(self):
+        from app.podcast_views import podcast_show_url
+
+        self.show.source = Sources.PLEX.value
+
+        self.assertIn("/pocketcasts/", podcast_show_url(self.show))

@@ -59,7 +59,9 @@
               </div>
 
               {# History #}
-              <div x-data="{ historyOpen: false }">
+              {# The Edit action swaps a track modal (x-show="trackOpen") into the history overlay, so both flags live here. Closing that modal closes the overlay. #}
+              <div x-data="{ historyOpen: false, trackOpen: true }"
+                   x-effect="if (!trackOpen) { historyOpen = false; trackOpen = true }">
                 <button class="p-2 bg-amber-600 hover:bg-amber-700 text-white rounded-full transition duration-300 cursor-pointer"
                         title="{% translate "View your activity history" %}"
                         hx-get="{% media_view_url 'history_modal' episode.item %}"
@@ -100,7 +102,7 @@
 
 {% if has_more|default:False and next_page|default:None %}
   {# Infinite scroll trigger for next page #}
-  <div hx-get="{% url 'podcast_episodes_api' show_id %}?page={{ next_page }}&page_size=20&format=html"
+  <div hx-get="{% url 'podcast_episodes_api' show_id %}?page={{ next_page }}&page_size=20&format=html{% if episode_sort %}&episode_sort={{ episode_sort }}&episode_direction={{ episode_direction }}{% endif %}"
        hx-trigger="revealed threshold:200px"
        hx-target="#episodes-list"
        hx-swap="beforeend"

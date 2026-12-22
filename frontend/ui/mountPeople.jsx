@@ -1,6 +1,52 @@
 import React, { useEffect, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { PeopleView } from '../pages/PeopleView';
+import { ListPeople } from './ListPeople';
+import { personCardModel } from './cardModels';
+import { MediaCard } from './MediaCard.web';
+import { shelfCardWidth } from './HomeShelves';
+import { rootStyle } from './rootStyle.web';
+import { createWebRequest } from './webRequest.web';
+import { useDeferredYoutubeWatch } from './useDeferredYoutubeWatch';
+import { TagAssignmentDialog } from './TagManagement';
+import { FilterBar } from './FilterBar';
+import { applyGameGroupFilterIntent, gameGroupHref } from './gameGroupFilters';
+import { createPersonTagActions, createPersonTagStore } from './personTagsCore';
+import { usePersonTags } from './usePersonTags';
+import { videoGamePath, videoGameRequest } from './detailSecondaryModel';
+import { PersonalMediaList } from './People';
+
+const request = createWebRequest();
+
+// The talent poller swaps the hero out of band, which mounts a fresh island.
+// The tag store lives outside it, so an open tag sheet, a write in flight and
+// the latest membership survive the swap instead of being rebuilt stale.
+const personTagStores = new Map();
+
+function personTagStore(props) {
+  const info = props.personTags;
+  if (!info) return null;
+  const key = `${props.person?.sourceUrl || props.person?.name}|${info.urls.favorite}`;
+  let entry = personTagStores.get(key);
+  if (!entry) {
+    const [, source, personId] = info.urls.favorite.match(/people\/([^/]+)\/([^/]+)\/favorite/) || [];
+    entry = createPersonTagStore(info, createPersonTagActions(
+      createWebRequest({ csrfToken: csrfFromCookie() }),
+      { source: decodeURIComponent(source), personId: decodeURIComponent(personId) },
+    ));
+    personTagStores.set(key, entry);
+  }
+  return entry;
+}
+
+function csrfFromCookie() {
+  const match = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : '';
+}
+
+function rejectVideoGame(video, mode) {
+  return createWebRequest({ csrfToken: csrfFromCookie() })(videoGamePath(video), videoGameRequest(mode));
+}
 
 const canvas = document.createElement('canvas');
 canvas.width = canvas.height = 1;
@@ -19,7 +65,7 @@ function resolveColor(value, fallback) {
 }
 
 function readPalette() {
-  const css = getComputedStyle(document.documentElement);
+  const css = rootStyle();
   const token = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
   const color = (name, fallback) => resolveColor(token(name, fallback), fallback);
   return {
@@ -36,6 +82,8 @@ function readPalette() {
     accentContrast: '#ffffff',
     link: color('--color-link', '#818cf8'),
     star: '#facc15',
+    favorite: color('--color-favorite', '#fb7185'),
+    danger: color('--color-danger', '#ef4444'),
     placeholder: color('--color-surface-strong', '#3f3f46'),
     chipBackground: 'rgba(24, 24, 27, 0.92)',
     chipText: '#ffffff',
@@ -75,6 +123,14 @@ function readCollapsed(key) {
 
 function CastRail({ props, palette }) {
   const [collapsed, setCollapsed] = useState(() => readCollapsed(props.collapseKey));
+  const [width, setWidth] = useState(() => shelfCardWidth(window.innerWidth, document.body.dataset.mobileGrid));
+  useEffect(() => {
+    const update = () => setWidth(shelfCardWidth(window.innerWidth, document.body.dataset.mobileGrid));
+    window.addEventListener('resize', update);
+    const observer = new MutationObserver(update);
+    observer.observe(document.body, { attributes: true, attributeFilter: ['data-mobile-grid'] });
+    return () => { window.removeEventListener('resize', update); observer.disconnect(); };
+  }, []);
   useEffect(() => {
     if (!props.collapseKey) return;
     try {
@@ -92,7 +148,8 @@ function CastRail({ props, palette }) {
     labels={props.labels}
     palette={palette}
     web
-    castWidth={128}
+    castWidth={width}
+    renderPersonCard={person => <MediaCard variant="grid" model={personCardModel(person)} />}
     viewAll={viewAll}
     collapsible={Boolean(props.collapseKey)}
     collapsed={props.collapseKey ? collapsed : undefined}
@@ -102,6 +159,7 @@ function CastRail({ props, palette }) {
 
 function Adapter({ props }) {
   const [palette, setPalette] = useState(readPalette);
+  const youtubeWatch = useDeferredYoutubeWatch(props.youtubeWatchUrl, request);
 
   useEffect(() => {
     const update = () => setPalette(readPalette());
@@ -115,6 +173,14 @@ function Adapter({ props }) {
     };
   }, []);
 
+  if (props.kind === 'listPeople') {
+    return <ListPeople
+      people={props.people}
+      title={props.title}
+      palette={palette}
+      onOpen={person => window.location.assign(person.url)} />;
+  }
+
   if (props.kind === 'cast') {
     return <CastRail props={props} palette={palette} />;
   }
@@ -122,11 +188,18 @@ function Adapter({ props }) {
   if (props.kind === 'extras') {
     return <PeopleView
       part="extras"
+      variant="web"
       gameLengths={props.gameLengths}
-      youtubeWatch={props.youtubeWatch}
+      youtubeWatch={youtubeWatch}
+      playedLabel={props.playedLabel}
       labels={props.labels}
       palette={palette}
+      onOpenVideo={item => openInternal(item.href)} onRejectVideo={rejectVideoGame}
       onOpenSource={openExternal} />;
+  }
+
+  if (props.kind === 'game_group') {
+    return <GameGroupHero props={props} palette={palette} />;
   }
 
   if (props.kind === 'studio') {
@@ -140,11 +213,54 @@ function Adapter({ props }) {
       headingLevel={props.headingLevel}
       sourcePlacement={props.sourcePlacement}
       showBiography={props.showBiography}
+      hideArtwork={props.hideArtwork}
+      notice={props.notice}
       onOpenWebsite={openExternal} />;
   }
 
+  return <PersonIntroWithTags props={props} palette={palette} />;
+}
+
+function GameGroupHero({ props, palette }) {
+  const [filters, setFilters] = useState(() => props.filterBar?.filters || null);
+  useEffect(() => {
+    if (props.filterBar?.filters) setFilters(props.filterBar.filters);
+  }, [props.filterBar]);
+  const change = intent => {
+    const next = applyGameGroupFilterIntent(filters, intent);
+    setFilters(next);
+    const href = gameGroupHref(props.baseUrl, next);
+    if (href) window.location.assign(href);
+  };
+  const toolbar = props.filterBar && filters ? <FilterBar variant="toolbar" showClear={false}
+    filters={filters} options={props.filterBar.options} labels={props.filterBar.labels}
+    palette={palette} onChange={change} /> : undefined;
   return <PeopleView
     part="hero"
+    kind="studio"
+    studio={props.studio}
+    counts={props.counts}
+    labels={props.labels}
+    palette={palette}
+    headingLevel={props.headingLevel}
+    sourcePlacement={props.sourcePlacement}
+    showBiography={props.showBiography}
+    hideArtwork={props.hideArtwork}
+    notice={props.notice}
+    toolbar={toolbar}
+    onOpenWebsite={openExternal} />;
+}
+
+function PersonIntroWithTags({ props, palette }) {
+  const store = personTagStore(props);
+  // A fresh server render carries the same rows; take it outside render.
+  useEffect(() => { store?.replaceFromServer(props.personTags); }, [store, props.personTags]);
+  const tagState = usePersonTags(store || emptyStore);
+  const tags = store ? tagState : null;
+  return <>
+    <PeopleView
+    part="hero"
+    variant="web"
     kind="person"
     person={props.person}
     counts={props.counts}
@@ -155,9 +271,44 @@ function Adapter({ props }) {
     canViewHistory={props.canViewHistory}
     actionPalette={personActionPalette}
     onOpenSource={openExternal}
-    onViewHistory={props.historyUrl ? () => window.location.assign(props.historyUrl) : undefined} />;
+    onViewHistory={props.historyUrl ? () => window.location.assign(props.historyUrl) : undefined}
+    onAddToLists={props.listsModal
+      ? () => window.dispatchEvent(new CustomEvent('floppy-open-modal', { detail: props.listsModal }))
+      : undefined}
+    personTags={tags}
+    onToggleFavorite={store ? favorited => store.setFavorite(favorited) : undefined}
+    onOpenTags={store ? () => store.open() : undefined}
+    onOpenTag={entry => openInternal(`/tags/${entry.tagId}/people`)} />
+    {store ? <TagAssignmentDialog
+      open={tagState.open}
+      target="person"
+      variant="web"
+      item={{ title: props.personTags.title }}
+      tags={tagState.tags}
+      palette={tagPalette}
+      busy={tagState.busy}
+      error={tagState.error}
+      onToggle={tag => store.setTag(tag)}
+      onCreate={name => { store.createTag(name); return true; }}
+      onDelete={tag => store.deleteTag(tag)}
+      onClose={() => store.close()} /> : null}
+  </>;
 }
 
+// getState must return the same object every time, or the screen re-renders forever.
+const NO_TAGS = {};
+const emptyStore = { subscribe: () => () => {}, getState: () => NO_TAGS };
+const tagPalette = {
+  surface: 'var(--color-surface)', surfaceStrong: 'var(--color-surface-strong)',
+  surfaceMuted: 'var(--color-surface-muted)', border: 'var(--color-surface-border)',
+  text: 'var(--color-text)', textSecondary: 'var(--color-text-secondary)',
+  textMuted: 'var(--color-text-muted)', accent: 'var(--color-accent)',
+  danger: 'var(--color-error-text)', success: 'var(--color-status-clean)',
+  overlay: 'rgba(0, 0, 0, 0.55)',
+};
+
 export function mountPeople(host, props) {
+  if (Array.isArray(props)) return mountRoot(host, <PersonalMediaList items={props} palette={readPalette()}
+    variant="web" onOpen={item => window.location.assign(item.href)} />);
   return mountRoot(host, <Adapter props={props} />);
 }

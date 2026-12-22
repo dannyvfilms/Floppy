@@ -1,3 +1,4 @@
+import { RailTitle } from './RailTitle';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Spinner } from './Spinner';
@@ -26,6 +27,18 @@ const defaultPalette = {
   focus: '#6366f1',
 };
 
+// A row can hold one item twice (two plays of an episode, which share the item's
+// id), so a repeat gets a numbered key. Appending a page keeps earlier keys.
+function itemKeys(items) {
+  const seen = new Map();
+  return items.map((item, index) => {
+    const id = item?.id ?? index;
+    const repeat = seen.get(id) || 0;
+    seen.set(id, repeat + 1);
+    return repeat ? `${id}#${repeat}` : id;
+  });
+}
+
 export function Rail({
   items = [],
   renderItem,
@@ -44,6 +57,10 @@ export function Rail({
   itemWidth = 176,
   getItemWidth,
   itemGap = 16,
+  endPadding = 8,
+  // Card index to scroll into view once on mount (parent remounts via key
+  // to re-apply it for a new scope).
+  initialScrollIndex = 0,
   viewAll,
   onSort,
   sortLabel,
@@ -58,6 +75,9 @@ export function Rail({
   collapseLabel = 'Toggle section',
   scrollLeftLabel = 'Scroll left',
   scrollRightLabel = 'Scroll right',
+  // Removed, not hidden, when false so the header keeps no empty space. The native app
+  // passes false (see WindowedRail): touch devices swipe the row; web keeps mouse arrows.
+  showArrows = true,
   accessibilityLabel,
   palette: paletteOverrides,
   scrollRef,
@@ -127,15 +147,31 @@ export function Rail({
     }
   }
 
+  const initialScrollDone = useRef(false);
+  const applyInitialScroll = useCallback(() => {
+    if (initialScrollDone.current || !(initialScrollIndex > 0)) return;
+    const { width: viewportWidth, content } = metricsRef.current;
+    if (!content || !viewportWidth) return;
+    const widths = getItemWidth
+      ? items.slice(0, initialScrollIndex).reduce((sum, item) => sum + getItemWidth(item) + itemGap, 0)
+      : initialScrollIndex * (itemWidth + itemGap);
+    const node = resolvedScrollRef.current;
+    if (node?.scrollTo) node.scrollTo({ x: widths, y: 0, animated: false });
+    else if (node?.scrollToOffset) node.scrollToOffset({ offset: widths, animated: false });
+    initialScrollDone.current = true;
+  }, [initialScrollIndex, itemWidth, itemGap, getItemWidth, items, resolvedScrollRef]);
+
   function handleContentSizeChange(content) {
     const next = { ...metricsRef.current, content };
     updateMetrics(next);
+    applyInitialScroll();
     if (content <= next.width + 1) requestMore();
   }
 
   function handleLayout(event) {
     const next = { ...metricsRef.current, width: event.nativeEvent.layout.width };
     updateMetrics(next);
+    applyInitialScroll();
     if (next.content <= next.width + 1) requestMore();
   }
 
@@ -166,12 +202,14 @@ export function Rail({
   const onGroupLayout = event => setGroupWidth(event.nativeEvent.layout.width);
   const groupStyle = [styles.titleLink, { maxWidth: collapseSort && rowWidth > 0 ? Math.max(rowWidth - 32, 0) : '100%' }];
   const titleContent = <>
-    <Text role="heading" aria-level={3} numberOfLines={1} style={[styles.title, compact && styles.titleCompact, { color: palette.text }]}>{title}</Text>
+    <RailTitle compact={compact} color={palette.text}>{title}</RailTitle>
     {titleDetail ? <>
       <Text aria-hidden style={[styles.bullet, compact && styles.titleCompact, { color: palette.text }]}>•</Text>
       <Text role="heading" aria-level={3} numberOfLines={1} style={[styles.detail, compact && styles.titleCompact, { color: palette.text }]}>{titleDetail}</Text>
     </> : null}
   </>;
+
+  const keys = itemKeys(items);
 
   return <View style={styles.wrapper} testID={testID}>
     {(title || summaryInline || viewAll || collapsible) ? <View style={styles.headingRow}>
@@ -198,6 +236,7 @@ export function Rail({
         {summary ? <Text style={[styles.summary, { color: palette.textMuted }]}>{summary}</Text> : null}
       </View>
       <View style={styles.controls}>
+        {showArrows ? <>
         <Pressable accessibilityRole="button" accessibilityLabel={scrollLeftLabel}
           accessibilityState={{ disabled: !canScrollPrev }} disabled={!canScrollPrev}
           onPress={() => scrollByPage(-1)} style={[styles.iconButton, !canScrollPrev && styles.hiddenControl]}>
@@ -208,6 +247,7 @@ export function Rail({
           onPress={() => scrollByPage(1)} style={[styles.iconButton, !canScrollNext && styles.hiddenControl]}>
           <Text aria-hidden style={[styles.arrow, { color: palette.arrow }]}>›</Text>
         </Pressable>
+        </> : null}
         {collapsible ? <Pressable accessibilityRole="button" accessibilityLabel={collapseLabel}
           accessibilityState={{ expanded: !isCollapsed }} onPress={toggleCollapsed}
           style={[styles.iconButton, styles.toggleButton]}>
@@ -223,8 +263,8 @@ export function Rail({
         onScroll={handleScroll}
         onContentSizeChange={handleContentSizeChange}
         onLayout={handleLayout}
-        contentContainerStyle={[styles.scroller, { gap: itemGap }]}>
-        {items.map((item, index) => <View key={item?.id ?? index} style={[styles.item, { width: getItemWidth ? getItemWidth(item) : itemWidth }]}>
+        contentContainerStyle={[styles.scroller, { gap: itemGap, paddingRight: endPadding }]}>
+        {items.map((item, index) => <View key={keys[index]} style={[styles.item, { width: getItemWidth ? getItemWidth(item) : itemWidth }]}>
           {index < mountedCards ? renderItem?.(item, index) : null}
         </View>)}
         {loadingMore ? <View style={styles.loading}>
@@ -245,7 +285,6 @@ const styles = StyleSheet.create({
   headingText: { flex: 1, minWidth: 0, gap: 2 },
   titleRow: { flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'baseline', columnGap: 8, minWidth: 0 },
   titleLink: { flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'baseline', columnGap: 8, flexShrink: 0, minWidth: 0 },
-  title: { fontSize: 18, fontWeight: '600', lineHeight: 18, flexShrink: 0.2, minWidth: 0 },
   titleCompact: { fontSize: 16, lineHeight: 21.6 },
   bullet: { fontSize: 18, fontWeight: '600', lineHeight: 18, flexShrink: 0 },
   detail: { fontSize: 18, fontWeight: '600', lineHeight: 18, flexShrink: 1, minWidth: 0 },
@@ -262,7 +301,7 @@ const styles = StyleSheet.create({
   hiddenControl: { opacity: 0 },
   arrow: { fontSize: 20, lineHeight: 20 },
   chevron: { fontSize: 16, lineHeight: 16 },
-  scroller: { paddingBottom: 12, paddingRight: 8, alignItems: 'flex-start' },
+  scroller: { paddingBottom: 8, alignItems: 'flex-start' },
   item: { flexShrink: 0 },
   loading: { width: 56, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: 4 },
   loadingText: { fontSize: 10 },

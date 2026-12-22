@@ -222,7 +222,9 @@ a.ui-card-link:focus-visible { outline: 2px solid var(--color-accent); outline-o
 .ui-bulk-count strong { font-size: 1rem; color: var(--color-text); }
 .ui-bulk-buttons { display: flex; flex: 1 1 auto; align-items: center; justify-content: center; gap: .4rem; min-width: 0; }
 .ui-bulk-buttons .ui-button { display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; padding: 0; }
-.ui-bulk-buttons .ui-button svg { width: 1rem; height: 1rem; }
+.ui-bulk-buttons .ui-button svg, .ui-bulk-buttons > div > button svg { width: 1rem; height: 1rem; }
+/* Status, list and more are ActionMenu triggers (RN buttons), not .ui-button: match its box. */
+.ui-bulk-buttons > div > button { width: 2.5rem !important; height: 2.5rem !important; border-radius: 6px !important; }
 .ui-bulk-deselect { display: inline-flex; align-items: center; gap: .3rem; padding: .35rem .5rem; border: 0;
   border-radius: .375rem; background: transparent; color: var(--color-text-secondary); font: inherit; font-size: .8125rem;
   white-space: nowrap; cursor: pointer; }
@@ -309,8 +311,23 @@ a.ui-badge[data-tone="genre"]:hover { background-color: var(--color-genre-badge-
 .ui-button.ui-button-tone-danger-deep:hover:not(:disabled) { background: var(--color-red-800, oklch(44.4% 0.177 26.899)); }
 .ui-button.ui-button-tone-surface { background: var(--color-surface); color: var(--color-text); transition-property: transform, box-shadow, border-color, background-color; }
 .ui-button.ui-button-tone-surface:hover:not(:disabled) { background: var(--color-surface-strong); }
+/* A square icon trigger (menu buttons) sits on the stronger surface, as the native button does. */
+.ui-button.ui-button-icon-only { display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; padding: 0; }
+.ui-button.ui-button-tone-surface.ui-button-icon-only { background: var(--color-surface-strong); border-color: var(--color-surface-muted); }
+.ui-button.ui-button-tone-surface.ui-button-icon-only:hover:not(:disabled) { background: var(--color-surface-muted); }
 /* The hand-written surface button was translucent in Glass and custom themes through its class name. */
 html:is(.glass, .custom) .ui-button.ui-button-tone-surface:not(:hover) { background: color-mix(in srgb, var(--color-surface) var(--theme-surface-opacity), transparent); backdrop-filter: blur(var(--theme-blur)) saturate(145%); -webkit-backdrop-filter: blur(var(--theme-blur)) saturate(145%); }
+/* Episode row actions: a round 2rem icon button whose colour says what is recorded (watched or collected,
+   first play in progress, nothing yet). They replaced the hand-written pills of the server rows. */
+.ui-button.ui-button-icon-only.ui-button-tone-indigo, .ui-button.ui-button-icon-only.ui-button-tone-amber, .ui-button.ui-button-icon-only.ui-button-tone-gray { width: 2rem; height: 2rem; border-radius: 9999px; color: #fff; }
+.ui-button.ui-button-tone-indigo { background: var(--color-indigo-600, oklch(51.1% 0.262 276.966)); }
+.ui-button.ui-button-tone-indigo:hover:not(:disabled) { background: var(--color-indigo-700, oklch(45.7% 0.24 277.023)); }
+.ui-button.ui-button-tone-amber { background: var(--color-amber-600, oklch(66.6% 0.179 58.318)); }
+.ui-button.ui-button-tone-amber:hover:not(:disabled) { background: var(--color-amber-700, oklch(55.5% 0.163 48.4)); }
+.ui-button.ui-button-tone-gray { background: var(--color-gray-600, oklch(44.6% 0.03 256.802)); }
+.ui-button.ui-button-tone-gray:hover:not(:disabled) { background: var(--color-gray-500, oklch(55.1% 0.027 264.364)); }
+.ui-button.ui-button-tone-ghost { background: transparent; color: var(--color-text-secondary); border-color: var(--color-border); }
+.ui-button.ui-button-tone-ghost:hover:not(:disabled) { background: var(--color-surface-strong); }
 .ui-button.ui-button-tone-ghost-danger { background: transparent; color: var(--color-red-400, oklch(70.4% 0.191 22.216)); padding: 0.25rem 0.5rem; }
 .ui-button.ui-button-tone-ghost-danger:hover:not(:disabled) { color: var(--color-red-300, oklch(80.8% 0.114 19.571)); background: color-mix(in oklab, var(--color-red-600, oklch(57.7% 0.245 27.325)) 20%, transparent); }
 
@@ -325,4 +342,25 @@ html:is(.glass, .custom) .ui-button.ui-button-tone-surface:not(:hover) { backgro
 :where(a, button, input, select, textarea, [role="button"], [role="link"], [tabindex]):focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
+}
+
+/* Device pose readout (frontend/settings/pose.web.js sets the attributes; ?pose=debug turns it on). */
+html[data-pose-debug]::after {
+  content: attr(data-pose) " " attr(data-pose-size);
+  position: fixed; left: 8px; bottom: 8px; z-index: 99999; padding: 2px 8px; border-radius: 6px;
+  font: 600 11px/1.6 ui-monospace, monospace; color: #fff; background: rgba(0, 0, 0, 0.7); pointer-events: none;
+}
+[data-create-entry-score-root] input[type="number"] {
+  appearance: textfield;
+}
+
+[data-create-entry-score-root] input[type="number"]::-webkit-inner-spin-button,
+[data-create-entry-score-root] input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+[data-create-entry-score-root] input:not([type="hidden"]):focus {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
 }

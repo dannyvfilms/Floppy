@@ -1,7 +1,12 @@
-import { Modal } from './Modal';
-import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { actionIcons } from './actionIcons';
+import { Button } from './Button';
 import { Icon } from './Icon';
+import { Title } from './Title';
+import { Modal } from './Modal';
+import { DropdownBackItem, DropdownField, DropdownItem, DropdownMenu } from './DropdownMenu';
+import { dropdownRowLayout, filterDropdownOptions, toggleDropdownSelection } from './dropdownMetrics';
+import React, { useMemo, useRef, useState, useEffect } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 const defaultPalette = {
   surface: '#27272a',
@@ -43,6 +48,7 @@ export function SelectField({
   name,
   options = [],
   value,
+  displayValue,
   onChange,
   disabled = false,
   help,
@@ -52,81 +58,145 @@ export function SelectField({
   palette = {},
   filter = false,
   leadingIcon,
+  iconChevron = false,
+  indicator,
   testID,
+  triggerStyle,
+  triggerTextStyle,
+  labelStyle,
+  popover = false,
+  multiple = false,
+  // Opt-in searchable expansion: a row at the foot of the first level (`customLabel`, e.g. "Other Platforms…")
+  // opens a second level listing these choices (strings or {value,label})
+  // behind a search field. Choosing one sets the field to that actual value;
+  // the expansion row itself is never a value. Other selects are unchanged.
+  customOptions = [],
+  customLabel = 'More…',
+  searchPlaceholder = 'Search',
+  emptyLabel = 'No results',
+  // Drawn in the icon slot of a row that has no `icon` while a peer row has one (identity-logo selectors).
+  fallbackIcon,
 }) {
   const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState(null);
+  const [level, setLevel] = useState('root');
+  const [query, setQuery] = useState('');
+  const trigger = useRef(null);
   const colors = useMemo(() => ({ ...defaultPalette, ...palette }), [palette]);
-  const selected = options.find(option => option.value === value);
+  const customChoices = useMemo(() => (customOptions || []).map(option =>
+    typeof option === 'string' ? { value: option, label: option } : option), [customOptions]);
+  const hasCustom = !multiple && customChoices.length > 0;
+  const selectedValues = multiple && Array.isArray(value) ? value : [];
+  const selected = multiple ? options.filter(option => selectedValues.includes(option.value))
+    : options.find(option => option.value === value) || customChoices.find(option => option.value === value);
+  const selectedLabel = multiple ? selected.map(option => option.label).join(', ') : selected?.label;
   const labelId = id ? `${id}-label` : undefined;
-  const triggerLabel = accessibilityLabel || `${label}: ${selected?.label ?? placeholder}`;
+  const triggerLabel = accessibilityLabel || `${label}: ${selectedLabel || placeholder}`;
+
+  // Every way of closing ends here, so a reopened picker starts at its first level with an empty search.
+  useEffect(() => { if (!open) { setLevel('root'); setQuery(''); } }, [open]);
 
   function choose(option) {
     if (option.disabled) return;
-    onChange?.({ target: { name, value: option.value } });
-    setOpen(false);
+    const next = multiple ? toggleDropdownSelection(selectedValues, option.value) : option.value;
+    onChange?.({ target: { name, value: next } });
+    if (!multiple) setOpen(false);
   }
 
+  // One layout for every level: the selection gutter is reserved on each row whether or not it is checked,
+  // and the icon slot on each row when any peer has an identity logo (`dropdownRowLayout`).
+  const layout = dropdownRowLayout([...options, ...customChoices]);
+  const row = (option, active, key = option.value) => <DropdownItem key={key} label={option.label} icon={option.icon}
+    fallbackIcon={fallbackIcon} accessibilityRole={multiple ? 'checkbox' : 'radio'} checked={active}
+    disabled={option.disabled || disabled} palette={colors} onPress={() => choose(option)} {...layout} />;
+
+  const customRow = hasCustom ? <DropdownItem key="__custom" label={customLabel} chevron palette={colors}
+    onPress={() => setLevel('custom')} selectionGutter iconSlot={layout.iconSlot} /> : null;
+  const customResults = hasCustom ? filterDropdownOptions(customChoices, query) : [];
+  const customLevel = hasCustom ? <>
+    <DropdownBackItem label={label} palette={colors} onPress={() => setLevel('root')} />
+    <DropdownField accessibilityLabel={searchPlaceholder} placeholder={searchPlaceholder}
+      value={query} onChangeText={setQuery} palette={colors}
+      // The web text field keeps Escape to itself, so the menu's own key handler never hears it from here.
+      onKeyPress={event => { if (event.nativeEvent.key === 'Escape') setLevel('root'); }} />
+    <ScrollView keyboardShouldPersistTaps="handled" style={styles.customResults}>
+      {customResults.length ? customResults.map(option => row(option, option.value === value))
+        : <Text accessibilityRole="text" style={[styles.empty, { color: colors.textMuted }]}>{emptyLabel}</Text>}
+    </ScrollView>
+  </> : null;
+
+  // A value chosen from the expanded list is not one of the first-level options; show it there, checked, so the
+  // current choice is always visible and checked in the level that opened.
+  const expanded = hasCustom && value && !options.some(option => option.value === value)
+    ? customChoices.find(option => option.value === value) : null;
+  const choices = [...(expanded ? [expanded] : []), ...options].map(option =>
+    row(option, multiple ? selectedValues.includes(option.value) : option.value === value));
+
   return <View style={styles.field} testID={testID}>
-    {!labelHidden && <Text nativeID={labelId} style={[styles.label, { color: colors.textMuted }]}>{label}</Text>}
+    {!labelHidden && <Text nativeID={labelId} style={[styles.label, { color: colors.textMuted }, colors.preferenceCards && { fontSize: 14, lineHeight: 19 }, labelStyle]}>{label}</Text>}
     {help ? <Text style={[styles.help, { color: colors.textMuted }]}>{help}</Text> : null}
-    <Pressable
+    <Pressable ref={trigger}
       accessibilityRole="button"
       accessibilityLabel={triggerLabel}
       accessibilityState={{ expanded: open, disabled }}
       accessibilityHint={labelHidden ? undefined : `Opens ${label} choices`}
       disabled={disabled}
-      onPress={() => setOpen(true)}
+      onPress={() => {
+        if (popover && trigger.current?.measureInWindow) {
+          trigger.current.measureInWindow((x, y, width, height) => { setAnchor({ x, y, width, height }); setOpen(true); });
+        } else { setAnchor(null); setOpen(true); }
+      }}
       style={({ pressed }) => [
         styles.trigger,
         filter && styles.filterTrigger,
         {
           backgroundColor: filter ? colors.surfaceStrong : colors.surface,
-          borderColor: error ? colors.danger : colors.border,
+          borderColor: error ? colors.danger : colors.fieldBorder || colors.border,
           opacity: disabled ? 0.5 : 1,
         },
         pressed && !disabled && { backgroundColor: filter ? colors.surfaceMuted : colors.surfaceStrong },
+        triggerStyle,
       ]}>
       {filter && leadingIcon ? <View style={styles.filterIcon}>{leadingIcon}</View> : null}
-      <Text numberOfLines={1} style={[styles.triggerText, { color: filter ? colors.text : colors.textSecondary }]}>{selected?.label ?? placeholder}</Text>
-      {filter ? <View style={styles.filterChevron}><Icon spec={CHEVRON_DOWN} color={colors.textMuted} size={16} /></View>
-        : <Text style={[styles.chevron, { color: colors.textMuted }]}>▾</Text>}
+      <Text numberOfLines={colors.preferenceCards ? undefined : 1} style={[styles.triggerText, { color: filter ? colors.text : colors.textSecondary }, colors.preferenceCards && { lineHeight: 20, textAlign: 'center' }, triggerTextStyle]}>{displayValue ?? (selectedLabel || placeholder)}</Text>
+      {indicator || (filter ? <View style={styles.filterChevron}><Icon spec={CHEVRON_DOWN} color={colors.textMuted} size={16} /></View>
+        : iconChevron
+          ? <View style={styles.chevron}><Icon spec={actionIcons.chevronDown} color={colors.textMuted} size={16} style={{ color: colors.textMuted, fontSize: 14 }}>{'▾'}</Icon></View>
+          : <Text style={[styles.chevron, { color: colors.textMuted }]}>▾</Text>)}
     </Pressable>
     {error ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
-    <Modal transparent visible={open} animationType="fade" onRequestClose={() => setOpen(false)}>
+    {/* A long list needs the menu's second level and search field, so such a field always uses the menu. */}
+    {popover || hasCustom ? <DropdownMenu open={open} anchor={anchor} closeLabel={defaultLabels.close}
+      // Unanchored, the menu is a dialog: give it the same surface as the other fields' dialogs.
+      palette={popover ? colors : { ...colors, surfaceStrong: colors.surface }}
+      estimatedHeight={Math.min(420, options.length * 40 + 8)} onClose={() => setOpen(false)}
+      // Passed on both levels so one Escape does one thing: without it, the key's release closes the menu that
+      // the same press had just stepped back.
+      onRequestClose={hasCustom ? () => (level === 'custom' ? setLevel('root') : setOpen(false)) : undefined}>
+      {/* Unanchored (the web form), it keeps the title and Close the field's plain dialog has. */}
+      {popover ? null : <View style={styles.dialogHeader}>
+        <Title size="compact" color={colors.text} style={styles.dialogTitle}>{label}</Title>
+        <Button tone="ghost" palette={colors} label={defaultLabels.closeAction}
+          accessibilityLabel={`${defaultLabels.closeAction}: ${label}`} onPress={() => setOpen(false)} />
+      </View>}
+      {hasCustom && level === 'custom' ? customLevel : <ScrollView keyboardShouldPersistTaps="handled">{choices}{customRow}</ScrollView>}
+    </DropdownMenu> : <Modal transparent visible={open} animationType="fade" onRequestClose={() => setOpen(false)}>
       <View style={styles.overlay}>
         <Pressable accessibilityRole="button" accessibilityLabel={defaultLabels.close} onPress={() => setOpen(false)} style={styles.backdrop} />
         <View accessibilityViewIsModal style={[styles.dialog, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <View style={styles.dialogHeader}>
-            <Text role="heading" aria-level={2} style={[styles.dialogTitle, { color: colors.text }]}>{label}</Text>
+            <Title size="compact" color={colors.text} style={styles.dialogTitle}>{label}</Title>
             <Pressable accessibilityRole="button" accessibilityLabel={`${defaultLabels.closeAction}: ${label}`}
               onPress={() => setOpen(false)} style={({ pressed }) => [styles.close, pressed && { opacity: 0.7 }]}>
               <Text style={[styles.closeText, { color: colors.accent }]}>{defaultLabels.closeAction}</Text>
             </Pressable>
           </View>
           <ScrollView style={styles.options} keyboardShouldPersistTaps="handled">
-            {options.map(option => {
-              const active = option.value === value;
-              return <Pressable
-                key={option.value}
-                accessibilityRole="radio"
-                accessibilityLabel={option.label}
-                accessibilityState={{ checked: active, disabled: option.disabled || disabled }}
-                disabled={option.disabled || disabled}
-                onPress={() => choose(option)}
-                style={({ pressed }) => [
-                  styles.option,
-                  active && { backgroundColor: colors.surfaceStrong },
-                  pressed && !option.disabled && { backgroundColor: colors.surfaceMuted },
-                  option.disabled && { opacity: 0.5 },
-                ]}>
-                <Text style={[styles.optionText, { color: active ? colors.text : colors.textSecondary }]}>{option.label}</Text>
-                {active ? <Text style={[styles.check, { color: colors.accent }]}>✓</Text> : null}
-              </Pressable>;
-            })}
+            {choices}
           </ScrollView>
         </View>
       </View>
-    </Modal>
+    </Modal>}
   </View>;
 }
 
@@ -151,15 +221,14 @@ const styles = StyleSheet.create({
   chevron: { fontSize: 14 },
   error: { fontSize: 12, lineHeight: 17 },
   overlay: { flex: 1, justifyContent: 'center', padding: 16 },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0, 0, 0, 0.55)' },
+  backdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0, 0, 0, 0.55)' },
   dialog: { width: '100%', maxWidth: 300, alignSelf: 'center', maxHeight: '80%',
     borderWidth: 1, borderRadius: 12, paddingVertical: 8 },
   dialogHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingBottom: 8 },
-  dialogTitle: { flexShrink: 1, fontSize: 16, fontWeight: '600' },
+  dialogTitle: { flexShrink: 1 },
   close: { paddingVertical: 4, paddingHorizontal: 4 },
   closeText: { fontSize: 13, fontWeight: '600' },
   options: { maxHeight: 420 },
-  option: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingVertical: 11 },
-  optionText: { flexShrink: 1, fontSize: 14 },
-  check: { fontSize: 14, fontWeight: '700' },
+  customResults: { maxHeight: 420, flexShrink: 1 },
+  empty: { fontSize: 14, paddingHorizontal: 16, paddingVertical: 12 },
 });

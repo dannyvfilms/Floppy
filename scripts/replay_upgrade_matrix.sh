@@ -44,6 +44,7 @@ cleanup() {
 
   if [[ -n "$WORKTREE_DIR" && -n "$REPO_ROOT" ]]; then
     git -C "$REPO_ROOT" worktree remove --force "$WORKTREE_DIR" >/dev/null 2>&1 || true
+    rmdir "$WORKTREE_DIR" 2>/dev/null || true
   fi
 }
 
@@ -122,7 +123,10 @@ if [[ "$RUN_SQLITE" -eq 0 && "$RUN_POSTGRES" -eq 0 ]]; then
   die "No valid --db targets provided."
 fi
 
-WORKTREE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/yamtrack-replay-XXXXXX")"
+GIT_COMMON_DIR="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir)"
+TREES_ROOT="$(dirname "$(dirname "$GIT_COMMON_DIR")")/trees"
+mkdir -p "$TREES_ROOT"
+WORKTREE_DIR="$(mktemp -d "$TREES_ROOT/upgrade-replay-XXXXXX")"
 git -C "$REPO_ROOT" worktree add --detach "$WORKTREE_DIR" "$FROM_TAG" >/dev/null
 
 checkout_ref() {
@@ -159,8 +163,9 @@ start_postgres() {
   )"
   [[ -n "$REPLAY_PORT" ]] || die "Failed to determine postgres host port."
 
+  # The image starts a socket-only init server first; TCP answers only from the final one.
   for _ in $(seq 1 30); do
-    if docker exec "$REPLAY_CONTAINER" pg_isready -U postgres -d postgres >/dev/null 2>&1; then
+    if docker exec "$REPLAY_CONTAINER" pg_isready -h 127.0.0.1 -U postgres -d postgres >/dev/null 2>&1; then
       return
     fi
     sleep 1

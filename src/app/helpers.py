@@ -1,12 +1,20 @@
 import ipaddress
 import re
 from datetime import date, datetime
+from itertools import batched
 from urllib.parse import parse_qsl, urlencode, urljoin, urlparse
 
 from django.apps import apps
 from django.conf import settings
 from django.contrib import messages
-from django.db.models import Q
+from django.db.models import (
+    BooleanField,
+    Exists,
+    ExpressionWrapper,
+    OuterRef,
+    Q,
+    QuerySet,
+)
 from django.http import HttpResponseRedirect
 from django.shortcuts import redirect
 from django.utils.dateparse import parse_date, parse_datetime
@@ -30,6 +38,7 @@ from app.models import (
     Music,
     Status,
 )
+from users.models import READING_MEDIA_TYPES
 
 MODEL_MAP = {
     MediaTypes.TV.value: TV,
@@ -94,6 +103,72 @@ def seconds_to_hm(total_seconds):
     hours = total_seconds // 3600
     minutes = (total_seconds % 3600) // 60
     return f"{hours}h {minutes}m" if hours else f"{minutes}m"
+
+
+def minutes_to_hm(total_minutes):
+    """Return a duration in minutes as "1h 9m", or as "46m" under an hour.
+
+    Whole hours keep the minutes ("1h 0m"); 0 is "0m". A float is cut to
+    whole minutes (90.5 -> "1h 30m"). The caller decides what a missing
+    duration shows; ``None`` raises ``TypeError``.
+    """
+    hours = int(total_minutes // 60)
+    minutes = int(total_minutes % 60)
+    return f"{hours}h {minutes}m" if hours else f"{minutes}m"
+
+
+def seconds_to_clock(total_seconds):
+    """Return a duration in seconds as clock text: "4:05", or "1:02:03" from an hour.
+
+    0 is "0:00". The value is cut to whole seconds with ``int()``. The caller
+    decides what a missing duration shows; ``None`` raises ``TypeError``.
+    """
+    hours, remainder = divmod(int(total_seconds), 3600)
+    minutes, seconds = divmod(remainder, 60)
+    if hours:
+        return f"{hours}:{minutes:02d}:{seconds:02d}"
+    return f"{minutes}:{seconds:02d}"
+
+
+def coerce_int(value, default=None):
+    """Return ``int(value)``, or ``default`` when it cannot be converted.
+
+    ``None``, "" and blank or non-numeric text give ``default``. Numeric text
+    may have spaces around it (" 7 " -> 7) but "7.5" gives ``default``.
+    Floats are cut toward zero (3.9 -> 3, -3.9 -> -3); ``True`` is 1. An
+    infinite float raises ``OverflowError``, as every copy this replaced did.
+    """
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def coerce_list(value):
+    """Return a provider value that may be one item or a list, as a list.
+
+    A list comes back as the same object; ``None`` and "" give ``[]``; any
+    other value, falsy ones such as 0 or ``{}`` included, is wrapped in a
+    one-item list. Tuples are wrapped, not converted.
+    """
+    if isinstance(value, list):
+        return value
+    if value in (None, ""):
+        return []
+    return [value]
+
+
+def wants_json(request):
+    """Return whether the browser adapter asked for an in-place JSON result.
+
+    True for ``X-Requested-With: XMLHttpRequest`` or an ``Accept`` header that
+    mentions ``application/json``. A ``?format=json`` parameter does not count.
+    """
+    accept = request.headers.get("Accept", "")
+    return (
+        request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        or "application/json" in accept
+    )
 
 
 def has_real_image(image):
@@ -299,9 +374,13 @@ _PROVIDER_ID_KEYS = {"tmdb": "tmdb_id", "imdb": "imdb_id", "tvdb": "tvdb_id"}
 
 def build_provider_ids(item):
     """Map an Item's resolved external ids to the API's `ids` vocabulary."""
-    if item is None:
+    return public_provider_ids(getattr(item, "provider_external_ids", None))
+
+
+def public_provider_ids(stored):
+    """Normalize the provider aliases exposed by playback and sync."""
+    if not isinstance(stored, dict):
         return {}
-    stored = getattr(item, "provider_external_ids", None) or {}
     return {
         key: str(stored[field])
         for key, field in _PROVIDER_ID_KEYS.items()
@@ -310,7 +389,12 @@ def build_provider_ids(item):
 
 
 def enrich_items_with_user_data(
-    request, items, section_name=None, user=None, library_media_type=None
+    request,
+    items,
+    section_name=None,
+    user=None,
+    library_media_type=None,
+    preloaded_seasons=None,
 ):
     """Enrich a list of items with user tracking data.
 
@@ -318,6 +402,10 @@ def enrich_items_with_user_data(
         library_media_type: When provided and media_type is SEASON, only return
             Season tracking objects whose Item has this library_media_type. Used
             to isolate anime season tracking from TV season tracking.
+        preloaded_seasons: For SEASON items, the target user's season rows the
+            caller already loaded with their episodes (a show page's seasons).
+            They are used instead of loading every season and its episodes
+            again, when they are exactly the rows the lookup would find.
     """
     if not items:
         return []
@@ -358,13 +446,26 @@ def enrich_items_with_user_data(
     if media_type == MediaTypes.SEASON.value and library_media_type is not None:
         q_objects &= Q(item__library_media_type=library_media_type)
 
-    # Bulk fetch all media with prefetch
     model = apps.get_model(app_label="app", model_name=media_type)
-    media_queryset = model.objects.filter(q_objects).select_related("item")
-    media_queryset = BasicMedia.objects._apply_prefetch_related(
-        media_queryset,
-        media_type,
-    )
+    media_queryset = None
+    if media_type == MediaTypes.SEASON.value and preloaded_seasons is not None:
+        # Reuse the caller's rows only when they are exactly the rows the
+        # query below would find (one id-only query checks), so a season
+        # tracked under another show row or library still comes through.
+        preloaded_by_id = {season.pk: season for season in preloaded_seasons}
+        # In the query's own order, so duplicates resolve as they did.
+        matching_ids = list(
+            model.objects.filter(q_objects).values_list("pk", flat=True),
+        )
+        if all(pk in preloaded_by_id for pk in matching_ids):
+            media_queryset = [preloaded_by_id[pk] for pk in matching_ids]
+    if media_queryset is None:
+        # Bulk fetch all media with prefetch
+        media_queryset = model.objects.filter(q_objects).select_related("item")
+        media_queryset = BasicMedia.objects._apply_prefetch_related(
+            media_queryset,
+            media_type,
+        )
     BasicMedia.objects.annotate_max_progress(media_queryset, media_type)
 
     # For podcasts, order by created_at descending to get most recent entry when multiple exist
@@ -499,18 +600,115 @@ def get_user_collection(user, media_type=None):
     Returns:
         QuerySet of CollectionEntry objects
     """
-    queryset = CollectionEntry.objects.filter(user=user).select_related("item")
+    queryset = CollectionEntry.objects.filter(user=user).select_related(
+        "item", "item__floppy_identity",
+    )
     if media_type:
         queryset = queryset.filter(item__media_type=media_type)
     return queryset
 
 
+def collected_items(user):
+    """Return the viewer's owned catalog Items and their effective peers."""
+    from app.models import Item
+    from app.services.floppy_identity import items_with_linked_peers
+
+    owned = CollectionEntry.objects.filter(user=user).values("item_id")
+    return items_with_linked_peers(Item.objects.filter(pk__in=owned), user)
+
+
+def collected_ids(user, item_ids):
+    """Return which of ``item_ids`` are in ``collected_items(user)``.
+
+    Prefer this when the question is about known rows. Filtering
+    ``collected_items`` expands the whole collection first, which takes seconds
+    per query for a large one. ``item_ids`` is a list of ids, or an id queryset
+    to be used as one subquery.
+    """
+    from app.models import Item
+    from app.services.floppy_identity import items_with_linked_peers
+
+    owned_copy = Exists(
+        CollectionEntry.objects.filter(user=user, item_id=OuterRef("pk")),
+    )
+    # Only a linked title can be owned through another row.
+    is_linked = Q(floppy_identity__has_relationships=True) | Q(
+        floppy_identity__shared_group__isnull=False,
+    )
+    found = set()
+    linked = []
+    batches = (
+        [item_ids] if isinstance(item_ids, QuerySet) else batched(item_ids, 500)
+    )
+    for batch in batches:
+        for pk, owned, link in (
+            Item.objects.filter(pk__in=batch)
+            .annotate(
+                owned=owned_copy,
+                link=ExpressionWrapper(is_linked, output_field=BooleanField()),
+            )
+            .filter(Q(owned=True) | is_linked)
+            .order_by()
+            .values_list("pk", "owned", "link")
+        ):
+            if owned:
+                found.add(pk)
+            elif link:
+                linked.append(pk)
+    for batch in batched(linked, 500):
+        peers = items_with_linked_peers(Item.objects.filter(pk__in=batch), user)
+        owned = list(
+            CollectionEntry.objects.filter(
+                user=user, item_id__in=list(peers.values_list("pk", flat=True)),
+            )
+            .order_by()
+            .values_list("item_id", flat=True)
+            .distinct(),
+        )
+        if owned:
+            found.update(
+                items_with_linked_peers(Item.objects.filter(pk__in=owned), user)
+                .filter(pk__in=batch)
+                .values_list("pk", flat=True),
+            )
+    return found
+
+
 def get_item_collection_entries(user, item):
-    """Return all collection entries for a specific user/item pair."""
-    return CollectionEntry.objects.filter(
-        user=user,
-        item=item,
-    ).order_by("-collected_at", "-id")
+    """Return the user's copies, with copies of the addressed item first."""
+    from django.db.models import Case, Value, When
+
+    from app.services.floppy_identity import identity_for_item, member_item_ids
+
+    entries = CollectionEntry.objects.filter(user=user)
+    if (identity := identity_for_item(item)) and (
+        identity.has_relationships or identity.shared_group_id
+    ):
+        return entries.filter(item_id__in=member_item_ids(identity, user)).order_by(
+            Case(When(item=item, then=Value(0)), default=Value(1)),
+            "-collected_at", "-id",
+        )
+    return entries.filter(item=item).order_by("-collected_at", "-id")
+
+
+def latest_collection_copies(user, items):
+    """Look up one representative copy per addressed Item in a batch."""
+    from app.services.floppy_identity import linked_item_groups
+
+    groups = linked_item_groups(items, user)
+    candidates = {peer for item in items for peer in groups.get(item.pk, (item.pk,))}
+    copies = {}
+    for entry in CollectionEntry.objects.filter(
+        user=user, item_id__in=candidates,
+    ).select_related("item").order_by("-collected_at", "-pk"):
+        copies.setdefault(entry.item_id, entry)
+    return {
+        item.pk: copies.get(item.pk) or max(
+            (copies[peer] for peer in groups.get(item.pk, ()) if peer in copies),
+            key=lambda copy: (copy.collected_at, copy.pk), default=None,
+        )
+        for item in items
+    }
 
 
 def is_item_collected(user, item):
@@ -670,57 +868,46 @@ def get_artist_collection_stats(user, artist):
     """
     from app.models import Album, Music
 
-    # Get all albums for this artist
     albums = Album.objects.filter(artist=artist)
     total_albums = albums.count()
-
-    # Get all music entries (tracks) for these albums
-    music_entries = Music.objects.filter(
-        user=user,
-        album__in=albums,
-    ).select_related("item", "album")
-
-    # Count total tracks (all tracks from all albums for this artist)
+    # Every query below is the same size however many albums and plays the
+    # artist has: counts and ids in SQL, never a model per play.
+    music_entries = Music.objects.filter(user=user, album__in=albums)
     total_tracks = music_entries.count()
+    no_collection = {
+        "collected_albums": 0,
+        "total_albums": total_albums,
+        "collected_tracks": 0,
+        "total_tracks": total_tracks,
+    }
+    if not total_tracks:
+        return no_collection
 
-    # Get collection entries for all items from this artist
-    item_ids = [m.item_id for m in music_entries if m.item_id]
-    if not item_ids:
-        return {
-            "collected_albums": 0,
-            "total_albums": total_albums,
-            "collected_tracks": 0,
-            "total_tracks": total_tracks,
-        }
+    # One id per collection entry: a track collected twice counts twice.
+    collected_item_ids = list(
+        CollectionEntry.objects.filter(
+            user=user,
+            item_id__in=music_entries.filter(item__isnull=False).values("item_id"),
+        ).values_list("item_id", flat=True),
+    )
+    if not collected_item_ids:
+        return no_collection
 
-    collection_entries = CollectionEntry.objects.filter(
-        user=user,
-        item_id__in=item_ids,
-    ).select_related("item")
-
-    if not collection_entries.exists():
-        return {
-            "collected_albums": 0,
-            "total_albums": total_albums,
-            "collected_tracks": 0,
-            "total_tracks": total_tracks,
-        }
-
-    # Count distinct albums that have at least one collected track
-    collected_album_ids = set()
-    collected_track_count = 0
-
-    for entry in collection_entries:
-        # Find which album this track belongs to
-        music_entry = music_entries.filter(item_id=entry.item_id).first()
-        if music_entry and music_entry.album_id:
-            collected_album_ids.add(music_entry.album_id)
-        collected_track_count += 1
+    # A collected track belongs to the album of its first entry, in the
+    # model's default order (what ``.first()`` per track used to return).
+    album_by_item_id = {}
+    for item_id, album_id in music_entries.filter(
+        item_id__in=set(collected_item_ids),
+    ).values_list("item_id", "album_id"):
+        album_by_item_id.setdefault(item_id, album_id)
+    collected_album_ids = {
+        album_by_item_id.get(item_id) for item_id in collected_item_ids
+    } - {None}
 
     return {
         "collected_albums": len(collected_album_ids),
         "total_albums": total_albums,
-        "collected_tracks": collected_track_count,
+        "collected_tracks": len(collected_item_ids),
         "total_tracks": total_tracks,
     }
 
@@ -746,24 +933,17 @@ def get_tv_show_collection_stats(user, tv_item, metadata_episode_count=None):
     # This matches what the Details pane shows
     # Exclude Season 0 (Specials) to match Details pane behavior
     all_season_items = list(
-        Item.objects.filter(
-            media_id=tv_item.media_id,
-            source=tv_item.source,
-            media_type=MediaTypes.SEASON.value,
-        ).exclude(season_number=0)
+        Item.objects.in_series(tv_item).filter(media_type=MediaTypes.SEASON.value).exclude(season_number=0)
     )
     total_seasons = len(all_season_items)
 
     # Exclude episodes from Season 0 to match Details pane
     all_episode_items = list(
-        Item.objects.filter(
-            media_id=tv_item.media_id,
-            source=tv_item.source,
-            media_type=MediaTypes.EPISODE.value,
-        ).exclude(season_number=0)
+        Item.objects.in_series(tv_item).filter(media_type=MediaTypes.EPISODE.value).exclude(season_number=0)
     )
 
-    # Use metadata episode count if provided (matches Details pane), otherwise count from Items
+    # Provider totals can lag the episode records used by the season audit.
+    # Never use a total smaller than that same locally known episode set.
     # Guard against providers handing back an episode list instead of a count:
     # a non-numeric value would be rendered verbatim by the Collection panel.
     if isinstance(metadata_episode_count, bool) or not isinstance(
@@ -771,43 +951,19 @@ def get_tv_show_collection_stats(user, tv_item, metadata_episode_count=None):
         int,
     ):
         metadata_episode_count = None
-    if metadata_episode_count is not None:
-        total_episodes = metadata_episode_count
-    else:
-        total_episodes = len(all_episode_items)
+    total_episodes = max(metadata_episode_count or 0, len(all_episode_items))
 
     # Get collection entries for all seasons and episodes
     season_item_ids = [item.id for item in all_season_items]
     episode_item_ids = [item.id for item in all_episode_items]
 
-    # Get collection entries for seasons
-    season_collection_item_ids = (
-        list(
-            CollectionEntry.objects.filter(
-                user=user,
-                item_id__in=season_item_ids,
-            ).values_list("item_id", flat=True)
-        )
-        if season_item_ids
-        else []
-    )
-
-    # Get collection entries for episodes
-    episode_collection_item_ids = (
-        list(
-            CollectionEntry.objects.filter(
-                user=user,
-                item_id__in=episode_item_ids,
-            ).values_list("item_id", flat=True)
-        )
-        if episode_item_ids
-        else []
-    )
+    season_collection_item_ids = collected_ids(user, season_item_ids)
+    episode_collection_item_ids = collected_ids(user, episode_item_ids)
 
     # Match season_details fallback behavior: a show-level collection entry represents
     # the entire show only when no granular season/episode collection rows exist.
     if not season_collection_item_ids and not episode_collection_item_ids:
-        if CollectionEntry.objects.filter(user=user, item=tv_item).exists():
+        if collected_ids(user, [tv_item.pk]):
             return {
                 "collected_seasons": total_seasons,
                 "total_seasons": total_seasons,
@@ -872,16 +1028,12 @@ def _resolve_show_item_for_season(season_item):
     A show can legitimately have more than one TV-media-type Item (e.g. one in
     the 'tv' bucket, one in a 'season' bucket) once the fork's unique
     constraint scopes on library_media_type — see issue #1015. Prefer the row
-    sharing the season's own bucket, then fall back to any other match rather
-    than raising MultipleObjectsReturned.
+    sharing the season's own bucket, then fall back to another matching row
+    in the same library and episode order.
     """
     from app.models import Item, MediaTypes
 
-    tv_items = Item.objects.filter(
-        media_id=season_item.media_id,
-        source=season_item.source,
-        media_type=MediaTypes.TV.value,
-    )
+    tv_items = Item.objects.in_series(season_item).filter(media_type=MediaTypes.TV.value)
     return (
         tv_items.filter(library_media_type=season_item.library_media_type).first()
         or tv_items.exclude(library_media_type=season_item.library_media_type)
@@ -905,9 +1057,7 @@ def get_season_collection_stats(user, season_item):
     from app.models import Item, MediaTypes
 
     # Get all episodes for this season
-    all_episode_items = Item.objects.filter(
-        media_id=season_item.media_id,
-        source=season_item.source,
+    all_episode_items = Item.objects.in_series(season_item).filter(
         media_type=MediaTypes.EPISODE.value,
         season_number=season_item.season_number,
     )
@@ -919,42 +1069,31 @@ def get_season_collection_stats(user, season_item):
             "total_episodes": 0,
         }
 
-    # Get collection entries for episodes in this season
-    episode_item_ids = list(all_episode_items.values_list("id", flat=True))
-    episode_collection_entries = CollectionEntry.objects.filter(
-        user=user,
-        item_id__in=episode_item_ids,
+    collected_count = len(
+        collected_ids(user, all_episode_items.order_by().values_list("pk", flat=True)),
     )
-
-    # Count episodes, not copies: a Blu-ray and a digital copy are one episode.
-    collected_count = episode_collection_entries.values("item_id").distinct().count()
 
     # If no episode-level entries exist, fall back to broader collection rows.
     # A manual season-level entry represents the whole season in the current UI.
-    if collected_count == 0:
-        season_collection_entry = CollectionEntry.objects.filter(
-            user=user,
-            item=season_item,
-        ).exists()
-        if season_collection_entry:
-            collected_count = total_episodes
+    if collected_count == 0 and collected_ids(user, [season_item.pk]):
+        collected_count = total_episodes
 
-    show_has_granular_collection = CollectionEntry.objects.filter(
-        user=user,
-        item__media_id=season_item.media_id,
-        item__source=season_item.source,
-        item__media_type__in=[MediaTypes.SEASON.value, MediaTypes.EPISODE.value],
-    ).exists()
+    show_has_granular_collection = bool(
+        collected_ids(
+            user,
+            Item.objects.in_series(season_item)
+            .filter(media_type__in=[MediaTypes.SEASON.value, MediaTypes.EPISODE.value])
+            .order_by()
+            .values_list("pk", flat=True),
+        ),
+    )
 
     # If no episode or season-level entries exist anywhere for the show,
     # a show-level collection entry can still represent the whole season.
     if collected_count == 0:
         tv_item = _resolve_show_item_for_season(season_item)
         if tv_item is not None:
-            show_collection_entry = CollectionEntry.objects.filter(
-                user=user,
-                item=tv_item,
-            ).exists()
+            show_collection_entry = bool(collected_ids(user, [tv_item.pk]))
 
             if show_collection_entry and not show_has_granular_collection:
                 collected_count = total_episodes
@@ -1001,7 +1140,9 @@ def get_collection_completeness_map(user, show_items):
             media_id__in=media_ids,
             source__in=sources,
             media_type=MediaTypes.SEASON.value,
-        ).exclude(season_number=0)
+        )
+        .exclude(season_number=0)
+        .values_list("id", "media_id", "source", "season_number", named=True)
         if (item.media_id, item.source) in show_keys
     ]
     all_episode_items = [
@@ -1010,28 +1151,17 @@ def get_collection_completeness_map(user, show_items):
             media_id__in=media_ids,
             source__in=sources,
             media_type=MediaTypes.EPISODE.value,
-        ).exclude(season_number=0)
+        )
+        .exclude(season_number=0)
+        .values_list("id", "media_id", "source", "season_number", named=True)
         if (item.media_id, item.source) in show_keys
     ]
 
-    def collected_item_ids(item_ids):
-        if not item_ids:
-            return set()
-        item_ids = list(item_ids)
-        chunk_size = 500
-        collected = set()
-        for offset in range(0, len(item_ids), chunk_size):
-            collected.update(
-                CollectionEntry.objects.filter(
-                    user=user,
-                    item_id__in=item_ids[offset : offset + chunk_size],
-                ).values_list("item_id", flat=True)
-            )
-        return collected
-
-    collected_season_ids = collected_item_ids([item.id for item in all_season_items])
-    collected_episode_ids = collected_item_ids([item.id for item in all_episode_items])
-    collected_show_ids = collected_item_ids([item.id for item in show_items])
+    collected_season_ids = collected_ids(user, [item.id for item in all_season_items])
+    collected_episode_ids = collected_ids(
+        user, [item.id for item in all_episode_items],
+    )
+    collected_show_ids = collected_ids(user, [item.id for item in show_items])
 
     seasons_by_show = {}
     for item in all_season_items:
@@ -1137,14 +1267,12 @@ def get_season_collection_metadata(user, season_item):
         - is_3d: True if any episode is 3D
         - collected_at: Earliest collected_at date from all episodes
     """
-    from django.db.models import Count
+    from collections import Counter
 
     from app.models import Item, MediaTypes
 
     # Get all episodes for this season
-    all_episode_items = Item.objects.filter(
-        media_id=season_item.media_id,
-        source=season_item.source,
+    all_episode_items = Item.objects.in_series(season_item).filter(
         media_type=MediaTypes.EPISODE.value,
         season_number=season_item.season_number,
     )
@@ -1152,19 +1280,32 @@ def get_season_collection_metadata(user, season_item):
     if not all_episode_items.exists():
         return None
 
-    # Get collection entries for episodes in this season
-    episode_item_ids = list(all_episode_items.values_list("id", flat=True))
+    from app.services.floppy_identity import items_with_linked_peers
+
     collected_episodes = CollectionEntry.objects.filter(
-        user=user,
-        item_id__in=episode_item_ids,
+        user=user, item__in=items_with_linked_peers(all_episode_items, user),
     )
 
-    if not collected_episodes.exists():
+    # Read the entries once: the linked-peers filter is an expensive subquery,
+    # and aggregating in Python avoids re-running it for every field.
+    collected_episodes = list(
+        CollectionEntry.objects.filter(
+            user=user, item__in=items_with_linked_peers(all_episode_items, user),
+        ).values(
+            "resolution",
+            "hdr",
+            "audio_codec",
+            "audio_channels",
+            "media_type",
+            "bitrate",
+            "is_3d",
+            "collected_at",
+        ),
+    )
+
+    if not collected_episodes:
         # Check if there's a season-level or show-level collection entry
-        season_collection_entry = CollectionEntry.objects.filter(
-            user=user,
-            item=season_item,
-        ).first()
+        season_collection_entry = is_item_collected(user, season_item)
 
         if season_collection_entry:
             # Return the season-level entry metadata
@@ -1180,18 +1321,19 @@ def get_season_collection_metadata(user, season_item):
             }
 
         # Check for show-level entry
-        show_has_granular_collection = CollectionEntry.objects.filter(
-            user=user,
-            item__media_id=season_item.media_id,
-            item__source=season_item.source,
-            item__media_type__in=[MediaTypes.SEASON.value, MediaTypes.EPISODE.value],
-        ).exists()
+        show_has_granular_collection = bool(
+            collected_ids(
+                user,
+                Item.objects.in_series(season_item)
+                .filter(
+                    media_type__in=[MediaTypes.SEASON.value, MediaTypes.EPISODE.value],
+                )
+                .values_list("pk", flat=True),
+            ),
+        )
         tv_item = _resolve_show_item_for_season(season_item)
         if tv_item is not None:
-            show_collection_entry = CollectionEntry.objects.filter(
-                user=user,
-                item=tv_item,
-            ).first()
+            show_collection_entry = is_item_collected(user, tv_item)
 
             if show_collection_entry and not show_has_granular_collection:
                 # Return the show-level entry metadata
@@ -1209,40 +1351,21 @@ def get_season_collection_metadata(user, season_item):
         return None
 
     # Aggregate the most common values for each metadata field
-    def get_most_common(queryset, field_name):
-        counts = (
-            queryset.exclude(**{field_name: ""})
-            .exclude(**{field_name: None})
-            .values(field_name)
-            .annotate(count=Count(field_name))
-            .order_by("-count")
-            .first()
+    def get_most_common(field_name):
+        counts = Counter(
+            row[field_name] for row in collected_episodes if row[field_name] not in ("", None)
         )
-        return counts[field_name] if counts else None
+        return counts.most_common(1)[0][0] if counts else None
 
-    # Get most common values
-    resolution = get_most_common(collected_episodes, "resolution")
-    hdr = get_most_common(collected_episodes, "hdr")
-    audio_codec = get_most_common(collected_episodes, "audio_codec")
-    audio_channels = get_most_common(collected_episodes, "audio_channels")
-    media_type = get_most_common(collected_episodes, "media_type")
-
-    # For bitrate, get the most common non-null value
-    bitrate_counts = (
-        collected_episodes.exclude(bitrate=None)
-        .values("bitrate")
-        .annotate(count=Count("bitrate"))
-        .order_by("-count")
-        .first()
-    )
-    bitrate = bitrate_counts["bitrate"] if bitrate_counts else None
-
-    # For is_3d, check if any episode is 3D
-    is_3d = collected_episodes.filter(is_3d=True).exists()
-
-    # Get earliest collected_at date
-    earliest_collected = collected_episodes.order_by("collected_at").first()
-    collected_at = earliest_collected.collected_at if earliest_collected else None
+    resolution = get_most_common("resolution")
+    hdr = get_most_common("hdr")
+    audio_codec = get_most_common("audio_codec")
+    audio_channels = get_most_common("audio_channels")
+    media_type = get_most_common("media_type")
+    bitrate = get_most_common("bitrate")
+    is_3d = any(row["is_3d"] for row in collected_episodes)
+    dates = [row["collected_at"] for row in collected_episodes if row["collected_at"]]
+    collected_at = min(dates) if dates else None
 
     return {
         "resolution": resolution or "",
@@ -1368,12 +1491,33 @@ def entry_activity_key(entry):
     )
 
 
+def current_entry_key(entry):
+    """Sort key for the entry a title's page shows, edits and checks in.
+
+    The highest wins. A book, comic or manga being read now outranks history with
+    later dates; otherwise the most recently active entry wins.
+    """
+    reading_now = (
+        entry.status == Status.IN_PROGRESS.value
+        and entry.item.media_type in READING_MEDIA_TYPES
+    )
+    return (reading_now, *entry_activity_key(entry))
+
+
 def progress_activity(media):
     """Return when an entry last progressed, for the Last Watched fallback.
 
     A completed entry without a watch date has none: its progress time only
-    records when it was logged, so it must not rank as just watched.
+    records when it was logged, so it must not rank as just watched. A
+    planned entry with no progress recorded has none either (#1797): it was
+    never played, and its progress time is its creation time, so counting it
+    would push a just-added planned title above titles actually in progress.
+    Once progress is recorded, the progress time is a real last-played date
+    whatever the status.
     """
-    if getattr(media, "status", None) == Status.COMPLETED.value:
+    status = getattr(media, "status", None)
+    if status == Status.COMPLETED.value:
+        return None
+    if status == Status.PLANNING.value and not (getattr(media, "progress", 0) or 0):
         return None
     return getattr(media, "progressed_at", None)

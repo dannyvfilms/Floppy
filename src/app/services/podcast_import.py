@@ -10,11 +10,12 @@ import logging
 
 from app.log_safety import exception_summary
 from app.models import Item, MediaTypes, PodcastEpisode, PodcastShow, Sources
+from app.public_errors import PublicMessageError
 
 logger = logging.getLogger(__name__)
 
 
-class PodcastImportError(Exception):
+class PodcastImportError(PublicMessageError):
     """Raised when an iTunes id cannot be resolved into a podcast show."""
 
 
@@ -30,7 +31,11 @@ def resolve_show_metadata(itunes_data: dict, rss_feed_url: str) -> dict:
     from integrations import podcast_rss
 
     resolved = dict(itunes_data)
-    if resolved.get("description") and resolved.get("website_url"):
+    if (
+        resolved.get("description")
+        and resolved.get("website_url")
+        and resolved.get("genres")
+    ):
         return resolved
     try:
         rss_metadata = podcast_rss.fetch_show_metadata_from_rss(rss_feed_url)
@@ -41,7 +46,7 @@ def resolve_show_metadata(itunes_data: dict, rss_feed_url: str) -> dict:
         )
         return resolved
 
-    for field in ("description", "author", "language", "website_url"):
+    for field in ("description", "author", "language", "website_url", "genres"):
         if not resolved.get(field) and rss_metadata.get(field):
             resolved[field] = rss_metadata[field]
     return resolved

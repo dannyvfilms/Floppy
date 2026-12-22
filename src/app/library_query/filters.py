@@ -40,7 +40,11 @@ from app.library_query.spec import STATUS_MATCH_ANY, STATUS_MATCH_LATEST, Filter
 from app.models.choices import MediaTypes, Status
 from app.models.discovery import CollectionEntry, ItemTag
 from app.models.item import Item
-from app.models.manager import item_ids_with_json_array_value_ci
+from app.models.manager import (
+    item_ids_with_json_array_value_ci,
+    release_year_q,
+    title_filter_q,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -88,6 +92,9 @@ class FilterDef:
     # Runs once per scan batch before ``predicate``, for bulk annotation that
     # only some candidates need.
     prepare: Callable[[list, FilterValues, TypeContext], None] | None = None
+    # The predicate reads nothing from a show's tracker row beyond what
+    # ``app.tv_show_facts.TrackedShow`` carries (see ``SortDef.tv_facts``).
+    tv_facts: bool = False
 
 
 def _norm(value) -> str:
@@ -136,13 +143,28 @@ def latest_value(ctx: TypeContext, value_field: str, row_q: Q | None = None):
         if row_q is not None:
             rows = rows.filter(row_q)
         field_name = source.status_field if value_field == "status" else value_field
-        subqueries.append(
-            Subquery(
+        value = Subquery(
                 rows.annotate(_activity=source.activity())
                 .order_by("-_activity", "-id")
                 .values(field_name)[:1],
-            ),
+            )
+        from app.library_query.trackers import AlbumSource
+
+        if isinstance(source, AlbumSource):
+            from django.db.models import Case, When
+
+            value = Case(When(source.item_q, then=value), default=None)
+        subqueries.append(value)
+    if ctx.sort_list_id is not None and ctx.media_type == MediaTypes.PODCAST.value and value_field in {"status", "score"}:
+        from app.models import PodcastShowTracker
+
+        rows = PodcastShowTracker.objects.filter(
+            user=ctx.user, show__podcast_uuid=OuterRef("media_id"),
+            show__source=OuterRef("source"),
         )
+        if row_q is not None:
+            rows = rows.filter(row_q)
+        subqueries.insert(0, Subquery(rows.values(value_field)[:1]))
     if len(subqueries) == 1:
         return subqueries[0]
     return Coalesce(*subqueries)
@@ -162,6 +184,8 @@ def _status_active(values: FilterValues) -> bool:
 
 def _status_row(values: FilterValues, source: TrackerSource, ctx: TypeContext):
     statuses = [value for value in values.statuses if value and value != "all"]
+    if ctx.sort_list_id is not None and ctx.media_type == MediaTypes.PODCAST.value:
+        return None  # The list's podcast show tracker is matched in SQL below.
     if values.status_match == STATUS_MATCH_ANY:
         if statuses and not values.include_no_status:
             return Q(**{f"{source.status_field}__in": statuses})
@@ -250,6 +274,18 @@ def _status_sql(values: FilterValues, ctx: TypeContext):
     statuses = [value for value in values.statuses if value and value != "all"]
     if not statuses and not values.include_no_status:
         return None
+    if ctx.sort_list_id is not None and ctx.media_type == MediaTypes.PODCAST.value and values.status_match == STATUS_MATCH_ANY:
+        from app.models import PodcastShowTracker
+
+        shows = PodcastShowTracker.objects.filter(
+            user=ctx.user, show__podcast_uuid=OuterRef("media_id"),
+            show__source=OuterRef("source"),
+        )
+        matching = any_row(ctx, Q(status__in=statuses)) | Q(Exists(shows.filter(status__in=statuses)))
+        if values.include_no_status:
+            has_status = any_row(ctx, Q(status__isnull=False)) | Q(Exists(shows.filter(status__isnull=False)))
+            matching |= ~has_status
+        return matching
     if values.status_match == STATUS_MATCH_ANY:
         if not values.include_no_status:
             return None  # A row condition; see ``_status_row``.
@@ -352,6 +388,22 @@ def _rating_active(values: FilterValues) -> bool:
     )
 
 
+def _rating_row(values: FilterValues, source: TrackerSource, ctx: TypeContext):
+    if values.status_match != STATUS_MATCH_LATEST or not (
+        values.statuses or values.date_added_from or values.date_added_to
+        or values.completed_date_from or values.completed_date_to or values.updated_since
+    ):
+        return None
+    if values.rating == "not_rated":
+        return Q(score__isnull=True)
+    condition = Q(score__isnull=False)
+    if (minimum := _decimal(values.rating_min)) is not None:
+        condition &= Q(score__gte=minimum)
+    if (maximum := _decimal(values.rating_max)) is not None:
+        condition &= Q(score__lte=maximum)
+    return condition
+
+
 def _rating_sql(values: FilterValues, ctx: TypeContext):
     rating_min = _decimal(values.rating_min)
     rating_max = _decimal(values.rating_max)
@@ -441,9 +493,9 @@ def _json_array_q(field_name: str, value: str) -> Q:
 def _year_sql(values: FilterValues, ctx: TypeContext):
     year = _norm(values.year)
     if year == "unknown":
-        return Q(release_datetime__isnull=True)
+        return release_year_q("unknown")
     with contextlib.suppress(TypeError, ValueError):
-        return Q(release_datetime__year=int(year))
+        return release_year_q(int(year))
     return None
 
 
@@ -497,6 +549,22 @@ def _format_sql(values: FilterValues, ctx: TypeContext):
             media_type__iexact=values.format.strip(),
         ).values("item_id"),
     )
+
+
+def _video_format_sql(values: FilterValues, ctx: TypeContext):
+    """Match the item's canonical video class; unknown means unclassified.
+
+    The media-type guard keeps an Unknown choice on a mixed query from
+    matching every other type's blank class.
+    """
+    wanted = _norm(values.video_format)
+    if wanted == "unknown":
+        return Q(media_type=MediaTypes.VIDEO.value) & (
+            Q(video_format="") | Q(video_format__iexact="unknown")
+        )
+    if wanted in ("short", "regular", "live", "archive"):
+        return Q(video_format__iexact=wanted)
+    return Q(pk__in=[])
 
 
 def _tag_q(ctx: TypeContext, tag: str) -> Q:
@@ -571,7 +639,22 @@ def _text(key: str):
     return lambda values: bool(_norm(getattr(values, key)))
 
 
+def _game_group_sql(values, ctx):
+    if ctx.media_type != MediaTypes.GAME.value:
+        return None
+    stem = "provider_collection" if values.game_group_by == "series" else "provider_franchise"
+    if values.game_group == "__ungrouped__":
+        return Q(**{f"{stem}_id": "", f"{stem}_name": ""})
+    kind, _, value = values.game_group.partition(":")
+    if kind == "id":
+        return Q(**{f"{stem}_id": value})
+    if kind == "name":
+        return Q(**{f"{stem}_id": "", f"{stem}_name__iexact": value})
+    return Q(pk__in=[])
+
+
 FILTERS: tuple[FilterDef, ...] = (
+    FilterDef("game_group", lambda v: v.game_group_by in {"series", "franchise"} and bool(v.game_group), sql=_game_group_sql),
     FilterDef("status", _status_active, row=_status_row, sql=_status_sql),
     FilterDef(
         "season_status",
@@ -603,12 +686,13 @@ FILTERS: tuple[FilterDef, ...] = (
         | Q(localized_title__icontains=v.search.strip())
         | Q(media_id__icontains=v.search.strip()),
     ),
+    FilterDef("title", _text("title"), sql=lambda v, ctx: title_filter_q(v.title, v.title_mode)),
     FilterDef(
         "initial",
         lambda v: bool(normalize_initial(v.initial)),
         sql=lambda v, ctx: initial_condition(v.initial, ctx.user),
     ),
-    FilterDef("rating", _rating_active, sql=_rating_sql),
+    FilterDef("rating", _rating_active, row=_rating_row, sql=_rating_sql),
     FilterDef(
         "collection",
         lambda v: v.collection in ("collected", "not_collected"),
@@ -642,6 +726,7 @@ FILTERS: tuple[FilterDef, ...] = (
     FilterDef("origin", _text("origin"), sql=lambda v, ctx: Q(country__iexact=v.origin.strip())),
     FilterDef("platforms", lambda v: bool(v.platforms), sql=_platforms_sql),
     FilterDef("format", _text("format"), sql=_format_sql),
+    FilterDef("video_format", _text("video_format"), sql=_video_format_sql),
     FilterDef("tags", lambda v: bool(v.tags), sql=_tags_sql),
     FilterDef("author", _text("author"), predicate=_author_predicate),
     FilterDef(
@@ -655,6 +740,7 @@ FILTERS: tuple[FilterDef, ...] = (
         lambda v: v.progress in ("caught_up", "not_caught_up"),
         predicate=_progress_predicate,
         needs=frozenset({NEEDS_MEDIA, NEEDS_MAX_PROGRESS}),
+        tv_facts=True,
     ),
 )
 

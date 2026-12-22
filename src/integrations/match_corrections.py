@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import Counter
 
 from django.db.models import Q
 
@@ -17,6 +18,7 @@ from app.models import (
     Episode,
     Item,
     ItemTag,
+    MediaAssociation,
     MediaTypes,
     Movie,
     PlaybackProgress,
@@ -27,32 +29,28 @@ from app.models import (
     WatchStateChange,
 )
 from app.providers import services
+from app.public_errors import PublicMessageError
+from app.services.tracker_fold import USER_SCALAR_FIELDS
 from integrations.external_references import save_correction
 from lists.models import CustomListItem, ListRecommendation
 
 
-class InvalidMatchCorrectionError(ValueError):
+class InvalidMatchCorrectionError(PublicMessageError, ValueError):
     """The source and destination cannot be corrected together."""
 
 
-class StaleCorrectionPreviewError(ValueError):
+class StaleCorrectionPreviewError(PublicMessageError, ValueError):
     """The affected user-owned state changed after preview."""
 
 
-class MissingEpisodeMappingError(ValueError):
+class MissingEpisodeMappingError(PublicMessageError, ValueError):
     """At least one source episode has not been mapped."""
 
 
 TRACKABLE_TYPES = {MediaTypes.MOVIE.value, MediaTypes.TV.value}
 PAIR_SIZE = 2
-SCALAR_FIELDS = (
-    "status",
-    "score",
-    "progress",
-    "start_date",
-    "end_date",
-    "notes",
-)
+# The user-owned tracking fields, shared with the unattended merge's fold.
+SCALAR_FIELDS = USER_SCALAR_FIELDS
 
 
 def _json_value(value):
@@ -150,6 +148,17 @@ def _state_payload(user, item):
                 _user_list_filter(user), item=item
             ).values_list("id", "custom_list_id"),
         ),
+        "media_associations": list(
+            MediaAssociation.objects.filter(user=user)
+            .filter(Q(source_item=item) | Q(target_item=item))
+            .values_list(
+                "id",
+                "source_item_id",
+                "target_kind",
+                "target_item_id",
+                "target_person_id",
+            ),
+        ),
     }
 
 
@@ -221,7 +230,7 @@ def destination_episodes(destination_item):
             rows.append(
                 {
                     "id": f"{number}:{int(episode['episode_number'])}",
-                    "code": f"S{number}E{int(episode['episode_number'])}",
+                    "code": f"S{int(number):02d}E{int(episode['episode_number']):02d}",
                     "title": episode.get("title") or episode.get("name") or "",
                     "air_date": str(episode.get("air_date") or ""),
                 },
@@ -422,8 +431,57 @@ def _move_unique_state(
     source.delete()
 
 
+def _move_media_associations(user, source_item, destination_item):
+    """Move this user's MediaAssociation links onto the corrected item.
+
+    Either end may be the old item: the corrected title as the source, or as
+    the title another of the user's tracked items links to. A row that would
+    become a self-link, or duplicate an equivalent link already on the
+    destination, is deleted instead of moved. Other users' rows stay put.
+    """
+    associations = list(
+        MediaAssociation.objects.filter(user=user).filter(
+            Q(source_item=source_item) | Q(target_item=source_item),
+        ),
+    )
+    for association in associations:
+        new_source_id = (
+            destination_item.pk
+            if association.source_item_id == source_item.pk
+            else association.source_item_id
+        )
+        new_target_item_id = (
+            destination_item.pk
+            if association.target_item_id == source_item.pk
+            else association.target_item_id
+        )
+        if (
+            association.target_kind == MediaAssociation.TargetKind.ITEM
+            and new_source_id == new_target_item_id
+        ):
+            association.delete()
+            continue
+        duplicates = MediaAssociation.objects.filter(
+            user=user,
+            source_item_id=new_source_id,
+        ).exclude(pk=association.pk)
+        if association.target_kind == MediaAssociation.TargetKind.ITEM:
+            duplicates = duplicates.filter(target_item_id=new_target_item_id)
+        else:
+            duplicates = duplicates.filter(
+                target_person_id=association.target_person_id
+            )
+        if duplicates.exists():
+            association.delete()
+            continue
+        MediaAssociation.objects.filter(pk=association.pk).update(
+            source_item_id=new_source_id,
+            target_item_id=new_target_item_id,
+        )
+
+
 def _move_relations(user, source_item, destination_item):
-    """Move only this user's collection, playback, tags, and list state."""
+    """Move only this user's collection, playback, tags, lists, and associations."""
     CollectionEntry.objects.filter(user=user, item=source_item).update(
         item=destination_item
     )
@@ -493,6 +551,8 @@ def _move_relations(user, source_item, destination_item):
                 item=destination_item
             )
 
+    _move_media_associations(user, source_item, destination_item)
+
 
 def _move_movie(user, source_item, destination_item, decisions):
     """Move movie tracking and deduplicate only identified plays."""
@@ -515,6 +575,52 @@ def _move_movie(user, source_item, destination_item, decisions):
         source.delete()
     else:
         Movie.objects.filter(pk=source.pk).update(item=destination_item)
+    _announce_movie_move(user, destination_item)
+
+
+def _announce_movie_move(user, destination_item):
+    """Refresh the readers for the moved film; its queryset writes fire no signals."""
+    from app import history_cache, signals
+
+    kept = Movie.objects.filter(user=user, item=destination_item).first()
+    if kept is None:
+        return
+    dates = [kept.start_date, kept.end_date]
+    dates.extend(kept.plays.values_list("end_date", flat=True))
+    day_keys = sorted(
+        {key for value in dates if value and (key := history_cache.history_day_key(value))}
+    )
+    signals._handle_media_cache_change(
+        user.id,
+        MediaTypes.MOVIE.value,
+        reason="match_correction",
+        history_specs=signals._history_specs(day_keys),
+        statistics_day_values=day_keys,
+        force_history_days=True,
+    )
+
+
+def _destination_season_item(destination_item, season_number, template):
+    """Return the destination show's season Item, creating it from the source's."""
+    season_item = Item.objects.filter(
+        media_id=destination_item.media_id,
+        source=destination_item.source,
+        media_type=MediaTypes.SEASON.value,
+        season_number=season_number,
+    ).first()
+    if season_item is None:
+        season_item = Item.objects.create(
+            media_id=destination_item.media_id,
+            source=destination_item.source,
+            media_type=MediaTypes.SEASON.value,
+            library_media_type=template.library_media_type,
+            title=template.title,
+            original_title=template.original_title,
+            localized_title=template.localized_title,
+            image=template.image,
+            season_number=season_number,
+        )
+    return season_item
 
 
 def _move_tv(user, source_item, destination_item, mapping, decisions):
@@ -545,33 +651,21 @@ def _move_tv(user, source_item, destination_item, mapping, decisions):
         source_season = season.item.season_number
         destination_season_number = source_season
         if source_season is not None:
-            candidates = [
-                key for key in mapping if key.startswith(f"{source_season}:")
-            ]
-            if candidates:
-                destination_season_number, _ = _mapping_value(mapping, candidates[0])
+            # The season row follows where most of its episodes go; an episode
+            # mapped elsewhere (a special, say) gets that season's row below.
+            targets = Counter(
+                _mapping_value(mapping, key)[0]
+                for key in mapping
+                if key.startswith(f"{source_season}:")
+            )
+            if targets:
+                destination_season_number = targets.most_common(1)[0][0]
         destination_season = destination_seasons.get(destination_season_number)
         if destination_season is None:
-            destination_season_item = Item.objects.filter(
-                media_id=destination_item.media_id,
-                source=destination_item.source,
-                media_type=MediaTypes.SEASON.value,
-                season_number=destination_season_number,
-            ).first()
-            if destination_season_item is None:
-                destination_season_item = Item.objects.create(
-                    media_id=destination_item.media_id,
-                    source=destination_item.source,
-                    media_type=MediaTypes.SEASON.value,
-                    library_media_type=season.item.library_media_type,
-                    title=season.item.title,
-                    original_title=season.item.original_title,
-                    localized_title=season.item.localized_title,
-                    image=season.item.image,
-                    season_number=destination_season_number,
-                )
             Season.objects.filter(pk=season.pk).update(
-                item=destination_season_item,
+                item=_destination_season_item(
+                    destination_item, destination_season_number, season.item
+                ),
                 related_tv=destination,
             )
             destination_season = Season.objects.get(pk=season.pk)
@@ -583,6 +677,20 @@ def _move_tv(user, source_item, destination_item, mapping, decisions):
                 continue
             key = f"{source_season}:{episode.item.episode_number}"
             target_season_number, target_episode_number = _mapping_value(mapping, key)
+            target_season = destination_seasons.get(target_season_number)
+            if target_season is None:
+                target_season = Season(
+                    user=user,
+                    related_tv=destination,
+                    item=_destination_season_item(
+                        destination_item, target_season_number, season.item
+                    ),
+                    status=season.status,
+                )
+                # bulk_create skips Season.save(), whose status cascade would
+                # rewrite the show while it is half moved.
+                Season.objects.bulk_create([target_season])
+                destination_seasons[target_season_number] = target_season
             target_item = Item.objects.filter(
                 media_id=destination_item.media_id,
                 source=destination_item.source,
@@ -604,7 +712,7 @@ def _move_tv(user, source_item, destination_item, mapping, decisions):
                     episode_number=target_episode_number,
                 )
             Episode.objects.filter(pk=episode.pk).update(
-                related_season=destination_season,
+                related_season=target_season,
                 item=target_item,
             )
         if season.pk != destination_season.pk:
@@ -652,7 +760,12 @@ def apply_match_correction(
         if source_item.media_type == MediaTypes.MOVIE.value:
             _move_movie(user, source_item, destination_item, decisions)
         else:
+            from app.services import library_migration
+
             _move_tv(user, source_item, destination_item, mapping, decisions)
+            # The same follow-ups as a provider move: the rehomed show needs its
+            # calendar (next episode, progress) and caches rebuilt.
+            library_migration._schedule_cache_reconcile(user, destination_item)
         _move_relations(user, source_item, destination_item)
 
         if reference_ids:

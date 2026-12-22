@@ -1,6 +1,8 @@
 import { ModalCloseButton } from './Modal';
+import { Title } from './Title';
 import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Button } from './Button';
 import { Spinner } from './Spinner';
 
 const DEFAULT_PALETTE = {
@@ -25,10 +27,29 @@ function resolvePalette(palette) {
   return { ...DEFAULT_PALETTE, ...(palette || {}) };
 }
 
+// Editors own validation and effects. Tracking, nested editors and confirmation
+// steps share the same placement and scale, including when only Add is shown.
+export function EditorActions({ label, cancelLabel, onCancel, onSubmit, busy = false, disabled = false, destructive = false, palette: suppliedPalette }) {
+  const palette = resolvePalette(suppliedPalette);
+  return <View style={styles.editorActions}>
+    {onCancel ? <View style={styles.actionSlot}>
+      <Button label={cancelLabel} tone="ghost" size="lg" width="full" disabled={busy}
+        onPress={onCancel} palette={{ ...palette, ghost: {
+          background: 'transparent', pressed: palette.surfaceStrong, hovered: palette.surfaceStrong,
+          text: palette.textSecondary, border: palette.border,
+        } }} />
+    </View> : null}
+    <View style={styles.actionSlot}>
+      <Button label={label} tone={destructive ? 'danger-solid' : 'primary'} size="lg" width="full"
+        palette={palette} busy={busy} disabled={busy || disabled} onPress={onSubmit} />
+    </View>
+  </View>;
+}
+
 export function FormHeader({ title, closeLabel, onClose, closeRef, palette }) {
   const colors = resolvePalette(palette);
   return <View style={styles.header}>
-    <Text accessibilityRole="header" style={[styles.headerTitle, { color: colors.text }]}>{title}</Text>
+    <Title color={colors.text} style={styles.headerTitle}>{title}</Title>
     {onClose ? <ModalCloseButton ref={closeRef} accessibilityRole="button" accessibilityLabel={closeLabel} onPress={onClose}
       style={({ focused }) => [styles.close, focused && colors.focusStyle]}>
       <Text style={[styles.closeText, { color: colors.textMuted }]}>×</Text>
@@ -146,8 +167,10 @@ export function FormError({ message, palette }) {
 }
 
 const styles = StyleSheet.create({
+  editorActions: { flexDirection: 'row', width: '100%', gap: 8, paddingTop: 12, paddingBottom: 8 },
+  actionSlot: { flex: 1, minWidth: 0 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 4 },
-  headerTitle: { flexShrink: 1, fontSize: 18, fontWeight: '700' },
+  headerTitle: { flexShrink: 1 },
   close: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   closeText: { fontSize: 24, lineHeight: 26 },
   field: { gap: 6 },

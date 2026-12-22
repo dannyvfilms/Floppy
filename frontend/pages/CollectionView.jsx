@@ -39,8 +39,10 @@ export function CollectionView({
   onRetry,
   onFilterChange,
   onOpenCopy,
+  onOpenItem,
   onLoadMore,
   onLoadMoreGroup,
+  mobileGridLayout,
   renderCard,
   header,
   footer,
@@ -75,8 +77,10 @@ export function CollectionView({
       tableColumns={tableColumns}
       onFilterChange={onFilterChange}
       onOpenCopy={onOpenCopy}
+      onOpenItem={onOpenItem}
       onLoadMore={onLoadMore}
       onLoadMoreGroup={onLoadMoreGroup}
+      mobileGridLayout={mobileGridLayout}
       renderCard={renderCard} />}
     {notice ? <Text accessibilityLiveRegion="polite" style={[styles.noticeText, { color: palette.textMuted || '#a1a1aa' }]}>{notice}</Text> : null}
     {footer || null}

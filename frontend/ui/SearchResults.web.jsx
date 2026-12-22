@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { withBasePath } from './basePath.web';
 import { MediaCard } from './MediaCard.web';
 import { SearchResults as SharedSearchResults } from './SearchResults.jsx';
 import { RatingStarIcon } from './RatingStarIcon.web';
 import { RatingStars } from './RatingStars';
 import { useShelfCardWidth } from './shelfWidth.web';
 import { mergeSearchRowPage, onlineRowParams, searchRowUrl } from './searchRows';
+import { rootStyle } from './rootStyle.web';
 
 const canvas = document.createElement('canvas');
 canvas.width = canvas.height = 1;
@@ -23,7 +25,7 @@ function resolveColor(value, fallback) {
 }
 
 function readPalette() {
-  const css = getComputedStyle(document.documentElement);
+  const css = rootStyle();
   const token = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
   const color = (name, fallback) => resolveColor(token(name, fallback), fallback);
   return {
@@ -34,9 +36,7 @@ function readPalette() {
     surfaceStrong: color('--color-surface-strong', '#3f3f46'),
     surfaceMuted: color('--color-surface-muted', '#52525b'),
     border: color('--color-surface-border', '#3f3f46'),
-    // The release search page fixed its selected pills, layout buttons and page
-    // numbers to indigo-600 rather than the theme accent.
-    accent: color('--color-indigo-600', '#4f46e5'),
+    accent: color('--color-accent', '#6366f1'),
     accentText: '#ffffff',
     link: color('--color-link', '#818cf8'),
     danger: color('--color-danger', '#ef4444'),
@@ -72,6 +72,14 @@ export function SearchResults({ props }) {
   const onOpenCard = useCallback(item => navigate(item?.card?.href), []);
   const onOpenLink = useCallback(href => navigate(href), []);
 
+  // A row title opens the same search with only that row, as a grid. It is a normal page
+  // load, so the browser's Back returns to the full results.
+  const onFocusRow = useCallback(row => {
+    const params = new URLSearchParams({ q: props.query || '', media_type: props.mediaType || '' });
+    if (row) params.set('grid', String(row.rowId));
+    navigate(`${withBasePath('/search')}?${params}`);
+  }, [props.query, props.mediaType]);
+
   // Home's cards render themselves on the web: links, tracking modals and htmx posts.
   const renderCard = useCallback(item => <MediaCard model={item.card} labels={props.labels}
     standalone variant={item.card?.shape === 'square' ? 'grid-square' : 'grid'} />, [props.labels]);
@@ -88,7 +96,7 @@ export function SearchResults({ props }) {
 
   const onLoadOnlineRow = useCallback(async source => {
     const params = new URLSearchParams(onlineRowParams(source, props));
-    const response = await window.fetch(`/search/results?${params}`, {
+    const response = await window.fetch(`${withBasePath('/search/results')}?${params}`, {
       credentials: 'same-origin',
       headers: { Accept: 'application/json' },
     });
@@ -117,5 +125,6 @@ export function SearchResults({ props }) {
     onOpenLink={onOpenLink}
     onLoadMore={onLoadMore}
     onLoadOnlineRow={onLoadOnlineRow}
+    onFocusRow={onFocusRow}
   />;
 }

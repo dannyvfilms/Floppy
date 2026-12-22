@@ -81,6 +81,7 @@ PREVIEW_FIELD_SORT_ORDER = {
     "Status": 0,
     "Episodes watched": 1,
     "Chapters read": 1,
+    "Volumes read": 1,
     "Score": 2,
 }
 
@@ -348,6 +349,10 @@ def status_payload(media, mal_account=None):
         "status": status_map[media.status],
         progress_field: media.progress,
     }
+    # A known volume count is sent even when it is zero; null means the viewer
+    # does not track volumes, so MAL's own value is left alone.
+    if not is_anime and media.progress_volumes is not None:
+        data["num_volumes_read"] = media.progress_volumes
     sync_ratings = mal_account is None or mal_account.sync_ratings_enabled
     # MAL has no rating of 0 (it means "no score"), so a Floppy 0 is left
     # out rather than raised to 1 or sent as a clear.
@@ -374,7 +379,7 @@ def _resolve_mal_from_provider_link(provider, provider_media_id, season_number, 
     if not provider_media_id or season_number is None or episode_number is None:
         return None, None
 
-    link = (
+    links = sorted(
         ItemProviderLink.objects.filter(
             provider=provider,
             provider_media_type=MediaTypes.TV.value,
@@ -382,10 +387,16 @@ def _resolve_mal_from_provider_link(provider, provider_media_id, season_number, 
             season_number=season_number,
             item__source=Sources.MAL.value,
             item__media_type=MediaTypes.ANIME.value,
-        )
-        .select_related("item")
-        .first()
+        ).select_related("item"),
+        key=lambda link: (int(link.episode_offset or 0), link.item_id),
     )
+    # Several MAL entries can share one grouped season at different offsets;
+    # the episode belongs to the last entry whose offset precedes it. The
+    # caller still checks the mapped episode against that entry's total.
+    link = None
+    for candidate in links:
+        if int(candidate.episode_offset or 0) < episode_number:
+            link = candidate
     if link is None:
         return None, None
 
@@ -647,7 +658,7 @@ def grouped_sync_entries(user, tv=None, mapping_issues=None, progress_callback=N
             previous = coordinates.get(watch.item_id)
             # A play left in progress isn't a watch; an earlier finished play
             # or a watched state still counts.
-            finished = watch.status == Status.COMPLETED.value and not watch.dropped
+            finished = Episode.is_watch(watch)
             watched = finished or bool(previous and previous[1])
             score = watch.related_season.score
             coordinates[watch.item_id] = (
@@ -707,9 +718,9 @@ def grouped_sync_entries(user, tv=None, mapping_issues=None, progress_callback=N
                     item.season_number,
                     item.episode_number,
                 )
-                # One link can cover only the first cour of a split season.
-                # An episode past that entry's end belongs to a later cour,
-                # which only AniBridge knows.
+                # A link covers only its own cour of a split season. An
+                # episode past that entry's end falls back to AniBridge,
+                # which knows the later cours.
                 link_metadata = mal_id and mal_metadata(str(mal_id))
                 total = link_metadata and link_metadata.get("max_progress")
                 if not link_metadata or (total and episode_number > total):
@@ -1025,6 +1036,14 @@ def _local_pull_updates(media_type, media, current, mal_account):
     ):
         updates["status"] = mapped_status
 
+    if media_type == MediaTypes.MANGA.value and pull_progress:
+        remote_volumes = current.get("num_volumes_read")
+        local_volumes = media.progress_volumes
+        if isinstance(remote_volumes, int) and (
+            local_volumes is None or remote_volumes > local_volumes
+        ):
+            updates["progress_volumes"] = remote_volumes
+
     # A grouped cour's rating only lands on seasons that feed it alone, or on
     # a show with no other cour (_set_grouped_rating), so without either
     # there's nothing to offer.
@@ -1280,6 +1299,10 @@ def pull_mal_entry(media, current, list_error=None):
     remote_progress = current.get(PROGRESS_RESPONSE_FIELDS[media_type][1])
     if isinstance(remote_progress, int):
         values["progress"] = remote_progress
+    if media_type == MediaTypes.MANGA.value:
+        remote_volumes = current.get("num_volumes_read")
+        if isinstance(remote_volumes, int):
+            values["progress_volumes"] = remote_volumes
     for field, value in values.items():
         setattr(media, field, value)
     media.save(update_fields=list(values))
@@ -1301,6 +1324,8 @@ def preview_full_sync(user, mal_account, mapping_issues=None, progress_callback=
         "status": "Status",
         "num_watched_episodes": "Episodes watched",
         "num_chapters_read": "Chapters read",
+        "num_volumes_read": "Volumes read",
+        "progress_volumes": "Volumes read",
         "score": "Score",
     }
     preview = []
@@ -1348,6 +1373,8 @@ def preview_full_sync(user, mal_account, mapping_issues=None, progress_callback=
                 desired["status"] = status_map[new_value]
             elif field == "progress":
                 desired[PROGRESS_RESPONSE_FIELDS[media_type][0]] = new_value
+            elif field == "progress_volumes":
+                desired["num_volumes_read"] = new_value
             elif field == "score" and mal_account.sync_ratings_enabled:
                 desired["score"] = mal_score(new_value)
         for field, new_value in desired.items():
@@ -1434,10 +1461,13 @@ def push_status(media, mal_account, clear_score=False):
         raise services.ProviderAPIError(Sources.MAL.value, error) from error
 
     sent_field, response_field = PROGRESS_RESPONSE_FIELDS[media_type]
+    response_fields = {sent_field: response_field}
+    if media_type == MediaTypes.MANGA.value:
+        response_fields["num_volumes_read"] = "num_volumes_read"
     mismatches = [
         field
         for field, value in data.items()
-        if response.get(response_field if field == sent_field else field) != value
+        if response.get(response_fields.get(field, field)) != value
     ]
     if mismatches:
         msg = (

@@ -1,4 +1,3 @@
-import { Modal } from './Modal';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   Image,
@@ -7,9 +6,8 @@ import {
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
 } from 'react-native';
-import { DROPDOWN } from './dropdownMetrics';
+import { DropdownItem, DropdownMenu } from './DropdownMenu';
 import { Reveal } from './Reveal';
 
 // The signed-in sidebar as shared React Native presentation. The browser
@@ -22,6 +20,7 @@ const defaultPalette = {
   textMuted: '#adb5bd',
   surface: '#2a2f35',
   surfaceStrong: '#343a40',
+  surfaceMuted: '#343a40',
   surfaceHover: '#3f3f46',
   hoverDim: 'rgba(255, 255, 255, 0.05)',
   border: '#343a40',
@@ -96,18 +95,6 @@ function IconSlot({ spec, glyph, renderIcon, size = 20, color, rotate }) {
 
 // Where a dropdown sits under its trigger: right edges aligned, flipped above
 // when it would run off the bottom. `anchor` is the trigger's window rectangle.
-const POPOVER_GAP = 4;
-const POPOVER_EDGE = 8;
-const POPOVER_HEIGHT_ESTIMATE = 112;
-
-function popoverPlacement(anchor, windowWidth, windowHeight) {
-  const right = Math.max(POPOVER_EDGE, windowWidth - (anchor.x + anchor.width));
-  const below = anchor.y + anchor.height + POPOVER_GAP;
-  return below + POPOVER_HEIGHT_ESTIMATE > windowHeight - POPOVER_EDGE
-    ? { right, bottom: windowHeight - anchor.y + POPOVER_GAP }
-    : { right, top: below };
-}
-
 // The row's options open as a dropdown under their button, like the preference
 // dropdowns: no scrim, and a tap outside closes it. Without a measured button
 // (no window position available) it falls back to a centred, dimmed menu.
@@ -115,22 +102,9 @@ function popoverPlacement(anchor, windowWidth, windowHeight) {
 const MenuLayerContext = createContext(null);
 
 function MenuModal({ open, onClose, children, palette, labels, anchor }) {
-  const { width, height } = useWindowDimensions();
-  const dropdown = Boolean(anchor);
-  // The web adapter marks this layer so sidebar.css can lift it above the phone drawer.
   const webMarker = useContext(MenuLayerContext);
-  return <Modal transparent visible={open} animationType={dropdown ? 'none' : 'fade'} onRequestClose={onClose}>
-    <View {...webMarker} style={dropdown ? StyleSheet.absoluteFill : styles.modalRoot}>
-      <Pressable accessibilityRole="button" accessibilityLabel={labels.closeMenu}
-        onPress={onClose}
-        style={[StyleSheet.absoluteFill, dropdown ? null : { backgroundColor: palette.overlay }]} />
-      <View accessibilityViewIsModal style={[styles.menu,
-        dropdown && [styles.popover, popoverPlacement(anchor, width, height)], {
-          backgroundColor: dropdown ? palette.surface : palette.surfaceStrong,
-          borderColor: palette.border,
-        }]}>{children}</View>
-    </View>
-  </Modal>;
+  return <DropdownMenu open={open} onClose={onClose} anchor={anchor} palette={palette}
+    closeLabel={labels.closeMenu} layerProps={webMarker}>{children}</DropdownMenu>;
 }
 
 // The ellipsis button of a row. It reports its window rectangle so the menu can open under it.
@@ -154,14 +128,9 @@ function EllipsisButton({ label, expanded, onOpen, palette, icons, renderIcon })
 }
 
 function MenuButton({ label, onPress, palette, danger = false, icon, glyph, renderIcon }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
-    style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: palette.surfaceHover }]}>
-    {icon || glyph ? <IconSlot spec={icon} glyph={glyph} renderIcon={renderIcon} size={16}
-      color={danger ? palette.danger : palette.textSecondary} /> : null}
-    <Text style={[styles.menuItemText, { color: danger ? palette.danger : palette.textSecondary }]}>
-      {label}
-    </Text>
-  </Pressable>;
+  return <DropdownItem label={label} onPress={onPress} accessibilityRole="button" danger={danger} palette={palette}
+    icon={icon || glyph ? <IconSlot spec={icon} glyph={glyph} renderIcon={renderIcon} size={16}
+      color={danger ? palette.danger : palette.textSecondary} /> : null} />;
 }
 
 function PinMenu({ pinKey, pins, palette, labels, icons, renderIcon }) {
@@ -231,6 +200,12 @@ function SavedViewGroup({
   const [menuAnchor, setMenuAnchor] = useState(null);
   const list = useRef(null);
 
+  // The sidebar survives in-place navigation and refreshes its model when the
+  // menu opens, so the current view's filters arrive after mount. The rows keep
+  // their local order (a reorder is saved asynchronously) and take the
+  // highlight from the latest model (#2294).
+  const currentViewId = item.views?.find(view => view.current)?.id;
+
   const toggle = () => {
     const next = !open;
     setOpen(next);
@@ -280,7 +255,8 @@ function SavedViewGroup({
       </Pressable>
     </HoverRow>
     {open ? <View ref={list} style={styles.savedViewList}>
-      {views.map(view => <SavedViewRow key={view.id} view={view} reordering={reordering}
+      {views.map(view => <SavedViewRow key={view.id} view={{ ...view, current: view.id === currentViewId }}
+        reordering={reordering}
         palette={palette} labels={labels} rowActions={rowActions} icons={icons}
         renderIcon={renderIcon} onNavigate={onNavigate}
         onMenu={rect => { setMenuAnchor(rect); setMenuFor(view.id); }} />)}
@@ -442,9 +418,9 @@ export function Sidebar({
   const [rootHeight, setRootHeight] = useState(0);
   const [bottomHeight, setBottomHeight] = useState(0);
   const [exploreContentHeight, setExploreContentHeight] = useState(0);
-  const hasUnpinned = model.pinKeys.some(key => !pins.isPinned(key));
-  const unpinned = model.secondary.filter(item => !pins.isPinned(item.pinKey));
-  const pinned = model.secondary.filter(item => pins.isPinned(item.pinKey));
+  const hasUnpinned = model?.pinKeys.some(key => !pins.isPinned(key)) || false;
+  const unpinned = (model?.secondary || []).filter(item => !pins.isPinned(item.pinKey));
+  const pinned = (model?.secondary || []).filter(item => pins.isPinned(item.pinKey));
   const secondaryVisible = pinned.length > 0;
 
   useEffect(() => {
@@ -472,7 +448,7 @@ export function Sidebar({
         palette={palette} labels={labels} icons={model.icons} renderIcon={renderIcon} /> : null} />;
   };
 
-  const logo = model.logo || {};
+  const logo = model?.logo || {};
 
   const overlayTop = showLogo ? 64 : 0;
   const overlayHeight = Math.max(rootHeight - bottomHeight - overlayTop, 0);
@@ -486,7 +462,8 @@ export function Sidebar({
           style={logo.mono ? styles.logoMono : styles.logo} />
         : <Text style={[styles.logoText, { color: palette.text }]}>{logo.text || labels.logo}</Text>}
     </View> : null}
-    <ScrollView style={styles.primary}
+    {model ? <><ScrollView style={styles.primary}
+      aria-hidden={navOpen}
       accessibilityElementsHidden={navOpen}
       importantForAccessibility={navOpen ? 'no-hide-descendants' : 'auto'}
       contentContainerStyle={[styles.navContent, {
@@ -499,7 +476,9 @@ export function Sidebar({
         <View style={styles.navGroup}>{pinned.map(renderItem)}</View>
       </View>
     </ScrollView>
-    <View pointerEvents="box-none" style={[styles.exploreViewport, {
+    <View pointerEvents="box-none" aria-hidden={!navOpen}
+      accessibilityElementsHidden={!navOpen}
+      importantForAccessibility={navOpen ? 'auto' : 'no-hide-descendants'} style={[styles.exploreViewport, {
       top: overlayTop,
       bottom: bottomHeight,
     }]}>
@@ -516,10 +495,11 @@ export function Sidebar({
           </ScrollView>
         </View>
       </Reveal>
-    </View>
+    </View></> : <View style={styles.primary} />}
     <View onLayout={event => setBottomHeight(event.nativeEvent.layout.height)}>
       <View style={[styles.bottom, { borderTopColor: palette.border }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={labels.explore}
+        {model ? <><Pressable accessibilityRole="button" accessibilityLabel={labels.explore}
+          aria-expanded={navOpen}
           accessibilityState={{ expanded: navOpen, disabled: !hasUnpinned }}
           onPress={hasUnpinned ? toggleNav : undefined}
           style={({ pressed, hovered, focused }) => [styles.explore, { borderTopLeftRadius: palette.radius, borderTopRightRadius: palette.radius,
@@ -532,13 +512,15 @@ export function Sidebar({
           <Text style={[styles.linkText, { color: palette.textMuted, fontSize: palette.navFontSize }]}>{labels.explore}</Text>
         </Pressable>
         <BottomLink item={model.bottom.settings} palette={palette}
-          renderIcon={renderIcon} onNavigate={onNavigate} />
-        <Pressable accessibilityRole="button" accessibilityLabel={labels.logout} onPress={onLogout}
+          renderIcon={renderIcon} onNavigate={onNavigate} /></> : null}
+        <Pressable {...(model?.bottom?.logoutPlatformProps || {})}
+          accessibilityRole={model?.bottom?.logoutPlatformProps?.href ? 'link' : 'button'}
+          accessibilityLabel={labels.logout} onPress={onLogout}
           style={({ pressed, hovered, focused }) => [styles.bottomLink, { borderTopLeftRadius: palette.radius, borderTopRightRadius: palette.radius,
           borderBottomLeftRadius: palette.radius, borderBottomRightRadius: palette.radius, minHeight: palette.navRowHeight },
             (pressed || hovered) && { backgroundColor: palette.hoverDim },
             focused && palette.focusStyle]}>
-          <IconSlot spec={model.bottom.logoutIcon} glyph={model.bottom.logoutGlyph}
+          <IconSlot spec={model?.bottom?.logoutIcon} glyph={model?.bottom?.logoutGlyph || '\u21e5'}
             renderIcon={renderIcon} size={palette.navIconSize} color={palette.textMuted} />
           <Text style={[styles.linkText, { color: palette.textMuted, fontSize: palette.navFontSize }]}>{labels.logout}</Text>
         </Pressable>
@@ -569,7 +551,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center' },
   link: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center',
     gap: 12, paddingHorizontal: 16, paddingVertical: 8 },
-  linkText: { flexShrink: 1, fontSize: 14, lineHeight: 20 },
+  linkText: { flexShrink: 1, fontSize: 14 },
   action: { flexShrink: 0, marginRight: 8 },
   iconButton: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   savedViewList: { marginTop: 4, gap: 4 },
@@ -587,12 +569,4 @@ const styles = StyleSheet.create({
   exploreReserved: { opacity: 0, pointerEvents: 'none' },
   bottomLink: { flexDirection: 'row', alignItems: 'center', gap: 12,
     paddingHorizontal: 16, paddingVertical: 8, borderRadius: 6 },
-  modalRoot: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  menu: { width: DROPDOWN.width, borderRadius: DROPDOWN.radius, borderWidth: 1,
-    paddingVertical: DROPDOWN.paddingVertical },
-  popover: { position: 'absolute', shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 }, elevation: 8 },
-  menuItem: { flexDirection: 'row', alignItems: 'center', gap: DROPDOWN.itemGap,
-    paddingHorizontal: DROPDOWN.itemPaddingHorizontal, paddingVertical: DROPDOWN.itemPaddingVertical },
-  menuItemText: { fontSize: DROPDOWN.fontSize },
 });

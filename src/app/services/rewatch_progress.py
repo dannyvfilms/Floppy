@@ -117,10 +117,15 @@ def _infer_runs(keys, rows, *, include_candidates=False):
                     continue
                 candidate.record(row)
                 first = candidate.keys[0]
+                # A second log of a season's opener mid-pass is a duplicate,
+                # not a restart, when the pass carries on with this very play.
                 absorbed = any(
                     first in run.completed
                     and run.plays.get(first) == candidate.plays[first]
                     for run in runs
+                ) or (
+                    expected is not None
+                    and candidate.completed - {key} <= expected.completed
                 )
                 if absorbed:
                     del candidates[scope]
@@ -181,17 +186,39 @@ def resolve_rewatch(tv, seasons, *, include_explicit=True, include_candidates=Fa
                 (season.number, episode["number"])
                 for season in open_seasons for episode in season.counted
             )
+            started = min(season.tracker.rewatch_started_at for season in open_seasons)
+            completed = {
+                (season.number, episode["number"])
+                for season in open_seasons
+                for episode in season.episodes if episode["rewatched"]
+            }
+            # A season closes its flag when it finishes, so a show-wide pass
+            # leaves only its later seasons open. Recover the earlier ones from
+            # history when one unbroken replay started inside this pass.
+            history = _inferred_run(seasons, keys, tracked)
+            if (
+                history is not None
+                and set(explicit_keys) <= set(history.keys)
+                and history.anchor >= started
+            ):
+                explicit_keys = history.keys
+                completed |= history.completed
             return RewatchRun(
                 explicit_keys,
-                min(season.tracker.rewatch_started_at for season in open_seasons),
-                open_seasons[0].number if len(open_seasons) == 1 else None,
+                started,
+                explicit_keys[0][0] if len({key[0] for key in explicit_keys}) == 1 else None,
                 explicit=True,
-                explicit_completed={
-                    (season.number, episode["number"])
-                    for season in open_seasons
-                    for episode in season.episodes if episode["rewatched"]
-                },
+                explicit_completed=completed,
             )
+    run = _inferred_run(seasons, keys, tracked, include_candidates=include_candidates)
+    if run is None or len(run.completed) == len(run.keys):
+        return None
+    cancellations = RewatchCancellation.objects.filter(tv=tv, order_key=tracking_order_key(tv))
+    return None if _cancelled(run, cancellations) else run
+
+
+def _inferred_run(seasons, keys, tracked, *, include_candidates=False):
+    """Replay this show's completed plays into its latest rewatch run, if any."""
     if not keys or any(season.catalogue_missing for season in seasons if not season.is_specials):
         return None
     rows = (
@@ -204,11 +231,62 @@ def resolve_rewatch(tv, seasons, *, include_explicit=True, include_candidates=Fa
         .values_list("pk", "item__season_number", "item__episode_number", "end_date")
         .iterator(chunk_size=1000)
     )
-    run = _infer_runs(keys, rows, include_candidates=include_candidates)
-    if run is None or len(run.completed) == len(run.keys):
-        return None
-    cancellations = RewatchCancellation.objects.filter(tv=tv, order_key=tracking_order_key(tv))
-    return None if _cancelled(run, cancellations) else run
+    return _infer_runs(keys, rows, include_candidates=include_candidates)
+
+
+def rewatch_state_payload(breakdown, *, season=None):
+    """Project a breakdown onto the public rewatch state shape.
+
+    One projection for the rewatch endpoints and the progress-card read, so
+    both agree. ``season`` scopes the answer to that season's tracker: a run
+    belonging to a sibling season reads as inactive here, and an explicit
+    pass reports that season's own start rather than the show's earliest.
+    Percent is null when the catalogue cannot supply a total.
+    """
+    run = breakdown.rewatch_run
+    active = run is not None
+    if active and season is not None:
+        season_number = season.item.season_number
+        active = season_number in {key[0] for key in run.keys} or (
+            run.explicit and season.is_rewatching
+        )
+    catalogue_unavailable = breakdown.catalogue_unavailable or any(
+        row.catalogue_missing and not row.is_specials and not row.dropped
+        for row in breakdown.seasons
+    )
+    lifetime = {
+        "watched": breakdown.watched,
+        "total": breakdown.total,
+        "percent": breakdown.percent,
+    }
+    if not active:
+        return {
+            "active": False,
+            "kind": None,
+            "started_at": None,
+            "run_key": None,
+            "season_numbers": [],
+            "rewatch": None,
+            "lifetime": lifetime,
+            "catalogue_unavailable": catalogue_unavailable,
+        }
+    started_at = run.anchor
+    if run.explicit and season is not None and season.rewatch_started_at is not None:
+        started_at = season.rewatch_started_at
+    return {
+        "active": True,
+        "kind": "explicit" if run.explicit else "inferred",
+        "started_at": started_at.isoformat() if started_at is not None else None,
+        "run_key": run.key,
+        "season_numbers": sorted({key[0] for key in run.keys}),
+        "rewatch": {
+            "watched": breakdown.rewatch_watched,
+            "total": breakdown.rewatch_total,
+            "percent": breakdown.rewatch_percent,
+        },
+        "lifetime": lifetime,
+        "catalogue_unavailable": catalogue_unavailable,
+    }
 
 
 def cancel_run(tv, run):

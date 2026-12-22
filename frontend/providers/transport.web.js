@@ -2,6 +2,8 @@
 // never touch the DOM, so this adapter owns POSTs, redirects, clipboard access
 // and confirmations. Native screens supply their own transport instead.
 
+import { rootStyle } from '../ui/rootStyle.web';
+
 function appendValues(form, values) {
   Object.entries(values || {}).forEach(([name, value]) => {
     if (value === undefined || value === null) return;
@@ -93,6 +95,17 @@ export async function savePreferenceValues({ url, csrf, values }) {
   if (response.status !== 204 && !response.ok) throw new Error('Could not save preferences. Try again.');
 }
 
+// A connection's on/off schedule: the field is posted only when it is on.
+export async function saveConnectionChoice({ url, csrf, post, values }) {
+  if (!url) throw new Error('This action is not configured.');
+  const body = new URLSearchParams({ ...post.hidden, csrfmiddlewaretoken: csrf || '' });
+  if (values.frequency === post.onValue) body.set(post.field, 'on');
+  const response = await fetch(url, {
+    method: 'POST', credentials: 'same-origin', headers: { 'X-CSRFToken': csrf || '' }, body,
+  });
+  if (!response.ok) throw new Error('Could not save preferences. Try again.');
+}
+
 export async function copyText(text) {
   if (!text) return;
   if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
@@ -129,7 +142,7 @@ export function pickBrowserFiles({ accept = '', multiple = false } = {}) {
 
 /** Read the page's theme tokens so universal components follow the browser theme. */
 export function readThemePalette() {
-  const css = getComputedStyle(document.documentElement);
+  const css = rootStyle();
   const token = (name, fallback) => (css.getPropertyValue(name) || '').trim() || fallback;
   return {
     background: token('--color-surface', '#27272a'),
@@ -148,7 +161,44 @@ export function readThemePalette() {
     success: token('--color-success-text', '#10b981'),
     warning: token('--color-warning-text', '#f59e0b'),
     focus: token('--color-accent', '#6366f1'),
+    infoBadgeText: token('--color-info-text', '#c7d2fe'),
+    // Chips and status badges read these; without them a neutral badge drew a black border.
+    badgeBorder: token('--color-surface-border', '#52525b'),
+    badgeBackground: token('--color-surface-strong', '#3f3f46'),
+    badgeText: token('--color-text-secondary', '#d4d4d8'),
+    badgeHover: token('--color-surface-muted', '#52525b'),
     radius: 'var(--theme-radius, 18px)',
     focusStyle: {},
   };
+}
+
+/** Call the app's own JSON API with the signed-in session, as the device-code link flow does. */
+export async function linkRequest({ url, method = 'POST', csrf, values }) {
+  if (new URL(url, window.location.href).origin !== window.location.origin) throw new Error('This action must use the same Floppy server.');
+  const response = await fetch(url, {
+    method,
+    credentials: 'same-origin',
+    headers: { 'X-CSRFToken': csrf || '', Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: method === 'GET' ? undefined : JSON.stringify(values || {}),
+  });
+  let body = {};
+  try { body = await response.json(); } catch { /* an empty reply is handled below */ }
+  if (!response.ok) throw new Error(body.detail || body.error || 'Something went wrong. Try again.');
+  return body;
+}
+
+/** A session view that answers JSON: POST the values as a form, or GET with none. */
+export async function formRequest({ url, csrf, values }) {
+  if (new URL(url, window.location.href).origin !== window.location.origin) throw new Error('This action must use the same Floppy server.');
+  const response = await fetch(url, {
+    method: values ? 'POST' : 'GET',
+    credentials: 'same-origin',
+    headers: { 'X-CSRFToken': csrf || '', Accept: 'application/json' },
+    body: values ? new URLSearchParams(values) : undefined,
+  });
+  return response.json();
+}
+
+export function openExternal(url) {
+  if (url) window.open(url, '_blank', 'noopener,noreferrer');
 }

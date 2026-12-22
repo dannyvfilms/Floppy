@@ -1,5 +1,7 @@
 """Personal series ordering with explicit, reviewable history reconciliation."""
 
+import json
+
 import requests
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -58,15 +60,40 @@ def selected_order(tv, user, provider, key):
     return episode_ordering.load_order(tv.item, provider, series_id, key, user=user)
 
 
+def _submitted_rows(raw, watches):
+    """Read the review's choices, exactly one row per previewed viewing.
+
+    They arrive as one JSON field: separate fields per viewing put a long series
+    over Django's DATA_UPLOAD_MAX_NUMBER_FIELDS.
+    """
+    try:
+        rows = json.loads(raw)
+        by_id = {str(row["id"]): row for row in rows}
+        valid = len(by_id) == len(rows) and by_id.keys() == watches.keys() and all(
+            isinstance(row["selected"], list)
+            and all(isinstance(value, str) for value in row["selected"])
+            and isinstance(row["combine"], str)
+            and isinstance(row["archive"], bool)
+            for row in rows
+        )
+    except (ValueError, TypeError, KeyError, RecursionError):
+        valid = False
+    if not valid:
+        message = _("The review was incomplete or out of date. Check your choices and apply again.")
+        raise ValueError(message)
+    return by_id
+
+
 def _form_resolutions(data, preview):
     watches = {str(row["id"]): row for row in preview["watches"]}
+    rows = _submitted_rows(data.get("rows", ""), watches)
     groups = {}
     for watch_id in watches:
-        anchor = data.get(f"combine_{watch_id}") or watch_id
+        anchor = rows[watch_id]["combine"] or watch_id
         if anchor not in watches:
             message = _("Choose a viewing from this preview.")
             raise ValueError(message)
-        if anchor != watch_id and data.get(f"archive_{watch_id}") == "on":
+        if anchor != watch_id and rows[watch_id]["archive"]:
             message = _("Archive a viewing or combine it with another, not both.")
             raise ValueError(message)
         groups.setdefault(anchor, []).append(int(watch_id))
@@ -75,13 +102,13 @@ def _form_resolutions(data, preview):
         if int(anchor) not in watch_ids:
             message = _("Combined viewings must point to a viewing kept separate in its own row.")
             raise ValueError(message)
-        archive = data.get(f"archive_{anchor}") == "on"
+        archive = rows[anchor]["archive"]
         if archive and len(watch_ids) > 1:
             message = _("Archive a viewing or combine it with another, not both.")
             raise ValueError(message)
         resolution = {
             "watch_ids": watch_ids,
-            "episode_ids": [] if archive else data.getlist(f"episodes_{anchor}"),
+            "episode_ids": [] if archive else rows[anchor]["selected"],
             "archive": archive,
         }
         if len(watch_ids) > 1:
@@ -113,6 +140,7 @@ def _preview_context(order, preview):
             "id": watch["id"], "title": titles[watch["item_id"]],
             "season_number": watch["season_number"],
             "episode_number": watch["episode_number"], "air_date": watch["air_date"],
+            "episode_code": f"S{watch['season_number']:02d}E{watch['episode_number']:02d}",
             "start_date": watch["start_date"], "end_date": watch["end_date"],
             "score": watch["score"], "status": watch["status"], "notes": watch["notes"],
             "selected": selected, "pending": pending, "kind": kind,
@@ -124,11 +152,11 @@ def _preview_context(order, preview):
             "rows": {str(row["id"]): {
                 "selected": row["selected"], "pending": row["pending"],
                 "kind": row["kind"], "archive": False, "combine": str(row["id"]),
-                "label": f"S{row['season_number']}E{row['episode_number']} {row['title']}",
+                "label": f"S{row['season_number']:02d}E{row['episode_number']:02d} {row['title']}",
             } for row in rows},
             "episodes": [{
                 "id": episode["provider_episode_id"],
-                "code": f"S{episode['season_number']}E{episode['episode_number']}",
+                "code": f"S{episode['season_number']:02d}E{episode['episode_number']:02d}",
                 "title": episode["title"], "air_date": episode.get("air_date") or "",
             } for episode in order.catalogue["episodes"]],
         },
@@ -251,7 +279,7 @@ def _episode_ordering_props(request, tv, context):
             date_label = end or labels["noDate"]
         watches.append({
             "id": watch["id"],
-            "label": f"S{watch['season_number']}E{watch['episode_number']} · {watch['title']}",
+            "label": f"S{watch['season_number']:02d}E{watch['episode_number']:02d} · {watch['title']}",
             "seasonNumber": watch["season_number"],
             "episodeNumber": watch["episode_number"],
             "title": watch["title"],

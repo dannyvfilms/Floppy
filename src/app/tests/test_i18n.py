@@ -14,6 +14,7 @@ from django.test import RequestFactory, SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import translation
 
+from app.filter_bar import DEFAULT_RELATIVE_UNITS
 from app.forms import MovieForm
 from app.middleware import UserLanguageMiddleware
 from app.models import MediaTypes, Status
@@ -31,6 +32,13 @@ from app.templatetags.app_tags import (
 class GermanPresentationTests(SimpleTestCase):
     """Exercise real catalogs and template compilation rather than copied strings."""
 
+    def test_module_level_filter_units_follow_the_active_language(self):
+        with translation.override("de"):
+            german = str(DEFAULT_RELATIVE_UNITS[0][1])
+        with translation.override("en"):
+            self.assertEqual(str(DEFAULT_RELATIVE_UNITS[0][1]), "Days")
+        self.assertNotEqual(german, "Days")
+
     def test_labels_are_localized_without_changing_status_values(self):
         with translation.override("de"):
             self.assertEqual(media_type_readable(MediaTypes.MOVIE), "Film")
@@ -40,6 +48,19 @@ class GermanPresentationTests(SimpleTestCase):
             self.assertEqual(choices["Planning"], "Geplant")
             self.assertEqual(Status.PLANNING.value, "Planning")
             self.assertEqual(MediaTypes.MOVIE.label, "Movie")
+
+    def test_reworded_messages_render_from_compiled_german_catalog(self):
+        """Punctuation-only source edits retain their existing translations."""
+        template = engines["django"].from_string(
+            '{% load i18n %}'
+            '{% translate "Welcome to Floppy: create your first account" %}'
+            '|{% translate "Provider search results (shared instance-wide)" %}',
+        )
+        with translation.override("de"):
+            html = template.render()
+        self.assertIn("Willkommen bei Floppy: erstelle dein erstes Konto", html)
+        self.assertIn("Suchergebnisse der Datenanbieter", html)
+        self.assertNotIn("Provider search results", html)
 
     def test_progress_units_have_german_plurals_and_stable_raw_values(self):
         with translation.override("de"):
@@ -174,15 +195,15 @@ class SpanishPresentationTests(SimpleTestCase):
             self.assertEqual(media_status_readable(Status.COMPLETED), "Completado")
 
     def test_cached_recap_label_translates_at_render_time(self):
+        """The Statistics hero's cards are built per request, from labels cached in English."""
+        from app.statistics_views import _statistics_highlights_model
+
         highlights = {
-            "today_card": {"label": "TODAY IN HISTORY", "entry": None},
+            "today_card": {"label": "TODAY IN HISTORY", "entry": {"title": "Alien"}},
         }
         with translation.override("es"):
-            html = render_to_string(
-                "app/components/statistics/highlight_set.html",
-                {"highlights": highlights},
-            )
-        self.assertIn("HOY EN LA HISTORIA", html)
+            cards = _statistics_highlights_model(highlights, None)
+        self.assertEqual(cards[0]["label"], "HOY EN LA HISTORIA")
         self.assertEqual(highlights["today_card"]["label"], "TODAY IN HISTORY")
 
     def test_cached_activity_labels_translate_without_rebuilding_statistics(self):
@@ -207,3 +228,26 @@ class EpisodeFeedPluralTests(SimpleTestCase):
             with self.subTest(language=language), translation.override(language):
                 self.assertEqual(translation.ngettext("day", "days", 1), singular)
                 self.assertEqual(translation.ngettext("day", "days", 2), plural)
+
+
+class ItalianPlaceholderTests(SimpleTestCase):
+    """Compiled Italian messages keep the interpolation values supplied by Django."""
+
+    def test_repaired_messages_accept_runtime_values(self):
+        with translation.override("it"):
+            for message, values, expected in (
+                ("%(format)s series status", {"format": "TV"}, ("TV",)),
+                ("%(value_1)s%% done", {"value_1": 75}, ("75%",)),
+                (
+                    "%(value_1)s %(value_2)s already fully watched from that date. "
+                    "Left as is.",
+                    {"value_1": "S1", "value_2": "E2"},
+                    ("S1", "E2"),
+                ),
+            ):
+                with self.subTest(message=message):
+                    localized = translation.gettext(message)
+                    self.assertNotEqual(localized, message)
+                    rendered = localized % values
+                    for value in expected:
+                        self.assertIn(value, rendered)

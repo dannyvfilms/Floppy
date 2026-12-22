@@ -6,6 +6,7 @@ from django.test import RequestFactory, SimpleTestCase
 
 from app import checkin
 from app.models import MediaTypes, Status
+from app.save_views import _track_action_template
 from app.track_actions import track_actions
 
 ADD, EDIT = "create", "edit"
@@ -30,11 +31,9 @@ class TrackActionsTests(SimpleTestCase):
             MediaTypes.BOOK.value,
             MediaTypes.COMIC.value,
         ):
-            with self.subTest(media_type=media_type):
-                self.assertEqual(
-                    self.keys(media_type, Status.COMPLETED.value),
-                    [ADD, EDIT],
-                )
+            for status in (Status.COMPLETED.value, Status.DROPPED.value):
+                with self.subTest(media_type=media_type, status=status):
+                    self.assertEqual(self.keys(media_type, status), [ADD, EDIT])
 
     def test_videos_keep_one_row_so_they_never_offer_a_new_entry(self):
         self.assertEqual(
@@ -47,7 +46,6 @@ class TrackActionsTests(SimpleTestCase):
             Status.IN_PROGRESS.value,
             Status.PLANNING.value,
             Status.PAUSED.value,
-            Status.DROPPED.value,
         ):
             with self.subTest(status=status):
                 self.assertEqual(self.keys(MediaTypes.MOVIE.value, status), [EDIT])
@@ -76,16 +74,17 @@ class CheckInActionsTests(SimpleTestCase):
             Status.PLANNING.value,
             Status.IN_PROGRESS.value,
             Status.PAUSED.value,
-            Status.DROPPED.value,
         ):
             with self.subTest(status=status):
                 self.assertEqual(self.keys(checkin.PHASE_IDLE, status), ["start", EDIT])
 
-    def test_idle_completed_movie_leads_with_check_in(self):
-        self.assertEqual(
-            self.keys(checkin.PHASE_IDLE, Status.COMPLETED.value),
-            ["start", ADD, EDIT],
-        )
+    def test_idle_finished_movie_leads_with_check_in(self):
+        for status in (Status.COMPLETED.value, Status.DROPPED.value):
+            with self.subTest(status=status):
+                self.assertEqual(
+                    self.keys(checkin.PHASE_IDLE, status),
+                    ["start", ADD, EDIT],
+                )
 
     def test_running_check_in_leads_with_pause_then_finish(self):
         self.assertEqual(
@@ -252,10 +251,12 @@ class TrackSplitTemplateTests(SimpleTestCase):
         request = RequestFactory().post("/save/")
         request.user = SimpleNamespace(id=1)
         with patch("app.checkin.phase", return_value={"phase": "idle", "reload_in": None}):
-            html = render_to_string("app/components/detail_track_action.html", {
+            instance = SimpleNamespace(id=7, pk=7, status=Status.COMPLETED.value)
+            html = render_to_string(_track_action_template("movie", instance), {
                 "request": request,
                 "media": {"source": "tmdb", "media_type": "movie", "media_id": "238"},
-                "current_instance": SimpleNamespace(id=7, status=Status.COMPLETED.value),
+                "media_type": "movie",
+                "current_instance": instance,
                 "return_url": "%2Fdetails%2Ftmdb%2Fmovie%2F238%2Fmovie",
                 "swap_oob": True,
             })

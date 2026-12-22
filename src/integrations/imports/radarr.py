@@ -13,16 +13,21 @@ from app.models import Item, MediaTypes, Sources
 from app.providers import services
 from integrations import connection_health, import_progress
 from integrations.imports.helpers import (
+    SELF_HOSTED_CHECK_TIMEOUT,
+    SELF_HOSTED_SYNC_TIMEOUT,
     ConnectionAuthError,
     MediaImportError,
     decrypt_or_raise,
     find_item_across_buckets,
+    request_failure_class,
+    status_failure_class,
 )
 from integrations.models import RadarrInstance
 from integrations.safe_fetch import send_to_self_hosted
 from integrations.source_sync import (
     prune_collection_source_states,
-    upsert_collection_source_state,
+    replace_source_pages,
+    sync_collection_source_state,
 )
 
 logger = logging.getLogger(__name__)
@@ -36,7 +41,15 @@ class RadarrClient:
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
 
-    def _request(self, path: str, params=None, *, method="GET", json=None, timeout=20):
+    def _request(
+        self,
+        path: str,
+        params=None,
+        *,
+        method="GET",
+        json=None,
+        timeout=SELF_HOSTED_SYNC_TIMEOUT,
+    ):
         try:
             response = send_to_self_hosted(
                 partial(requests.request, method) if method != "GET" else requests.get,
@@ -48,13 +61,13 @@ class RadarrClient:
             )
         except requests.RequestException as error:
             msg = f"Could not reach Radarr: {error}"
-            raise MediaImportError(msg) from error
+            raise request_failure_class(error)(msg) from error
         if response.status_code in (401, 403):
             msg = "Radarr API key is invalid or unauthorized"
             raise ConnectionAuthError(msg)
         if response.status_code >= HTTPStatus.BAD_REQUEST:
             msg = f"Radarr request failed ({response.status_code}) for {path}"
-            raise MediaImportError(msg)
+            raise status_failure_class(response.status_code)(msg)
         try:
             return response.json()
         except ValueError as error:
@@ -63,7 +76,9 @@ class RadarrClient:
 
     def healthcheck(self):
         """Verify connection."""
-        return self._request("/api/v3/system/status")
+        return self._request(
+            "/api/v3/system/status", timeout=SELF_HOSTED_CHECK_TIMEOUT
+        )
 
     def movies(self):
         """Fetch movie collection rows."""
@@ -143,6 +158,20 @@ class RadarrImporter:
             )
             raise
 
+        # Every movie Radarr manages links from its detail page, downloaded or not.
+        replace_source_pages(
+            user=self.user,
+            source="radarr",
+            source_instance_id=self.instance.pk,
+            pages={
+                (Sources.TMDB.value, MediaTypes.MOVIE.value, str(row["tmdbId"])): (
+                    f"movie/{row.get('titleSlug') or row['tmdbId']}"
+                )
+                for row in movies
+                if row.get("tmdbId")
+            },
+        )
+
         total = len(movies)
         for i, row in enumerate(movies, start=1):
             import_progress.report(i, total, "Radarr")
@@ -159,7 +188,7 @@ class RadarrImporter:
                 "quality", {}
             ).get("name") or ""
             updated_at = self._parse_source_timestamp(row)
-            upsert_collection_source_state(
+            _entry, changed = sync_collection_source_state(
                 user=self.user,
                 item=item,
                 source="radarr",
@@ -167,8 +196,13 @@ class RadarrImporter:
                 quality_label=quality_label,
                 source_updated_at=updated_at,
             )
-            imported_counts["collection"] += 1
-            imported_counts["updated"] += 1
+            # An unchanged copy is not an import: counting it would start a
+            # calendar reload and a Statistics rebuild every scheduled run.
+            if changed:
+                imported_counts["collection"] += 1
+                imported_counts["updated"] += 1
+            else:
+                imported_counts["unchanged"] += 1
 
         # The full movie list was read, so anything missing is no longer owned.
         removed = prune_collection_source_states(
@@ -250,4 +284,5 @@ class RadarrImporter:
                 )
             except ValueError:
                 continue
-        return timezone.now()
+        # None: Radarr sent no timestamp, so the stored one stays.
+        return None

@@ -9,7 +9,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import EmptyPage, Paginator
 from django.db import connection
-from django.db.models import Count, Exists, JSONField, OuterRef, Q
+from django.db.models import Count, JSONField, Q
 from django.db.models.expressions import RawSQL
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -28,6 +28,7 @@ from app.collection_fields import (
     save_collection_field_schema,
     serialize_collection_field_schema,
 )
+from app.collection_helpers import known_game_platform_options
 from app.forms import CollectionEntryForm
 from app.log_safety import exception_summary
 from app.media_list_filters import media_list_entries_for_items
@@ -181,8 +182,15 @@ def _ids_ordered_by_custom_field(collection, field, direction):
 
 
 def _scored_item_query(user, item_media_types):
-    """Return a ``Q`` on ``item_id`` matching items that have a user score."""
+    from app.services.floppy_identity import items_with_linked_peers
+
     scored = Q(pk__in=[])
+    item_media_types = set(item_media_types)
+    video_types = {MediaTypes.MOVIE.value, MediaTypes.TV.value}
+    if MediaTypes.ANIME.value in item_media_types:
+        item_media_types.update(video_types)
+    elif not video_types.isdisjoint(item_media_types):
+        item_media_types.add(MediaTypes.ANIME.value)
     for item_media_type in item_media_types:
         try:
             model = apps.get_model("app", item_media_type)
@@ -193,12 +201,12 @@ def _scored_item_query(user, item_media_types):
         else:
             filter_kwargs = {"user": user}
         scored |= Q(
-            item_id__in=model.objects.filter(
+            pk__in=model.objects.filter(
                 score__isnull=False,
                 **filter_kwargs,
             ).values("item_id"),
         )
-    return scored
+    return Q(item_id__in=items_with_linked_peers(Item.objects.filter(scored), user))
 
 
 def _shows_for_keys(show_keys):
@@ -229,7 +237,17 @@ def _completeness_matching_keys(user, show_keys, completeness_filter):
         return set()
     media_ids = {media_id for media_id, _source in show_keys}
     sources = {source for _media_id, source in show_keys}
-    owned = CollectionEntry.objects.filter(user=user, item_id=OuterRef("pk"))
+    # Not helpers.collected_items: expanding links across the whole collection
+    # takes seconds per query. Only linked rows can be owned through another.
+    linked = Item.objects.filter(
+        Q(floppy_identity__has_relationships=True)
+        | Q(floppy_identity__shared_group__isnull=False),
+        media_id__in=media_ids,
+        source__in=sources,
+    ).values_list("pk", flat=True)
+    owned = Q(
+        pk__in=CollectionEntry.objects.filter(user=user).values("item_id"),
+    ) | Q(pk__in=helpers.collected_ids(user, linked))
 
     episodes = defaultdict(list)  # key -> [(season_number, total, collected)]
     for media_id, source, season_number, total, collected in (
@@ -241,7 +259,7 @@ def _completeness_matching_keys(user, show_keys, completeness_filter):
         .exclude(season_number=0)
         .order_by()
         .values("media_id", "source", "season_number")
-        .annotate(total=Count("pk"), collected=Count("pk", filter=Exists(owned)))
+        .annotate(total=Count("pk"), collected=Count("pk", filter=owned))
         .values_list("media_id", "source", "season_number", "total", "collected")
     ):
         if (media_id, source) in show_keys:
@@ -255,7 +273,7 @@ def _completeness_matching_keys(user, show_keys, completeness_filter):
             media_type=MediaTypes.SEASON.value,
         )
         .exclude(season_number=0)
-        .filter(Exists(owned))
+        .filter(owned)
         .values_list("media_id", "source", "season_number")
     ):
         if (media_id, source) in show_keys:
@@ -267,7 +285,7 @@ def _completeness_matching_keys(user, show_keys, completeness_filter):
             media_id__in=media_ids,
             source__in=sources,
         )
-        .annotate(is_owned=Exists(owned))
+        .annotate(is_owned=owned)
         .values_list("media_id", "source", "is_owned")
     )
 
@@ -324,13 +342,19 @@ def _copy_labels(user, entries):
 
 def _decorate_collection_entries(user, entries):
     """Attach the user's media (rating, status) and TV completeness to entries."""
+    from app.services.floppy_identity import linked_item_groups
+    from lists.views_helpers import _attach_media_with_aggregation
+
+    items = list({entry.item_id: entry.item for entry in entries}.values())
+    groups = linked_item_groups(items, user)
     media_by_item_id = {
         library_entry.item.pk: library_entry.media
-        for library_entry in media_list_entries_for_items(
-            user,
-            list({entry.item_id: entry.item for entry in entries}.values()),
-        )
+        for library_entry in media_list_entries_for_items(user, [item for item in items if item.pk not in groups])
     }
+    if groups:
+        linked = [item for item in items if item.pk in groups]
+        _attach_media_with_aggregation(linked, user, linked_groups=groups)
+        media_by_item_id.update({item.pk: item.media for item in linked})
     from app.media_list_filters import attach_card_collection_platforms
 
     attach_card_collection_platforms(user, [entry.item for entry in entries])
@@ -384,9 +408,32 @@ def _collection_browser_item(entry, user):
     ctx.update(_card_render_context(ctx))
     card = card_model(ctx)
     completeness = getattr(entry, "completeness", None)
+    # The Collection page opens this copy's collection modal (the same
+    # server-rendered dialog the media page uses) instead of navigating to
+    # the media page; the card href stays as the secondary details link.
+    # Season/episode items carry their numbers as query params, matching
+    # the detail page's modal button.
+    modal_media_type = item.media_type
+    if modal_media_type not in (MediaTypes.SEASON.value, MediaTypes.EPISODE.value) and (
+        item.library_media_type == MediaTypes.ANIME.value
+    ):
+        modal_media_type = MediaTypes.ANIME.value
+    modal_url = reverse(
+        "collection_modal",
+        args=[item.source, modal_media_type, item.media_id],
+    )
+    modal_params = {}
+    if modal_media_type in (MediaTypes.SEASON.value, MediaTypes.EPISODE.value):
+        if item.season_number is not None:
+            modal_params["season_number"] = item.season_number
+        if modal_media_type == MediaTypes.EPISODE.value and item.episode_number is not None:
+            modal_params["episode_number"] = item.episode_number
+    if modal_params:
+        modal_url = f"{modal_url}?{urlencode(modal_params)}"
     return {
         "id": entry.id,
         "href": card.get("href", ""),
+        "modalUrl": modal_url,
         "title": card.get("title", ""),
         "mediaType": item.media_type,
         "mediaTypeLabel": str(app_tags.media_type_readable_plural(item.media_type)),
@@ -927,28 +974,32 @@ def _episodes_for_season_or_show(item):
     return episode_items
 
 
+def uncollected_items(user, items):
+    """Find one item per title the viewer does not already collect."""
+    from app.services.floppy_identity import linked_item_groups
+
+    groups = linked_item_groups(items, user)
+    candidates = {peer for item in items for peer in groups.get(item.pk, (item.pk,))}
+    present = set(CollectionEntry.objects.filter(user=user, item_id__in=candidates).values_list("item_id", flat=True))
+    missing = []
+    for item in items:
+        if present.isdisjoint(groups.get(item.pk, (item.pk,))):
+            missing.append(item)
+            present.add(item.pk)
+    return missing
+
+
 def _expand_collection_entry_to_episodes(user, item, *, cleaned_data):
     """Create a CollectionEntry for every episode under a season/show Item.
 
     Episodes that already have at least one CollectionEntry for this user are
     left untouched. Returns (created_entries, skipped_count).
     """
-    episode_items = list(_episodes_for_season_or_show(item))
+    episode_items = list(_episodes_for_season_or_show(item).select_related("floppy_identity"))
     if not episode_items:
         return [], 0
 
-    already_collected_ids = set(
-        CollectionEntry.objects.filter(
-            user=user,
-            item_id__in=[episode_item.id for episode_item in episode_items],
-        ).values_list("item_id", flat=True),
-    )
-
-    to_create = [
-        episode_item
-        for episode_item in episode_items
-        if episode_item.id not in already_collected_ids
-    ]
+    to_create = uncollected_items(user, episode_items)
     if not to_create:
         return [], len(episode_items)
 
@@ -970,7 +1021,7 @@ def _expand_collection_entry_to_episodes(user, item, *, cleaned_data):
             id__in=[entry.id for entry in new_entries],
         ).update(collected_at=collected_at)
 
-    return new_entries, len(already_collected_ids)
+    return new_entries, len(episode_items) - len(new_entries)
 
 
 def _collection_add_season_or_show_response(request, item, form, post_data):
@@ -1119,7 +1170,7 @@ def collection_quick_add(request, source, media_type, media_id):
     if item.media_type in _SEASON_OR_SHOW_MEDIA_TYPES:
         return _collection_quick_add_season_or_show_response(request, item)
 
-    entry = CollectionEntry.objects.filter(user=request.user, item=item).first()
+    entry = helpers.is_item_collected(request.user, item)
     created = False
     if entry is None:
         entry = CollectionEntry.objects.create(user=request.user, item=item)
@@ -1218,13 +1269,7 @@ def collection_remove_season(request, season_item_id):
         if season_item.season_number == 0
         else f"Season {season_item.season_number}"
     )
-    deleted_count, _deleted_objects = CollectionEntry.objects.filter(
-        user=request.user,
-        item__media_id=season_item.media_id,
-        item__source=season_item.source,
-        item__media_type=MediaTypes.EPISODE.value,
-        item__season_number=season_item.season_number,
-    ).delete()
+    deleted_count, _deleted_objects = _episode_collection_entries(request.user, season_item).delete()
 
     if deleted_count:
         messages.success(
@@ -1285,13 +1330,7 @@ def collection_update_season(request, season_item_id):
         for field in _COLLECTION_ENTRY_COPY_FIELDS
         if field in form.cleaned_data
     }
-    updated_count = CollectionEntry.objects.filter(
-        user=request.user,
-        item__media_id=season_item.media_id,
-        item__source=season_item.source,
-        item__media_type=MediaTypes.EPISODE.value,
-        item__season_number=season_item.season_number,
-    ).update(**copy_fields, updated_at=timezone.now())
+    updated_count = _episode_collection_entries(request.user, season_item).update(**copy_fields, updated_at=timezone.now())
 
     if updated_count:
         message = gettext("Updated %(value_1)s in collection") % {
@@ -1377,24 +1416,18 @@ def _format_collection_progress_value(collected_count, total_count):
     return progress
 
 
-def _episode_collection_entries(user, item, *, season_number=None):
+def _episode_collection_entries(user, item):
     """Return episode collection rows (manual or integration-synced) for a show."""
-    episode_entries = CollectionEntry.objects.filter(
-        user=user,
-        item__media_id=item.media_id,
-        item__source=item.source,
-        item__media_type=MediaTypes.EPISODE.value,
-    )
-    if season_number is not None:
-        episode_entries = episode_entries.filter(item__season_number=season_number)
+    from app.services.floppy_identity import items_with_linked_peers
 
-    return list(
-        episode_entries.select_related("item").order_by(
-            "item__season_number",
-            "item__episode_number",
-            "-collected_at",
-            "-id",
-        ),
+    episodes = Item.objects.in_series(item).filter(media_type=MediaTypes.EPISODE.value)
+    if item.media_type == MediaTypes.SEASON.value:
+        episodes = episodes.filter(season_number=item.season_number)
+    episode_entries = CollectionEntry.objects.filter(
+        user=user, item__in=items_with_linked_peers(episodes, user),
+    )
+    return episode_entries.select_related("item").order_by(
+        "item__season_number", "item__episode_number", "-collected_at", "-id",
     )
 
 
@@ -1419,25 +1452,19 @@ def _build_collection_season_audit_entries(user, item):
         return []
 
     season_items = list(
-        Item.objects.filter(
-            media_id=item.media_id,
-            source=item.source,
-            media_type=MediaTypes.SEASON.value,
-        )
+        Item.objects.in_series(item).filter(media_type=MediaTypes.SEASON.value)
         .exclude(season_number=0)
         .order_by("season_number", "id"),
     )
     if not season_items:
         return []
 
+    from app.services.floppy_identity import linked_item_groups
+
     episode_items = list(
-        Item.objects.filter(
-            media_id=item.media_id,
-            source=item.source,
-            media_type=MediaTypes.EPISODE.value,
-        )
+        Item.objects.in_series(item).filter(media_type=MediaTypes.EPISODE.value)
         .exclude(season_number=0)
-        .order_by("season_number", "episode_number", "id"),
+        .select_related("floppy_identity").order_by("season_number", "episode_number", "id"),
     )
     episode_entries = _episode_collection_entries(user, item)
     if not episode_entries:
@@ -1463,12 +1490,13 @@ def _build_collection_season_audit_entries(user, item):
             episode_item.id
         )
 
-    collected_episode_ids_by_season_number = defaultdict(set)
-    for episode_entry in episode_entries:
-        season_number = episode_entry.item.season_number
-        if season_number is None:
-            continue
-        collected_episode_ids_by_season_number[season_number].add(episode_entry.item_id)
+    owned_ids = set(episode_item_ids)
+    linked = linked_item_groups(episode_items, user)
+    collected_peers_by_season_number = defaultdict(dict)
+    for episode in episode_items:
+        peers = owned_ids.intersection(linked.get(episode.pk, (episode.pk,)))
+        if peers:
+            collected_peers_by_season_number[episode.season_number][episode.pk] = peers
 
     season_audit_entries = []
     for season_item in season_items:
@@ -1479,10 +1507,9 @@ def _build_collection_season_audit_entries(user, item):
         total_episodes = len(
             episode_item_ids_by_season_number.get(season_number, set())
         )
-        collected_episode_ids = collected_episode_ids_by_season_number.get(
-            season_number, set()
-        )
-        collected_count = min(total_episodes, len(collected_episode_ids))
+        collected = collected_peers_by_season_number.get(season_number, {})
+        collected_count = min(total_episodes, len(collected))
+        collected_episode_ids = set().union(*collected.values())
         if collected_count == 0:
             continue
 
@@ -1521,6 +1548,7 @@ def _build_collection_season_audit_entries(user, item):
             {
                 "collection_entry": collection_entry,
                 "season_item_id": season_item.id,
+                "season_number": season_number,
                 "title": season_title,
                 "display_title": f"{season_title}: {progress_value}",
                 "progress_label": _format_collection_progress(
@@ -1541,11 +1569,7 @@ def _build_collection_episode_audit_entries(user, item):
     if item.media_type != MediaTypes.SEASON.value:
         return []
 
-    episode_entries = _episode_collection_entries(
-        user,
-        item,
-        season_number=item.season_number,
-    )
+    episode_entries = _episode_collection_entries(user, item)
     if not episode_entries:
         return []
 
@@ -1633,7 +1657,10 @@ def _resolve_collection_item(
         lookup["season_number"] = season_number
         lookup["episode_number"] = episode_number
 
-    item = Item.objects.filter(**lookup).first()
+    items = Item.objects.all()
+    if media_type == MediaTypes.TV.value:
+        items = items.exclude(library_media_type=MediaTypes.ANIME.value)
+    item = items.filter(**lookup).first()
     needs_metadata = item is None or media_type == MediaTypes.GAME.value
 
     if needs_metadata and metadata is None:
@@ -1687,7 +1714,7 @@ def _resolve_collection_item(
                 exception_summary(exc),
             )
 
-        item, _ = Item.objects.get_or_create(
+        item, _ = items.get_or_create(
             **lookup,
             defaults=item_defaults,
         )
@@ -1837,7 +1864,7 @@ def _edit_form_for(
     )
 
 
-def _attach_entry_edit_forms(user, entries, platform_choices=None):
+def _attach_entry_edit_forms(user, entries, platform_choices=None, game_platform_options=None):
     """Give each real CollectionEntry what its inline edit form needs."""
     for entry in entries:
         entry.edit_form = _edit_form_for(
@@ -1847,6 +1874,7 @@ def _attach_entry_edit_forms(user, entries, platform_choices=None):
             instance=entry,
             choices_override=platform_choices,
         )
+        entry.edit_form.game_platform_options = game_platform_options
         entry.edit_form_id = f"collection-edit-form-{entry.id}"
         entry.edit_id_prefix = f"edit_{entry.id}_"
         entry.edit_update_url = reverse("collection_update", args=[entry.id])
@@ -1886,6 +1914,8 @@ def build_collection_modal_context(
     season_number=None,
     episode_number=None,
     metadata=None,
+    focus_entry_id=None,
+    embedded=False,
 ):
     """Build reusable collection form context for modals and modal tabs."""
     item, metadata = _resolve_collection_item(
@@ -1907,8 +1937,16 @@ def build_collection_modal_context(
     existing_entry = existing_entries.first()
     season_audit_entries = _build_collection_season_audit_entries(request.user, item)
     episode_audit_entries = _build_collection_episode_audit_entries(request.user, item)
+    game_platform_options = (
+        known_game_platform_options(request.user)
+        if media_type == MediaTypes.GAME.value
+        else None
+    )
+
     visible_existing_entries = list(existing_entries)
-    _attach_entry_edit_forms(request.user, visible_existing_entries, platform_choices)
+    _attach_entry_edit_forms(
+        request.user, visible_existing_entries, platform_choices, game_platform_options
+    )
     _attach_entry_edit_forms(
         request.user, [row["entry"] for row in episode_audit_entries]
     )
@@ -1925,6 +1963,7 @@ def build_collection_modal_context(
         if platform_choices
         else None,
     )
+    form.game_platform_options = game_platform_options
     form.fields["item"].initial = item.id
 
     return_url = (
@@ -1934,7 +1973,18 @@ def build_collection_modal_context(
     )
     collection_fields = getattr(form, "collection_fields", [])
 
+    context_args = [media_type, source, media_id]
+    context_route = "api_media_collection_entries"
+    if item.media_type in (MediaTypes.SEASON.value, MediaTypes.EPISODE.value):
+        context_args = [MediaTypes.TV.value, source, media_id, item.season_number]
+        context_route = "api_media_season_collection_entries"
+        if item.media_type == MediaTypes.EPISODE.value:
+            context_args.append(item.episode_number)
+            context_route = "api_media_episode_collection_entries"
+    context_props = {"url": reverse(context_route, args=context_args)}
+
     return {
+        "collection_context_props": context_props,
         "item": item,
         "entry": existing_entry,
         "existing_entries": existing_entries,
@@ -1943,6 +1993,12 @@ def build_collection_modal_context(
         "episode_audit_entries": episode_audit_entries,
         "form": form,
         "return_url": return_url,
+        # The copy the caller tapped (Collection page cards are per-entry):
+        # its edit form opens focused, the other copies stay listed.
+        "focus_entry_id": focus_entry_id,
+        # Hosted inside a caller's own dialog, so the modal drops its
+        # standalone card wrapper and its title/close header.
+        "embedded": embedded,
         "collection_fields": collection_fields,
         **_custom_fields_fragment_context(request, item),
     }
@@ -1973,6 +2029,8 @@ def collection_modal(request, source, media_type, media_id):
             media_id,
             season_number=season_number,
             episode_number=episode_number,
+            focus_entry_id=_parse_optional_int(request.GET.get("entry_id")),
+            embedded=request.GET.get("embedded") == "1",
         ),
     )
     response["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"

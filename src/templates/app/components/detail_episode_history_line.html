@@ -3,12 +3,13 @@
 {% load user_tags %}
 {% load app_tags %}
 
+{% episode_row_history episode as visible %}
 <div id="episode-history-{{ episode.item.id }}"
    {% if history_oob %}hx-swap-oob="true"{% endif %}
    class="contents text-xs text-[var(--color-text-muted)]"
-   {% if public_view or not episode.history and not episode.collection_entry and not episode.watched_by_progress %}style="display: none;"{% endif %}>
-  {% if episode.history %}
-    {% with first=episode.history.0 watched=episode.history|watched_count %}
+   {% if public_view or not visible.active and not episode.collection_entry %}style="display: none;"{% endif %}>
+  {% if visible.first %}
+    {% with first=visible.first watched=visible.count %}
       <p class="col-start-1 row-start-1">
       {% if first.dropped and watched == 0 %}
         {% translate "Dropped" %}
@@ -29,12 +30,12 @@
       {% endif %}
       </p>
       <p class="col-start-1 row-start-2">
-        {% if watched > 0 %}<span class="whitespace-nowrap">{% blocktranslate trimmed with value_1=watched %}{{ value_1 }}× watched{% endblocktranslate %}</span>{% endif %}
+        {% if watched > 0 %}{% blocktranslate trimmed with value_1=watched asvar plays_label %}{{ value_1 }}× watched{% endblocktranslate %}<span class="whitespace-nowrap" data-detail-activity-subtitle-root data-primary="{{ plays_label }}">{{ plays_label }}</span>{% endif %}
         {% if watched > 0 and episode.collection_entry %} · {% endif %}<span class="whitespace-nowrap">{% if episode.collection_entry %}{% translate "Collected" %}{% if episode.collection_entry.resolution %}: {{ episode.collection_entry.resolution }}{% endif %}{% endif %}</span>
       </p>
     {% endwith %}
   {% else %}
-    <p class="col-start-1 row-start-1">{% if episode.watched_by_progress %}{% translate "Watched" %}{% endif %}</p>
+    <p class="col-start-1 row-start-1">{% if visible.progress %}{% translate "Watched" %}{% endif %}</p>
     <p class="col-start-1 row-start-2">{% if episode.collection_entry %}{% translate "Collected" %}{% if episode.collection_entry.resolution %}: {{ episode.collection_entry.resolution }}{% endif %}{% endif %}</p>
   {% endif %}
 </div>

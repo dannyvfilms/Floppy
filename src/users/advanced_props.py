@@ -76,14 +76,39 @@ def _advanced_labels() -> dict[str, object]:
                 "Only a superuser can change this setting or clear the cache."
             ),
             "status": _("Status:"),
+            "archiveForced": _(
+                "LOCAL_ARCHIVE is on, so image caching is forced on even if "
+                "the saved preference is off. Turn the environment variable off "
+                "and restart Floppy to return to the saved setting."
+            ),
+            "archiveTitle": _("Local library archive"),
+            "archiveIntro": _(
+                "Tracked covers and stored metadata are kept under the Floppy "
+                "data directory. Archived artwork is protected from stale "
+                "cleanup and Clear Image Cache while the item stays tracked."
+            ),
+            "archiveTracked": _("Tracked items"),
+            "archiveReady": _("Archived artwork"),
+            "archivePending": _("Pending"),
+            "archiveUnavailable": _("Unavailable"),
+            "archiveMissing": _("Known missing"),
+            "archiveBytes": _("Archive size"),
+            "archiveLastScan": _("Last scan: {when}"),
+            "archiveNever": _("not yet run"),
+            "archiveReconcile": _("Reconcile archive now"),
+            "archiveStorage": _(
+                "Archive storage is not writable. Existing good files are kept; "
+                "new artwork will be retried after storage is repaired."
+            ),
+            "archiveReconcileError": _("Could not queue archive reconciliation."),
         },
         "cache": {
             "title": _("Cache Management"),
             "intro": _(
                 "Floppy caches computed pages (History, Statistics, Discover) and "
                 "provider search results so they load fast. If one looks stale or "
-                "wrong, clearing it forces a rebuild from your actual data — "
-                "nothing about your library, watch history, ratings, or lists is "
+                "wrong, clearing it forces a rebuild from your actual data. "
+                "Nothing about your library, watch history, ratings, or lists is "
                 "touched by any of these."
             ),
             "clear": _("Clear"),
@@ -95,24 +120,24 @@ def _advanced_labels() -> dict[str, object]:
                     "key": "search",
                     "title": _("Search Cache"),
                     "description": _(
-                        "Provider search results — shared instance-wide"
+                        "Provider search results (shared instance-wide)"
                     ),
                 },
                 {
                     "key": "history",
                     "title": _("History Cache"),
-                    "description": _("Your cached History page — just you"),
+                    "description": _("Your cached History page (just you)"),
                 },
                 {
                     "key": "statistics",
                     "title": _("Statistics Cache"),
-                    "description": _("Your cached Statistics page — just you"),
+                    "description": _("Your cached Statistics page (just you)"),
                 },
                 {
                     "key": "discover",
                     "title": _("Discover Cache"),
                     "description": _(
-                        "Your recommendation rows & taste profile — just you"
+                        "Your recommendation rows & taste profile (just you)"
                     ),
                 },
             ],
@@ -120,7 +145,7 @@ def _advanced_labels() -> dict[str, object]:
                 "search": {
                     "title": _("Clear Search Cache?"),
                     "message": _(
-                        "This is the one shared cache here — clearing it affects "
+                        "This is the one shared cache here. Clearing it affects "
                         "every user on this Floppy instance, not just you."
                     ),
                     "warning": _(
@@ -134,7 +159,7 @@ def _advanced_labels() -> dict[str, object]:
                     "title": _("Clear History Cache?"),
                     "message": _(
                         "Only affects your own account. Your watch history itself "
-                        "is not touched — this only clears the cached, day-by-day "
+                        "is not touched. This only clears the cached, day-by-day "
                         "rendering of it."
                     ),
                     "warning": _(
@@ -147,11 +172,11 @@ def _advanced_labels() -> dict[str, object]:
                     "title": _("Clear Statistics Cache?"),
                     "message": _(
                         "Only affects your own account. No underlying data is "
-                        "touched — only the cached charts and totals."
+                        "touched, only the cached charts and totals."
                     ),
                     "warning": _(
                         "Statistics rebuild in the background rather than on your "
-                        "next page load — expect placeholder values for a bit "
+                        "next page load. Expect placeholder values for a bit "
                         "until that finishes."
                     ),
                     "confirmLabel": _("Clear Statistics Cache"),
@@ -301,8 +326,14 @@ def advanced_props(request, context: dict[str, object]) -> dict[str, object]:
         ),
         "bugReportUrl": _bug_report_url(context),
         "imageEnabled": bool(context.get("image_caching_enabled")),
+        "imageConfigured": bool(
+            context.get("image_caching_configured", context.get("image_caching_enabled")),
+        ),
         "imageCount": (context.get("image_cache_stats") or {}).get("count", 0),
         "imageSize": context.get("image_cache_size") or "0 B",
+        "archiveEnabled": bool(context.get("archive_enabled")),
+        "archive": context.get("archive_stats") or {},
+        "archiveSize": context.get("archive_size") or "0 B",
         "labels": _advanced_labels(),
         "icons": {
             "logs": file_icon("vertical-sliders"),
@@ -332,6 +363,7 @@ def _advanced_urls(is_superuser: bool) -> dict[str, object]:
             "logs": reverse("export_logs"),
             "updateImageCache": reverse("update_image_cache"),
             "clearImageCache": reverse("clear_image_cache"),
+            "reconcileArchive": reverse("reconcile_local_archive"),
         })
     return urls
 

@@ -1,9 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { HomeView } from '../pages/HomeView';
 import { useShelfCardWidth } from './shelfWidth.web';
 import { MediaCard } from './MediaCard.web';
-import { ProgressChanger } from './ProgressChangerTheme.web';
+import { ProgressChanger, progressControlHeight } from './ProgressChangerTheme.web';
+import { createViewportRowWatcher } from './homeRowWatcher.web';
+import { createRemoteHomeActions, mergeHomeRowPage } from './homeTransportCore';
+import { createWebRequest } from './webRequest.web';
+import { rootStyle } from './rootStyle.web';
 
 const canvas = document.createElement('canvas');
 canvas.width = canvas.height = 1;
@@ -22,7 +26,7 @@ function resolveColor(value, fallback) {
 }
 
 function readPalette() {
-  const css = getComputedStyle(document.documentElement);
+  const css = rootStyle();
   const token = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
   const color = (name, fallback) => resolveColor(token(name, fallback), fallback);
   return {
@@ -57,26 +61,45 @@ function readPalette() {
   };
 }
 
+// Waiting Home rows take the height loaded rows had on this browser last time.
+const ROW_HEIGHTS_KEY = 'floppy.home.rowHeights';
+let rememberedHeights = null;
+function loadRememberedHeights() {
+  if (rememberedHeights) return rememberedHeights;
+  try {
+    rememberedHeights = JSON.parse(window.localStorage.getItem(ROW_HEIGHTS_KEY) || '{}') || {};
+  } catch (error) {
+    rememberedHeights = {};
+  }
+  return rememberedHeights;
+}
+const rowHeightMemory = {
+  get: key => loadRememberedHeights()[key],
+  set(key, height) {
+    loadRememberedHeights()[key] = height;
+    try {
+      window.localStorage.setItem(ROW_HEIGHTS_KEY, JSON.stringify(rememberedHeights));
+    } catch (error) {
+      // Private windows and blocked storage just estimate again next visit.
+    }
+  },
+};
+
 function assign(url) {
   if (url) window.location.assign(url);
 }
 
-function mergeRowPage(row, page) {
-  if (!page) return row;
-  return {
-    ...row,
-    ...page,
-    items: [...(row.items || []), ...(page.items || [])],
-    loadedCount: page.loadedCount ?? (row.items || []).length + (page.items || []).length,
-    total: page.total ?? row.total,
-    seed: page.seed ?? row.seed,
-    pollForCovers: !!(row.pollForCovers || page.pollForCovers),
-  };
-}
-
 function Adapter({ host, props }) {
   const [palette, setPalette] = useState(readPalette);
+  const [refreshSignal, setRefreshSignal] = useState(0);
   const itemWidth = useShelfCardWidth();
+  // The same Home endpoints the Expo app calls, over the page's cookie session.
+  const [home] = useState(() => createRemoteHomeActions(createWebRequest({ csrfToken: props.csrfToken })));
+  const rowLimit = props.itemsLimit || undefined;
+  // Rows below the fold load as they come within reach of the viewport.
+  const [watchRow] = useState(() => createViewportRowWatcher());
+  // The progress control's height follows the same breakpoint as card width.
+  const progressHeight = useMemo(() => progressControlHeight(host), [host, itemWidth]);
 
   useEffect(() => {
     const update = () => setPalette(readPalette());
@@ -90,52 +113,60 @@ function Adapter({ host, props }) {
     };
   }, []);
 
-  async function requestJson(url, options = {}) {
-    const response = await window.fetch(url, {
-      credentials: 'same-origin',
-      ...options,
-      headers: {
-        Accept: 'application/json',
-        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-        ...(options.method === 'POST' ? { 'X-CSRFToken': props.csrfToken || '' } : {}),
-        ...(options.headers || {}),
-      },
-    });
-    if (!response.ok) throw new Error(`Home request failed: ${response.status}`);
-    return response.json();
+  // The episode save dispatches this after it swaps; an Up Next card then shows
+  // the next queued episode, so its row is read again.
+  useEffect(() => {
+    const saved = () => setRefreshSignal(n => n + 1);
+    window.addEventListener('detail-progress-updated', saved);
+    return () => window.removeEventListener('detail-progress-updated', saved);
+  }, []);
+
+  function loadRow(rowId, limit) {
+    return home.loadRow({ rowId, limit: limit ?? rowLimit });
   }
 
-  async function loadRow(rowId, offset = 0, seed = '') {
-    const params = new URLSearchParams();
-    params.set('offset', String(offset));
-    if (seed !== '' && seed != null) params.set('seed', String(seed));
-    if (props.itemsLimit) params.set('limit', String(props.itemsLimit));
-    const payload = await requestJson(`/api/v1/home/row/${encodeURIComponent(rowId)}/?${params}`);
-    return payload.row || null;
+  // The score POST the card's own fallback used to make, now returned so
+  // HomeShelves can reload the row once the rating has landed (a filtered
+  // row such as Not Yet Rated drops the item just rated).
+  function rateOnHome(score, item) {
+    const rating = item?.card?.rating;
+    if (!rating?.rateUrl) return undefined;
+    const values = { score: score ?? rating.value ?? '', toggle: 'true' };
+    const csrfToken = props.csrfToken || item.card.csrfToken || '';
+    if (window.htmx?.ajax) {
+      return window.htmx.ajax('POST', rating.rateUrl, {
+        swap: 'none',
+        headers: { 'X-CSRFToken': csrfToken },
+        values,
+      });
+    }
+    return fetch(rating.rateUrl, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-CSRFToken': csrfToken, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ score: String(values.score), toggle: 'true' }),
+    }).then(response => {
+      if (!response.ok) throw new Error(`Rating failed (${response.status})`);
+      return response;
+    });
   }
 
   async function loadMore(row) {
-    const page = await loadRow(row.rowId, row.loadedCount || 0, row.seed ?? '');
-    return page ? mergeRowPage(row, page) : null;
+    const page = await home.loadRow({ rowId: row.rowId, offset: row.loadedCount || 0, seed: row.seed ?? '', limit: rowLimit });
+    return page ? mergeHomeRowPage(row, page) : null;
   }
 
-  async function sortRow(row) {
-    const payload = await requestJson(
-      `/api/v1/home/row/${encodeURIComponent(row.rowId)}/sort/`,
-      { method: 'POST', body: '{}' },
-    );
-    return payload.row || null;
+  function sortRow(row) {
+    return home.sortRow({ rowId: row.rowId });
   }
 
   function refreshCovers(ids, pending) {
-    const params = new URLSearchParams();
-    params.set('ids', ids.join(','));
-    params.set('pending', String(pending));
-    return requestJson(`/api/v1/home/artwork/?${params}`);
+    return home.refreshCovers({ ids, pending });
   }
 
-  function renderCard(item) {
+  function renderCard(item, row, handlers) {
     return <MediaCard model={item.card} labels={props.labels} host={host} standalone
+      onRate={handlers?.rate ? score => handlers.rate(score) : undefined}
       variant={item.card?.shape === 'square' ? 'grid-square' : 'grid'} />;
   }
 
@@ -156,8 +187,13 @@ function Adapter({ host, props }) {
     onOpenCard={item => assign(item.card.href)}
     onOpenLink={href => assign(href)}
     onOpenRowTitle={href => assign(href)}
-    onLoadRow={id => loadRow(id)}
+    onLoadRow={loadRow}
+    refreshSignal={refreshSignal}
+    watchRow={watchRow}
+    rowHeights={rowHeightMemory}
+    progressHeight={progressHeight}
     onLoadMore={loadMore}
+    onRate={rateOnHome}
     onSortRow={sortRow}
     onRefreshCovers={refreshCovers}
     onOpenSettings={() => assign(props.settingsUrl || '/settings/home-screen')} />;

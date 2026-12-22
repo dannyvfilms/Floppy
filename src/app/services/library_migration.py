@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, NoReturn
 
 import requests
 from django.db import IntegrityError, transaction
+from django.db.models.functions import Coalesce
 
-from app import history_cache, signals
+from app import cache_utils, history_cache, signals
+from app.metadata_utils import read_only_provider_counts
 from app.models import (
     TV,
     Anime,
@@ -18,10 +21,18 @@ from app.models import (
     MediaTypes,
     Season,
     Sources,
+    WatchState,
 )
-from app.providers import services, tmdb, tvdb
-from app.services import anime_migration, metadata_resolution
+from app.providers import services, tvdb
+from app.services import anime_migration, metadata_resolution, tv_switch_decision
+from app.services.sync_lock import (
+    invalidate_contexts,
+    lock_identity_graph,
+    lock_sequence,
+    lock_switch_inventory,
+)
 from app.services.tracking_hydration import ensure_item_metadata
+from app.services.watch_state import suspend_projection
 from app.signals import suppress_media_change_side_effects
 from integrations import anime_mapping
 
@@ -119,16 +130,12 @@ def _destination_provider_for_item(user, item: Item, target_media_type: str) -> 
 
 def get_move_context(user, item: Item) -> dict | None:
     """Return the modal/search context when a user can move this item."""
-    if not getattr(user, "tv_enabled", False) or not getattr(
-        user,
-        "anime_enabled",
-        False,
-    ):
-        return None
     try:
         target_media_type = destination_media_type(item)
         _source_shape(item)
     except LibraryMigrationError:
+        return None
+    if not getattr(user, f"{target_media_type}_enabled", False):
         return None
     if _owned_source_tracker(user, item) is None:
         return None
@@ -181,12 +188,12 @@ def _source_coordinates(user, item: Item) -> tuple[list[Season], list[Episode]]:
     if tv is None:
         _migration_error("The source show is no longer tracked.")
     seasons = list(
-        Season.objects.filter(related_tv=tv)
+        Season.all_objects.filter(related_tv=tv)
         .select_related("item")
         .order_by("item__season_number", "id")
     )
     episodes = list(
-        Episode.objects.filter(related_season__in=seasons)
+        Episode.ratings.filter(related_season__in=seasons)
         .select_related("item", "related_season__item")
         .order_by("id")
     )
@@ -240,20 +247,13 @@ def preflight_library_move(
     target_media_id: str,
 ) -> LibraryMigrationPlan:
     """Validate ownership, provider identity, and coordinates without writes."""
-    if not getattr(user, "tv_enabled", False) or not getattr(
-        user,
-        "anime_enabled",
-        False,
-    ):
-        _migration_error(
-            "Enable both TV Shows and Anime before moving a title."
-        )
-
     target_media_type = (target_media_type or "").strip()
     target_source = (target_source or "").strip()
     target_media_id = (target_media_id or "").strip()
     if target_media_type not in {MediaTypes.TV.value, MediaTypes.ANIME.value}:
         _migration_error("Choose TV Shows or Anime as the destination.")
+    if not getattr(user, f"{target_media_type}_enabled", False):
+        _migration_error("Enable the destination library before moving a title.")
     if not target_media_id:
         _migration_error("Choose a destination title.")
 
@@ -315,7 +315,7 @@ def preflight_library_move(
                     )
                 if int(episode_number) not in episodes_by_season[int(season_number)]:
                     _migration_error(
-                        f"The destination has no matching episode {season_number}x{episode_number}; nothing was changed."
+                        f"The destination has no matching episode S{int(season_number):02d}E{int(episode_number):02d}; nothing was changed."
                     )
     else:
         if target_source not in {Sources.TMDB.value, Sources.TVDB.value}:
@@ -432,10 +432,8 @@ def _user_relation_filter(relation, user_id: int) -> dict[str, Any] | None:
     return None
 
 
-def _move_owned_relations(source_item: Item, target_item: Item, user_id: int) -> None:
-    """Move current-user item relations, keeping shared metadata untouched."""
-    if source_item.pk == target_item.pk:
-        return
+def owned_item_relations(user_id: int):
+    """Yield the Item relations a library move can change for this viewer."""
     for relation in Item._meta.related_objects:
         field = relation.field
         if relation.many_to_many or field.name != "item":
@@ -444,29 +442,66 @@ def _move_owned_relations(source_item: Item, target_item: Item, user_id: int) ->
         if model in {TV, Season, Episode, Anime}:
             continue
         filter_kwargs = _user_relation_filter(relation, user_id)
-        if filter_kwargs is None:
+        if filter_kwargs is not None:
+            yield model, filter_kwargs
+
+
+def switch_moves_relation(model):
+    """Identify viewer-owned current values that can follow a verified switch."""
+    return model._meta.label_lower in {
+        "app.collectionentry",
+        "app.discoverfeedback",
+        "app.itemtag",
+        "app.metadataproviderpreference",
+        "app.watchstate",
+        "lists.customlistitem",
+    }
+
+
+def _move_owned_relations(
+    source_item: Item,
+    target_item: Item,
+    user_id: int,
+    *,
+    reject_conflicts: bool = False,
+) -> None:
+    if source_item.pk == target_item.pk:
+        return
+    for model, filter_kwargs in owned_item_relations(user_id):
+        if reject_conflicts and not switch_moves_relation(model):
             continue
         queryset = model._base_manager.filter(
-            **{field.attname: source_item.id, **filter_kwargs},
+            item_id=source_item.id,
+            **filter_kwargs,
         )
         for related in list(queryset):
-            setattr(related, field.name, target_item)
+            related.item = target_item
             try:
                 with transaction.atomic():
-                    related.save(update_fields=[field.attname])
+                    related.save(update_fields=["item_id"])
             except IntegrityError:
-                related.delete()
+                if reject_conflicts:
+                    _migration_error(
+                        "Both providers have saved data for this viewer; nothing was changed."
+                    )
+                if model is WatchState:
+                    # Both identities have state; keep their provenance and
+                    # reproject the grouped move after the plays are moved.
+                    continue
+                _migration_error(
+                    "The destination has conflicting saved data; nothing was changed."
+                )
 
 
 def _move_grouped(user, source_item: Item, plan: LibraryMigrationPlan) -> Item:
     source_tv = TV.objects.select_for_update().get(user=user, item=source_item)
     source_seasons = list(
-        Season.objects.filter(related_tv=source_tv)
+        Season.all_objects.filter(related_tv=source_tv)
         .select_related("item")
         .order_by("id")
     )
     source_episodes = list(
-        Episode.objects.filter(related_season__in=source_seasons)
+        Episode.ratings.filter(related_season__in=source_seasons)
         .select_related("item", "related_season__item")
         .order_by("id")
     )
@@ -490,16 +525,31 @@ def _move_grouped(user, source_item: Item, plan: LibraryMigrationPlan) -> Item:
         }
     if target_tv is None:
         source_tv.item = target_item
-        source_tv.save(update_fields=["item_id"])
+        # Moving an existing tracker must not start or fetch a new season.
+        source_tv.save_base(update_fields=["item_id"])
         target_tv = source_tv
 
     _move_owned_relations(source_item, target_item, user.id)
+    season_destinations = {}
+    merged_seasons = []
+    changed_items = {source_item.pk: source_item, target_item.pk: target_item}
     for source_season in source_seasons:
         season_number = int(source_season.item.season_number)
         source_season_item = source_season.item
         metadata = plan.target_seasons[season_number]
+        if not metadata:
+            # The preview only lets an empty season through when the
+            # destination lacks it; there is nowhere to move it to.
+            if Episode.ratings.filter(related_season=source_season).exists():
+                _migration_error(
+                    f"The destination has no matching season {season_number}; nothing was changed."
+                )
+            source_season.delete()
+            continue
         destination_season_item = _season_item(plan, season_number, metadata)
-        destination_season = Season.objects.filter(
+        changed_items[source_season_item.pk] = source_season_item
+        changed_items[destination_season_item.pk] = destination_season_item
+        destination_season = Season.all_objects.filter(
             user=user,
             related_tv=target_tv,
             item=destination_season_item,
@@ -510,22 +560,13 @@ def _move_grouped(user, source_item: Item, plan: LibraryMigrationPlan) -> Item:
             source_season.save(update_fields=["item_id", "related_tv_id"])
             destination_season = source_season
         else:
-            Episode.objects.filter(related_season=source_season).update(
-                related_season=destination_season,
-            )
-            source_season.delete()
+            merged_seasons.append(source_season)
+        season_destinations[source_season.pk] = destination_season
         _move_owned_relations(
             source_season_item,
             destination_season_item,
             user.id,
         )
-
-    if target_tv.pk != source_tv.pk:
-        source_tv.delete()
-        for field_name, value in (destination_fields or {}).items():
-            setattr(target_tv, field_name, value)
-        if destination_fields:
-            target_tv.save_base(update_fields=list(destination_fields))
 
     for episode in source_episodes:
         season_number = int(episode.related_season.item.season_number)
@@ -538,7 +579,7 @@ def _move_grouped(user, source_item: Item, plan: LibraryMigrationPlan) -> Item:
         episode_metadata = _episode_map(season_metadata).get(episode_number)
         if episode_metadata is None:
             _migration_error(
-                f"The destination has no matching episode {season_number}x{episode_number}; nothing was changed."
+                f"The destination has no matching episode S{int(season_number):02d}E{int(episode_number):02d}; nothing was changed."
             )
         destination_episode_item = _episode_item(
             plan,
@@ -548,8 +589,34 @@ def _move_grouped(user, source_item: Item, plan: LibraryMigrationPlan) -> Item:
             target_item.title,
         )
         source_episode_item = episode.item
-        Episode.objects.filter(pk=episode.pk).update(item=destination_episode_item)
+        changed_items[source_episode_item.pk] = source_episode_item
+        changed_items[destination_episode_item.pk] = destination_episode_item
+        destination_season = season_destinations[episode.related_season_id]
+        updates = {"item": destination_episode_item, "related_season": destination_season}
+        if episode.external_id and Episode.ratings.filter(
+            related_season=destination_season,
+            item=destination_episode_item,
+            external_id=episode.external_id,
+        ).exclude(pk=episode.pk).exists():
+            # The destination retains the import identity; keep both plays and
+            # their individual notes, ratings and history without duplicating it.
+            updates["external_id"] = None
+        Episode.ratings.filter(pk=episode.pk).update(**updates)
         _move_owned_relations(source_episode_item, destination_episode_item, user.id)
+
+    for source_season in merged_seasons:
+        source_season.delete()
+    if target_tv.pk != source_tv.pk:
+        source_tv.delete()
+        for field_name, value in (destination_fields or {}).items():
+            setattr(target_tv, field_name, value)
+        if destination_fields:
+            target_tv.save_base(update_fields=list(destination_fields))
+
+    from app.services.watch_state import project_watch_state
+
+    for item in changed_items.values():
+        project_watch_state(user, item, record_changes=False)
 
     return target_item
 
@@ -668,14 +735,25 @@ def _schedule_cache_reconcile(user, target_item: Item) -> None:
         if (day := history_cache.history_day_key(episode.end_date))
     }
     transaction.on_commit(
-        lambda: _reconcile_caches(user.id, history_days),
+        lambda: _reconcile_caches(user.id, history_days, target_item.id),
     )
 
 
-def _reconcile_caches(user_id: int, history_days: set[str]) -> None:
-    signals._clear_media_runtime_caches(user_id, MediaTypes.EPISODE.value)
+def _reconcile_caches(user_id: int, history_days: set[str], target_item_id: int) -> None:
+    cache_utils.clear_library_view_caches(
+        user_id,
+        media_types=(MediaTypes.EPISODE.value,),
+    )
     if history_days:
         signals._invalidate_episode_history_changes({user_id: list(history_days)})
+    # The move suppresses media side effects, so the target's seasons have no
+    # release events yet. Next-episode, Check-in and upcoming all read those.
+    import events.tasks
+
+    events.tasks.reload_calendar.apply_async(
+        kwargs={"item_ids": [target_item_id]},
+        countdown=3,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -690,6 +768,7 @@ class TvProviderSwitch:
     episodes: int
     missing: list[str]
     plan: LibraryMigrationPlan | None
+    decision: tv_switch_decision.SwitchDecision
 
 
 def tv_provider_switch_target(user, item: Item) -> str | None:
@@ -709,136 +788,260 @@ def tv_provider_switch_target(user, item: Item) -> str | None:
     return target_source
 
 
-def _switch_target_media_id(item: Item, target_source: str) -> str | None:
-    """Return the verified id of a show on its other provider, if one is known."""
-    media_id = metadata_resolution.resolve_provider_media_id(
-        item,
-        target_source,
-        route_media_type=MediaTypes.TV.value,
-        persist_links=False,
+def _switch_child_item(
+    source_item: Item,
+    target_show: Item,
+    metadata: dict,
+    *,
+    season_number: int,
+    episode_number: int | None = None,
+    native_id: str = "",
+) -> Item:
+    is_episode = source_item.media_type == MediaTypes.EPISODE.value
+    titles = (
+        Item.title_fields_from_episode_metadata(
+            metadata, fallback_title=target_show.title
+        )
+        if is_episode
+        else Item.title_fields_from_metadata(metadata)
     )
-    if media_id:
-        return media_id
-    # Nothing stored yet: ask the providers, the same lookup the nightly
-    # TMDB -> TVDB migration uses.
-    try:
-        if target_source == Sources.TVDB.value:
-            found = tmdb.resolve_tvdb_id_for_tmdb_show(item.media_id)
-        else:
-            found = tvdb.series_tmdb_id(item.media_id)
-    except (services.ProviderAPIError, requests.RequestException):
-        return None
-    return str(found) if found else None
+    children = Item.objects.filter(
+        source=target_show.source,
+        media_id=target_show.media_id,
+        media_type=source_item.media_type,
+        season_number=season_number,
+        episode_number=episode_number,
+        episode_order__isnull=True,
+    ).exclude(library_media_type=MediaTypes.ANIME.value)
+    target = children.first()
+    if target is None:
+        return Item.objects.create(
+            source=target_show.source,
+            media_id=target_show.media_id,
+            media_type=source_item.media_type,
+            season_number=season_number,
+            episode_number=episode_number,
+            provider_episode_id=native_id,
+            **titles,
+        )
+    if native_id and target.provider_episode_id != native_id:
+        _migration_error("The destination episode identity changed; retry the move.")
+    return target
+
+
+@suspend_projection()
+def transfer_tv_tracking(user, source_item, target_item, *, target_seasons, decision):
+    """Transfer this viewer's retained rows under the caller's checked switch lock."""
+    tv = TV.objects.get(user=user, item=source_item)
+    seasons = list(Season.all_objects.filter(related_tv=tv).select_related("item"))
+    episodes = list(
+        Episode.ratings.filter(related_season__in=seasons).select_related("item")
+    )
+    season_targets = []
+    for season in seasons:
+        old_item = season.item
+        target_number = decision.target_seasons.get(old_item.season_number)
+        metadata = target_seasons.get(target_number)
+        if not metadata:
+            _migration_error(
+                "A tracked season has no verified destination; nothing was changed."
+            )
+        destination = _switch_child_item(
+            old_item, target_item, metadata, season_number=target_number
+        )
+        season_targets.append((season, destination))
+
+    episodes_by_item = defaultdict(list)
+    for episode in episodes:
+        episodes_by_item[episode.item].append(episode.pk)
+    metadata_by_season = {
+        number: _episode_map(data) for number, data in target_seasons.items()
+    }
+    episode_targets = {}
+    for old_item in episodes_by_item:
+        coord = (old_item.season_number, old_item.episode_number)
+        native_id = decision.target_episode_ids.get(coord)
+        target_coord = decision.target_episode_coords.get(coord)
+        if not native_id or not target_coord:
+            _migration_error(
+                "A tracked episode has no verified destination; nothing was changed."
+            )
+        metadata = metadata_by_season[target_coord[0]][target_coord[1]]
+        episode_targets[old_item] = _switch_child_item(
+            old_item,
+            target_item,
+            metadata,
+            season_number=target_coord[0],
+            episode_number=target_coord[1],
+            native_id=native_id,
+        )
+
+    pairs = [
+        (source_item, target_item),
+        *((season.item, destination) for season, destination in season_targets),
+        *episode_targets.items(),
+    ]
+    if not tv_switch_decision.record_verified_switch(decision, pairs):
+        _migration_error(tv_switch_decision.SEPARATED_CATALOGS)
+    TV.objects.filter(pk=tv.pk).update(
+        item=target_item,
+        provider_switch_origin=Coalesce("provider_switch_origin_id", "item_id"),
+    )
+    _move_owned_relations(source_item, target_item, user.pk, reject_conflicts=True)
+
+    for season, destination in season_targets:
+        Season.all_objects.filter(pk=season.pk).update(
+            item=destination,
+            provider_switch_origin=Coalesce("provider_switch_origin_id", "item_id"),
+        )
+        _move_owned_relations(season.item, destination, user.pk, reject_conflicts=True)
+
+    for old_item, destination in episode_targets.items():
+        Episode.ratings.filter(pk__in=episodes_by_item[old_item]).update(
+            item=destination,
+            provider_switch_origin=Coalesce("provider_switch_origin_id", "item_id"),
+        )
+        _move_owned_relations(old_item, destination, user.pk, reject_conflicts=True)
+
+    if episodes:
+        invalidate_contexts(lock_sequence(user.pk))
 
 
 def preview_tv_provider_switch(user, item: Item) -> TvProviderSwitch:
-    """Check, without writing, whether a show can move to its other TV provider.
-
-    Every tracked season and episode must exist on the destination; anything
-    that does not is listed in ``missing`` and ``plan`` stays ``None`` so the
-    move cannot be applied.
-    """
+    """Check the viewer's entire move before changing any library data."""
     target_source = tv_provider_switch_target(user, item)
     if target_source is None:
         _migration_error("This show cannot be moved to another provider.")
     target_label = metadata_resolution.metadata_provider_label(target_source)
-
-    target_media_id = _switch_target_media_id(item, target_source)
-    if not target_media_id:
-        _migration_error(f"No matching {target_label} title was found for this show.")
-
-    source_seasons, source_episodes = _source_coordinates(user, item)
-    season_numbers = []
-    for season in source_seasons:
-        if season.item.season_number is None:
-            _migration_error(
-                "A source season has no season coordinate; nothing was changed."
-            )
-        season_numbers.append(int(season.item.season_number))
-    season_numbers = sorted(set(season_numbers))
-
-    try:
-        target_metadata = services.get_media_metadata(
-            MediaTypes.TV.value,
-            target_media_id,
-            target_source,
-            language=metadata_resolution.metadata_language_default(user),
-        )
-        payload = (
-            services.get_media_metadata(
-                "tv_with_seasons",
-                target_media_id,
+    target_metadata = {}
+    target_seasons = {}
+    with read_only_provider_counts():
+        candidate = None
+        if target_source == Sources.TMDB.value:
+            candidate = metadata_resolution.resolve_provider_media_id(
+                item,
                 target_source,
-                season_numbers,
+                route_media_type=MediaTypes.TV.value,
+                persist_links=False,
             )
-            if season_numbers
-            else {}
-        ) or {}
-    except services.ProviderAPIError:
-        _migration_error(f"{target_label} could not be reached; nothing was changed.")
-    if not target_metadata:
-        _migration_error(f"The {target_label} title could not be loaded.")
-
-    target_seasons = {
-        number: dict(payload.get(f"season/{number}") or {})
-        for number in season_numbers
-    }
-    missing = [f"Season {number}" for number, meta in target_seasons.items() if not meta]
-    episodes_by_season = {
-        number: _episode_map(meta) for number, meta in target_seasons.items() if meta
-    }
-    for episode in source_episodes:
-        season_number = episode.related_season.item.season_number
-        episode_number = episode.item.episode_number
-        if season_number is None or episode_number is None:
-            _migration_error(
-                "An episode is missing season or episode coordinates; nothing was changed."
+            if not candidate:
+                try:
+                    candidate = tvdb.series_tmdb_id(item.media_id)
+                except (
+                    services.ProviderAPIError,
+                    requests.RequestException,
+                    ValueError,
+                ):
+                    candidate = None
+        decision = tv_switch_decision.prepare_switch(
+            item, target_source, candidate, user_id=user.pk
+        )
+    if tv_switch_decision.missing_episode_manifests(decision):
+        try:
+            tv_switch_decision._collect_episode_evidence(decision)
+        except (services.ProviderAPIError, requests.RequestException, ValueError):
+            pass
+        else:
+            decision = tv_switch_decision.prepare_switch(
+                item, target_source, decision.target_media_id, user_id=user.pk,
             )
-        known = episodes_by_season.get(int(season_number))
-        if known is not None and int(episode_number) not in known:
-            missing.append(f"{int(season_number)}x{int(episode_number)}")
 
+    reason = decision.reason
+    if not reason:
+        with read_only_provider_counts():
+            try:
+                numbers = list(decision.season_numbers)
+                metadata = services.get_media_metadata(
+                    "tv_with_seasons" if numbers else MediaTypes.TV.value,
+                    decision.target_media_id,
+                    target_source,
+                    season_numbers=numbers,
+                    language=metadata_resolution.metadata_language_default(user),
+                )
+                target_metadata = metadata if isinstance(metadata, dict) else {}
+                reason = decision.validate_target_metadata(target_metadata)
+                if not reason:
+                    target_seasons = {
+                        number: target_metadata[f"season/{number}"]
+                        for number in numbers
+                    }
+            except (services.ProviderAPIError, requests.RequestException, ValueError):
+                reason = f"{target_label} could not be reached; nothing was changed."
+
+    seasons = Season.all_objects.filter(related_tv__item=item, related_tv__user=user)
     plan = None
-    if not missing:
+    if not reason:
         plan = LibraryMigrationPlan(
-            source_item_id=item.id,
+            source_item_id=item.pk,
             target_media_type=MediaTypes.TV.value,
             target_source=target_source,
-            target_media_id=target_media_id,
+            target_media_id=decision.target_media_id,
             target_bucket=MediaTypes.TV.value,
-            target_metadata=dict(target_metadata),
+            target_metadata=target_metadata,
             target_seasons=target_seasons,
             source_shape="grouped",
         )
     return TvProviderSwitch(
         target_source=target_source,
         target_label=target_label,
-        target_media_id=target_media_id,
+        target_media_id=decision.target_media_id,
         target_title=target_metadata.get("title") or item.title,
-        seasons=len(source_seasons),
-        episodes=len(source_episodes),
-        missing=missing,
+        seasons=seasons.count(),
+        episodes=Episode.all_objects.filter(related_season__in=seasons).count(),
+        missing=[reason] if reason else [],
         plan=plan,
+        decision=decision,
     )
 
 
-def switch_tv_provider(user, source_item: Item) -> Item:
-    """Move one user's tracked show to its other TV provider, all or nothing.
-
-    Only this user's tracking moves; the shared provider rows (and other users'
-    tracking of them) are left alone.
-    """
-    switch = preview_tv_provider_switch(user, source_item)
+def switch_tv_provider(
+    user, source_item: Item, *, prepared: TvProviderSwitch | None = None
+) -> Item:
+    """Apply this viewer's approved preview if its inventory still matches."""
+    switch = prepared or preview_tv_provider_switch(user, source_item)
+    decision = switch.decision
+    if decision.user_id != user.pk or decision.source_item_id != source_item.pk:
+        _migration_error("This preview belongs to a different viewer or show.")
     if switch.plan is None:
-        _migration_error(
-            "Some tracked episodes do not exist on "
-            f"{switch.target_label}; nothing was changed."
-        )
+        _migration_error(" ".join(switch.missing))
+    if reason := decision.validate_target_metadata(switch.plan.target_metadata):
+        _migration_error(reason)
     with transaction.atomic(), suppress_media_change_side_effects():
-        source_item = Item.objects.select_for_update().get(pk=switch.plan.source_item_id)
-        if _owned_source_tracker(user, source_item) is None:
-            _migration_error("The source tracking entry changed; retry the move.")
-        target_item = _move_grouped(user, source_item, switch.plan)
+        lock_identity_graph()
+        lock_switch_inventory()
+        reason = tv_switch_decision.recheck_switch(decision)
+        if reason:
+            _migration_error(reason)
+        source_item = Item.objects.get(pk=decision.source_item_id)
+        if tv_provider_switch_target(user, source_item) != decision.target_source:
+            _migration_error(
+                "The source tracking entry or provider changed; retry the move."
+            )
+        target_item, _created = Item.objects.get_or_create(
+            source=decision.target_source,
+            media_id=decision.target_media_id,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.TV.value,
+            season_number=None,
+            episode_number=None,
+            defaults={
+                **Item.title_fields_from_metadata(
+                    switch.plan.target_metadata, fallback_title=source_item.title
+                ),
+                "image": switch.plan.target_metadata.get("image") or source_item.image,
+                "provider_external_ids": {
+                    f"{decision.source}_id": decision.source_media_id,
+                    f"{decision.target_source}_id": decision.target_media_id,
+                },
+            },
+        )
+        transfer_tv_tracking(
+            user,
+            source_item,
+            target_item,
+            target_seasons={n: switch.plan.target_metadata[f"season/{n}"] for n in decision.season_numbers},
+            decision=decision,
+        )
         _schedule_cache_reconcile(user, target_item)
         return target_item
 

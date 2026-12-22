@@ -1,12 +1,13 @@
 import gc
 import importlib
 import logging.handlers
-import os
 import time
 
 from config.runtime_profile import (
+    GUNICORN_WAITING_THREADS,
     PROFILE,
     by_tier,
+    current_anon_rss_bytes,
     gunicorn_max_worker_memory_bytes,
     gunicorn_threads,
     web_concurrency,
@@ -26,7 +27,9 @@ worker_class = "gthread"
 # state despite copy-on-write. WEB_CONCURRENCY and GUNICORN_THREADS still win
 # when set - see config/runtime_profile.py.
 workers = web_concurrency()
-threads = gunicorn_threads()
+# The extra threads only wait: app.request_lanes caps how many reads do work at
+# once, and keeps these free for the writes a person is waiting on.
+threads = gunicorn_threads() + GUNICORN_WAITING_THREADS
 
 # gthread accepts up to worker_connections sockets whatever the thread count,
 # and hands each to a private queue in front of that worker's pool (gunicorn
@@ -71,16 +74,18 @@ max_worker_memory_bytes = gunicorn_max_worker_memory_bytes()
 # whatever the request rate is.
 MINIMUM_REQUESTS_BEFORE_RETIREMENT = 50
 MINIMUM_SECONDS_BEFORE_RETIREMENT = 60
-_PAGE_SIZE = os.sysconf("SC_PAGE_SIZE")
 
 
 def _worker_rss_bytes():
-    """Return this worker's resident size, or None where /proc is absent."""
-    try:
-        with open("/proc/self/statm") as statm:  # noqa: PTH123 - hot path, no Path
-            return int(statm.read().split()[1]) * _PAGE_SIZE
-    except (OSError, IndexError, ValueError):
-        return None
+    """Return this worker's anonymous resident size, or None where /proc is absent.
+
+    Not plain RSS. SQLite memory-maps the database, and the mapped pages count
+    as resident: one cold Home row put ~120 MiB of the database file into a
+    worker, and RSS stays there. Recycling for that returns nothing (it is
+    page cache, and the replacement maps the same file), so the ceiling
+    measures only what a recycle gives back. See docs/architecture/memory-envelope.md.
+    """
+    return current_anon_rss_bytes()
 
 
 def _record_crash_markers(server):

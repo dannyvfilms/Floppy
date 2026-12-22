@@ -7,7 +7,7 @@ from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from django.utils import formats, timezone
 
-from app import history_cache
+from app import history_cache, statistics_cache
 from app.models import (
     CREDITS_BACKFILL_VERSION,
     TV,
@@ -333,6 +333,43 @@ class EpisodeHistoryModalTests(TestCase):
         descriptions = _descriptions(entry)
         self.assertTrue(any(d.startswith("Finished on") for d in descriptions))
         self.assertFalse(any(d.startswith("Marked as") for d in descriptions))
+
+    def test_episode_timeline_follows_source_correction_and_ignore(self, _mock_metadata):
+        from app.services.floppy_identity import identity_for_item
+        from integrations.external_references import set_playback_source_target
+        from integrations.models import ExternalReference, SourcePlaybackEvent
+
+        other_item = Item.objects.create(
+            media_id="123", source=Sources.TMDB.value, media_type=MediaTypes.EPISODE.value,
+            title="Another episode", season_number=1, episode_number=2,
+        )
+        incoming = Episode.objects.create(
+            item=other_item, related_season=self.season, end_date=timezone.now(),
+        )
+        reference = ExternalReference.objects.create(
+            user=self.user, integration="jellyfin", external_namespace="episode",
+            external_identity="server-episode", media_type="episode", matched_item=other_item,
+        )
+        SourcePlaybackEvent.objects.create(
+            user=self.user, provider="jellyfin", account_key="profile", server_key="server",
+            event_id="play-1", reference=reference, source_item=other_item,
+            episode_play=incoming, status="materialized",
+        )
+        identity = identity_for_item(self.episode_item)
+        set_playback_source_target(
+            self.user, reference.pk, self.episode_item, addressed=identity,
+        )
+        identity.refresh_from_db()
+        self.assertFalse(identity.has_relationships)
+
+        def visible_ids():
+            return {row["instance_id"] for row in self._history_modal().context["timeline"]}
+
+        self.assertEqual(
+            visible_ids(), {self.finished_play.pk, self.in_progress_play.pk, incoming.pk},
+        )
+        set_playback_source_target(self.user, reference.pk, addressed=identity)
+        self.assertEqual(visible_ids(), {self.finished_play.pk, self.in_progress_play.pk})
 
     def test_finishing_the_play_is_recorded(self, _mock_metadata):
         """Completing the open play adds a finish entry to its timeline."""
@@ -701,10 +738,8 @@ class SessionHistoryModalTests(TestCase):
         self.assertEqual(stats["Longest streak"], "2 days")
         self.assertEqual(stats["Most active weekday"], formats.date_format(monday, "l"))
         self.assertContains(response, "At a glance", html=False)
-        self.assertContains(response, "data-calendar-component", html=False)
-        self.assertContains(response, "showMonthsView", html=False)
-        self.assertContains(response, "showYearsView", html=False)
-        self.assertContains(response, "calendarDayIsInteractive", html=False)
+        self.assertContains(response, "data-date-time-picker-root", html=False)
+        self.assertContains(response, '"activityIntensity"', html=False)
 
     def test_session_history_stats_ignore_undated_entries_for_calendar_metrics(self):
         """Undated rows count as activity but do not create calendar dates."""
@@ -734,7 +769,7 @@ class SessionHistoryModalTests(TestCase):
         self.assertEqual(stats["Activity entries"], "2")
         self.assertEqual(stats["Tracked time"], "0min")
         self.assertEqual(stats["Average per active day"], "0min")
-        self.assertEqual(stats["Average gap"], "—")
+        self.assertEqual(stats["Average gap"], "-")
         self.assertEqual(stats["Longest streak"], "1 day")
         self.assertEqual(
             stats["Most active weekday"],
@@ -798,8 +833,72 @@ class SessionHistoryModalTests(TestCase):
         )
         self.assertEqual(len(response.context["history_days"]), 1)
         self.assertEqual(len(response.context["marker_days"]), 2)
+        self.assertEqual(len(response.context["activity_intensity"]), 2)
         self.assertEqual(len(response.context["visible_marker_days"]), 1)
         self.assertContains(response, "View History", html=False)
+
+    def test_music_activity_shows_each_listen_and_ignores_edits(self):
+        """Repeated listens have distinct rows in web and API activity dialogs."""
+        artist = Artist.objects.create(name="Repeat Artist")
+        album = Album.objects.create(title="Repeat Album", artist=artist)
+        track = Track.objects.create(album=album, title="Repeat Track", duration_ms=180000)
+        item = self._create_item(MediaTypes.MUSIC.value, "repeat-track", "Repeat Track")
+        noon = timezone.localtime(self.base_time).replace(hour=12, minute=0)
+        music = Music.objects.create(
+            item=item, user=self.user, album=album, artist=artist, track=track,
+            status=Status.COMPLETED.value, progress=1, end_date=noon,
+        )
+        for index in (1, 2):
+            music.end_date = noon + timedelta(minutes=5 * index)
+            music.progress += 1
+            music.save()
+        music.score = 8
+        music.save(update_fields=["score"])
+
+        params = {"album": album.id, "format": "json"}
+        response = self.client.get(reverse("activity_sessions_modal"), params)
+        self.assertEqual(response.status_code, 200)
+        sessions = response.json()["sessions"]
+        self.assertEqual(len(sessions), 3)
+        self.assertEqual(len({session["key"] for session in sessions}), 3)
+        self.assertEqual(len({session["when"] for session in sessions}), 3)
+        self.assertTrue(all(session["label"] == "Listened · Repeat Track" for session in sessions))
+
+        api = self.client.get(reverse("api_history_sessions"), {"album": album.id})
+        self.assertEqual(api.status_code, 200)
+        self.assertEqual(api.json()["sessions"], sessions)
+        html = self.client.get(reverse("activity_sessions_modal"), {"album": album.id})
+        self.assertEqual(len(html.context["history_days"][0]["entries"]), 3)
+
+        day = history_cache.build_history_day(self.user, noon.date(), media_types=("music",))
+        cached_entries = day["entries"]
+        fresh_entries = history_cache.build_history_days(self.user, filters={"album": album.id})[0]["entries"]
+        self.assertEqual(len(cached_entries), 3)
+        self.assertEqual(len(fresh_entries), 3)
+        self.assertEqual([entry["entry_key"] for entry in cached_entries],
+                         [entry["entry_key"] for entry in fresh_entries])
+        self.assertTrue(all(entry["play_count"] == 1 for entry in cached_entries + fresh_entries))
+        self.assertTrue(all(entry["title"] == "Repeat Track" for entry in cached_entries + fresh_entries))
+        stats = statistics_cache.build_stats_for_day(self.user.id, noon.date())
+        self.assertEqual(stats["totals"]["plays_by_type"]["music"], 3)
+        self.assertEqual(stats["totals"]["minutes_by_type"]["music"], 9)
+
+        other_track = Track.objects.create(album=album, title="Other Track", duration_ms=120000)
+        other_item = self._create_item(MediaTypes.MUSIC.value, "other-track", "Other Track")
+        Music.objects.create(item=other_item, user=self.user, album=album, artist=artist,
+                             track=other_track, status=Status.COMPLETED.value, progress=1, end_date=noon)
+        track_params = {"media_type": "music", "media_id": item.media_id, "source": item.source, "format": "json"}
+        track_sessions = self.client.get(reverse("activity_sessions_modal"), track_params).json()["sessions"]
+        self.assertEqual(len(track_sessions), 3)
+        self.assertTrue(all(session["label"] == "Listened · Repeat Track" for session in track_sessions))
+        track_params.pop("format")
+        track_api = self.client.get(reverse("api_history_sessions"), track_params)
+        self.assertEqual(track_api.status_code, 200)
+        self.assertEqual(track_api.json()["sessions"], track_sessions)
+        track_html = self.client.get(reverse("activity_sessions_modal"), track_params)
+        self.assertTemplateUsed(track_html, "app/components/session_history_modal.html")
+        self.assertEqual(len(track_html.context["history_days"][0]["entries"]), 3)
+        self.assertNotContains(track_html, "Other Track")
 
 
 class DeleteHistoryRecordViewTests(TestCase):
@@ -872,6 +971,75 @@ class DeleteHistoryRecordViewTests(TestCase):
             Movie.objects.filter(id=self.movie.id).exists(),
         )
 
+    def test_delete_failure_returns_the_written_message(self):
+        """A deletion that fails answers with the service's own text."""
+        from app.fork_services_history import HistoryDeletionError
+
+        with patch(
+            "app.history_views.fork_services_history.delete_history_record_core",
+            side_effect=HistoryDeletionError("Deletion failed"),
+        ):
+            response = self.client.delete(
+                reverse(
+                    "delete_history_record",
+                    kwargs={"media_type": "movie", "history_id": self.history_id},
+                ),
+            )
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.content.decode(), "Deletion failed")
+
+    def test_delete_history_oob_uses_the_row_id(self):
+        """The out-of-band fragments carry the loaded row's id, not the query text."""
+        artist = Artist.objects.create(name="OOB Artist")
+        album = Album.objects.create(title="OOB Album", artist=artist)
+        music = Music.objects.create(
+            item=Item.objects.create(
+                media_id="oob-track",
+                source=Sources.MANUAL.value,
+                media_type=MediaTypes.MUSIC.value,
+                title="OOB Track",
+            ),
+            user=self.user,
+            album=album,
+            artist=artist,
+            status=Status.COMPLETED.value,
+            progress=1,
+        )
+        podcast = Podcast.objects.create(
+            item=Item.objects.create(
+                media_id="oob-episode",
+                source=Sources.POCKETCASTS.value,
+                media_type=MediaTypes.PODCAST.value,
+                title="OOB Episode",
+            ),
+            user=self.user,
+            show=PodcastShow.objects.create(podcast_uuid="oob-show", title="Show"),
+            status=Status.IN_PROGRESS.value,
+            progress=10,
+        )
+        cases = (
+            ("music", "music_id", music.id, ("track-history", "modal-listen-count")),
+            ("podcast", "podcast_id", podcast.id, ("modal-listen-count",)),
+        )
+        for media_type, parameter, row_id, prefixes in cases:
+            url = reverse(
+                "delete_history_record",
+                kwargs={"media_type": media_type, "history_id": 1},
+            )
+            with patch(
+                "app.history_views.fork_services_history.delete_history_record_core",
+            ):
+                # int() accepts the padded form; the response must not echo it.
+                response = self.client.delete(f"{url}?{parameter}=0{row_id}")
+                missing = self.client.delete(f"{url}?{parameter}=999999")
+            with self.subTest(media_type=media_type):
+                self.assertEqual(response.status_code, 200)
+                body = response.content.decode()
+                for prefix in prefixes:
+                    self.assertIn(f'id="{prefix}-{row_id}"', body)
+                self.assertNotIn(f"-0{row_id}", body)
+                self.assertEqual(missing.content.decode(), "")
+
     def test_delete_nonexistent_history_record(self):
         """Deleting a missing history record should return 404."""
         response = self.client.delete(
@@ -942,13 +1110,17 @@ class DeleteHistoryRecordViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIsNone(cache.get(later_cache_key))
-        for logging_style in ("sessions", "repeats"):
-            mock_schedule_history_refresh.assert_any_call(
-                self.user.id,
-                logging_style,
-                warm_days=0,
-                day_keys=[later_day_key],
-            )
+        # Only the user's style (repeats) is rebuilt; the other is deleted.
+        mock_schedule_history_refresh.assert_any_call(
+            self.user.id,
+            logging_style,
+            warm_days=0,
+            day_keys=[later_day_key],
+        )
+        self.assertEqual(
+            {call.args[1] for call in mock_schedule_history_refresh.call_args_list},
+            {logging_style},
+        )
 
         later_page = self.client.get(
             reverse("history")
@@ -1003,6 +1175,36 @@ class HistoryMonthViewTests(TestCase):
         _start_model_metadata_patches(self)
         self.client.login(**self.credentials)
         cache.clear()
+
+    def test_json_history_has_month_layout_and_canonical_actions(self):
+        item = Item.objects.get(media_id="month-movie")
+        released = timezone.now().replace(day=12)
+        Item.objects.filter(pk=item.pk).update(release_datetime=released)
+        response = self.client.get(reverse("history"), {
+            "year": released.year, "m": released.month, "layout": "list", "format": "json",
+        })
+        self.assertEqual(response.status_code, 200)
+        model = response.json()["model"]
+        self.assertEqual(model["layout"], "list")
+        entry = next(
+            entry for day in model["days"] for entry in day["entries"]
+            if entry["title"] == item.title
+        )
+        self.assertEqual(entry["releaseYear"], released.year)
+        self.assertNotIn("format=", entry["editVals"]["return_url"])
+        self.assertNotIn("format=", model["nav"]["previousMonth"]["url"])
+
+    def test_releases_with_no_date_range_are_bounded_to_selected_month(self):
+        released = timezone.now().replace(day=12)
+        item = Item.objects.get(media_id="month-movie")
+        Item.objects.filter(pk=item.pk).update(release_datetime=released)
+        query = {"format": "json", "history_mode": "release", "year": released.year, "m": released.month}
+        current = self.client.get(reverse("history"), query).json()["model"]
+        self.assertTrue(current["nav"]["monthLabel"])
+        self.assertTrue(any(day["entries"] for day in current["days"]))
+        query["year"] -= 1
+        previous = self.client.get(reverse("history"), query).json()["model"]
+        self.assertEqual(previous["days"], [])
 
     @classmethod
     def _build_fixture(cls):
@@ -1106,13 +1308,14 @@ class HistoryMonthViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIsNone(response.context["media_type"])
 
-    def test_history_keeps_a_non_movie_media_type_in_the_search_bar(self):
-        """A game's history link must not leave the search bar on TV shows.
+    def test_history_keeps_the_users_search_type_in_the_search_bar(self):
+        """The search bar shows what the user picked, not the page being browsed.
 
-        Regression for the history button on a game detail page, which links to
-        ?media_type=game&...&logging_style=sessions. Without the media type in
-        context the bar falls back to last_search_type, which defaults to TV.
+        A game's history link goes to ?media_type=game&...&logging_style=sessions;
+        a user who last picked Books keeps Books in the bar.
         """
+        self.user.last_search_type = MediaTypes.BOOK.value
+        self.user.save(update_fields=["last_search_type"])
         response = self.client.get(
             reverse("history"),
             {
@@ -1124,12 +1327,9 @@ class HistoryMonthViewTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["media_type"], MediaTypes.GAME.value)
-        # base.html renders the navbar's current type into selectedType; the
-        # dropdown list below it always contains every type, so assert on the
-        # selection itself rather than on the presence of "tv" anywhere.
         self.assertContains(
             response,
-            "selectedType: { display: 'Games', value: 'game' }",
+            "selectedType: { display: 'Books', value: 'book' }",
         )
 
     def test_media_type_month_view_uses_cached_month_days(self):
@@ -1340,7 +1540,7 @@ class HistoryMonthViewTests(TestCase):
         self.assertEqual(model["filters"]["mediaTypes"], ["movie"])
         self.assertEqual(model["filters"]["genres"], ["drama", "comedy"])
         self.assertEqual(model["filters"]["impliedGenres"], ["mystery"])
-        self.assertEqual(model["filters"]["activeCount"], 3)
+        self.assertEqual(model["filters"]["activeCount"], 2)
         self.assertEqual(
             [option["value"] for option in model["options"]["mediaTypes"]],
             [
@@ -1418,6 +1618,7 @@ class HistoryMonthViewTests(TestCase):
         self.assertEqual(session["date"], timezone.localdate().isoformat())
         self.assertTrue(session["when"])
         self.assertIn("stats", payload)
+        self.assertEqual(payload["activityIntensity"][session["date"]]["level"], 3)
 
     def test_history_day_fragment_json_returns_the_next_bounded_slice(self):
         """The browser feed loads one JSON day slice without whole-history payloads."""

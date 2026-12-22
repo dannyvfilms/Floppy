@@ -23,6 +23,61 @@ Structural rules for page parity:
 - Themes resolve through the shared theme contract; do not hardcode a palette
   per screen.
 
+## Keyboard-aware overlays
+
+Use `KeyboardOverlapContext` for shared overlays that must fit above the keyboard.
+The web root supplies visual-viewport overlap; `ThemeRoot` supplies the native
+`useKeyboardOverlap` adapter. Call the supplied hook with `true` for an animated
+overlap value and use it in an `Animated.View` layout style, as `DropdownMenuContent`
+does. Keep the subscription inside the hosted modal content so its layout updates
+reach the visible host directly. A hook without that option returns a numeric overlap.
+
+On iOS, the native adapter starts from keyboard frame notifications and uses the
+reported duration with an ease-out quartic curve. This is an approximation validated
+by the user on a physical iPhone Duo, not the system's exact curve. Height animation
+uses the JavaScript driver because the native driver does not animate layout sizes.
+Android reports the settled keyboard frame and applies it immediately; web uses the
+visual viewport. Verify opening and dismissal on each applicable platform, including
+short and scrollable content, and report runtime evidence separately.
+
+## Liquid Glass multi-select in a grouped row
+
+Reuse `renderMultiSelectRowPicker` from
+`expo/app/surfaces/SelectRowPicker.ios.jsx` through the feature’s Expo adapter.
+Place it in `CollectionSelectRow` or in the trailing slot of `CollectionRow`.
+Supply the closed `summary`, the theme `palette`, the controlled `selected`
+set, and an `onToggle(value, label)` callback. Pass flat `options` with stable
+`value` and `label` properties, or `groups` with a stable `key`, a `label`,
+`options`, and `reset: { label, onPress }`. History’s Media type and Genres
+rows are the reference implementations in `frontend/ui/HistoryFeed.jsx`.
+
+- Use SwiftUI `Menu` with controlled `Toggle` items. The
+  `menuActionDismissBehavior('disabled')` modifier keeps the menu open through
+  successive selections. Use `renderSelectRowPicker` for a single choice.
+- Keep the trigger width fixed and the summary trailing-aligned. The menu
+  anchor stays in place when the summary changes from a default to a label
+  or a selection count.
+- Give an empty selection a meaningful default, such as **All types**.
+  Mark that item checked when no explicit choice is active, and let it reset
+  the selection. With a native checkmark present in every state, the system
+  keeps the label column aligned. A genre subgroup’s reset applies to that
+  subgroup. Keep nesting to one level.
+- Keep draft values and Apply/Cancel handling in the shared form. Android
+  and web use the shared `SelectField` with `multiple` or checked rows with the
+  same choices and reset actions.
+
+[Apple’s menu guidelines](https://developer.apple.com/design/human-interface-guidelines/menus)
+and [SwiftUI menu controls](https://developer.apple.com/documentation/SwiftUI/Populating-SwiftUI-menus-with-adaptive-controls)
+describe native checkmarks, reset items and stay-open actions.
+
+For a native `AdaptivePresentationSheet`, keep the host mounted and toggle
+`isPresented` so the system runs the dismissal animation. Use `onDismissed`
+for work that must wait until the presented content has left the screen.
+Keep the existing content mounted while replacement data loads.
+
+An inline nested overlay follows the sheet’s bounds. On Android, use
+`hostNestedOverlays={false}` when a half-height sheet would clip the menu.
+
 ## Writing a component so it can reach native
 
 Only `AlphabetBar`, `RatingStars`, `SettingsCard` and `Chip` (in `frontend/settings`)

@@ -5,12 +5,13 @@ pages tile the full ordering without gaps or repeats, and the cost of a page
 does not grow with the library - independent of any surface that uses it.
 """
 
+from collections import Counter
 from datetime import timedelta
 from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth import get_user_model
-from django.db import connection
+from django.db import connection, models
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -23,6 +24,7 @@ from app.models import (
     TV,
     CollectionEntry,
     Episode,
+    Game,
     Item,
     ItemTag,
     MediaTypes,
@@ -32,6 +34,8 @@ from app.models import (
     Status,
     Tag,
 )
+from app.services.floppy_identity import identity_for_item, set_relationship
+from app.title_sort import title_sort_key
 
 MOVIE = MediaTypes.MOVIE.value
 SQL_SORT_KEYS = [d.keys[0] for d in SORTS if d.sql is not None]
@@ -174,6 +178,36 @@ class LastWatchedSortTests(LibraryQueryTestCase):
             [self.active.item_id, self.completed.item_id],
         )
 
+    def test_unplayed_planning_entry_has_no_last_watched_value(self):
+        """A just-added planned entry was never played (#1797).
+
+        Its progress time is its creation time, so it sorts after an entry
+        actually in progress, in both directions, on the SQL and scan paths.
+        """
+        planned_item = Item.objects.create(
+            media_id="last-watched-planned",
+            source=Sources.TMDB.value,
+            media_type=MOVIE,
+            title="Added To Planning Today",
+            image="https://example.com/i.jpg",
+        )
+        planned = self.track(
+            planned_item,
+            status=Status.PLANNING.value,
+            end_date=None,
+            progressed_at=self.now,
+        )
+        for direction in ("desc", "asc"):
+            with self.subTest(direction=direction):
+                executor = LibraryQueryExecutor(
+                    self.user,
+                    _query(sort=SortSpec("last_watched", direction)),
+                )
+                sql_ids = [item.pk for item in executor.page(0, 100).items]
+                scan_ids = [row[-1] for row in executor._scan_ranked]
+                self.assertEqual(sql_ids, scan_ids)
+                self.assertEqual(sql_ids[-1], planned_item.pk)
+
     def test_duplicate_rows_use_the_latest_activity(self):
         """An in-progress row wins over an older completed row for one item."""
         item = Item.objects.create(
@@ -294,6 +328,102 @@ class DateAddedSortTests(LibraryQueryTestCase):
             ).items
         ]
         self.assertEqual(ids, [new_item.pk, old_item.pk])
+
+
+class UpdatedSortTests(LibraryQueryTestCase):
+    """Updated reads progressed_at off the newest row, in SQL and on a scan."""
+
+    def _item(self, key):
+        return Item.objects.create(
+            media_id=f"updated-{key}",
+            source=Sources.TMDB.value,
+            media_type=MOVIE,
+            title=f"Updated {key}",
+            image="https://example.com/i.jpg",
+        )
+
+    def _row(self, item, *, created, progressed):
+        row = self.track(item, status=Status.COMPLETED.value)
+        Movie.objects.filter(pk=row.pk).update(
+            created_at=self.now - timedelta(days=created),
+            progressed_at=self.now - timedelta(days=progressed),
+        )
+        return row
+
+    def _orders(self, direction):
+        executor = LibraryQueryExecutor(
+            self.user, _query(sort=SortSpec("updated", direction)),
+        )
+        page = executor.page(0, 100)
+        return page, [item.pk for item in page.items], [row[-1] for row in executor._scan_ranked]
+
+    def test_newest_row_wins_over_the_latest_progress(self):
+        """Repeat rows: the newest row's value counts, not the maximum."""
+        # The older row has the most recent progress; the newest row does not.
+        repeated = self._item("repeated")
+        self._row(repeated, created=30, progressed=1)
+        self._row(repeated, created=2, progressed=20)
+        self._row(repeated, created=10, progressed=5)
+        middle = self._item("middle")
+        self._row(middle, created=3, progressed=10)
+        # Two rows created together: the higher id is the newest.
+        tied = self._item("tied")
+        first = self._row(tied, created=4, progressed=2)
+        second = self._row(tied, created=4, progressed=15)
+        self.assertGreater(second.pk, first.pk)
+        self.library(6)
+
+        for direction in ("desc", "asc"):
+            with self.subTest(direction=direction):
+                page, sql_ids, scan_ids = self._orders(direction)
+                self.assertTrue(page.used_sql)
+                self.assertEqual(sql_ids, scan_ids)
+                ours = [pk for pk in sql_ids if pk in {repeated.pk, middle.pk, tied.pk}]
+                expected = [middle.pk, tied.pk, repeated.pk]
+                self.assertEqual(ours, expected if direction == "desc" else expected[::-1])
+
+    def test_tracked_podcast_show_has_no_value(self):
+        """A show tracker replaces the podcast row, and it has no progressed_at."""
+        from app.models import Podcast, PodcastShow, PodcastShowTracker
+
+        podcast = MediaTypes.PODCAST.value
+        for index in range(4):
+            item = Item.objects.create(
+                media_id=f"pod-{index}",
+                source=Sources.POCKETCASTS.value,
+                media_type=podcast,
+                title=f"Podcast {index}",
+                image="https://example.com/i.jpg",
+            )
+            row = self.track(item, model=Podcast, status=Status.IN_PROGRESS.value)
+            Podcast.objects.filter(pk=row.pk).update(progressed_at=self.now - timedelta(days=index))
+        show = PodcastShow.objects.create(
+            podcast_uuid="pod-1", source=Sources.POCKETCASTS.value, title="Show", image="/c.jpg",
+        )
+        PodcastShowTracker.objects.create(user=self.user, show=show)
+        for include_shows in (False, True):
+            for direction in ("desc", "asc"):
+                with self.subTest(include_shows=include_shows, direction=direction):
+                    query = LibraryQuery(
+                        media_types=(podcast,),
+                        sort=SortSpec("updated", direction),
+                        include_podcast_shows=include_shows,
+                    )
+                    executor = LibraryQueryExecutor(self.user, query)
+                    page = executor.page(0, 100)
+                    self.assertTrue(page.used_sql)
+                    sql_ids = [item.pk for item in page.items]
+                    self.assertEqual(sql_ids, [row[-1] for row in executor._scan_ranked])
+                    self.assertEqual(
+                        Item.objects.get(pk=sql_ids[-1]).media_id, "pod-1",
+                    )
+
+    def test_shows_scan_and_agree(self):
+        """TV derives progressed_at from episodes, so it stays on the scan path."""
+        query = LibraryQuery(
+            media_types=(MediaTypes.TV.value,), sort=SortSpec("updated", "desc"),
+        )
+        self.assertFalse(LibraryQueryExecutor(self.user, query).uses_sql)
 
 
 class StatusSemanticsTests(LibraryQueryTestCase):
@@ -452,46 +582,77 @@ class FilterSemanticsTests(LibraryQueryTestCase):
 
 
 class CrossProviderAliasTests(LibraryQueryTestCase):
-    """A TMDB show whose TVDB alias is also listed is hidden (#639)."""
+    def link(self, first, second):
+        set_relationship(self.user, identity_for_item(first), identity_for_item(second), "link")
 
-    def test_single_provider_does_not_materialize_alias_candidates(self):
-        items = [
-            Item.objects.create(
-                media_id=str(9000 + index),
-                source=Sources.TMDB.value,
-                media_type=MediaTypes.TV.value,
-                title=f"Show {index}",
-                provider_external_ids={"tvdb_id": str(index)},
-            )
-            for index in range(25)
-        ]
-        query = LibraryQuery(media_types=(MediaTypes.TV.value,))
-        executor = LibraryQueryExecutor(self.user, query)
-        with mock.patch.object(Item, "from_db", wraps=Item.from_db) as hydrate:
-            hidden = executor._cross_provider_hidden_ids(
-                Item.objects.filter(pk__in=[item.pk for item in items])
-            )
-        self.assertEqual(hidden, set())
-        hydrate.assert_not_called()
-
-    def test_tmdb_alias_is_hidden(self):
-        """Only the preferred provider's identity is listed."""
-        tvdb = Item.objects.create(
-            media_id="555", source=Sources.TVDB.value, media_type=MediaTypes.TV.value,
-            title="Show", image="https://example.com/i.jpg",
-        )
-        tmdb = Item.objects.create(
-            media_id="42", source=Sources.TMDB.value, media_type=MediaTypes.TV.value,
-            title="Show", image="https://example.com/i.jpg",
-            provider_external_ids={"tvdb_id": "555"},
-        )
+    def test_legacy_external_ids_do_not_hide_an_item(self):
+        tvdb = Item.objects.create(media_id="555", source=Sources.TVDB.value,
+                                   media_type=MediaTypes.TV.value, title="Show")
+        tmdb = Item.objects.create(media_id="42", source=Sources.TMDB.value,
+                                   media_type=MediaTypes.TV.value, title="Show",
+                                   provider_external_ids={"tvdb_id": "555"})
         for item in (tvdb, tmdb):
             self.track(item, model=TV, status=Status.IN_PROGRESS.value)
-        self.user.tv_metadata_source_default = Sources.TVDB.value
         query = LibraryQuery(media_types=(MediaTypes.TV.value,))
-        self.assertEqual(LibraryQueryExecutor(self.user, query).ids(), {tvdb.pk})
-        query = LibraryQuery(media_types=(MediaTypes.TV.value,), dedupe_cross_provider=False)
-        self.assertEqual(LibraryQueryExecutor(self.user, query).ids(), {tvdb.pk, tmdb.pk})
+        self.assertEqual(self.run_query(query).total, 2)
+        self.link(tmdb, tvdb)
+        engine = LibraryQueryExecutor(self.user, query)
+        self.assertEqual(engine.ids(), {tmdb.pk, tvdb.pk})
+        self.assertEqual(engine.count(), 1)
+
+    def test_pages_filter_then_rank_linked_rows_in_viewer_order(self):
+        left, _ = self.make_movie(1, title="Twin", score=4)
+        right, _ = self.make_movie(2, title="Twin", score=9)
+        tied, _ = self.make_movie(3, title="Twin", score=9)
+        self.link(left, right)
+        for direction, first in (("asc", left), ("desc", tied)):
+            query = _query(sort=SortSpec("score", direction))
+            engine = LibraryQueryExecutor(self.user, query)
+            expected = [left.pk, tied.pk] if direction == "asc" else [tied.pk, right.pk]
+            self.assertEqual(engine.ranked_ids(), expected)
+            self.assertEqual([row[-1] for row in engine._scan_ranked], expected)
+            self.assertEqual(engine.page(0, 1).items, [first])
+            self.assertEqual(engine.page(1, 1).items[0].pk, expected[1])
+            self.assertEqual(engine.page(2, 1).items, [])
+            self.assertEqual(engine.count(), 2)
+            self.assertEqual(engine.bulk_item_ids(), sorted(expected))
+        for direction, chosen in (("asc", left), ("desc", right)):
+            engine = LibraryQueryExecutor(self.user, _query(sort=SortSpec("runtime", direction)))
+            winners = [left.pk, tied.pk] if direction == "asc" else [tied.pk, right.pk]
+            self.assertFalse(engine.uses_sql)
+            self.assertEqual(engine.ranked_ids(), winners)
+            self.assertEqual(engine.page(1, 1).items[0].pk, winners[1])
+            self.assertIn(chosen.pk, engine.bulk_item_ids())
+        filtered = LibraryQueryExecutor(self.user, _query(filters=FilterValues(rating_max="5")))
+        self.assertEqual(filtered.ranked_ids(), [left.pk])
+        self.assertEqual(filtered.bulk_item_ids(separate=True), [left.pk])
+        second = get_user_model().objects.create_user(username="other")
+        Movie.objects.bulk_create([Movie(user=second, item=item, status=Status.PLANNING) for item in (left, right)])
+        self.assertEqual(LibraryQueryExecutor(second, _query()).count(), 2)
+
+    def test_linked_progress_and_last_watch_choose_the_requested_entry(self):
+        left, original = self.make_movie(1)
+        right, single = self.make_movie(2)
+        Movie.objects.filter(pk=original.pk).update(end_date=self.now - timedelta(days=10))
+        self.track(left, status=Status.COMPLETED.value, end_date=self.now - timedelta(days=5))
+        Movie.objects.filter(pk=single.pk).update(end_date=self.now)
+        self.link(left, right)
+        for key, ascending, descending in (("progress", right, left), ("last_watched", left, right)):
+            for direction, winner in (("asc", ascending), ("desc", descending)):
+                engine = LibraryQueryExecutor(self.user, _query(sort=SortSpec(key, direction)))
+                self.assertEqual(engine.page(0, 1).items, [winner])
+                self.assertEqual(engine.bulk_item_ids(), [winner.pk])
+                self.assertEqual(engine.bulk_item_ids(separate=True), sorted([left.pk, right.pk]))
+
+    def test_combined_filters_require_one_matching_tracker(self):
+        item, movie = self.make_movie(1, score=9, status=Status.COMPLETED.value)
+        Movie.objects.filter(pk=movie.pk).update(created_at=self.now - timedelta(days=30))
+        self.track(item, score=None, status=Status.PLANNING.value)
+        filters = FilterValues(statuses=(Status.PLANNING.value,), rating_min="8",
+                               date_added_from=self.now.date().isoformat())
+        engine = LibraryQueryExecutor(self.user, _query(filters=filters))
+        self.assertEqual(engine.ranked_ids(), [])
+        self.assertEqual(engine.bulk_item_ids(separate=True), [])
 
 
 class PageCostTests(LibraryQueryTestCase):
@@ -521,11 +682,11 @@ class PageCostTests(LibraryQueryTestCase):
         seen_batch_sizes = []
         original = executor_module._attach_media
 
-        def spy(user, batch, needs):
+        def spy(user, batch, needs, **kwargs):
             seen_batch_sizes.append(len(batch))
-            return original(user, batch, needs)
+            return original(user, batch, needs, **kwargs)
 
-        query = _query(sort=SortSpec("time_to_beat", "asc"))
+        query = _query(sort=SortSpec("runtime", "asc"))
         with mock.patch.object(executor_module, "_attach_media", spy):
             page = LibraryQueryExecutor(self.user, query, batch_size=16).page(0, 10)
         self.assertFalse(page.used_sql)
@@ -533,6 +694,124 @@ class PageCostTests(LibraryQueryTestCase):
         self.assertEqual(len(page.items), 10)
         self.assertTrue(seen_batch_sizes)
         self.assertLessEqual(max(seen_batch_sizes), 16)
+
+    def test_a_sort_that_reads_only_the_item_loads_no_tracker(self):
+        """Time to beat and author scan the candidate items alone."""
+        self.library(60)
+        for key in ("time_to_beat", "author"):
+            with self.subTest(sort=key), mock.patch.object(
+                executor_module, "_attach_media", side_effect=AssertionError(key),
+            ):
+                page = LibraryQueryExecutor(
+                    self.user, _query(sort=SortSpec(key, "asc")), batch_size=16,
+                ).page(0, 10)
+                self.assertFalse(page.used_sql)
+                self.assertEqual(page.total, 60)
+
+
+class ItemOnlySortPageTests(TestCase):
+    """Ordering games by time to beat hydrates one page of trackers."""
+
+    def test_time_to_beat_builds_trackers_for_the_page_only(self):
+        """The scan reads game items; Game rows are built for the cards."""
+        user = get_user_model().objects.create_user(username="ttb", password="x")
+        items = Item.objects.bulk_create(
+            Item(
+                media_id=str(5000 + index),
+                source=Sources.IGDB.value,
+                media_type=MediaTypes.GAME.value,
+                title=f"Game {index}",
+                image="https://example.com/i.jpg",
+                provider_game_lengths={"igdb": {"summary": {"normally_seconds": index * 600}}} if index % 3 else {},
+            )
+            for index in range(90)
+        )
+        Game.objects.bulk_create(
+            Game(item=item, user=user, status=Status.COMPLETED.value) for item in items
+        )
+        self.client.force_login(user)
+        built = Counter()
+        original = models.Model.from_db.__func__
+
+        def from_db(cls, db, field_names, values):
+            built[cls.__name__] += 1
+            return original(cls, db, field_names, values)
+
+        with mock.patch.object(models.Model, "from_db", classmethod(from_db)):
+            response = self.client.get("/medialist/game?sort=time_to_beat&direction=asc&status=All")
+        page = response.context["media_list"]
+        self.assertEqual(page.paginator.count, 90)
+        self.assertLessEqual(built["Game"], len(page.object_list))
+
+
+class MovieRowOrderTests(LibraryQueryTestCase):
+    """Runtime and time watched rank movies from their columns, as from models."""
+
+    def setUp(self):
+        """Movies with every kind of runtime and repeat viewing."""
+        super().setUp()
+        runtimes = [(95, ""), (None, "1h 30m"), (999998, "2h"), (999999, ""), (None, ""), (0, "45min"), (120, "")]
+        for index in range(42):
+            item, _movie = self.make_movie(index)
+            minutes, text = runtimes[index % len(runtimes)]
+            Item.objects.filter(pk=item.pk).update(runtime_minutes=minutes, runtime=text)
+            Movie.objects.filter(item=item).update(progress=index % 3)
+            for repeat in range(index % 4):
+                self.track(
+                    item,
+                    status=Status.COMPLETED.value if repeat % 2 else Status.IN_PROGRESS.value,
+                    progress=repeat,
+                    end_date=self.now - timedelta(days=repeat) if repeat % 3 else None,
+                )
+
+    def test_light_rows_order_like_hydrated_movies(self):
+        """Both directions agree, and the light path builds no Movie model."""
+        attach = executor_module._attach_media
+
+        def hydrated(user, batch, needs, **kwargs):
+            kwargs.pop("light_movies", None)
+            return attach(user, batch, needs, **kwargs)
+
+        orders = set()
+        for key in ("runtime", "time_watched"):
+            query = _query(sort=SortSpec(key, "asc"))
+            built = Counter()
+            original = models.Model.from_db.__func__
+
+            def from_db(cls, db, field_names, values, built=built, original=original):
+                built[cls.__name__] += 1
+                return original(cls, db, field_names, values)
+
+            with self.subTest(sort=key):
+                with mock.patch.object(models.Model, "from_db", classmethod(from_db)):
+                    light = LibraryQueryExecutor(self.user, query).ranked_ids_both_directions()
+                with mock.patch.object(executor_module, "_attach_media", hydrated):
+                    reference = LibraryQueryExecutor(self.user, query).ranked_ids_both_directions()
+                self.assertEqual(light, reference)
+                self.assertEqual(set(built), {"Item"})
+                orders.add(tuple(light["asc"]))
+        # The two sorts differ, so the fixture exercises the play count.
+        self.assertEqual(len(orders), 2)
+
+    def test_list_page_builds_movies_for_its_cards_only(self):
+        """The media list ordered by runtime hydrates one page of trackers."""
+        self.library(200, start=42)
+        self.client.force_login(self.user)
+        for key in ("runtime", "time_watched"):
+            built = Counter()
+            original = models.Model.from_db.__func__
+
+            def from_db(cls, db, field_names, values, built=built, original=original):
+                built[cls.__name__] += 1
+                return original(cls, db, field_names, values)
+
+            with mock.patch.object(models.Model, "from_db", classmethod(from_db)):
+                response = self.client.get(f"/medialist/movie?sort={key}&direction=asc&status=All")
+            page = response.context["media_list"]
+            with self.subTest(sort=key):
+                self.assertEqual(page.paginator.count, 242)
+                # The cards' rows and repeat viewings, not the library's.
+                self.assertLess(built["Movie"], Movie.objects.count() // 2)
 
 
 class LargeTvBatchTests(LibraryQueryTestCase):
@@ -582,3 +861,366 @@ class LargeTvBatchTests(LibraryQueryTestCase):
         self.assertEqual(len(episodes), len(with_items) + 1)
         with self.assertNumQueries(0):
             self.assertTrue(all(episode.item.episode_number == 1 for episode in with_items))
+
+
+class SeasonScanShowBlobTests(LibraryQueryTestCase):
+    """A season scan leaves each show's provider blob in the database."""
+
+    def test_season_rows_do_not_decode_their_shows_provider_blob(self):
+        """Every season row joins its show; the show's watch providers stay unread."""
+        from django.db import models
+
+        from app.library_query import filters as filter_registry
+
+        blob = {
+            f"R{region:03d}": {"flatrate": [{"provider_name": f"P{region}-{k}"} for k in range(16)]}
+            for region in range(96)
+        }
+        show = Item.objects.create(
+            media_id="77", source=Sources.TMDB.value, media_type=MediaTypes.TV.value,
+            title="Wide Show", image="x", watch_providers=blob,
+        )
+        tv = TV.objects.create(item=show, user=self.user, status=Status.COMPLETED.value)
+        season_items = [
+            Item.objects.create(
+                media_id="77", source=Sources.TMDB.value, media_type=MediaTypes.SEASON.value,
+                season_number=number, title="Wide Show", image="x",
+            )
+            for number in (1, 2, 3)
+        ]
+        seasons = Season.objects.bulk_create(
+            Season(item=item, related_tv=tv, user=self.user, status=Status.COMPLETED.value)
+            for item in season_items
+        )
+        for season in seasons:
+            episode = Item.objects.create(
+                media_id="77", source=Sources.TMDB.value, media_type=MediaTypes.EPISODE.value,
+                season_number=season.item.season_number, episode_number=1, title="Wide Show", image="x",
+                # The provider is unreachable in tests, so the season's episode
+                # count comes from its released episodes.
+                release_datetime=self.now - timedelta(days=30),
+            )
+            Episode.objects.create(item=episode, related_season=season, status=Status.COMPLETED.value, end_date=self.now)
+
+        decoded = []
+        original = models.JSONField.from_db_value
+
+        def counting(field, value, expression, conn):
+            if isinstance(value, (str, bytes)):
+                decoded.append(len(value))
+            return original(field, value, expression, conn)
+
+        batch = [executor_module.Candidate(item) for item in season_items]
+        with mock.patch.object(models.JSONField, "from_db_value", counting):
+            executor_module._attach_media(
+                self.user, batch, {filter_registry.NEEDS_MEDIA, filter_registry.NEEDS_MAX_PROGRESS},
+            )
+
+        self.assertGreater(len(str(blob)), 40_000)
+        self.assertLess(sum(decoded), 10_000)
+        for candidate in batch:
+            show_item = candidate.media.related_tv.item
+            self.assertIn("watch_providers", show_item.get_deferred_fields())
+            self.assertEqual(show_item.title, "Wide Show")
+            self.assertEqual(candidate.media.max_progress, 1)
+            self.assertEqual(
+                filter_registry.season_effective_status(candidate.media), Status.COMPLETED.value,
+            )
+
+
+class TitleSortIgnoresLeadingArticleTests(LibraryQueryTestCase):
+    """A title sort orders "The Bear" under B; the displayed title is untouched."""
+
+    TITLES = ("The Bear", "Andor", "A Few Good Men", "An Education", "Therapy", "Blade")
+
+    def test_title_sort_skips_a_leading_article_in_sql_and_scan(self):
+        """Both paths agree; "Therapy" and "Andor" keep their own letter."""
+        for index, title in enumerate(self.TITLES, start=1):
+            self.make_movie(index, title=title)
+        ascending = [
+            "Andor",
+            "The Bear",
+            "Blade",
+            "An Education",
+            "A Few Good Men",
+            "Therapy",
+        ]
+        for direction, titles in (("asc", ascending), ("desc", ascending[::-1])):
+            with self.subTest(direction=direction):
+                executor = LibraryQueryExecutor(
+                    self.user, _query(sort=SortSpec("title", direction))
+                )
+                page = executor.page(0, 100).items
+                self.assertEqual([item.title for item in page], titles)
+                scan = {row[-1]: row[1] for row in executor._scan_ranked}
+                self.assertEqual(
+                    [scan[item.pk] for item in page],
+                    [title_sort_key(title) for title in titles],
+                )
+
+
+class ActivityOrReleaseTests(LibraryQueryTestCase):
+    """Activity & Releases: the later of last activity and latest eligible release."""
+
+    def _days_ago(self, days):
+        return self.now - timedelta(days=days)
+
+    def _movie(self, title, *, release=None, status=Status.COMPLETED.value,
+               end=None, progressed=None):
+        item = Item.objects.create(
+            media_id=f"aor-{title}",
+            source=Sources.TMDB.value,
+            media_type=MOVIE,
+            title=title,
+            image="https://example.com/i.jpg",
+            release_datetime=release,
+        )
+        row = self.track(item, status=status, end_date=end)
+        if progressed is not None:
+            Movie.objects.filter(pk=row.pk).update(progressed_at=progressed)
+            row.refresh_from_db()
+        return item, row
+
+    def _order(self, media_types=(MOVIE,), direction="desc"):
+        executor = LibraryQueryExecutor(
+            self.user,
+            LibraryQuery(
+                media_types=media_types,
+                filters=FilterValues(),
+                sort=SortSpec("activity_or_release", direction),
+            ),
+        )
+        page = executor.page(0, 100)
+        return page, [item.title for item in page.items]
+
+    def test_movies_rank_by_the_later_of_activity_and_release(self):
+        """New release beats older activity; newer activity beats older release."""
+        self._movie("Fresh Progress", release=self._days_ago(60),
+                    status=Status.IN_PROGRESS.value, progressed=self._days_ago(1))
+        self._movie("New Release", release=self._days_ago(2), end=self._days_ago(20))
+        self._movie("Steady Watch", release=self._days_ago(60), end=self._days_ago(3))
+        # Completed with no watch date: logging time is not activity, so the
+        # release date carries it.
+        self._movie("Done Undated", release=self._days_ago(4),
+                    progressed=self._days_ago(1))
+        self._movie("Planned Release", release=self._days_ago(5),
+                    status=Status.PLANNING.value, progressed=self._days_ago(90))
+        self._movie("Future Dated", release=self.now + timedelta(days=10),
+                    end=self._days_ago(10))
+        # Completed undated with a future release: neither side counts.
+        self._movie("Future Only", release=self.now + timedelta(days=10),
+                    progressed=self._days_ago(50))
+
+        page, titles = self._order(direction="desc")
+        self.assertTrue(page.used_sql)
+        self.assertEqual(
+            titles,
+            ["Fresh Progress", "New Release", "Steady Watch", "Done Undated",
+             "Planned Release", "Future Dated", "Future Only"],
+        )
+        _page, titles = self._order(direction="asc")
+        self.assertEqual(
+            titles,
+            ["Future Dated", "Planned Release", "Done Undated", "Steady Watch",
+             "New Release", "Fresh Progress", "Future Only"],
+        )
+
+    def test_movie_batch_values_match_the_sql_order(self):
+        """The Python scan prices a movie exactly as its SQL expression does."""
+        from app.library_query.executor import Candidate
+        from app.library_query.sorts import sort_def
+
+        rows = {}
+        for title, kwargs in (
+            ("Fresh Progress", {"release": self._days_ago(60),
+                                "status": Status.IN_PROGRESS.value,
+                                "progressed": self._days_ago(1)}),
+            ("New Release", {"release": self._days_ago(2), "end": self._days_ago(20)}),
+            ("Future Only", {"release": self.now + timedelta(days=10),
+                             "progressed": self._days_ago(50)}),
+        ):
+            item, row = self._movie(title, **kwargs)
+            rows[item] = row
+        candidates = [Candidate(item, row) for item, row in rows.items()]
+        values = sort_def("activity_or_release").batch_values(
+            self.user, candidates, "desc"
+        )
+        by_title = {candidate.item.title: value
+                    for candidate, value in zip(candidates, values, strict=True)}
+        self.assertEqual(by_title["Fresh Progress"], self._days_ago(1))
+        self.assertEqual(by_title["New Release"], self._days_ago(2))
+        self.assertIsNone(by_title["Future Only"])
+
+    def test_mixed_types_do_not_leak_release_dates(self):
+        """One type's release date never ranks another type's rows."""
+        from app.models import Book
+
+        movie, _row = self._movie(
+            "Leaky Movie", release=self._days_ago(2), end=self._days_ago(20)
+        )
+        book_item = Item.objects.create(
+            media_id="aor-book",
+            source=Sources.OPENLIBRARY.value,
+            media_type=MediaTypes.BOOK.value,
+            title="Steady Book",
+            image="https://example.com/i.jpg",
+            release_datetime=self._days_ago(60),
+        )
+        self.track(book_item, model=Book, status=Status.COMPLETED.value,
+                   end_date=self._days_ago(1))
+        self.assertIsNotNone(movie.pk)
+        _page, titles = self._order(
+            media_types=(MediaTypes.MOVIE.value, MediaTypes.BOOK.value)
+        )
+        # The book's value is its activity yesterday (-1d); the movie's is its
+        # release two days ago. Without the per-type gate the movie branch
+        # would lend its release to the book and still rank it first here, so
+        # also check the reverse pairing order.
+        self.assertEqual(titles, ["Steady Book", "Leaky Movie"])
+        _page, titles = self._order(
+            media_types=(MediaTypes.BOOK.value, MediaTypes.MOVIE.value)
+        )
+        self.assertEqual(titles, ["Steady Book", "Leaky Movie"])
+
+    def test_equal_values_tile_pages(self):
+        """Ties break by title the same way on every page."""
+        for title in ("Tie Alpha", "Tie Bravo", "Tie Charlie", "Tie Delta"):
+            self._movie(title, release=self._days_ago(2),
+                        status=Status.PLANNING.value, progressed=self._days_ago(30))
+        executor = LibraryQueryExecutor(
+            self.user, _query(sort=SortSpec("activity_or_release", "desc"))
+        )
+        full = [item.title for item in executor.page(0, 100).items]
+        paged = []
+        for offset in range(0, 4, 2):
+            paged.extend(
+                item.title for item in executor.page(offset, 2).items
+            )
+        self.assertEqual(paged, full)
+        self.assertEqual(
+            full, ["Tie Delta", "Tie Charlie", "Tie Bravo", "Tie Alpha"]
+        )
+
+    def _show(self, key, *, status, season_status=None, watched=0, watch_days_ago=None,
+              aired=(), catalogue_only=(), track_season=True):
+        """A show whose season aired the given (episode, days ago) episodes."""
+        from events.models import Event
+
+        show = Item.objects.create(
+            media_id=f"aor-tv-{key}",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title=key,
+            image="x",
+        )
+        tv = self.track(show, model=TV, status=status)
+        if season_status is None and not aired and not catalogue_only:
+            return show
+        if not track_season:
+            for number, days_ago in catalogue_only:
+                Item.objects.create(
+                    media_id=show.media_id,
+                    source=show.source,
+                    media_type=MediaTypes.EPISODE.value,
+                    library_media_type=MediaTypes.EPISODE.value,
+                    season_number=1,
+                    episode_number=number,
+                    title=key,
+                    image="x",
+                    release_datetime=self._days_ago(days_ago),
+                )
+            return show
+        season_item = Item.objects.create(
+            media_id=show.media_id,
+            source=show.source,
+            media_type=MediaTypes.SEASON.value,
+            season_number=1,
+            title=key,
+            image="x",
+        )
+        season = Season.objects.bulk_create([
+            Season(item=season_item, related_tv=tv, user=self.user,
+                   status=season_status or status)
+        ])[0]
+        if aired:
+            Event.objects.bulk_create([
+                Event(item=season_item, content_number=number,
+                      datetime=self._days_ago(days_ago) if days_ago >= 0
+                      else self.now + timedelta(days=-days_ago))
+                for number, days_ago in aired
+            ])
+        for number in range(1, watched + 1):
+            episode_item = Item.objects.create(
+                media_id=show.media_id,
+                source=show.source,
+                media_type=MediaTypes.EPISODE.value,
+                library_media_type=MediaTypes.EPISODE.value,
+                season_number=1,
+                episode_number=number,
+                title=key,
+                image="x",
+            )
+            Episode.objects.bulk_create([
+                Episode(item=episode_item, related_season=season,
+                        status=Status.COMPLETED.value,
+                        end_date=self._days_ago(watch_days_ago))
+            ])
+        for number, days_ago in catalogue_only:
+            Item.objects.create(
+                media_id=show.media_id,
+                source=show.source,
+                media_type=MediaTypes.EPISODE.value,
+                library_media_type=MediaTypes.EPISODE.value,
+                season_number=1,
+                episode_number=number,
+                title=key,
+                image="x",
+                release_datetime=self._days_ago(days_ago),
+            )
+        return show
+
+    def test_shows_rank_by_latest_eligible_released_episode(self):
+        """Backlog surfaces on a new episode; future and dropped never promote."""
+        in_progress = Status.IN_PROGRESS.value
+        # Several episodes behind: episode 3 released yesterday outranks a
+        # show watched two days ago.
+        self._show("Backlog", status=in_progress, season_status=in_progress,
+                   watched=1, watch_days_ago=30,
+                   aired=[(1, 40), (2, 2), (3, 1)])
+        self._show("Fresh Watch", status=in_progress, season_status=in_progress,
+                   watched=1, watch_days_ago=2, aired=[(1, 40)])
+        # Planned and unwatched: the premiere (catalogue only) carries it.
+        self._show("Planned New", status=Status.PLANNING.value,
+                   season_status=None, catalogue_only=[(1, 3)], track_season=False)
+        self._show("Mid Show", status=in_progress, season_status=in_progress,
+                   watched=1, watch_days_ago=10, aired=[(1, 60)])
+        # Episode 2 airs in five days: only the activity twenty days ago counts.
+        self._show("Future Show", status=in_progress, season_status=in_progress,
+                   watched=1, watch_days_ago=20, aired=[(1, 50), (2, -5)])
+        # A dropped season's new episode does not promote the show.
+        self._show("Dropped Season", status=in_progress,
+                   season_status=Status.DROPPED.value,
+                   watched=1, watch_days_ago=25, aired=[(1, 40), (2, 1)])
+        self._show("Old Show", status=in_progress, season_status=in_progress,
+                   watched=1, watch_days_ago=30, aired=[(1, 70)])
+
+        page, titles = self._order(media_types=(MediaTypes.TV.value,))
+        self.assertFalse(page.used_sql)
+        self.assertEqual(
+            titles,
+            ["Backlog", "Fresh Watch", "Planned New", "Mid Show",
+             "Future Show", "Dropped Season", "Old Show"],
+        )
+
+    def test_season_library_ranks_by_its_latest_released_episode(self):
+        """A season with a new episode beats a season watched more recently."""
+        in_progress = Status.IN_PROGRESS.value
+        self._show("Season New Episode", status=in_progress,
+                   season_status=in_progress, watched=1, watch_days_ago=30,
+                   aired=[(1, 40), (2, 2)])
+        self._show("Season Watched", status=in_progress,
+                   season_status=in_progress, watched=1, watch_days_ago=4,
+                   aired=[(1, 40)])
+
+        _page, titles = self._order(media_types=(MediaTypes.SEASON.value,))
+        self.assertEqual(titles, ["Season New Episode", "Season Watched"])

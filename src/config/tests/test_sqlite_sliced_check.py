@@ -1,14 +1,26 @@
 """The background verifier is sliced, resumable and bounded per day."""
 
+import fcntl
 import json
+import os
 import sqlite3
 import tempfile
+import unittest
 from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch
 
 from config import sqlite_integrity as integrity
 from config import sqlite_sliced_check as sliced
+
+
+def _has_dbstat() -> bool:
+    """Return whether this SQLite build has the dbstat table the test reads."""
+    try:
+        sqlite3.connect(":memory:").execute("SELECT 1 FROM dbstat LIMIT 1")
+    except sqlite3.OperationalError:
+        return False
+    return True
 
 
 class SlicedCheckTests(TestCase):
@@ -32,6 +44,20 @@ class SlicedCheckTests(TestCase):
         return json.loads(
             Path(f"{self.database}.verification.progress.json").read_text()
         )
+
+    def test_wait_for_requests_pauses_while_a_request_holds_the_marker(self):
+        directory = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(directory, True))
+        marker = directory / sliced._FOREGROUND_MARKER
+        with patch.dict(os.environ, {"REQUEST_PRIORITY_DIR": str(directory)}):
+            descriptor = os.open(marker, os.O_RDWR | os.O_CREAT, 0o666)
+            fcntl.flock(descriptor, fcntl.LOCK_SH)
+            try:
+                waited = sliced._wait_for_requests(0.2)
+            finally:
+                os.close(descriptor)
+            self.assertGreaterEqual(waited, 0.15)
+            self.assertLess(sliced._wait_for_requests(1), 0.5)
 
     def test_clean_database_completes_and_reports_verified_through(self):
         state = sliced.run_slice(self.database)
@@ -71,6 +97,7 @@ class SlicedCheckTests(TestCase):
             state = sliced.run_slice(self.database)
         self.assertEqual(state["status"], "waiting-budget")
 
+    @unittest.skipUnless(_has_dbstat(), "This SQLite build has no dbstat table.")
     def test_damaged_overflow_chain_is_found_by_the_sweep(self):
         pages = sqlite3.connect(self.database)
         overflow = pages.execute(

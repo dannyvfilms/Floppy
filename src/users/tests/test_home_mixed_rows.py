@@ -285,6 +285,170 @@ class MixedDisplayLevelTests(TestCase):
                 self.assertEqual(total, 1)
                 self.assertEqual(entries[0].item.title, title)
 
+    def test_last_watched_preset_lists_each_binged_episode_separately(self):
+        """A binge of one show is three cards, newest first, not one show card."""
+        Episode.objects.filter(pk=self.episode.pk).delete()
+        Episode.objects.bulk_create(
+            [
+                Episode(
+                    related_season=self.season,
+                    item=self.item(
+                        f"Binge {number}",
+                        "episode",
+                        season_number=1,
+                        episode_number=number,
+                    ),
+                    status=Status.COMPLETED,
+                    end_date=self.now - timedelta(days=days_ago, hours=1),
+                )
+                for number, days_ago in ((1, 3), (2, 2), (3, 1))
+            ]
+        )
+        row = self.row(
+            {"tv": "episodes"},
+            families=["movie", "tv"],
+            sort="end_date",
+            direction="desc",
+            status=[
+                Status.IN_PROGRESS,
+                Status.COMPLETED,
+                Status.PAUSED,
+                Status.DROPPED,
+            ],
+        )
+        entries, total = self.window(row)
+        self.assertEqual(total, 4)
+        self.assertEqual(
+            [entry.item.title for entry in entries],
+            ["Binge 3", "Binge 2", "Binge 1", "Movie G"],
+        )
+
+    def test_not_yet_rated_preset_round_trips_and_filters_at_the_displayed_level(self):
+        """The preset the editor saves: completed + not rated, seasons first."""
+        home_screen.save_home_screen_configuration(
+            self.user,
+            json.dumps(
+                {
+                    "rows": [
+                        {
+                            "media_type": "all",
+                            "row_type": "library_query",
+                            "custom_title": "Not Yet Rated",
+                            "sort_by": "end_date",
+                            "direction": "desc",
+                            "filters": {
+                                "media_types": ["movie", "tv"],
+                                "media_subviews": {"tv": "seasons"},
+                                "status": ["Completed"],
+                                "rating": "not_rated",
+                                "progress": "all",
+                            },
+                        }
+                    ]
+                }
+            ),
+        )
+        row = HomeScreenRow.objects.get(user=self.user, media_type="all")
+        self.assertEqual(row.title, "Not Yet Rated")
+        self.assertEqual(row.filters["media_subviews"]["tv"], "seasons")
+        self.assertEqual(row.filters["rating"], "not_rated")
+        serialized = home_screen._serialize_settings_row(self.user, row, "all")
+        self.assertEqual(serialized["filters"]["rating"], "not_rated")
+        self.assertEqual(serialized["filters"]["media_subviews"]["tv"], "seasons")
+
+        unrated_movie = Movie.objects.create(
+            item=self.item("Unrated Movie", "movie"),
+            user=self.user,
+            status=Status.COMPLETED,
+            end_date=self.now - timedelta(days=1),
+        )
+        Movie.objects.create(
+            item=self.item("Zero Rated Movie", "movie"),
+            user=self.user,
+            status=Status.COMPLETED,
+            score=0,
+            end_date=self.now,
+        )
+        Movie.objects.create(
+            item=self.item("Still Watching", "movie"),
+            user=self.user,
+            status=Status.IN_PROGRESS,
+            end_date=self.now,
+        )
+        done_show = TV.objects.bulk_create(
+            [TV(user=self.user, item=self.item("Done Show", "tv"), status=Status.COMPLETED)]
+        )[0]
+        Season.objects.bulk_create(
+            [
+                Season(
+                    user=self.user,
+                    item=self.item("Done Season", "season"),
+                    related_tv=done_show,
+                    status=Status.COMPLETED,
+                )
+            ]
+        )
+        Season.objects.bulk_create(
+            [
+                Season(
+                    user=self.user,
+                    item=self.item("Rated Season", "season"),
+                    related_tv=done_show,
+                    status=Status.COMPLETED,
+                    score=8,
+                )
+            ]
+        )
+        entries, total = self.window(row)
+        self.assertEqual(
+            [entry.item.title for entry in entries],
+            ["Unrated Movie", "Done Season"],
+        )
+        self.assertEqual(total, 2)
+        # The rated (5) and zero-rated movies, the in-progress movie, the
+        # rated season and the in-progress season are all excluded above.
+
+        # Rating from Home drops the item and refills from the next match;
+        # clearing the rating lets it reappear. Saves clear the row cache.
+        first, total = self.window(row, limit=1)
+        self.assertEqual([entry.item.title for entry in first], ["Unrated Movie"])
+        unrated_movie.score = 7
+        unrated_movie.save(update_fields=["score"])
+        entries, total = self.window(row)
+        self.assertEqual([entry.item.title for entry in entries], ["Done Season"])
+        unrated_movie.score = None
+        unrated_movie.save(update_fields=["score"])
+        entries, total = self.window(row)
+        self.assertEqual(total, 2)
+        self.assertEqual(entries[0].item.title, "Unrated Movie")
+
+        # The same filters at the other TV levels judge the show/episode row.
+        for level, expected in (
+            ("shows", ["Done Show"]),
+            ("episodes", ["Unrated Episode"]),
+        ):
+            with self.subTest(level=level):
+                row.filters = {**row.filters, "media_subviews": {"tv": level}}
+                row.save(update_fields=["filters"])
+                cache.clear()
+                if level == "episodes":
+                    Episode.objects.bulk_create(
+                        [
+                            Episode(
+                                related_season=self.season,
+                                item=self.item("Unrated Episode", "episode"),
+                                status=Status.COMPLETED,
+                                end_date=self.now,
+                            )
+                        ]
+                    )
+                    cache.clear()
+                entries, _total = self.window(row)
+                self.assertEqual(
+                    [entry.item.title for entry in entries if entry.item.title != "Unrated Movie"],
+                    expected,
+                )
+
     def test_episode_scope_deduplication_archives_and_other_owners(self):
         Episode.objects.bulk_create(
             [

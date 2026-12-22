@@ -1,11 +1,10 @@
 import calendar as _calendar
 import logging
 import re
-from datetime import date, timedelta
-from urllib.parse import quote
+from datetime import date, datetime, timedelta
+from itertools import pairwise
 
 from dateutil.relativedelta import relativedelta
-from django.conf import settings
 from django.db.utils import OperationalError
 from django.http import JsonResponse
 from django.shortcuts import render
@@ -13,29 +12,39 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
+from django.utils.http import urlencode
 from django.utils.timesince import timesince
-from django.utils.timezone import datetime
-from django.utils.translation import gettext, gettext_noop, ngettext
+from django.utils.translation import gettext, gettext_noop
 from django.views.decorators.http import require_GET, require_POST
 
 from app import config, statistics_cache, stats_cast_crew
 from app import statistics as stats
 from app.log_safety import exception_summary
-from app.models import MediaTypes, Status
+from app.models import MediaTypes
 from app.providers import tvdb
+from app.statistics_deferred import (
+    DETAIL_SECTIONS,
+    interest_mode_detail,
+    lean_rankings,
+    lean_story,
+    lean_streak_data,
+    story_scope_detail,
+    streak_rankings_detail,
+)
+from app.statistics_goal_cards import build_goal_cards, highlight_scope
+from app.statistics_insights import build_insights
 from app.statistics_talent import (
-    TALENT_MEDIA_TYPES,
     _aggregate_top_talent,
     _normalize_talent_media_types,
 )
 from app.stats_utils import MEDIA_TYPE_HOURS_ORDER
 from app.templatetags import app_tags
 from users.models import (
-    ActivityHistoryViewChoices,
     DateFormatChoices,
     DurationFormatChoices,
-    GenreSortChoices,
     RatingScaleChoices,
+    StatisticsActivityTrendChoices,
+    StatisticsActivityViewChoices,
     StatisticsCompareChoices,
     TopTalentSortChoices,
     WeekStartDayChoices,
@@ -222,6 +231,33 @@ def _get_statistics_card_tooltip_labels(selected_range_name, compare_mode):
         comparison_label = STATISTICS_COMPARE_LABELS.get(compare_mode, "")
 
     return current_label, comparison_label.title()
+
+
+def _statistics_activity_period_label(range_name, compare_mode):
+    if compare_mode != STATISTICS_COMPARE_PREVIOUS_PERIOD:
+        return gettext(STATISTICS_COMPARE_LABELS[compare_mode]).lower()
+    if range_name and range_name.lower().startswith("last "):
+        return gettext("previous %(period)s") % {"period": range_name[5:].lower()}
+    return {
+        "Today": gettext("yesterday"),
+        "Yesterday": gettext("previous day"),
+        "This Week": gettext("last week"),
+        "This Month": gettext("last month"),
+        "This Year": gettext("last year"),
+    }.get(range_name, gettext("Previous period").lower())
+
+
+def _statistics_range_days(start_date, end_date, summary_by_type):
+    """Count elapsed calendar days, including inactive days and both endpoints."""
+    today = timezone.localdate()
+    if start_date and end_date:
+        start = timezone.localdate(start_date) if isinstance(start_date, datetime) else start_date
+        end = timezone.localdate(end_date) if isinstance(end_date, datetime) else end_date
+        return max(0, (min(end, today) - start).days + 1)
+    # All Time starts at the first active day of any media type. Only the
+    # per-type rows carry runs; the combined row does not.
+    first = [row["active_runs"][0][0] for row in summary_by_type.values() if row.get("active_runs")]
+    return max(0, (today - date(1970, 1, 1)).days - min(first) + 1) if first else 0
 
 
 def _normalize_statistics_compare_mode(compare_mode, *, finite_range: bool):
@@ -477,11 +513,17 @@ def _statistics_comparison(badge_data, period_label):
     if not badge_data:
         return {}
     state = badge_data.get("badge_state") or "none"
+    details = badge_data.get("details") or ""
+    if tooltip := badge_data.get("tooltip"):
+        details = (
+            f"{tooltip['current_label']}: {tooltip['current_total']}\n"
+            f"{tooltip['comparison_label']}: {tooltip['comparison_total']}\n{details}"
+        ).strip()
     return {
         "label": badge_data.get("badge_short") or badge_data.get("badge") or "",
         "state": state,
         "periodLabel": period_label or "",
-        "details": badge_data.get("details") or "",
+        "details": details,
     }
 
 
@@ -515,9 +557,16 @@ def _statistics_summary_model(media_type, row, comparison, period_label):
             float(row.get("most_active_day_percentage") or 0)
         ),
         "currentStreak": row.get("current_streak", 0),
+        "currentStreakStart": row.get("current_streak_start") or "",
+        "currentStreakEnd": row.get("current_streak_end") or "",
         "longestStreak": row.get("longest_streak", 0),
         "longestStreakStart": start or "",
+        "longestStreakEnd": end or "",
         "longestStreakDates": streak_dates,
+        "latestActivity": row.get("latest_activity") or "",
+        "activeDayCount": row.get("active_day_count", 0),
+        "streakLive": bool(row.get("streak_live")),
+        "streakRangeEndDay": row.get("streak_range_end_day"),
         "typeLabel": STATISTICS_TYPE_LABELS.get(media_type, "titles"),
         "typeFlavor": STATISTICS_TYPE_FLAVORS.get(media_type, "stories, ideas, and worlds"),
         "comparison": _statistics_comparison(comparison, period_label),
@@ -527,10 +576,14 @@ def _statistics_summary_model(media_type, row, comparison, period_label):
 def _statistics_highlight_card(entry, key, label, prefix, user):
     if not entry:
         return None
+    # Cached labels are stored untranslated (gettext_noop), so they translate here, per request.
+    label = gettext(label)
     played_at = entry.get("played_at")
-    date_label = prefix
+    date_label = gettext(prefix)
     if played_at is not None:
-        date_label = f"{prefix} {app_tags.date_format(played_at, user)}".strip()
+        date_label = gettext("Played %(value_1)s") % {
+            "value_1": app_tags.date_format(played_at, user),
+        }
     media_type = entry.get("media_type") or ""
     return {
         "key": key,
@@ -565,7 +618,7 @@ def _statistics_highlights_model(history_highlights, user):
             user,
         )
         if card:
-            card["date"] = f"{today_card.get('date_prefix') or 'Played in'} {today_card.get('year') or ''}".strip()
+            card["date"] = f"{gettext(today_card.get('date_prefix') or 'Played in')} {today_card.get('year') or ''}".strip()
             month = history_highlights.get("today_month")
             day = history_highlights.get("today_day")
             params = []
@@ -590,7 +643,7 @@ def _statistics_series_model(chart, default_color):
     }
 
 
-def _statistics_heatmap_model(activity_data, media_type):
+def _statistics_heatmap_model(activity_data, media_type, compact=False):
     weeks = []
     for week in activity_data.get("calendar_weeks", []):
         days = []
@@ -614,111 +667,65 @@ def _statistics_heatmap_model(activity_data, media_type):
         for label, span in activity_data.get("months", [])
         if label
     ]
-    return {
-        "weeks": weeks,
+    labels = {
         "monthLabels": months,
         "weekdayLabels": activity_data.get("weekday_labels") or [
             "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"
         ],
     }
+    return {**(_compact_heatmap_weeks(weeks) if compact else {"weeks": weeks}), **labels}
 
 
-def _statistics_status_composition(status_distribution, media_type=None):
-    labels = []
-    data = []
-    colors = []
-    if not isinstance(status_distribution, dict):
-        return {"labels": labels, "data": data, "colors": colors}
-    type_labels = status_distribution.get("labels") or []
+_DAYS_IN_WEEK = 7
+
+
+def _compact_heatmap_weeks(weeks):
+    """Describe the weeks by their first day and the days that had activity.
+
+    A long history is mostly empty cells, and one copy per media type made the
+    Statistics page megabytes larger than its busy days. The client rebuilds
+    the weeks (frontend/ui/statisticsActivityData.js, expandHeatmap). Weeks
+    that are not seven-day columns in a row keep the full list.
+    """
+    days = [day for week in weeks for day in week["days"]]
     try:
-        index = type_labels.index(app_tags.media_type_readable(media_type)) if media_type else None
-    except ValueError:
-        index = None
-    for dataset in status_distribution.get("datasets") or []:
-        values = dataset.get("data") or []
-        value = values[index] if index is not None and index < len(values) else sum(values)
-        if value > 0:
-            labels.append(dataset.get("label") or "")
-            data.append(value)
-            colors.append(dataset.get("background_color") or "")
-    return {"labels": labels, "data": data, "colors": colors}
-
-
-def _statistics_rating_distribution(score_distribution, media_type=None):
-    labels = list(score_distribution.get("labels") or [])
-    data = [0 for _ in labels]
-    if isinstance(score_distribution, dict):
-        for dataset in score_distribution.get("datasets") or []:
-            if media_type and dataset.get("label") != app_tags.media_type_readable(media_type):
-                continue
-            for index, value in enumerate(dataset.get("data") or []):
-                if index < len(data):
-                    data[index] += float(value or 0)
+        contiguous = all(len(week["days"]) == _DAYS_IN_WEEK for week in weeks) and all(
+            date.fromisoformat(after["key"]) - date.fromisoformat(before["key"])
+            == timedelta(days=1)
+            for before, after in pairwise(days)
+        )
+    except (TypeError, ValueError):
+        contiguous = False
+    flags = [bool(day["future"]) for day in days]
+    if not days or not contiguous or flags != sorted(flags):
+        return {"weeks": weeks}
+    present = [day for day in days if not day["future"]]
     return {
-        "labels": labels,
-        "data": [round(value) for value in data],
-        "scaleMax": score_distribution.get("scale_max") or 10,
+        "firstDay": days[0]["key"],
+        "weekCount": len(weeks),
+        "lastDay": present[-1]["key"] if present else "",
+        # Flat [day number from firstDay, count, ...] pairs.
+        "counts": [
+            value
+            for index, day in enumerate(days)
+            if not day["future"] and day["count"]
+            for value in (index, day["count"])
+        ],
     }
 
 
-def _statistics_status_breakdown(
-    status_distribution, media_count, media_type_colors, media_types
-):
-    type_labels = status_distribution.get("labels") or []
-    rows = []
-    for media_type in media_types:
-        label = app_tags.media_type_readable(media_type)
-        if label not in type_labels:
-            continue
-        index = type_labels.index(label)
-        statuses = {}
-        for dataset in status_distribution.get("datasets") or []:
-            values = dataset.get("data") or []
-            statuses[dataset.get("label") or ""] = (
-                values[index] if index < len(values) else 0
-            )
-        rows.append({
-            "label": label,
-            "color": media_type_colors.get(media_type) or "",
-            "total": media_count.get(media_type, 0),
-            "statuses": statuses,
-        })
-    columns = [
-        {
-            "label": dataset.get("label") or "",
-            "color": dataset.get("background_color") or "",
-            "completed": dataset.get("label") == Status.COMPLETED.value,
-        }
-        for dataset in status_distribution.get("datasets") or []
-    ]
-    return {"rows": rows, "columns": columns}
+def _build_statistics_react_props(user, context, statistics_data, lean=False):
+    """Build the shared Statistics models from the server's own values.
 
-
-def _statistics_completion(summary_stats_by_type, media_type_colors, media_types):
-    rows = []
-    for media_type in media_types:
-        row = summary_stats_by_type.get(media_type) or {}
-        rows.append({
-            "label": app_tags.media_type_readable(media_type),
-            "color": media_type_colors.get(media_type) or "",
-            "completed": row.get("completed", 0),
-            "total": row.get("total", 0),
-        })
-    return {"rows": rows}
-
-
-def _build_statistics_react_props(user, context, statistics_data):
-    """Build the shared Statistics models from the server's own values."""
+    The page asks for the lean model: heavy parts the first screen does not
+    draw are left out and read through ``statistics_detail`` when needed
+    (statistics_deferred.py). ``format=json`` keeps the complete model.
+    """
     summary_stats_by_type = context.get("summary_stats_by_type") or {}
-    media_count = context.get("media_count") or {}
-    status_distribution = context.get("status_distribution") or {}
-    score_distribution = context.get("score_distribution") or {}
-    media_type_distribution = context.get("media_type_distribution") or {}
     activity_data = context.get("activity_data") or {}
     weekday_hour_chart_data = context.get("weekday_hour_chart_data") or {}
     combined_plays_charts = context.get("combined_plays_charts") or {}
     media_type_colors = context.get("media_type_colors") or {}
-    minutes_per_media_type = statistics_data.get("minutes_per_media_type") or {}
     history_highlights = context.get("history_highlights") or {}
     history_highlights_by_type = context.get("history_highlights_by_type") or {}
     comparisons = context.get("hours_per_media_type_comparison") or {}
@@ -730,15 +737,6 @@ def _build_statistics_react_props(user, context, statistics_data):
         for media_type in summary_stats_by_type
         if media_type != "all"
     ]
-    # Use the chart-ready type list from the distribution when labels are readable.
-    readable_to_type = {
-        app_tags.media_type_readable(media_type): media_type for media_type in media_type_colors
-    }
-    chart_types = [
-        readable_to_type[label]
-        for label in media_type_distribution.get("labels", [])
-        if label in readable_to_type
-    ] or types
 
     def summary_for(media_type, comparison):
         row = summary_stats_by_type.get(media_type) or {}
@@ -747,6 +745,9 @@ def _build_statistics_react_props(user, context, statistics_data):
         )
 
     summary_all = summary_for("all", total_comparison)
+    range_days = _statistics_range_days(
+        context.get("start_date"), context.get("end_date"), summary_stats_by_type,
+    )
     summary_types = {
         media_type: summary_for(media_type, comparisons.get(media_type))
         for media_type in types
@@ -759,22 +760,6 @@ def _build_statistics_react_props(user, context, statistics_data):
             source.get(key),
             media_type_colors.get(media_type) or "#6366f1",
         )
-
-    def media_type_hours(media_type=None):
-        if media_type:
-            minutes = float(minutes_per_media_type.get(media_type) or 0)
-            if minutes <= 0:
-                return {"labels": [], "data": [], "colors": []}
-            return {
-                "labels": [app_tags.media_type_readable(media_type)],
-                "data": [round(minutes / 60, 2)],
-                "colors": [media_type_colors.get(media_type) or "#6366f1"],
-            }
-        return {
-            "labels": media_type_distribution.get("labels") or [],
-            "data": (media_type_distribution.get("datasets") or [{}])[0].get("data") or [],
-            "colors": (media_type_distribution.get("datasets") or [{}])[0].get("backgroundColor") or [],
-        }
 
     def rhythm(media_type=None):
         key = media_type or "all"
@@ -789,55 +774,36 @@ def _build_statistics_react_props(user, context, statistics_data):
     def chart_model(media_type=None):
         return {
             "rhythm": rhythm(media_type),
-            "mediaTypeHours": media_type_hours(media_type),
-            "heatmap": _statistics_heatmap_model(activity_data, media_type),
+            "heatmap": _statistics_heatmap_model(activity_data, media_type, compact=lean),
             "hoursByMonth": hours("by_month", media_type),
             "hoursByWeekday": hours("by_weekday", media_type),
             "hoursByTimeOfDay": hours("by_time_of_day", media_type),
-            "statusComposition": _statistics_status_composition(
-                status_distribution, media_type
-            ),
-            "ratingDistribution": _statistics_rating_distribution(
-                score_distribution, media_type
-            ),
-            "statusBreakdown": _statistics_status_breakdown(
-                status_distribution,
-                media_count,
-                media_type_colors,
-                [media_type] if media_type else chart_types,
-            ),
-            "completion": _statistics_completion(
-                summary_stats_by_type,
-                media_type_colors,
-                [media_type] if media_type else chart_types,
-            ),
         }
-
-    def group(keys, media_type):
-        model = chart_model(media_type)
-        return {key: model[key] for key in keys}
-
-    groups = {
-        "overview": ("rhythm", "mediaTypeHours"),
-        "heatmap": ("heatmap",),
-        "hours": ("hoursByMonth", "hoursByWeekday", "hoursByTimeOfDay"),
-        "status": ("statusComposition", "ratingDistribution"),
-        "breakdown": ("statusBreakdown", "completion"),
-    }
-    charts = {
-        name: {
-            "group": name,
-            "all": group(keys, None),
-            "types": {media_type: group(keys, media_type) for media_type in types},
-        }
-        for name, keys in groups.items()
-    }
 
     built_at = context.get("statistics_built_at")
+    goals = {"all": [], "byType": {}}
+    if not context.get("database_error"):
+        goals = build_goal_cards(
+            statistics_data, user, context.get("start_date"), context.get("end_date"),
+        )
+    selected_types = _normalize_statistics_media_types(context.get("selected_media_types"))
+    initial_goals, initial_memories = highlight_scope(goals, selected_types)
     return {
         "summary": {
             "all": summary_all,
+            "rangeDays": range_days,
+            "avgDailyHours": summary_all["totalMinutes"] / (60 * range_days) if range_days else None,
             "types": summary_types,
+            "selectedMediaTypes": selected_types,
+            "highlightGoals": goals,
+            "rankings": (
+                lean_rankings if lean else _same
+            )(statistics_data.get("rankings") or {}),
+            "mediaStory": (
+                lean_story if lean else _same
+            )(statistics_data.get("media_story") or {}),
+            "rankingRange": context.get("selected_range_dates_label") or "",
+            "initialHighlightGoals": [*initial_goals, *initial_memories],
             "highlights": {
                 "all": _statistics_highlights_model(history_highlights, user),
                 "types": {
@@ -845,65 +811,56 @@ def _build_statistics_react_props(user, context, statistics_data):
                     for media_type, highlights in history_highlights_by_type.items()
                 },
             },
+            "detailUrl": _statistics_detail_url(context) if lean else "",
             "updatedLabel": f"{timesince(built_at)} ago" if built_at else "",
             "scaleMax": user.rating_scale_max,
+            "insights": build_insights(
+                lean_streak_data(statistics_data) if lean else statistics_data, user,
+            ),
+            "activity": {
+                "all": chart_model(None),
+                "types": {media_type: chart_model(media_type) for media_type in types},
+                "dailyHours": (
+                    {} if lean else statistics_data.get("daily_hours_by_media_type") or {}
+                ),
+                "dailyDeferred": lean,
+                "selected": {
+                    "trend": user.statistics_activity_trend,
+                    "view": user.statistics_activity_view,
+                },
+            },
         },
-        "charts": charts,
         "sections": {
             "comparison": _statistics_comparison_section(
                 user, context, statistics_data,
             ),
             "overviews": _statistics_media_overview_models(
-                context,
-                statistics_data,
-                user,
-                context.get("selected_range_dates_label") or "",
+                context, context.get("selected_range_dates_label") or "",
             ),
         },
     }
 
 
-STATISTICS_OVERVIEW_TYPE_LABELS = {
-    "tv": gettext_noop("TV Shows"),
-    "movie": gettext_noop("Movies"),
-    "anime": gettext_noop("Anime"),
-    "game": gettext_noop("Video Games"),
-    "music": gettext_noop("Music"),
-    "podcast": gettext_noop("Podcast"),
-    "book": gettext_noop("Books"),
-    "comic": gettext_noop("Comics"),
-    "manga": gettext_noop("Manga"),
-    "video": gettext_noop("Video"),
-}
+def _same(value):
+    return value
+
+
+def _statistics_detail_url(context):
+    """Return the detail endpoint for this page's range and snapshot."""
+    return reverse("statistics_detail") + "?" + urlencode({
+        "range_name": context.get("selected_range_name") or "",
+        "start-date": context.get("start_date_str") or "",
+        "end-date": context.get("end_date_str") or "",
+        "built": (
+            context["statistics_built_at"].isoformat()
+            if context.get("statistics_built_at") else ""
+        ),
+    })
 
 
 def _statistics_media_color(context, media_type):
     colors = context.get("media_type_colors") or {}
     return colors.get(media_type) or "#6366f1"
-
-
-def _statistics_image(value):
-    if not value or value == getattr(settings, "IMG_NONE", None):
-        return ""
-    return app_tags.image_url(value)
-
-
-def _statistics_media_href(item):
-    return app_tags.media_url(item) if item else ""
-
-
-def _statistics_media_score(media, user):
-    if not media:
-        return ""
-    score = getattr(media, "aggregated_score", None)
-    if score is None:
-        score = getattr(media, "score", None)
-    display = app_tags.score_display(score, user)
-    return "" if display is None else str(display)
-
-
-def _statistics_plural(count, one, many):
-    return ngettext(one, many, int(count or 0)) % {"count": int(count or 0)}
 
 
 def _statistics_overview_chart(key, title, chart, color):
@@ -919,464 +876,37 @@ def _statistics_overview_chart(key, title, chart, color):
     }
 
 
-def _statistics_overview_item(title, subtitle="", value="", image="", href="", key=""):
-    return {
-        "key": key or title,
-        "title": title or "",
-        "subtitle": subtitle,
-        "value": str(value) if value not in (None, "") else "",
-        "image": _statistics_image(image),
-        "href": href,
-    }
-
-
-def _statistics_overview_panel(key, title, items, round_images=False):
-    return {
-        "key": key,
-        "title": title,
-        "roundImages": round_images,
-        "items": items,
-    }
-
-
-def _statistics_top_played_panel(media_type, context, user):
-    entries = (context.get("top_played") or {}).get(media_type) or []
-    if not entries:
-        return None
-    items = []
-    for entry in entries:
-        media_entry = entry.get("media")
-        item = getattr(media_entry, "item", None)
-        if item is None:
-            continue
-        duration = entry.get("formatted_duration") or ""
-        if media_type in (MediaTypes.TV.value, MediaTypes.ANIME.value):
-            count = entry.get("episode_count") or 0
-            subtitle = f"{duration} · {_statistics_plural(count, '%(count)s episode', '%(count)s episodes')}"
-        elif media_type == MediaTypes.MOVIE.value:
-            count = entry.get("play_count") or 0
-            subtitle = f"{duration} · {_statistics_plural(count, '%(count)s play', '%(count)s plays')}"
-        else:
-            subtitle = duration
-        items.append(_statistics_overview_item(
-            item.title,
-            subtitle=subtitle,
-            image=getattr(item, "image", ""),
-            href=_statistics_media_href(item),
-            key=f"{item.source}:{item.media_id}",
-        ))
-    return _statistics_overview_panel(
-        f"{media_type}-most-played", gettext("Most Played"), items,
-    )
-
-
-def _statistics_top_rated_panel(media_type, context, user):
-    entries = context.get(f"top_rated_{media_type}") or []
-    if not entries:
-        return None
-    items = []
-    for media in entries:
-        item = getattr(media, "item", None)
-        if item is None:
-            continue
-        items.append(_statistics_overview_item(
-            item.title,
-            subtitle="",
-            value=_statistics_media_score(media, user),
-            image=getattr(item, "image", ""),
-            href=_statistics_media_href(item),
-            key=f"{item.source}:{item.media_id}",
-        ))
-    return _statistics_overview_panel(f"{media_type}-top-rated", gettext("Top Rated"), items)
-
-
-def _statistics_music_overview(consumption, context, user):
-    color = _statistics_media_color(context, MediaTypes.MUSIC.value)
-    charts = []
-    if context.get("show_year_charts"):
-        charts.append(_statistics_overview_chart(
-            "music-year",
-            gettext("Music Plays by Year"),
-            (consumption.get("charts") or {}).get("by_year"),
-            color,
-        ))
-    panels = []
-
-    def panel(key, title, rows, *, image_key, href_builder, round_images=False):
-        items = []
-        for row in rows or []:
-            count = row.get("plays") or 0
-            subtitle = row.get("formatted_duration") or ""
-            if subtitle and count:
-                subtitle = f"{subtitle} · {_statistics_plural(count, '%(count)s play', '%(count)s plays')}"
-            elif count:
-                subtitle = _statistics_plural(count, "%(count)s play", "%(count)s plays")
-            items.append(_statistics_overview_item(
-                row.get("name") or row.get("title") or row.get("label")
-                or row.get("code") or "",
-                subtitle=subtitle,
-                image=row.get(image_key) or "",
-                href=href_builder(row),
-                key=f"{key}:{row.get('id') or row.get('name') or row.get('title') or row.get('label') or row.get('code')}",
-            ))
-        if items:
-            panels.append(_statistics_overview_panel(key, title, items, round_images))
-
-    panel(
-        "music-artists", gettext("Top Artists"), consumption.get("top_artists"),
-        image_key="image", href_builder=app_tags.music_artist_url, round_images=True,
-    )
-    panel(
-        "music-albums", gettext("Top Albums"), consumption.get("top_albums"),
-        image_key="image", href_builder=app_tags.music_album_url,
-    )
-    panel(
-        "music-tracks", gettext("Top Tracks"), consumption.get("top_tracks"),
-        image_key="album_image",
-        href_builder=lambda row: (
-            app_tags.music_album_url({
-                "id": row.get("album_id"),
-                "title": row.get("album") or "",
-                "artist_id": row.get("album_artist_id"),
-                "artist_name": row.get("album_artist_name") or "",
-            })
-            if row.get("album_id") else ""
-        ),
-    )
-    panel(
-        "music-decades", gettext("Top Decades"), consumption.get("top_decades"),
-        image_key="", href_builder=lambda row: "",
-    )
-    panel(
-        "music-countries", gettext("Top Countries"), consumption.get("top_countries"),
-        image_key="", href_builder=lambda row: "",
-    )
-    return {
-        "id": "music",
-        "typeValue": "music",
-        "typeLabel": gettext(STATISTICS_OVERVIEW_TYPE_LABELS["music"]),
-        "title": gettext("Activity Overview"),
-        "charts": charts,
-        "panels": panels,
-    }
-
-
-def _statistics_podcast_href(entry):
-    from django.utils.text import slugify
-
-    show_id = entry.get("show_id")
-    podcast_uuid = entry.get("podcast_uuid")
-    if show_id and podcast_uuid:
-        title = entry.get("slug") or entry.get("title") or entry.get("show") or "podcast"
-        return reverse(
-            "media_details",
-            kwargs={
-                "source": "pocketcasts",
-                "media_type": "podcast",
-                "media_id": podcast_uuid,
-                "title": slugify(title) or "podcast",
-            },
-        )
-    if show_id:
-        return reverse("podcast_show_detail", args=[show_id])
-    return ""
-
-
-def _statistics_podcast_overview(consumption, context):
-    color = _statistics_media_color(context, MediaTypes.PODCAST.value)
-    charts = []
-    if context.get("show_year_charts"):
-        charts.append(_statistics_overview_chart(
-            "podcast-year",
-            gettext("Podcast Plays by Year"),
-            (consumption.get("charts") or {}).get("by_year"),
-            color,
-        ))
-    panels = []
-
-    def panel(key, title, rows):
-        items = []
-        for row in rows or []:
-            count = row.get("plays") or 0
-            duration = row.get("formatted_duration") or ""
-            if key == "podcast-longest":
-                subtitle = duration
-            elif duration and count:
-                subtitle = f"{duration} · {_statistics_plural(count, '%(count)s play', '%(count)s plays')}"
-            else:
-                subtitle = _statistics_plural(count, "%(count)s play", "%(count)s plays")
-            items.append(_statistics_overview_item(
-                row.get("title") or row.get("show") or "",
-                subtitle=subtitle,
-                image=row.get("image") or "",
-                href=_statistics_podcast_href(row),
-                key=f"{key}:{row.get('show_id') or row.get('episode_id') or row.get('title')}",
-            ))
-        if items:
-            panels.append(_statistics_overview_panel(key, title, items))
-
-    panel("podcast-most-played", gettext("Most Played"), consumption.get("most_played"))
-    panel("podcast-most-listened", gettext("Most Listened"), consumption.get("most_listened"))
-    panel("podcast-longest", gettext("Longest Episodes"), consumption.get("longest_episodes"))
-    return {
-        "id": "podcast",
-        "typeValue": "podcast",
-        "typeLabel": gettext(STATISTICS_OVERVIEW_TYPE_LABELS["podcast"]),
-        "title": gettext("Activity Overview"),
-        "charts": charts,
-        "panels": panels,
-    }
-
-
-def _statistics_game_overview(consumption, context, user):
+def _statistics_media_overview_models(context, range_label):
+    """Video games keep their own charts; other types are covered by rankings."""
+    consumption = context.get("game_consumption") or {}
+    if not consumption.get("has_data"):
+        return {}
     color = _statistics_media_color(context, MediaTypes.GAME.value)
-    charts_obj = consumption.get("charts") or {}
-    charts = []
-    if context.get("show_year_charts"):
-        charts.append(_statistics_overview_chart(
-            "game-year", gettext("Game Hours by Year"), charts_obj.get("by_year"), color,
-        ))
-    charts.append(_statistics_overview_chart(
-        "game-month", gettext("Game Hours by Month"), charts_obj.get("by_month"), color,
-    ))
-    charts.append(_statistics_overview_chart(
-        "game-daily-average",
-        gettext("Average Daily Playtime"),
-        charts_obj.get("by_daily_average"),
-        color,
-    ))
-    panels = []
-    most_played = _statistics_top_played_panel(MediaTypes.GAME.value, context, user)
-    if most_played:
-        panels.append(most_played)
-    platform_items = []
-    for platform in consumption.get("platform_breakdown") or []:
-        count = platform.get("games") or 0
-        platform_items.append(_statistics_overview_item(
-            platform.get("name") or "",
-            subtitle=(
-                f"{platform.get('formatted_hours') or ''} · "
-                f"{_statistics_plural(count, '%(count)s game', '%(count)s games')}"
-            ),
-            value="",
-            key=f"platform:{platform.get('name')}",
-        ))
-    if platform_items:
-        panels.append(_statistics_overview_panel(
-            "game-platforms", gettext("Top Platforms"), platform_items,
-        ))
+    source = consumption.get("charts") or {}
+    wanted = [
+        ("game-year", gettext("Game Hours by Year"), "by_year"),
+        ("game-month", gettext("Game Hours by Month"), "by_month"),
+        ("game-daily-average", gettext("Average Daily Playtime"), "by_daily_average"),
+    ]
+    charts = [
+        _statistics_overview_chart(key, title, source.get(name), color)
+        for key, title, name in wanted
+        if name != "by_year" or context.get("show_year_charts")
+    ]
+    charts = [chart for chart in charts if chart["labels"]]
+    if not charts:
+        return {}
     return {
-        "id": "game",
-        "typeValue": "game",
-        "typeLabel": gettext(STATISTICS_OVERVIEW_TYPE_LABELS["game"]),
-        "title": gettext("Activity Overview"),
-        "charts": [chart for chart in charts if chart["labels"]],
-        "panels": panels,
-    }
-
-
-def _statistics_reading_overview(media_type, consumption, context, user):
-    color = _statistics_media_color(context, media_type)
-    label = gettext(STATISTICS_OVERVIEW_TYPE_LABELS.get(media_type, media_type))
-    unit_name = consumption.get("unit_name") or gettext("Page")
-    facts = []
-    listening = consumption.get("listening")
-    if listening:
-        facts.append({
-            "key": f"{media_type}-listening",
-            "label": gettext("Listening Time"),
-            "value": listening.get("formatted") or "",
-            "copy": gettext("Audiobook sessions in this range"),
-        })
-    charts = []
-    completion_charts = consumption.get("completion_charts") or {}
-    if context.get("show_year_charts"):
-        charts.append(_statistics_overview_chart(
-            f"{media_type}-year",
-            gettext("%(label)s by Year") % {
-                "label": consumption.get("completion_label") or gettext("Completed"),
-            },
-            completion_charts.get("by_year"),
-            color,
-        ))
-    charts.append(_statistics_overview_chart(
-        f"{media_type}-released",
-        gettext("%(label)s Released by Year") % {"label": label},
-        consumption.get("release_chart"),
-        color,
-    ))
-    charts.append(_statistics_overview_chart(
-        f"{media_type}-completed-length",
-        gettext("Completed %(unit)ss") % {"unit": unit_name},
-        consumption.get("completed_length_chart"),
-        color,
-    ))
-    panels = []
-    items = []
-    for row in consumption.get("top_items") or []:
-        entry = row.get("media")
-        item = getattr(entry, "item", None)
-        if item is None:
-            continue
-        items.append(_statistics_overview_item(
-            item.title,
-            subtitle=row.get("formatted_units") or "",
-            image=getattr(item, "image", ""),
-            href=_statistics_media_href(item),
-            key=f"{item.source}:{item.media_id}",
-        ))
-    if items:
-        panels.append(_statistics_overview_panel(
-            f"{media_type}-most-read", gettext("Most Read"), items,
-        ))
-    if media_type == MediaTypes.BOOK.value:
-        author_items = []
-        for author in consumption.get("top_authors") or []:
-            count = author.get("titles") or 0
-            author_items.append(_statistics_overview_item(
-                author.get("name") or "",
-                subtitle=(
-                    f"{author.get('formatted_units') or ''} · "
-                    f"{_statistics_plural(count, '%(count)s book', '%(count)s books')}"
-                ),
-                image=author.get("image") or "",
-                href=(
-                    reverse(
-                        "person_detail",
-                        kwargs={
-                            "source": author.get("source"),
-                            "person_id": author.get("person_id"),
-                            "name": app_tags.slug(author.get("name") or ""),
-                        },
-                    )
-                    if author.get("source") and author.get("person_id")
-                    else ""
-                ),
-                key=f"author:{author.get('name')}",
-            ))
-        if author_items:
-            panels.append(_statistics_overview_panel(
-                f"{media_type}-authors", gettext("Top Authors"), author_items,
-                round_images=True,
-            ))
-    genre_items = []
-    genre_noun = {
-        MediaTypes.BOOK.value: ("%(count)s book", "%(count)s books"),
-        MediaTypes.COMIC.value: ("%(count)s comic", "%(count)s comics"),
-        MediaTypes.MANGA.value: ("%(count)s manga", "%(count)s manga"),
-    }.get(media_type, ("%(count)s title", "%(count)s titles"))
-    for genre in consumption.get("top_genres") or []:
-        count = genre.get("titles") or 0
-        genre_items.append(_statistics_overview_item(
-            genre.get("name") or "",
-            subtitle=(
-                f"{genre.get('formatted_units') or ''} · "
-                f"{_statistics_plural(count, *genre_noun)}"
-            ),
-            href=(
-                reverse("history")
-                + "?genre=" + quote(str(genre.get("name") or ""), safe="")
-                + f"&media_type={media_type}"
-                + (
-                    f"&start-date={context.get('start_date_str')}"
-                    if context.get("start_date_str")
-                    and context.get("start_date_str") != "all"
-                    else ""
-                )
-                + (
-                    f"&end-date={context.get('end_date_str')}"
-                    if context.get("end_date_str")
-                    and context.get("end_date_str") != "all"
-                    else ""
-                )
-            ),
-            key=f"genre:{genre.get('name')}",
-        ))
-    if genre_items:
-        panels.append(_statistics_overview_panel(
-            f"{media_type}-genres", gettext("Top Genres"), genre_items,
-        ))
-    top_rated = _statistics_top_rated_panel(media_type, context, user)
-    if top_rated:
-        panels.append(top_rated)
-    return {
-        "id": media_type,
-        "typeValue": media_type,
-        "typeLabel": label,
-        "title": gettext("Activity Overview"),
-        "facts": facts,
-        "charts": [chart for chart in charts if chart["labels"]],
-        "panels": panels,
-    }
-
-
-def _statistics_media_overview_models(context, statistics_data, user, range_label):
-    models = {}
-
-    def add(media_type, model):
-        model["rangeLabel"] = range_label
-        models[media_type] = model
-
-    for media_type in (MediaTypes.TV.value, MediaTypes.ANIME.value,
-                       MediaTypes.MOVIE.value, MediaTypes.VIDEO.value):
-        consumption = context.get(f"{media_type}_consumption") or {}
-        if not consumption.get("has_data"):
-            continue
-        color = _statistics_media_color(context, media_type)
-        charts = []
-        if context.get("show_year_charts"):
-            chart_title = {
-                MediaTypes.TV.value: gettext("Episode Plays by Year"),
-                MediaTypes.ANIME.value: gettext("Episode Plays by Year"),
-                MediaTypes.MOVIE.value: gettext("Movie Plays by Year"),
-                MediaTypes.VIDEO.value: gettext("Video Plays by Year"),
-            }[media_type]
-            charts.append(_statistics_overview_chart(
-                f"{media_type}-year",
-                chart_title,
-                (consumption.get("charts") or {}).get("by_year"),
-                color,
-            ))
-        panels = []
-        if media_type != MediaTypes.VIDEO.value:
-            most_played = _statistics_top_played_panel(media_type, context, user)
-            if most_played:
-                panels.append(most_played)
-            top_rated = _statistics_top_rated_panel(media_type, context, user)
-            if top_rated:
-                panels.append(top_rated)
-        add(media_type, {
-            "id": media_type,
-            "typeValue": media_type,
-            "typeLabel": gettext(STATISTICS_OVERVIEW_TYPE_LABELS[media_type]),
+        MediaTypes.GAME.value: {
+            "id": "game",
+            "typeValue": "game",
+            "typeLabel": gettext("Video Games"),
             "title": gettext("Activity Overview"),
-            "charts": [chart for chart in charts if chart["labels"]],
-            "panels": panels,
-        })
-
-    game = context.get("game_consumption") or {}
-    if game.get("has_data"):
-        add(MediaTypes.GAME.value, _statistics_game_overview(game, context, user))
-
-    if context.get("music_consumption", {}).get("has_data"):
-        add(MediaTypes.MUSIC.value, _statistics_music_overview(
-            context["music_consumption"], context, user,
-        ))
-
-    if context.get("podcast_consumption", {}).get("has_data"):
-        add(MediaTypes.PODCAST.value, _statistics_podcast_overview(
-            context["podcast_consumption"], context,
-        ))
-
-    for media_type in (MediaTypes.BOOK.value, MediaTypes.COMIC.value,
-                       MediaTypes.MANGA.value):
-        consumption = context.get(f"{media_type}_consumption") or {}
-        if consumption.get("has_data"):
-            add(media_type, _statistics_reading_overview(
-                media_type, consumption, context, user,
-            ))
-
-    return models
+            "rangeLabel": range_label,
+            "charts": charts,
+            "panels": [],
+        },
+    }
 
 
 def _statistics_comparison_section(user, context, statistics_data):
@@ -1392,7 +922,7 @@ def _statistics_comparison_section(user, context, statistics_data):
         entry = comparisons.get(media_type) or {}
         tooltip = entry.get("tooltip") or {}
         state = entry.get("badge_state") or "none"
-        if state not in ("up", "down"):
+        if state not in ("up", "down", "new"):
             state = "neutral"
         rows.append({
             "key": media_type,
@@ -1468,87 +998,8 @@ def _statistics_talent_react_props(context, user):
         "columns": columns,
     }
 
-    studio_footprint = context.get("studio_footprint") or {}
-    studio_sort = context.get("studio_sort_by") or getattr(
-        user, "studio_sort_by", "plays",
-    )
-    studios = []
-    for index, studio in enumerate(studio_footprint.get("studios") or []):
-        studios.append({
-            "name": studio.get("name") or "",
-            "pct": studio.get("pct") or 0,
-            "plays": studio.get("plays") or 0,
-            "time": studio.get("watched_time") or "",
-            "metricLabel": (
-                studio.get("watched_time") or ""
-                if studio_sort == "time"
-                else _statistics_plural(
-                    studio.get("plays") or 0, "%(count)s play", "%(count)s plays",
-                )
-            ),
-            "color": "#6366f1",
-            "rank": index + 1,
-        })
-    delta = studio_footprint.get("delta")
-    studio_model = {
-        "title": gettext("Studio Footprint"),
-        "copy": gettext("Studios that appear most often."),
-        "selected": studio_sort,
-        "sortOptions": [
-            {"value": "plays", "label": gettext("Plays")},
-            {"value": "time", "label": gettext("Time")},
-        ],
-        "delta": (
-            {
-                "label": f"{'+' if delta.get('is_positive') else ''}{delta.get('pct', 0)}%",
-                "state": "up" if delta.get("is_positive") else "down",
-                "copy": gettext("studio appearances vs previous period"),
-            }
-            if isinstance(delta, dict) else None
-        ),
-        "studios": studios,
-    }
-
-    genre_sort = context.get("genre_sort_by") or getattr(user, "genre_sort_by", "time")
-    genres = [
-        {
-            "name": genre.get("name") or "",
-            "pct": genre.get("pct") or 0,
-            "plays": genre.get("plays") or 0,
-            "formattedDuration": genre.get("formatted_duration") or "",
-            "color": genre.get("color") or "",
-        }
-        for genre in context.get("top_genres_combined") or []
-    ]
-    eras = [
-        {
-            "label": era.get("label") or "",
-            "pct": era.get("pct") or 0,
-            "plays": era.get("plays") or 0,
-            "formattedDuration": era.get("formatted_duration") or "",
-        }
-        for era in context.get("era_spotlight") or []
-    ]
-    taste_model = {
-        "title": gettext("Taste Signals"),
-        "copy": gettext("What your library says about your taste."),
-        "selected": genre_sort,
-        "sortOptions": [
-            {"value": "time", "label": gettext("Time")},
-            {"value": "plays", "label": gettext("Plays")},
-        ],
-        "genresTitle": gettext("Top Genres"),
-        "erasTitle": gettext("Era Spotlight"),
-        "genres": genres,
-        "eras": eras,
-        "genresEmpty": gettext("No genre data available for this range."),
-        "erasEmpty": gettext("No release-year data available for this range."),
-    }
-
     return {
         "roleLeaders": role_model,
-        "studioFootprint": studio_model,
-        "tasteSignals": taste_model,
     }
 
 
@@ -1562,11 +1013,13 @@ def statistics(request):
 
         start_date_param = request.GET.get("start-date")
         end_date_param = request.GET.get("end-date")
+        requested_range = request.GET.get("range-name")
 
         if not start_date_param and not end_date_param:
             preferred_range = getattr(request.user, "statistics_default_range", None)
             if preferred_range not in statistics_cache.PREDEFINED_RANGES:
                 preferred_range = "Last 12 Months"
+            requested_range = preferred_range
             preferred_start, preferred_end = _get_predefined_range_date_strings(
                 preferred_range,
                 today,
@@ -1599,7 +1052,15 @@ def statistics(request):
                     timezone.get_current_timezone(),
                 )
 
-        selected_range_name = _identify_predefined_range(start_date, end_date)
+        # Two names can cover the same dates, so the chosen one wins as long
+        # as it still matches; this also stops the saved range being renamed.
+        if requested_range in statistics_cache.PREDEFINED_RANGES and (
+            _get_predefined_range_date_strings(requested_range, today, timeformat)
+            == (start_date_str, end_date_str)
+        ):
+            selected_range_name = requested_range
+        else:
+            selected_range_name = _identify_predefined_range(start_date, end_date)
 
         if selected_range_name in statistics_cache.PREDEFINED_RANGES:
             request.user.update_preference(
@@ -1608,7 +1069,7 @@ def statistics(request):
 
         selected_media_types = ",".join(
             _normalize_statistics_media_types(
-                getattr(request.user, "statistics_default_media_types", ""),
+                request.GET.get("media-type", getattr(request.user, "statistics_default_media_types", "")),
                 allowed=set(request.user.get_enabled_media_types())
                 | {
                     MediaTypes.TV.value,
@@ -1740,22 +1201,9 @@ def statistics(request):
         start_date_str_for_url = start_date_str or ""
         end_date_str_for_url = end_date_str or ""
 
-        _compare_label = STATISTICS_COMPARE_LABELS[selected_compare_mode]
-        _range_to_comparison_label = {
-            "Today": gettext_noop("yesterday"),
-            "Yesterday": gettext_noop("previous day"),
-            "This Week": gettext_noop("last week"),
-            "This Month": gettext_noop("last month"),
-            "This Year": gettext_noop("last year"),
-        }
-        if selected_range_name and selected_range_name.lower().startswith("last"):
-            activity_comparison_period_label = selected_range_name.lower()
-        elif selected_range_name in _range_to_comparison_label:
-            activity_comparison_period_label = _range_to_comparison_label[
-                selected_range_name
-            ]
-        else:
-            activity_comparison_period_label = _compare_label.lower()
+        activity_comparison_period_label = _statistics_activity_period_label(
+            selected_range_name, selected_compare_mode,
+        )
 
         context = {
             "user": request.user,
@@ -1770,7 +1218,7 @@ def statistics(request):
             "statistics_built_at": statistics_built_at,
             "selected_range_dates_label": selected_range_dates_label,
             "selected_compare_mode": selected_compare_mode,
-            "selected_compare_label": _compare_label,
+            "selected_compare_label": STATISTICS_COMPARE_LABELS[selected_compare_mode],
             "activity_comparison_period_label": activity_comparison_period_label,
             "comparison_range_dates_label": comparison_range_dates_label,
             "hours_per_media_type_comparison": hours_per_media_type_comparison,
@@ -1842,10 +1290,11 @@ def statistics(request):
             },
         }
 
+        as_json = request.GET.get("format") == "json"
         context["statistics_react_props"] = _build_statistics_react_props(
-            request.user, context, statistics_data
+            request.user, context, statistics_data, lean=not as_json
         )
-        if request.GET.get("format") == "json":
+        if as_json:
             return JsonResponse({"model": context["statistics_react_props"]})
         return render(request, "app/statistics.html", context)
     except OperationalError:
@@ -2006,6 +1455,63 @@ def statistics(request):
         return render(request, "app/statistics.html", context)
 
 
+@require_GET
+def statistics_detail(request):
+    """Serve one deferred part of the Statistics model from the snapshot.
+
+    The page asks for these only when a viewer reaches them: the daily hours
+    behind "Hours by Media Type", one media type's story, or one interest mode
+    with its contributor rows. They come from the same cached data as the page,
+    so nothing is aggregated here.
+    """
+    section = request.GET.get("section")
+    if section not in DETAIL_SECTIONS:
+        return JsonResponse({"error": "unknown section"}, status=400)
+
+    range_name = request.GET.get("range_name") or None
+    start_date, end_date = _resolve_statistics_range_inputs(
+        range_name,
+        request.GET.get("start-date") or None,
+        request.GET.get("end-date") or None,
+    )
+    if range_name not in statistics_cache.PREDEFINED_RANGES:
+        range_name = _identify_predefined_range(start_date, end_date)
+    data = statistics_cache.get_statistics_data(
+        request.user, start_date, end_date, range_name=range_name,
+    )
+    if data.get("statistics_building"):
+        return JsonResponse({"building": True}, status=202)
+
+    # The page names the snapshot it was drawn from. If a refresh has replaced
+    # it since, answering would mix two versions on one page: say so instead.
+    page_built = request.GET.get("built")
+    if page_built and range_name in statistics_cache.PREDEFINED_RANGES:
+        from app import statistics_sync
+
+        meta = statistics_sync.load_snapshot_meta(request.user.id, range_name)
+        built_at = meta.get("built_at") if meta else None
+        if built_at and built_at.isoformat() != page_built:
+            return JsonResponse({"stale": True}, status=409)
+
+    if section == "daily":
+        body = {"dailyHours": data.get("daily_hours_by_media_type") or {}}
+    elif section == "streak":
+        body = streak_rankings_detail(data.get("streaks"), request.GET.get("kind") or "")
+    elif section == "story":
+        body = story_scope_detail(
+            data.get("media_story"), request.GET.get("scope") or "all",
+        )
+    else:
+        body = interest_mode_detail(
+            data.get("rankings"),
+            request.GET.get("mode") or "",
+            rating=request.GET.get("rating") == "1",
+        )
+    response = JsonResponse(body)
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
 TALENT_FRAGMENT_CACHE_TTL = 300
 # The last rendered section per range and sort, kept across data changes so a
 # view after a play can show it at once while a rebuild runs in the background.
@@ -2015,9 +1521,7 @@ TALENT_FRAGMENT_REFRESH_LOCK_TTL = 5 * 60
 
 def _talent_fragment_key_suffix(user, range_token, compare_mode):
     top_talent_sort = getattr(user, "top_talent_sort_by", "plays")
-    genre_sort = getattr(user, "genre_sort_by", "time")
-    studio_sort = getattr(user, "studio_sort_by", "plays")
-    return f"{range_token}_{top_talent_sort}_{studio_sort}_{genre_sort}_{compare_mode}"
+    return f"{range_token}_{top_talent_sort}_{compare_mode}"
 
 
 def _talent_fragment_cache_key(user, range_token, compare_mode):
@@ -2032,12 +1536,12 @@ def _talent_fragment_cache_key(user, range_token, compare_mode):
         if meta and meta.get("built_at"):
             history_version = f"{history_version}:{meta['built_at'].isoformat()}"
     suffix = _talent_fragment_key_suffix(user, range_token, compare_mode)
-    return f"stats_talent_frag_v1_{user.id}_{history_version}_{suffix}"
+    return f"stats_talent_frag_v2_{user.id}_{history_version}_{suffix}"
 
 
 def _talent_fragment_last_good_key(user, range_token, compare_mode):
     suffix = _talent_fragment_key_suffix(user, range_token, compare_mode)
-    return f"stats_talent_frag_last_v1_{user.id}_{suffix}"
+    return f"stats_talent_frag_last_v2_{user.id}_{suffix}"
 
 
 def _talent_fragment_request(
@@ -2130,8 +1634,6 @@ def _build_talent_fragment_context(
     )
     top_talent = statistics_data.get("top_talent", {})
     active_top_talent_sort = getattr(user, "top_talent_sort_by", "plays")
-    active_genre_sort = getattr(user, "genre_sort_by", "time")
-    active_studio_sort = getattr(user, "studio_sort_by", "plays")
 
     featured_person, person_media_strip = (
         stats_cast_crew.get_featured_repeat_player_with_strip(
@@ -2153,57 +1655,18 @@ def _build_talent_fragment_context(
         top_talent,
         sort_by=active_top_talent_sort,
     )
-    studio_footprint = stats_cast_crew.get_studio_footprint(
-        user,
-        start_date,
-        end_date,
-        top_talent,
-        comparison_start_date=comparison_start_date,
-        comparison_end_date=comparison_end_date,
-        sort_by=active_studio_sort,
-    )
-    era_spotlight = stats_cast_crew.get_era_spotlight(
-        statistics_data.get("movie_consumption", {}),
-        statistics_data.get("tv_consumption", {}),
-        statistics_data.get("anime_consumption", {}),
-        statistics_data.get("game_consumption", {}),
-        statistics_data.get("music_consumption", {}),
-        sort_by=active_genre_sort,
-    )
-    top_genres_combined = stats_cast_crew.get_top_genres_combined(
-        statistics_data.get("movie_consumption", {}),
-        statistics_data.get("tv_consumption", {}),
-        statistics_data.get("anime_consumption", {}),
-        statistics_data.get("game_consumption", {}),
-        statistics_data.get("music_consumption", {}),
-        sort_by=active_genre_sort,
-    )
-
     return {
         "top_talent": top_talent,
         "featured_person": featured_person,
         "person_media_strip": person_media_strip,
         "person_media_strip_row": person_media_strip_row,
         "role_leaders": role_leaders,
-        "studio_footprint": studio_footprint,
-        "studio_sort_by": active_studio_sort,
-        "era_spotlight": era_spotlight,
-        "top_genres_combined": top_genres_combined,
-        "genre_sort_by": active_genre_sort,
         "selected_range_name": range_name,
         "start_date_str": start_date_str or "",
         "end_date_str": end_date_str or "",
         "media_count": statistics_data.get("media_count", {}),
         "statistics_talent_props": _statistics_talent_react_props(
-            {
-                "role_leaders": role_leaders,
-                "studio_footprint": studio_footprint,
-                "studio_sort_by": active_studio_sort,
-                "top_genres_combined": top_genres_combined,
-                "era_spotlight": era_spotlight,
-                "genre_sort_by": active_genre_sort,
-            },
-            user,
+            {"role_leaders": role_leaders}, user,
         ),
     }
 
@@ -2511,14 +1974,6 @@ def update_top_talent_sort(request):
             sort_by=sort_by,
         )
     )
-    studio_footprint = stats_cast_crew.get_studio_footprint(
-        request.user,
-        start_date,
-        end_date,
-        top_talent,
-        media_type=media_type,
-    )
-
     role_leaders_html = render_to_string(
         "app/components/role_leaders_grid.html",
         {
@@ -2526,14 +1981,6 @@ def update_top_talent_sort(request):
         },
         request=request,
     )
-    studio_footprint_html = render_to_string(
-        "app/components/studio_footprint_grid.html",
-        {
-            "studio_footprint": studio_footprint,
-        },
-        request=request,
-    )
-
     featured_html = ""
     footer_html = ""
     strip_html = ""
@@ -2577,197 +2024,14 @@ def update_top_talent_sort(request):
             "changed": changed,
             "requires_reload": False,
             "role_leaders_html": role_leaders_html,
-            "studio_footprint_html": studio_footprint_html,
             "featured_html": featured_html,
             "footer_html": footer_html,
             "strip_html": strip_html,
             "selected_person_key": selected_person_key,
             "pct_of_library": pct_of_library,
             "role_leaders": _statistics_talent_react_props(
-                {
-                    "role_leaders": role_leaders,
-                    "studio_footprint": studio_footprint,
-                    "studio_sort_by": getattr(
-                        request.user, "studio_sort_by", "plays",
-                    ),
-                },
-                request.user,
+                {"role_leaders": role_leaders}, request.user,
             )["roleLeaders"],
-        },
-    )
-
-
-@require_POST
-def update_genre_sort(request):
-    """Autosave the Taste Signals sort preference and refresh Top Genres + Era Spotlight."""
-    sort_by = request.POST.get("sort_by")
-    range_name = request.POST.get("range_name")
-    start_date_str = request.POST.get("start_date")
-    end_date_str = request.POST.get("end_date")
-    media_type = (
-        _normalize_talent_media_types(
-            request.POST.get("media_type"),
-            allowed=TALENT_MEDIA_TYPES | {MediaTypes.MUSIC.value},
-        )
-        or None
-    )
-
-    valid_sort_values = list(GenreSortChoices.values)
-    if sort_by not in valid_sort_values:
-        return JsonResponse(
-            {
-                "error": "Invalid sort_by",
-                "valid_values": valid_sort_values,
-            },
-            status=400,
-        )
-
-    request.user.update_preference("genre_sort_by", sort_by)
-
-    start_date, end_date = _resolve_statistics_range_inputs(
-        range_name,
-        start_date_str,
-        end_date_str,
-    )
-    statistics_data = statistics_cache.get_statistics_data(
-        request.user,
-        start_date,
-        end_date,
-        range_name=range_name,
-    )
-    empty_consumption = {}
-    consumption_by_type = {
-        MediaTypes.MOVIE.value: statistics_data.get("movie_consumption", {}),
-        MediaTypes.TV.value: statistics_data.get("tv_consumption", {}),
-        MediaTypes.ANIME.value: statistics_data.get("anime_consumption", {}),
-        MediaTypes.GAME.value: statistics_data.get("game_consumption", {}),
-        MediaTypes.MUSIC.value: statistics_data.get("music_consumption", {}),
-    }
-    if media_type is not None:
-        # Filtered view: only the selected media types contribute rows.
-        for key in consumption_by_type:
-            if key not in media_type:
-                consumption_by_type[key] = empty_consumption
-
-    top_genres_combined = stats_cast_crew.get_top_genres_combined(
-        consumption_by_type[MediaTypes.MOVIE.value],
-        consumption_by_type[MediaTypes.TV.value],
-        consumption_by_type[MediaTypes.ANIME.value],
-        consumption_by_type[MediaTypes.GAME.value],
-        consumption_by_type[MediaTypes.MUSIC.value],
-        sort_by=sort_by,
-    )
-    era_spotlight = stats_cast_crew.get_era_spotlight(
-        consumption_by_type[MediaTypes.MOVIE.value],
-        consumption_by_type[MediaTypes.TV.value],
-        consumption_by_type[MediaTypes.ANIME.value],
-        consumption_by_type[MediaTypes.GAME.value],
-        consumption_by_type[MediaTypes.MUSIC.value],
-        sort_by=sort_by,
-    )
-    genres_html = render_to_string(
-        "app/components/taste_signals_genres.html",
-        {
-            "top_genres_combined": top_genres_combined,
-            "genre_sort_by": sort_by,
-        },
-        request=request,
-    )
-    decades_html = render_to_string(
-        "app/components/taste_signals_decades.html",
-        {
-            "era_spotlight": era_spotlight,
-            "genre_sort_by": sort_by,
-        },
-        request=request,
-    )
-
-    return JsonResponse(
-        {
-            "success": True,
-            "sort_by": sort_by,
-            "genres_html": genres_html,
-            "decades_html": decades_html,
-            "taste_signals": _statistics_talent_react_props(
-                {
-                    "top_genres_combined": top_genres_combined,
-                    "era_spotlight": era_spotlight,
-                    "genre_sort_by": sort_by,
-                },
-                request.user,
-            )["tasteSignals"],
-        },
-    )
-
-
-@require_POST
-def update_studio_sort(request):
-    """Autosave the Studio Footprint sort preference and refresh its list."""
-    sort_by = request.POST.get("sort_by")
-    range_name = request.POST.get("range_name")
-    start_date_str = request.POST.get("start_date")
-    end_date_str = request.POST.get("end_date")
-    media_type = _normalize_talent_media_types(request.POST.get("media_type")) or None
-
-    valid_sort_values = list(GenreSortChoices.values)
-    if sort_by not in valid_sort_values:
-        return JsonResponse(
-            {
-                "error": "Invalid sort_by",
-                "valid_values": valid_sort_values,
-            },
-            status=400,
-        )
-
-    request.user.update_preference("studio_sort_by", sort_by)
-
-    start_date, end_date = _resolve_statistics_range_inputs(
-        range_name,
-        start_date_str,
-        end_date_str,
-    )
-
-    if media_type is not None:
-        # Filtered variants aren't cached — only the unfiltered per-range payload is.
-        top_talent = _aggregate_top_talent(
-            request.user, start_date, end_date, media_type=media_type
-        )
-    else:
-        top_talent = statistics_cache.get_top_talent_data(
-            request.user,
-            start_date,
-            end_date,
-            range_name=range_name,
-        )
-    studio_footprint = stats_cast_crew.get_studio_footprint(
-        request.user,
-        start_date,
-        end_date,
-        top_talent,
-        media_type=media_type,
-        sort_by=sort_by,
-    )
-    studio_html = render_to_string(
-        "app/components/studio_footprint_grid.html",
-        {
-            "studio_footprint": studio_footprint,
-            "studio_sort_by": sort_by,
-        },
-        request=request,
-    )
-
-    return JsonResponse(
-        {
-            "success": True,
-            "sort_by": sort_by,
-            "studio_html": studio_html,
-            "studio_footprint": _statistics_talent_react_props(
-                {
-                    "studio_footprint": studio_footprint,
-                    "studio_sort_by": sort_by,
-                },
-                request.user,
-            )["studioFootprint"],
         },
     )
 
@@ -2778,13 +2042,15 @@ def update_statistics_preferences(request):
     fields_to_update = []
     invalidate_cache = False
 
-    activity_history_view = request.POST.get("activity_history_view")
-    if (
-        activity_history_view
-        and activity_history_view in ActivityHistoryViewChoices.values
-    ) and request.user.activity_history_view != activity_history_view:
-        request.user.activity_history_view = activity_history_view
-        fields_to_update.append("activity_history_view")
+    # The activity cards save their dropdown choice here; no rebuild needed.
+    for field, choices in (
+        ("statistics_activity_trend", StatisticsActivityTrendChoices),
+        ("statistics_activity_view", StatisticsActivityViewChoices),
+    ):
+        value = request.POST.get(field)
+        if value in choices.values and getattr(request.user, field) != value:
+            setattr(request.user, field, value)
+            fields_to_update.append(field)
 
     duration_format = request.POST.get("duration_format")
     if (

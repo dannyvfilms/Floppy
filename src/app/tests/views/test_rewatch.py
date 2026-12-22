@@ -278,7 +278,7 @@ class RewatchViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         messages = [str(m) for m in response.context["messages"]]
         self.assertTrue(
-            any("Season 1" in m and "left as is" in m for m in messages),
+            any("Season 1" in m and "Left as is" in m for m in messages),
             messages,
         )
         season_2.refresh_from_db()
@@ -351,6 +351,26 @@ class RewatchViewTests(TestCase):
             TV.objects.get(pk=self.tv.pk).status,
             Status.IN_PROGRESS.value,
         )
+
+    def test_starting_an_already_open_show_keeps_its_cutoff(self, _mock_metadata):
+        """A retry succeeds as a no-op instead of moving the pass start."""
+        self.season.start_rewatch()
+        self.season.refresh_from_db()
+        cutoff = self.season.rewatch_started_at
+
+        response = self.client.post(
+            reverse("media_rewatch"),
+            data={
+                "instance_id": self.tv.id,
+                "media_type": MediaTypes.TV.value,
+                "action": "start",
+                "rewatch_started_at": "2026-08-01",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.season.refresh_from_db()
+        self.assertEqual(self.season.rewatch_started_at, cutoff)
 
     def test_another_users_entry_is_not_touched(self, _mock_metadata):
         """A rewatch may only be started on the requester's own entry."""
@@ -656,6 +676,7 @@ class EpisodePageDuringRewatch(TestCase):
                     "episode_number": 1,
                 },
             ),
+            follow=True,
         )
 
         seasons_passed = [

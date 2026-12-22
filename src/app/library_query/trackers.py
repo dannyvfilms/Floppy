@@ -10,13 +10,15 @@ anime-library routing that lets TV-tracked anime appear in the Anime library.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import batched
 
 from django.apps import apps
 from django.db import models
-from django.db.models import Case, F, OuterRef, Q, When
+from django.db.models import Case, F, OuterRef, Q, Subquery, Value, When
+from django.db.models.functions import Cast, Concat
 
 from app.library_query.spec import ROUTING_MODEL
-from app.models.choices import MediaTypes, Status
+from app.models.choices import MediaTypes, Sources, Status
 from app.services import metadata_resolution
 
 
@@ -77,6 +79,16 @@ class TrackerSource:
             for name in (("end_date", "start_date") if self.is_episode else ("end_date", "progressed_at"))
             if self.has_field(name)
         ]
+        if not self.is_episode and self.has_field("start_date"):
+            # A dropped entry with no finish date happened when it started.
+            whens.insert(
+                1 if self.has_field("end_date") else 0,
+                When(
+                    status=Status.DROPPED.value,
+                    start_date__isnull=False,
+                    then=F("start_date"),
+                ),
+            )
         if not whens:
             return F("created_at")
         return Case(*whens, default=F("created_at"), output_field=models.DateTimeField())
@@ -99,7 +111,88 @@ def _source(media_type: str, item_q: Q | None = None) -> TrackerSource:
     )
 
 
-def tracker_sources(user, media_type: str, routing: str) -> list[TrackerSource]:
+@dataclass(frozen=True)
+class PodcastShowSource(TrackerSource):
+    """Relate show trackers to list items through their provider identity."""
+
+    def item_rows(self, user, outer_ref: str = "pk"):
+        """Find the show tracker for the outer item identity."""
+        return self.rows(user).filter(
+            show__podcast_uuid=OuterRef("media_id"), show__source=OuterRef("source"),
+        )
+
+    def item_ids(self, user, row_q: Q | None = None):
+        """Resolve matching show trackers to their existing item ids."""
+        from app.models import Item
+
+        rows = self.rows(user)
+        if row_q is not None:
+            rows = rows.filter(row_q)
+        item = Item.objects.filter(
+            media_type=MediaTypes.PODCAST.value,
+            media_id=OuterRef("show__podcast_uuid"), source=OuterRef("show__source"),
+        ).values("pk")[:1]
+        return rows.annotate(_item_id=Subquery(item)).values("_item_id")
+
+
+@dataclass(frozen=True)
+class AlbumSource(TrackerSource):
+    """Relate album trackers to list Items using MusicBrainz identity."""
+
+    def item_rows(self, user, outer_ref="pk"):
+        """Find the viewer's album trackers for the outer list item."""
+        from app.models import Album
+
+        matching_groups = Album.objects.annotate(
+            _local_id=Concat(Value("album-"), Cast("pk", models.CharField()))
+        ).filter(
+            Q(musicbrainz_release_id=OuterRef(OuterRef("media_id")))
+            | Q(musicbrainz_release_group_id=OuterRef(OuterRef("media_id")))
+            | Q(_local_id=OuterRef(OuterRef("media_id")))
+        ).exclude(musicbrainz_release_group_id__isnull=True).exclude(
+            musicbrainz_release_group_id=""
+        ).values("musicbrainz_release_group_id")
+        return self.rows(user).annotate(
+            _album_local_id=Concat(Value("album-"), Cast("album_id", models.CharField()))
+        ).filter(
+            Q(album__musicbrainz_release_id=OuterRef("media_id"))
+            | Q(album__musicbrainz_release_group_id=OuterRef("media_id"))
+            | Q(album__musicbrainz_release_group_id__in=Subquery(matching_groups))
+            | Q(_album_local_id=OuterRef("media_id"))
+        )
+
+    def item_ids(self, user, row_q=None):
+        """Return existing list item ids matching album trackers.
+
+        Resolved from the trackers outwards. Testing each MusicBrainz item
+        against ``item_rows`` instead takes tens of seconds on a large catalog, and
+        nesting that lookup in a list query overflows the parser before SQLite 3.46.
+        """
+        from app.models import Album, Item
+
+        rows = self.rows(user)
+        if row_q is not None:
+            rows = rows.filter(row_q)
+        tracked = Album.objects.filter(pk__in=rows.values("album_id"))
+        # Another release of the same release group counts as the same album.
+        groups = tracked.exclude(musicbrainz_release_group_id__isnull=True).exclude(
+            musicbrainz_release_group_id=""
+        ).values("musicbrainz_release_group_id")
+        keys = set()
+        for pk, release, group in Album.objects.filter(
+            Q(pk__in=tracked.values("pk")) | Q(musicbrainz_release_group_id__in=groups)
+        ).values_list("pk", "musicbrainz_release_id", "musicbrainz_release_group_id"):
+            keys.update((f"album-{pk}", release, group))
+        keys -= {None, ""}
+        item_ids = []
+        for batch in batched(keys, 500):
+            item_ids += Item.objects.filter(self.item_q, media_id__in=batch).values_list(
+                "pk", flat=True
+            )
+        return Item.objects.filter(pk__in=item_ids).values("pk")
+
+
+def tracker_sources(user, media_type: str, routing: str, *, include_podcast_shows=False, include_albums=False) -> list[TrackerSource]:
     """Return the tracker sources that make up ``media_type``'s library.
 
     Anime a user tracks as TV lives on TV rows with an anime library bucket.
@@ -107,6 +200,14 @@ def tracker_sources(user, media_type: str, routing: str) -> list[TrackerSource]:
     those rows appear in the Anime library, the TV library, or both, exactly
     as the media list does. With ``model`` routing they stay on TV.
     """
+    if media_type == MediaTypes.MUSIC.value and include_albums:
+        from app.models import AlbumTracker
+
+        return [AlbumSource(AlbumTracker, "user", "status", Q(source=Sources.MUSICBRAINZ.value, media_type=media_type)), _source(media_type)]
+    if media_type == MediaTypes.PODCAST.value and include_podcast_shows:
+        from app.models import PodcastShowTracker
+
+        return [PodcastShowSource(PodcastShowTracker, "user", "status", Q()), _source(media_type)]
     if routing == ROUTING_MODEL:
         return [_source(media_type)]
     anime_bucket = Q(library_media_type=MediaTypes.ANIME.value)

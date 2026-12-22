@@ -134,6 +134,7 @@
           <input type="hidden" name="action" value="apply">
           <input type="hidden" name="order_id" value="{{ order.pk }}">
           <input type="hidden" name="token" value="{{ preview.token }}">
+          <input type="hidden" name="rows" :value="payload">
 
           {% regroup watches by season_number as seasons %}
           {% for season in seasons %}
@@ -144,7 +145,7 @@
                      class="rounded-lg bg-[var(--color-surface-strong)] p-3 space-y-3">
                   <div class="flex flex-col gap-3 md:flex-row md:items-start">
                     <div class="min-w-0 md:w-5/12">
-                      <p class="text-sm font-medium">S{{ w.season_number }}E{{ w.episode_number }} · {{ w.title }}</p>
+                      <p class="text-sm font-medium">{{ w.episode_code }} · {{ w.title }}</p>
                       <p class="text-xs text-[var(--color-text-muted)] mt-1">
                         {% if w.start_date %}{{ w.start_date|user_date_format:user }} – {% endif %}{% if w.end_date %}{{ w.end_date|user_date_format:user }}{% else %}{% translate "No date" %}{% endif %}
                         {% if w.score is not None %}· {% translate "Score:" %} {{ w.score }}{% endif %}
@@ -253,12 +254,6 @@
                       </label>
                     </div>
                   </template>
-
-                  <template x-for="episodeId in row({{ w.id }}).selected" :key="episodeId">
-                    <input type="hidden" name="episodes_{{ w.id }}" :value="episodeId">
-                  </template>
-                  <input type="hidden" name="combine_{{ w.id }}" :value="row({{ w.id }}).combine">
-                  <input type="hidden" name="archive_{{ w.id }}" value="on" :disabled="!row({{ w.id }}).archive">
                 </div>
               {% endfor %}
             </div>

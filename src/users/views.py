@@ -34,7 +34,6 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.utils.formats import date_format
-from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.timesince import timesince
 from django.utils.translation import gettext
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -47,12 +46,16 @@ from app import (
     cache_utils,
     history_cache,
     image_cache,
+    local_archive,
     signals,
     statistics_cache,
 )
 from app import helpers as app_helpers
 from app.discover.feeds import get_external_row_definitions
 from app.discover.registry import DISCOVER_MEDIA_TYPES
+from app.helpers import wants_json as _wants_json
+from app.icon_specs import icon_spec
+from app.log_safety import exception_summary
 from app.models import (
     Album,
     AlbumTracker,
@@ -66,9 +69,18 @@ from app.models import (
     Tag,
 )
 from app.providers import credentials, tmdb
+from app.signals import bulk_media_delete
 from app.templatetags import app_tags
 from config import run_state
-from integrations import exports, mal_sync, plex, seerr_api, stremio_catalog, tasks
+from integrations import (
+    exports,
+    mal_sync,
+    pending_auth,
+    plex,
+    seerr_api,
+    stremio_catalog,
+    tasks,
+)
 from integrations.imports import plex as plex_import
 from integrations.imports import psn as psn_import
 from integrations.imports import trakt as trakt_imports
@@ -86,7 +98,7 @@ from integrations.models import (
 )
 from integrations.plex_watchlist import WATCHLIST_TASK_NAME
 from users import appearance as appearance_config
-from users import cache_management, helpers, release_notes
+from users import cache_management, helpers, rating_scales, release_notes
 from users.advanced_props import about_props as build_about_props
 from users.advanced_props import advanced_props as build_advanced_props
 from users.advanced_props import server_port_props as build_server_port_props
@@ -104,8 +116,9 @@ from users.home_screen import (
     get_home_configurable_media_types,
     save_home_screen_configuration,
     search_home_screen_lists,
+    serialize_settings_editor,
     serialize_settings_filter_fields,
-    serialize_settings_sections,
+    settings_editor_labels,
     toggle_home_row_direction,
 )
 from users.media_type_chips import (
@@ -116,7 +129,6 @@ from users.media_type_chips import (
 )
 from users.models import (
     HISTORY_VIEW_TYPE,
-    ActivityHistoryViewChoices,
     DateFormatChoices,
     DurationFormatChoices,
     GameLoggingStyleChoices,
@@ -316,6 +328,8 @@ def _get_import_data_user(user):
             "pocketcasts_account",
             "lastfm_account",
             "koito_account",
+            "tautulli_account",
+            "youtube_account",
             "mal_account",
         )
         .prefetch_related(
@@ -346,8 +360,9 @@ def _refresh_cached_plex_sections(
         )
     except plex.PlexAuthError:
         return cached_sections, "Plex token expired or revoked. Please reconnect."
-    except Exception as exc:  # pragma: no cover - defensive
-        return cached_sections, f"Could not refresh Plex libraries: {exc}"
+    except Exception as exc:
+        logger.warning("Plex section refresh failed: %s", exception_summary(exc))
+        return cached_sections, "Could not refresh Plex libraries."
 
     return account.sections or [], None
 
@@ -575,7 +590,7 @@ def account(request):
         authenticator_secret = ""
         authenticator_uri = ""
         authenticator_qr_data_uri = ""
-        if show_authenticator_setup:
+        if show_authenticator_setup and getattr(request, "account_credentials_allowed", True):
             authenticator_secret = request.user.get_or_create_authenticator_secret()
             authenticator_uri = request.user.build_totp_uri()
             authenticator_qr_data_uri = _build_qr_data_uri(authenticator_uri)
@@ -716,8 +731,8 @@ def account(request):
                 fresh_recovery_codes = request.user.generate_recovery_codes()
                 show_authenticator_setup = False
                 message = (
-                    "Authenticator app enabled. Save your recovery codes now"
-                    "—if you lose both, you cannot self-recover."
+                    "Authenticator app enabled. Save your recovery codes now. "
+                    "If you lose both, you cannot self-recover."
                 )
                 if native:
                     return native_response(message=message, tone="success")
@@ -1115,7 +1130,7 @@ def sidebar(request):
         if fields_to_update:
             request.user.save(update_fields=fields_to_update)
             # Mixed Home rows depend on which media types are enabled.
-            cache_utils.clear_home_row_cache_for_user(request.user.id)
+            cache_utils.clear_library_view_caches(request.user.id, cache_utils.HOME_SETTING)
             messages.success(request, "Settings updated successfully.")
         else:
             messages.info(request, "No changes to save.")
@@ -1192,13 +1207,13 @@ def home_screen(request):
             messages.success(request, "Home screen updated successfully.")
         return redirect("home_screen")
 
-    sections = serialize_settings_sections(request.user)
+    editor = serialize_settings_editor(request.user)
     saved_chip_colors = normalize_media_type_chip_colors(
         request.user.home_media_type_chip_colors
     )
-    for section in sections:
-        media_type = section["media_type"]
-        section["media_type_chip_color"] = (
+    for media_type_entry in editor["media_types"]:
+        media_type = media_type_entry["media_type"]
+        media_type_entry["media_type_chip_color"] = (
             saved_chip_colors.get(
                 media_type,
                 default_media_type_chip_color(media_type),
@@ -1207,23 +1222,33 @@ def home_screen(request):
             else None
         )
 
+    # Resolve lazy translations while the viewer's language is active.
+    editor = json.loads(json.dumps(editor, cls=DjangoJSONEncoder))
+    # The browser draws the media-type icons from parsed specs, as the API sends them.
+    for media_type_entry in editor["media_types"]:
+        media_type_entry["icon"] = icon_spec(media_type_entry.pop("icon_svg"))
+
     context = {
-        "home_screen_sections_json": json.dumps(sections, cls=DjangoJSONEncoder),
-        "show_media_type_headers": request.user.home_show_media_type_headers,
-        "media_type_chip_styles": (
-            ("solid", "Solid"),
-            ("soft", "Soft"),
-            ("outline", "Outline"),
-        ),
-        "home_screen_list_search_url": reverse("home_screen_list_search"),
-        "home_screen_filter_fields_url": reverse("home_screen_filter_fields"),
-        "direction_choices_json": json.dumps(
-            [
-                {"value": "asc", "label": "Ascending"},
-                {"value": "desc", "label": "Descending"},
+        "home_screen_props": {
+            "rows": editor["rows"],
+            "mediaTypes": editor["media_types"],
+            "showMediaTypeHeaders": request.user.home_show_media_type_headers,
+            "mediaTypeChipsEnabled": request.user.home_media_type_chips_enabled,
+            "mediaTypeChipStyle": request.user.home_media_type_chip_style,
+            "mediaTypeChipStyles": [
+                {"value": value, "label": label}
+                for value, label in (
+                    ("solid", "Solid"),
+                    ("soft", "Soft"),
+                    ("outline", "Outline"),
+                )
             ],
-        ),
+            "listSearchUrl": reverse("home_screen_list_search"),
+            "filterFieldsUrl": reverse("home_screen_filter_fields"),
+            "labels": settings_editor_labels(),
+        },
     }
+
     return render(request, "users/home_screen.html", context)
 
 
@@ -1776,7 +1801,6 @@ def preferences(request):
         ui_language = request.POST.get("ui_language")
         logo_style = request.POST.get("logo_style")
         time_format = request.POST.get("time_format")
-        activity_history_view = request.POST.get("activity_history_view")
         game_logging_style = request.POST.get("game_logging_style")
         mobile_grid_layout = request.POST.get("mobile_grid_layout")
         title_display_preference = request.POST.get("title_display_preference")
@@ -1878,15 +1902,6 @@ def preferences(request):
             week_start_day_changed = True
 
         if (
-            activity_history_view
-            and activity_history_view
-            in [choice[0] for choice in ActivityHistoryViewChoices.choices]
-            and request.user.activity_history_view != activity_history_view
-        ):
-            request.user.activity_history_view = activity_history_view
-            fields_to_update.append("activity_history_view")
-
-        if (
             duration_format and duration_format in DurationFormatChoices.values
         ) and request.user.duration_format != duration_format:
             request.user.duration_format = duration_format
@@ -1934,13 +1949,27 @@ def preferences(request):
             fields_to_update.append("top_talent_sort_by")
             top_talent_sort_changed = True
 
-        if (
+        if rating_scale and rating_scale.startswith("custom:"):
+            # A user-created scale: "custom:<id>" keeps the built-in value untouched.
+            custom = rating_scales.user_scales_by_id(
+                request.user,
+                rating_scale.removeprefix("custom:"),
+            )
+            if custom is not None and request.user.custom_rating_scale_id != custom.id:
+                request.user.custom_rating_scale = custom
+                fields_to_update.append("custom_rating_scale")
+                rating_scale_changed = True
+        elif (
             rating_scale
             and rating_scale in [choice[0] for choice in RatingScaleChoices.choices]
-            and request.user.rating_scale != rating_scale
+            and (
+                request.user.rating_scale != rating_scale
+                or request.user.custom_rating_scale_id
+            )
         ):
             request.user.rating_scale = rating_scale
-            fields_to_update.append("rating_scale")
+            request.user.custom_rating_scale = None
+            fields_to_update.extend(["rating_scale", "custom_rating_scale"])
             rating_scale_changed = True
 
         if hide_completed_recommendations_raw is not None:
@@ -1959,6 +1988,20 @@ def preferences(request):
             if request.user.show_recommendations != show_recommendations:
                 request.user.show_recommendations = show_recommendations
                 fields_to_update.append("show_recommendations")
+
+        show_library_progress_controls_raw = request.POST.get(
+            "show_library_progress_controls"
+        )
+        if show_library_progress_controls_raw is not None:
+            show_library_progress_controls = show_library_progress_controls_raw == "1"
+            if (
+                request.user.show_library_progress_controls
+                != show_library_progress_controls
+            ):
+                request.user.show_library_progress_controls = (
+                    show_library_progress_controls
+                )
+                fields_to_update.append("show_library_progress_controls")
 
         if (
             quick_season_update_mobile is not None
@@ -2077,6 +2120,40 @@ def preferences(request):
         "session_duration_choices": SessionDurationChoices.choices,
         "week_start_day_choices": WeekStartDayChoices.choices,
         "currency_choices": User._meta.get_field("currency").choices,
+        "rating_scales": [
+            rating_scales.scale_payload(scale)
+            for scale in rating_scales.user_scales(request.user)
+        ],
+        "rating_scale_editor_props": {
+            "labels": {
+                "newTitle": gettext("Create Rating Scale"),
+                "editTitle": gettext("Edit Rating Scale"),
+                "subtitle": gettext(
+                    "Each criterion has its own range. Higher weights count more.",
+                ),
+                "name": gettext("Name"),
+                "namePlaceholder": gettext("Anime, Movies, Games"),
+                "criterionName": gettext("Criterion name"),
+                "range": gettext("Range"),
+                "to": gettext("to"),
+                "weight": gettext("Weight"),
+                "addCriterion": gettext("Add Criterion"),
+                "addTier": gettext("Add Weight Tier"),
+                "save": gettext("Save"),
+                "saving": gettext("Saving"),
+                "cancel": gettext("Cancel"),
+                "close": gettext("Close"),
+                "delete": gettext("Delete Rating Scale"),
+                "deleteHint": gettext(
+                    "Ratings already saved with this scale keep their scores.",
+                ),
+            },
+        },
+        "rating_scale_selected": (
+            f"custom:{request.user.custom_rating_scale_id}"
+            if request.user.custom_rating_scale_id
+            else request.user.rating_scale
+        ),
     }
 
     return render(request, "users/preferences.html", context)
@@ -2190,7 +2267,7 @@ def integrations_context(
             option["value"] for option in plex_library_options
         ]
 
-    jellyfin_account = getattr(user, "jellyfin_account", None)
+    jellyfin_accounts = list(user.jellyfin_accounts.order_by("id"))
     jellyfin_playback_reporting_import = (
         ImportRun.objects.filter(
             user=user,
@@ -2260,7 +2337,10 @@ def integrations_context(
         "match_saved_references": match_saved_references,
         "plex_share_recipients": plex_share_recipients,
         "plex_connected": bool(plex_account and plex_account.plex_token),
-        "jellyfin_account": jellyfin_account,
+        "jellyfin_accounts": jellyfin_accounts,
+        "tautulli_account": getattr(user, "tautulli_account", None),
+        "youtube_account": getattr(user, "youtube_account", None),
+        "jellyfin_any_connected": any(row.is_connected for row in jellyfin_accounts),
         "jellyfin_playback_reporting_import": jellyfin_playback_reporting_import,
         "jellyfin_pull_interval_minutes": tasks.JELLYFIN_PULL_INTERVAL_MINUTES,
         "seerr_global_webhook_enabled": bool(settings.SEERR_GLOBAL_WEBHOOK_SECRET),
@@ -2375,12 +2455,13 @@ def import_data_context(request):
     # Get Audiobookshelf account
     audiobookshelf_account = getattr(user, "audiobookshelf_account", None)
 
+    bookorbit_account = getattr(user, "bookorbit_account", None)
     komga_account = getattr(user, "komga_account", None)
     kavita_account = getattr(user, "kavita_account", None)
 
     # Get Storyteller account and any in-progress device login
     storyteller_account = getattr(user, "storyteller_account", None)
-    storyteller_pending = request.session.get("storyteller_pending_auth")
+    storyteller_pending = pending_auth.get("storyteller_pending_auth", request.user.pk)
     koreader_account = getattr(user, "koreader_account", None)
     koreader_link_count = 0
     if koreader_account:
@@ -2397,6 +2478,8 @@ def import_data_context(request):
 
     # Get MyAnimeList sync account
     mal_account = getattr(user, "mal_account", None)
+
+    tautulli_account = getattr(user, "tautulli_account", None)
 
     # Get Koito account
     koito_account = getattr(user, "koito_account", None)
@@ -2417,6 +2500,7 @@ def import_data_context(request):
     kapowarr_instances = list(user.kapowarr_instances.order_by("created_at"))
     stremio_account = getattr(user, "stremio_account", None)
     xbox_account = getattr(user, "xbox_account", None)
+    mangabaka_account = getattr(user, "mangabaka_account", None)
     psn_account = getattr(user, "psn_account", None)
 
     audiobookshelf_poll_interval = getattr(
@@ -2490,6 +2574,7 @@ def import_data_context(request):
             ),
         },
         "audiobookshelf_account": audiobookshelf_account,
+        "bookorbit_account": bookorbit_account,
         "komga_account": komga_account,
         "kavita_account": kavita_account,
         "audiobookshelf_poll_interval": audiobookshelf_poll_interval,
@@ -2503,6 +2588,8 @@ def import_data_context(request):
         "mal_account": mal_account,
         "mal_sync_configured": mal_sync.is_sync_configured(user),
         "koito_account": koito_account,
+        "tautulli_account": tautulli_account,
+        "youtube_account": getattr(request.user, "youtube_account", None),
         "radarr_instances": radarr_instances,
         "sonarr_instances": sonarr_instances,
         "mylar_instances": mylar_instances,
@@ -2513,6 +2600,7 @@ def import_data_context(request):
         "kapowarr_connected": any(i.is_connected() for i in kapowarr_instances),
         "stremio_account": stremio_account,
         "xbox_account": xbox_account,
+        "mangabaka_account": mangabaka_account,
         "psn_account": psn_account,
         "psn_sync_hours": psn_import.SYNC_EVERY_HOURS,
         "lastfm_periodic_task": lastfm_periodic_task,
@@ -2619,7 +2707,9 @@ def import_data_activity(request):
     runs = ImportRun.objects.filter(user=user)
     if sources:
         import_tasks = {
-            key: [entry for entry in entries if entry["source"] in sources]
+            key: entries
+            if key == "schedule_frequencies"
+            else [entry for entry in entries if entry["source"] in sources]
             for key, entries in import_tasks.items()
         }
         runs = runs.filter(source__in=sources)
@@ -2643,6 +2733,12 @@ def import_data_activity(request):
         "import_runs": import_runs,
         "import_source_media": source_media,
         "provider_navigation": bool(sources),
+        # Delete all / Undo return here, not to the all-providers page.
+        "return_url": (
+            reverse("provider_detail", args=[source]) + "?tab=activity"
+            if sources
+            else ""
+        ),
     }
     response = render(request, "users/components/import_activity.html", context)
     if not is_active:
@@ -2672,11 +2768,12 @@ def import_data_plex_status(request):
                 "error": "Plex token expired or revoked. Please reconnect.",
             },
         )
-    except Exception as exc:  # pragma: no cover - defensive
+    except Exception as exc:
+        logger.warning("Plex account check failed: %s", exception_summary(exc))
         return JsonResponse(
             {
                 "state": "error",
-                "error": str(exc),
+                "error": "Could not verify the Plex account.",
             },
         )
 
@@ -2914,6 +3011,7 @@ def _outbound_state(account):
 
 def mal_export_context(request, slug=None):
     """Return existing outbound settings, scoped to a provider when requested."""
+    from integrations.simkl_views import simkl_status
     from integrations.tmdb_views import rating_sync_status
     from integrations.wetrakr_views import wetrakr_status
 
@@ -2978,12 +3076,23 @@ def mal_export_context(request, slug=None):
                 "body": "users/components/wetrakr_sync.html",
             }
         )
+    if slug in (None, "simkl"):
+        simkl_sync = simkl_status(user)
+        context["simkl_sync"] = simkl_sync
+        context["outbound_services"].append(
+            {
+                "slug": "simkl",
+                "description": gettext("Plays"),
+                "state": _outbound_state(simkl_sync["account"]),
+                "body": "users/components/simkl_sync.html",
+            }
+        )
     return context
 
 
 @require_GET
 def mal_export(request):
-    """Render the Sync to Trackers page: MyAnimeList, TMDb and WeTrakr."""
+    """Render the Sync to Trackers page: MyAnimeList, TMDb, WeTrakr and SIMKL."""
     return render(request, "users/mal_export.html", mal_export_context(request))
 
 
@@ -3320,19 +3429,11 @@ def delete_managed_user(request, user_id):
     return JsonResponse({"deleted": member_id})
 
 
-def _wants_json(request):
-    """Return whether the browser adapter asked for an in-place result."""
-    accept = request.headers.get("Accept", "")
-    return (
-        request.headers.get("X-Requested-With") == "XMLHttpRequest"
-        or "application/json" in accept
-    )
-
-
 @require_GET
 def advanced(request):
     """Render the advanced settings page."""
     image_stats = image_cache.cache_stats()
+    archive_stats = local_archive.status()
     log_files = _log_files(Path(settings.LOG_FILE).name)
     bug_report_body = (
         f"**Floppy version:** {settings.VERSION}\n\n"
@@ -3345,8 +3446,12 @@ def advanced(request):
     context = {
         "tmdb_proxy_configured": bool(request.user.tmdb_proxy_url),
         "image_caching_enabled": image_cache.is_enabled(),
+        "image_caching_configured": image_cache.configured_enabled(),
         "image_cache_stats": image_stats,
         "image_cache_size": image_cache.format_bytes(image_stats["bytes"]),
+        "archive_enabled": local_archive.is_enabled(),
+        "archive_stats": archive_stats,
+        "archive_size": image_cache.format_bytes(archive_stats["bytes"]),
         "bug_report_title": "[BUG] ",
         "bug_report_body": bug_report_body,
         "media_types": DELETABLE_MEDIA_TYPES,
@@ -3372,6 +3477,42 @@ def update_image_cache(request):
     if _wants_json(request):
         return JsonResponse({"message": message, "imageEnabled": enabled})
     return redirect("advanced")
+
+
+@require_POST
+def reconcile_local_archive(request):
+    """Queue a bounded archive reconciliation for superusers."""
+    if not request.user.is_superuser:
+        return HttpResponse(status=403)
+    if not local_archive.is_enabled():
+        message = "Local archive is off. Set LOCAL_ARCHIVE=true and restart Floppy."
+        messages.error(request, message)
+        if _wants_json(request):
+            return JsonResponse({"message": message}, status=400)
+        return redirect("advanced")
+    queued = local_archive.request_reconcile(retry=True)
+    message = (
+        "Archive reconciliation queued."
+        if queued
+        else "Archive reconciliation is already queued; retry points were reset."
+    )
+    messages.success(request, message)
+    if _wants_json(request):
+        return JsonResponse({
+            "message": message,
+            "archive": _archive_json(local_archive.status()),
+        })
+    return redirect("advanced")
+
+
+def _archive_json(summary):
+    """Serialize archive status dates for the settings JSON clients."""
+    payload = dict(summary)
+    for key in ("last_scan_at", "last_reconcile_at"):
+        value = payload.get(key)
+        payload[key] = value.isoformat() if value else ""
+    payload["size"] = image_cache.format_bytes(payload.get("bytes", 0))
+    return payload
 
 
 @require_POST
@@ -3589,13 +3730,22 @@ def bulk_delete_by_import_source(request, media_type, source):
         else None
     )
 
-    deleted_count, _ = doomed.delete()
+    item_ids = list(doomed.values_list("item_id", flat=True))
+    with bulk_media_delete(request.user, media_type, item_ids):
+        deleted_count, _ = doomed.delete()
 
     if music_catalog_ids is not None:
         deleted_count += _sweep_untracked_music_containers(
             request.user,
             *music_catalog_ids,
         )
+
+    # A finished run with no rows left has nothing to undo; do not offer it.
+    if not _import_source_media_summary(request.user, sources={source}):
+        ImportRun.objects.filter(user=request.user, source=source).exclude(
+            status=ImportRun.Status.RUNNING,
+        ).delete()
+    cache.delete(f"import_source_media:{request.user.pk}")
 
     if deleted_count:
         messages.success(request, f"Permanently deleted {deleted_count} item(s).")
@@ -4096,6 +4246,22 @@ def _task_belongs_to_user(task, user):
     return helpers.task_kwargs_belong_to_user(task.kwargs, user.pk)
 
 
+def _schedule_form_redirect(request):
+    """Return to the page that hosted the schedule form.
+
+    The activity cards render inside an htmx fragment, so the posted ``next``
+    or request path can point at the fragment itself. The Referer holds the
+    containing page; fall back to ``next`` and then the import settings page.
+    """
+    return redirect(
+        app_helpers.safe_return_url(
+            request,
+            request.headers.get("referer") or request.POST.get("next"),
+            reverse("import_data"),
+        )
+    )
+
+
 @require_POST
 def delete_import_schedule(request):
     """Delete an import schedule."""
@@ -4104,11 +4270,7 @@ def delete_import_schedule(request):
         task = PeriodicTask.objects.get(name=task_name)
     except PeriodicTask.DoesNotExist:
         messages.error(request, "Import schedule not found.")
-        return redirect(
-            app_helpers.safe_return_url(
-                request, request.POST.get("next"), reverse("import_data")
-            )
-        )
+        return _schedule_form_redirect(request)
 
     # Last.fm polling is a single shared task covering every connected
     # user (it has no per-user kwargs), so it can never match the
@@ -4117,19 +4279,11 @@ def delete_import_schedule(request):
     if task.task == "Poll Last.fm for all users":
         LastFMAccount.objects.filter(user=request.user).delete()
         messages.info(request, "Disconnected Last.fm.")
-        return redirect(
-            app_helpers.safe_return_url(
-                request, request.POST.get("next"), reverse("import_data")
-            )
-        )
+        return _schedule_form_redirect(request)
 
     if not _task_belongs_to_user(task, request.user):
         messages.error(request, "Import schedule not found.")
-        return redirect(
-            app_helpers.safe_return_url(
-                request, request.POST.get("next"), reverse("import_data")
-            )
-        )
+        return _schedule_form_redirect(request)
 
     if task.task == WATCHLIST_TASK_NAME:
         PlexAccount.objects.filter(user=request.user).update(
@@ -4141,11 +4295,71 @@ def delete_import_schedule(request):
         )
     task.delete()
     messages.success(request, "Import schedule deleted.")
-    return redirect(
-        app_helpers.safe_return_url(
-            request, request.POST.get("next"), reverse("import_data")
+    return _schedule_form_redirect(request)
+
+
+@require_POST
+def edit_import_schedule(request):
+    """Change the cadence of an existing periodic import schedule."""
+    import datetime as dt
+
+    from django_celery_beat.models import CrontabSchedule, IntervalSchedule
+
+    task_name = request.POST.get("task_name")
+    try:
+        task = PeriodicTask.objects.select_related("crontab", "interval").get(
+            name=task_name
         )
-    )
+    except PeriodicTask.DoesNotExist:
+        messages.error(request, "Import schedule not found.")
+        return _schedule_form_redirect(request)
+
+    # The shared Last.fm poll covers every connected user; one user cannot
+    # retime it for everyone else.
+    if task.task == "Poll Last.fm for all users" or not _task_belongs_to_user(
+        task, request.user
+    ):
+        messages.error(request, "Import schedule not found.")
+        return _schedule_form_redirect(request)
+
+    frequency = request.POST.get("frequency", "")
+    minutes = helpers.schedule_frequency_minutes(frequency)
+    if minutes is None and frequency not in helpers.SCHEDULE_DAY_OF_WEEK:
+        messages.error(request, "Invalid import frequency.")
+        return _schedule_form_redirect(request)
+
+    task.interval = None
+    task.crontab = None
+    task.clocked = None
+    task.solar = None
+    task.one_off = False
+    if minutes is not None:
+        task.interval, _ = IntervalSchedule.objects.get_or_create(
+            every=minutes,
+            period=IntervalSchedule.MINUTES,
+        )
+        # Reseed the interval anchor so the new cadence starts cleanly.
+        task.last_run_at = None
+        task.start_time = timezone.now()
+    else:
+        try:
+            parsed_time = dt.datetime.strptime(  # noqa: DTZ007  # date-only value; no timezone applies
+                request.POST.get("time") or "00:00", "%H:%M"
+            ).time()
+        except ValueError:
+            messages.error(request, "Invalid import time.")
+            return _schedule_form_redirect(request)
+        task.crontab, _ = CrontabSchedule.objects.get_or_create(
+            hour=parsed_time.hour,
+            minute=parsed_time.minute,
+            day_of_week=helpers.SCHEDULE_DAY_OF_WEEK[frequency],
+            timezone=timezone.get_default_timezone(),
+        )
+    # The task name keeps its original cadence text; identity lookups and the
+    # displayed schedule read the task/schedule objects, not the name.
+    task.save()
+    messages.success(request, "Import schedule updated.")
+    return _schedule_form_redirect(request)
 
 
 @require_POST
@@ -4984,7 +5198,7 @@ def update_tmdb_proxy(request):
 
 # Form fields that describe the save request itself, not the media list view.
 _SAVED_VIEW_SKIP_PARAMS = frozenset(
-    {"csrfmiddlewaretoken", "edit_smart_rules", "media_type", "name", "page"},
+    {"csrfmiddlewaretoken", "edit_smart_rules", "media_type", "name", "page", "saved_view"},
 )
 
 
@@ -4997,6 +5211,7 @@ _HISTORY_VIEW_PARAMS = (
     "history_mode",
     "genre",
     "implied_genre",
+    "genre_any",
 )
 
 
@@ -5078,14 +5293,13 @@ def saved_view_delete(request, view_id: int):
     if not request.user.is_demo:
         saved_view.delete()
 
-    next_url = request.POST.get("next", "")
-    if not url_has_allowed_host_and_scheme(
-        next_url,
-        allowed_hosts={request.get_host()},
-        require_https=request.is_secure(),
-    ):
-        next_url = saved_view.get_absolute_url().split("?")[0]
-    return redirect(next_url)
+    return redirect(
+        app_helpers.safe_return_url(
+            request,
+            request.POST.get("next", ""),
+            saved_view.get_absolute_url().split("?")[0],
+        ),
+    )
 
 
 @login_required

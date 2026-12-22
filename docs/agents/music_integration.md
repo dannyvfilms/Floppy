@@ -322,7 +322,7 @@ def sync_artist_discography(artist: Artist, force: bool = False) -> int:
 ```python
 def populate_album_tracks(album: Album) -> int:
     """Populate Track rows for an album."""
-    # Called when viewing album detail
+    # Called by the album repair task (app.music_page_repair) that an album page queues
     # Fetches tracks from MusicBrainz
     # Creates Track rows with title, number, duration
 ```
@@ -355,12 +355,13 @@ def populate_album_tracks(album: Album) -> int:
 - Plex imports (`src/integrations/imports/plex.py`) can also import music history with `defer_cover_prefetch=True` for faster batch processing.
 - Plays (`media.play`) only update existing Music rows; scrobbles (`media.scrobble`) create or advance progress/history.
 - Metadata resolution prefers MBIDs (recording/release/release-group/artist) and falls back to MusicBrainz search; payload validation drops mismatched MBIDs to avoid hijacking the wrong artist/album/track.
+- A listen without an artist MBID joins an identified same-name artist only when that artist holds its release, recording or album title, or the user already tracks it (`_find_library_artist`). The artist-only MusicBrainz search is skipped when the library answers this.
 - Healing on scrobble:
   - Attaches artist MBID when found and triggers discography sync.
   - Dedupes albums/tracks by normalized title and re-homes trackers and Music rows to the canonical records.
   - Prefetches cover art for **all** missing album images for the artist (no limit) so posters arrive without page visits.
   - Ensures `ArtistTracker` and `AlbumTracker` exist for the user.
-- Dedupe also runs when viewing artist/album pages or forcing discography sync.
+- Dedupe also runs in the repair task an artist or album page queues when it sees duplicate titles (`app.music_page_repair`), and when forcing a discography sync.
 
 ### Cover Art Prefetch
 
@@ -603,7 +604,7 @@ Custom admin classes for music models:
 ## Statistics
 
 - Music is included in the global statistics rollups (`src/app/statistics.py`).
-- `get_music_consumption_stats` computes minutes played (not hours), chart data, and top tracks/albums/artists from play history.
+- `statistics_day_builder` records minutes played (not hours) per day, and `statistics_aggregator` builds the chart data and top tracks/albums/artists from those days.
 - Genre/decade/country rollups come from album → artist metadata (track genres used as fallback); country codes are expanded to full country names for display.
 - Durations use track runtime minutes when available; otherwise fall back to album track matches or Item runtime. Minutes are multiplied by play count for aggregate time.
 - Statistics cache (`statistics_cache`) and history cache include music so stats/history pages stay fast.

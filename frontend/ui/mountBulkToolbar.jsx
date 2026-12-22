@@ -91,8 +91,18 @@ function Toolbar({ config }) {
         csrfToken: config.csrfToken,
         tags: config.tagOptions || config.tags.map(name => ({ id: name, name })),
       }) },
-    { key: 'more', icon: 'more', label: 'More actions', align: 'end',
+    ...(config.videoGameUrl ? [{
+      key: 'game', icon: 'game', label: 'Assign game', showLabel: true,
+      onSelect: () => open({ kind: 'game', url: config.videoGameUrl, csrfToken: config.csrfToken }),
+    }] : []),
+    { key: 'more', icon: 'more', label: 'More actions',
       items: [{ label: 'Add Plays to History', onSelect: () => open({ kind: 'plays' }) }] },
+    // Library pages pass a delete URL; list pages leave it empty (see
+    // build_bulk_action_data), so the action only appears in the library.
+    ...(config.deleteUrl ? [{
+      key: 'delete', icon: 'trash', label: 'Delete selected',
+      onSelect: () => open({ kind: 'delete', deleteUrl: config.deleteUrl, csrfToken: config.csrfToken }),
+    }] : []),
   ];
 
   return <BulkActionBar count={ids.length} actions={actions} disabled={locked} deselectDisabled={busy}

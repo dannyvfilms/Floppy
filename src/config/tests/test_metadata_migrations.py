@@ -79,14 +79,16 @@ class MetadataMigrationTests(SimpleTestCase):
         )
         self.assertIn(("game_groups", "Game Groups"), choices)
 
-    def test_original_choice_only_operation_still_scans_all_foreign_keys(self):
+    def test_original_choice_only_operation_no_longer_scans_all_foreign_keys(self):
         original = Migration("original_choice_only", "app")
         original.operations = self._migration(
             "0206_metadata_backfill_game_groups"
         ).operations
         with CaptureQueriesContext(self.db) as queries:
             self.executor.apply_migration(self.state, original)
-        self.assertIn("PRAGMA foreign_key_check", [q["sql"] for q in queries])
+        # The editor now scopes the check to touched tables, so even the
+        # operation without 0206's override never scans the whole database.
+        self.assertNotIn("PRAGMA foreign_key_check", [q["sql"] for q in queries])
 
     def test_choice_only_migration_also_generates_no_postgresql_ddl(self):
         settings_dict = copy.deepcopy(self.db.settings_dict)
