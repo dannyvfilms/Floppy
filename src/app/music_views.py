@@ -842,6 +842,10 @@ def _render_music_artist_details(request, artist):
         "poll_for_covers": missing_cover_count > 0,
         "bio": bio,
         "music_repair_poll": _music_repair_poll("artist", artist.id, repair_polling),
+        "can_merge_albums": bool(
+            request.user.is_superuser
+            and not getattr(request.user, "is_demo", False)
+        ),
     }
     return render(request, "app/media_details.html", context)
 
