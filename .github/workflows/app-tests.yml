@@ -73,7 +73,8 @@ jobs:
           upgrade=run
           if git rev-parse -q --verify "HEAD^2" >/dev/null \
             && git diff --quiet --no-renames HEAD^1 HEAD -- \
-              'src/*/migrations/**' 'src/*/models.py' 'src/*/models/**' 'src/config/**' \
+              'src/*/migrations/**' 'src/*/*models.py' 'src/*/models/**' 'src/config/**' \
+              src/app/migration_operations.py src/app/mixins.py \
               src/manage.py pyproject.toml uv.lock mcp_server/pyproject.toml \
               scripts/replay_upgrade_matrix.sh .github/workflows/app-tests.yml; then
             upgrade=skip

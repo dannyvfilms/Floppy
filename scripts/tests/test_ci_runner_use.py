@@ -131,6 +131,9 @@ class ChangedPathTests(unittest.TestCase):
     def test_upgrade_replay_runs_for_what_an_upgrade_reads(self):
         cases = {
             "src/app/migrations/0001_initial.py": "run",
+            "src/app/migration_operations.py": "run",
+            "src/app/mixins.py": "run",
+            "src/integrations/oauth_models.py": "run",
             "src/app/models/item.py": "run",
             "src/users/models.py": "run",
             "src/config/settings.py": "run",
