@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
 import { StatisticsView } from '../../../frontend/pages/StatisticsView';
 import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
 import { PreviewFrame } from '../components/PreviewFrame';
@@ -149,8 +150,8 @@ const insights = {
 const model = {
   rankings,
   range: {
-    selected: 'Last 12 Months', label: 'Last 12 Months',
-    options: [{ value: 'Last 12 Months', label: 'Last 12 Months' }],
+    selected: 'Last 30 Days', label: 'Last 30 Days',
+    options: [{ value: 'Last 30 Days', label: 'Last 30 Days' }],
   },
   mediaTypes: { selected: [], options: [] },
   summary: {
@@ -166,11 +167,77 @@ const model = {
   highlightGoals: {},
 };
 
+// Calendar-day activity fixture for reviewing the same sheet without a server.
+const activityItems = [
+  ['game', 'The Witcher 3', 1500, 'Role Playing', 'Nintendo Switch'],
+  ['game', 'Celeste', 900, 'Platformer', 'Nintendo Switch'],
+  ['movie', 'Inception', 840, 'Science Fiction'],
+  ['movie', 'Arrival', 600, 'Science Fiction'],
+  ['music', 'Night Drive', 540, 'Electronic'],
+  ['music', 'Morning Light', 300, 'Electronic'],
+  ['book', 'The Reading Year', 240, 'Fiction'],
+  ['book', 'Small Chapters', 120, 'Fiction'],
+  ['podcast', 'The Daily Signal', 180, 'Technology'],
+].map(([kind, title, minutes, genre, platform], index) => ({
+  key: `activity:${index}`, kind, title, minutes, genre, platform, count: 1,
+  typeLabel: { game: 'Game', movie: 'Movie', music: 'Music', book: 'Book', podcast: 'Podcast' }[kind],
+  image: title === 'Inception' ? ratingRows[0].image : title === 'The Witcher 3' ? ratingRows[10].image : '',
+  href: '',
+}));
+const activityKinds = ['game', 'movie', 'music', 'book', 'podcast'];
+const activityTypes = Object.fromEntries(activityKinds.map((kind, index) => {
+  const rows = activityItems.filter(row => row.kind === kind);
+  const minutes = rows.reduce((total, row) => total + row.minutes, 0);
+  const label = ['Games', 'Movies', 'Music', 'Books', 'Podcasts'][index];
+  return [kind, { ...ratingTypes[kind], label, minutes,
+    color: ['#eab308', '#f59e0b', '#fb7185', '#10b981', '#a78bfa'][index],
+    activeRuns: [[20400 + index, 8]],
+    rates: { primary: { unit: 'Hours', total: minutes / 60, per_day: minutes / 1800,
+      per_month: minutes / 60, per_year: minutes / 60 },
+    secondary: { unit: 'Plays', total: rows.length, per_day: rows.length / 30 } },
+    playsByYear: { 2025: 4, 2026: rows.length },
+    ...(kind === 'podcast' ? { longest: [{ title: 'The Daily Signal', duration: '3h 0min' }] } : {}),
+  }];
+}));
+const activityGroups = Object.fromEntries(['mediaTypes', 'genres', 'platforms', 'artists', 'albums'].map(mode => [
+  mode, Object.fromEntries(activityKinds.map(kind => {
+    const groups = new Map();
+    for (const row of activityItems.filter(item => item.kind === kind)) {
+      const title = mode === 'mediaTypes' ? activityTypes[kind].label
+        : mode === 'genres' ? row.genre : mode === 'platforms' ? row.platform
+          : kind === 'music' ? (mode === 'artists' ? 'The Signals' : 'After Hours') : null;
+      if (!title) continue;
+      const group = groups.get(title) || { title, group: title.toLowerCase(), kind, minutes: 0, count: 0, rows: [] };
+      group.minutes += row.minutes;
+      group.count++;
+      group.rows.push(row.key);
+      groups.set(title, group);
+    }
+    return [kind, [...groups.values()]];
+  })),
+]));
+
 export default function StatisticsPreview() {
-  const sheet = ({ open, title, subtitle, onClose, onDismissed, back, children, preserveScroll }) => (
+  const { media } = useLocalSearchParams();
+  const [selected, setSelected] = useState(activityKinds.includes(media) ? [media] : []);
+  const kinds = selected.length ? selected : activityKinds;
+  const totalMinutes = kinds.reduce((total, kind) => total + activityTypes[kind].minutes, 0);
+  const previewModel = {
+    ...model,
+    mediaTypes: { selected, options: activityKinds.map(kind => ({ value: kind, label: activityTypes[kind].label })) },
+    summary: { ...model.summary, totalMinutes, totalHours: totalMinutes / 60 },
+    rangeDays: 30,
+    insights: { ...insights, types: { ...ratingTypes, ...activityTypes } },
+    rankings: { ...rankings, available: activityKinds,
+      totals: Object.fromEntries(activityKinds.map(kind => [kind, activityTypes[kind].minutes])),
+      interestModes: { mediaTypes: 'Media Types', genres: 'Genres', platforms: 'Platforms', artists: 'Artists', albums: 'Albums' },
+      interests: activityGroups, contributorRows: Object.fromEntries(activityItems.map(row => [row.key, row])),
+    },
+  };
+  const sheet = ({ open, title, subtitle, onClose, onDismissed, back, children, preserveScroll, snapPoints }) => (
     <AdaptivePresentationSheet
       isPresented={open} onDismiss={onClose} onClose={onClose} onDismissed={onDismissed}
-      title={title} subtitle={subtitle} back={back}
+      title={title} subtitle={subtitle} back={back} snapPoints={snapPoints}
       containerColor={statisticsPalette.background} titleColor={statisticsPalette.text}
       subtitleColor={statisticsPalette.textMuted}>
       <SheetBodyScrollView testID="stats-ranking-scroll" navigation={preserveScroll} back={back}
@@ -182,14 +249,14 @@ export default function StatisticsPreview() {
   return <PreviewFrame>
     <Screen chrome={false}>
       <StatisticsView
-        model={model}
+        model={previewModel}
+        onChangeMediaTypes={setSelected}
         ToolbarMenu={StatisticsMenu}
         palette={statisticsPalette}
-        labels={{ title: 'Statistics', subtitle: 'Streak insight preview' }}
+        labels={{ title: 'Statistics', subtitle: 'Statistics insight preview' }}
         sections={['summary']}
         title="Statistics"
-        subtitle="Streak insight preview"
-        renderToolbarControls={() => null}
+        subtitle="Statistics insight preview"
         renderRankingSheet={sheet}
         onSelectHighlight={() => {}} />
     </Screen>
