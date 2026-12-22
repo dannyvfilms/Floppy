@@ -536,8 +536,8 @@
       "register": "TRACKING",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Expo browser: searched and selected Deep Field, created season 99, then removed the test entry and verified absence. Final layout comparison remains pending. Browser /create remains server-owned until parity and a web adapter are complete."
+          "status": "verified",
+          "evidence": "Browser /create mounts this view through mountManualEntry: chose Music, typed an artist and a track and saved ('Web Island Song added successfully'). Large trailing Create Entry button and labelled date fields confirmed. The server-template form is retired."
         },
         "ios": {
           "status": "unverified",
@@ -5813,6 +5813,33 @@
         }
       }
     },
+    "frontend/ui/searchTransportCore.js": {
+      "components": ["localResultFromMedia", "onlineResultFromSearch", "localResultsFromPayload", "onlineResultsFromPayload", "searchQuery", "suggestionsFromPayload", "searchBarFromPayload", "resultsQuery", "searchBoxId", "createRemoteSearchActions", "createLocalSearchActions"],
+      "register": "TRACKING",
+      "verification": {
+        "web": {"status": "verified", "evidence": "Browser /create loaded the manual-entry options, searched parents and created a music track through this core over the cookie session."},
+        "ios": {"status": "unverified", "evidence": "Pure JavaScript with no platform API, moved from expo/app/data (which re-exports it unchanged); native transport tests pass. The native create-entry form was captured on the simulator before the move."},
+        "android": {"status": "unverified", "evidence": "Pure JavaScript with no platform API; native transport tests pass. Not run on an emulator in this change."}
+      }
+    },
+    "frontend/ui/payloadGuard.js": {
+      "components": ["expectObject"],
+      "register": "TRACKING",
+      "verification": {
+        "web": {"status": "verified", "evidence": "Used by the search core on the browser Custom Entry page."},
+        "ios": {"status": "unverified", "evidence": "Pure JavaScript, moved from expo/app/data with a re-export; native transport tests pass."},
+        "android": {"status": "unverified", "evidence": "Pure JavaScript; native transport tests pass."}
+      }
+    },
+    "frontend/pages/useManualEntryForm.js": {
+      "components": ["useManualEntryForm"],
+      "register": "TRACKING",
+      "verification": {
+        "web": {"status": "verified", "evidence": "Drives the browser /create island: options, parent search and submit."},
+        "ios": {"status": "verified", "evidence": "Same hook drives native SearchScreen create-entry mode, captured on the iPhone 16 Pro simulator before the mechanical extraction; JS tests pass."},
+        "android": {"status": "unverified", "evidence": "Not verified on an emulator."}
+      }
+    },
     "frontend/ui/homeTransportCore.js": {
       "components": [
         "createRemoteHomeActions",
@@ -8225,6 +8252,10 @@
     "frontend/ui/mountProgressPage.jsx": {
       "register": "PROGRESS",
       "purpose": "Mount ProgressPageView on /progress over the Django heading, loading the list and season breakdowns from same-origin /api/v1 and opening shows by their detail URL."
+    },
+    "frontend/pages/mountManualEntry.jsx": {
+      "register": "TRACKING",
+      "purpose": "Mount the shared ManualEntryView on /create: the signed-in cookie session and CSRF token supply the same search transport the native app uses, so parent search, options and saving behave identically."
     },
     "frontend/ui/mountRatingScaleEditor.jsx": {
       "register": "RATING",
