@@ -5543,12 +5543,12 @@
           "evidence": "Not used on web, which draws the tones in controls.css; scripts/buttonTones.test.mjs compares them."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "PENDING"
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): component gallery, dark theme, every tone but danger-deep."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "PENDING"
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): component gallery, dark theme, every tone but danger-deep."
         }
       }
     },

@@ -91,6 +91,7 @@ html.custom {
   --button-action: var(--color-accent); --button-action-hover: color-mix(in srgb, var(--color-accent) 85%, black); --button-on-action: var(--color-accent-contrast);
   --button-surface: color-mix(in srgb, var(--color-surface) 88%, var(--color-text)); --button-surface-border: color-mix(in srgb, var(--color-surface) 75%, var(--color-text));
   --button-quiet: var(--color-text); --button-quiet-border: var(--button-surface-border); --button-link: var(--color-accent);
+  --button-danger-text: color-mix(in srgb, #ef4444 50%, var(--color-text));
 }
 a.ui-button { display: block; box-sizing: border-box; text-align: center; text-decoration: none; }
 a.ui-button:hover { text-decoration: none; }
@@ -99,7 +100,7 @@ a.ui-button:hover { text-decoration: none; }
 .ui-button:hover:not(:disabled) { background: var(--button-action-hover); }
 .ui-button:disabled { opacity: .5; cursor: not-allowed; }
 .ui-button:focus-visible { outline: 2px solid var(--ui-control-focus); outline-offset: 2px; }
-.ui-button.ui-button-danger { background: transparent; color: var(--color-error-text); border-color: var(--color-surface-border); }
+.ui-button.ui-button-danger { background: transparent; color: var(--button-danger-text, var(--color-error-text)); border-color: var(--color-surface-border); }
 .ui-button-danger:hover:not(:disabled) { background: var(--color-surface-hover); }
 .ui-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; min-width: 0; }
 .ui-heading > .ui-button, .ui-heading > .ui-form { width: auto; }
@@ -353,7 +354,7 @@ html:is(.glass, .custom) .ui-button:is(.ui-button-tone-surface, .ui-button-secon
 .ui-button.ui-button-tone-ghost { background: transparent; color: var(--button-quiet); border-color: var(--button-quiet-border); }
 .ui-button.ui-button-tone-text { background: transparent; color: var(--button-link); border-color: transparent; }
 .ui-button.ui-button-tone-ghost:hover:not(:disabled), .ui-button.ui-button-tone-text:hover:not(:disabled) { background: var(--button-surface); }
-.ui-button.ui-button-tone-ghost-danger { background: transparent; color: var(--color-error-text); padding-inline: 0.5rem; }
+.ui-button.ui-button-tone-ghost-danger { background: transparent; color: var(--button-danger-text, var(--color-error-text)); padding-inline: 0.5rem; }
 .ui-button.ui-button-tone-ghost-danger:hover:not(:disabled) { background: color-mix(in oklab, var(--color-red-600, oklch(57.7% 0.245 27.325)) 20%, transparent); }
 
 /* Focus indication is for keyboard users only. React Native Web's `focused`

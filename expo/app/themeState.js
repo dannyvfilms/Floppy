@@ -210,6 +210,7 @@ export function buttonThemeFor({ theme, tokens }) {
     action: accent, actionPressed: mixColors(accent, '#000000', 0.15), onAction: accentContrast,
     surfaceStrong: mixColors(surface, text, 0.12), surfaceMuted: mixColors(surface, text, 0.23),
     surfaceBorder: border, border, textSecondary: text, link: accent,
+    dangerText: mixColors(text, '#ef4444', 0.5),
   };
 }
 

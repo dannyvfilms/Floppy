@@ -43,6 +43,15 @@ test('a custom palette colours the buttons from its own colours, light or dark',
   assert.deepEqual([buttonTone('primary').background, buttonTone('primary').text], ['#0b6e4f', '#ffffff']);
   assert.equal(buttonTone('text').text, '#0b6e4f');
   assert.ok(contrast(buttonTone('surface').text, buttonTone('surface').background) >= 4.5);
+  for (const [surface, text] of [['#fffaf0', '#1a1a1a'], ['#ffffff', '#1f2937'], ['#2a2f35', '#f3f4f6'], ['#101018', '#ffffff']]) {
+    const mine = themeOf('custom', { ...custom, surface, text });
+    setButtonTheme(() => mine);
+    for (const tone of ['surface', 'ghost', 'ghost-danger']) {
+      const { background, text: label } = buttonTone(tone);
+      const ratio = contrast(label, background === 'transparent' ? surface : background);
+      assert.ok(ratio >= 4.5, `${tone} on ${surface}: ${ratio.toFixed(2)}`);
+    }
+  }
 });
 
 test('the web draws the same tones from theme variables', async () => {
@@ -50,6 +59,9 @@ test('the web draws the same tones from theme variables', async () => {
   for (const tone of BUTTON_TONES.filter(name => name !== 'primary')) {
     assert.match(css, new RegExp(`\\.ui-button\\.ui-button-tone-${tone}(,[^{]*)? \\{[^}]*background: [^}]*color: |\\.ui-button\\.ui-button-tone-${tone}(,[^{]*)? \\{[^}]*color: [^}]*background: `), tone);
   }
+  // The danger label is the same mix as buttonThemeFor's: a fixed red vanishes on a light custom palette.
+  assert.match(css, /html\.custom \{[^}]*--button-danger-text: color-mix\(in srgb, #ef4444 50%, var\(--color-text\)\)/);
+  assert.match(css, /\.ui-button-tone-ghost-danger \{[^}]*color: var\(--button-danger-text, var\(--color-error-text\)\)/);
   const web = await readFile(join(root, 'frontend/ui/Button.web.jsx'), 'utf8');
   assert.doesNotMatch(web, /palette|borderColor|#[0-9a-f]{3,6}\b/i, 'web colours belong in controls.css');
 });
