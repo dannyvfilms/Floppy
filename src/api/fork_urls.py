@@ -1257,6 +1257,11 @@ urlpatterns = [
         name="api_statistics_overview",
     ),
     re_path(
+        r"^statistics/streak-rankings/?$",
+        fork_views_statistics.StatisticsStreakRankingsView.as_view(),
+        name="api_statistics_streak_rankings",
+    ),
+    re_path(
         r"^statistics/preferences/?$",
         fork_views_statistics.StatisticsPreferencesView.as_view(),
         name="api_statistics_preferences",
