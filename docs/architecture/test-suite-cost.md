@@ -1079,7 +1079,7 @@ gap and it should be reported.
 | "Migrated test database" job | once per run when the key is new; otherwise a restore plus a `migrate` that must apply nothing |
 | CI test shards and browser job | only when the saved database is missing, damaged or keyed differently |
 | `Migration, MCP and script checks` (hygiene `--strict`, missing-migration check) | every run |
-| `OAuth (PostgreSQL)` | every run, on PostgreSQL |
+| `PostgreSQL (…)`, two jobs | every run, on PostgreSQL |
 | `coverage.yml` shards | every run (reuse is not set there) |
 | `Upgrade (sqlite)` and `Upgrade (postgres)` | every run, with retained user data |
 | image smoke | every run, cold boot of a real database |
