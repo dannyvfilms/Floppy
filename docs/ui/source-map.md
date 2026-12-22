@@ -893,7 +893,8 @@ The artist relation and album grids are React islands over server-rendered fallb
 - `src/templates/app/components/detail_music_album_track_rows.html` (one page of album track rows plus the scroll trigger that loads the next page from `music_album_track_rows`; links in later pages return to the album page)
 - `src/templates/app/components/music_repair_poll.html` (hidden poller on an artist, album or track page while its background repair runs; reloads the page when `music_repair_status` reports it finished, or follows a merge to the surviving album or artist)
 - `src/templates/app/components/detail_music_album_activity_subtitle.html`
-- `src/templates/app/components/detail_music_artist.html`
+- `src/templates/app/components/detail_music_artist.html` (superuser-only "Merge albums" button beside the Discography heading; ordinary layout unchanged for everyone else)
+- `frontend/ui/mountAlbumMergeIsland.jsx` (web adapter: the Merge albums button and modal over the artist page, using the shared `AlbumMergePicker` and the `/api/v1` album-merge endpoints; mounted from `detail_music_artist.html` for superusers).
 - `src/templates/app/components/detail_music_track.html`
 - `src/templates/app/components/detail_music_track_actions.html`
 - `src/templates/app/components/detail_music_track_button.html`
@@ -902,7 +903,7 @@ The artist relation and album grids are React islands over server-rendered fallb
 - `src/templates/app/music_album_detail.html`
 - `frontend/pages/MusicView.jsx` (React page states and tabs for MusicScreen, album and relation grid slots for both browser islands)
 - `frontend/ui/MusicAlbumCard.jsx`
-- `frontend/ui/MusicParts.jsx` (ArtistPage, AlbumPage, TrackPage and ShowPage for MusicScreen)
+- `frontend/ui/MusicParts.jsx` (shared ArtistPage, AlbumPage, TrackPage and ShowPage imported by MusicScreen. Expo MusicParts supplies row and editor adapters only.)
 - `frontend/ui/MusicRelationCard.jsx`
 - `frontend/ui/mountMusicAlbums.jsx`
 - `frontend/ui/mountMusicRelations.jsx`
@@ -2037,3 +2038,7 @@ Up Next cards (Home episode feed) now open the queued episode's page on click an
 Statistics first-load payload: `frontend/ui/mountStatisticsSummary.jsx` reads the page's `detailUrl` through `frontend/ui/statisticsDetail.web.js` (web-only fetch adapter) and merges answers with `frontend/ui/statisticsDeferred.mjs`; `StatisticsActivity.jsx` and `StatisticsRankings.jsx` call the optional loaders on the model (`requestDailyHours`, `requestInterestMode`). Heat maps arrive compact and are rebuilt by `expandHeatmap` in `statisticsActivityData.js`. See `docs/architecture/statistics-payload.md`.
 
 Statistics streak rankings: `frontend/ui/StatisticsInsights.jsx` (`Streak`, `StreakDrilldown`) asks the model's `insights.requestStreakRankings` for a type's ranked rows when its drill-down opens and shows "Loading…" until they arrive. Web supplies the loader from `mountStatisticsSummary.jsx`; Expo from `expo/app/screens/StatisticsScreen.jsx` through `loadStreakRankings` in `expo/app/data/statisticsTransportCore.js`. Both merge with `mergeStreaks` in `statisticsDeferred.mjs`.
+
+- 2026-12-21 `frontend/ui/MusicParts.jsx` `ArtistMoreMenu` (More actions menu holding Merge albums) and the grouped-row `AlbumMergePicker`; `expo/app/components/AdaptivePresentationSheet.jsx` header title alignment (#1714).
+- `expo/app/components/AdaptivePresentationSheet.jsx`: editor toolbar line geometry fixed (44 pt line, 20 pt top inset, regular `Button` primary).
+- `expo/app/components/AdaptivePresentationSheet.jsx`: Android editor layout (left title, footer text buttons).
