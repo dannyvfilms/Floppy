@@ -299,6 +299,12 @@ was 120s. Fixture creation now runs inside
 still writes through the API, where the signals run. The same module fell from
 86s to 18.7s on one machine (106 tests).
 
+Since December 2026 the library is built in `setUpTestData`, once per class,
+instead of before each of about 1,800 tests. Django hands every test its own copy
+of the objects and rolls its writes back. The 90 modules that use the base class
+fell from 493 to 219 CPU seconds on one machine. A subclass that adds rows most
+of its tests read should do the same.
+
 Ordinary test settings now guard CPython socket audit events as well as
 requests. External DNS, TCP and UDP fail before I/O, including aiohttp and
 standard-library HTTP clients. Loopback and Unix sockets remain available.
