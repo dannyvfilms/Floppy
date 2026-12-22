@@ -9,6 +9,7 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { parse } from '@babel/parser';
 import { build } from 'esbuild';
+import { shapedButtons } from './templateButtons.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 
@@ -67,12 +68,18 @@ test('server-rendered buttons share the corner, and only a custom theme changes 
   const css = await readFile(join(root, 'frontend/ui/controls.css'), 'utf8');
   assert.match(css, /\.ui-button \{[^}]*border-radius: var\(--button-radius, \.375rem\);/);
   assert.match(css, /html\.custom \{ --button-radius: var\(--theme-radius\); \}/);
-  // No other button rule may set a corner; only the icon-only circles do. `.ui-button-flat` is the one known
-  // exception until the hand-written template buttons beside it are migrated.
+  // No other button rule may set a corner; only the icon-only circles do.
   const reshaping = [...css.matchAll(/([^{}]*\.ui-button[^{}]*)\{[^{}]*border-radius:\s*([^;}]+)/g)]
-    .filter(([, selector, value]) => !selector.includes('ui-button-icon-only') && !selector.includes('ui-button-flat') && !value.includes('--button-radius'))
+    .filter(([, selector, value]) => !selector.includes('ui-button-icon-only') && !value.includes('--button-radius'))
     .map(([, selector]) => selector.trim());
   assert.deepEqual(reshaping, []);
+});
+
+test('hand-written template buttons use the shared corner', async () => {
+  const css = await readFile(join(root, 'src/static/css/input.css'), 'utf8');
+  assert.match(css, /\.ui-corner \{\s*border-radius: var\(--button-radius, 0\.375rem\);/);
+  const offenders = (await shapedButtons(root)).map(({ file, line }) => `${file}:${line}`);
+  assert.deepEqual(offenders, [], 'Use `ui-corner`, not a themed `rounded*` class, on a template button (F-SHAPE)');
 });
 
 async function sources(directory) {

@@ -86,7 +86,7 @@
                       <span>{% trans "Lists" %}</span>
                     </a>
                     <button type="button" x-show="pinnedLists.length" x-cloak
-                            class="mr-1 p-1 rounded-md text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-hover-dim)] cursor-pointer{% if request.path != lists_url %} pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus:opacity-100{% endif %}"
+                            class="mr-1 p-1 ui-corner text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-hover-dim)] cursor-pointer{% if request.path != lists_url %} pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus:opacity-100{% endif %}"
                             :class="pinnedLists.some(item => item.url === window.location.pathname) && 'pointer-fine:opacity-100'"
                             :aria-expanded="listsOpen.toString()" aria-label="{% translate 'Pinned lists' %}"
                             @click="toggleLists()">
@@ -103,7 +103,7 @@
                         <span class="truncate" x-text="item.name"></span>
                       </a>
                       <div class="relative shrink-0 mr-2" x-data="{ menu: false }" @click.outside="menu = false" @keydown.escape="menu = false">
-                        <button type="button" class="p-1 rounded-md cursor-pointer text-[var(--color-text-muted)] pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus:opacity-100" :aria-expanded="menu.toString()" aria-label="{% translate 'List options' %}" @click="menu = !menu">
+                        <button type="button" class="p-1 ui-corner cursor-pointer text-[var(--color-text-muted)] pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus:opacity-100" :aria-expanded="menu.toString()" aria-label="{% translate 'List options' %}" @click="menu = !menu">
                           {% include "app/icons/ellipsis.svg" with classes="w-4 h-4" %}
                         </button>
                         <div x-show="menu" x-cloak class="absolute right-0 bottom-full z-50 mb-1 w-44 bg-[var(--color-surface-strong)] rounded-md shadow-lg border border-gray-700">

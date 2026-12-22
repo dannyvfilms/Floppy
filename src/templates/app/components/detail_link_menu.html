@@ -5,7 +5,7 @@
      @mouseleave="if (!linksPinned) linksOpen = false"
      @keydown.escape.window="linksOpen = false; linksPinned = false"
      @click.outside="linksOpen = false; linksPinned = false">
-  <button class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"
+  <button class="inline-flex h-11 w-full items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"
           title="{% translate "View source and external links" %}"
           aria-haspopup="true"
           :aria-expanded="linksOpen.toString()"

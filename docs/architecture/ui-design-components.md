@@ -419,7 +419,7 @@ with one value.
 | Element | Radius |
 | --- | --- |
 | Chips, badges, segmented control outer, switches | `pill` |
-| Buttons | `sm` (6; a custom theme's radius overrides) on every platform, set by the shared `Button` and not by the screen: screen palettes declare no `radius` and `scripts/buttonShape.test.mjs` fails if one does. Never a pill. Icon-only controls may be circles (C-ACTION.4) |
+| Buttons | `sm` (6; a custom theme's radius overrides) on every platform, set by the shared `Button` and not by the screen: screen palettes declare no `radius` and `scripts/buttonShape.test.mjs` fails if one does. A hand-written template button uses `ui-corner`, never a `rounded*` class (those take the theme's card radius); the same test enforces it. Never a pill. Icon-only controls may be circles (C-ACTION.4) |
 | Inputs | `sm` web/iOS; Android outlined field 4 |
 | Media artwork in cards | `sm` (posters) |
 | Cards, metric tiles | `lg` |
