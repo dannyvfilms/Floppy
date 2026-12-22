@@ -21,7 +21,7 @@ def _video_evidence_label(evidence):
         "position_bound": gettext("From the YouTube position"),
         "lowest_bar": gettext("Opened briefly"),
         "profile_duration": gettext("Your usual watch time"),
-        "profile_gap": gettext("Your usual gap between videos"),
+        "profile_gap": gettext("Usual gap between videos"),
         "profile_completion": gettext("How much you usually watch"),
         "nearby_shorts": gettext("Watched among Shorts"),
         "playback_interval": gettext("Until the next video"),
@@ -31,7 +31,7 @@ def _video_evidence_label(evidence):
         "daily_profile": gettext("Your usual daily total"),
         "other_video": gettext("Until something else played"),
         "runtime": gettext("From the video's length"),
-        "short_cap": gettext("Shorts count up to 90 seconds"),
+        "short_cap": gettext("Capped at 90 seconds"),
     }
     # Each step adds its reason after the one it changed, so the last one set the time.
     return next((labels[reason] for reason in reversed(evidence) if reason in labels), "")

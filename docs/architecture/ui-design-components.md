@@ -632,7 +632,7 @@ between every item. Width: max(trigger width, 200), max 320.
 - Choose: info, navigation, value, switch, editable, management or expandable row (C-ROW.4).
 - Must: one heading per group. No section title sits over a group label; explanation is a footer under the group.
 - Must: rows are separated by dividers, and a group with nothing in it says so in a row ("No additional settings"), not in a subtitle.
-- Must: a row's subtitle (`detail`) is written to fit one line on a phone at the default text size: about 30 characters beside a value, 45 without one. Never stack facts as lines or clip the text to make it fit (C-ROW.5).
+- Must: a row's subtitle (`detail`) is written to fit one line on a phone at the default text size: about 25 characters beside a value, 45 without one. Never stack facts as lines or clip the text to make it fit (C-ROW.5).
 - Must: explanatory text under a group is at most two lines on a phone (about 100 characters); longer text is cut to two lines with "More".
 - Must: all labels in a group start on the same x; the whole row is the target of a switch or navigation row.
 - Must: no card inside a group.

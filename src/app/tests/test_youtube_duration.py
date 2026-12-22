@@ -112,7 +112,7 @@ class YouTubeDurationTests(TestCase):
         ):
             label = _video_evidence_label([reason])
             self.assertTrue(label, reason)
-            self.assertLessEqual(len(label), 30, label)
+            self.assertLessEqual(len(label), 27, label)
         self.assertEqual(_video_evidence_label(["runtime", "sync_window"]), "Fits the time between syncs")
         self.assertEqual(_video_evidence_label(["unknown"]), "")
 
