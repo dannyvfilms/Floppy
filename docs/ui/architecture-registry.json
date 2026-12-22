@@ -495,7 +495,7 @@
           "action"
         ],
         "kind": "composition",
-        "reuse": "Button in the ghost tone with a chevronLeft icon, named after the screen it returns to, in the sheet header's leading slot"
+        "reuse": "The presenter's own Close control with a chevronLeft glyph and no text, in the sheet header's leading slot; the parent title is the accessible name"
       },
       "verification": {
         "web": {
