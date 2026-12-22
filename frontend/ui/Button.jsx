@@ -2,7 +2,6 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from './Icon';
 import { Spinner } from './Spinner';
-import { themeRadius } from './themeRadius';
 
 const defaultTones = {
   primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
@@ -67,7 +66,7 @@ export function Button({
         borderWidth: large ? 0 : 1,
         // The button owns its corner (F-SHAPE), so no screen can reshape it: the theme's small radius, 6 by
         // default. Only an icon-only control takes the caller's radius, to be a circle.
-        borderRadius: iconOnly ? palette.radius ?? 6 : themeRadius(palette),
+        borderRadius: iconOnly ? palette.radius ?? 6 : palette.radiusSmall ?? 6,
         opacity: disabled ? 0.5 : 1,
         paddingVertical: large ? 12 : size === 'sm' ? 6 : 8,
         // A caller that fits a value into a measured space (a date on a narrow row) may tighten the sides.

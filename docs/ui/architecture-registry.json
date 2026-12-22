@@ -4843,27 +4843,6 @@
   },
   "legacy": {},
   "logic": {
-    "frontend/ui/themeRadius.js": {
-      "components": [
-        "themeRadius"
-      ],
-      "purpose": "The corner a shared Button takes: the theme's radius.",
-      "register": "FORM-CONTROLS",
-      "verification": {
-        "web": {
-          "status": "verified",
-          "evidence": "Chromium: metadata editor buttons."
-        },
-        "ios": {
-          "status": "unverified",
-          "evidence": "Not used on iOS."
-        },
-        "android": {
-          "status": "unverified",
-          "evidence": "No emulator run."
-        }
-      }
-    },
     "frontend/ui/fieldLocks.js": {
       "components": [
         "useFieldLocks",
@@ -6018,50 +5997,6 @@
     }
   },
   "platform": {
-    "frontend/ui/themeRadius.web.js": {
-      "kind": "adapter",
-      "components": [
-        "themeRadius"
-      ],
-      "register": "FORM-CONTROLS",
-      "purpose": "The corner a shared Button takes: the theme's radius.",
-      "verification": {
-        "web": {
-          "status": "verified",
-          "evidence": "Chromium: metadata editor buttons."
-        },
-        "ios": {
-          "status": "unverified",
-          "evidence": "Not used on iOS."
-        },
-        "android": {
-          "status": "unverified",
-          "evidence": "No emulator run."
-        }
-      }
-    },
-    "frontend/ui/themeRadius.native.js": {
-      "kind": "adapter",
-      "components": [
-        "themeRadius"
-      ],
-      "register": "FORM-CONTROLS",
-      "purpose": "The corner a shared Button takes: the theme's radius.",
-      "verification": {
-        "web": {
-          "status": "unverified",
-          "evidence": "Not used on web."
-        },
-        "ios": {
-          "status": "verified",
-          "evidence": "iOS Simulator: Tracking sheet buttons."
-        },
-        "android": {
-          "status": "unverified",
-          "evidence": "No emulator run."
-        }
-      }
-    },
     "frontend/ui/systemConfirm.web.js": {
       "kind": "adapter",
       "register": "REVIEWS",
@@ -8079,6 +8014,18 @@
     "frontend/ui/mountEditionPicker.jsx": {
       "register": "ARTWORK",
       "purpose": "Browser mount for the shared edition picker over the existing search and selection forms."
+    },
+    "frontend/ui/mountAlbumMergeIsland.jsx": {
+      "register": "MUSIC",
+      "purpose": "Browser adapter for the superuser-only Merge albums action: mounts the shared AlbumMergePicker in a modal over the artist page and calls the same /api/v1 album-merge endpoints as the app, with the session cookie and CSRF token.",
+      "design": {
+        "families": [
+          "selection",
+          "confirmation"
+        ],
+        "kind": "composition",
+        "reuse": "DropdownMenu and DropdownItem carry the More actions command; RatingSheet presents the shared AlbumMergePicker and ConfirmDialog confirms the merge, no new control"
+      }
     },
     "frontend/ui/mountMarkdownIslands.jsx": {
       "register": "NOTES",
