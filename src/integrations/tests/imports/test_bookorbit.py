@@ -6,12 +6,11 @@ from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
-from django.test import RequestFactory, TestCase, override_settings
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django_celery_beat.models import PeriodicTask
 from PIL import Image
 
-from app.image_cache import rewrite_payload_images
 from app.models import (
     Book,
     BookListeningSession,
@@ -156,15 +155,13 @@ class BookOrbitImporterTests(TestCase):
         self.assertEqual((item.series_name, item.series_position), ("The Saga", 2.5))
 
     def test_home_card_covers_are_full_addresses_for_the_app(self):
-        payload = rewrite_payload_images(
-            {"image": {"src": f"/covers/{'a' * 64}.jpg"}},
-            request=RequestFactory().get("/", HTTP_HOST="testserver:8000"),
-        )
+        self._sync(self._offer_details())
+        self.client.force_login(self.user)
 
-        self.assertEqual(
-            payload["image"]["src"],
-            f"http://testserver:8000/covers/{'a' * 64}.jpg",
-        )
+        response = self.client.get("/api/v1/home/?presentation=1&limit=14")
+
+        self.assertContains(response, '"src":"http://testserver/covers/')
+        self.assertNotContains(response, '"src":"/covers/')
 
     def test_an_earlier_import_is_filled_in_without_touching_progress(self):
         self._sync(_book(1, "reading", file_format="m4b"))
