@@ -773,9 +773,12 @@ Status: `Partial / coexisting` — browser rows remain server-owned; Expo render
 
 For a new completed entry at a permanent address, `src/app/identity_track_forms.py` contributes signed intent and edition fields to `src/app/track_modal_views.py` and routes the validated form in `src/app/save_views.py`. Expo's `DetailFeatures.jsx` supplies the same fields to TrackForm. Its `mediaCardTransport.js` uses the record’s authorized watch endpoint and operation ID. Both adapters use the ordinary tracker save when a viewer marks a movie Completed with an empty end date.
 
-Tracking form rows: `frontend/ui/TrackDialog.jsx` applies the rules in `frontend/ui/trackWhen.js`; `frontend/ui/TrackForm.jsx` lays out the two groups; `frontend/ui/PeopleRow.jsx` is the With row. The server names the groups and says whether people can be added (`labels`, `people` in `src/app/track_modal_views.py`).
+- `frontend/ui/trackWhen.js` (the When row's rules, applied by `TrackDialog.jsx` for the two groups `TrackForm.jsx` lays out)
+- `frontend/ui/PeopleRow.jsx` (the With row of the Tracking form)
+- `frontend/ui/WatchTogether.jsx` (Home prompt, Access settings list)
+- `frontend/ui/watchTogetherApi.js` (its transport, over `src/api/fork_views_watch_together.py` and `src/app/services/watch_together.py`)
 
-Watched together: `frontend/ui/WatchTogether.jsx` (Home prompt, Access settings list) and `frontend/ui/watchTogetherApi.js`, over `src/api/fork_views_watch_together.py` and `src/app/services/watch_together.py`.
+Tracking form groups: the server names the groups and says whether people can be added (`labels`, `people` in `src/app/track_modal_views.py`).
 
 TrackForm keeps the accepted tabbed dialog and field composition. Date shortcuts retain runtime pairing, and mountTrackForm submits the normalized payload and watches episode popup state. SelectField retains its original filter chevron with additive style props for other consumers. Existing ownership and retirement conditions remain; browser interaction coverage and native runtime are distinct checks.
 

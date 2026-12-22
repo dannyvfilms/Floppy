@@ -301,13 +301,15 @@ def shared_item_ids(user, name):
 
 def people_tags(user):
     """Return the "With Sam" filters, offered beside the person's own tags."""
-    names = set(
-        SharedWatch.objects.filter(sender=user).values_list("recipient__username", flat=True)
-    ) | set(
-        SharedWatch.objects.filter(recipient=user, state=SharedWatch.State.ACCEPTED).values_list(
-            "sender__username", flat=True
-        )
-    )
+    rows = SharedWatch.objects.filter(
+        Q(sender=user) | Q(recipient=user, state=SharedWatch.State.ACCEPTED)
+    ).order_by()
+    names = {
+        recipient if sender_id == user.pk else sender
+        for sender_id, sender, recipient in rows.values_list(
+            "sender_id", "sender__username", "recipient__username"
+        ).distinct()
+    }
     return [f"{TAG_PREFIX}{name}" for name in sorted(names, key=str.casefold)]
 
 

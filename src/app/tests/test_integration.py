@@ -521,6 +521,8 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
     def shared_date_values(self, dialog):
         """Return every set date field as a datetime, read from its button name."""
         buttons = dialog.get_by_role("button", name=re.compile(r"^(Start|End) date:"))
+        # A menu that is still fading out hides the form from the accessibility tree.
+        expect(buttons.first).to_be_visible()
         values = []
         for index in range(buttons.count()):
             text = buttons.nth(index).get_attribute("aria-label").split(":", 1)[1]
@@ -1458,9 +1460,15 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
 
         # Escape closes an open menu, not the form behind it.
         modal.get_by_role("button", name=re.compile(r"^When:")).click()
+        expect(self.page.get_by_role("radio").first).to_be_visible()
         self.page.keyboard.press("Escape")
         expect(self.page.get_by_role("radio")).to_have_count(0)
         self.expect_when(modal, "Just finished")
+
+        # From a text field, Escape closes the form once, as it always has.
+        modal.get_by_role("textbox", name="Notes").click()
+        self.page.keyboard.press("Escape")
+        expect(self.page.get_by_role("dialog")).to_have_count(0)
 
     @patch("app.models.Item.fetch_releases")
     @patch("app.providers.services.get_media_metadata")
