@@ -310,7 +310,8 @@ class SkippingIsReachableOnlyThroughTheDecisionTests(unittest.TestCase):
     def test_shards_skip_only_on_a_successful_reuse_decision(self):
         self.assertEqual(
             squash(shard_job()["if"]),
-            "${{ !cancelled() && needs.docs_scope.outputs.docs_only != 'true' && "
+            "${{ !cancelled() && needs.quick_checks.result == 'success' && "
+            "needs.docs_scope.outputs.docs_only != 'true' && "
             "!(needs.reuse_decision.result == 'success' && "
             "needs.reuse_decision.outputs.decision == 'reuse') }}",
         )

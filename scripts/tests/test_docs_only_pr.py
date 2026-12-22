@@ -155,6 +155,7 @@ class WiringTests(unittest.TestCase):
     def test_a_new_job_is_classified(self):
         other = {
             "docs_scope",
+            "quick_checks",
             "docs_checks",
             "reuse_decision",
             "baseline_note",
@@ -199,6 +200,7 @@ class RollUpTests(unittest.TestCase):
                     "GITHUB_OUTPUT": str(output),
                     "DOCS_ONLY": "true",
                     "SCOPE_RESULT": scope,
+                    "QUICK_RESULT": "success",
                     "DOCS_RESULT": docs,
                     "SHARD_RESULT": shards,
                     "MIGRATION_RESULT": migration,
