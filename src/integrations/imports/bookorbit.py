@@ -24,6 +24,7 @@ import app
 from app import cache_utils, local_covers
 from app.models import MediaTypes, Sources, Status
 from app.providers import services
+from app.services.metadata_fallback import has_synopsis
 from app.services.synced_status import keep_held_status
 from integrations import import_progress
 from integrations.imports.helpers import (
@@ -288,7 +289,7 @@ class BookOrbitImporter(ReadingServerImporter):
             item.series_position = _series_position(book.get("seriesIndex"))
             fields += ["series_name", "series_position"]
 
-        if not (item.synopsis or custom.get("synopsis")):
+        if not (has_synopsis(item.synopsis) or has_synopsis(custom.get("synopsis"))):
             synopsis = _plain_text(self.client.book(book["id"]).get("description"))
             if synopsis:
                 item.synopsis = synopsis

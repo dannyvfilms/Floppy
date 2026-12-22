@@ -159,6 +159,8 @@ class BookOrbitImporterTests(TestCase):
         entry = self._entry("Book 1")
         entry.score = 7
         entry.save()
+        # What opening the bare book's page leaves behind.
+        Item.objects.update(synopsis="No synopsis available.")
 
         counts, _ = self._sync(self._offer_details())
 
@@ -167,6 +169,7 @@ class BookOrbitImporterTests(TestCase):
         self.assertEqual(counts["skipped"], 1)
         self.assertTrue(entry.item.image.startswith("/covers/"))
         self.assertEqual(entry.item.series_name, "The Saga")
+        self.assertEqual(entry.item.synopsis, "A fine tale & more.")
 
     def test_details_already_on_the_item_are_kept(self):
         self._sync(_book(1, "reading", file_format="m4b"))
