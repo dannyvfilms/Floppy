@@ -135,7 +135,7 @@ export function RowGroup({ title, accessory, intro, note, headingLevel = 4, test
   </View>;
 }
 
-// Explanatory text is at most two lines; anything longer waits behind More (C-ROW). The line
+// Explanatory text is one line on a phone (C-ROW); approved longer text shows two, then More. The line
 // length is estimated from the measured width, so it works the same on web and native.
 export function Explanation({ style, moreColor, children, length = typeof children === 'string' ? children.length : 0, ...props }) {
   const [width, setWidth] = useState(0);

@@ -19,6 +19,7 @@ import { TrackTabs, trackTabItems } from './TrackFormTabs';
 import { RowGroup, GroupColumns, GroupedRow, GroupedSelectRow, GroupedTextRow } from './GroupedRows';
 import { PeopleRow } from './PeopleRow';
 import { WHEN_LABELS, whenKind, whenNote, whenOptions } from './trackWhen';
+import { sharedNote } from './watchTogetherApi';
 import { scoreInputToStored, validateTrackValues } from './mediaCardForms';
 import { actionIcons } from './actionIcons';
 import { TrackDateRow } from './TrackDateRow';
@@ -380,13 +381,7 @@ export function TrackForm({
   } else {
     while (trackingRows.length < aboutRows.length - 1) trackingRows.push(aboutRows.shift());
   }
-  const asked = people.filter(person => !person.always).map(person => person.name).join(', ');
-  const added = people.filter(person => person.always).map(person => person.name).join(', ');
-  const peopleNote = [
-    added && (labels.people?.added || 'Also added for %s.').replace('%s', () => added),
-    asked && (labels.people?.asked || '%s will be asked first.').replace('%s', () => asked),
-    people.length && (labels.people?.private || 'Your score and notes stay yours.'),
-  ].filter(Boolean).join(' ');
+  const peopleNote = sharedNote(people, labels.people);
   const about = ABOUT_KINDS[model?.mediaType] || 'watch';
   const aboutTitle = labels.about?.[about] || ABOUT_TITLES[about];
   const notes = (model?.fields || []).filter(field => field.name === 'notes').map(field => <MarkdownNotes

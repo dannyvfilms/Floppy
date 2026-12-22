@@ -21,15 +21,16 @@ export const WHEN_LABELS = {
   dates: 'Chosen dates',
   planned: 'Not yet',
   none: 'Not set',
+  // One line each on a phone (C-ROW.9): 44 characters at most, date included.
   notes: {
     planned: 'Saved to your plans, with no dates.',
-    completed: 'Completed on %s. It will appear in History that day.',
-    completedNoDate: "Counts as completed. It won't appear in History without a date.",
-    droppedNoDate: "Dropped, with no date. It won't appear in History.",
+    completed: 'Appears in History on %s.',
+    completedNoDate: 'Completed, but not shown in History.',
+    droppedNoDate: 'Dropped, but not shown in History.',
     dropped: 'Dropped on %s.',
     paused: 'Paused. Dates stay as they are.',
-    session: 'Logs a session on %s. The game stays in progress.',
-    progress: 'In progress. End is filled when you finish.',
+    session: 'Adds a session. The game stays in progress.',
+    progress: 'End is filled in when you finish.',
   },
 };
 

@@ -1448,7 +1448,7 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         self.assertGreaterEqual(end_ms, before - 60 * 1000)
         self.assertLessEqual(end_ms, after + 1000)
         self.assertEqual(end_dt - start_dt, timedelta(minutes=95))
-        expect(modal.get_by_text(re.compile(r"^Completed on "))).to_be_visible()
+        expect(modal.get_by_text(re.compile(r"^Appears in History on "))).to_be_visible()
 
         # A start of the user's own is kept when they finish (#1243).
         modal = self._open_new_movie_tracker()

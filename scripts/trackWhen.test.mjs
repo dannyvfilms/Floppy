@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changeValue, chooseWhen, lateRuntime, openWhen, whenNote, whenOptions } from '../frontend/ui/trackWhen.js';
+import { changeValue, chooseWhen, lateRuntime, openWhen, WHEN_LABELS, whenNote, whenOptions } from '../frontend/ui/trackWhen.js';
+import { SHARED_NOTES, sharedNote } from '../frontend/ui/watchTogetherApi.js';
 import { durationToMinutes } from '../frontend/ui/trackDuration.js';
 
 const NOW = new Date(2026, 11, 22, 11, 1);
@@ -111,9 +112,19 @@ test('the current choice is always listed, and the note says what is saved', () 
   assert.deepEqual(whenOptions(opened.state, MOVIE, opened).map(option => option.value), ['planned', 'done', 'now', 'release', 'forgot']);
   assert.match(whenNote(opened.state, MOVIE, opened), /plans/);
   const forgot = run(MOVIE, planning, 'forgot');
-  assert.match(whenNote(forgot.state, MOVIE, forgot), /won't appear in History/);
+  assert.match(whenNote(forgot.state, MOVIE, forgot), /not shown in History/);
   const played = run(GAME, planning, ['progress', '1h'], 'played');
   assert.match(whenNote(played.state, GAME, played), /stays in progress/);
+});
+
+test('every note fits one line on a phone', () => {
+  const notes = [...Object.values(WHEN_LABELS.notes), ...Object.values(SHARED_NOTES)];
+  for (const note of notes) assert.ok(note.replace('%s', 'Dec 22, 2026').length <= 44, note);
+  const person = always => ({ id: 1, name: 'Sam', always });
+  assert.equal(sharedNote([]), '');
+  assert.equal(sharedNote([person(false), person(false)]), SHARED_NOTES.asked);
+  assert.equal(sharedNote([person(true)]), SHARED_NOTES.added);
+  assert.equal(sharedNote([person(true), person(false)]), SHARED_NOTES.mixed);
 });
 
 test('a date the form worked out moves with the one a person picks', () => {

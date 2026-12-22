@@ -35,3 +35,17 @@ export function invitationDetail(entry, locale) {
   if (Number.isNaN(day.getTime())) return entry.status;
   return `${entry.status}, ${new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', year: 'numeric' }).format(day)}`;
 }
+
+// The names are already in the row, so the note stays one line however many people are picked (C-ROW.9).
+export const SHARED_NOTES = {
+  asked: 'Asked first. Never gets your score or notes.',
+  added: 'Added for them, without score or notes.',
+  mixed: 'Some are asked first. No score or notes.',
+};
+
+export function sharedNote(people, labels) {
+  if (!people.length) return '';
+  const always = people.filter(person => person.always).length;
+  const key = !always ? 'asked' : always === people.length ? 'added' : 'mixed';
+  return labels?.[key] || SHARED_NOTES[key];
+}

@@ -638,7 +638,7 @@ between every item. Width: max(trigger width, 200), max 320.
 - Choose: info, navigation, value, switch, editable, management or expandable row (C-ROW.4).
 - Must: one heading per group. No section title sits over a group label; explanation is a footer under the group.
 - Must: rows are separated by dividers, and a group with nothing in it says so in a row ("No additional settings"), not in a subtitle.
-- Must: explanatory text is at most two lines on a phone (about 100 characters); longer text is cut to two lines with "More".
+- Must: explanatory text under a heading, group or row is one line on a phone (about 44 characters, filled-in names and dates included). Longer text needs the maintainer's approval; approved text is cut to two lines with "More".
 - Must: all labels in a group start on the same x; the whole row is the target of a switch or navigation row.
 - Must: no card inside a group.
 - Must: a trailing placeholder is one to three words that fit on one line beside the label at 390 pt ("Optional", "Enter a name"); it never repeats or explains the label. Longer help is a footer under the group.
@@ -730,8 +730,8 @@ something happened sets its status and dates), it is a select row, not a strip o
 - It is the first row of the group it changes, and its value is always the current choice.
   If the person then edits a row by hand, it says so ("Chosen dates").
 - The rows it changed are tinted for about a second.
-- One line under the group says what saving will do, in plain words. Nothing is filled in on
-  save that the form did not show first.
+- One line under the group, on a phone too, says what saving will do, in plain words. It does not
+  repeat what the rows already show. Nothing is filled in on save that the form did not show first.
 - What the person typed wins over what a choice would work out.
 
 ## C-FEEDBACK — Loading, empty, pending, error, success, unavailable
