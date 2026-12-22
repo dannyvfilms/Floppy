@@ -47,15 +47,11 @@ export function RatingSheet({
   // body's first line because Dialog's header carries only the title.
   if (onPrimary) return <Dialog open={open} title={title} closeLabel={closeLabel} onClose={requestClose} palette={palette}
     actions={footer || <View style={styles.dialogFooter}>
-      <View style={styles.footerButton}>
-        <Button label={cancelLabel} tone="ghost" size="lg" width="full" disabled={primaryBusy} onPress={requestClose}
-          palette={{ ...palette, ghost: { background: 'transparent', pressed: palette.surfaceStrong,
-            hovered: palette.surfaceStrong, text: palette.textSecondary, border: palette.border } }} />
-      </View>
-      <View style={styles.footerButton}>
-        <Button label={primaryLabel} pendingLabel={primaryPendingLabel} size="lg" width="full" palette={palette} busy={primaryBusy}
-          disabled={primaryBusy || primaryDisabled} onPress={onPrimary} />
-      </View>
+      <Button label={cancelLabel} tone="ghost" disabled={primaryBusy} onPress={requestClose}
+        palette={{ ...palette, ghost: { background: 'transparent', pressed: palette.surfaceStrong,
+          hovered: palette.surfaceStrong, text: palette.textSecondary, border: 'transparent' } }} />
+      <Button label={primaryLabel} pendingLabel={primaryPendingLabel} palette={palette} busy={primaryBusy}
+        disabled={primaryBusy || primaryDisabled} onPress={onPrimary} />
     </View>}>
     {subtitle ? <Text style={[styles.subtitle, { color: palette.textMuted }]}>{subtitle}</Text> : null}
     {children}
@@ -73,6 +69,6 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 13, lineHeight: 18 },
   sheetScroll: { flex: 1 },
   body: { padding: 16, gap: 16 },
-  dialogFooter: { flexDirection: 'row', gap: 12, width: '100%' },
-  footerButton: { flex: 1 },
+  // Web editor footer (A-EDITOR): right-aligned, the primary rightmost.
+  dialogFooter: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 8, width: '100%' },
 });
