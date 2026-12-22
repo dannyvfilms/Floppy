@@ -5173,7 +5173,7 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "PENDING"
+          "evidence": "Chromium at 1280 (2026-12-22): Statistics loaded eight times, every failed image showed the picture; History and Home checked once."
         },
         "ios": {
           "status": "unverified",
