@@ -26,6 +26,8 @@ ANIME_SEASONS = ("winter", "spring", "summer", "fall")
 ANIME_SEASON_MIN_YEAR = 1917
 # Seasons are announced about a year ahead; allow a margin beyond that.
 ANIME_SEASON_FUTURE_YEARS = 2
+# Seasons past today that the Season menu lists; a URL can still reach the rest.
+ANIME_SEASON_LISTED_AHEAD = 4
 ANIME_SEASON_FORMATS = ("all", "tv", "movie", "ova", "ona", "special", "music")
 # Each sort's natural first direction: most popular, highest score, A to Z.
 ANIME_SEASON_SORTS = {"popularity": "desc", "score": "desc", "title": "asc"}
@@ -225,7 +227,10 @@ def load_anime_season(user, query):
 
 
 def _season_options(current_year, current_season):
-    """Return every browsable season, the three presets first, then newest first."""
+    """Return the three presets first, then the other seasons, newest first.
+
+    The list starts a year ahead: later seasons are almost always empty.
+    """
     presets = (
         (_("Next season"), 1),
         (_("This season"), 0),
@@ -243,9 +248,15 @@ def _season_options(current_year, current_season):
     listed = {option["value"] for option in options}
     options.extend(
         {"value": f"{year}-{season}", "label": season_label(year, season)}
-        for year in range(_max_year(), ANIME_SEASON_MIN_YEAR - 1, -1)
-        for season in reversed(ANIME_SEASONS)
-        if f"{year}-{season}" not in listed
+        for year, season in (
+            adjacent_anime_cour(current_year, current_season, offset)
+            for offset in range(
+                ANIME_SEASON_LISTED_AHEAD,
+                -4 * (current_year - ANIME_SEASON_MIN_YEAR + 1),
+                -1,
+            )
+        )
+        if ANIME_SEASON_MIN_YEAR <= year and f"{year}-{season}" not in listed
     )
     return options
 
@@ -263,6 +274,8 @@ def _options(current_year, current_season):
                 "label": pgettext("anime season", "Season"),
                 "type": "single",
                 "searchable": True,
+                # A season is always chosen, so the menu offers no "Any".
+                "required": True,
                 "options": _season_options(current_year, current_season),
             },
             {

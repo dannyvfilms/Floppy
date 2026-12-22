@@ -508,7 +508,7 @@ export function FilterBar({
       {section.searchable && all.length > 8 ? <DropdownField label={copy.searchOptions} value={panelSearch}
         onChangeText={setPanelSearch} placeholder={copy.searchOptions} palette={menuPalette} /> : null}
       {isMulti ? <DropdownItem accessibilityRole="checkbox" selectionGutter label={copy.all} checked={selectedValues.length === 0}
-        palette={menuPalette} onPress={clear} /> : !hasClearOption ? <DropdownItem accessibilityRole="radio" selectionGutter
+        palette={menuPalette} onPress={clear} /> : !hasClearOption && !section.required ? <DropdownItem accessibilityRole="radio" selectionGutter
         label={copy.any} checked={!sectionIsActive(section, value)} palette={menuPalette} onPress={clear} /> : null}
       {visible.map((option) => <DropdownItem key={option.value} accessibilityRole={isMulti ? 'checkbox' : 'radio'} selectionGutter
         label={option.label} disabled={option.disabled} palette={menuPalette}
@@ -982,7 +982,7 @@ function SectionSheet({ section, value, mode, copy, styles, palette, placeholder
       role="checkbox"
       selected={selectedValues.length === 0}
       onPress={onClear}
-      palette={palette} /> : !hasClearOption ? <OptionRow
+      palette={palette} /> : !hasClearOption && !section.required ? <OptionRow
         label={copy.any}
         role="radio"
         selected={!sectionIsActive(section, value)}

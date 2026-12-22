@@ -276,7 +276,7 @@ class AnimeSeasonsPageTests(AnimeSeasonsTestCase):
                 {"value": "2025-fall", "label": "Last season · Fall 2025"},
             ],
         )
-        self.assertEqual(season["options"][3]["value"], "2028-fall")
+        self.assertEqual(season["options"][3]["value"], "2027-winter")
         self.assertEqual(
             season["options"][-1]["value"], f"{ANIME_SEASON_MIN_YEAR}-winter"
         )
