@@ -1,0 +1,1 @@
+import{c as m}from"./chunk-DDQ4XJPT.js";import"./chunk-CUGHMYM7.js";import{f as t}from"./chunk-SL6TQCH6.js";import"./chunk-R7IHCNGZ.js";import"./chunk-GYUQAAUM.js";import{a as i,c as r}from"./chunk-PQXXIGNY.js";import{b as o}from"./chunk-SQE76S5B.js";var f=o(i());var n=o(r());function a(p,e){return t(p,(0,n.jsx)(m,{props:e}))}export{a as mountParentPicker};
