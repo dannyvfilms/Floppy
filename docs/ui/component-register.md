@@ -1034,6 +1034,7 @@ Song and podcast episode tracking uses the shared TrackDialog and TrackForm, wit
 ### MUSIC — Artist/album/track and podcast composition
 
 - MusicView owns React page state, tabs and the two browser grid slots. It has no editor exports. MusicScreen supplies the four detail pages from shared MusicParts and its editor callbacks from Expo. Retire remaining platform-specific compositions when shared owners cover their live commands and browser fallbacks.
+- The Expo module keeps browse, row and editor adapters only. There are no Expo page copies to maintain. The album routing test checks the mounted page identity.
 - Composition verification with local props covers Chromium desktop and phone, Expo Go on iPhone 16 Pro and Duo cover, and Expo Go on Android API 35. Provider requests and full artist navigation remain separate.
 - Editors (native `MusicParts`): notes, listen date and manual episodes use the sheet editor toolbar (Cancel leading, one commit trailing or in the Duo rail) through `RatingSheet`; a changed notes or episode draft asks before it is discarded. Tracking is framed like the main Tracking sheet and keeps `TrackForm`'s own footer. Confirmations are `ConfirmDialog` where something is lost; Mark all played asks in a short sheet. Album releases are radio `DropdownItem`s with a `description` line.
 - Activity history is one grouped card per event (`DetailHistoryDialog`).
