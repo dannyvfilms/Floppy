@@ -6380,6 +6380,13 @@ paths:
         schema:
           type: string
       - in: query
+        name: lean
+        schema:
+          type: string
+        description: 1 leaves each streak type's ranked rows out (marked rankings_deferred);
+          read them with getStatisticsStreakRankings. They are tens of megabytes on
+          a long video or music history.
+      - in: query
         name: media_type
         schema:
           type: string

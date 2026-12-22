@@ -286,6 +286,12 @@ export function StatisticsActivity({ activity, selectedTypes = [], palette, Menu
   const [view, setView] = useState(activity?.selected?.view || 'heatmap');
   useEffect(() => { if (activity?.selected?.trend) setTrend(activity.selected.trend); }, [activity?.selected?.trend]);
   useEffect(() => { if (activity?.selected?.view) setView(activity.selected.view); }, [activity?.selected?.view]);
+  // The daily hours behind "Hours by Media Type" are read when that view is
+  // shown; Expo sends them with the model and has no loader.
+  const requestDaily = activity?.requestDailyHours;
+  useEffect(() => {
+    if (view === 'media_types' && activity?.dailyDeferred) requestDaily?.();
+  }, [view, activity?.dailyDeferred, requestDaily]);
   if (!activity) return null;
 
   const charts = selectActivityCharts(activity, selectedTypes);
@@ -320,7 +326,9 @@ export function StatisticsActivity({ activity, selectedTypes = [], palette, Menu
             ? <RhythmChart chart={charts.rhythm} width={overviewWidth} palette={palette} />
             : view === 'heatmap'
               ? <HeatmapChart chart={charts.heatmap} width={overviewWidth} unit={unit} palette={palette} />
-              : <MediaHoursChart daily={activity.dailyHours} selectedTypes={selectedTypes} palette={palette} />}
+              : activity.dailyDeferred && !Object.keys(activity.dailyHours || {}).length
+                ? <Text style={{ color: palette.textMuted }}>Loading…</Text>
+                : <MediaHoursChart daily={activity.dailyHours} selectedTypes={selectedTypes} palette={palette} />}
         </View>
       </View>
     </View>

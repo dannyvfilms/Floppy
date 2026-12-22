@@ -21,7 +21,9 @@ import re
 import unicodedata
 from collections import Counter, defaultdict
 
+from app import statistics_title_facts
 from app.models import (
+    Item,
     Sources,
     Video,
     VideoGameLink,
@@ -193,7 +195,25 @@ def infer_for_item(item):
     return changed
 
 
+def _chunks(values, size=500):
+    """Yield lists of at most ``size`` values, to stay under SQLite's variable limit."""
+    values = list(values)
+    for start in range(0, len(values), size):
+        yield values[start : start + size]
+
+
 def associated_game_franchises(user_id, item_ids):
+    """Return ``{item_id: [franchise names]}``, kept per title between calls."""
+    kept = statistics_title_facts.read_through(
+        statistics_title_facts.games_kind(),
+        list(item_ids),
+        lambda missing: _read_game_franchises(user_id, missing),
+        user_id,
+    )
+    return dict(kept)
+
+
+def _read_game_franchises(user_id, item_ids):
     """Return ``{item_id: [franchise names]}`` for this viewer's game-associated videos.
 
     A viewer's own link wins (an unlink means no game). Without one, YouTube's
@@ -205,26 +225,33 @@ def associated_game_franchises(user_id, item_ids):
     item_ids = list(item_ids)
     if not item_ids:
         return {}
-    links = {
-        video.item_id: video.game_link
-        for video in Video.objects.filter(user_id=user_id, item_id__in=item_ids)
-        .select_related("game_link__game_item")
-        if getattr(video, "game_link", None) is not None
-    }
+    # Plain rows, not Video models: a long history has thousands of videos and
+    # building each model (with its change tracker) cost most of a Statistics
+    # rebuild. Only the few distinct games are loaded as models.
+    links = {}
+    for chunk in _chunks(item_ids):
+        links.update(
+            VideoGameLink.objects.filter(
+                video__user_id=user_id, video__item_id__in=chunk,
+            ).values_list("video__item_id", "game_item_id"),
+        )
+    game_items = Item.objects.in_bulk({pk for pk in links.values() if pk})
     from app.services.video_game_associations import visible_games
 
-    manual_ids = {link.game_item_id for link in links.values()
-                  if link.game_item and link.game_item.source == Sources.MANUAL.value}
+    manual_ids = {pk for pk, game in game_items.items() if game.source == Sources.MANUAL.value}
     visible_manual = set(visible_games(user_id).filter(pk__in=manual_ids).values_list("pk", flat=True)) if manual_ids else set()
     games = {
-        item_id: link.game_item for item_id, link in links.items()
-        if link.game_item and (link.game_item.source != Sources.MANUAL.value or link.game_item_id in visible_manual)
+        item_id: game_items[pk] for item_id, pk in links.items()
+        if pk in game_items and (game_items[pk].source != Sources.MANUAL.value or pk in visible_manual)
     }
-    unlinked = {item_id for item_id, link in links.items() if link.game_item is None}
+    unlinked = {item_id for item_id, pk in links.items() if pk is None}
     resolved = {}
-    for tag in VideoGameTag.objects.filter(
-        item_id__in=set(item_ids) - set(links) - unlinked,
-        status=VideoGameTag.Status.FOUND,
+    for tag in (
+        tag
+        for chunk in _chunks(set(item_ids) - set(links) - unlinked)
+        for tag in VideoGameTag.objects.filter(
+            item_id__in=chunk, status=VideoGameTag.Status.FOUND,
+        )
     ):
         if _explicit_identity(tag) is None:
             continue
