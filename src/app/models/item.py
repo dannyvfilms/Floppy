@@ -1100,10 +1100,19 @@ class Item(CalendarTriggerMixin, models.Model):
 
     def resolve_title_preference(self, preference):
         """Resolve display and alternative titles for a preference value."""
+        localized_title = self.localized_title
+        if "manual_metadata" not in self.get_deferred_fields() and self.manual_metadata:
+            from app import custom_metadata
+
+            # A locked title is the person's choice, so it outranks the
+            # provider's localized one unless that was locked too.
+            locked = custom_metadata.locked_fields(self)
+            if "title" in locked and "localized_title" not in locked:
+                localized_title = self.title
         return self.resolve_title_variants(
             title=self.title,
             original_title=self.original_title,
-            localized_title=self.localized_title,
+            localized_title=localized_title,
             preference=preference,
         )
 

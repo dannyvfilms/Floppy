@@ -935,6 +935,8 @@ def build_provider_overlay_metadata(base_metadata: dict, item) -> dict:
                 details.pop(spec.detail_key, None)
     merged["details"] = details
     marked_names = set(marked)
+    if "title" in marked_names and "localized_title" not in marked_names:
+        merged["localized_title"] = merged.get("title")
     if marked_names & {"episode_count", "season_count", "chapter_count", "issue_count"}:
         merged["max_progress"] = manual_max_progress(
             item,
@@ -986,7 +988,9 @@ def uses_custom_display(item, viewer) -> bool:
     """Return whether no provider refresh can reach what this viewer sees."""
     from app.models import MetadataProviderPreference, Sources
 
-    return item.source == Sources.MANUAL.value or (
+    if item.source == Sources.MANUAL.value:
+        return True
+    return viewer.is_authenticated and (
         MetadataProviderPreference.objects.filter(
             item=item, user=viewer, provider=Sources.MANUAL.value
         ).exists()

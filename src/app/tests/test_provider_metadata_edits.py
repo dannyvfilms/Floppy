@@ -255,3 +255,14 @@ class ProviderMetadataEditTests(TestCase):
 
         item.refresh_from_db()
         self.assertEqual(item.image, url)
+
+    def test_a_locked_title_outranks_the_localized_one(self):
+        Item.objects.filter(pk=self.comic.pk).update(localized_title="Fables (es)")
+        self._post(self.comic, {"metadata-title": "Fables"})
+
+        item = Item.objects.get(pk=self.comic.pk)
+        self.assertEqual(item.get_display_title(self.user), "Fables")
+        overlay = custom_metadata.build_provider_overlay_metadata(
+            {"title": "Fabulas", "localized_title": "Fables (es)"}, item
+        )
+        self.assertEqual(overlay["localized_title"], "Fables")
