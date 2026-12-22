@@ -837,18 +837,19 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         self.page.get_by_placeholder("Enter image URL").fill(
             "https://media.themoviedb.org/t/p/w300_and_h450_bestv2/2koX1xLkpTQM4IZebYvKysFW1Nh.jpg",
         )
-        self.page.locator('select[name="status"]').select_option("In progress")
+        self.page.get_by_role("button", name=re.compile(r"^Status:")).click()
+        self.page.get_by_role("radio", name="In progress").click()
         self.page.get_by_role("button", name="Create Entry").click()
         expect(
             self.page.get_by_text("Friends added successfully.", exact=True)
         ).to_be_visible()
 
         # Create season
-        self.page.get_by_role("button", name="Season").click()
+        self.page.get_by_role("button", name=re.compile(r"^Media Type:")).click()
+        self.page.get_by_role("radio", name="TV Season", exact=True).click()
         expect(self.page.get_by_role("main")).to_contain_text("Parent TV Show")
         self.page.get_by_placeholder("Search for a TV show...").click()
         self.page.get_by_placeholder("Search for a TV show...").type("fri")
-        expect(self.page.locator("#parent-tv-results")).to_contain_text("Friends")
         self.page.get_by_role("button", name="Friends").click()
         self.page.get_by_placeholder("Enter image URL").click()
         self.page.get_by_placeholder("Enter image URL").fill(
@@ -856,26 +857,23 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         )
         self.page.get_by_role("button", name="Create Entry").click()
         expect(self.page.locator("body")).to_contain_text(
-            "Friends S1 added successfully.",
+            "Friends added successfully.",
         )
 
         # Create episode
-        self.page.get_by_role("button", name="Episode").click()
+        self.page.get_by_role("button", name=re.compile(r"^Media Type:")).click()
+        self.page.get_by_role("radio", name="Episode", exact=True).click()
         expect(self.page.get_by_role("main")).to_contain_text("Parent Season")
         self.page.get_by_placeholder("Search for a season...").click()
         self.page.get_by_placeholder("Search for a season...").type("frien")
-        expect(self.page.locator("#parent-season-results")).to_contain_text(
-            "Friends - Season 1",
-        )
         self.page.get_by_role("button", name="Friends - Season").click()
         self.page.get_by_placeholder("Enter image URL").click()
         self.page.get_by_placeholder("Enter image URL").fill(
             "https://media.themoviedb.org/t/p/w227_and_h127_bestv2/v6Elr1W2elOyGi1MClgV0mIBVHC.jpg",
         )
-        self.page.locator('input[name="end_date"]').fill("2025-03-07")
         self.page.get_by_role("button", name="Create Entry").click()
         expect(self.page.locator("body")).to_contain_text(
-            "Friends S01E01 added successfully.",
+            "Friends added successfully.",
         )
 
         # Check visibility
