@@ -107,7 +107,7 @@ Use this when a component has a chrome part. "Web" means desktop and mobile brow
 | Exclusive choice of 2–5 | Segmented control | Segmented buttons (outlined, checkmark on the selected segment) or filter chips | Segmented button group or tabs |
 | Switch | System switch (green or accent track, white thumb) | M3 switch: on = accent track + on-accent thumb (larger); off = outlined track + outline-coloured small thumb | Toggle switch styled like the existing OptionSwitch |
 | Date / time | Inline or compact system picker; wheels only on iOS | Material date picker dialog (calendar) and time dialog | Native `<input type="date">` or the shared calendar popover |
-| Text field | Inline field in a grouped row, value right-aligned **only** for short values in Settings-style rows; otherwise label above | Outlined or filled field with floating label; supporting text below; never right-aligned inline inputs | Label above, bordered input, helper text below |
+| Text field | Inline field in a grouped row, value right-aligned **only** for short values in Settings-style rows; otherwise label above | Outlined or filled field with floating label; supporting text below; never right-aligned inline inputs | In a desktop editor's label column when short (C-ROW.7); otherwise label above, bordered input, helper text below |
 | List row disclosure | Trailing chevron for navigation rows | **No chevron.** Row is pressable; trailing area holds value, switch or nothing | Trailing chevron only in settings-like lists; otherwise the row is a link |
 | Grouped section header | 13 pt secondary colour, as authored (no forced uppercase) | 14 sp, weight 500, **accent colour**, sentence case | 12 px, weight 600, uppercase, 0.05em tracking, muted colour (the baseline) |
 | Separators | Hairline, inset to the text start | 1 dp outline-variant full width, or none (spacing only) | 1 px border colour, full width inside the group |
@@ -637,7 +637,8 @@ between every item. Width: max(trigger width, 200), max 320.
 - Must: no card inside a group.
 - Must: a sheet that chooses between items uses one-word select rows (Remove, Keep) and shows the outcome as value rows in a second group (C-ROW.6).
 - Default: groups that sit side by side have the same structure and footers of the same length, so their rows and buttons line up.
-- Default: Android shows values as supporting text and no chevrons; web labels sit above inputs; iOS keeps inset grouped rows.
+- Must: a row that sets other rows comes first in its group, always names its current choice, and the rows it changed are pointed out (C-ROW.8).
+- Default: Android shows values as supporting text and no chevrons; web editors put labels in a fixed column with the value beside it (C-ROW.7), and labels sit above inputs only for long text; iOS keeps inset grouped rows.
 - Default: labels wrap and the value drops below the label when the label needs more than 60 % of the width.
 - Review: chevrons on Android, right-aligned inline inputs on web or Android, group headers at title size.
 
@@ -667,7 +668,7 @@ standalone fact (just text).
 | Value | Trailing, `secondary` colour, right-aligned | **Below the label as supporting text**, not trailing (M3 settings pattern); trailing only for short numerics | Trailing, `secondary` colour |
 | Disclosure | Trailing chevron 14 in `textMuted` | None | Chevron only in settings navigation lists |
 | Divider | Hairline inset to label start | None or 1 dp full width | 1 px full width |
-| Text input row | Inline right-aligned input for short values (name, number) | Separate outlined field (label above / floating), not inline | Label above input, full width |
+| Text input row | Inline right-aligned input for short values (name, number) | Separate outlined field (label above / floating), not inline | Short value: in the label column, left-aligned (C-ROW.7). Long text: label above, full width |
 | Switch | System | M3 switch (C-ROW.3) | OptionSwitch |
 
 **C-ROW.3 Switch colours.** iOS: system default (track `accent`, white thumb). Android:
@@ -697,6 +698,26 @@ first line when the row has more than one line.
 - When the choice becomes valid the result appears on its own and the pair the person
   most likely wants is preselected. There is no Preview button.
 - The commit lives in the sheet toolbar (C-ACTION.5), not as a button under the rows.
+
+**C-ROW.7 Label column (web, from 1024 of window width).** An editor's rows put the label
+in a column of fixed width and the value directly beside it, left-aligned, so the eye never
+crosses empty space to match the two. `RowGroup labelWidth` owns it; no screen sets its own.
+
+- Label column 104, one width for every group in the editor. Rows are 42 high, and no row
+  is made taller to fill space: a group that is one row short ends one row early.
+- No leading icons: the labels already line up. A short number keeps its stepper buttons.
+- Only short values. Notes and other long text sit under the groups at full width.
+- Below 1024, and in native apps, the same rows are inset grouped rows with trailing values.
+
+**C-ROW.8 A row that sets other rows.** When one choice decides several values (when
+something happened sets its status and dates), it is a select row, not a strip of buttons:
+
+- It is the first row of the group it changes, and its value is always the current choice.
+  If the person then edits a row by hand, it says so ("Chosen dates").
+- The rows it changed are tinted for about a second.
+- One line under the group says what saving will do, in plain words. Nothing is filled in on
+  save that the form did not show first.
+- What the person typed wins over what a choice would work out.
 
 ## C-FEEDBACK — Loading, empty, pending, error, success, unavailable
 

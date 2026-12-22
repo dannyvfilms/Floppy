@@ -53,7 +53,7 @@ class CustomDurationField(forms.CharField):
     """Custom form field for duration input that accepts multiple time formats."""
 
     _UNIT_DURATION_PATTERN = re.compile(
-        r"(?P<value>\d+(?:\.\d+)?)\s*(?P<unit>hours?|hrs?|hr|h|minutes?|mins?|min)"
+        r"(?P<value>\d+(?:\.\d+)?)\s*(?P<unit>hours?|hrs?|hr|h|minutes?|mins?|min|m)"
     )
 
     def _parse_hours_minutes(self, value):
@@ -65,7 +65,7 @@ class CustomDurationField(forms.CharField):
         - HH:MM: "5:30"
         - Nh Nmin: "5h 30min"
         - NhNmin: "5h30min"
-        - Nmin: "30min"
+        - Nmin or Nm: "30min", "1h 30m"
         - Nh: "5h"
         - N minutes: "111 minutes"
         - Decimal hours: "4.3 hours"

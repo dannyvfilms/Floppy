@@ -40,7 +40,7 @@ import {
   runDiscoverAction,
   saveArtwork,
   saveScore,
-  saveTrack,
+  saveTrack, searchPeople,
   setDiscoverHidden,
   setTags,
   toggleList,
@@ -376,6 +376,7 @@ function TrackAction({ action, onClose, railTabs = false, activeTab, onTabChange
 
   return <TrackDialog
     onShareLink={url => shareLink(url).catch(() => {})}
+    onSearchPeople={searchPeople}
     open
     embedded
     grouped

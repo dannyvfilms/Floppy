@@ -206,7 +206,7 @@ Builds on F-SPACE (`inner < between < section`).
 #### Card
 
 - Use: any responsive decision.
-- Must: a desktop page is not the phone list stretched. A list of short rows (a directory or collection) becomes a grid of wide items, two across and read left to right, from 600 of content width (never two separate lists with half the items each); a form stays one column, or two related groups side by side.
+- Must: a desktop page is not the phone list stretched. A list of short rows (a directory or collection) becomes a grid of wide items, two across and read left to right, from 600 of content width (never two separate lists with half the items each); a form stays one column, or two related groups side by side (L-COLUMNS).
 - Must: classify by measured content width (after sidebar, safe areas and hinge), never by device name.
 - Default: compact below 600, medium 600–839, expanded 840–1199, wide from 1200; sheets and narrow panes are compact.
 - Default: maximums 680 reading, 720 forms, 1440 dashboards, 1280 detail.
@@ -231,6 +231,21 @@ archetype (left-align beside the sidebar on web; centre on tablets without one).
 **Constrained panes** (a sheet on tablet, a sidebar panel, a Duo half): treat as
 `compact` even if the device is large. Components inside sheets never ask for the
 window width.
+
+## L-COLUMNS — Two groups side by side
+
+#### Card
+
+- Use: an editor or form with two related groups of short rows.
+- Must: `GroupColumns` places them; it measures its own width, so a narrow dialog on a wide screen stacks. Stacked order is the reading order.
+- Must: rows keep their height. Never stretch a row or add an empty one to level the columns.
+- Default: two columns at most, equal in width, 24 apart, sharing a top edge; each at least 288, or 320 with touch rows.
+- Default: both columns hold the same number of rows, or differ by one.
+- Look for: one column running well past the other, a value far from its label, long text squeezed into a column.
+
+Split by meaning first: what happened on the left, details about it on the right. Then
+move the rows that fit either side until the counts match. Long text, notes and actions
+go under both columns at full width. The rows themselves follow C-ROW.7.
 
 ## L-DENSITY — Density and responsive change
 
@@ -800,6 +815,7 @@ anatomy (C-ROW web); FormSaveBar only for staged preferences; URLs per destinati
 - Must: a sheet header with a subtitle keeps the title on the close button's line, with the subtitle hanging below it.
 - Must: on iPhone the toolbar is one 44 pt line below the grabber (top inset 20, side inset 16): Cancel as a plain text button leading, the title centred, the primary as the regular `Button` trailing (no `size` or shape override), all on the same centre line. A subtitle hangs under the title and never moves the buttons. No control touches the sheet's top edge.
 - Default: action placement per F-PLAT.4.
+- Default: short fields are grouped rows, two groups side by side when they fit (L-COLUMNS, C-ROW.7); long text goes under them.
 - Default: a sheet that picks between items is a RowGroup of one-word select rows with a value-row result group; it shows the result when the choice is valid, so it has no Preview button, no intro paragraph and one short footer (C-ROW.6).
 - Review: a sheet that grows its own navigation, Save in two places, a dialog far wider than its fields, a filled button resting in a sheet body, toolbar buttons riding the top edge or off the title's line, a pill or otherwise restyled primary in a sheet toolbar.
 

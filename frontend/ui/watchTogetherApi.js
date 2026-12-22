@@ -1,0 +1,37 @@
+// The watch-together endpoints, shared by web and native. `request(path, { method, body, query })` comes from
+// the platform (webRequest.web.js, or the signed-in native transport).
+const ROOT = '/api/v1/watch-together/';
+
+export function createWatchTogether(request) {
+  const entryPath = entry => `${ROOT}entries/${encodeURIComponent(entry.type)}/${encodeURIComponent(entry.id)}/`;
+  return {
+    search: async text => (await request(`${ROOT}people/`, { query: { search: text } }))?.results || [],
+    invitations: async () => {
+      const payload = await request(ROOT);
+      return { waiting: payload?.results || [], always: payload?.always || [] };
+    },
+    answer: (id, accept, always = false) => request(`${ROOT}${id}/`, { method: 'POST', body: { accept, always } }),
+    stopAlways: id => request(`${ROOT}people/${id}/always/`, { method: 'DELETE' }),
+    entryPeople: async entry => (await request(entryPath(entry)))?.selected || [],
+    shareEntry: (entry, people) => request(entryPath(entry), {
+      method: 'PUT', body: { people: people.map(person => person.id) },
+    }),
+  };
+}
+
+/** Invitations grouped by who sent them, so one person is one card. */
+export function groupInvitations(waiting) {
+  const groups = new Map();
+  for (const entry of waiting) {
+    if (!groups.has(entry.from)) groups.set(entry.from, []);
+    groups.get(entry.from).push(entry);
+  }
+  return [...groups].map(([from, entries]) => ({ from, entries }));
+}
+
+export function invitationDetail(entry, locale) {
+  if (!entry.date) return entry.status;
+  const day = new Date(entry.date);
+  if (Number.isNaN(day.getTime())) return entry.status;
+  return `${entry.status}, ${new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', year: 'numeric' }).format(day)}`;
+}

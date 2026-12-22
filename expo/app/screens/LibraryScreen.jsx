@@ -325,7 +325,9 @@ function LibraryPage({ params, navigate }) {
     if (transport.mode !== 'server') return undefined;
     let active = true;
     transport.loadTags().then(payload => {
-      if (active) setTagOptions((payload?.results || []).map(tag => ({ value: String(tag.name), label: tag.name })));
+      // `people` are the "With Sam" filters, which work like tags.
+      if (active) setTagOptions([...(payload?.results || []).map(tag => tag.name), ...(payload?.people || [])]
+        .map(name => ({ value: String(name), label: name })));
     }).catch(() => { if (active) setTagOptions([]); });
     return () => { active = false; };
   }, [transport]);

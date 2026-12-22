@@ -7,6 +7,8 @@ import { ProgressChanger, progressControlHeight } from './ProgressChangerTheme.w
 import { createViewportRowWatcher } from './homeRowWatcher.web';
 import { createRemoteHomeActions, mergeHomeRowPage } from './homeTransportCore';
 import { createWebRequest } from './webRequest.web';
+import { WatchInvitations } from './WatchTogether';
+import { createWatchTogether } from './watchTogetherApi';
 import { rootStyle } from './rootStyle.web';
 
 const canvas = document.createElement('canvas');
@@ -94,7 +96,9 @@ function Adapter({ host, props }) {
   const [refreshSignal, setRefreshSignal] = useState(0);
   const itemWidth = useShelfCardWidth();
   // The same Home endpoints the Expo app calls, over the page's cookie session.
-  const [home] = useState(() => createRemoteHomeActions(createWebRequest({ csrfToken: props.csrfToken })));
+  const [request] = useState(() => createWebRequest({ csrfToken: props.csrfToken }));
+  const [home] = useState(() => createRemoteHomeActions(request));
+  const [together] = useState(() => createWatchTogether(request));
   const rowLimit = props.itemsLimit || undefined;
   // Rows below the fold load as they come within reach of the viewport.
   const [watchRow] = useState(() => createViewportRowWatcher());
@@ -175,6 +179,8 @@ function Adapter({ host, props }) {
   }
 
   return <HomeView
+    notice={props.readOnly ? null : <WatchInvitations api={together} palette={palette}
+      onAdded={() => setRefreshSignal(n => n + 1)} />}
     groups={props.groups || []}
     deferredGroups={props.deferredGroups || []}
     showMediaTypeHeaders={!!props.showMediaTypeHeaders}
