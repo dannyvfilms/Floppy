@@ -92,6 +92,9 @@ class FilterValues:
     # deriving it needs provider metadata per season, so the long lists read
     # the stored status.
     season_effective_status: bool = False
+    # Home's In Progress shelves leave out livestream visits with nothing to
+    # resume. The library itself still lists them.
+    skip_live_visits: bool = False
 
 
 @dataclass(frozen=True)
