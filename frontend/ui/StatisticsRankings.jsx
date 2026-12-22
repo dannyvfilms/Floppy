@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { actionIcons } from './actionIcons';
 import { HistoryRow } from './HistoryRow';
@@ -148,14 +148,30 @@ function StatisticsModeMenu({ Menu, id, title, modes, keys, active, change, pale
     closeLabel="Close" palette={palette} />;
 }
 
+// A mode is offered when it has rows for a chosen type, whether those rows came
+// with the page or are listed in interestKinds and read on demand.
+export function interestModeKeys(data, kinds, rating) {
+  const groups = rating ? data?.ratingInterests : data?.interests;
+  const listed = rating ? data?.ratingInterestKinds : data?.interestKinds;
+  return Object.keys(data?.interestModes || {}).filter(key =>
+    kinds.some(kind => groups?.[key]?.[kind]?.length || listed?.[key]?.includes(kind)));
+}
+
 export function InterestSection({ data, kinds, mode, onMode, palette, Menu = ToolbarMenu, onSelect, narrow, denominator, rating = false, dailyDays, durationFormat }) {
   const groups = rating ? data?.ratingInterests : data?.interests;
   const contributors = rating ? data?.ratingContributorRows : data?.contributorRows;
   const modes = data?.interestModes || {};
-  const keys = Object.keys(modes).filter(key => kinds.some(kind => groups?.[key]?.[kind]?.length));
+  const keys = interestModeKeys(data, kinds, rating);
   const active = keys.includes(mode) ? mode : keys[0];
+  // A mode the page did not carry is read when it is first shown; the loader
+  // is absent where the whole model arrived at once (Expo).
+  const loaded = Boolean(active && groups?.[active]);
+  const requestMode = data?.requestInterestMode;
+  useEffect(() => {
+    if (active && !loaded) requestMode?.(active, rating);
+  }, [active, loaded, rating, requestMode]);
   if (!active) return null;
-  const rows = interestRows(groups[active], kinds, contributors || {}, active, { rating, scale: data.ratingScale || 10 });
+  const rows = interestRows(groups?.[active], kinds, contributors || {}, active, { rating, scale: data.ratingScale || 10 });
   const daily = dailyDays != null;
   const title = rating ? 'Ratings by Interest' : daily ? 'Activity by Interest' : 'Top Interests';
   const gold = palette.light ? '#805600' : palette.ratingStar;
@@ -210,8 +226,7 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
   // One selected type has nothing to compare.
   if (content.types.length < 2) content.types = [];
   const contentKeys = Object.keys(CONTENT_MODES).filter(key => content[key]?.length);
-  const interestKeys = Object.keys(data.interestModes || {}).filter(key =>
-    kinds.some(kind => data.interests?.[key]?.[kind]?.length));
+  const interestKeys = interestModeKeys(data, kinds, false);
   const activeContent = contentKeys.includes(contentMode) ? contentMode : contentKeys[0];
   const activeInterest = interestKeys.includes(interestMode) ? interestMode : interestKeys[0];
   const total = kinds.reduce((sum, kind) => sum + (data.totals?.[kind] || 0), 0);

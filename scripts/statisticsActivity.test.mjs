@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  bucketDailyHours, heatmapColumns, heatmapModel, heatmapMonths, heatmapUnit, selectActivityCharts, spacedCaptions, trendModel,
+  bucketDailyHours, expandHeatmap, heatmapColumns, heatmapModel, heatmapMonths, heatmapUnit, selectActivityCharts, spacedCaptions, trendModel,
 } from '../frontend/ui/statisticsActivityData.js';
 
 test('each trend names its leading bar and its hours', () => {
@@ -96,4 +96,33 @@ test('a long history becomes one row per year, starting at the first activity', 
   assert.equal(model.years[0].months[2].count, 5);
   assert.equal(model.years[2].months[11].future, true);
   assert.equal(model.peak, 5);
+});
+
+test('a compact heat map expands into the weeks the charts draw', () => {
+  const compact = {
+    firstDay: '2026-02-23', weekCount: 2, lastDay: '2026-03-04',
+    counts: [1, 2, 6, 10], monthLabels: [{ label: 'Feb', span: 1 }],
+  };
+  const expanded = expandHeatmap(compact);
+  assert.equal(expanded.weeks.length, 2);
+  const days = expanded.weeks.flatMap(week => week.days);
+  assert.equal(days.length, 14);
+  assert.deepEqual(days[1], { key: '2026-02-24', count: 2, level: 1, future: false });
+  assert.equal(days[6].level, 4);
+  assert.equal(days[6].key, '2026-03-01');
+  assert.equal(days[12].future, true);
+  assert.equal(days[9].future, false);
+  assert.deepEqual(expanded.monthLabels, [{ label: 'Feb', span: 1 }]);
+  assert.equal(expandHeatmap(compact), expanded);
+  const dense = { weeks: [] };
+  assert.equal(expandHeatmap(dense), dense);
+});
+
+test('chart selection expands a compact heat map for one type and for several', () => {
+  const heat = { firstDay: '2026-03-02', weekCount: 1, lastDay: '2026-03-08', counts: [1, 2] };
+  const other = { ...heat, counts: [1, 5] };
+  const activity = { all: { heatmap: heat }, types: { tv: { heatmap: heat }, movie: { heatmap: other } } };
+  assert.equal(selectActivityCharts(activity, ['tv']).heatmap.weeks[0].days[1].count, 2);
+  assert.equal(selectActivityCharts(activity, ['tv', 'movie']).heatmap.weeks[0].days[1].count, 7);
+  assert.equal(selectActivityCharts(activity, []).heatmap.weeks.length, 1);
 });
