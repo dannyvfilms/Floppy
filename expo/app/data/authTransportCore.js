@@ -167,10 +167,12 @@ function serverImageUrl(serverUrl, value) {
 // The reverse, so a cover sent back (choosing artwork) is stored as the server
 // wrote it and not tied to the address this phone happens to use.
 function serverImagePath(serverUrl, value) {
-  const [, origin = ''] = /^([a-z]+:\/\/[^/]+)/i.exec(serverUrl) || [];
+  const [, origin = '', prefix = ''] = /^([a-z]+:\/\/[^/]+)(\/.*?)?\/*$/i.exec(serverUrl) || [];
   if (!origin || !value.startsWith(`${origin}/`)) return value;
   const path = value.slice(origin.length);
-  return SERVED_IMAGE.test(path) ? path : value;
+  if (!SERVED_IMAGE.test(path)) return value;
+  // Uploaded covers are stored without the mount path; proxy paths include it.
+  return prefix && path.startsWith(`${prefix}/covers/`) ? path.slice(prefix.length) : path;
 }
 
 function requestUrl(baseUrl, path, query) {

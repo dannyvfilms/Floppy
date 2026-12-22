@@ -971,6 +971,13 @@ test('covers the server serves itself get its address natively and lose it when 
   assert.equal(data.path, reply.path);
   assert.equal(data.refresh, reply.refresh);
 
-  await auth.request('/api/v1/media/', { method: 'PATCH', body: { image_url: data.items[2].image } });
-  assert.deepEqual(JSON.parse(calls.at(-1).options.body), { image_url: '/floppy/covers/0a1b2c.webp' });
+  // Uploaded covers are stored without the mount path; proxy paths include it.
+  await auth.request('/api/v1/media/', {
+    method: 'PATCH',
+    body: { image_url: data.items[2].image, other: data.items[3].image },
+  });
+  assert.deepEqual(JSON.parse(calls.at(-1).options.body), {
+    image_url: '/covers/0a1b2c.webp',
+    other: '/floppy/image-cache/abc:sig',
+  });
 });
