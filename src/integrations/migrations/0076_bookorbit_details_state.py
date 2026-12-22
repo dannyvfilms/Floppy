@@ -14,6 +14,10 @@ class Migration(migrations.Migration):
         AddFieldIfNotExists(
             model_name="bookorbitbooklink",
             name="details_state",
-            field=models.TextField(blank=True, default=""),
+            field=models.TextField(
+                blank=True,
+                default="",
+                help_text="Which cover and series were last taken from BookOrbit",
+            ),
         ),
     ]
