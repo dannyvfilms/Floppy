@@ -784,7 +784,11 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         """The frame moves the page into itself; the tab row must keep its place."""
         self.page.set_viewport_size({"width": 390, "height": 844})
         held = []
-        self.page.route("**/static/ui/mountSettingsView-*.js", lambda route: held.append(route))
+
+        def hold(route):
+            held.append(route)
+
+        self.page.route("**/static/ui/mountSettingsView-*.js", hold)
         self.page.goto(f"{self.live_server_url}/settings/providers/plex?tab=activity")
         current = self.page.get_by_test_id("provider-page").get_by_role("tab", name="Activity")
         # Sub-pixel rounding can leave a fraction of a pixel outside the row.
