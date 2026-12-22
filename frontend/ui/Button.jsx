@@ -1,7 +1,8 @@
 import React from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from './Icon';
 import { Spinner } from './Spinner';
+import { themeRadius } from './themeRadius';
 
 const defaultTones = {
   primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
@@ -26,6 +27,7 @@ export function Button({
   icon,
   expanded,
   iconOnly = false,
+  paddingX,
 }) {
   // Busy is a pending command, even when the caller has no other validation.
   const disabled = unavailable || busy;
@@ -65,10 +67,11 @@ export function Button({
         borderWidth: large ? 0 : 1,
         // The button owns its corner (F-SHAPE), so no screen can reshape it: the theme's small radius, 6 by
         // default. Only an icon-only control takes the caller's radius, to be a circle.
-        borderRadius: iconOnly ? palette.radius ?? 6 : Platform.OS === 'web' ? 'var(--theme-radius, 6px)' : palette.radiusSmall ?? 6,
+        borderRadius: iconOnly ? palette.radius ?? 6 : themeRadius(palette),
         opacity: disabled ? 0.5 : 1,
         paddingVertical: large ? 12 : size === 'sm' ? 6 : 8,
-        paddingHorizontal: large ? 16 : width === 'full' ? 12 : 10,
+        // A caller that fits a value into a measured space (a date on a narrow row) may tighten the sides.
+        paddingHorizontal: paddingX ?? (large ? 16 : width === 'full' ? 12 : 10),
         width: width === 'full' ? '100%' : undefined,
         alignSelf: width === 'full' ? 'stretch' : 'flex-start',
       },

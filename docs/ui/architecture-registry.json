@@ -2602,6 +2602,7 @@
         "GroupSurface",
         "RowGroup",
         "GroupedRow",
+        "GroupedListRow",
         "ExpandableRow",
         "DisclosureRow",
         "GroupedSwitchRow",
@@ -4841,6 +4842,71 @@
   },
   "legacy": {},
   "logic": {
+    "frontend/ui/themeRadius.js": {
+      "components": [
+        "themeRadius"
+      ],
+      "purpose": "The corner a shared Button takes: the theme's radius.",
+      "register": "FORM-CONTROLS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium: metadata editor buttons."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on iOS."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No emulator run."
+        }
+      }
+    },
+    "frontend/ui/fieldLocks.js": {
+      "components": [
+        "useFieldLocks",
+        "lockedInput"
+      ],
+      "purpose": "Which metadata fields are locked against a provider refresh, shared by the web and app editors.",
+      "register": "METADATA-REVIEW",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium 375px: field icons lock and unlock in the editor."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iOS Simulator: locks toggled and saved in the Tracking sheet."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No emulator run."
+        }
+      }
+    },
+    "frontend/ui/dateRowLayout.js": {
+      "components": [
+        "dateRowLayout",
+        "numericDateText"
+      ],
+      "purpose": "Picks text and padding sizes so a date row stays on one line.",
+      "register": "DATE-TIME",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "JavaScript tests only."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "No runtime pass for this change."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No emulator run."
+        }
+      }
+    },
     "frontend/ui/systemConfirm.js": {
       "components": [
         "hasSystemConfirm",
@@ -5951,6 +6017,50 @@
     }
   },
   "platform": {
+    "frontend/ui/themeRadius.web.js": {
+      "kind": "adapter",
+      "components": [
+        "themeRadius"
+      ],
+      "register": "FORM-CONTROLS",
+      "purpose": "The corner a shared Button takes: the theme's radius.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium: metadata editor buttons."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on iOS."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No emulator run."
+        }
+      }
+    },
+    "frontend/ui/themeRadius.native.js": {
+      "kind": "adapter",
+      "components": [
+        "themeRadius"
+      ],
+      "register": "FORM-CONTROLS",
+      "purpose": "The corner a shared Button takes: the theme's radius.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iOS Simulator: Tracking sheet buttons."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No emulator run."
+        }
+      }
+    },
     "frontend/ui/systemConfirm.web.js": {
       "kind": "adapter",
       "register": "REVIEWS",

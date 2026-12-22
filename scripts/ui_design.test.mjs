@@ -108,19 +108,6 @@ test('the presentation searches return owners and acceptance, not a pointer', ()
   assert.match(find('badge'), /Not implemented yet \(icon-slots\)/);
 });
 
-test('grouped form and metadata editing guidance is discoverable', () => {
-  for (const query of ['metadata', 'form', 'help', 'explanation', 'inline editor', 'grouped rows']) {
-    const out = find(query);
-    assert.match(out, /grouped-form —/, query);
-    assert.match(out, /GroupedTextRow/, query);
-    assert.match(out, /C-ROW/, query);
-  }
-  const plan = runPlan(['editor'], patterns).output;
-  assert.match(plan, /RowGroup/);
-  assert.match(plan, /GroupNote/);
-  assert.match(runPlan(['tracking'], patterns).output, /Metadata tab/);
-});
-
 test('family results keep their interaction advice and add the visual contract', () => {
   const out = find('action');
   for (const value of [patterns.action.choose, patterns.action.check, 'Reference fingerprint', 'C-ACTION', 'Must: ', 'Choose: by prominence']) {

@@ -410,7 +410,7 @@ class ItemMetadataView(drf_views.APIView):
         if not _visible_metadata_item(item, viewer, request.query_params.get("public_list")):
             return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
         payload = _project_fields(request, item, viewer)
-        if custom_metadata.supports_custom_metadata(item):
+        if viewer and custom_metadata.supports_custom_metadata(item):
             # The editable specs and current values behind PATCH on this route,
             # for clients (the apps' Metadata tab) that edit in place.
             payload["editor"] = custom_metadata.editor_payload(item, viewer)

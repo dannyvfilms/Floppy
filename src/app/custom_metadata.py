@@ -1048,7 +1048,9 @@ def locked_columns(item) -> dict:
             # A cleared field stays cleared, but a title is never blank.
             if name == "title":
                 continue
-            value = [] if spec.list_value else ""
+            # Numbers and dates clear to null; text columns cannot hold it.
+            nullable = item._meta.get_field(column).null
+            value = [] if spec.list_value else None if nullable else ""
         columns[column] = value
         if name == "runtime":
             columns["runtime_minutes"] = (

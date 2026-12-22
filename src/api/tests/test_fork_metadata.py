@@ -172,6 +172,12 @@ class ItemMetadataTests(FloppyApiTestCase):
         self.assertEqual(fields["synopsis"]["value"], "Spanish publication.")
         self.assertIn("genres", fields)
 
+        public = self.client.get(
+            f"/api/v1/metadata/items/{comic.id}/?public_view=1", **self.auth_headers
+        )
+        self.assertEqual(public.status_code, HTTP.OK)
+        self.assertNotIn("editor", public.json())
+
         patched = self.call_api(
             "patch",
             "api_item_metadata",

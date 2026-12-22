@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Button } from './Button';
+import { IconButton } from './IconButton';
 import { GroupedRow, separatorStyle } from './GroupedRows';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
@@ -43,24 +45,23 @@ export function TrackDateRow({
     clearable: Boolean(mode && parts),
   });
   // The time button sets AM or PM smaller than the clock, as iOS Calendar does.
-  const pill = (which, text, muted, spoken) => <Pressable accessibilityRole="button"
+  const fill = systemFillColor() || palette.surfaceStrong;
+  const valueTone = { background: fill, pressed: palette.surfaceStrong, hovered: palette.surfaceStrong, text: palette.text, border: 'transparent' };
+  const pill = (which, text, muted, spoken) => <Button tone="surface" paddingX={layout.padding - 1} expanded={mode === which}
     accessibilityLabel={`${label}: ${spoken || (typeof text === 'string' ? text : `${text.clock} ${text.meridiem}`)}`}
-    accessibilityState={{ expanded: mode === which }} onPress={() => toggle(which)}
-    style={({ pressed }) => [styles.pill, { paddingHorizontal: layout.padding, backgroundColor: systemFillColor() || palette.surfaceStrong, opacity: pressed ? 0.72 : 1 }]}>
-    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[{ fontSize: layout.fontSize, color: muted ? palette.textMuted : palette.text }]}>{typeof text === 'string' ? text
+    onPress={() => toggle(which)} palette={{ ...palette, surface: valueTone }}>
+    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: layout.fontSize, color: muted ? palette.textMuted : palette.text }}>{typeof text === 'string' ? text
       : <>{text.clock}<Text style={{ fontSize: layout.meridiemSize }}> {text.meridiem}</Text></>}</Text>
-  </Pressable>;
+  </Button>;
   const args = { date, onChange: emit, onValue: onChange, trackTime, palette };
   let panel = null;
   if (mode === 'date') panel = <TrackCalendar date={date} onSelect={emit} palette={palette} renderMonthYear={renderMonthYear} />;
   else if (mode === 'time') panel = renderTime?.(args) ?? null;
   // The group's hairline, indented past the icon like its other dividers, between the row and its panel.
   const divider = <View style={[separatorStyle(palette), { marginLeft: icon ? 28 : 0 }]} />;
-  const clear = mode && parts ? <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${labels.clear || 'Clear'}`}
-    onPress={() => { onChange('', { source: 'picker' }); onModeChange(null); }}
-    style={({ pressed }) => [styles.clearButton, { backgroundColor: systemFillColor() || palette.surfaceStrong, opacity: pressed ? 0.72 : 1 }]}>
-    <Icon spec={actionIcons.x} size={14} color={palette.textMuted} />
-  </Pressable> : null;
+  const clear = mode && parts ? <IconButton icon={actionIcons.x} iconSize={14} size={30}
+    label={`${label}: ${labels.clear || 'Clear'}`} onPress={() => { onChange('', { source: 'picker' }); onModeChange(null); }}
+    palette={{ ...palette, surface: fill, surfaceHover: palette.surfaceStrong, text: palette.textMuted }} /> : null;
   return <View onLayout={event => setWidth(event.nativeEvent.layout.width)}>
     <GroupedRow icon={icon} label={label} palette={palette}>
       <View style={[styles.pills, { gap: layout.gap }]}>
@@ -80,11 +81,9 @@ export function TrackDateRow({
 
 const styles = StyleSheet.create({
   pills: { flexDirection: 'row', alignItems: 'center', flexShrink: 0, marginLeft: 'auto' },
-  pill: { borderRadius: 17, paddingVertical: 6 },
   panel: { paddingBottom: 4 },
   panelClear: { alignItems: 'flex-end', paddingTop: 8, paddingHorizontal: 16 },
   // Spacing measured from iOS Calendar: 44pt from the divider to the month header, 41pt from the last week to the next divider.
   centered: { alignItems: 'center', paddingTop: 20, paddingBottom: 24 },
-  clearButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   error: { fontSize: 13, lineHeight: 18, paddingHorizontal: 16, paddingBottom: 10 },
 });

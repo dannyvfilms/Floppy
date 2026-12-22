@@ -631,13 +631,13 @@ const tasks = {
   editor: {
     families: ['sheet','group','action','feedback'],
     decide: 'Is this a bounded edit or a destination with its own history? Is the data already supported by TrackForm?',
-    compose: 'Show identity, required fields, then optional details. Compose them from RowGroup, GroupedTextRow and GroupedSelectRow rows, not local fields. Keep one scroll owner and one completion action; put explanatory text in GroupNote or Explanation so long copy waits behind More. Use a substep for a picker. Preserve the draft on failure.',
-    prove: 'Open with the keyboard visible, change a field, cancel, retry after a failure, then save once and verify the persisted value. Check a long note collapses behind More on a phone.',
+    compose: 'Show identity, required fields, then optional details. Keep one scroll owner and one completion action. Use a substep for a picker. Preserve the draft on failure.',
+    prove: 'Open with the keyboard visible, change a field, cancel, retry after a failure, then save once and verify the persisted value.',
   },
   tracking: {
     families: ['tracking','date','rating','markdown'],
     decide: 'Which fields are supported and what do missing, cleared and zero mean for this media type?',
-    compose: 'Start with the existing tracking model. Supply values, transport and platform pickers. Do not duplicate the form for a shorter workflow. The Metadata tab edits provider-backed fields inline through the same grouped rows, saves only changed fields and keeps the draft on failure.',
+    compose: 'Start with the existing tracking model. Supply values, transport and platform pickers. Do not duplicate the form for a shorter workflow.',
     prove: 'Try a partial entry, an invalid date, an explicitly empty end date, an unrated record and reopening a saved draft.',
   },
   browse: {

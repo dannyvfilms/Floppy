@@ -201,6 +201,21 @@ class ProviderMetadataEditTests(TestCase):
         item.refresh_from_db()
         self.assertEqual((item.title, item.genres), ("Fables", ["Drama"]))
 
+    def test_a_cleared_page_count_stays_empty(self):
+        book = Item.objects.create(
+            media_id="book-1",
+            source=Sources.OPENLIBRARY.value,
+            media_type=MediaTypes.BOOK.value,
+            title="Ficciones",
+            number_of_pages=224,
+        )
+        book.manual_metadata = {custom_metadata.LOCKED_FIELDS_KEY: ["page_count"]}
+        book.save()
+        book.save()
+
+        book.refresh_from_db()
+        self.assertIsNone(book.number_of_pages)
+
     def test_name_lists_are_marked_for_one_line_per_name(self):
         fields = {
             field["name"]: field

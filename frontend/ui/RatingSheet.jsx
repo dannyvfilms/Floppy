@@ -1,6 +1,6 @@
 import React from 'react';
+import { EditorActions } from './MediaCardFormControls';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Button } from './Button';
 import { Dialog } from './controls/Dialog';
 import { ModalSheet } from './Modal';
 
@@ -46,13 +46,9 @@ export function RatingSheet({
   // same guarded dismissal and pending primary as the sheet toolbar. The subtitle becomes the
   // body's first line because Dialog's header carries only the title.
   if (onPrimary) return <Dialog open={open} title={title} closeLabel={closeLabel} onClose={requestClose} palette={palette}
-    actions={footer || <View style={styles.dialogFooter}>
-      <Button label={cancelLabel} tone="ghost" disabled={primaryBusy} onPress={requestClose}
-        palette={{ ...palette, ghost: { background: 'transparent', pressed: palette.surfaceStrong,
-          hovered: palette.surfaceStrong, text: palette.textSecondary, border: 'transparent' } }} />
-      <Button label={primaryLabel} pendingLabel={primaryPendingLabel} palette={palette} busy={primaryBusy}
-        disabled={primaryBusy || primaryDisabled} onPress={onPrimary} />
-    </View>}>
+    actions={footer || <EditorActions align="end" label={primaryLabel} pendingLabel={primaryPendingLabel}
+      cancelLabel={cancelLabel} onCancel={requestClose} onSubmit={onPrimary} busy={primaryBusy}
+      disabled={primaryDisabled} palette={palette} />}>
     {subtitle ? <Text style={[styles.subtitle, { color: palette.textMuted }]}>{subtitle}</Text> : null}
     {children}
     {danger}
@@ -69,6 +65,4 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 13, lineHeight: 18 },
   sheetScroll: { flex: 1 },
   body: { padding: 16, gap: 16 },
-  // Web editor footer (A-EDITOR): right-aligned, the primary rightmost.
-  dialogFooter: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 8, width: '100%' },
 });

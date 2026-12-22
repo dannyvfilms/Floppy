@@ -1785,6 +1785,11 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/separatorColor.js`
 - `frontend/ui/separatorColor.web.js`
 - `frontend/ui/separatorColor.native.js`
+- `frontend/ui/themeRadius.js`
+- `frontend/ui/themeRadius.web.js`
+- `frontend/ui/themeRadius.native.js`
+- `frontend/ui/fieldLocks.js`
+- `frontend/ui/dateRowLayout.js`
 - `frontend/ui/trackDuration.js`
 - `frontend/ui/barcodeEntry.native.js`
 - `frontend/ui/barcodeEntry.web.js`
