@@ -206,9 +206,10 @@ Builds on F-SPACE (`inner < between < section`).
 #### Card
 
 - Use: any responsive decision.
-- Must: a desktop page is not the phone list stretched. A list of short rows (a directory or collection) becomes a grid of wide items, two across and read left to right, from 600 of content width (never two separate lists with half the items each); a form stays one column, or two related groups side by side.
+- Must: a desktop page is not the phone list stretched. A list of short rows (a directory or collection) becomes a grid of wide items, two across and read left to right, from 600 of content width (never two separate lists with half the items each); a form stays one column, or two related groups side by side (L-COLUMNS).
 - Must: classify by measured content width (after sidebar, safe areas and hinge), never by device name.
 - Default: compact below 600, medium 600–839, expanded 840–1199, wide from 1200; sheets and narrow panes are compact.
+- Must: a group of label and value rows is at most 720 wide on any page, not only on forms. More room goes to a second group beside it (L-COLUMNS), never to a longer gap between a label and its value.
 - Default: maximums 680 reading, 720 forms, 1440 dashboards, 1280 detail.
 
 Responsive decisions use the **measured content width** (the post-inset container: the
@@ -231,6 +232,23 @@ archetype (left-align beside the sidebar on web; centre on tablets without one).
 **Constrained panes** (a sheet on tablet, a sidebar panel, a Duo half): treat as
 `compact` even if the device is large. Components inside sheets never ask for the
 window width.
+
+## L-COLUMNS — Two groups side by side
+
+#### Card
+
+- Use: two related groups of short rows, in an editor or on a page.
+- Must: `GroupColumns` places them; it measures its own width, so a narrow dialog on a wide screen stacks. Stacked order is the reading order.
+- Must: grouped rows on a desktop page go side by side when there are two related groups. A group on its own stops at 720 and leaves the rest empty (L-WIDTH).
+- Must: rows keep their height. Never stretch a row or add an empty one to level the columns.
+- Default: two columns at most, equal in width, 24 apart, sharing a top edge; each at least 288, or 320 with touch rows. Both have a group label or neither does.
+- Default: in an editor both columns hold the same number of rows, or differ by one. Rows that come from data may differ more.
+- Look for: a group stretched across a desktop page, groups stacked with room beside them, one column running well past the other, a value far from its label, long text squeezed into a column.
+
+Split by meaning first: what happened on the left, details about it on the right. On a
+page, the overall figures go on the left and their breakdown on the right. Then move the
+rows that fit either side until the counts match. Long text, notes and actions go under
+both columns at full width.
 
 ## L-DENSITY — Density and responsive change
 

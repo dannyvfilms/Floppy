@@ -644,6 +644,7 @@ between every item. Width: max(trigger width, 200), max 320.
 - Must: a trailing placeholder is one to three words that fit on one line beside the label at 390 pt ("Optional", "Enter a name"); it never repeats or explains the label. Longer help is a footer under the group.
 - Must: a wide control (a date field, a picker with search) is a labelled field under the group, not a trailing value; the group holds only values that fit on the row.
 - Must: a sheet that chooses between items uses one-word select rows (Remove, Keep) and shows the outcome as value rows in a second group (C-ROW.6).
+- Must: a group is at most 720 wide; on a wider page related groups sit side by side (L-WIDTH, L-COLUMNS).
 - Default: groups that sit side by side have the same structure and footers of the same length, so their rows and buttons line up.
 - Default: Android shows values as supporting text and no chevrons; web labels sit above inputs; iOS keeps inset grouped rows.
 - Default: labels wrap and the value drops below the label when the label needs more than 60 % of the width.

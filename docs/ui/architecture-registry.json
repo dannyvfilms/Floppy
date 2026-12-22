@@ -2601,6 +2601,7 @@
         "GroupSection",
         "GroupSurface",
         "RowGroup",
+        "GroupColumns",
         "GroupedRow",
         "ExpandableRow",
         "DisclosureRow",
