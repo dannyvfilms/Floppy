@@ -54,6 +54,16 @@ test('a custom palette colours the buttons from its own colours, light or dark',
   }
 });
 
+test('Cancel in a sheet never looks like the primary beside it', async () => {
+  const sheet = await readFile(join(root, 'expo/app/components/AdaptivePresentationSheet.jsx'), 'utf8');
+  assert.equal(sheet.match(/label=\{cancelLabel\} tone="text-quiet"/g)?.length, 2);
+  for (const theme of ['light', 'dark', ...Object.keys(PRESETS)]) {
+    const colors = themeOf(theme);
+    setButtonTheme(() => colors);
+    assert.notEqual(buttonTone('text-quiet').text, buttonTone('text').text, theme);
+  }
+});
+
 test('the web draws the same tones from theme variables', async () => {
   const css = await readFile(join(root, 'frontend/ui/controls.css'), 'utf8');
   for (const tone of BUTTON_TONES.filter(name => name !== 'primary')) {

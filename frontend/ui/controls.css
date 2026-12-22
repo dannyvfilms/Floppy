@@ -353,7 +353,8 @@ html:is(.glass, .custom) .ui-button:is(.ui-button-tone-surface, .ui-button-secon
 .ui-button.ui-button-tone-gray:hover:not(:disabled) { background: var(--color-gray-500, oklch(55.1% 0.027 264.364)); }
 .ui-button.ui-button-tone-ghost { background: transparent; color: var(--button-quiet); border-color: var(--button-quiet-border); }
 .ui-button.ui-button-tone-text { background: transparent; color: var(--button-link); border-color: transparent; }
-.ui-button.ui-button-tone-ghost:hover:not(:disabled), .ui-button.ui-button-tone-text:hover:not(:disabled) { background: var(--button-surface); }
+.ui-button.ui-button-tone-text-quiet { background: transparent; color: var(--button-quiet); border-color: transparent; }
+.ui-button.ui-button-tone-ghost:hover:not(:disabled), .ui-button.ui-button-tone-text-quiet:hover:not(:disabled), .ui-button.ui-button-tone-text:hover:not(:disabled) { background: var(--button-surface); }
 .ui-button.ui-button-tone-ghost-danger { background: transparent; color: var(--button-danger-text, var(--color-error-text)); padding-inline: 0.5rem; }
 .ui-button.ui-button-tone-ghost-danger:hover:not(:disabled) { background: color-mix(in oklab, var(--color-red-600, oklch(57.7% 0.245 27.325)) 20%, transparent); }
 

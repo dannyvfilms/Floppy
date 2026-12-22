@@ -25,6 +25,7 @@ const tones = {
   surface: t => ({ background: t.surfaceStrong, pressed: t.surfaceMuted, text: t.text, border: t.surfaceBorder }),
   ghost: t => ({ background: clear, pressed: t.surfaceStrong, text: t.textSecondary, border: t.border }),
   text: t => ({ background: clear, pressed: t.surfaceStrong, text: t.link, border: clear }),
+  'text-quiet': t => ({ background: clear, pressed: t.surfaceStrong, text: t.textSecondary, border: clear }),
   'danger-solid': () => ({ background: '#dc2626', pressed: '#b91c1c', text: '#ffffff', border: clear }),
   'danger-deep': () => ({ background: '#b91c1c', pressed: '#991b1b', text: '#ffffff', border: clear }),
   'ghost-danger': t => ({ background: clear, pressed: dangerWash, text: t.dangerText, border: clear }),

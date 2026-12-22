@@ -86,7 +86,7 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
         {subtitle ? <Text numberOfLines={2} style={{ color: subtitleColor, fontSize: 13, lineHeight: 18 }}>{subtitle}</Text> : null}
       </View> : toolbar ? <View style={{ minHeight: 80, paddingTop: nativeClose ? 0 : 20, paddingBottom: 8, flexDirection: 'row', alignItems: nativeClose ? 'center' : 'flex-start', gap: 8, paddingLeft: nativeClose ? 16 : 16 + insets.left, paddingRight: nativeClose ? 16 : 16 + insets.right }}>
         {back ? <SheetBackButton label={back.label} onPress={back.onPress} palette={palette} /> : null}
-        {!nativeClose && cancelLabel ? <View style={toolbarSlot}><Button label={cancelLabel} tone="text"
+        {!nativeClose && cancelLabel ? <View style={toolbarSlot}><Button label={cancelLabel} tone="text-quiet"
           disabled={Boolean(primaryAction?.busy)} onPress={requestClose} /></View> : null}
         {headerTitle}
         {!nativeClose && primaryAction ? <View style={toolbarSlot}><Button label={primaryAction.label} pendingLabel={primaryAction.pendingLabel}
@@ -108,7 +108,7 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
         marginLeft: nativeClose && railEdge === 'left' ? -16 : 0,
         marginRight: nativeClose && railEdge === 'right' ? -16 : 0 }}>{body}</View>
       {androidEditor ? <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 }}>
-        {cancelLabel ? <Button label={cancelLabel} tone="text" disabled={Boolean(primaryAction?.busy)}
+        {cancelLabel ? <Button label={cancelLabel} tone="text-quiet" disabled={Boolean(primaryAction?.busy)}
           onPress={requestClose} /> : null}
         {primaryAction ? <Button label={primaryAction.label} pendingLabel={primaryAction.pendingLabel} tone="text"
           busy={primaryAction.busy} disabled={primaryAction.disabled} onPress={primaryAction.onPress} /> : null}
