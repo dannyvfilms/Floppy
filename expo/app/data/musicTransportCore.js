@@ -206,6 +206,7 @@ export function mapArtistPayload(payload) {
     totalReleases: Number.isInteger(payload.total_releases)
       ? payload.total_releases
       : discography.reduce((sum, group) => sum + group.count, 0),
+    standaloneTracks: mapTracksPayload(payload.standalone_tracks || []),
     discography,
     // Merging shared catalogue albums is a superuser-only action; the
     // server still enforces it, this only decides whether to offer it.
@@ -620,6 +621,12 @@ export function createRemoteMusicActions(request) {
         },
       });
     },
+    addTrackListen({ trackId, endDate }) {
+      return request(`${trackPath(trackId)}plays/`, {
+        method: 'POST',
+        json: { ...(endDate ? { end_date: endDate } : {}) },
+      });
+    },
     rateTrack({ musicId, score }) {
       return request(api(`/music/tracks/${encodeURIComponent(musicId)}/score/`), {
         method: 'PATCH',
@@ -756,6 +763,7 @@ export function createLocalMusicActions(reason) {
     deleteAlbumPlays: local,
     syncAlbumMetadata: local,
     addListen: local,
+    addTrackListen: local,
     rateTrack: local,
     saveTrackNotes: local,
     deleteHistory: local,
