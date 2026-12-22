@@ -248,6 +248,9 @@ test('web and server controls follow the same interaction contract', () => {
   const old = '<button>Old</button>';
   assert.deepEqual(addedTemplateControls(old, old + '<!-- <select> --><input type="hidden">'), []);
   assert.deepEqual(addedTemplateControls(old, old + old + '<dialog></dialog>').map(([id]) => id), ['action','sheet']);
+  const shaped = '<button class="px-4 rounded-md">Save</button>';
+  assert.deepEqual(addedTemplateControls(shaped, shaped.replace('rounded-md', 'ui-corner')), []);
+  assert.equal(addedTemplateControls(shaped, shaped.replace('px-4', 'px-8')).length, 1);
 });
 
 test('catalog ownership, consumer references and explicit PR selection are required', () => {
