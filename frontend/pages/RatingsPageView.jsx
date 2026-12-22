@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from '../ui/Button';
 import { FilterBar } from '../ui/FilterBar';
-import { BreakdownCard, BreakdownRow, GroupedRow, RowGroup } from '../ui/GroupedRows';
+import { BreakdownCard, BreakdownRow, GroupColumns, GroupedRow, RowGroup } from '../ui/GroupedRows';
 import { MediaCard } from '../ui/MediaCard';
 import { Rail as SharedRail } from '../ui/Rail';
 import { RatingSession } from '../ui/RatingSession';
@@ -93,6 +93,7 @@ function Agreement({ page, palette, text, Rail }) {
     error={{ title: 'Agreement could not load', body: 'Please try again.' }} />;
   const people = page.against === 'critics' ? 'critics' : 'audiences';
   const { summary } = data;
+  const byType = data.types.length > 1;
   const gap = toDisplay(summary.difference ?? 0, scale);
   const lead = Math.abs(gap) < 0.05 ? `You rate about the same as ${people}.`
     : `You rate ${Math.abs(gap).toFixed(1)} points ${gap > 0 ? 'higher' : 'lower'} than ${people} on average.`;
@@ -107,17 +108,19 @@ function Agreement({ page, palette, text, Rail }) {
     </View>
     {summary.count ? <>
       <PageSection title={lead} palette={palette} copy={page.against === 'critics' ? 'Only games have critic scores in Floppy.' : undefined}>
-        <RowGroup variant="inset" palette={palette}>
-          <GroupedRow label="Average difference" value={signed(gap)} palette={palette} />
-          <GroupedRow label={toDisplay(1, scale) === 1 ? 'Within 1 point' : `Within ${toDisplay(1, scale)} points`}
-            value={`${summary.close_percent}%`} palette={palette} />
-          <GroupedRow label="Titles compared" value={`${count(summary.count)} of ${count(data.rated)} rated`} palette={palette} />
-        </RowGroup>
+        <GroupColumns>
+          <RowGroup title={byType ? 'Overall' : undefined} variant="inset" palette={palette} headingLevel={3}>
+            <GroupedRow label="Average difference" value={signed(gap)} palette={palette} />
+            <GroupedRow label={toDisplay(1, scale) === 1 ? 'Within 1 point' : `Within ${toDisplay(1, scale)} points`}
+              value={`${summary.close_percent}%`} palette={palette} />
+            <GroupedRow label="Titles compared" value={`${count(summary.count)} of ${count(data.rated)} rated`} palette={palette} />
+          </RowGroup>
+          {byType ? <RowGroup title="By media type" variant="inset" palette={palette} headingLevel={3}>
+            {data.types.map(type => <GroupedRow key={type.media_type} label={type.label} palette={palette}
+              detail={`${count(type.count)} ${type.count === 1 ? 'title' : 'titles'}`} value={signed(toDisplay(type.difference, scale))} />)}
+          </RowGroup> : null}
+        </GroupColumns>
       </PageSection>
-      {data.types.length > 1 ? <RowGroup title="By media type" variant="inset" palette={palette} headingLevel={2}>
-        {data.types.map(type => <GroupedRow key={type.media_type} label={type.label} palette={palette}
-          detail={`${count(type.count)} ${type.count === 1 ? 'title' : 'titles'}`} value={signed(toDisplay(type.difference, scale))} />)}
-      </RowGroup> : null}
       {shelf(`You rated higher than ${people}`, data.higher)}
       {shelf(`You rated lower than ${people}`, data.lower)}
       {shelf('Common ground', data.aligned)}

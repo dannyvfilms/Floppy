@@ -39,6 +39,15 @@ export function groupPalette(palette) {
 
 export const SWATCHES = ['#3486e8', '#df5b26', '#1c9e76', '#d99700', '#999792'];
 
+// L-COLUMNS: two related groups side by side while each keeps a readable width, stacked in the same order
+// when it cannot. The groups wrap by their own measured room, so no caller asks for the window width.
+export function GroupColumns({ children, minWidth = 288 }) {
+  return <View style={styles.groupColumns}>
+    {React.Children.toArray(children).filter(Boolean).map((group, index) =>
+      <View key={group.key ?? index} style={[styles.groupColumn, { flexBasis: minWidth }]}>{group}</View>)}
+  </View>;
+}
+
 // One line of the Collection Summary's breakdown: optional colour swatch, name, optional count.
 // The Summary card and the expandable rows (Platform, Genre) both draw it.
 export function BreakdownRow({ label, count, value, swatch, icon, onPress, palette: suppliedPalette, accessibilityLabel, accessibilityRole = 'link', testID }) {
@@ -396,6 +405,9 @@ export function BreakdownCard({ title, meta, segments = [], fill = 100, caption,
 
 const styles = StyleSheet.create({
   groupSection: { gap: 10, minWidth: 0 },
+  groupColumns: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 24 },
+  // A group is never wider than a form (L-WIDTH), so a value stays near its label.
+  groupColumn: { flexGrow: 1, flexShrink: 1, minWidth: 0, maxWidth: 720 },
   // A tile in a grid takes the height of its row.
   collectionSurfaceFill: { flexGrow: 1, justifyContent: 'center' },
   explanation: { gap: 2, alignItems: 'flex-start', alignSelf: 'stretch' },
