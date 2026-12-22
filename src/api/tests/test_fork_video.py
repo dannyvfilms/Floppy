@@ -101,6 +101,11 @@ class VideoPlayApiTests(FloppyApiTestCase):
         self.assertNotContains(detail, "4145 Second")
         self.assertNotContains(detail, "1:09:05 Second")
 
+    def test_an_unknown_position_is_a_dash_not_zero(self):
+        """A Short with no reported position was still watched."""
+        self._post(progressSeconds=0)
+        self.assertEqual(Video.objects.get().formatted_progress, "-")
+
     def test_activity_timeline_leaves_out_facts_about_the_video(self):
         """The timeline says how far it was watched, not which fields were stored."""
         self._post(

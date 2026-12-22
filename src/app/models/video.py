@@ -38,14 +38,18 @@ class Video(Media):
 
     @property
     def formatted_progress(self):
-        """Return the position reached as clock text, such as "1:09:05"."""
-        return helpers.seconds_to_clock(self.progress or 0)
+        """Return the position reached as clock text, such as "1:09:05".
+
+        YouTube often reports no position, stored as 0. That is unknown, not
+        "watched nothing", so it reads as a dash.
+        """
+        return helpers.seconds_to_clock(self.progress) if self.progress else "-"
 
     @property
     def formatted_aggregated_progress(self):
         """Return the position across entries as clock text."""
         total = getattr(self, "aggregated_progress", None)
-        return helpers.seconds_to_clock((self.progress if total is None else total) or 0)
+        return helpers.seconds_to_clock(total) if total else self.formatted_progress
 
     @property
     def formatted_max_progress(self):
