@@ -115,14 +115,15 @@ ORDERS: dict[str, Order | None] = {
     "end_date": Order(
         MOVIE,
         "Labelled Last Watched: the last play, or for unfinished titles the last progress; "
-        "titles finished without a date (Ember, Umber) last both ways (#1718).",
-        (("Acorn", "Falcon", "Nimbus", "Arrow", "Garnet", "Orchid"), ("Bramble", "Ember", "Umber")),
-        (("Bramble", "Maple", "Glacier", "Oak", "Amber", "Drift"), ("Acorn", "Umber", "Ember")),
+        "titles finished without a date (Ember, Umber) and planned titles never played "
+        "(#1797) last both ways.",
+        (("Falcon", "Arrow", "Orchid", "Hazel", "Saffron", "Kestrel"), ("Quartz", "Thistle", "Umber")),
+        (("Bramble", "Maple", "Glacier", "Oak", "Amber", "Drift"), ("Cinder", "Basil", "Acorn")),
     ),
     "last_watched": Order(
         MOVIE, "The API's name for the Last Watched order above.",
-        (("Acorn", "Falcon", "Nimbus", "Arrow", "Garnet", "Orchid"), ("Bramble", "Ember", "Umber")),
-        (("Bramble", "Maple", "Glacier", "Oak", "Amber", "Drift"), ("Acorn", "Umber", "Ember")),
+        (("Falcon", "Arrow", "Orchid", "Hazel", "Saffron", "Kestrel"), ("Quartz", "Thistle", "Umber")),
+        (("Bramble", "Maple", "Glacier", "Oak", "Amber", "Drift"), ("Cinder", "Basil", "Acorn")),
         surfaces=(API,),
     ),
     "score": Order(
