@@ -203,6 +203,8 @@ Status: `Partial / coexisting`
 
 Shared React Button owns disabled and busy semantics in the universal implementation and browser adapter. Native Button delegates to the universal implementation. The browser maps pending commands to disabled buttons or inert links, preserving submit behavior when ready. See BUTTON in the register for consumers and remaining server fallbacks.
 
+2026-12-21: `Button` owns its corner on every platform (`Button.jsx`, `Button.web.jsx`, `frontend/ui/controls.css`); screen palettes declare no button `radius`, checked by `scripts/buttonShape.test.mjs`.
+
 Portable Button presentation also supports opt-in palette sizing for native provider/setup consumers; explicit size wins and the web small default stays unchanged. Browser size/radius fixes await final comparison; current iOS/Android interaction verification is open. Existing adapter/legacy consumers retire with their owning forms.
 
 - `frontend/ui/Button.jsx`

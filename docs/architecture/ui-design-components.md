@@ -419,7 +419,7 @@ with one value.
 | Element | Radius |
 | --- | --- |
 | Chips, badges, segmented control outer, switches | `pill` |
-| Buttons | iOS/web `sm`–`md` (existing 6 baseline on web); Android **pill** for text buttons (M3 default) |
+| Buttons | `sm` (6; a custom theme's radius overrides) on every platform, set by the shared `Button` and not by the screen: screen palettes declare no `radius` and `scripts/buttonShape.test.mjs` fails if one does. Never a pill. Icon-only controls may be circles (C-ACTION.4) |
 | Inputs | `sm` web/iOS; Android outlined field 4 |
 | Media artwork in cards | `sm` (posters) |
 | Cards, metric tiles | `lg` |

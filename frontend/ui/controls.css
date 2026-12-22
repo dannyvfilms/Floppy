@@ -61,10 +61,12 @@
 .ui-select-chevron { position: absolute; right: .75rem; top: 50%; transform: translateY(-50%);
   width: 1rem; height: 1rem; color: var(--color-text-muted); pointer-events: none; }
 .ui-button {
-  width: 100%; padding: .5rem 1rem; border-radius: .375rem; border: 1px solid transparent;
+  width: 100%; padding: .5rem 1rem; border-radius: var(--button-radius, .375rem); border: 1px solid transparent;
   background: var(--ui-action); color: white; cursor: pointer; font: inherit;
   transition-property: background-color, border-color, color, box-shadow;
 }
+/* Buttons keep one corner in every built-in theme (F-SHAPE); only a custom theme's radius changes it. */
+html.custom { --button-radius: var(--theme-radius); }
 a.ui-button { display: block; box-sizing: border-box; text-align: center; color: white; text-decoration: none; }
 a.ui-button:hover { color: white; text-decoration: none; }
 .ui-file-picker { display: block; box-sizing: border-box; text-align: center; }

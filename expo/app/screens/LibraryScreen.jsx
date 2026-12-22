@@ -107,7 +107,6 @@ function defaultSubview(mediaType) {
 const buttonPalette = {
   primary: { background: palette.accentStrong, pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
   surface: { background: palette.surfaceStrong, pressed: palette.surfaceMuted, hovered: palette.surfaceMuted, text: palette.text, border: palette.border },
-  radius: radius.sm,
   focusStyle: {},
 };
 
