@@ -30,29 +30,25 @@ from lists.models import CustomList, CustomListItem
 class FloppyApiTestCase(APITestCase):
     """Shared setup and request helpers for API endpoint tests."""
 
-    def setUp(self):
-        """Create the seeded library without triggering change side effects.
+    @classmethod
+    def setUpTestData(cls):
+        """Create the seeded library once per class, without its side effects.
 
         Every media row in the fixture would otherwise invalidate empty
         Discover, history and statistics caches. A test that exercises those
-        contracts still writes through the API, where the signals run.
+        contracts still writes through the API, where the signals run. Each test
+        gets its own copy of these objects and its writes are rolled back.
         """
-        with suppress_media_change_side_effects():
-            self._create_fixtures()
+        super().setUpTestData()
+        with (
+            suppress_media_change_side_effects(),
+            patch("app.models.Item.fetch_releases", return_value=None),
+        ):
+            cls._create_fixtures()
 
-    def _create_fixtures(self):
-        """Create auth fixtures and patch noisy side effects."""
-        self.user1 = get_user_model().objects.create_user(
-            username="api-test-user1",
-        )
-        self.user2 = get_user_model().objects.create_user(
-            username="api-test-user2",
-        )
-        self.auth_headers = {"HTTP_X_API_KEY": self.user1.token}
-        self.auth_headers2 = {"HTTP_X_API_KEY": self.user2.token}
-        self.invalid_auth_headers = {"HTTP_X_API_KEY": "invalid-token"}
-
-        # Disable external side effects while creating many media fixtures.
+    def setUp(self):
+        """Patch the noisy provider calls for the length of the test."""
+        super().setUp()
         self._fetch_releases_patcher = patch(
             "app.models.Item.fetch_releases",
             return_value=None,
@@ -71,7 +67,20 @@ class FloppyApiTestCase(APITestCase):
         self._metadata_mock = self._metadata_patcher.start()
         self.addCleanup(self._metadata_patcher.stop)
 
-        self.items_by_type = {
+    @classmethod
+    def _create_fixtures(cls):
+        """Create the users and the library every API test starts from."""
+        cls.user1 = get_user_model().objects.create_user(
+            username="api-test-user1",
+        )
+        cls.user2 = get_user_model().objects.create_user(
+            username="api-test-user2",
+        )
+        cls.auth_headers = {"HTTP_X_API_KEY": cls.user1.token}
+        cls.auth_headers2 = {"HTTP_X_API_KEY": cls.user2.token}
+        cls.invalid_auth_headers = {"HTTP_X_API_KEY": "invalid-token"}
+
+        cls.items_by_type = {
             MediaTypes.MOVIE.value: [
                 Item.objects.create(
                     media_id="701",
@@ -314,198 +323,200 @@ class FloppyApiTestCase(APITestCase):
         }
 
         # Various tracked medias for user1.
-        self.tv_medias = [
-            TV.objects.create(item=item, user=self.user1)
-            for item in self.items_by_type[MediaTypes.TV.value]
+        cls.tv_medias = [
+            TV.objects.create(item=item, user=cls.user1)
+            for item in cls.items_by_type[MediaTypes.TV.value]
         ]
-        self.movie_medias = [
-            Movie.objects.create(item=item, user=self.user1)
-            for item in self.items_by_type[MediaTypes.MOVIE.value]
+        cls.movie_medias = [
+            Movie.objects.create(item=item, user=cls.user1)
+            for item in cls.items_by_type[MediaTypes.MOVIE.value]
         ]
-        self.anime_medias = [
-            Anime.objects.create(item=item, user=self.user1)
-            for item in self.items_by_type[MediaTypes.ANIME.value]
+        cls.anime_medias = [
+            Anime.objects.create(item=item, user=cls.user1)
+            for item in cls.items_by_type[MediaTypes.ANIME.value]
         ]
-        self.manga_medias = [
-            Manga.objects.create(item=item, user=self.user1)
-            for item in self.items_by_type[MediaTypes.MANGA.value]
+        cls.manga_medias = [
+            Manga.objects.create(item=item, user=cls.user1)
+            for item in cls.items_by_type[MediaTypes.MANGA.value]
         ]
-        self.game_medias = [
-            Game.objects.create(item=item, user=self.user1)
-            for item in self.items_by_type[MediaTypes.GAME.value]
+        cls.game_medias = [
+            Game.objects.create(item=item, user=cls.user1)
+            for item in cls.items_by_type[MediaTypes.GAME.value]
         ]
-        self.book_medias = [
-            Book.objects.create(item=item, user=self.user1)
-            for item in self.items_by_type[MediaTypes.BOOK.value]
+        cls.book_medias = [
+            Book.objects.create(item=item, user=cls.user1)
+            for item in cls.items_by_type[MediaTypes.BOOK.value]
         ]
-        self.comic_medias = [
-            Comic.objects.create(item=item, user=self.user1)
-            for item in self.items_by_type[MediaTypes.COMIC.value]
+        cls.comic_medias = [
+            Comic.objects.create(item=item, user=cls.user1)
+            for item in cls.items_by_type[MediaTypes.COMIC.value]
         ]
-        self.boardgame_medias = [
-            BoardGame.objects.create(item=item, user=self.user1)
-            for item in self.items_by_type[MediaTypes.BOARDGAME.value]
+        cls.boardgame_medias = [
+            BoardGame.objects.create(item=item, user=cls.user1)
+            for item in cls.items_by_type[MediaTypes.BOARDGAME.value]
         ]
 
-        self.season_medias = [
+        cls.season_medias = [
             Season.objects.create(
                 item=item,
-                user=self.user1,
-                related_tv=self.tv_medias[0],
+                user=cls.user1,
+                related_tv=cls.tv_medias[0],
                 status=Status.IN_PROGRESS.value,
             )
-            for item in self.items_by_type[MediaTypes.SEASON.value]
+            for item in cls.items_by_type[MediaTypes.SEASON.value]
         ]
 
-        self.episode_medias = Episode.objects.bulk_create(
+        cls.episode_medias = Episode.objects.bulk_create(
             [
                 Episode(
                     item=item,
-                    related_season=self.season_medias[0],
+                    related_season=cls.season_medias[0],
                 )
-                for item in self.items_by_type[MediaTypes.EPISODE.value]
+                for item in cls.items_by_type[MediaTypes.EPISODE.value]
             ],
         )
 
-        self.calendar_events = [
+        cls.calendar_events = [
             Event.objects.create(
                 item=item,
                 content_number=None,
                 datetime=timezone.now(),
             )
-            for item in self.items_by_type["movie"]
+            for item in cls.items_by_type["movie"]
         ]
-        self.calendar_events += [
+        cls.calendar_events += [
             Event.objects.create(
-                item=self.items_by_type["manga"][0],
+                item=cls.items_by_type["manga"][0],
                 content_number=None,
                 datetime=timezone.now() - timezone.timedelta(days=10),
             )
         ]
-        self.calendar_events += [
+        cls.calendar_events += [
             Event.objects.create(
-                item=self.items_by_type["comic"][0],
+                item=cls.items_by_type["comic"][0],
                 content_number=None,
                 datetime=timezone.now() + timezone.timedelta(days=10),
             )
         ]
 
-        self._build_lists_fixtures()
+        cls._build_lists_fixtures()
 
-        self._build_changes_history_fixtures()
+        cls._build_changes_history_fixtures()
 
-    def _build_lists_fixtures(self):
+    @classmethod
+    def _build_lists_fixtures(cls):
         """Create reusable lists with linked media items for endpoint tests."""
-        self.lists_by_name = {
+        cls.lists_by_name = {
             "favorites": CustomList.objects.create(
                 name="Favorites",
                 description="Primary seeded list",
-                owner=self.user1,
+                owner=cls.user1,
             ),
             "watching": CustomList.objects.create(
                 name="Watching Now",
                 description="Secondary seeded list",
-                owner=self.user1,
+                owner=cls.user1,
             ),
             "shared": CustomList.objects.create(
                 name="Shared Picks",
                 description="Shared list between fixtures users",
-                owner=self.user1,
+                owner=cls.user1,
             ),
             "user2_private": CustomList.objects.create(
                 name="User2 Private",
                 description="Private list owned by user2",
-                owner=self.user2,
+                owner=cls.user2,
             ),
         }
-        self.lists_by_name["shared"].collaborators.add(self.user2)
+        cls.lists_by_name["shared"].collaborators.add(cls.user2)
 
         seeded_items = [
             (
-                self.lists_by_name["favorites"],
-                self.items_by_type[MediaTypes.MOVIE.value][0],
+                cls.lists_by_name["favorites"],
+                cls.items_by_type[MediaTypes.MOVIE.value][0],
             ),
             (
-                self.lists_by_name["favorites"],
-                self.items_by_type[MediaTypes.TV.value][0],
+                cls.lists_by_name["favorites"],
+                cls.items_by_type[MediaTypes.TV.value][0],
             ),
             (
-                self.lists_by_name["favorites"],
-                self.items_by_type[MediaTypes.ANIME.value][0],
+                cls.lists_by_name["favorites"],
+                cls.items_by_type[MediaTypes.ANIME.value][0],
             ),
             (
-                self.lists_by_name["watching"],
-                self.items_by_type[MediaTypes.TV.value][1],
+                cls.lists_by_name["watching"],
+                cls.items_by_type[MediaTypes.TV.value][1],
             ),
             (
-                self.lists_by_name["watching"],
-                self.items_by_type[MediaTypes.SEASON.value][0],
+                cls.lists_by_name["watching"],
+                cls.items_by_type[MediaTypes.SEASON.value][0],
             ),
             (
-                self.lists_by_name["shared"],
-                self.items_by_type[MediaTypes.MANGA.value][0],
+                cls.lists_by_name["shared"],
+                cls.items_by_type[MediaTypes.MANGA.value][0],
             ),
             (
-                self.lists_by_name["shared"],
-                self.items_by_type[MediaTypes.BOOK.value][0],
+                cls.lists_by_name["shared"],
+                cls.items_by_type[MediaTypes.BOOK.value][0],
             ),
             (
-                self.lists_by_name["shared"],
-                self.items_by_type[MediaTypes.COMIC.value][1],
+                cls.lists_by_name["shared"],
+                cls.items_by_type[MediaTypes.COMIC.value][1],
             ),
         ]
 
-        self.list_items = CustomListItem.objects.bulk_create(
+        cls.list_items = CustomListItem.objects.bulk_create(
             [
                 CustomListItem(custom_list=custom_list, item=item)
                 for custom_list, item in seeded_items
             ],
         )
 
-    def _build_changes_history_fixtures(self):
+    @classmethod
+    def _build_changes_history_fixtures(cls):
         """Create history rows linked to user1 for changes-history endpoint tests."""
         media_for_history = [
-            self.movie_medias[0],
-            self.tv_medias[0],
-            self.season_medias[0],
-            self.anime_medias[0],
-            self.manga_medias[0],
-            self.game_medias[0],
-            self.book_medias[0],
-            self.comic_medias[0],
-            self.boardgame_medias[0],
+            cls.movie_medias[0],
+            cls.tv_medias[0],
+            cls.season_medias[0],
+            cls.anime_medias[0],
+            cls.manga_medias[0],
+            cls.game_medias[0],
+            cls.book_medias[0],
+            cls.comic_medias[0],
+            cls.boardgame_medias[0],
         ]
 
         for index, media in enumerate(media_for_history, start=1):
-            media._history_user = self.user1
+            media._history_user = cls.user1
             media.notes = f"history-seed-{index}"
             media.save()
 
         # Add one extra change on movie to ensure at least two snapshots exist.
-        movie = self.movie_medias[0]
-        movie._history_user = self.user1
+        movie = cls.movie_medias[0]
+        movie._history_user = cls.user1
         movie.score = 8
         movie.save()
 
-        self.changes_history_entries = {
-            "movie": movie.history.filter(history_user=self.user1).first(),
-            "tv": self.tv_medias[0].history.filter(history_user=self.user1).first(),
-            "season": self.season_medias[0]
-            .history.filter(history_user=self.user1)
+        cls.changes_history_entries = {
+            "movie": movie.history.filter(history_user=cls.user1).first(),
+            "tv": cls.tv_medias[0].history.filter(history_user=cls.user1).first(),
+            "season": cls.season_medias[0]
+            .history.filter(history_user=cls.user1)
             .first(),
-            "anime": self.anime_medias[0]
-            .history.filter(history_user=self.user1)
+            "anime": cls.anime_medias[0]
+            .history.filter(history_user=cls.user1)
             .first(),
-            "manga": self.manga_medias[0]
-            .history.filter(history_user=self.user1)
+            "manga": cls.manga_medias[0]
+            .history.filter(history_user=cls.user1)
             .first(),
-            "game": self.game_medias[0].history.filter(history_user=self.user1).first(),
-            "book": self.book_medias[0].history.filter(history_user=self.user1).first(),
-            "comic": self.comic_medias[0]
-            .history.filter(history_user=self.user1)
+            "game": cls.game_medias[0].history.filter(history_user=cls.user1).first(),
+            "book": cls.book_medias[0].history.filter(history_user=cls.user1).first(),
+            "comic": cls.comic_medias[0]
+            .history.filter(history_user=cls.user1)
             .first(),
-            "boardgame": self.boardgame_medias[0]
-            .history.filter(history_user=self.user1)
+            "boardgame": cls.boardgame_medias[0]
+            .history.filter(history_user=cls.user1)
             .first(),
         }
 

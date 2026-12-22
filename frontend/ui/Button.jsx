@@ -16,9 +16,11 @@ export function Button({
   pendingLabel,
   onPress,
   accessibilityLabel,
+  accessibilityHint,
   icon,
   expanded,
   iconOnly = false,
+  diameter,
 }) {
   // Busy is a pending command, even when the caller has no other validation.
   const disabled = unavailable || busy;
@@ -35,11 +37,12 @@ export function Button({
   const { height, label: fontSize, lineHeight } = buttonSize(size);
   // The button may look smaller than a finger needs, so its touch area grows to the platform's minimum.
   // Sideways it stops at half the usual 8 gap, so neighbours never overlap.
-  const reach = Math.max(0, (TOUCH_TARGET - (iconOnly ? styles.iconOnly.height : height)) / 2);
+  const reach = Math.max(0, (TOUCH_TARGET - (iconOnly ? diameter || styles.iconOnly.height : height)) / 2);
   const side = iconOnly ? reach : Math.min(4, reach);
   return <Pressable
     accessibilityRole="button"
     accessibilityLabel={accessibilityLabel || text || undefined}
+    accessibilityHint={accessibilityHint}
     accessibilityState={{ disabled, busy, ...(expanded === undefined ? null : { expanded }) }}
     aria-busy={busy || undefined}
     disabled={disabled}
@@ -63,6 +66,8 @@ export function Button({
       },
       // A 40pt square for a control that is only an icon, such as a menu trigger.
       iconOnly && styles.iconOnly,
+      // A sheet's header controls are round, and wider than the 40pt square.
+      iconOnly && diameter && { width: diameter, height: diameter, borderRadius: diameter / 2 },
     ]}>
     <View style={styles.content}>
       {busy ? <Spinner size={large ? 16 : size === 'sm' ? 12 : 14} color={colors.text} />

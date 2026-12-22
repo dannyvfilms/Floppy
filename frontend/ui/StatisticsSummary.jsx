@@ -242,11 +242,11 @@ export function StatisticsSummaryCards({ model, labels, palette, renderSheet, on
   // The streak sheet is navigable (C-SHEET-NAV): which media type it has drilled into lives here,
   // beside the presenter that draws the header, so the title and Back always match the body.
   const [streakKind, setStreakKind] = useState(null);
-  const [ratingDetail, setRatingDetail] = useState(null);
+  const [interestDetail, setInterestDetail] = useState(null);
   const openInsight = kind => model.insights ? () => {
     setInsight(kind);
     setStreakKind(kind === 'streak' ? initialStreakKind(model) : null);
-    setRatingDetail(null);
+    setInterestDetail(null);
     setInsightOpen(true);
   } : undefined;
   const copy = mergeLabels(labels);
@@ -327,17 +327,19 @@ export function StatisticsSummaryCards({ model, labels, palette, renderSheet, on
   const drilled = insight === 'streak' ? streakDrilldown(model, streakKind) : null;
   const sheet = insight && {
     open: insightOpen,
-    preserveScroll: insight === 'rating',
-    title: ratingDetail?.title || (drilled ? drilled.title : INSIGHT_TITLES[insight]),
+    preserveScroll: insight === 'rating' || insight === 'activity',
+    // Composition rows need room together on native; the web card sizes itself.
+    snapPoints: insight === 'activity' ? ['full'] : undefined,
+    title: interestDetail?.title || (drilled ? drilled.title : INSIGHT_TITLES[insight]),
     subtitle: model.rankingRange || model.range?.label,
-    back: ratingDetail ? { label: INSIGHT_TITLES.rating, onPress: () => setRatingDetail(null) }
+    back: interestDetail ? { label: INSIGHT_TITLES[insight], onPress: () => setInterestDetail(null) }
       : drilled ? { label: INSIGHT_TITLES.streak, onPress: () => setStreakKind(null) } : undefined,
     onClose: () => setInsightOpen(false),
     onDismissed: () => { if (!insightOpen) setInsight(null); },
     children: <StatisticsInsightBody kind={insight} value={headlines[0]} caption={headlines[1]}
       model={model} palette={colors} onSelectHighlight={onSelectHighlight} Menu={Menu}
       streakKind={streakKind} onStreakKind={setStreakKind}
-      ratingDetail={ratingDetail} onRatingDetail={setRatingDetail}
+      interestDetail={interestDetail} onInterestDetail={setInterestDetail}
       // The Expo sheet is the one that supplies its own presenter.
       variant={renderSheet ? 'native' : 'web'} />,
   };

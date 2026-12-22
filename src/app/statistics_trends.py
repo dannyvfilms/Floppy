@@ -60,6 +60,12 @@ from app.stats_utils import (
     _coerce_genre_list,
     _format_hours_minutes,
 )
+from app.stats_utils import (
+    franchise_names as _franchise_names,
+)
+from app.stats_utils import (
+    metadata_names as _name_list,
+)
 from app.templatetags import app_tags
 
 logger = logging.getLogger(__name__)
@@ -813,21 +819,6 @@ def _safe_int(value):
 # --- Metadata enrichment (batched, after the walk) -------------------------
 
 
-def _name_list(value):
-    """Coerce a provider name list (strings or {name} dicts) to labels."""
-    names = []
-    if isinstance(value, str):
-        return [value] if value.strip() else []
-    for entry in value or []:
-        if isinstance(entry, dict):
-            name = entry.get("name") or entry.get("title") or ""
-        else:
-            name = str(entry or "")
-        if name.strip():
-            names.append(name.strip())
-    return names
-
-
 def _language_name(code):
     """Return a language's name for a code like "en-us", or the text as given."""
     text = (code or "").strip()
@@ -925,24 +916,6 @@ def playback_confirmed_share(contributors, enriched):
         total += minutes
         confirmed += minutes * (playback["observed"] + playback["reported"]) / plays
     return round(confirmed / total, 4) if total > 0 else None
-
-
-def _franchise_names(item):
-    """Franchise and series names for an item, one per distinct name."""
-    names = []
-    seen = set()
-    for value in (
-        item.get("provider_franchise_ids"),
-        item.get("provider_franchise_name"),
-        item.get("provider_collection_ids"),
-        item.get("provider_collection_name"),
-    ):
-        for name in _name_list(value):
-            key = re.sub(r"\s+", " ", name.casefold())
-            if key not in seen:
-                seen.add(key)
-                names.append(name)
-    return names
 
 
 def _subject_key(label):
