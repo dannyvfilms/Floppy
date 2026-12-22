@@ -14,6 +14,7 @@ from app.models import TV, Episode, FloppyIdentity, Item, Season
 from app.services import library_migration
 from app.services.floppy_identity import identity_for_item
 from app.services.identity_watches import record_addressed_watch
+from events.calendar.tv import process_season_episodes
 from integrations.imports.trakt import TraktImporter
 from users.home_screen import _recently_unrated_episode_entries
 
@@ -193,6 +194,41 @@ class OneRecordPerShowItemTests(TestCase):
         self.assertIsNone(
             get_tracked_season(self.user, COMMON["media_id"], "tmdb", 3, "anime")
         )
+
+    def test_get_or_create_reuses_the_show(self):
+        for asked in ("tv", "season", ""):
+            with self.subTest(asked=asked):
+                found, created = Item.objects.get_or_create(
+                    **COMMON,
+                    media_type="tv",
+                    library_media_type=asked,
+                    defaults={"title": "Copy"},
+                )
+                self.assertEqual((found, created), (self.show, False))
+
+    def test_season_page_reuses_the_calendars_episodes(self):
+        season = self._season_item("tv")
+        self._track(season)
+        with patch("events.calendar.tv.get_tvmaze_episode_map", return_value={}):
+            process_season_episodes(season, SEASON_METADATA, [])
+        episodes = Item.objects.filter(**COMMON, media_type="episode")
+        stored = list(episodes.values_list("pk", flat=True))
+        self.assertEqual(len(stored), 1)
+
+        self.client.force_login(self.user)
+        page = {**SEASON_METADATA, **COMMON, "media_type": "season", "details": {}}
+        with patch(
+            "app.providers.services.get_media_metadata",
+            return_value={**SHOW_METADATA, "season/3": page},
+        ):
+            response = self.client.get(
+                reverse("season_details", args=["tmdb", COMMON["media_id"], "show", 3]),
+                {"fragment": "secondary"},  # the part that stores the episodes
+                follow=True,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(list(episodes.values_list("pk", flat=True)), stored)
 
     def test_episode_page_watch_reuses_the_tracked_season(self):
         item = self._season_item("tv")

@@ -192,6 +192,38 @@ class MergeSplitShowItemsMigrationTests(TransactionTestCase):
             plays.get(pk=manual.pk).addressed_identity.item_id, original.pk
         )
 
+    def test_folds_a_split_show_and_its_trackers(self):
+        app = self.before.get_model
+        user = app("users", "User").objects.create(username="alice")
+        original = self._item("tv", "tv")
+        copy = self._item("tv", "season")
+        anime = self._item("tv", "anime")
+        season_item = self._item("season", "season", season_number=1)
+        tv_model = app("app", "TV")
+        kept = tv_model.objects.create(user=user, item=original, status="In progress")
+        split = tv_model.objects.create(
+            user=user, item=copy, status="In progress", score=9
+        )
+        season = app("app", "Season").objects.create(
+            user=user, item=season_item, related_tv=split, status="In progress"
+        )
+
+        after = self._forward().get_model
+
+        self.assertEqual(
+            set(
+                after("app", "Item")
+                .objects.filter(media_type="tv")
+                .values_list("pk", flat=True)
+            ),
+            {original.pk, anime.pk},
+        )
+        merged = after("app", "TV").objects.get(user_id=user.pk)
+        self.assertEqual((merged.pk, merged.item_id, merged.score), (kept.pk, original.pk, 9))
+        self.assertEqual(
+            after("app", "Season").objects.get(pk=season.pk).related_tv_id, kept.pk
+        )
+
     def test_a_copy_linked_to_other_titles_is_the_one_kept(self):
         app = self.before.get_model
         address = {"season_number": 1, "episode_number": 4}
