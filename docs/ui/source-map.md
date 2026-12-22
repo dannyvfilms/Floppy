@@ -895,7 +895,8 @@ The artist relation and album grids are React islands over server-rendered fallb
 - `src/templates/app/components/detail_music_album_track_rows.html` (one page of album track rows plus the scroll trigger that loads the next page from `music_album_track_rows`; links in later pages return to the album page)
 - `src/templates/app/components/music_repair_poll.html` (hidden poller on an artist, album or track page while its background repair runs; reloads the page when `music_repair_status` reports it finished, or follows a merge to the surviving album or artist)
 - `src/templates/app/components/detail_music_album_activity_subtitle.html`
-- `src/templates/app/components/detail_music_artist.html`
+- `src/templates/app/components/detail_music_artist.html` (superuser-only "Merge albums" button beside the Discography heading; ordinary layout unchanged for everyone else)
+- `frontend/ui/mountAlbumMergeIsland.jsx` (web adapter: the Merge albums button and modal over the artist page, using the shared `AlbumMergePicker` and the `/api/v1` album-merge endpoints; mounted from `detail_music_artist.html` for superusers).
 - `src/templates/app/components/detail_music_track.html`
 - `src/templates/app/components/detail_music_track_actions.html`
 - `src/templates/app/components/detail_music_track_button.html`
@@ -904,7 +905,7 @@ The artist relation and album grids are React islands over server-rendered fallb
 - `src/templates/app/music_album_detail.html`
 - `frontend/pages/MusicView.jsx` (React page states and tabs for MusicScreen, album and relation grid slots for both browser islands)
 - `frontend/ui/MusicAlbumCard.jsx`
-- `frontend/ui/MusicParts.jsx` (ArtistPage, AlbumPage, TrackPage and ShowPage for MusicScreen)
+- `frontend/ui/MusicParts.jsx` (shared ArtistPage, AlbumPage, TrackPage and ShowPage imported by MusicScreen. Expo MusicParts supplies row and editor adapters only.)
 - `frontend/ui/MusicRelationCard.jsx`
 - `frontend/ui/mountMusicAlbums.jsx`
 - `frontend/ui/mountMusicRelations.jsx`
@@ -1579,6 +1580,8 @@ Status: `Partial / coexisting`
 
 PR #1878: the Track dialog adapter (`mountTrackForm.jsx`) posts its payload, mirrors the card's Alpine open flag when it has no legacy modal root, and `mediaCardForms.js` passes date shortcuts and runtime through to `TrackForm.jsx`; shared status options set `aria-checked`.
 
+Manga volume progress (#1567): `src/app/forms.py` (`MangaForm`), `src/app/track_modal_views.py` (field order), `src/templates/app/components/detail_secondary_content.html` (volume line), `src/api/fork_views_detail.py` and `expo/app/data/detailTransportCore.js` / `expo/app/surfaces/detailActions.mjs` (native detail and tracking labels). Shared `TrackForm` is unchanged and renders the new server field; no new component or browser API was added.
+
 Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.jsx`, `DateTimePicker.jsx`, `TagManagement.jsx` and `CollectionCopies.jsx` render the v26.10.29 layout (title bar, icon sidebar, two-column General grid, dropdown selects, date chips, Delete / Update footer) from the shared React form. Browser verified; iOS and Android not verified.
 
 - `frontend/auth/AccountSecurity.jsx`
@@ -2031,3 +2034,6 @@ Status: `Partial / coexisting`
   Connections and Matching review), `src/templates/users/providers.html` (matching fallback).
 
 Up Next cards (Home episode feed) now open the queued episode's page on click and keep the original three hover/menu actions: the existing Track action edits the displayed episode (released episodes only), Lists stay on the series, and History filters to the episode like a standalone episode card. There is no separate "Open series details" or episode button; unreleased episodes keep the safe series Track action. The episode action carries its own `media` identity, and `expo/app/screens/HomeScreen.jsx` keeps it via `withActionIdentity` (`serverCardCore.js`) instead of overwriting every action with the series identity. Server model in `media_card_model.py`; shared `MediaCard`, `MediaCardActions`, the web adapter and Expo `cardMenu` consume the existing `link` and `track` action kinds, so no shared component changed and consumers and retirement conditions are unchanged. Browser: runtime, Chromium-based pane (three hover actions, card click to S01E01, Track modal for S01E01, and phone tap-reveal then episode navigation inspected). iOS: runtime, iPhone 16 simulator in Expo Go against a local server (long-press menu showed Mark Watched with no series Track action; tap reveal showed three actions; Mark Watched opened the episode Track sheet; Add watch completed S01E01; card tap opened the S01E01 detail page). Android: not run.
+- 2026-12-21 `frontend/ui/MusicParts.jsx` `ArtistMoreMenu` (More actions menu holding Merge albums) and the grouped-row `AlbumMergePicker`; `expo/app/components/AdaptivePresentationSheet.jsx` header title alignment (#1714).
+- `expo/app/components/AdaptivePresentationSheet.jsx`: editor toolbar line geometry fixed (44 pt line, 20 pt top inset, regular `Button` primary).
+- `expo/app/components/AdaptivePresentationSheet.jsx`: Android editor layout (left title, footer text buttons).

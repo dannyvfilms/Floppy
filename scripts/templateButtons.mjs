@@ -2,8 +2,11 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-const CONTROL = /<(button|a|label)\b((?:\{%[\s\S]*?%\}|\{\{[\s\S]*?\}\}|"[^"]*"|'[^']*'|[^<>"'])*)>/g;
-const CLASS = /(?<![\w:-])class="((?:\{%[\s\S]*?%\}|[^"])*)"/;
+// Each alternative starts differently and ends at its first closer, so a long attribute list matches in linear time.
+const TAG = String.raw`\{%(?:[^%]|%(?!\}))*%\}`;
+const VALUE = String.raw`\{\{(?:[^}]|\}(?!\}))*\}\}`;
+const CONTROL = new RegExp(String.raw`<(button|a|label)\b((?:${TAG}|${VALUE}|"[^"]*"|'[^']*'|[^<>"'{]|\{(?![%{]))*)>`, 'g');
+const CLASS = new RegExp(String.raw`(?<![\w:-])class="((?:${TAG}|[^"{]|\{(?!%))*)"`);
 // Theme-shaped Tailwind corners. Circles (`rounded-full`) and joined edges (`rounded-l-md`) are other shapes.
 export const THEMED = /(?<![\w:-])rounded(?:-(?:md|lg|xl|2xl|3xl))?(?![\w-])/g;
 // List rows, field triggers, tabs and tiles are not buttons.

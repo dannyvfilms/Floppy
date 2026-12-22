@@ -1,3 +1,4 @@
+{% load static %}
 
 {% load i18n %}
 {% load ui_tags %}
@@ -179,6 +180,12 @@
             </button>
           {% endif %}
         {% endfor %}
+        {% if can_merge_albums %}
+          <div data-album-merge-root x-ignore
+               data-artist-id="{{ artist.id }}" data-artist-name="{{ artist.name }}"
+               data-title="{% translate 'Merge duplicate albums' %}"></div>
+          <script type="module" src="{% static 'ui/album-merge-island.js' %}{% get_static_file_mtime 'ui/album-merge-island.js' %}"></script>
+        {% endif %}
       </div>
     </div>
 
@@ -293,7 +300,9 @@
     </div>
 
     <section class="mb-8" {% detail_section_attrs user "music_artist" "content" "discography" %}>
-      <h2 class="text-xl font-bold mb-4">{% translate "Discography" %}</h2>
+      <div class="flex items-center justify-between gap-3 mb-4">
+        <h2 class="text-xl font-bold">{% translate "Discography" %}</h2>
+      </div>
       {% if discography_groups %}
         {% include "app/components/artist_discography_container.html" with discography_groups=discography_groups artist=artist missing_cover_count=missing_cover_count poll_for_covers=poll_for_covers user=user only %}
       {% else %}

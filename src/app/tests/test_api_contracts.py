@@ -379,6 +379,7 @@ class OpenAPIArtifactTests(SimpleTestCase):
                 "score",
                 "status",
                 "progress",
+                "progress_volumes",
                 "start_date",
                 "end_date",
                 "notes",
@@ -390,6 +391,7 @@ class OpenAPIArtifactTests(SimpleTestCase):
                 "score",
                 "status",
                 "progress",
+                "progress_volumes",
                 "start_date",
                 "end_date",
                 "notes",
@@ -402,6 +404,7 @@ class OpenAPIArtifactTests(SimpleTestCase):
                 "score",
                 "status",
                 "progress",
+                "progress_volumes",
                 "start_date",
                 "end_date",
                 "notes",
@@ -424,6 +427,7 @@ class OpenAPIArtifactTests(SimpleTestCase):
                 "scored_at",
                 "status",
                 "progress",
+                "progress_volumes",
                 "episodes_left",
                 "total_episodes_left",
                 "progress_scope",
@@ -464,6 +468,7 @@ class OpenAPIArtifactTests(SimpleTestCase):
                 "score",
                 "scored_at",
                 "progress",
+                "progress_volumes",
                 "progressed_at",
                 "status",
                 "start_date",
@@ -481,6 +486,7 @@ class OpenAPIArtifactTests(SimpleTestCase):
             "media_type",
             "title",
             "max_progress",
+            "max_progress_volumes",
             "episodes_left",
             "total_episodes_left",
             "image",
@@ -1047,7 +1053,7 @@ class SchemaFindingContractTests(SimpleTestCase):
         self.assertIn(SCHEMA_REGENERATION_COMMAND, message)
 
     def test_reviewed_baseline_has_expected_unique_counts(self):
-        self.assertEqual(len(EXPECTED_SCHEMA_ERRORS), 84)
+        self.assertEqual(len(EXPECTED_SCHEMA_ERRORS), 85)
         self.assertEqual(len(EXPECTED_SCHEMA_WARNINGS), 18)
 
     def test_generated_schema_findings_match_reviewed_baseline(self):
