@@ -1079,6 +1079,12 @@ def field_icon(name) -> str:
     return _FIELD_ICONS.get(name, "page")
 
 
+def is_list_field(name) -> bool:
+    """Return True for a field holding several names, shown as one row per name."""
+    spec = FIELD_SPECS.get(name)
+    return bool(spec and spec.list_value)
+
+
 def editor_payload(item, viewer) -> dict:
     """Return the editable field specs and current values for API clients."""
     state = editor_state(item, viewer)
@@ -1091,6 +1097,7 @@ def editor_payload(item, viewer) -> dict:
                 "icon": field_icon(spec.name),
                 "label": spec.label,
                 "widget": spec.widget,
+                "list": spec.list_value,
                 "value": "" if value is None else str(value),
                 "placeholder": spec.placeholder,
                 "help": spec.help_text,

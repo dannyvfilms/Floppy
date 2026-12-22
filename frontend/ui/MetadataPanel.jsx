@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { actionIcons } from './actionIcons';
 import { Button } from './Button';
-import { RowGroup, GroupedRow, GroupHeading, GroupedSelectRow, GroupedTextRow, GroupNote, Explanation } from './GroupedRows';
+import { RowGroup, GroupedRow, GroupHeading, GroupedSelectRow, GroupedTextRow, GroupedListRow, GroupNote, Explanation } from './GroupedRows';
 import { DateTimePicker } from './DateTimePicker';
 import { RelatedMediaRow } from './DetailSecondary';
 
@@ -41,6 +41,10 @@ export function MetadataSection({
       control = <GroupedRow icon={icon} label={spec.label} lock={lock} wrap palette={palette}>
         <DateTimePicker compact value={values[spec.name] ?? ''} onChange={change} palette={palette} />
       </GroupedRow>;
+    } else if (spec.type === 'list') {
+      // Its own lines replace the "one per line" help.
+      return <GroupedListRow key={key} icon={icon} lock={lock} label={spec.label}
+        value={values[spec.name] ?? ''} onChangeText={change} palette={palette} />;
     } else {
       control = <GroupedTextRow icon={icon} label={spec.label} required={spec.required}
         multiline={spec.type === 'multiline'} value={values[spec.name] ?? ''} placeholder={spec.placeholder}

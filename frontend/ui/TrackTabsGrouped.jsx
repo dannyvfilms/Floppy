@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
-import { RowGroup, GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, GroupNote } from './GroupedRows';
+import { RowGroup, GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, GroupedListRow, GroupNote } from './GroupedRows';
 import { EditorActions, FormError } from './MediaCardFormControls';
 import { actionIcons } from './actionIcons';
 import { lockedInput, useFieldLocks } from './fieldLocks';
@@ -124,16 +124,19 @@ function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave, onC
     {editing ? <View style={styles.stack}>
       <RowGroup variant="inset" title={labels.editMetadata || 'Edit metadata'} palette={palette}
         intro={labels.editMetadataHelp || 'Tap a field icon to lock it.'}>
-        {editor.editorFields.map(field => <GroupedTextRow key={field.name} label={field.label}
-          value={editor.drafts[field.name] ?? ''} placeholder={field.placeholder || undefined}
-          multiline={field.widget === 'textarea'}
-          keyboardType={field.widget === 'number' ? 'decimal-pad' : undefined}
-          help={field.help || undefined}
-          icon={actionIcons[field.icon]}
-          lock={editor.lockable ? { label: field.label, locked: editor.locked.has(field.name),
-            onPress: () => editor.toggleLock(field.name) } : undefined}
-          palette={palette}
-          onChangeText={value => editor.update(field.name, value)} />)}
+        {editor.editorFields.map(field => {
+          const shared = {
+            label: field.label, value: editor.drafts[field.name] ?? '', icon: actionIcons[field.icon], palette,
+            lock: editor.lockable ? { label: field.label, locked: editor.locked.has(field.name),
+              onPress: () => editor.toggleLock(field.name) } : undefined,
+            onChangeText: value => editor.update(field.name, value),
+          };
+          return field.list ? <GroupedListRow key={field.name} {...shared} />
+            : <GroupedTextRow key={field.name} {...shared} placeholder={field.placeholder || undefined}
+              multiline={field.widget === 'textarea'}
+              keyboardType={field.widget === 'number' ? 'decimal-pad' : undefined}
+              help={field.help || undefined} />;
+        })}
       </RowGroup>
       {editor.error ? <FormError message={editor.error} palette={palette} /> : null}
       {editor.notice ? <GroupNote tone="success" palette={palette}>{editor.notice}</GroupNote> : null}

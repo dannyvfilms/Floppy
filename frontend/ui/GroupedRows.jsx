@@ -286,6 +286,45 @@ export function ExpandableRow({ icon, image, link, action, label, summary, items
   </View>;
 }
 
+// A field holding several names (genres, creators): one row that sums them up and opens a line per
+// name beneath it, so a long list costs one row until it is wanted. The last line is always empty;
+// typing there adds a name. `value` and `onChangeText` are newline-separated text.
+export function GroupedListRow({ icon, lock, label, value, onChangeText, palette: suppliedPalette }) {
+  const [open, setOpen] = useState(false);
+  const palette = groupPalette(suppliedPalette);
+  const names = value ? String(value).split('\n') : [];
+  const filled = names.filter(name => name.trim());
+  // The count stays whole when the first name has to be cut short.
+  const more = filled.length > 1 ? `+${filled.length - 1}` : '';
+  const summary = [filled[0] || 'None', more].filter(Boolean).join(' ');
+  const emit = next => {
+    while (next.length && !next[next.length - 1]) next.pop();
+    onChangeText(next.join('\n'));
+  };
+  return <View>
+    <GroupedRow icon={icon} lock={lock} label={label} palette={palette}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${summary}, ${open ? 'collapse' : 'expand'}`}
+        accessibilityState={{ expanded: open }} aria-expanded={open} onPress={() => setOpen(current => !current)}
+        hitSlop={10} style={styles.listSummary}>
+        <Text numberOfLines={1} style={[styles.rowValue, styles.listSummaryText, { color: palette.textSecondary }]}>{filled[0] || 'None'}</Text>
+        {more ? <Text style={[styles.rowValue, { color: palette.textSecondary }]}>{more}</Text> : null}
+        <View style={open ? { transform: [{ rotate: '180deg' }] } : undefined}>
+          <Icon spec={actionIcons.chevronDown} size={16} color={palette.textMuted} />
+        </View>
+      </Pressable>
+    </GroupedRow>
+    {open ? [...names, ''].map((name, index) => <View key={index} style={styles.listLine}>
+      <TextInput accessibilityLabel={index < names.length ? `${label} ${index + 1}` : `Add to ${label}`}
+        value={name} placeholder="Add" placeholderTextColor={palette.textMuted} selectionColor={palette.accent}
+        onChangeText={text => { const next = [...names]; next[index] = text; emit(next); }}
+        style={[styles.listInput, { color: palette.textSecondary }]} />
+      {index < names.length ? <IconButton icon={actionIcons.x} label={`Remove ${name}`} size={28}
+        onPress={() => emit(names.filter((_, other) => other !== index))}
+        palette={{ ...palette, surface: 'transparent', surfaceHover: palette.surfaceStrong, text: palette.textMuted }} /> : null}
+    </View>) : null}
+  </View>;
+}
+
 // A row that opens its own controls beneath itself, inside the same card.
 export function DisclosureRow({ icon, label, open, onPress, palette: suppliedPalette, children }) {
   const palette = groupPalette(suppliedPalette);
@@ -418,6 +457,10 @@ const styles = StyleSheet.create({
   groupBody: { paddingVertical: 14, gap: 12, minWidth: 0 },
   rowTitles: { flexShrink: 1, minWidth: 0, gap: 2, paddingVertical: 8 },
   rowDetail: { fontSize: 13, lineHeight: 18 },
+  listSummary: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6 },
+  listSummaryText: { flexShrink: 1 },
+  listLine: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingLeft: 44, paddingRight: 12 },
+  listInput: { flex: 1, minWidth: 0, fontSize: 16, paddingVertical: 8 },
   rowBeside: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   rowMain: { flex: 1, minWidth: 0 },
   groupRows: { paddingHorizontal: 16 },

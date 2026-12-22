@@ -201,6 +201,14 @@ class ProviderMetadataEditTests(TestCase):
         item.refresh_from_db()
         self.assertEqual((item.title, item.genres), ("Fables", ["Drama"]))
 
+    def test_name_lists_are_marked_for_one_line_per_name(self):
+        fields = {
+            field["name"]: field
+            for field in custom_metadata.editor_payload(self.comic, self.user)["fields"]
+        }
+        self.assertTrue(fields["genres"]["list"])
+        self.assertFalse(fields["synopsis"]["list"])
+
     def test_locking_without_editing_pins_the_current_value(self):
         self._post(self.comic, {"metadata-locked_fields": "synopsis"})
         item = Item.objects.get(pk=self.comic.pk)

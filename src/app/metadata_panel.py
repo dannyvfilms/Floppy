@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils.http import urlencode
 from django.utils.translation import gettext as _
 
-from app.custom_metadata import LOCKS_INPUT, field_icon
+from app.custom_metadata import LOCKS_INPUT, field_icon, is_list_field
 from app.models import MediaTypes
 from app.services import media_associations as association_service
 from app.templatetags import app_tags
@@ -216,7 +216,9 @@ def _library_move(ctx):
 
 def _form_row(field):
     widget = field.field.widget
-    if isinstance(widget, forms.Textarea):
+    if is_list_field(field.name):
+        kind = "list"
+    elif isinstance(widget, forms.Textarea):
         kind = "multiline"
     elif getattr(widget, "input_type", "") in ("number", "date"):
         kind = widget.input_type
