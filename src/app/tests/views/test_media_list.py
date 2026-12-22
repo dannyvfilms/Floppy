@@ -3106,6 +3106,12 @@ class MediaListViewTests(TestCase):
             ],
             ["Playing Since Last Week", "Just Added To Planning"],
         )
+        # The planned card must not print its creation date as a play date.
+        planned = Game.objects.get(item=planned_item, user=self.user)
+        self.assertNotContains(
+            response,
+            app_tags.user_date_format(planned.progressed_at, self.user),
+        )
 
     def test_game_platform_filter_uses_latest_aggregated_status(self):
         """Status filtering should honor latest aggregated status for duplicate sessions."""
