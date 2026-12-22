@@ -344,6 +344,20 @@ of the objects and rolls its writes back. The 90 modules that use the base class
 fell from 493 to 219 CPU seconds on one machine. A subclass that adds rows most
 of its tests read should do the same.
 
+### The History rebuild runs only where it is tested
+
+Every tracked save schedules a rebuild of the viewer's cached History days.
+Eager Celery ran it on the spot: 15% of CPU time over a random 1,642 tests, 21%
+over the 36 slowest modules. `TEST_RUN_HISTORY_REFRESH` is now `False` in the test
+settings, which leaves the rebuild queued. Tests about History set it to `True`
+with `override_settings`, and `app.tests.test_history_refresh_on_save` checks that
+the rebuild works after a save of each media type. No other task is worth this:
+the rest together took under 1% in the modules measured.
+
+Measured in the same work and not worth more effort: the network guard (1%), and
+moving further `setUp` fixtures to the class (4% over the 36 slowest modules, once
+the rebuild is gone).
+
 Ordinary test settings now guard CPython socket audit events as well as
 requests. External DNS, TCP and UDP fail before I/O, including aiohttp and
 standard-library HTTP clients. Loopback and Unix sockets remain available.
@@ -842,11 +856,11 @@ Now:
   `release_quality_gates`) runs the same tests through `scripts/test.sh`,
   with no tracer. The exclusions are unchanged: `network` and `playwright`.
   The timeout and watchdog come from `scripts/test.sh`.
-- `coverage.yml` runs on every push to `latest`: the same three shards under
+- `coverage.yml` runs on `latest` once a day: the same three shards under
   coverage, then the combine step, the `affected-map` artifact and the
   Codecov upload. Its job summary records the number of measured files and
-  test contexts. A newer push cancels a run still in flight, so only the
-  newest commit's map is built.
+  test contexts. It ran on every push until December 2026, when it was 5% of
+  all runner time. Start it by hand for a fresher map.
 - A red coverage run does not block or unpublish an image. It shows as a red
   run on `latest`.
 
@@ -969,8 +983,8 @@ every event except the publish-gate push to `latest`. That also means a
 reused result can never become the evidence for another reuse, because
 evidence is only ever a `pull_request` run.
 
-Coverage is unaffected: `coverage.yml` runs its own shards on every push to
-`latest`, whether or not the publish gate reused a result.
+Coverage is unaffected: `coverage.yml` runs its own daily shards on `latest`,
+whether or not the publish gate reused a result.
 
 ## Reusing the migrated test database
 

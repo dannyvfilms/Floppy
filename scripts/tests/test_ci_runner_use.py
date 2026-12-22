@@ -75,6 +75,11 @@ class RunnerUseTests(unittest.TestCase):
             "github.event.pull_request.head.repo.full_name != github.repository",
         )
 
+    def test_coverage_does_not_hold_runners_on_every_push(self):
+        triggers = load("coverage")[True]
+        self.assertNotIn("push", triggers)
+        self.assertIn("schedule", triggers)
+
     def test_the_publish_gate_keeps_every_optional_check(self):
         docker = load("docker-image")
         self.assertNotIn("paths", docker[True]["push"])

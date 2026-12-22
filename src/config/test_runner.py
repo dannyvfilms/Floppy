@@ -50,6 +50,7 @@ needing the fallback means the underlying race is still there.
 from __future__ import annotations
 
 import ctypes
+import gc
 import json
 import logging
 import multiprocessing
@@ -59,7 +60,9 @@ import time
 import unittest
 from collections import defaultdict
 from pathlib import Path
+from unittest import mock
 
+from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.db import DEFAULT_DB_ALIAS, connections
 from django.db.models.signals import pre_migrate
@@ -483,6 +486,7 @@ class ResilientDiscoverRunner(DiscoverRunner):
         super().__init__(*args, **kwargs)
         self.parallel = _configured_parallel(self.parallel)
         self._sink: _AccountingSink | None = None
+        self._history_refresh_patch = None
         owned = _claim_environment()
         self._shard_spec = owned.get("FLOPPY_TEST_SHARD")
         raw_dir = owned.get("FLOPPY_TEST_ACCOUNTING_DIR")
@@ -573,6 +577,33 @@ class ResilientDiscoverRunner(DiscoverRunner):
         return connection.vendor == "sqlite" and connection.creation.is_in_memory_db(
             connection.creation._get_test_db_name()
         )
+
+    def setup_test_environment(self, **kwargs):
+        """Leave the History rebuild queued unless a test asks for it.
+
+        See ``TEST_RUN_HISTORY_REFRESH`` in ``config.test_settings``.
+        """
+        super().setup_test_environment(**kwargs)
+        from app.tasks import refresh_history_cache_task as task
+
+        run_now = task.apply_async
+
+        def apply_async(*args, **options):
+            if settings.TEST_RUN_HISTORY_REFRESH:
+                return run_now(*args, **options)
+            return None
+
+        self._history_refresh_patch = mock.patch.object(
+            task, "apply_async", apply_async
+        )
+        self._history_refresh_patch.start()
+
+    def teardown_test_environment(self, **kwargs):
+        """Put the real task back."""
+        if self._history_refresh_patch is not None:
+            self._history_refresh_patch.stop()
+            self._history_refresh_patch = None
+        super().teardown_test_environment(**kwargs)
 
     def setup_databases(self, **kwargs):
         """Restore a saved migrated database when its inputs are unchanged.
@@ -668,6 +699,11 @@ class ResilientDiscoverRunner(DiscoverRunner):
             if self.durations is not None
             else {}
         )
+        # The loaded app never becomes garbage. Keep the collector from walking it
+        # again and again; short-lived cycles are still collected, less often.
+        gc.collect()
+        gc.freeze()
+        gc.set_threshold(100_000, 50, 100)
         try:
             result = super().run_suite(suite, **kwargs)
         finally:
