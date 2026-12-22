@@ -3,62 +3,84 @@ from django.template.defaultfilters import pluralize
 from django.utils.translation import gettext
 
 from app import config, helpers
+from app.helpers import seconds_to_clock
 from app.models import MediaTypes, Status
+from app.services import video_format
 from app.templatetags import app_tags
 
 
 def _video_evidence_labels(evidence):
     """Describe the evidence used for a YouTube duration estimate."""
     labels = {
-        "observed": gettext("recorded playback"),
-        "position_change": gettext("changes in YouTube position"),
-        "resume_position": gettext("resume position"),
-        "profile_duration": gettext("usual viewing duration"),
-        "profile_gap": gettext("usual viewing interval"),
-        "profile_completion": gettext("usual completion"),
-        "playback_interval": gettext("playback interval"),
-        "takeout_interval": gettext("history interval"),
-        "position_bound": gettext("limited by position"),
-        "other_video": gettext("another video started"),
-        "runtime": gettext("video duration"),
-        "unknown": gettext("insufficient data"),
+        "position_change": gettext("how far it moved between syncs"),
+        "resume_position": gettext("where YouTube says it stopped"),
+        "position_bound": gettext("where YouTube says it stopped"),
+        "profile_duration": gettext("your usual watch time"),
+        "profile_gap": gettext("your usual time before the next video"),
+        "profile_completion": gettext("how much of a video like this you usually watch"),
+        "nearby_shorts": gettext("the Shorts watched around it"),
+        "playback_interval": gettext("when the next video started"),
+        "takeout_interval": gettext("when the next video started"),
+        "history_order_window": gettext("the videos before and after it"),
+        "sync_window": gettext("the time between syncs"),
+        "daily_profile": gettext("your usual daily watch time"),
+        "other_video": gettext("when something else started playing"),
+        "runtime": gettext("the video's length"),
     }
-    return ", ".join(labels.get(reason, reason.replace("_", " ")) for reason in evidence)
+    # Two kinds of evidence can read the same; say it once.
+    return ", ".join(dict.fromkeys(labels[reason] for reason in evidence if reason in labels))
+
+
+def _video_watch_line(play):
+    """Say what a play counts for and why."""
+    from app.play_duration import tracked_video_play_seconds
+
+    seconds = tracked_video_play_seconds(play)
+    if seconds is None:
+        return gettext("Watch time unknown")
+    values = {"time": seconds_to_clock(seconds)}
+    if play.observed_seconds is not None:
+        return gettext("Watched %(time)s, measured during playback") % values
+    values["reason"] = _video_evidence_labels(play.duration_evidence)
+    if not values["reason"]:
+        return gettext("Watched about %(time)s") % values
+    return gettext("Watched about %(time)s, based on %(reason)s") % values
 
 
 def annotate_video_history(entries, video, user):
-    """Explain changed YouTube observations within the existing activity entries."""
-    from app.play_duration import tracked_video_play_seconds
-
+    """Explain synced YouTube watch times within the existing activity entries."""
     if not entries:
         return entries
-    plays = video.plays.prefetch_related("position_observations").select_related(
-        "video__item__video_game_tag",
+
+    def add(when, description):
+        entry = min(entries, key=lambda row: abs((row["date"] - when).total_seconds()))
+        entry["changes"].append({"description": description})
+
+    plays = (
+        video.plays.filter(from_history_sync=True)
+        .prefetch_related("position_observations")
+        .select_related("video__item__video_game_tag")
+        .order_by("end_date")
     )
     for play in plays:
-        samples = list(play.position_observations.all())
-        for sample in samples:
-            entry = min(entries, key=lambda row: abs((row["date"] - sample.observed_at).total_seconds()))
-            when = app_tags.datetime_format(sample.observed_at, user)
-            if sample.percent is None:
-                description = gettext("YouTube position unavailable at %(time)s") % {"time": when}
+        last = play.end_date
+        for sample in play.position_observations.all():
+            values = {"time": app_tags.datetime_format(sample.observed_at, user)}
+            if sample.video_format == video_format.LIVE:
+                add(sample.observed_at, gettext("%(time)s: live on YouTube") % values)
+            elif sample.percent is not None:
+                length = sample.runtime_seconds or play.video.length_seconds
+                values["percent"] = sample.percent
+                if length:
+                    values["position"] = seconds_to_clock(length * sample.percent // 100)
+                    text = gettext("%(time)s: YouTube showed %(position)s (%(percent)s%%)")
+                else:
+                    text = gettext("%(time)s: YouTube showed %(percent)s%%")
+                add(sample.observed_at, text % values)
             else:
-                description = gettext("YouTube position observed at %(time)s: %(percent)s%%") % {
-                    "time": when, "percent": sample.percent,
-                }
-            entry["changes"].append({"description": description})
-        if samples and play.duration_evidence:
-            entry = min(entries, key=lambda row: abs((row["date"] - samples[-1].observed_at).total_seconds()))
-            seconds = tracked_video_play_seconds(play)
-            if seconds is not None:
-                message = (
-                    "Measured watch time: %(seconds)s seconds (%(reason)s)"
-                    if play.observed_seconds is not None else
-                    "Estimated watch time: %(seconds)s seconds (%(reason)s)"
-                )
-                entry["changes"].append({"description": gettext(message) % {
-                    "seconds": seconds, "reason": _video_evidence_labels(play.duration_evidence),
-                }})
+                continue
+            last = max(last, sample.observed_at)
+        add(last, _video_watch_line(play))
     return entries
 
 
