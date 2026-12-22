@@ -4,6 +4,7 @@ import { Button } from './Button';
 import { DropdownItem, DropdownMenu } from './DropdownMenu';
 import { HistoryRow } from './HistoryRow';
 import { Icon } from './Icon';
+import { openModal } from './ModalHost';
 import { actionIcons } from './actionIcons';
 import { ROW_LOOKAHEAD_SCREENS } from './homeRowLoading.js';
 import {
@@ -60,12 +61,21 @@ function fallbackCard(entry) {
   };
 }
 
-function HistoryCard({ entry, labels }) {
+function HistoryCard({ entry, labels, onOpenActivity }) {
   const model = entry.card?.title ? entry.card : fallbackCard(entry);
+  const actions = model.actions && {
+    ...model.actions,
+    items: model.actions.items?.map(action => action.modal === 'activity'
+      ? { ...action, kind: 'modal' } : action),
+  };
   return <SearchResultCard
-    model={{ ...model, cardKey: entry.key }}
+    model={{ ...model, actions, cardKey: entry.key, subtitleAlways: entry.mediaType === 'music' && Boolean(entry.subtitle) }}
     outline={false}
-    labels={labels} />;
+    labels={labels}
+    onAction={entry.mediaType === 'music' ? action => {
+      if (action.modal === 'activity') onOpenActivity?.(entry);
+      else openModal(action);
+    } : undefined} />;
 }
 
 function DaySummary({ day, mode, labels }) {
@@ -83,10 +93,10 @@ function DaySummary({ day, mode, labels }) {
   </p>;
 }
 
-function DayGrid({ entries, extraClass, labels }) {
+function DayGrid({ entries, extraClass, labels, onOpenActivity }) {
   if (!entries.length) return null;
   return <div className={`media-grid${extraClass}`}>
-    {entries.map(entry => <HistoryCard key={entry.key} entry={entry} labels={labels} />)}
+    {entries.map(entry => <HistoryCard key={entry.key} {...{ entry, labels, onOpenActivity }} />)}
   </div>;
 }
 
@@ -152,13 +162,14 @@ function ListEntry({ entry, palette, labels, onOpenEntry, onEditEntry, onAddToLi
   </div>;
 }
 
-function HistoryDay({ day, mode, display, labels, onLoadMore, onLoadDay, onRetryDay, ...rowProps }) {
+function HistoryDay({ day, mode, display, labels, onLoadMore, onLoadDay, onRetryDay, onOpenActivity, ...rowProps }) {
   const copy = copyLabels(labels);
   const entries = day.entries || [];
   if (display === 'list') {
     return <div id={`history-day-${day.key}`} className="history-day">
       {day.lazy ? <LazyDay {...{ day, labels, onLoadDay, onRetryDay }} /> : <>
-        {entries.map(entry => <ListEntry key={entry.key} entry={entry} labels={labels} {...rowProps} />)}
+        {entries.map(entry => <ListEntry key={entry.key} entry={entry} labels={labels}
+          onOpenActivity={onOpenActivity} {...rowProps} />)}
         {day.hasMore ? <DayOverflow {...{ day, labels, onLoadMore }} /> : null}
       </>}
     </div>;
@@ -183,9 +194,9 @@ function HistoryDay({ day, mode, display, labels, onLoadMore, onLoadDay, onRetry
     {day.lazy
       ? <LazyDay day={day} labels={copy} onLoadDay={onLoadDay} onRetryDay={onRetryDay} />
       : <>
-        <DayGrid entries={standard} extraClass="" labels={copy} />
-        <DayGrid entries={square} extraClass=" mt-4" labels={copy} />
-        <DayGrid entries={video} extraClass=" mt-4 media-grid-video" labels={copy} />
+        <DayGrid entries={standard} extraClass="" labels={copy} onOpenActivity={onOpenActivity} />
+        <DayGrid entries={square} extraClass=" mt-4" labels={copy} onOpenActivity={onOpenActivity} />
+        <DayGrid entries={video} extraClass=" mt-4 media-grid-video" labels={copy} onOpenActivity={onOpenActivity} />
         {day.hasMore ? <DayOverflow {...{ day, labels, onLoadMore }} /> : null}
       </>}
   </div>;

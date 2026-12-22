@@ -21,7 +21,12 @@ function Chips({ host, props }) {
     return () => Alpine.release(runner);
   }, [host]);
   return <DiscoverTabs items={props.items} label={props.label} selected={selected}
-    palette={palette} onSelect={(value) => window.Alpine?.$data(host).switchMedia(value)} />;
+    palette={palette} onSelect={(value) => {
+      // A chip with its own URL opens that page instead of switching the media type.
+      const href = props.items.find(item => item.value === value)?.href;
+      if (href) window.location.assign(href);
+      else window.Alpine?.$data(host).switchMedia(value);
+    }} />;
 }
 
 export function mountFilterChips(host, props) {

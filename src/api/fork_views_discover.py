@@ -560,6 +560,7 @@ class HomeView(HomeBrowserSessionMixin, drf_views.APIView):
                 )
             payload.append(
                 {
+                    "key": group.get("key"),
                     "media_type": group["media_type"],
                     "label": group["label"],
                     "rows": rows,

@@ -5,9 +5,12 @@ import binascii
 import hashlib
 import json
 import logging
+import os
+import shutil
 import tempfile
 import time
 from contextlib import suppress
+from functools import lru_cache
 from ipaddress import ip_address
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
@@ -111,7 +114,17 @@ def _forget_local_setting():
 
 
 def is_enabled():
-    """Return whether new image proxy URLs should be generated."""
+    """Return whether new image proxy URLs should be generated.
+
+    ``LOCAL_ARCHIVE`` forces effective caching on without changing the saved
+    instance preference, so turning archive mode off restores whatever the
+    administrator previously chose.
+    """
+    return _setting_value() or bool(getattr(settings, "LOCAL_ARCHIVE", False))
+
+
+def configured_enabled():
+    """Return the administrator's saved preference, ignoring archive override."""
     return _setting_value()
 
 
@@ -154,10 +167,41 @@ def _is_private_or_local_hostname(hostname):
     )
 
 
-def is_approved_url(url):
-    """Return whether a URL is safe to proxy as provider artwork."""
+def is_public_image_url(url):
+    """Return whether a person-typed image link is a plain public web address.
+
+    Unlike ``is_approved_url`` this does not require a known artwork host: a
+    custom entry may point at any site. It refuses what could never be a public
+    picture, so such a value is not saved in the first place: another scheme,
+    credentials or a port in the address, and local or private hosts.
+    """
     if not isinstance(url, str) or not url:
         return False
+    try:
+        parsed = urlparse(url)
+        if parsed.scheme.lower() not in {"http", "https"}:
+            return False
+        if parsed.username or parsed.password or parsed.port:
+            return False
+    except ValueError:
+        return False
+    return not _is_private_or_local_hostname(parsed.hostname)
+
+
+def is_approved_url(url):
+    """Return whether a URL is safe to proxy as provider artwork.
+
+    Depends only on the URL and the fixed host lists, and a Statistics rebuild
+    asks about the same artwork URLs tens of thousands of times, so answers for
+    strings are kept (bounded).
+    """
+    if not isinstance(url, str) or not url:
+        return False
+    return _is_approved_string(url)
+
+
+@lru_cache(maxsize=32768)
+def _is_approved_string(url):
     try:
         parsed = urlparse(url)
     except ValueError:
@@ -221,6 +265,12 @@ def rewrite_image_url(url, request=None):
         return request.build_absolute_uri(url) if request is not None else url
     if not is_approved_url(url) or not (is_enabled() or _requires_proxy(url)):
         return url
+    from app import local_archive
+
+    if local_archive.is_enabled():
+        archived = local_archive.archived_url_for(url, request=request)
+        if archived:
+            return archived
     path = reverse("image_cache", kwargs={"token": _token_for_url(url)})
     if request is not None:
         return request.build_absolute_uri(path)
@@ -259,6 +309,20 @@ def _remove_temp(path):
         Path(path).unlink()
 
 
+def _request_url(url):
+    """Rebuild an approved URL from its checked parts.
+
+    ``is_approved_url`` has already refused credentials, ports and every host
+    outside the artwork allowlist. The request is made to the scheme and host
+    that check approved, joined to the original path and query, rather than to
+    the caller's string as typed.
+    """
+    parsed = urlparse(url)
+    scheme = "https://" if parsed.scheme.lower() == "https" else "http://"
+    request = scheme + parsed.hostname.lower().rstrip(".") + (parsed.path or "/")
+    return f"{request}?{parsed.query}" if parsed.query else request
+
+
 def _authenticated(url):
     """Attach provider credentials to the fetch URL, never to a stored one."""
     from app.game_artwork.screenscraper import authenticate
@@ -266,20 +330,22 @@ def _authenticated(url):
     return authenticate(url)
 
 
-def _open_image_response(url):
-    """Open an approved image URL, following approved redirects.
+def _open_image_response_detail(url):
+    """Open an approved image URL and say why a usable response was refused.
 
-    Returns ``(response, content_type)`` for a usable image, or ``(None, None)``;
-    the caller closes the response.
+    Returns ``(response, content_type, reason)``. ``reason`` is empty on
+    success, ``"unsupported"`` for a URL or content type outside the approved
+    boundary, ``"missing"`` for a provider 404/410, and ``"unavailable"`` for a
+    transient network, size or provider failure. The caller closes the response.
     """
     current_url = url
     response = None
     try:
         for _ in range(MAX_REDIRECTS + 1):
             if not is_approved_url(current_url):
-                return None, None
+                return None, None, "unsupported"
             response = requests.get(
-                _authenticated(current_url),
+                _authenticated(_request_url(current_url)),
                 headers={"Accept": "image/*"},
                 timeout=REQUEST_TIMEOUT,
                 stream=True,
@@ -290,28 +356,42 @@ def _open_image_response(url):
                 response.close()
                 response = None
                 if not location:
-                    return None, None
+                    return None, None, "unsupported"
                 current_url = urljoin(current_url, location)
                 continue
             break
         else:
-            return None, None
+            return None, None, "unavailable"
 
-        if response is None or not HTTP_OK <= response.status_code < HTTP_MULTIPLE_CHOICES:
-            return None, None
+        if response is None:
+            return None, None, "unavailable"
+        if response.status_code in {404, 410}:
+            return None, None, "missing"
+        if not HTTP_OK <= response.status_code < HTTP_MULTIPLE_CHOICES:
+            return None, None, "unavailable"
         content_type = response.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
         if not content_type.startswith("image/") or content_type == "image/svg+xml":
-            return None, None
+            return None, None, "unsupported"
         try:
             content_length = int(response.headers.get("Content-Length", "0"))
         except ValueError:
             content_length = 0
         if content_length > MAX_IMAGE_BYTES:
-            return None, None
+            return None, None, "unsupported"
     except BaseException:
         if response is not None:
             response.close()
         raise
+    return response, content_type, ""
+
+
+def _open_image_response(url):
+    """Open an approved image URL, following approved redirects.
+
+    Returns ``(response, content_type)`` for a usable image, or ``(None, None)``;
+    the caller closes the response.
+    """
+    response, content_type, _reason = _open_image_response_detail(url)
     return response, content_type
 
 
@@ -383,6 +463,124 @@ def _fetch_to_disk(url):
             _remove_temp(temporary_data)
         if "temporary_metadata" in locals():
             _remove_temp(temporary_metadata)
+
+
+def fetch_archive_image(url):
+    """Fetch a provider image for the durable archive.
+
+    Returns ``(reason, content_type, byte_count)``. ``reason`` is empty on a
+    validated disk copy, and otherwise ``unsupported`` (non-approved URL or
+    content), ``missing`` (a permanent 404/410) or ``unavailable`` (a
+    transient provider or storage failure). Existing good bytes are never
+    removed by a failed attempt.
+    """
+    if not is_approved_url(url):
+        return "unsupported", "", 0
+    data_path, metadata_path = _paths(url)
+    if data_path.is_file() and _metadata(data_path, metadata_path) is not None:
+        metadata = _metadata(data_path, metadata_path) or {}
+        try:
+            size = data_path.stat().st_size
+        except OSError:
+            size = 0
+        return "", metadata.get("content_type", ""), size
+
+    root = cache_root()
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        if not os.access(root, os.W_OK):
+            return "unavailable", "", 0
+        free = shutil.disk_usage(root).free
+        if free < MAX_IMAGE_BYTES:
+            return "unavailable", "", 0
+    except OSError:
+        return "unavailable", "", 0
+
+    response = None
+    temporary_data = None
+    temporary_metadata = None
+    try:
+        response, content_type, reason = _open_image_response_detail(url)
+        if response is None:
+            return reason or "unavailable", "", 0
+
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=root,
+            prefix=f".{data_path.stem}.",
+            suffix=".tmp",
+            delete=False,
+        ) as data_file:
+            temporary_data = data_file.name
+            total = 0
+            for chunk in response.iter_content(chunk_size=64 * 1024):
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > MAX_IMAGE_BYTES:
+                    return "unsupported", "", 0
+                data_file.write(chunk)
+
+        from PIL import Image, UnidentifiedImageError
+
+        try:
+            with Image.open(temporary_data) as image:
+                image.verify()
+        except (OSError, UnidentifiedImageError):
+            return "unsupported", "", 0
+
+        content_hash = hashlib.sha256(Path(temporary_data).read_bytes()).hexdigest()
+        metadata = {"content_type": content_type, "etag": f'"{content_hash}"'}
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=root,
+            prefix=f".{metadata_path.stem}.",
+            suffix=".tmp",
+            delete=False,
+        ) as metadata_file:
+            temporary_metadata = metadata_file.name
+            json.dump(metadata, metadata_file, separators=(",", ":"))
+
+        Path(temporary_data).replace(data_path)
+        Path(temporary_metadata).replace(metadata_path)
+        temporary_data = None
+        temporary_metadata = None
+    except (OSError, requests.RequestException, ValueError):
+        logger.debug("Unable to archive provider image %s", url, exc_info=True)
+        return "unavailable", "", 0
+    finally:
+        if response is not None:
+            response.close()
+        if temporary_data:
+            _remove_temp(temporary_data)
+        if temporary_metadata:
+            _remove_temp(temporary_metadata)
+    return "", content_type, data_path.stat().st_size
+
+
+def has_cached_image(url):
+    """Return whether validated bytes for this URL are already on disk."""
+    data_path, metadata_path = _paths(url)
+    return data_path.is_file() and _metadata(data_path, metadata_path) is not None
+
+
+def pinned_url_hashes():
+    """Return the URL hashes protected from ordinary cache cleanup."""
+    from app.models import ArchiveAsset
+
+    return set(
+        ArchiveAsset.objects.filter(retained=True)
+        .exclude(url_hash="")
+        .values_list("url_hash", flat=True)
+    )
+
+
+def serve_archived_image(url, request):
+    """Serve retained bytes for a URL without any provider access."""
+    if not is_approved_url(url) or not has_cached_image(url):
+        return HttpResponseNotFound()
+    return serve_cached_image(_token_for_url(url), request)
 
 
 def _metadata(data_path, metadata_path):
@@ -574,15 +772,23 @@ def cache_stats():
 
 
 def clear_cache():
-    """Delete all published cached images and metadata."""
+    """Delete published cached images, keeping retained archive artwork.
+
+    The archive manifest pins every URL hash that still belongs to a tracked
+    entity. Clear Cache is an explicit operator action for transient discovery
+    art; it must not silently remove the durable copy of a tracked poster.
+    """
     root = cache_root()
     removed_count = 0
     removed_bytes = 0
+    pinned = pinned_url_hashes()
     try:
         paths = [
             path
             for path in root.iterdir()
-            if path.is_file() and path.suffix in {".data", ".json"}
+            if path.is_file()
+            and path.suffix in {".data", ".json"}
+            and path.stem not in pinned
         ]
     except OSError:
         return {"removed_count": 0, "removed_bytes": 0}
@@ -599,17 +805,24 @@ def clear_cache():
 
 
 def cleanup_stale_images():
-    """Remove image entries that have not been accessed for thirty days."""
+    """Remove image entries that have not been accessed for thirty days.
+
+    Retained archive artwork is skipped: it has no access pattern to renew and
+    is intentionally independent of viewer traffic.
+    """
     root = cache_root()
     cutoff = __import__("time").time() - CACHE_STALE_AFTER_SECONDS
     removed_count = 0
     removed_bytes = 0
+    pinned = pinned_url_hashes()
     try:
         data_paths = list(root.glob("*.data"))
     except OSError:
         return {"removed_count": 0, "removed_bytes": 0}
     for data_path in data_paths:
         try:
+            if data_path.stem in pinned:
+                continue
             if data_path.stat().st_mtime > cutoff:
                 continue
             metadata_path = data_path.with_suffix(".json")

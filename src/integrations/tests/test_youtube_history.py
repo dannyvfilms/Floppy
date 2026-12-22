@@ -297,7 +297,7 @@ class ParserTests(TestCase):
             "-H 'Origin: https://www.youtube.com' \\\n-H 'Accept: */*'"
         )
 
-        with self.assertRaisesMessage(helpers.MediaImportError, "Document request named history"):
+        with self.assertRaisesMessage(helpers.MediaImportError, "youtubei/v1/guide XHR/Fetch request"):
             api.parse_cookie_header(paste)
 
     def test_a_link_is_explained(self):
@@ -474,6 +474,43 @@ class SyncTests(SyncTestCase):
             ImportRun.objects.filter(user=self.user, source="youtube_history").count(),
             3,
         )
+
+    def test_a_page_of_plays_announces_once_and_a_noop_sync_never(self):
+        """A sync page's plays batch their History announcement (#2327)."""
+        ids = [f"{index:011d}" for index in range(40)]
+        self.youtube.first = page(
+            ("Today", [video(video_id) for video_id in ids]),
+            ("Yesterday", [video(f"yesterday{i:02d}") for i in range(5)]),
+        )
+
+        with patch("app.signals._handle_media_cache_change") as announce:
+            with self.captureOnCommitCallbacks(execute=True):
+                self.sync()
+            self.assertEqual(VideoPlay.objects.count(), 45)
+            play_announcements = [
+                call
+                for call in announce.call_args_list
+                if call.kwargs.get("reason") == "video_play_change"
+            ]
+            self.assertEqual(len(play_announcements), 1)
+            announced = {
+                day
+                for day_keys, _styles in play_announcements[0].kwargs["history_specs"]
+                for day in day_keys
+            }
+            self.assertEqual(len(announced), 2)
+
+            announce.reset_mock()
+            with self.captureOnCommitCallbacks(execute=True):
+                self.sync()
+            self.assertEqual(
+                [
+                    call
+                    for call in announce.call_args_list
+                    if call.kwargs.get("reason") == "video_play_change"
+                ],
+                [],
+            )
 
     def test_position_never_moves_back(self):
         """Seeking back, or a vanished progress bar, changes nothing."""
@@ -767,6 +804,8 @@ class SyncTests(SyncTestCase):
         self.assertEqual([row.item.media_id for row in tags], [BARE])
         tracked = Video.objects.get(user=self.user, item__media_id=BARE)
         self.assertEqual(tracked.watch_url, f"https://www.youtube.com/shorts/{BARE}")
+        # The shared item is classified separately from the per-user tag.
+        self.assertEqual(tracked.item.video_format, "short")
         self.assertEqual(len(self.plays(BARE)), 1)
 
         tags.delete()

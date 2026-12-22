@@ -27,6 +27,7 @@ IMPORT_COUNT_METRIC_KEYS = frozenset(
         # Rows the upstream reported exactly as before: looked at, not written.
         "unchanged",
         "baseline",
+        "removed_ads",
         "skipped_ignored",
         "skipped_missing_ids",
         "skipped_numbering_mismatch",
@@ -83,6 +84,11 @@ STREMIO_IMPORT_TIME_LIMIT = 30 * 60
 WETRAKR_IMPORT_SOFT_TIME_LIMIT = 90 * 60
 WETRAKR_IMPORT_TIME_LIMIT = 120 * 60
 
+# A Letterboxd export carries no provider ids, so most films resolve through a
+# TMDB title search one at a time. It is a one-off, user-started import.
+LETTERBOXD_IMPORT_SOFT_TIME_LIMIT = 90 * 60
+LETTERBOXD_IMPORT_TIME_LIMIT = 120 * 60
+
 # A first Tautulli sync can cover years of sessions, each new title matched once.
 # A run that is cut off resumes: handled sessions are skipped on the next one.
 TAUTULLI_IMPORT_SOFT_TIME_LIMIT = 90 * 60
@@ -104,6 +110,7 @@ LISTENBRAINZ_IMPORT_TIME_LIMIT = LISTENBRAINZ_IMPORT_SOFT_TIME_LIMIT + 5 * 60
 
 # ImportRun.source -> hard limit, for sources that outlive the global one.
 SOURCE_TIME_LIMITS = {
+    "letterboxd": LETTERBOXD_IMPORT_TIME_LIMIT,
     "listenbrainz": LISTENBRAINZ_IMPORT_TIME_LIMIT,
     "stremio": STREMIO_IMPORT_TIME_LIMIT,
     "wetrakr": WETRAKR_IMPORT_TIME_LIMIT,
@@ -259,6 +266,7 @@ def format_import_message(imported_counts, warning_messages=None):
         ("skipped", "skipped (unchanged)"),
         ("unchanged", "unchanged"),
         ("baseline", "starting playtimes remembered"),
+        ("removed_ads", "removed as ads"),
         ("skipped_missing_ids", "skipped (missing IDs)"),
         ("skipped_existing", "skipped (existing)"),
         ("skipped_unknown_type", "skipped (unknown type)"),

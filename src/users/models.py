@@ -4,6 +4,7 @@ import secrets
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from itertools import islice
+from urllib.parse import parse_qsl, urlparse
 
 from celery import states
 from celery.result import AsyncResult
@@ -115,6 +116,7 @@ class MediaSortChoices(models.TextChoices):
     START_DATE = "start_date", _("Start Date")
     END_DATE = "end_date", _("Last Watched")
     NEXT_EPISODE_AIR_DATE = "next_episode_air_date", _("Episode Air Date")
+    ACTIVITY_OR_RELEASE = "activity_or_release", _("Activity & Releases")
     TIME_LEFT = "time_left", _("Time Left")
 
 
@@ -224,6 +226,26 @@ class ListDetailSortChoices(models.TextChoices):
     TIER = "tier", _("Tier")
 
 
+# The list-detail sorts whose natural order reads oldest/smallest first; every
+# other sort reads newest/largest first (#1761 saved defaults derive their
+# direction from this set until the user saves an explicit direction).
+LIST_DETAIL_ASCENDING_SORTS = frozenset(
+    {
+        ListDetailSortChoices.TITLE,
+        ListDetailSortChoices.MEDIA_TYPE,
+        ListDetailSortChoices.RELEASE_DATE,
+        ListDetailSortChoices.START_DATE,
+        ListDetailSortChoices.PLATFORM,
+        ListDetailSortChoices.TIER,
+    }
+)
+
+
+def default_list_detail_direction(sort_by):
+    """Return the direction a list-detail sort uses when none was saved."""
+    return "asc" if sort_by in LIST_DETAIL_ASCENDING_SORTS else "desc"
+
+
 class DateFormatChoices(models.TextChoices):
     """Choices for date format preferences."""
 
@@ -326,11 +348,20 @@ class RatingScaleChoices(models.TextChoices):
     DISABLED = "0", _("Disabled")
 
 
-class ActivityHistoryViewChoices(models.TextChoices):
-    """Choices for which activity history view to show on the statistics page."""
+class StatisticsActivityTrendChoices(models.TextChoices):
+    """Which time-based chart the Statistics Activity Trends card shows."""
 
-    HEATMAP = "heatmap", _("Activity Heatmap")
-    STACKED = "stacked", _("Stacked Bar Chart")
+    MONTH = "month", _("Most Active Month")
+    WEEKDAY = "weekday", _("Most Active Day")
+    TIME = "time", _("Most Active Time")
+
+
+class StatisticsActivityViewChoices(models.TextChoices):
+    """Which visualization the Statistics Activity Overview card shows."""
+
+    RHYTHM = "rhythm", _("Activity Rhythm")
+    HEATMAP = "heatmap", _("Activity Heat Map")
+    MEDIA_TYPES = "media_types", _("Hours by Media Type")
 
 
 class DurationFormatChoices(models.TextChoices):
@@ -905,6 +936,7 @@ class User(AbstractUser):
             "Falls back to the server default when unset."
         ),
     )
+    metadata_field_preferences = models.JSONField(default=dict, blank=True)
     tv_metadata_source_default = models.CharField(
         max_length=20,
         default=MetadataSourceDefaultChoices.TMDB,
@@ -1014,6 +1046,16 @@ class User(AbstractUser):
         max_length=20,
         default=ListDetailSortChoices.DATE_ADDED,
         choices=ListDetailSortChoices,
+    )
+    # Direction saved with the global list-detail sort default (#1761); blank
+    # derives it from the sort itself, which is how the pre-existing
+    # ``list_detail_sort`` values migrate to a global default unchanged.
+    list_detail_direction = models.CharField(
+        max_length=4,
+        blank=True,
+        default="",
+        choices=DirectionChoices.choices,
+        help_text="Direction for the default list sort; blank follows the sort.",
     )
     list_detail_status = models.CharField(
         max_length=128,
@@ -1397,11 +1439,18 @@ class User(AbstractUser):
         help_text="Sort metric for the Studio Footprint card on the Statistics page",
     )
 
-    activity_history_view = models.CharField(
-        max_length=20,
-        default=ActivityHistoryViewChoices.HEATMAP,
-        choices=ActivityHistoryViewChoices.choices,
-        help_text="Which activity history visualization to show on the Statistics page",
+    statistics_activity_trend = models.CharField(
+        max_length=10,
+        default=StatisticsActivityTrendChoices.MONTH,
+        choices=StatisticsActivityTrendChoices.choices,
+        help_text="Last chart picked on the Statistics Activity Trends card",
+    )
+
+    statistics_activity_view = models.CharField(
+        max_length=15,
+        default=StatisticsActivityViewChoices.HEATMAP,
+        choices=StatisticsActivityViewChoices.choices,
+        help_text="Last visualization picked on the Statistics Activity Overview card",
     )
     duration_format = models.CharField(
         max_length=20,
@@ -1420,6 +1469,10 @@ class User(AbstractUser):
         default=QuickSeasonUpdateChoices.NONE,
         choices=QuickSeasonUpdateChoices.choices,
         help_text="Controls quick season update buttons and next-episode pill on home screen cards",
+    )
+    show_library_progress_controls = models.BooleanField(
+        default=False,
+        help_text="Show quick -/+ progress buttons under TV and Season cards on library pages",
     )
     show_planned_on_home = models.CharField(
         max_length=20,
@@ -1669,9 +1722,15 @@ class User(AbstractUser):
                 condition=models.Q(lists_direction__in=DirectionChoices.values),
             ),
             models.CheckConstraint(
-                name="activity_history_view_valid",
+                name="statistics_activity_trend_valid",
                 condition=models.Q(
-                    activity_history_view__in=ActivityHistoryViewChoices.values
+                    statistics_activity_trend__in=StatisticsActivityTrendChoices.values,
+                ),
+            ),
+            models.CheckConstraint(
+                name="statistics_activity_view_valid",
+                condition=models.Q(
+                    statistics_activity_view__in=StatisticsActivityViewChoices.values,
                 ),
             ),
             models.CheckConstraint(
@@ -1711,6 +1770,12 @@ class User(AbstractUser):
             models.CheckConstraint(
                 name="list_detail_sort_valid",
                 condition=models.Q(list_detail_sort__in=ListDetailSortChoices.values),
+            ),
+            models.CheckConstraint(
+                name="list_detail_direction_valid",
+                condition=models.Q(
+                    list_detail_direction__in=["", *DirectionChoices.values]
+                ),
             ),
             models.CheckConstraint(
                 name="list_detail_layout_valid",
@@ -2668,7 +2733,9 @@ class HomeScreenRow(models.Model):
     class Meta:
         """Model and field configuration."""
 
-        ordering = ["media_type", "position", "id"]
+        # `position` is the row's place in the user's whole Home layout, so
+        # rows of different media types can interleave (#2356).
+        ordering = ["position", "id"]
         constraints = [
             models.CheckConstraint(
                 name="home_screen_row_media_type_valid",
@@ -2684,7 +2751,7 @@ class HomeScreenRow(models.Model):
             ),
         ]
         indexes = [
-            models.Index(fields=["user", "media_type", "position"]),
+            models.Index(fields=["user", "position"]),
             models.Index(fields=["user", "enabled"]),
         ]
 
@@ -2696,6 +2763,49 @@ class HomeScreenRow(models.Model):
 # Saved views of the History page live beside the media list ones, keyed by
 # this pseudo media type.
 HISTORY_VIEW_TYPE = "history"
+
+
+# Query parameter that names the saved view a media list URL came from. The
+# list applies the view's filters without treating them as the viewer's
+# ordinary last-used preferences (#2294).
+SAVED_VIEW_PARAM = "saved_view"
+
+# Parameters that never change which items a view shows.
+_SAVED_VIEW_TRANSIENT_PARAMS = frozenset({"page", SAVED_VIEW_PARAM})
+
+# Filter values that mean "no restriction", spelled the way the filter form
+# writes them; they compare equal to the parameter being absent.
+_SAVED_VIEW_DEFAULT_PARAMS = {
+    "status": MediaStatusChoices.ALL.value,
+    "rating": "all",
+    "collection": "all",
+    "progress": "all",
+    "release": "all",
+    "group_by": "item",
+}
+
+
+def normalized_saved_view_pairs(query):
+    """Return a saved view's effective filters as comparable sorted pairs.
+
+    Ordering, encoding, blank values, paging and the saved-view marker do
+    not change the items shown, and neither do the filter form's "all"
+    defaults, so none of them take part in the comparison.
+    """
+    pairs = [
+        (key, value)
+        for key, value in parse_qsl(query or "", keep_blank_values=False)
+        if value.strip()
+        and key not in _SAVED_VIEW_TRANSIENT_PARAMS
+        and _SAVED_VIEW_DEFAULT_PARAMS.get(key) != value
+    ]
+    return sorted(pairs)
+
+
+def saved_view_matches_query(saved_query, full_path):
+    """Say whether a full path shows exactly a saved view's effective filters."""
+    parsed = urlparse(full_path or "")
+    return normalized_saved_view_pairs(parsed.query) == normalized_saved_view_pairs(saved_query)
 
 
 class SavedView(models.Model):
@@ -2732,7 +2842,76 @@ class SavedView(models.Model):
             base = reverse("history")
         else:
             base = reverse("medialist", args=[self.media_type])
-        return f"{base}?{self.query}" if self.query else base
+        url = f"{base}?{self.query}" if self.query else base
+        # History reads no persisted preferences, so its views need no marker.
+        if self.pk and self.media_type != HISTORY_VIEW_TYPE:
+            url = f"{url}{'&' if '?' in url else '?'}{SAVED_VIEW_PARAM}={self.pk}"
+        return url
+
+    def matches_full_path(self, full_path):
+        """Say whether a full path shows this view's effective filters.
+
+        The path must be the view's own page; the query comparison ignores
+        ordering, encoding and transient parameters.
+        """
+        if urlparse(full_path or "").path != urlparse(self.get_absolute_url()).path:
+            return False
+        return saved_view_matches_query(self.query, full_path)
+
+
+class UserListSortPreference(models.Model):
+    """One user's saved default sort for one list (#1761).
+
+    Personal to the viewing user: two people who can both open a shared list
+    keep independent defaults for it, and the row never changes the list's
+    own order or membership.
+    """
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="list_sort_preferences",
+    )
+    custom_list = models.ForeignKey(
+        "lists.CustomList",
+        on_delete=models.CASCADE,
+        related_name="user_sort_preferences",
+    )
+    sort = models.CharField(
+        max_length=20,
+        choices=ListDetailSortChoices,
+        default=ListDetailSortChoices.DATE_ADDED,
+    )
+    direction = models.CharField(
+        max_length=4,
+        choices=DirectionChoices.choices,
+        default=DirectionChoices.DESC,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """Model and field configuration."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "custom_list"],
+                name="user_list_sort_preference_unique",
+            ),
+            models.CheckConstraint(
+                name="user_list_sort_preference_sort_valid",
+                condition=models.Q(sort__in=ListDetailSortChoices.values),
+            ),
+            models.CheckConstraint(
+                name="user_list_sort_preference_direction_valid",
+                condition=models.Q(direction__in=DirectionChoices.values),
+            ),
+        ]
+        indexes = [models.Index(fields=["user", "custom_list"])]
+
+    def __str__(self):
+        """Return a compact label for admin/debug use."""
+        return f"{self.user_id}:{self.custom_list_id}:{self.sort}/{self.direction}"
 
 
 from users.rating_scale_models import (  # noqa: E402, F401

@@ -40,6 +40,7 @@ from integrations.imports.helpers import (
     UnreachableLimit,
     decrypt_or_raise,
     request_failure_class,
+    save_tracked_entry,
     stamp_entry_source,
     status_failure_class,
 )
@@ -360,10 +361,12 @@ class StorytellerImporter:
         # Preserve any notes the user already wrote on a pre-existing entry.
         notes = (existing.notes if existing else "") or "Synced from Storyteller"
 
-        media, _ = app.models.Book.objects.update_or_create(
-            user=self.user,
-            item=item,
-            defaults=keep_held_status(
+        media = save_tracked_entry(
+            app.models.Book,
+            self.user,
+            item,
+            existing,
+            keep_held_status(
                 existing,
                 {
                     "progress": progress_value,

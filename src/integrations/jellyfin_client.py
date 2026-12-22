@@ -9,6 +9,7 @@ from integrations.safe_fetch import send_to_self_hosted_pinned
 
 logger = logging.getLogger(__name__)
 
+MAX_SQLITE_ROWID = 2**63 - 1
 LIBRARY_PAGE_SIZE = 500
 REQUEST_TIMEOUT = 15
 # A recursive 500-item library page is the slowest call a busy server answers,
@@ -22,6 +23,10 @@ class JellyfinClientError(Exception):
 
 class JellyfinAuthError(JellyfinClientError):
     """Raised when the Jellyfin API key is invalid or unauthorized."""
+
+
+class JellyfinNotFoundError(JellyfinClientError):
+    """Raised when Jellyfin answers 404: the item is gone or not visible."""
 
 
 class JellyfinClient:
@@ -68,6 +73,8 @@ class JellyfinClient:
             message = f"Jellyfin request failed ({response.status_code}) for {path}"
             if body_snippet:
                 message = f"{message}: {body_snippet}"
+            if response.status_code == HTTPStatus.NOT_FOUND:
+                raise JellyfinNotFoundError(message)
             raise JellyfinClientError(message)
         return response
 
@@ -169,6 +176,24 @@ class JellyfinClient:
             return None
         return items[0].get("SeriesId") or None
 
+    def get_item(self, item_id: str) -> dict | None:
+        """Return one item with its versions and streams, or None on a 404.
+
+        A 404 means the item is gone or this profile can't see it.
+        """
+        if not self.user_id:
+            msg = "Jellyfin user id is not set"
+            raise JellyfinClientError(msg)
+        try:
+            response = self._request(
+                "GET",
+                f"/Users/{self.user_id}/Items/{item_id}",
+                params={"Fields": "MediaSources"},
+            )
+        except JellyfinNotFoundError:
+            return None
+        return response.json()
+
     def get_item_user_data(self, item_id: str):
         """Return one item's UserData for the connected user, or None.
 
@@ -244,11 +269,15 @@ class JellyfinClient:
             entry = dict(zip(columns, row, strict=True))
             # The plugin returns every column as a string. The rowid cursor
             # needs ints, or it never advances and "999" sorts above "2000".
-            try:
-                entry["rowid"] = int(entry["rowid"])
-            except (TypeError, ValueError):
-                logger.warning("Skipping Playback Reporting row with bad rowid")
-                continue
+            raw_id = str(entry["rowid"])
+            row_id = (
+                int(raw_id)
+                if raw_id.isascii()
+                and raw_id.isdecimal()
+                and len(raw_id) <= len(str(MAX_SQLITE_ROWID))
+                else 0
+            )
+            entry["rowid"] = row_id if 0 < row_id <= MAX_SQLITE_ROWID else None
             rows.append(entry)
         return rows
 

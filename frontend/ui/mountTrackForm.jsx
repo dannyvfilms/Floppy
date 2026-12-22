@@ -7,6 +7,7 @@ import { TrackDialog } from './TrackDialog';
 import { renderTimeSteppers } from './trackDatePanels';
 import { initialTrackValues, normalizeTrackForm } from './mediaCardForms';
 import { rootStyle } from './rootStyle.web';
+import { shareLink } from './shareLink.web';
 
 const canvas = document.createElement('canvas');
 canvas.width = canvas.height = 1;
@@ -173,6 +174,7 @@ function TagsTab({ tab, itemTitle, palette, labels, onChange }) {
     open
     embedded
     plain
+    variant="web"
     showClose={false}
     item={{ id: tab.itemId, title: itemTitle }}
     tags={tab.tags}
@@ -217,7 +219,20 @@ function useLegacyPopupOpen(host) {
 }
 
 function Adapter({ host, props }) {
-  const model = useMemo(() => normalizeTrackForm(props?.model || props || {}), [props]);
+  const baseModel = useMemo(() => normalizeTrackForm(props?.model || props || {}), [props]);
+  const [runtime, setRuntime] = useState(null);
+  const model = useMemo(() => runtime ? {
+    ...baseModel,
+    fields: baseModel.fields.map(field => ['start_date', 'end_date'].includes(field.name)
+      ? { ...field, runtimeMinutes: String(runtime) } : field),
+  } : baseModel, [baseModel, runtime]);
+  useEffect(() => {
+    if (!baseModel.runtimeLookupUrl || baseModel.fields.some(field => Number(field.runtimeMinutes) > 0)) return undefined;
+    let active = true;
+    window.floppyEpisodeRuntime?.(baseModel.runtimeLookupUrl, baseModel.runtimeLibraryType)
+      .then(minutes => { if (active && minutes) setRuntime(minutes); });
+    return () => { active = false; };
+  }, [baseModel]);
   const initialValues = useMemo(() => initialTrackValues(model), [model]);
   const [values, setValues] = useState(initialValues);
   const [tabs, setTabs] = useState(() => props?.tabs || model.tabs || []);
@@ -347,6 +362,7 @@ function Adapter({ host, props }) {
   if (!popupOpen) return null;
 
   return <TrackDialog
+    onShareLink={shareLink}
     open
     maxWidth={model.variant === 'song' ? 400 : 1152}
     showHeader

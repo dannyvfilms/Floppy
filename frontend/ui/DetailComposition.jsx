@@ -5,6 +5,7 @@ import { Button } from './Button';
 import { DetailBackdrop } from './DetailBackdrop';
 import { DetailActivitySubtitle } from './DetailActivitySubtitle';
 import { detailHeroLayout } from './detailHeroLayout';
+import { SeasonPicker } from './SeasonPicker';
 
 const defaultLabels = {
   altTitle: 'Show alternative title',
@@ -68,7 +69,14 @@ function Artwork({ artwork, palette, title, onPress }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress}>{frame}</Pressable>;
 }
 
-export function DetailHeader({ model, labels, palette, showArtwork = false, onPressArtwork, onOpenTitle, compact = false, viewportWidth }) {
+/** A season page's "Season N" title that opens the show's other seasons. */
+function SeasonSelector({ model, colors, onOpenItem, textStyle, align = 'center' }) {
+  if (!model?.seasonLabel) return null;
+  return <SeasonPicker label={model.seasonLabel} options={model.seasonOptions || []} palette={colors}
+    textStyle={textStyle} align={align} onSelect={season => onOpenItem?.(season.identity)} />;
+}
+
+export function DetailHeader({ model, labels, palette, showArtwork = false, onPressArtwork, onOpenTitle, onOpenItem, compact = false, viewportWidth, children }) {
   const text = resolveLabels(labels);
   const colors = resolvePalette(palette);
   const { width } = useWindowDimensions();
@@ -88,6 +96,8 @@ export function DetailHeader({ model, labels, palette, showArtwork = false, onPr
         </Pressable> : <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>{model?.title || ''}</Text>}
         <AltTitle text={model?.altTitle} label={text.altTitle} palette={colors} />
       </View>
+      <SeasonSelector model={model} colors={colors} onOpenItem={onOpenItem} align="flex-start"
+        textStyle={[styles.subtitle, { color: colors.textSecondary }]} />
       {model?.publicView ? <View style={styles.publicBadge}>
         <Badge label={text.publicView} tone="outline"
           palette={{ outline: { color: colors.textSecondary, borderColor: colors.border, borderWidth: 1 } }} />
@@ -100,6 +110,7 @@ export function DetailHeader({ model, labels, palette, showArtwork = false, onPr
           <Text style={[styles.factValue, { color: colors.textSecondary }]}>{String(fact.value)}</Text>
         </View>)}
       </View> : null}
+      {children}
     </View>
   </View>;
 }
@@ -153,7 +164,6 @@ export function DetailHero({ model, palette, onOpenVideo }) {
 
 export function DetailMobileHero({ model, palette, onOpenItem, onOpenTitle, actions, viewport }) {
   const colors = resolvePalette(palette);
-  const [seasonsOpen, setSeasonsOpen] = useState(false);
   const { width, height } = useWindowDimensions();
   const [logoAspect, setLogoAspect] = useState(model?.artwork?.logoAspect || 0);
   const [sharpEnd, setSharpEnd] = useState(null);
@@ -180,19 +190,7 @@ export function DetailMobileHero({ model, palette, onOpenItem, onOpenTitle, acti
       })()}
       {model.activityText ? <DetailActivitySubtitle text={model.activityText} color="#fff" style={styles.mobileHeroMeta} /> : null}
       {model.mobileMeta ? <Text style={styles.mobileHeroMeta}>{model.mobileMeta}</Text> : null}
-      {model.seasonLabel ? <View style={styles.seasonSelector}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Select season"
-          accessibilityState={{ expanded: seasonsOpen }} onPress={() => setSeasonsOpen(value => !value)}
-          disabled={!model.seasonOptions?.length}>
-          <Text style={styles.mobileHeroMeta}>{model.seasonLabel} {model.seasonOptions?.length ? '⌄' : ''}</Text>
-        </Pressable>
-        {seasonsOpen ? <View style={[styles.seasonMenu, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          {model.seasonOptions.map(season => <Pressable key={season.key} accessibilityRole="button"
-            onPress={() => { setSeasonsOpen(false); onOpenItem?.(season.identity); }} style={styles.seasonOption}>
-            <Text style={{ color: colors.text }}>{season.number === 0 ? 'Specials' : `Season ${season.number}`}</Text>
-          </Pressable>)}
-        </View> : null}
-      </View> : null}
+      <SeasonSelector model={model} colors={colors} onOpenItem={onOpenItem} textStyle={styles.mobileHeroMeta} />
       {actions ? <View style={styles.mobileHeroActions}>{actions}</View> : <DetailActions model={model} palette={colors} />}
     </View>
   </View>;
@@ -341,9 +339,6 @@ const styles = StyleSheet.create({
   mobileHeroLogoLink: { alignItems: 'center' },
   mobileHeroTitle: { color: '#fff', fontSize: 32, fontWeight: '800', textAlign: 'center' },
   mobileHeroMeta: { color: '#fff', fontSize: 14, textAlign: 'center', textShadowColor: '#000', textShadowRadius: 4 },
-  seasonSelector: { alignItems: 'center', zIndex: 2 },
-  seasonMenu: { position: 'absolute', top: 25, minWidth: 160, borderRadius: 8, borderWidth: 1, padding: 4 },
-  seasonOption: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
   heroBackdrop: { width: '100%', overflow: 'hidden', borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   heroScrim: { backgroundColor: 'rgba(0, 0, 0, 0.38)' },
   heroLogo: { width: '72%', height: '62%', maxWidth: 420 },
@@ -362,7 +357,7 @@ const styles = StyleSheet.create({
   header: { gap: 16, width: '100%' },
   headerWithArtwork: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 20 },
   headerBody: { flex: 1, minWidth: 200, gap: 8 },
-  artworkFrame: { width: 160, overflow: 'hidden', borderRadius: 10, backgroundColor: '#3f3f46' },
+  artworkFrame: { width: '100%', overflow: 'hidden', borderRadius: 10, backgroundColor: '#3f3f46' },
   artworkPoster: { aspectRatio: 2 / 3 },
   artworkLandscape: { aspectRatio: 16 / 9 },
   artworkPlaceholder: { padding: 12, fontSize: 13, lineHeight: 18 },

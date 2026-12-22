@@ -6,6 +6,7 @@ from app.models.choices import (
     USER_HELD_STATUSES,
     MediaTypes,
     ProviderMetadataStatus,
+    ReviewVisibility,
     Sources,
     Status,
 )
@@ -41,15 +42,27 @@ from app.models.discovery import (
     DiscoverRowCache,
     DiscoverTasteProfile,
     ItemTag,
+    PersonTag,
     Tag,
 )
+from app.models.episode_evidence import EpisodeEvidence, EpisodeEvidenceManifest
 from app.models.episode_order import EpisodeOrder, EpisodeOrderChange
 from app.models.episode_runtimes import (
     build_episode_runtime_index,
     prefill_episode_runtime_index,
 )
+from app.models.floppy_identity import (
+    FloppyIdentity,
+    FloppyIdentityDecision,
+    FloppyIdentityMembership,
+)
 from app.models.game_artwork import GameArtwork
 from app.models.item import Item
+from app.models.local_archive import (
+    ArchiveAsset,
+    ArchiveAssetUrl,
+    ArchiveEntry,
+)
 from app.models.manager import MediaManager
 from app.models.media import (
     ActiveAnimeManager,
@@ -67,9 +80,12 @@ from app.models.media import (
     Movie,
     MoviePlay,
 )
+from app.models.media_association import MediaAssociation
+from app.models.metadata_observation import MetadataFieldOverride, MetadataObservation
 from app.models.music import (
     Album,
     AlbumArtist,
+    AlbumMergeAlias,
     AlbumTracker,
     Artist,
     ArtistMember,
@@ -79,6 +95,7 @@ from app.models.music import (
     Track,
 )
 from app.models.playback import PlaybackProgress
+from app.models.playback_surface import PlaybackSurfaceDevice
 from app.models.podcast import (
     Podcast,
     PodcastEpisode,
@@ -108,7 +125,11 @@ from app.models.tv import (
     Season,
 )
 from app.models.video import Video, VideoPlay
-from app.models.video_game_tag import VideoGameLink, VideoGameTag
+from app.models.video_game_tag import (
+    VideoGameLink,
+    VideoGameTag,
+    YouTubeApiMetadata,
+)
 from app.models.watch_state import (
     WatchState,
     WatchStateChange,
@@ -129,9 +150,13 @@ __all__ = [
     "ActiveAnimeQuerySet",
     "Album",
     "AlbumArtist",
+    "AlbumMergeAlias",
     "AlbumTracker",
     "Anime",
     "ApplicationSettings",
+    "ArchiveAsset",
+    "ArchiveAssetUrl",
+    "ArchiveEntry",
     "Artist",
     "ArtistMember",
     "ArtistTracker",
@@ -158,8 +183,13 @@ __all__ = [
     "DiscoverRowCache",
     "DiscoverTasteProfile",
     "Episode",
+    "EpisodeEvidence",
+    "EpisodeEvidenceManifest",
     "EpisodeOrder",
     "EpisodeOrderChange",
+    "FloppyIdentity",
+    "FloppyIdentityDecision",
+    "FloppyIdentityMembership",
     "Game",
     "GameArtwork",
     "HardcoverEditionPreference",
@@ -171,10 +201,13 @@ __all__ = [
     "ItemTag",
     "Manga",
     "Media",
+    "MediaAssociation",
     "MediaManager",
     "MediaTypes",
     "MetadataBackfillField",
     "MetadataBackfillState",
+    "MetadataFieldOverride",
+    "MetadataObservation",
     "MetadataProviderPreference",
     "Movie",
     "MoviePlay",
@@ -182,7 +215,9 @@ __all__ = [
     "MusicReleasePreference",
     "Person",
     "PersonGender",
+    "PersonTag",
     "PlaybackProgress",
+    "PlaybackSurfaceDevice",
     "Podcast",
     "PodcastEpisode",
     "PodcastPlay",
@@ -191,6 +226,7 @@ __all__ = [
     "ProgressChange",
     "ProgressChangeKind",
     "ProviderMetadataStatus",
+    "ReviewVisibility",
     "RewatchAlreadyCompleteError",
     "RewatchCancellation",
     "Season",
@@ -212,6 +248,7 @@ __all__ = [
     "WatchStateChangeKind",
     "WatchStateOrigin",
     "WatchStateSequence",
+    "YouTubeApiMetadata",
     "build_episode_runtime_index",
     "calculate_state_digest",
     "prefill_episode_runtime_index",

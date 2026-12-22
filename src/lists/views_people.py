@@ -27,30 +27,34 @@ def _clean_tags(custom_list):
     ]
 
 
+def people_for_display(people):
+    """Return people as name, picture and page link rows."""
+    return [
+        {
+            "id": person.id,
+            "source": person.source,
+            "person_id": person.source_person_id,
+            "name": person.name,
+            "image": person.image,
+            "department": person.known_for_department,
+            "url": reverse(
+                "person_detail",
+                args=[
+                    person.source,
+                    person.source_person_id,
+                    slugify(person.name) or "person",
+                ],
+            ),
+        }
+        for person in people
+    ]
+
+
 def list_people_for_display(custom_list):
     """Return the people saved on a list as name, picture and page link."""
-    people = []
-    for entry in custom_list.list_people.select_related("person"):
-        person = entry.person
-        people.append(
-            {
-                "id": person.id,
-                "source": person.source,
-                "person_id": person.source_person_id,
-                "name": person.name,
-                "image": person.image,
-                "department": person.known_for_department,
-                "url": reverse(
-                    "person_detail",
-                    args=[
-                        person.source,
-                        person.source_person_id,
-                        slugify(person.name) or "person",
-                    ],
-                ),
-            },
-        )
-    return people
+    return people_for_display(
+        entry.person for entry in custom_list.list_people.select_related("person")
+    )
 
 
 def list_people_props(people):

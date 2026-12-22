@@ -11,6 +11,26 @@ from app.services import metadata_resolution
 class ProviderLinkWriteTests(TestCase):
     """Detail pages call the upsert on GET; unchanged links stay read-only."""
 
+    def test_a_series_id_cannot_be_published_as_two_episode_ids(self):
+        for number in (1, 2):
+            item = Item.objects.create(
+                source="tmdb",
+                media_type="episode",
+                media_id="1396",
+                title="Breaking Bad",
+                season_number=1,
+                episode_number=number,
+            )
+            metadata_resolution.upsert_provider_links(
+                item,
+                {"media_id": "1396", "provider_external_ids": {"tvdb_id": "81189"}},
+                provider_media_type="episode",
+                season_number=1,
+            )
+            item.refresh_from_db()
+            self.assertEqual(item.provider_external_ids, {})
+            self.assertFalse(ItemProviderLink.objects.filter(item=item).exists())
+
     def test_unchanged_links_issue_no_writes(self):
         item = Item.objects.create(
             media_id="603",

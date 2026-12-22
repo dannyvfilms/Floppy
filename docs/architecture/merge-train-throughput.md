@@ -11,6 +11,18 @@ auto-merge lands it when it is green and still up to date. The train never opens
 PRs, creates branches, merges anything or touches `latest`. Every PR merges as
 itself, with its own commits, author and checks.
 
+## What wakes it
+
+A push to `latest`, a finished required-check workflow, and a 15 minute safety
+net. Pull request changes (auto-merge on or off, ready, draft, closed, new head)
+arrive through `.github/workflows/pr-signal.yml`: it runs on `pull_request` with
+no permissions and does nothing, and the train and the `auto-merge` label sync
+run when it finishes (`workflow_run`), using their copy on `latest`.
+
+Do not use `pull_request_target`. GitHub blocks it on public repositories by
+default, and a blocked run shows only "Startup failure". The signal does not
+run for a pull request with merge conflicts; the schedule covers that.
+
 ## Who is in the queue
 
 Any open, non-draft PR targeting `latest` with native auto-merge on. Owner or

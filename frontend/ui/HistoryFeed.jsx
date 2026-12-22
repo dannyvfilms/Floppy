@@ -5,7 +5,7 @@ import { actionIcons } from './actionIcons';
 import { Badge } from './Badge';
 import { Button } from './Button';
 import { Button as FilterButton } from './Button.jsx';
-import { CollectionGroup, CollectionRow, CollectionSelectRow, CollectionTextRow } from './CollectionCopies';
+import { RowGroup, GroupedRow, GroupedSelectRow, GroupedTextRow } from './GroupedRows';
 import { DateTimePicker } from './DateTimePicker';
 import { DropdownItem, DropdownSeparator } from './DropdownMenu';
 import { toggleDropdownSelection } from './dropdownMetrics';
@@ -284,12 +284,16 @@ function cardModel(entry, copy, webActions) {
     title: entry.title,
     altTitle: entry.altTitle || null,
     statusChip: entry.status ? { kind: 'status-native', status: entry.status, label: entry.status } : null,
-    cornerChips: entry.runtime ? [{ kind: 'runtime-top', text: entry.runtime }] : [],
+    cornerChips: entry.musicGrouped
+      ? [{ kind: 'runtime-top', text: `${entry.playCount} ${entry.playCount === 1 ? 'play' : 'plays'}` }]
+      : entry.runtime ? [{ kind: 'runtime-top', text: entry.runtime }] : [],
     titleLinks: [],
     progressBar: null,
     scoreText: entry.score == null ? null : String(entry.score),
     matched: entry.subtitle ? { text: entry.subtitle, title: entry.subtitle } : null,
-    lines: parts.length ? [{ join: 'plain', parts }] : [],
+    lines: entry.musicGrouped
+      ? [{ join: 'plain', clamp: true, parts: entry.subtitle ? [{ text: entry.subtitle }] : [] }]
+      : parts.length ? [{ join: 'plain', parts }] : [],
     actions: items.length ? { items } : null,
   };
 }
@@ -330,7 +334,7 @@ export function HistoryEntryCard({
     labels={copy}
     palette={colors.mediaCard}
     width={width}
-    onOpen={onOpen ? () => onOpen(entry) : undefined}
+    onOpen={onOpen && !entry.unlinked ? () => onOpen(entry) : undefined}
     onAction={act}
     renderActionIcon={action => (action.icon
       ? <Icon spec={action.icon} color={colors.accentContrast} size={16} /> : null)} />;
@@ -492,7 +496,8 @@ export function HistoryDayGroup({
         <DayGrid entries={entries.filter(entry => !SQUARE_TYPES.has(entry.mediaType) && entry.mediaType !== 'video')}
           {...gridProps} />
         <DayGrid entries={entries.filter(entry => SQUARE_TYPES.has(entry.mediaType))} {...gridProps} />
-        <DayGrid entries={entries.filter(entry => entry.mediaType === 'video')} {...gridProps} />
+        <DayGrid entries={entries.filter(entry => entry.mediaType === 'video')} {...gridProps}
+          layout={libraryGridLayout(viewportWidth, 'comfortable')} />
       </>}
       {day.hasMore ? <MoreOfDay day={day} copy={copy} colors={colors} watchDay={watchDay}
         onLoadMore={onLoadMore} /> : null}
@@ -568,7 +573,7 @@ export function HistoryFilterPanel({
           ...current, [name]: choice ? toggleDropdownSelection(current[name], choice) : [],
         })),
       }));
-    return <CollectionSelectRow label={label} icon={icon} name={name} palette={colors}
+    return <GroupedSelectRow label={label} icon={icon} name={name} palette={colors}
       value={pickerValue} options={pickerOptions} multiple={multiple} displayValue={summary} iconChevron
       renderPicker={renderPicker}
       onChange={({ target }) => change(name, multiple
@@ -627,14 +632,14 @@ export function HistoryFilterPanel({
   }
 
   return <View style={styles.filterPanel}>
-    <CollectionGroup palette={colors}>
+    <RowGroup variant="inset" palette={colors}>
       {layout ? selectRow({ name: 'layout', label: copy.layout, icon: actionIcons.grid,
         choices: [{ value: 'grid', label: copy.layoutGrid }, { value: 'list', label: copy.layoutList }] }) : null}
       {selectRow({ name: 'mediaTypes', label: copy.mediaType, icon: actionIcons.funnel,
         choices: mediaTypes, multiple: true })}
       {selectRow({ name: 'mode', label: copy.viewMode, icon: actionIcons.list,
         choices: [{ value: 'activity', label: copy.activity }, { value: 'release', label: copy.release }] })}
-      <CollectionRow label={copy.genre} icon={actionIcons.tag} palette={colors}
+      <GroupedRow label={copy.genre} icon={actionIcons.tag} palette={colors}
         value={hasNativeGenreMenu ? undefined : genreSummary} chevron={!hasNativeGenreMenu && Boolean(groups.length)}
         accessibilityLabel={`${copy.genre}: ${genreSummary}`}
         onPress={!hasNativeGenreMenu && groups.length ? () => setGenreMenu(groups.length === 1 ? groups[0].key : 'groups') : undefined}>
@@ -646,8 +651,8 @@ export function HistoryFilterPanel({
           })),
           onToggle: (_, name) => toggleGenre(name),
         }) : null}
-      </CollectionRow>
-    </CollectionGroup>
+      </GroupedRow>
+    </RowGroup>
     {genreMenu ? <DialogShell title={currentGroup?.label || copy.genre} colors={colors}
       closeLabel={copy.close} onClose={() => setGenreMenu(null)}>
       {currentGroup && groups.length > 1 ? <>
@@ -669,19 +674,19 @@ export function HistoryFilterPanel({
       <DropdownSeparator palette={colors} />
       <DropdownItem label={copy.close} palette={colors} onPress={() => setGenreMenu(null)} />
     </DialogShell> : null}
-    <CollectionGroup title={copy.dateRange} palette={colors}>
+    <RowGroup variant="inset" title={copy.dateRange} palette={colors}>
       {['from', 'to'].map(name => <TrackDateRow key={name} label={copy[name]} icon={actionIcons.calendar}
         value={state[name]} palette={colors} mode={openDate === name ? 'date' : null}
         onModeChange={mode => setOpenDate(mode ? name : null)} onChange={value => change(name, value)}
         renderMonthYear={renderMonthYear} />)}
-    </CollectionGroup>
-    <CollectionGroup palette={colors}>
-      {onSaveView ? <CollectionRow label={copy.saveView} icon={actionIcons.bookmarkPlus} tone="accent" palette={colors}
+    </RowGroup>
+    <RowGroup variant="inset" palette={colors}>
+      {onSaveView ? <GroupedRow label={copy.saveView} icon={actionIcons.bookmarkPlus} tone="accent" palette={colors}
         onPress={() => setNaming(current => !current)} /> : null}
-      {naming && onSaveView ? <CollectionTextRow label={copy.saveViewName} value={viewName}
+      {naming && onSaveView ? <GroupedTextRow label={copy.saveViewName} value={viewName}
         onChangeText={value => setViewName(value.slice(0, 100))} palette={colors} /> : null}
-      <CollectionRow label={copy.clearFilters} icon={actionIcons.x} palette={colors} onPress={onClear} />
-    </CollectionGroup>
+      <GroupedRow label={copy.clearFilters} icon={actionIcons.x} palette={colors} onPress={onClear} />
+    </RowGroup>
     {naming && onSaveView ? <FilterButton label={copy.save} width="full" palette={actions}
       disabled={!viewName.trim()}
       onPress={() => {
@@ -800,11 +805,14 @@ export function HistoryActivityDialog({
   const markerDays = sessions.map(session => session.date).filter(Boolean);
   const visible = selectedDay ? sessions.filter(session => session.date === selectedDay) : sessions;
   const totalMinutes = sessions.reduce((sum, session) => sum + minutesFromRuntime(session.runtimeMinutes ?? session.runtime), 0);
+  // Activity sessions are supplied newest first.
+  const firstSession = sessions[sessions.length - 1];
+  const lastSession = sessions[0];
   const stats = [
     { label: copy.sessions, value: String(sessions.length) },
     { label: copy.trackedTime, value: durationLabel(totalMinutes) || 'None' },
-    { label: copy.firstSession, value: sessions[0]?.when || sessions[0]?.date || 'None' },
-    { label: copy.lastSession, value: sessions[sessions.length - 1]?.when || sessions[sessions.length - 1]?.date || 'None' },
+    { label: copy.firstSession, value: firstSession?.when || firstSession?.date || 'None' },
+    { label: copy.lastSession, value: lastSession?.when || lastSession?.date || 'None' },
     { label: copy.averageSession, value: durationLabel(Math.round(totalMinutes / Math.max(sessions.length, 1))) || 'None' },
   ];
   return <DialogShell title={copy.activityHistory} closeLabel={copy.close} onClose={onClose} colors={colors}>

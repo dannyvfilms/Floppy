@@ -1,4 +1,5 @@
 import logging
+import uuid
 
 from django.apps import apps
 from django.conf import settings
@@ -16,7 +17,7 @@ from simple_history.models import HistoricalRecords
 
 import app
 from app import providers
-from app.models.choices import MediaTypes, Sources, Status
+from app.models.choices import MediaTypes, ReviewVisibility, Sources, Status
 from app.models.item import Item
 from app.models.manager import MediaManager
 from app.services.sync_lock import serialized_state_write
@@ -87,9 +88,18 @@ class Media(models.Model):
         inherit=True,
         excluded_fields=[
             "item",
+            "provider_switch_origin",
+            "addressed_identity",
+            "selected_edition",
+            "portable_tracker_id",
+            "watch_operation_id",
+            "portable_play_id",
             "progressed_at",
             "scored_at",
             "user",
+            "review_visibility",
+            "review_contains_spoilers",
+            "review_uuid",
             "related_tv",
             "created_at",
             "updated_at",
@@ -139,6 +149,20 @@ class Media(models.Model):
     start_date = models.DateTimeField(null=True, blank=True)
     end_date = models.DateTimeField(null=True, blank=True)
     notes = models.TextField(blank=True, default="")
+    # Review publication for this note (issue #2449). The note text stays
+    # the single source; these fields only say whether/how it is shared.
+    review_visibility = models.CharField(
+        max_length=10,
+        choices=ReviewVisibility.choices,
+        default=ReviewVisibility.PRIVATE,
+    )
+    review_contains_spoilers = models.BooleanField(default=False)
+    # Nullable so adding the column on SQLite never remakes the table (a
+    # remake would drop the raw-SQL guard triggers other migrations made);
+    # the Python default and migration backfill assign every row a uuid.
+    review_uuid = models.UUIDField(
+        null=True, blank=True, default=uuid.uuid4, editable=False, db_index=True
+    )
     # How this row was created: a short free-text label. Built-in writers use
     # conventional values ("plex", "jellyfin", "trakt", "manual", …); the user
     # can override it with any text (e.g. "Theatre") from the edit UI. Named
@@ -382,6 +406,10 @@ class Media(models.Model):
 
     def process_status(self):
         """Update fields depending on the status of the media."""
+        tmdb_movie = (
+            self.item.media_type == MediaTypes.MOVIE.value
+            and self.item.source == Sources.TMDB.value
+        )
         if self.status == Status.COMPLETED.value:
             # Music and board game progress are play-count based; don't overwrite on status changes.
             if self.item.media_type in (
@@ -389,6 +417,9 @@ class Media(models.Model):
                 MediaTypes.BOARDGAME.value,
             ):
                 max_progress = None
+            # A TMDB movie's units are completed views, independent of metadata.
+            elif tmdb_movie:
+                max_progress = 1
             # Podcasts and videos already know their length. Don't ask a provider.
             elif self.item.media_type in (
                 MediaTypes.PODCAST.value,
@@ -423,7 +454,12 @@ class Media(models.Model):
             MediaTypes.PODCAST.value,
             MediaTypes.VIDEO.value,
         ):
-            self.item.fetch_releases(delay=True)
+            if tmdb_movie:
+                transaction.on_commit(
+                    lambda: self.item.fetch_releases(delay=True), robust=True
+                )
+            else:
+                self.item.fetch_releases(delay=True)
 
     @property
     def formatted_score(self):
@@ -880,15 +916,40 @@ class Manga(Media):
         default=0,
         help_text="Minutes spent reading, added up from check-ins or entered by hand.",
     )
+    progress_volumes = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Counted separately from chapters.",
+    )
 
     @serialized_state_write
     def save(self, *args, **kwargs):
         """Save the manga instance, then queue a MyAnimeList sync if relevant."""
         should_sync = self._sync_relevant_fields_changed()
         clear_score = self._score_cleared()
+        # A volume-only edit is still reading activity, but the chapter
+        # MonitorField does not move for it. Stamp the activity time directly
+        # without creating a second consumption entry.
+        volume_only_change = (
+            self.tracker.has_changed("progress_volumes")
+            and not self.tracker.has_changed("progress")
+        )
+        if volume_only_change:
+            self.progressed_at = timezone.now()
+            update_fields = kwargs.get("update_fields")
+            if update_fields is not None:
+                kwargs["update_fields"] = tuple(
+                    dict.fromkeys((*update_fields, "progressed_at")),
+                )
         super().save(*args, **kwargs)
         if should_sync:
             self._queue_mal_sync(MediaTypes.MANGA.value, clear_score=clear_score)
+
+    def _sync_relevant_fields_changed(self):
+        """Return whether a field MyAnimeList mirrors changed in this save."""
+        return super()._sync_relevant_fields_changed() or self.tracker.has_changed(
+            "progress_volumes",
+        )
 
     @property
     def formatted_progress(self):
@@ -933,6 +994,14 @@ class ActiveAnimeManager(models.Manager):
 class Anime(Media):
     """Model for anime."""
 
+    selected_edition = models.ForeignKey(
+        "app.FloppyIdentity", null=True, blank=True, editable=False, on_delete=models.PROTECT, related_name="+"
+    )
+    addressed_identity = models.ForeignKey(
+        "app.FloppyIdentity", null=True, blank=True, editable=False, on_delete=models.PROTECT, related_name="+"
+    )
+    portable_play_id = models.UUIDField(null=True, blank=True, editable=False, db_index=True)
+    watch_operation_id = models.UUIDField(null=True, blank=True, unique=True, editable=False)
     migrated_to_item = models.ForeignKey(
         Item,
         on_delete=models.SET_NULL,
@@ -975,8 +1044,10 @@ class Anime(Media):
         if (
             became_completed
             and self.migrated_to_item_id is None
+            and not self.addressed_identity_id
             and self.item.source == Sources.MAL.value
             and self.item.media_type == MediaTypes.ANIME.value
+            and (self.item.format or "").strip().casefold() != "movie"
             and getattr(self.user, "group_scrobbled_anime", False)
         ):
             self._auto_migrate_completed_flat_anime()
@@ -1058,9 +1129,16 @@ class Anime(Media):
 class Movie(Media):
     """Model for movies."""
 
+    portable_tracker_id = models.UUIDField(null=True, blank=True, editable=False)
+
+    class Meta(Media.Meta):
+        """Imported trackers have a reproducible owner-local archive address."""
+
+        constraints = [models.UniqueConstraint(fields=("user", "portable_tracker_id"), name="movie_owner_portable_tracker")]
+
     tracker = FieldTracker()
 
-    def watch(self, end_date, external_id=None, entry_source=""):
+    def watch(self, end_date, external_id=None, entry_source="", *, addressed_identity=None, selected_edition=None):
         """Create a play of the movie, returning (play, created)."""
         if external_id:
             existing = self.plays.filter(external_id=external_id).first()
@@ -1073,6 +1151,8 @@ class Movie(Media):
 
         play = MoviePlay.objects.create(
             movie=self,
+            addressed_identity=addressed_identity,
+            selected_edition=selected_edition,
             end_date=end_date,
             external_id=external_id or None,
             entry_source=entry_source,
@@ -1082,7 +1162,7 @@ class Movie(Media):
         if self.end_date is None or end_date > self.end_date:
             self.end_date = end_date
             self.status = Status.COMPLETED.value
-            update_fields += ["end_date", "status"]
+            update_fields += ["end_date", "status", "progress"]
 
         if entry_source and self.entry_source != entry_source:
             self.entry_source = entry_source
@@ -1109,6 +1189,15 @@ class Movie(Media):
 
         return play
 
+    def set_play_date(self, play, when):
+        """Change the selected play and retain the latest dated watch on its tracker."""
+        if play.movie_id != self.pk:
+            message = "The movie play belongs to another tracker."
+            raise ValueError(message)
+        play.end_date = when
+        play.save(update_fields=["end_date"])
+        self.end_date = self.plays.aggregate(latest=models.Max("end_date"))["latest"]
+
     def remove_play(self, play):
         """Delete one play and re-derive the tracker's end date from what is left.
 
@@ -1117,14 +1206,19 @@ class Movie(Media):
         """
         play.delete()
 
-        latest = self.plays.order_by("-end_date", "-id").first()
-        self.end_date = latest.end_date if latest else None
+        self.end_date = self.plays.aggregate(latest=models.Max("end_date"))["latest"]
         self.save(update_fields=["end_date"])
 
 
 class MoviePlay(models.Model):
     """A single watch (play) of a movie."""
 
+    selected_edition = models.ForeignKey(
+        "app.FloppyIdentity", null=True, blank=True, editable=False, on_delete=models.PROTECT, related_name="+"
+    )
+    addressed_identity = models.ForeignKey(
+        "app.FloppyIdentity", null=True, blank=True, editable=False, on_delete=models.PROTECT, related_name="+"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     movie = models.ForeignKey(Movie, on_delete=models.CASCADE, related_name="plays")
     end_date = models.DateTimeField(null=True, blank=True)

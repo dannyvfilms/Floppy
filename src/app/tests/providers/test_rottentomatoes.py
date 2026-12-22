@@ -6,6 +6,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 
+from app.models import Item
 from app.providers import rottentomatoes
 
 mock_path = Path(__file__).resolve().parent.parent / "mock_data"
@@ -332,6 +333,36 @@ class RottenTomatoesScores(TestCase):
         cache.set("rt_match_movie_blade runner_None", False)
         self.assertIsNone(rottentomatoes.cached_page_url(other))
         mock_api_request.assert_not_called()
+
+    @patch("app.providers.rottentomatoes.services.api_request")
+    def test_specials_have_no_cached_page_url(self, outbound):
+        metadata = {"media_type": "tv", "title": "Dune: Prophecy", "details": {}}
+        url = "https://www.rottentomatoes.com/tv/dune_prophecy"
+        cache.set("rt_match_tvSeries_dune prophecy_None", {"url": url})
+
+        self.assertEqual(
+            rottentomatoes.cached_page_url(metadata, season_number=1), f"{url}/s01"
+        )
+        self.assertIsNone(rottentomatoes.cached_page_url(metadata, season_number=0))
+        self.assertIsNone(
+            rottentomatoes.cached_page_url(
+                metadata | {"media_type": "season", "season_number": 0}
+            )
+        )
+        outbound.assert_not_called()
+
+    @patch("app.providers.rottentomatoes.services.api_request")
+    def test_scores_fall_back_to_stored_title_after_a_cached_miss(self, outbound):
+        item = Item.objects.create(
+            source="tmdb", media_type="movie", media_id="1", title="Dune"
+        )
+        metadata = {"media_type": "movie", "title": "Live title", "details": {}}
+        stored = {"tomatometer": {"value": "83"}}
+        cache.set("rt_scores_movie_live title_None", {})
+        cache.set("rt_scores_movie_dune_None", stored)
+
+        self.assertEqual(rottentomatoes.cached_scores(metadata, item=item), stored)
+        outbound.assert_not_called()
 
     def test_title_similarity(self):
         """Test title comparison and the longer title rule."""

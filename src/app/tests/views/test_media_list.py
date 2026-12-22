@@ -1170,6 +1170,22 @@ class MediaListViewTests(TestCase):
         self.assertContains(season_response, "toggleSort('next_episode_air_date')")
         self.assertContains(anime_response, "toggleSort('next_episode_air_date')")
 
+    def test_media_sort_dropdown_includes_activity_or_release_option(self):
+        """Every library offers Activity & Releases, and choosing it persists."""
+        for media_type in (MediaTypes.TV.value, MediaTypes.MOVIE.value, MediaTypes.BOOK.value):
+            with self.subTest(media_type=media_type):
+                response = self.client.get(reverse("medialist", args=[media_type]))
+                self.assertContains(response, "toggleSort('activity_or_release')")
+
+        response = self.client.get(
+            reverse("medialist", args=[MediaTypes.MOVIE.value])
+            + "?sort=activity_or_release&direction=desc"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["current_sort"], "activity_or_release")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.movie_sort, "activity_or_release")
+
     def test_non_supported_media_sort_hides_next_episode_air_date_option_and_falls_back(
         self,
     ):
@@ -3031,6 +3047,72 @@ class MediaListViewTests(TestCase):
             ["Playing Now", "Finished Long Ago"],
         )
 
+    def test_game_last_played_sort_puts_unplayed_planning_last(self):
+        """Regression for #1797: a game just added as planning was never
+        played, so it must not outrank a game in progress in the Last
+        Played sort, whatever its creation time.
+        """
+        playing_item = Item.objects.create(
+            media_id="game-last-played-in-progress",
+            source=Sources.IGDB.value,
+            media_type=MediaTypes.GAME.value,
+            title="Playing Since Last Week",
+            image="http://example.com/game.jpg",
+        )
+        planned_item = Item.objects.create(
+            media_id="game-last-played-planned",
+            source=Sources.IGDB.value,
+            media_type=MediaTypes.GAME.value,
+            title="Just Added To Planning",
+            image="http://example.com/game.jpg",
+        )
+        Game.objects.bulk_create(
+            [
+                Game(
+                    item=playing_item,
+                    user=self.user,
+                    status=Status.IN_PROGRESS.value,
+                    progress=300,
+                ),
+                Game(
+                    item=planned_item,
+                    user=self.user,
+                    status=Status.PLANNING.value,
+                    progress=0,
+                ),
+            ],
+        )
+        # The in-progress game was last played days ago; the planned game's
+        # progress time is its creation time (now) from the field default.
+        Game.objects.filter(item=playing_item, user=self.user).update(
+            created_at=timezone.now() - timedelta(days=14),
+            progressed_at=timezone.now() - timedelta(days=5),
+        )
+        Game.objects.filter(item=planned_item, user=self.user).update(
+            created_at=timezone.now(),
+            progressed_at=timezone.now(),
+        )
+
+        response = self.client.get(
+            reverse("medialist", args=[MediaTypes.GAME.value])
+            + "?layout=grid&sort=end_date&direction=desc",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [
+                media.item.title
+                for media in response.context["media_list"].object_list
+            ],
+            ["Playing Since Last Week", "Just Added To Planning"],
+        )
+        # The planned card must not print its creation date as a play date.
+        planned = Game.objects.get(item=planned_item, user=self.user)
+        self.assertNotContains(
+            response,
+            app_tags.user_date_format(planned.progressed_at, self.user),
+        )
+
     def test_game_platform_filter_uses_latest_aggregated_status(self):
         """Status filtering should honor latest aggregated status for duplicate sessions."""
         stale_item = Item.objects.create(
@@ -3365,6 +3447,18 @@ class MediaListViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.context["filter_data"]["show_providers"])
 
+    @mock.patch("app.media_list_views.tmdb.global_watch_provider_catalog")
+    def test_hidden_provider_filter_does_not_read_the_provider_catalog(
+        self, mock_catalog,
+    ):
+        """A page with no provider UI must not pay for a provider request (#2273)."""
+        url = reverse("medialist", args=[MediaTypes.MOVIE.value])
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context["filter_data"]["show_providers"])
+        mock_catalog.assert_not_called()
+
     def test_pinned_provider_shown_and_filters_outside_home_region(self):
         """A pinned provider from a non-home region still filters the library (#519)."""
         uk_only_movie = Item.objects.create(
@@ -3435,6 +3529,8 @@ class MediaListViewTests(TestCase):
                 "image": "https://example.com/tv-logo.jpg",
             },
         ]
+        self.user.watch_provider_region = "US"
+        self.user.save(update_fields=["watch_provider_region"])
 
         response = self.client.get(
             reverse("medialist", args=[MediaTypes.MOVIE.value]),

@@ -1,6 +1,8 @@
 from django.urls import path, re_path
 
 from integrations import (
+    plex_push_views,
+    plex_watchlist_push_views,
     simkl_views,
     tautulli_views,
     tmdb_views,
@@ -10,6 +12,26 @@ from integrations import (
 )
 
 urlpatterns = [
+    path(
+        "plex/push/targets",
+        plex_push_views.plex_push_targets,
+        name="plex_push_targets",
+    ),
+    path(
+        "plex/push/preview",
+        plex_push_views.plex_push_preview,
+        name="plex_push_preview",
+    ),
+    path(
+        "plex/push/send",
+        plex_push_views.plex_push_send,
+        name="plex_push_send",
+    ),
+    path(
+        "plex/push/status",
+        plex_push_views.plex_push_status,
+        name="plex_push_status",
+    ),
     path("tmdb/connect", tmdb_views.tmdb_connect, name="tmdb_connect"),
     path("tmdb/callback", tmdb_views.tmdb_callback, name="tmdb_callback"),
     path("tmdb/settings", tmdb_views.tmdb_settings, name="tmdb_settings"),
@@ -173,6 +195,7 @@ urlpatterns = [
     ),
     path("import/tvtime", views.import_tvtime, name="import_tvtime"),
     path("import/wetrakr", views.import_wetrakr, name="import_wetrakr"),
+    path("import/letterboxd", views.import_letterboxd, name="import_letterboxd"),
     path(
         "import/wetrakr/account",
         views.import_wetrakr_account,
@@ -393,6 +416,7 @@ urlpatterns = [
     ),
     path("import/koito/poll", views.poll_koito_manual, name="poll_koito_manual"),
     path("export/csv", views.export_csv, name="export_csv"),
+    path("export/portable", views.export_portable, name="export_portable"),
     path(
         "export/csv/letterboxd",
         views.export_csv_letterboxd,
@@ -459,9 +483,9 @@ urlpatterns = [
         name="library_panel",
     ),
     path(
-        "seerr/<str:media_type>/<int:media_id>/",
-        views.seerr_request,
-        name="seerr_request",
+        "plex/extras/<str:media_type>/<int:media_id>/",
+        plex_watchlist_push_views.plex_extras,
+        name="plex_extras",
     ),
     path(
         "webhook/seerr/global/",

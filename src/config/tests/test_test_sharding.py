@@ -107,7 +107,7 @@ def _ids(suite):
 class RunnerShardTests(SimpleTestCase):
     def _build(self, env):
         with (
-            patch.dict("os.environ", env, clear=False),
+            patch.dict("os.environ", {"FLOPPY_TEST_PARALLEL": "1", **env}, clear=False),
             patch("sys.stderr", StringIO()),
             patch("sys.stdout", StringIO()),
         ):

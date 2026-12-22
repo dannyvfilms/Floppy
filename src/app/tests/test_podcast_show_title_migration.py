@@ -11,6 +11,8 @@ from django.db.migrations.executor import MigrationExecutor
 from django.test import SimpleTestCase, TransactionTestCase
 from django.utils.text import slugify
 
+from app.tests.migrations import roll_back
+
 FEED = "https://feeds.example.com/private/path-secret-abc123/feed.xml?token=query-secret-xyz789"
 
 
@@ -21,90 +23,85 @@ class PodcastShowTitleMigrationTests(TransactionTestCase):
     def test_upgrade_replaces_only_url_derived_values(self):
         executor = MigrationExecutor(connection)
         after = executor.loader.graph.leaf_nodes()
-        before = [node for node in after if node[0] != "app"] + [
-            ("app", "0222_playbackprogress_last_event_at")
-        ]
-        executor.migrate(before)
-        try:
-            before_apps = executor.loader.project_state(before).apps
-            show_model = before_apps.get_model("app", "PodcastShow")
-            item_model = before_apps.get_model("app", "Item")
-            # What older GPodder imports stored when the feed had no title.
-            derived = slugify(FEED.lower())
-            derived_title = derived.replace("-", " ")[:255]
-            leaked = show_model.objects.create(
-                podcast_uuid="gp_leaked",
-                source="gpodder",
-                title=derived.replace("-", " ")[:255],
-                slug=derived[:255],
-                rss_feed_url=FEED,
+        before_apps = roll_back(
+            self, [("app", "0222_playbackprogress_last_event_at")]
+        ).apps
+        show_model = before_apps.get_model("app", "PodcastShow")
+        item_model = before_apps.get_model("app", "Item")
+        # What older GPodder imports stored when the feed had no title.
+        derived = slugify(FEED.lower())
+        derived_title = derived.replace("-", " ")[:255]
+        leaked = show_model.objects.create(
+            podcast_uuid="gp_leaked",
+            source="gpodder",
+            title=derived.replace("-", " ")[:255],
+            slug=derived[:255],
+            rss_feed_url=FEED,
+        )
+        renamed = show_model.objects.create(
+            podcast_uuid="gp_renamed",
+            source="gpodder",
+            title="Real Show",
+            slug=derived[:255],
+            rss_feed_url=FEED,
+        )
+        genuine = show_model.objects.create(
+            podcast_uuid="pc_genuine",
+            title="Another Show",
+            slug="another-show",
+            rss_feed_url=FEED,
+        )
+        # Tracked shows' Items copied the show title when they were created.
+        items = {
+            key: item_model.objects.create(
+                media_type="podcast", source=source, media_id=media_id, **titles
+            ).pk
+            for key, source, media_id, titles in (
+                (
+                    "leaked",
+                    "gpodder",
+                    "gp_leaked",
+                    {"title": derived_title, "original_title": derived_title},
+                ),
+                ("renamed", "gpodder", "gp_renamed", {"title": derived_title}),
+                ("genuine", "pocketcasts", "pc_genuine", {"title": "Another Show"}),
+                (
+                    "other_source",
+                    "pocketcasts",
+                    "gp_leaked",
+                    {"title": derived_title},
+                ),
+                ("no_show", "gpodder", "gp_unknown", {"title": derived_title}),
             )
-            renamed = show_model.objects.create(
-                podcast_uuid="gp_renamed",
-                source="gpodder",
-                title="Real Show",
-                slug=derived[:255],
-                rss_feed_url=FEED,
-            )
-            genuine = show_model.objects.create(
-                podcast_uuid="pc_genuine",
-                title="Another Show",
-                slug="another-show",
-                rss_feed_url=FEED,
-            )
-            # Tracked shows' Items copied the show title when they were created.
-            items = {
-                key: item_model.objects.create(
-                    media_type="podcast", source=source, media_id=media_id, **titles
-                ).pk
-                for key, source, media_id, titles in (
-                    (
-                        "leaked",
-                        "gpodder",
-                        "gp_leaked",
-                        {"title": derived_title, "original_title": derived_title},
-                    ),
-                    ("renamed", "gpodder", "gp_renamed", {"title": derived_title}),
-                    ("genuine", "pocketcasts", "pc_genuine", {"title": "Another Show"}),
-                    (
-                        "other_source",
-                        "pocketcasts",
-                        "gp_leaked",
-                        {"title": derived_title},
-                    ),
-                    ("no_show", "gpodder", "gp_unknown", {"title": derived_title}),
-                )
-            }
+        }
 
-            executor = MigrationExecutor(connection)
-            executor.migrate(after)
-            after_apps = executor.loader.project_state(after).apps
-            show_model = after_apps.get_model("app", "PodcastShow")
-            item_model = after_apps.get_model("app", "Item")
+        executor = MigrationExecutor(connection)
+        executor.migrate(after)
+        after_apps = executor.loader.project_state(after).apps
+        show_model = after_apps.get_model("app", "PodcastShow")
+        item_model = after_apps.get_model("app", "Item")
 
-            leaked = show_model.objects.get(pk=leaked.pk)
-            self.assertEqual(
-                (leaked.title, leaked.slug), ("Unknown Podcast", "unknown-podcast")
-            )
-            renamed = show_model.objects.get(pk=renamed.pk)
-            self.assertEqual((renamed.title, renamed.slug), ("Real Show", "real-show"))
-            genuine = show_model.objects.get(pk=genuine.pk)
-            self.assertEqual(
-                (genuine.title, genuine.slug), ("Another Show", "another-show")
-            )
+        leaked = show_model.objects.get(pk=leaked.pk)
+        self.assertEqual(
+            (leaked.title, leaked.slug), ("Unknown Podcast", "unknown-podcast")
+        )
+        renamed = show_model.objects.get(pk=renamed.pk)
+        self.assertEqual((renamed.title, renamed.slug), ("Real Show", "real-show"))
+        genuine = show_model.objects.get(pk=genuine.pk)
+        self.assertEqual(
+            (genuine.title, genuine.slug), ("Another Show", "another-show")
+        )
 
-            def item(key):
-                row = item_model.objects.get(pk=items[key])
-                return row.title, row.original_title
+        def item(key):
+            row = item_model.objects.get(pk=items[key])
+            return row.title, row.original_title
 
-            self.assertEqual(item("leaked"), ("Unknown Podcast", "Unknown Podcast"))
-            self.assertEqual(item("renamed"), ("Real Show", None))
-            self.assertEqual(item("genuine"), ("Another Show", None))
-            # Only the show's own Item, matched by media_id and source, changes.
-            self.assertEqual(item("other_source"), (derived_title, None))
-            self.assertEqual(item("no_show"), (derived_title, None))
-        finally:
-            MigrationExecutor(connection).migrate(after)
+        self.assertEqual(item("leaked"), ("Unknown Podcast", "Unknown Podcast"))
+        self.assertEqual(item("renamed"), ("Real Show", None))
+        self.assertEqual(item("genuine"), ("Another Show", None))
+        # Only the show's own Item, matched by media_id and source, changes.
+        self.assertEqual(item("other_source"), (derived_title, None))
+        self.assertEqual(item("no_show"), (derived_title, None))
 
 
 class PodcastShowTitleMigrationAliasTests(SimpleTestCase):

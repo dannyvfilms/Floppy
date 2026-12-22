@@ -20,7 +20,7 @@
            data-media-type="{{ item.media_type }}"
            {% if recommend_mode %}hx-get="{% if resolved_search_preview_url %}{{ resolved_search_preview_url }}{% else %}{% url 'recommend_search' recommend_list_id %}{% endif %}?show_preview=true&media_id={{ item.media_id }}&media_type={{ item.media_type }}&source={{ item.source }}&title={{ resolved_item_title|default:title|urlencode }}&image={{ item.image|urlencode }}&q={{ query|urlencode }}&search_media_type={{ media_type|urlencode }}&page={{ page }}" hx-target="{{ resolved_search_modal_target }}" hx-swap="innerHTML"{% endif %}>
         {% comment %}Kometa's parser only recognizes TVDB-shaped episode anchors.{% endcomment %}
-        {% if item.kometa_episode_url %}<a href="{{ item.kometa_episode_url }}" class="hidden" aria-hidden="true" tabindex="-1"></a>{% endif %}
+        {% if item.kometa_detail_url %}<a href="{{ item.kometa_detail_url }}" class="hidden" aria-hidden="true" tabindex="-1"></a>{% endif %}
         {% comment %}React (frontend/ui/MediaCard.web.jsx) owns the whole card and replaces this first-paint shell on mount: poster and title only, so the grid has its shape before the script runs.{% endcomment %}
         <div class="media-card-visual relative">
             {% with react_props.model as card %}

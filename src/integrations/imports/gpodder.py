@@ -9,6 +9,7 @@ from datetime import UTC, timedelta
 
 from billiard.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
+from django.db.models import F
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.utils.text import slugify
@@ -19,11 +20,13 @@ from app.models import (
     MediaTypes,
     Podcast,
     PodcastEpisode,
+    PodcastPlay,
     PodcastShow,
     PodcastShowTracker,
     Sources,
     Status,
 )
+from app.services import podcast_episode_copies, podcast_plays
 from integrations import connection_health, gpodder_api, import_progress, podcast_rss
 from integrations import models as integration_models
 from integrations.imports.helpers import MediaImportError, decrypt_or_raise
@@ -33,8 +36,10 @@ logger = logging.getLogger(__name__)
 ENTRY_SOURCE = "gpodder"
 
 MIN_SIGNIFICANT_PROGRESS_SECONDS = 60
-DUPLICATE_COMPLETION_WINDOW_SECONDS = 300
 FULL_RESYNC_INTERVAL = timedelta(hours=24)
+# A guid shorter than this ("42", "episode-7") can repeat across feeds, so it
+# is not enough on its own to say two feed URLs are the same podcast.
+MIN_DISTINCTIVE_GUID_LENGTH = 16
 
 
 def show_key_for_feed(normalized_feed):
@@ -88,6 +93,8 @@ class GPodderImporter:
         self._seen_fingerprints = set()
         self._episode_cache = {}
         self._show_cache = {}
+        # Episodes a loaded feed lists today. They are never stand-alone copies.
+        self._feed_episode_ids = set()
 
     def import_data(self):
         """Run the end-to-end GPodder import."""
@@ -142,6 +149,7 @@ class GPodderImporter:
             key=lambda action: self._parse_action_timestamp(action) or timezone.now(),
         )
         total = len(sorted_actions)
+        self._link_feed_aliases(sorted_actions, subscriptions)
         for i, action in enumerate(sorted_actions, start=1):
             import_progress.report(i, total, "GPodder")
             if action.get("action") != "play":
@@ -227,8 +235,12 @@ class GPodderImporter:
                 raw_feed_url, normalized_feed, rss_metadata, show=show
             )
             episode_map = {}
+            guid_map = {}
             for rss_episode in rss_episodes:
                 episode = self._ensure_episode(show, rss_episode)
+                self._feed_episode_ids.add(episode.pk)
+                if rss_episode.get("guid"):
+                    guid_map[rss_episode["guid"]] = episode
                 for candidate in self._episode_candidates(rss_episode):
                     episode_map[candidate] = episode
 
@@ -236,8 +248,111 @@ class GPodderImporter:
                 "feed_url": raw_feed_url,
                 "show": show,
                 "episode_map": episode_map,
+                "guid_map": guid_map,
+                "subscribed": True,
             }
         return subscriptions
+
+    def _link_feed_aliases(self, actions, subscriptions):
+        """File actions sent under another URL of a subscribed feed with it.
+
+        Done before any action is applied, so one recognisable episode places
+        every listen sent under that URL, whatever order they arrive in.
+        """
+        subscribed = {
+            subscription["show"].pk: subscription
+            for subscription in subscriptions.values()
+        }
+        for action in actions:
+            feed = gpodder_api.normalize_external_url(action.get("podcast"))
+            if not feed or feed in subscriptions or action.get("action") != "play":
+                continue
+            mapped = gpodder_api.subscription_candidates(action["podcast"], action)
+            owners = [
+                subscriptions[candidate]
+                for candidate in mapped
+                if candidate in subscriptions
+            ] or self._feeds_holding_episode(subscribed, action)
+            if len({owner["show"].pk for owner in owners}) == 1:
+                subscriptions[feed] = owners[0]
+
+    def _feeds_holding_episode(self, subscribed, action):
+        """Return the subscribed feeds that surely hold the action's episode."""
+        guid = self._action_guid(action)
+        if len(guid) < MIN_DISTINCTIVE_GUID_LENGTH:
+            guid = ""
+        stored = set()
+        if guid:
+            # One query for every show at once: this runs per unmatched action.
+            stored = set(
+                PodcastEpisode.objects.filter(
+                    episode_uuid=guid, show_id__in=subscribed
+                ).values_list("show_id", flat=True)
+            )
+        urls = gpodder_api.action_candidates(action)
+        return [
+            subscription
+            for show_id, subscription in subscribed.items()
+            if show_id in stored
+            or guid in subscription["guid_map"]
+            or any(url in subscription["episode_map"] for url in urls)
+        ]
+
+    def _action_guid(self, action):
+        return str(action.get("guid") or "").strip()[:500]
+
+    def _episode_by_guid(self, subscription, guid):
+        """Return the show's episode with this guid, in the feed or stored."""
+        if not guid:
+            return None
+        return (
+            subscription["guid_map"].get(guid)
+            or PodcastEpisode.objects.filter(
+                show=subscription["show"], episode_uuid=guid
+            ).first()
+        )
+
+    def _match_episode(self, subscription, action):
+        """Return the known episode an action is about, or None.
+
+        The guid comes first: hosts rotate enclosure URLs, guids stay put.
+        """
+        guid = self._action_guid(action)
+        episode = self._episode_by_guid(subscription, guid)
+        if episode is not None:
+            self._merge_copies(episode, action)
+            return episode
+        for candidate in gpodder_api.action_candidates(action):
+            episode = subscription["episode_map"].get(candidate)
+            if episode is not None:
+                return episode
+        return None
+
+    def _merge_copies(self, episode, action):
+        """Fold the stand-alone episodes older imports made for these URLs.
+
+        Without this the daily full resync would file the old listens under the
+        real episode while the copy still held them, counting each twice.
+        """
+        urls = [url for url in (action.get("episode"), action.get("url")) if url]
+        if not urls:
+            return
+        copies = (
+            PodcastEpisode.objects.filter(
+                episode_uuid__in=urls,
+                audio_url=F("episode_uuid"),
+                show__source=Sources.GPODDER.value,
+            )
+            .exclude(pk__in={episode.pk, *self._feed_episode_ids})
+            .select_related("show")
+        )
+        for copy in copies:
+            copy_show = copy.show
+            podcast_episode_copies.merge_episode_copy(copy, episode)
+            if copy_show.pk != episode.show_id:
+                podcast_episode_copies.drop_empty_show(
+                    copy_show, into=episode.show, title=UNKNOWN_SHOW_TITLE
+                )
 
     def _ensure_show(self, raw_feed_url, normalized_feed, rss_metadata, *, show=None):
         """Create or update a podcast show for a feed URL."""
@@ -299,6 +414,7 @@ class GPodderImporter:
         rss_episode,
         *,
         fallback_audio_url="",
+        fallback_guid="",
         fallback_duration=None,
         fallback_time=None,
     ):
@@ -306,6 +422,7 @@ class GPodderImporter:
         audio_url = rss_episode.get("audio_url") or fallback_audio_url
         guid = (
             rss_episode.get("guid")
+            or fallback_guid
             or audio_url
             or hashlib.md5(
                 show.podcast_uuid.encode(), usedforsecurity=False
@@ -318,11 +435,10 @@ class GPodderImporter:
                 show=show, audio_url=audio_url
             ).first()
 
-        title = rss_episode.get("title") or "Unknown Episode"
-        published = rss_episode.get("published") or fallback_time
-        duration = rss_episode.get("duration") or fallback_duration
-
         if episode is None:
+            title = rss_episode.get("title") or "Unknown Episode"
+            published = rss_episode.get("published") or fallback_time
+            duration = rss_episode.get("duration") or fallback_duration
             episode = PodcastEpisode.objects.create(
                 show=show,
                 episode_uuid=guid,
@@ -336,13 +452,17 @@ class GPodderImporter:
                 season_number=rss_episode.get("season_number"),
             )
         else:
+            # Only the feed may rewrite a stored episode: an action carries no
+            # title or release date, and must not undo ones already there.
+            title = (rss_episode.get("title") or "")[:500]
             update_fields = []
             updates = {
-                "title": title[:500],
+                "title": title,
                 "slug": slugify(title)[:255],
-                "published": published,
-                "duration": duration,
-                "audio_url": audio_url,
+                "published": rss_episode.get("published"),
+                "duration": rss_episode.get("duration")
+                or (None if episode.duration else fallback_duration),
+                "audio_url": rss_episode.get("audio_url"),
                 "website_url": rss_episode.get("website_url", ""),
                 "episode_number": rss_episode.get("episode_number"),
                 "season_number": rss_episode.get("season_number"),
@@ -378,6 +498,8 @@ class GPodderImporter:
                 "feed_url": action.get("podcast") or normalized_feed,
                 "show": fallback_show,
                 "episode_map": {},
+                "guid_map": {},
+                "subscribed": False,
             }
             subscriptions[normalized_feed] = subscription
 
@@ -387,19 +509,20 @@ class GPodderImporter:
         if total_seconds <= 0:
             total_seconds = None
 
-        episode = None
-        for candidate in gpodder_api.action_candidates(action):
-            episode = subscription["episode_map"].get(candidate)
-            if episode is not None:
-                break
+        episode = self._match_episode(subscription, action)
         if episode is None:
             episode = self._ensure_episode(
                 show,
                 {},
+                fallback_guid=self._action_guid(action),
                 fallback_audio_url=action.get("episode", ""),
                 fallback_duration=total_seconds,
                 fallback_time=action_time,
             )
+            # A listen filed under another feed URL may already have a copy
+            # under that URL's placeholder show: move it here, don't repeat it.
+            if subscription["subscribed"]:
+                self._merge_copies(episode, action)
             for candidate in gpodder_api.action_candidates(action):
                 subscription["episode_map"][candidate] = episode
 
@@ -411,6 +534,10 @@ class GPodderImporter:
         )
 
         is_completed = self._is_completed(position_seconds, total_seconds)
+        # Two apps report one listen a little apart, and a full resync replays
+        # old ones: either way a play already stored near this time is it.
+        if is_completed and self._has_play_near(item, action_time):
+            return False
         latest_entries = list(
             Podcast.objects.filter(user=self.user, item=item)
             .select_related("episode", "show", "item")
@@ -447,13 +574,6 @@ class GPodderImporter:
                 action_time=action_time if is_completed else None,
             )
             return True
-
-        if is_completed and any(
-            entry.end_date is not None
-            and self._is_duplicate_completion(entry, position_seconds, action_time)
-            for entry in latest_entries
-        ):
-            return False
 
         if (
             latest_completed is not None
@@ -613,15 +733,14 @@ class GPodderImporter:
         self._seen_fingerprints.add(fingerprint)
         return False
 
-    def _is_duplicate_completion(self, podcast, position_seconds, action_time):
-        if podcast.end_date is None:
-            return False
-        if (
-            abs((action_time - podcast.end_date).total_seconds())
-            >= DUPLICATE_COMPLETION_WINDOW_SECONDS
-        ):
-            return False
-        return (podcast.played_up_to_seconds or 0) == (position_seconds or 0)
+    def _has_play_near(self, item, action_time):
+        window = timedelta(seconds=podcast_plays.DUPLICATE_PLAY_WINDOW_SECONDS)
+        return PodcastPlay.objects.filter(
+            podcast__user=self.user,
+            podcast__item=item,
+            end_date__gt=action_time - window,
+            end_date__lt=action_time + window,
+        ).exists()
 
     def _coerce_int(self, value):
         try:

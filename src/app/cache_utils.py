@@ -293,6 +293,46 @@ def clear_home_row_cache_for_user(user_id: int) -> None:
     )
 
 
+# Per-user, per-media-type genre tallies for the detail sidebar. The request
+# path only reads this cache (see app.detail_secondary_props); a follow-up
+# task rebuilds it, so a slow aggregation never blocks a page render. Tracker
+# writes clear it through the registry like the other views; a provider
+# refresh that only changes an Item's genres is picked up when the TTL lapses.
+GENRE_COUNTS_CACHE_PREFIX = "genre_counts_v1"
+GENRE_COUNTS_CACHE_TTL = 300  # seconds
+_GENRE_COUNTS_REGISTRY_TEMPLATE = f"{GENRE_COUNTS_CACHE_PREFIX}_registry_{{user_id}}"
+
+
+def build_genre_counts_cache_key(user_id: int, media_type: str) -> str:
+    """Cache key for one user's genre tallies of one media type."""
+    return f"{GENRE_COUNTS_CACHE_PREFIX}_{user_id}_{media_type}"
+
+
+def _genre_counts_registry_key(user_id: int) -> str:
+    return _GENRE_COUNTS_REGISTRY_TEMPLATE.format(user_id=user_id)
+
+
+def register_genre_counts_cache_key(user_id: int, cache_key: str) -> None:
+    """Track active genre_counts cache keys so they can be invalidated on save."""
+    _registry_add(_genre_counts_registry_key(user_id), cache_key)
+
+
+def clear_genre_counts_cache_for_user(user_id: int) -> None:
+    """Invalidate all cached genre_counts entries for a user."""
+    keys = _registry_take(_genre_counts_registry_key(user_id))
+
+    if not keys:
+        return
+
+    cache.delete_many(keys)
+
+    logger.debug(
+        "Cleared %s genre_counts cache entries for user %s",
+        len(keys),
+        user_id,
+    )
+
+
 def _media_list_registry_key(user_id: int) -> str:
     return _MEDIA_LIST_REGISTRY_TEMPLATE.format(user_id=user_id)
 
@@ -377,10 +417,11 @@ EPISODE_DETAILS = "episode_details"  # provider runtime / air dates, no user wri
 _TIME_LEFT = "time_left"
 _MEDIA_LIST = "media_list"
 _HOME = "home"
+_GENRE_COUNTS = "genre_counts"
 _TV_MEDIA_TYPES = frozenset({"tv", "season", "episode"})
 _VIEWS_BY_CHANGE = {
     # Time-left only holds TV, so it is added for TV media types below.
-    LIBRARY_EDIT: (_MEDIA_LIST, _HOME),
+    LIBRARY_EDIT: (_MEDIA_LIST, _HOME, _GENRE_COUNTS),
     # Home is added only for a user with a tag-filtered Home row (below).
     TAGS: (_MEDIA_LIST,),
     LIST_SETTING: (_MEDIA_LIST,),
@@ -408,6 +449,7 @@ def _clear_views(user_id: int, views) -> None:
         _TIME_LEFT: clear_time_left_cache_for_user,
         _MEDIA_LIST: clear_media_list_cache_for_user,
         _HOME: clear_home_row_cache_for_user,
+        _GENRE_COUNTS: clear_genre_counts_cache_for_user,
     }
     for view in views:
         clear_by_view[view](user_id)
@@ -416,8 +458,8 @@ def _clear_views(user_id: int, views) -> None:
 def clear_library_view_caches(user_id, change=LIBRARY_EDIT, *, media_types=()) -> None:
     """Clear the per-user view caches that ``change`` can make stale.
 
-    The one entry point for the media list, Home rows and the TV time-left
-    order. Inside a transaction it clears now and again on commit, because a
+    The one entry point for the media list, Home rows, genre counts and the
+    TV time-left order. Inside a transaction it clears now and again on commit, because a
     concurrent reader can re-cache pre-write rows before the write commits.
     """
     if not user_id:

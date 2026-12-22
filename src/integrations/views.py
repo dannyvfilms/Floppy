@@ -19,7 +19,6 @@ from django.db import IntegrityError
 from django.db.models import Q
 from django.http import (
     HttpResponse,
-    HttpResponseNotFound,
     JsonResponse,
     StreamingHttpResponse,
 )
@@ -48,6 +47,7 @@ from integrations import (
     lastfm_api,
     pending_auth,
     pocketcasts_api,
+    portable_export,
     psn_api,
     seerr_api,
     tasks,
@@ -1738,6 +1738,65 @@ def import_wetrakr(request):
 def _is_trakt_export_payload(name, path):
     """Whether an upload is part of the JSON/zip export rather than the legacy CSV."""
     return name.lower().endswith((".zip", ".json")) or staged_payload_is_zip(path)
+
+
+@require_POST
+def import_letterboxd(request):
+    """View for importing a Letterboxd data export: the .zip or its loose .csv files.
+
+    Loose .csv uploads are repackaged into a staged zip so the Celery task
+    always receives a single path.
+    """
+    uploads = request.FILES.getlist("letterboxd_export")
+    if not uploads:
+        messages.error(request, "A Letterboxd export file is required.")
+        return _integration_redirect(request)
+
+    staged_files = _stage_uploads_or_message(request, uploads, "Letterboxd export")
+    if staged_files is None:
+        return _integration_redirect(request)
+
+    mode = request.POST["mode"]
+    if mode not in helpers.LETTERBOXD_IMPORT_MODES:
+        for path in staged_files:
+            discard_staged_upload(path)
+        messages.error(request, helpers.LETTERBOXD_IMPORT_UNSUPPORTED_MODE_MESSAGE)
+        return _integration_redirect(request, connected_slug="letterboxd")
+
+    if len(staged_files) == 1 and staged_payload_is_zip(staged_files[0]):
+        archive_path = staged_files[0]
+    else:
+        payloads = [
+            (upload.name, path)
+            for upload, path in zip(uploads, staged_files, strict=True)
+        ]
+        try:
+            archive_path = str(build_staged_zip(payloads))
+        except OSError:
+            logger.exception("Could not build staged Letterboxd export archive")
+            messages.error(
+                request,
+                "The Letterboxd export could not be prepared. Check available disk space and try again.",
+            )
+            return _integration_redirect(request)
+        finally:
+            for path in staged_files:
+                discard_staged_upload(path)
+
+    if _queue_staged_task_or_message(
+        request,
+        tasks.import_letterboxd,
+        user_id=request.user.id,
+        file=archive_path,
+        mode=mode,
+        staged_paths=(archive_path,),
+    ) is False:
+        return _integration_redirect(request, connected_slug="letterboxd")
+    messages.info(
+        request,
+        "The task to import your Letterboxd data export has been queued.",
+    )
+    return _integration_redirect(request, connected_slug="letterboxd")
 
 
 @require_POST
@@ -4666,6 +4725,23 @@ def export_csv(request):
 
 
 @require_GET
+def export_portable(request):
+    """Download a read-only ZIP of concept-specific, human-readable CSVs."""
+    now = timezone.localtime()
+    response = StreamingHttpResponse(
+        streaming_content=portable_export.export_archive(request.user),
+        content_type="application/zip",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="floppy_portable_{now:%Y-%m-%d_%H%M%S}.zip"'
+            ),
+        },
+    )
+    logger.info("User %s started portable export", request.user.username)
+    return response
+
+
+@require_GET
 def export_csv_letterboxd(request):
     """View for exporting the user's watched movies as a Letterboxd import CSV."""
     now = timezone.localtime()
@@ -5123,51 +5199,6 @@ def match_reference_status(request, reference_id, status):
     else:
         messages.error(request, "Unknown match decision.")
     return redirect("integrations")
-
-
-@require_http_methods(["GET", "POST"])
-def seerr_request(request, media_type, media_id):
-    """Show a title's Seerr state, and request it (or some seasons) on POST."""
-    user = request.user
-    if (
-        media_type not in (MediaTypes.MOVIE.value, MediaTypes.TV.value)
-        or not user.seerr_url
-        or not user.seerr_api_key
-        or not user.seerr_user_id
-    ):
-        return HttpResponseNotFound()
-
-    error = None
-    summary = None
-    try:
-        client = seerr_api.SeerrClient.for_user(user)
-        if request.method == "POST":
-            seasons = [
-                int(number)
-                for number in request.POST.getlist("season")
-                if number.isdigit()
-            ]
-            client.request(
-                media_type,
-                media_id,
-                user.seerr_user_id,
-                seasons=seasons or None,
-            )
-        summary = seerr_api.summarize(media_type, client.media(media_type, media_id))
-    except (seerr_api.SeerrError, helpers.MediaImportError) as exc:
-        error = str(exc)
-
-    return render(
-        request,
-        "integrations/seerr_request.html",
-        {
-            "media_type": media_type,
-            "media_id": media_id,
-            "summary": summary,
-            "error": error,
-            "seerr_page_url": f"{user.seerr_url}/{media_type}/{media_id}",
-        },
-    )
 
 
 def _int_or_none(value):

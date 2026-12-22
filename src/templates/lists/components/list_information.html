@@ -1,0 +1,259 @@
+{% load i18n %}
+{% comment %} The unified List Information panel: description, counts, completion,
+   media type breakdown, visibility, people and (for editors) the smart
+   rule summary, all from data the page already loaded. Sections with no
+   data are omitted. Replaces the former hover-only completion tooltip and
+   media type breakdown popover; the shared React Native presentation is
+frontend/ui/ListInformation.jsx. {% endcomment %}
+<div x-show="listInfoOpen"
+     x-cloak
+     class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+     @mousedown.self="listInfoOpen = false"
+     @keydown.escape.window="listInfoOpen = false"
+     x-init="$watch('listInfoOpen', (value) => { if (value) $nextTick(() => $refs.listInfoClose?.focus()); })"
+     x-transition:enter="transition ease-out duration-150"
+     x-transition:enter-start="opacity-0"
+     x-transition:enter-end="opacity-100"
+     x-transition:leave="transition ease-in duration-100"
+     x-transition:leave-start="opacity-100"
+     x-transition:leave-end="opacity-0">
+  <div class="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-[var(--color-surface-border)] bg-[var(--color-page-bg)] p-5 shadow-2xl"
+       role="dialog"
+       aria-modal="true"
+       aria-labelledby="list-information-title">
+    <div class="mb-4 flex items-start justify-between gap-3">
+      <h2 id="list-information-title"
+          class="text-lg font-semibold text-[var(--color-text)]">{% translate "List Information" %}</h2>
+      <button type="button"
+              x-ref="listInfoClose"
+              class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+              @click="listInfoOpen = false"
+              aria-label="{% translate "Close" %}">{% include "app/icons/x.svg" with classes="w-5 h-5" %}</button>
+    </div>
+
+    {% if custom_list.description %}
+      <div class="mb-5">
+        <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+          {% translate "About" %}
+        </p>
+        <p class="text-sm text-[var(--color-text-secondary)]">{{ custom_list.description }}</p>
+      </div>
+    {% endif %}
+
+    <div class="mb-5">
+      <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+        {% translate "Items" %}
+      </p>
+      <div class="rounded-lg border border-[var(--color-surface-border)] bg-[var(--color-surface)] p-4"
+           x-data="{ itemsOpen: false }">
+        {% if completion_percent is not None %}
+          <button type="button"
+                  class="flex w-full cursor-pointer items-center justify-between gap-2 text-left"
+                  @click="itemsOpen = !itemsOpen"
+                  :aria-expanded="itemsOpen.toString()">
+            <span class="text-sm font-medium text-[var(--color-text)]">
+              {% if custom_list.is_smart %}
+                <span x-text="itemsCountLabel()">
+                  {% blocktranslate trimmed with value_1=items_count count count=items_count %}
+                    {{ value_1 }} item
+                  {% plural %}
+                    {{ value_1 }} items
+                  {% endblocktranslate %}
+                </span>
+              {% else %}
+                {% blocktranslate trimmed with value_1=items_count count count=items_count %}
+                  {{ value_1 }} item
+                {% plural %}
+                  {{ value_1 }} items
+                {% endblocktranslate %}
+              {% endif %}
+            </span>
+            <span class="flex items-center gap-2 text-sm text-[var(--color-text-muted)]">
+              {% blocktranslate trimmed with value_1=completion_percent %}
+                {{ value_1 }}%
+              {% endblocktranslate %}
+              <span class="inline-flex transition-transform"
+                    :class="itemsOpen && 'rotate-180'">
+                {% include "app/icons/chevron-down.svg" with classes="w-4 h-4" %}
+              </span>
+            </span>
+          </button>
+          <div class="mt-3 flex h-2 w-full overflow-hidden rounded bg-[var(--color-surface-strong)]"
+               role="progressbar"
+               aria-valuemin="0"
+               aria-valuemax="100"
+               aria-valuenow="{{ completion_percent }}"
+               aria-label="{% translate "Completion" %}">
+            <div style="width: {{ completion_percent }}%;
+                        background-color: var(--color-accent)"></div>
+          </div>
+          <p class="mt-2 text-xs text-[var(--color-text-muted)]">
+            {% blocktranslate trimmed with value_1=completed_count value_2=items_count %}
+              {{ value_1 }} of {{ value_2 }} completed
+            {% endblocktranslate %}
+          </p>
+          <div x-show="itemsOpen"
+               x-cloak
+               class="mt-3 space-y-2 border-t border-[var(--color-surface-border)] pt-3">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="block shrink-0"
+                      style="width: 8px;
+                             height: 8px;
+                             border-radius: 2px;
+                             background-color: var(--color-accent)"></span>
+                <span class="text-sm text-[var(--color-text)]">{% translate "Completed" %}</span>
+              </div>
+              <span class="text-sm text-[var(--color-text-muted)]">{{ completed_count }}</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="block shrink-0"
+                      style="width: 8px;
+                             height: 8px;
+                             border-radius: 2px;
+                             background-color: var(--color-surface-strong)"></span>
+                <span class="text-sm text-[var(--color-text)]">{% translate "Remaining" %}</span>
+              </div>
+              <span class="text-sm text-[var(--color-text-muted)]">{{ remaining_count }}</span>
+            </div>
+          </div>
+        {% else %}
+          <p class="text-sm text-[var(--color-text)]">
+            {% if custom_list.is_smart %}
+              <span x-text="itemsCountLabel()">
+                {% blocktranslate trimmed with value_1=items_count count count=items_count %}
+                  {{ value_1 }} item
+                {% plural %}
+                  {{ value_1 }} items
+                {% endblocktranslate %}
+              </span>
+            {% else %}
+              {% blocktranslate trimmed with value_1=items_count count count=items_count %}
+                {{ value_1 }} item
+              {% plural %}
+                {{ value_1 }} items
+              {% endblocktranslate %}
+            {% endif %}
+          </p>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if media_type_breakdown %}
+      <div class="mb-5">
+        <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+          {% translate "Media Types" %}
+        </p>
+        <div class="rounded-lg border border-[var(--color-surface-border)] bg-[var(--color-surface)] p-4"
+             x-data="{ mediaOpen: true }">
+          <button type="button"
+                  class="flex w-full cursor-pointer items-center justify-between gap-2 text-left"
+                  @click="mediaOpen = !mediaOpen"
+                  :aria-expanded="mediaOpen.toString()">
+            <span class="text-sm font-medium text-[var(--color-text)]">
+              {% blocktranslate trimmed with value_1=media_type_breakdown|length count count=media_type_breakdown|length %}
+                {{ value_1 }} media type
+              {% plural %}
+                {{ value_1 }} media types
+              {% endblocktranslate %}
+            </span>
+            <span class="flex items-center gap-2 text-sm text-[var(--color-text-muted)]">
+              {% blocktranslate trimmed with value_1=items_count count count=items_count %}
+                {{ value_1 }} item
+              {% plural %}
+                {{ value_1 }} items
+              {% endblocktranslate %}
+              <span class="inline-flex transition-transform"
+                    :class="mediaOpen && 'rotate-180'">
+                {% include "app/icons/chevron-down.svg" with classes="w-4 h-4" %}
+              </span>
+            </span>
+          </button>
+          <div class="mt-3 flex h-2 w-full overflow-hidden rounded bg-[var(--color-surface-strong)]">
+            {% for entry in media_type_breakdown %}
+              <div style="flex: {{ entry.count }}; background-color: {{ entry.color }}"></div>
+            {% endfor %}
+          </div>
+          <div x-show="mediaOpen"
+               x-cloak
+               class="mt-3 space-y-2 border-t border-[var(--color-surface-border)] pt-3">
+            {% for entry in media_type_breakdown %}
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <span class="block shrink-0"
+                        style="width: 8px;
+                               height: 8px;
+                               border-radius: 2px;
+                               background-color: {{ entry.color }}"></span>
+                  <span class="text-sm text-[var(--color-text)]">{{ entry.label }}</span>
+                </div>
+                <span class="text-sm text-[var(--color-text-muted)]">{{ entry.count }} · {{ entry.percent }}%</span>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    {% endif %}
+
+
+    <div class="mb-5">
+      <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+        {% translate "Visibility" %}
+      </p>
+      <p class="text-sm text-[var(--color-text)]">
+        {% if custom_list.visibility == "public" %}
+          {% translate "Public" %}
+        {% elif custom_list.visibility == "unlisted" %}
+          {% translate "Unlisted" %}
+        {% else %}
+          {% translate "Private" %}
+        {% endif %}
+      </p>
+      {% if custom_list.is_viewable_by_link %}
+        <p class="mt-1 text-xs text-[var(--color-text-muted)]">{% translate "Anyone with the link can view this list" %}</p>
+      {% endif %}
+    </div>
+
+    <div class="mb-5">
+      <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+        {% translate "Shared with" %}
+      </p>
+      <p class="text-sm text-[var(--color-text)]">
+        <span class="text-[var(--color-text-muted)]">{% translate "Owner" %}:</span>
+        <a href="{% url 'user_profile' custom_list.owner.username %}"
+           class="text-[var(--color-link)] hover:text-[var(--color-link-hover)]">{{ custom_list.owner.username }}</a>
+      </p>
+      {% if collaborators_count > 1 %}
+        <p class="mt-1 text-sm text-[var(--color-text)]">
+          <span class="text-[var(--color-text-muted)]">{% translate "Collaborators" %}:</span>
+          {% if request.user.is_authenticated %}
+            {% for collaborator in custom_list.collaborators.all %}
+              {{ collaborator.username }}
+              {% if not forloop.last %},{% endif %}
+            {% endfor %}
+          {% else %}
+            {% blocktranslate trimmed with value_1=collaborators_count %}
+              {{ value_1 }} collaborators
+            {% endblocktranslate %}
+          {% endif %}
+        </p>
+      {% endif %}
+      {% if viewers_count %}
+        <p class="mt-1 text-sm text-[var(--color-text)]">
+          <span class="text-[var(--color-text-muted)]">{% translate "Viewers" %}:</span>
+          {% blocktranslate trimmed with value_1=viewers_count count count=viewers_count %}
+            {{ value_1 }} viewer
+          {% plural %}
+            {{ value_1 }} viewers
+          {% endblocktranslate %}
+          · {% translate "view only" %}
+        </p>
+      {% endif %}
+    </div>
+
+    {% if custom_list.is_smart and can_edit %}
+      <div>{% include "lists/components/smart_rules_summary.html" %}</div>
+    {% endif %}
+  </div>
+</div>

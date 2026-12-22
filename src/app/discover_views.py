@@ -9,6 +9,8 @@ from django.apps import apps
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
+from django.utils.translation import gettext_noop
 from django.views.decorators.http import require_GET, require_POST
 
 from app import discover
@@ -423,7 +425,15 @@ def discover_page(request):
         discover_debug=discover_debug,
         rows=rows,
     )
-    context["discover_media_options"] = _discover_media_options(request.user)
+    options = _discover_media_options(request.user)
+    context["discover_media_options"] = options
+    if any(option["value"] == MediaTypes.ANIME.value for option in options):
+        # A page link beside the media types, not one of them.
+        context["discover_link_chip"] = {
+            "value": "anime-seasons",
+            "label": gettext_noop("Anime Seasons"),
+            "href": reverse("anime_seasons"),
+        }
     return render(request, "app/discover.html", context)
 
 

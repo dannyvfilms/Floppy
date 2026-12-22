@@ -2,10 +2,12 @@ import { Modal, ModalCloseButton } from './Modal';
 import { Icon, SearchIcon } from './Icon';
 import { actionIcons } from './actionIcons';
 import React, { useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Badge } from './Badge';
 import { Button } from './Button';
 import { MediaCard } from './MediaCard';
+import { libraryGridLayout } from './mediaCardSizing';
+import { shelfCardWidth } from './HomeShelves';
 import { Rail } from './Rail';
 
 const DEFAULT_PALETTE = {
@@ -269,7 +271,9 @@ function TableView({ items, labels, palette, columns, onOpenCopy, onOpenItem }) 
 }
 
 // A host that opens detail pages (onOpenItem) keeps the copy dialog behind a
-// card action; otherwise a card tap opens the copy dialog.
+// card action; otherwise a card tap opens the copy dialog. Hosts that render
+// their own card (renderCard) receive these handlers as the second argument
+// so grid and rows get the same primary action as the table.
 function cardHandlers(item, labels, onOpenCopy, onOpenItem) {
   if (!onOpenItem) return { onOpen: () => onOpenCopy?.(item) };
   return {
@@ -284,10 +288,18 @@ function cardHandlers(item, labels, onOpenCopy, onOpenItem) {
   };
 }
 
-function GridView({ items, labels, palette, onOpenCopy, onOpenItem, renderCard }) {
-  return <View style={styles.grid} testID="collection-grid">
-    {items.map(item => <View key={item.id} style={styles.gridItem} testID="collection-grid-item">
-      {renderCard ? renderCard(item) : <MediaCard model={cardModel(item)} width={164} palette={{
+function GridView({ mobileGridLayout, items, labels, palette, onOpenCopy, onOpenItem, renderCard }) {
+  const { width } = useWindowDimensions();
+  const [available, setAvailable] = useState();
+  const grid = libraryGridLayout(width, mobileGridLayout, available);
+  // Desktop browser cards fill CSS grid tracks. Keep their class width
+  // overridable even when the sidebar leaves a phone-sized pane.
+  const desktop = width > 768 && (Boolean(renderCard) || !available || available >= 600);
+  const cardWidth = desktop ? 164 : grid.width;
+  return <View style={[styles.grid, { gap: grid.gap }]} testID="collection-grid"
+    onLayout={event => setAvailable(event.nativeEvent.layout.width || undefined)}>
+    {items.map(item => <View key={item.id} style={desktop ? styles.desktopItem : { width: cardWidth }} testID="collection-grid-item">
+      {renderCard ? renderCard(item, cardHandlers(item, labels, onOpenCopy, onOpenItem)) : <MediaCard model={cardModel(item)} width={cardWidth} palette={{
         ...palette,
         card: palette.surface,
         link: '#818cf8',
@@ -297,7 +309,12 @@ function GridView({ items, labels, palette, onOpenCopy, onOpenItem, renderCard }
   </View>;
 }
 
-function RowView({ items, groups, labels, palette, onOpenCopy, onOpenItem, onLoadMoreGroup, renderCard }) {
+function RowView({ mobileGridLayout, items, groups, labels, palette, onOpenCopy, onOpenItem, onLoadMoreGroup, renderCard }) {
+  const { width } = useWindowDimensions();
+  const [available, setAvailable] = useState();
+  const pane = Math.min(width, (available ?? width) + 32);
+  const grid = libraryGridLayout(width, mobileGridLayout, available);
+  const cardWidth = pane <= 600 ? Math.min(shelfCardWidth(pane, mobileGridLayout), grid.width) : 164;
   const resolvedGroups = useMemo(() => {
     if (groups?.length) return groups;
     const byType = new Map();
@@ -312,7 +329,8 @@ function RowView({ items, groups, labels, palette, onOpenCopy, onOpenItem, onLoa
       items: rows,
     }));
   }, [items, groups]);
-  return <View style={styles.rows}>
+  return <View style={styles.rows}
+    onLayout={event => setAvailable(event.nativeEvent.layout.width || undefined)}>
     {resolvedGroups.map(group => {
       const rows = group.items || [];
       const loaded = group.loadedCount ?? rows.length;
@@ -324,14 +342,14 @@ function RowView({ items, groups, labels, palette, onOpenCopy, onOpenItem, onLoa
           title={group.label || group.type}
           summaryInline={String(countLabel)}
           items={rows}
-          itemWidth={164}
+          itemWidth={cardWidth}
           itemGap={12}
           hasMore={Boolean(group.hasMore)}
           loadingMore={Boolean(group.loadingMore)}
           onLoadMore={onLoadMoreGroup ? () => onLoadMoreGroup(group) : undefined}
           loadingLabel={labels.loadingMore}
           palette={{ ...palette, arrow: palette.textSecondary }}
-          renderItem={item => (renderCard ? renderCard(item) : <MediaCard model={cardModel(item)} width={164} palette={{
+          renderItem={item => (renderCard ? renderCard(item, cardHandlers(item, labels, onOpenCopy, onOpenItem)) : <MediaCard model={cardModel(item)} width={cardWidth} palette={{
             ...palette,
             card: palette.surface,
             link: '#818cf8',
@@ -343,6 +361,7 @@ function RowView({ items, groups, labels, palette, onOpenCopy, onOpenItem, onLoa
 }
 
 export function CollectionBrowser({
+  mobileGridLayout,
   items = [],
   groups = null,
   filters = {},
@@ -491,9 +510,9 @@ export function CollectionBrowser({
     </View> : view === 'table'
       ? <TableView items={items} labels={labels} palette={palette} columns={tableColumns} onOpenCopy={onOpenCopy} onOpenItem={onOpenItem} />
       : view === 'rows' || grouped
-        ? <RowView items={items} groups={groups} labels={labels} palette={palette}
+        ? <RowView mobileGridLayout={mobileGridLayout} items={items} groups={groups} labels={labels} palette={palette}
           onOpenCopy={onOpenCopy} onOpenItem={onOpenItem} onLoadMoreGroup={onLoadMoreGroup} renderCard={renderCard} />
-        : <GridView items={items} labels={labels} palette={palette} onOpenCopy={onOpenCopy} onOpenItem={onOpenItem} renderCard={renderCard} />}
+        : <GridView mobileGridLayout={mobileGridLayout} items={items} labels={labels} palette={palette} onOpenCopy={onOpenCopy} onOpenItem={onOpenItem} renderCard={renderCard} />}
 
     {!groups?.length && (hasMore || loadingMore) ? <View style={styles.loadMore} testID="collection-load-more">
       <Button label={labels.loadMore} tone="surface" palette={palette}
@@ -537,8 +556,8 @@ const styles = StyleSheet.create({
   toolText: { fontSize: 14, flexShrink: 1 },
   viewToggle: { flexDirection: 'row', marginLeft: 'auto', borderWidth: 1, borderRadius: 8, overflow: 'hidden' },
   viewButton: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  gridItem: { width: 164 },
+  desktopItem: { width: 164 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap' },
   rows: { gap: 18 },
   rowGroup: { gap: 8 },
   table: { borderWidth: 1, borderRadius: 10, overflow: 'hidden' },

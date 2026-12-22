@@ -1,0 +1,1 @@
+function u(n,c=n-32){let t=n>=760?4:n>=560?3:2;return Math.min(184,Math.max(128,(c-(t-1)*12)/t))}var f=110;function M(n,c="compact",t=n-32){let r=Math.min(n,t+32);if(n>=769&&t>=600)return{width:Math.floor(u(n,t)),gap:12};let o=c!=="comfortable",a=o?3:2,m=r<=480?1/0:o?108:168,s=Math.floor((t-(a-1)*12)/a);return{width:Math.max(1,Math.min(m,s)),gap:12}}export{f as a,M as b};

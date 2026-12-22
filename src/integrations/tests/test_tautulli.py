@@ -123,6 +123,7 @@ class FakeTautulli:
         self.server_id = SERVER_ID
         self.header_auth = True
         self.page_limit = None
+        self.plex_up = True
         self.calls = []
         self.metadata = {
             "100": {
@@ -152,8 +153,20 @@ class FakeTautulli:
                     {"user_id": 999, "friendly_name": "Housemate"},
                 ],
             )
+        if command == "server_status":
+            return Response({"connected": self.plex_up})
         if command == "get_metadata":
-            return Response(self.metadata.get(str(params["rating_key"]), {}))
+            key = str(params["rating_key"])
+            if self.plex_up and key in self.metadata:
+                return Response(self.metadata[key])
+            # Tautulli's answer for a deleted item, and for any item while it
+            # cannot reach Plex.
+            return Response(
+                {},
+                result="error",
+                message=f"Unable to retrieve metadata for rating_key '{key}'",
+                status=400,
+            )
         rows = [
             entry
             for entry in self.history
@@ -551,6 +564,37 @@ class TautulliImportTests(TautulliTestCase):
         ]
 
         self.assertEqual(self.run_import()[0]["movie"], 1)
+
+    def test_deleted_items_do_not_stop_the_rest_of_the_import(self):
+        account = self.make_account()
+        del self.server.metadata["300"]
+        self.server.history = [
+            episode_row(1, 1),
+            row(2, rating_key=8122, title="Gone", full_title="Gone"),
+            row(3),
+        ]
+
+        counts, warnings = self.run_import()
+
+        self.assertEqual(counts, {"movie": 1, "episode": 0})
+        self.assertIn("Breaking Bad - Episode 1: no matching show.", warnings)
+        self.assertIn("Gone: no matching movie.", warnings)
+        account.refresh_from_db()
+        self.assertIsNotNone(account.history_synced_at)
+
+    def test_plex_being_down_fails_the_run_instead_of_skipping_history(self):
+        account = self.make_account()
+        self.server.plex_up = False
+        self.server.history = [row(1)]
+
+        with self.assertRaises(helpers.MediaImportError):
+            self.run_import()
+
+        account.refresh_from_db()
+        self.assertEqual(account.last_error_message, "Tautulli cannot reach Plex.")
+        self.assertIsNone(account.history_synced_at)
+        self.assertFalse(account.connection_broken)
+        self.assertFalse(TautulliImportedPlay.objects.exists())
 
     def test_unmatched_titles_are_reported_and_retried_later(self):
         self.make_account()

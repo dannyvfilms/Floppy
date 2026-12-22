@@ -26,6 +26,16 @@ from app.models import (
     Track,
 )
 from app.providers import musicbrainz
+from app.services.album_merge import (
+    AlbumMergeBlockedError,
+    automatic_blocked_reasons,
+    merge_albums,
+    normalize_title,
+    survivor_for_identity,
+)
+from app.services.album_merge import (
+    match_track_in_album as _shared_match_track_in_album,
+)
 from app.services.music import (
     get_artist_hero_image,
     populate_album_implied_genres,
@@ -35,7 +45,6 @@ from app.services.music import (
     sync_artist_discography,
     sync_music_item_genres_from_album,
 )
-from app.services.tracker_fold import fold_tracker_into
 from integrations import import_progress
 
 logger = logging.getLogger(__name__)
@@ -236,7 +245,9 @@ def record_music_playback(event: MusicPlaybackEvent) -> Music | None:
     force_cover_prefetch = False
 
     with transaction.atomic():
-        artist, artist_created, artist_mbid_attached = _get_or_create_artist(metadata)
+        artist, artist_created, artist_mbid_attached = _get_or_create_artist(
+            metadata, event
+        )
         album, album_created = _get_or_create_album(metadata, artist)
         # Creating the item copies the artist's genres onto an empty album, so
         # note now whether the release group still needs to be asked.
@@ -395,8 +406,11 @@ def _resolve_metadata(event: MusicPlaybackEvent) -> ResolvedMusicMetadata:
     else:
         _populate_from_search(metadata)
 
-    # If we still have no artist MBID (e.g., noisy track search), try an artist-only lookup
-    _maybe_attach_artist_from_artist_search(metadata, event)
+    # If we still have no artist MBID (e.g., noisy track search), try an artist-only
+    # lookup, unless the library already says who this is: the search takes the
+    # first namesake, which may not be the artist this user has.
+    if not _find_library_artist(metadata.artist_name, event):
+        _maybe_attach_artist_from_artist_search(metadata, event)
 
     if metadata.musicbrainz_recording_id:
         metadata.media_id = _limit_media_id(metadata.musicbrainz_recording_id)
@@ -626,7 +640,58 @@ def _match_release_track(tracks, track_title: str, duration_ms: int | None):
     return tracks[0]
 
 
-def _get_or_create_artist(metadata: ResolvedMusicMetadata) -> tuple[Artist, bool, bool]:
+def _find_library_artist(name: str, event: MusicPlaybackEvent) -> Artist | None:
+    """Return the identified artist a name-only listen belongs to, if clear.
+
+    A name is not enough on its own, so a same-name artist counts only when it
+    holds the listen's release, recording or album title, or the user already
+    tracks it. Each of those narrows the namesakes until one is left.
+    """
+    candidates = list(
+        Artist.objects.filter(
+            name__iexact=(name or "").strip(), musicbrainz_id__isnull=False
+        )
+    )
+    if not candidates:
+        return None
+
+    albums = Album.objects.filter(artist__in=candidates)
+    release_id = event.external_ids.get("musicbrainz_release")
+    release_group_id = event.external_ids.get("musicbrainz_release_group")
+    recording_id = event.external_ids.get("musicbrainz_recording")
+    by_id = models.Q(pk__in=[])
+    if release_id:
+        by_id |= models.Q(musicbrainz_release_id=release_id)
+    if release_group_id:
+        by_id |= models.Q(musicbrainz_release_group_id=release_group_id)
+    if recording_id:
+        by_id |= models.Q(tracklist__musicbrainz_recording_id=recording_id)
+    album_title = _normalize(event.album_title or "")
+
+    evidence = (
+        set(albums.filter(by_id).values_list("artist_id", flat=True)),
+        {
+            artist_id
+            for artist_id, title in albums.values_list("artist_id", "title")
+            if album_title and _normalize(title) == album_title
+        },
+        set(
+            ArtistTracker.objects.filter(
+                user=event.user, artist__in=candidates
+            ).values_list("artist_id", flat=True)
+        ),
+    )
+    for artist_ids in evidence:
+        matched = [artist for artist in candidates if artist.id in artist_ids]
+        if len(matched) == 1:
+            return matched[0]
+        candidates = matched or candidates
+    return None
+
+
+def _get_or_create_artist(
+    metadata: ResolvedMusicMetadata, event: MusicPlaybackEvent
+) -> tuple[Artist, bool, bool]:
     """Get or create an Artist."""
     name = (metadata.artist_name or "").strip() or "Unknown Artist"
     artist = None
@@ -656,14 +721,19 @@ def _get_or_create_artist(metadata: ResolvedMusicMetadata) -> tuple[Artist, bool
                 )
                 created = True
     else:
-        # Prefer an artist without MBID to avoid hijacking an unrelated MBID
+        # Without an MBID, an identified artist needs local evidence; otherwise
+        # prefer one without an MBID to avoid hijacking an unrelated namesake.
         artist = (
-            Artist.objects.filter(name__iexact=name, musicbrainz_id__isnull=True)
+            _find_library_artist(name, event)
+            or Artist.objects.filter(
+                name__iexact=name,
+                musicbrainz_id__isnull=True,
+                source="musicbrainz",
+            )
             .order_by("id")
             .first()
         )
         if not artist:
-            # Do NOT reuse an existing MBID-carrying artist when no MBID was supplied
             artist_with_mbid = Artist.objects.filter(
                 name__iexact=name, musicbrainz_id__isnull=False
             ).first()
@@ -721,16 +791,48 @@ def _get_or_create_album(
             musicbrainz_release_id=metadata.musicbrainz_release_id,
         ).first()
 
+    # A confirmed merge may already have folded this exact album (by its old
+    # ids or by same-artist title) into a survivor; do not recreate it.
+    from_alias = False
     if not album:
-        album = (
-            Album.objects.filter(artist=artist, title__iexact=title)
-            .order_by("id")
-            .first()
+        album = survivor_for_identity(
+            artist.id,
+            title,
+            metadata.musicbrainz_release_id or "",
+            metadata.musicbrainz_release_group_id or "",
         )
+        from_alias = album is not None
+
+    def _identity_conflicts(candidate) -> bool:
+        """Return True when the candidate's known ids contradict the incoming ones."""
+        meta_group = metadata.musicbrainz_release_group_id or ""
+        meta_release = metadata.musicbrainz_release_id or ""
+        cand_group = candidate.musicbrainz_release_group_id or ""
+        cand_release = candidate.musicbrainz_release_id or ""
+        if meta_group and cand_group and meta_group != cand_group:
+            return True
+        return bool(
+            meta_release
+            and cand_release
+            and meta_release != cand_release
+            and meta_group != cand_group,
+        )
+
     if not album:
-        # Fuzzy match by normalized title to avoid near-duplicate creation
-        for existing in Album.objects.filter(artist=artist):
-            if _normalize(existing.title) == normalized_title:
+        for candidate in Album.objects.filter(
+            artist=artist, title__iexact=title, source="musicbrainz",
+        ).order_by("id"):
+            if not _identity_conflicts(candidate):
+                album = candidate
+                break
+    if not album:
+        # Fuzzy match by normalized title to avoid near-duplicate creation,
+        # still refusing a row whose known identity contradicts the listen.
+        for existing in Album.objects.filter(artist=artist, source="musicbrainz"):
+            if (
+                _normalize(existing.title) == normalized_title
+                and not _identity_conflicts(existing)
+            ):
                 album = existing
                 break
 
@@ -760,6 +862,16 @@ def _get_or_create_album(
     changed_fields = []
     for field_name, value in updates.items():
         if value and getattr(album, field_name) != value:
+            # A survivor reached through a merge alias keeps the identity
+            # the merge settled on; never overwrite it with the folded
+            # album's old release id.
+            if (
+                from_alias
+                and field_name
+                in ("musicbrainz_release_id", "musicbrainz_release_group_id")
+                and getattr(album, field_name)
+            ):
+                continue
             setattr(album, field_name, value)
             changed_fields.append(field_name)
 
@@ -769,7 +881,7 @@ def _get_or_create_album(
     # Find all albums with the same normalized title for deduplication
     matching_albums = [
         a
-        for a in Album.objects.filter(artist=artist)
+        for a in Album.objects.filter(artist=artist, source="musicbrainz")
         if _normalize(a.title) == normalized_title
     ]
     if len(matching_albums) > 1:
@@ -783,42 +895,91 @@ def _get_or_create_track(metadata: ResolvedMusicMetadata, album: Album) -> Track
     title = metadata.track_title or "Unknown Track"
     track = None
 
+    def _position_taken(disc_number, exclude_id=None, *, any_source=False):
+        """Return the track holding this listen's number on a disc, if any.
+
+        Identity matching looks at provider tracks only. A manual track is never
+        the same song as a scrobble, but it still occupies its number, so the
+        collision checks pass ``any_source`` to keep the unique position safe.
+        """
+        if not metadata.track_number:
+            return None
+        tracks = album.tracklist.all() if any_source else album.tracklist.filter(
+            source="musicbrainz",
+        )
+        return (
+            tracks.filter(
+                disc_number=disc_number,
+                track_number=metadata.track_number,
+            )
+            .exclude(id=exclude_id)
+            .first()
+        )
+
     def _find_existing_track():
         normalized_title = _normalize(title)
         if not normalized_title:
             return None
         if metadata.track_number:
+            # Position is scoped to its disc: disc 2 track 1 is a different
+            # recording from disc 1 track 1.
             by_number = album.tracklist.filter(
-                track_number=metadata.track_number
+                source="musicbrainz",
+                disc_number=metadata.disc_number,
+                track_number=metadata.track_number,
             ).first()
             if by_number:
                 return by_number
-        for existing in album.tracklist.all():
+        for existing in album.tracklist.filter(source="musicbrainz"):
             if _normalize(existing.title) == normalized_title:
                 return existing
         return None
 
     if metadata.musicbrainz_recording_id:
-        track, _ = Track.objects.get_or_create(
-            album=album,
-            musicbrainz_recording_id=metadata.musicbrainz_recording_id,
-            defaults={
-                "title": title,
-                "track_number": metadata.track_number,
-                "disc_number": metadata.disc_number or 1,
-                "duration_ms": metadata.duration_ms,
-            },
+        # A tracklist can list one recording twice, so take the first.
+        track = (
+            album.tracklist.filter(
+                source="musicbrainz",
+                musicbrainz_recording_id=metadata.musicbrainz_recording_id,
+            )
+            .order_by("id")
+            .first()
         )
+        if not track:
+            disc_number = metadata.disc_number or 1
+            holder = _position_taken(disc_number)
+            if holder and _normalize(holder.title) == _normalize(title):
+                # Same song at the same position, under another recording ID.
+                track = holder
+            else:
+                track = Track.objects.create(
+                    album=album,
+                    musicbrainz_recording_id=metadata.musicbrainz_recording_id,
+                    title=title,
+                    track_number=(
+                        None
+                        if holder or _position_taken(disc_number, any_source=True)
+                        else metadata.track_number
+                    ),
+                    disc_number=disc_number,
+                    duration_ms=metadata.duration_ms,
+                )
     else:
         existing = _find_existing_track()
         if existing:
             track = existing
         else:
+            disc_number = metadata.disc_number or 1
             track, _ = Track.objects.get_or_create(
                 album=album,
                 title=title,
-                track_number=metadata.track_number,
-                disc_number=metadata.disc_number or 1,
+                track_number=(
+                    None
+                    if _position_taken(disc_number, any_source=True)
+                    else metadata.track_number
+                ),
+                disc_number=disc_number,
+                source="musicbrainz",
                 defaults={
                     "duration_ms": metadata.duration_ms,
                 },
@@ -829,11 +990,17 @@ def _get_or_create_track(metadata: ResolvedMusicMetadata, album: Album) -> Track
     updates = {
         "title": title,
         "track_number": metadata.track_number,
-        "disc_number": metadata.disc_number or 1,
+        "disc_number": metadata.disc_number,
         "duration_ms": metadata.duration_ms,
         "genres": metadata.track_genres or metadata.album_genres or [],
-        "musicbrainz_recording_id": metadata.musicbrainz_recording_id,
+        "musicbrainz_recording_id": (
+            track.musicbrainz_recording_id or metadata.musicbrainz_recording_id
+        ),
     }
+    if _position_taken(
+        metadata.disc_number or track.disc_number, track.id, any_source=True,
+    ):
+        del updates["track_number"], updates["disc_number"]
 
     changed_fields = []
     for field_name, value in updates.items():
@@ -852,7 +1019,8 @@ def _dedupe_null_tracks(album: Album, keep_track: Track, normalized_title: str) 
     duplicates = [
         extra.id
         for extra in album.tracklist.exclude(id=keep_track.id).filter(
-            track_number__isnull=True
+            source="musicbrainz",
+            track_number__isnull=True,
         )
         if _normalize(extra.title) == normalized_title
     ]
@@ -868,6 +1036,8 @@ def _dedupe_null_tracks(album: Album, keep_track: Track, normalized_title: str) 
 
 def is_incomplete_album(album: Album) -> bool:
     """Heuristic to detect placeholder/partial albums that should be replaced."""
+    if album.source == "manual":
+        return False
     missing_mb = (
         not album.musicbrainz_release_id and not album.musicbrainz_release_group_id
     )
@@ -877,8 +1047,14 @@ def is_incomplete_album(album: Album) -> bool:
 
 
 def dedupe_artist_albums(artist: Artist) -> None:
-    """Dedupe albums for an artist by normalized title (used by scrobbles and views)."""
-    albums = list(Album.objects.filter(artist=artist))
+    """Dedupe albums for an artist by normalized title (used by scrobbles and views).
+
+    Within each same-title group the shared merge service decides, pair by
+    pair, what may merge automatically: a shared MusicBrainz identity, or a
+    placeholder whose tracks all match the known album. Deliberately
+    separate same-title releases stay separate.
+    """
+    albums = list(Album.objects.filter(artist=artist, source="musicbrainz"))
     groups = {}
     for album in albums:
         norm = _normalize(album.title or "")
@@ -890,27 +1066,6 @@ def dedupe_artist_albums(artist: Artist) -> None:
         preferred = next(
             (a for a in group if Music.objects.filter(album=a).exists()), group[0]
         )
-        identity_groups: dict[str | None, list[Album]] = {}
-        for album in group:
-            identity = (
-                album.musicbrainz_release_group_id or album.musicbrainz_release_id
-            )
-            identity_groups.setdefault(identity, []).append(album)
-
-        non_null_identities = [key for key in identity_groups if key]
-        if len(non_null_identities) > 1:
-            for identity in non_null_identities:
-                albums_with_identity = identity_groups[identity]
-                if len(albums_with_identity) <= 1:
-                    continue
-                keep_album = (
-                    preferred
-                    if preferred in albums_with_identity
-                    else albums_with_identity[0]
-                )
-                _dedupe_albums(artist, albums_with_identity, keep_album, norm)
-            continue
-
         _dedupe_albums(artist, group, preferred, norm)
 
 
@@ -920,7 +1075,11 @@ def _dedupe_albums(
     keep_album: Album,
     normalized_title: str,
 ) -> Album:
-    """Merge/delete duplicate albums with matching titles for the same artist."""
+    """Merge duplicate albums with matching titles through the shared service.
+
+    Pairs the automatic policy refuses (distinct MusicBrainz identities,
+    unproven placeholders) are left in place for the manual merge action.
+    """
     same_title = [a for a in albums if _normalize(a.title) == normalized_title]
     if len(same_title) <= 1:
         return keep_album
@@ -928,122 +1087,41 @@ def _dedupe_albums(
     primary = _choose_primary_album(same_title, keep_album)
     duplicates = [a for a in same_title if a.id != primary.id]
 
+    merged_away: set[int] = set()
     for dup in duplicates:
-        # Merge metadata from dup into primary if missing
-        meta_updates = {}
-        if (
-            (not primary.image or primary.image == settings.IMG_NONE)
-            and dup.image
-            and dup.image != settings.IMG_NONE
-        ):
-            meta_updates["image"] = dup.image
-        if not primary.musicbrainz_release_id and dup.musicbrainz_release_id:
-            meta_updates["musicbrainz_release_id"] = dup.musicbrainz_release_id
-        if (
-            not primary.musicbrainz_release_group_id
-            and dup.musicbrainz_release_group_id
-        ):
-            # Double-check no conflict before setting
-            conflict = (
-                Album.objects.filter(
-                    artist=artist,
-                    musicbrainz_release_group_id=dup.musicbrainz_release_group_id,
-                )
-                .exclude(id=primary.id)
-                .first()
+        blocked = automatic_blocked_reasons(dup, primary)
+        if blocked:
+            logger.debug(
+                "Skipping automatic merge of album %s into %s for artist %s: %s",
+                dup.id,
+                primary.id,
+                artist.id,
+                blocked,
             )
-            if not conflict:
-                meta_updates["musicbrainz_release_group_id"] = (
-                    dup.musicbrainz_release_group_id
-                )
-            else:
-                logger.debug(
-                    "Skipping musicbrainz_release_group_id for primary album '%s' (id=%s): "
-                    "conflicts with album '%s' (id=%s) for artist %s",
-                    primary.title,
-                    primary.id,
-                    conflict.title,
-                    conflict.id,
-                    artist.name,
-                )
-        if not primary.release_date and dup.release_date:
-            meta_updates["release_date"] = dup.release_date
-        if not primary.release_type and dup.release_type:
-            meta_updates["release_type"] = dup.release_type
-        if (not primary.genres) and dup.genres:
-            meta_updates["genres"] = dup.genres
-        if meta_updates:
-            for f, v in meta_updates.items():
-                setattr(primary, f, v)
-            try:
-                primary.save(update_fields=list(meta_updates.keys()))
-            except IntegrityError as e:
-                logger.warning(
-                    "Failed to update primary album '%s' (id=%s) with metadata from '%s' (id=%s): %s. "
-                    "Skipping metadata merge for this duplicate.",
-                    primary.title,
-                    primary.id,
-                    dup.title,
-                    dup.id,
-                    e,
-                )
-                # Rollback the attribute changes
-                primary.refresh_from_db()
+            continue
+        try:
+            merge_albums(dup, primary, automatic=True, origin="scrobble_dedupe")
+            merged_away.add(dup.id)
+        except (AlbumMergeBlockedError, IntegrityError) as exc:
+            logger.debug(
+                "Skipped merging duplicate album %s into %s for artist %s: %s",
+                dup.id,
+                primary.id,
+                artist.id,
+                exc,
+            )
 
-        # Reassign album trackers
-        for tracker in AlbumTracker.objects.filter(album=dup):
-            existing = AlbumTracker.objects.filter(
-                user=tracker.user, album=primary
-            ).first()
-            if existing:
-                fold_tracker_into(tracker, existing)
-                tracker.delete()
-            else:
-                tracker.album = primary
-                tracker.save(update_fields=["album"])
-        # Safety: if any trackers remain (unexpected), drop them to avoid FK issues
-        AlbumTracker.objects.filter(album=dup).delete()
-
-        # Reassign Music entries to the keep_album (and best matching track)
-        for music in Music.objects.filter(album=dup):
-            target_track = _match_track_in_album(primary, music.track)
-            updates = {"album": primary}
-            if target_track:
-                updates["track"] = target_track
-            Music.objects.filter(pk=music.pk).update(**updates)
-
-        # Reassign tracks that won't conflict
-        for track in dup.tracklist.all():
-            target = _match_track_in_album(primary, track)
-            if target:
-                # Music already repointed above; drop the duplicate track
-                track.delete()
-            else:
-                # Move the track if no conflict on track_number/title
-                conflict = _match_track_in_album(primary, track, strict=True)
-                if not conflict:
-                    track.album = primary
-                    track.save(update_fields=["album"])
-
-        # Delete duplicate album if no music remains on it
-        if not Music.objects.filter(album=dup).exists():
-            try:
-                dup.delete()
-                logger.debug(
-                    "Removed duplicate album %s matching title %s (kept %s)",
-                    dup.id,
-                    normalized_title,
-                    primary.id,
-                )
-            except IntegrityError as exc:
-                logger.debug(
-                    "Skipped deleting duplicate album %s due to FK constraint: %s",
-                    dup.id,
-                    exc,
-                )
-
+    # The caller filed its listen under keep_album; only hand back the
+    # primary when keep_album itself was folded into it. A refused merge
+    # must not silently refile the listen under a different album.
+    if keep_album.id not in merged_away and Album.objects.filter(
+        id=keep_album.id,
+    ).exists():
+        keep_album.refresh_from_db()
+        return keep_album
+    if Album.objects.filter(id=primary.id).exists():
+        primary.refresh_from_db()
     return primary
-
 
 def _choose_primary_album(albums: list[Album], preferred: Album) -> Album:
     """Pick the best album to keep based on metadata richness."""
@@ -1085,18 +1163,13 @@ def _choose_primary_album(albums: list[Album], preferred: Album) -> Album:
 def _match_track_in_album(
     album: Album, source_track: Track, strict: bool = False
 ) -> Track | None:
-    """Find a track in album matching source by number or normalized title."""
-    if source_track.track_number:
-        match = album.tracklist.filter(track_number=source_track.track_number).first()
-        if match:
-            return match
-    if not strict:
-        source_norm = _normalize(source_track.title or "")
-        for t in album.tracklist.all():
-            if _normalize(t.title or "") == source_norm:
-                return t
-    return None
+    """Find source_track's counterpart on album, or None.
 
+    Shared rules (``app.services.album_merge``): a validated recording id
+    first, then disc+track position corroborated by title or duration, then
+    an unambiguous normalized title. ``strict`` drops title-only matches.
+    """
+    return _shared_match_track_in_album(album, source_track, strict=strict)
 
 def _get_or_create_item(
     metadata: ResolvedMusicMetadata,
@@ -1390,7 +1463,7 @@ def _is_various_artist(artist: Artist) -> bool:
 
 def _normalize(text: str) -> str:
     """Normalize text for matching (lowercase, alnum only)."""
-    return "".join(ch for ch in text.lower() if ch.isalnum())
+    return normalize_title(text)
 
 
 def _log_search_candidates(query: str, candidates: list[dict]) -> None:
@@ -1478,7 +1551,7 @@ def _ensure_trackers(user, artist: Artist, album: Album, played_at):
 
 def _maybe_refresh_album_cover(album: Album) -> None:
     """Fetch cover art for an album if missing."""
-    if not album:
+    if not album or album.source == "manual":
         return
     if album.image and album.image != settings.IMG_NONE:
         return
@@ -1500,6 +1573,7 @@ def _prefetch_missing_covers(artist: Artist, force: bool = False) -> None:
         return
     albums_with_mbids = Album.objects.filter(
         artist=artist,
+        source="musicbrainz",
     ).filter(
         models.Q(musicbrainz_release_id__isnull=False)
         | models.Q(musicbrainz_release_group_id__isnull=False),

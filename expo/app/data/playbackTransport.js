@@ -2,6 +2,16 @@ import { getActiveAuthSession } from './authSession.js';
 
 const HOME_CARDS_PATH = '/api/v1/playback/home-cards/';
 const LEGACY_NOW_PLAYING_PATH = '/api/v1/playback/now-playing/';
+const playbackListeners = new Set();
+
+export function subscribePlaybackChanges(listener) {
+  playbackListeners.add(listener);
+  return () => playbackListeners.delete(listener);
+}
+
+export function notifyPlaybackChanged() {
+  playbackListeners.forEach(listener => listener());
+}
 
 export function playbackDetailItem(card) {
   return {
@@ -69,8 +79,8 @@ export function createPlaybackTransport({ auth } = {}) {
         });
       });
     },
-    act(card, action) {
-      return session.request(HOME_CARDS_PATH, {
+    async act(card, action) {
+      const result = await session.request(HOME_CARDS_PATH, {
         method: 'POST',
         json: {
           source: card.source,
@@ -79,6 +89,8 @@ export function createPlaybackTransport({ auth } = {}) {
           action,
         },
       });
+      notifyPlaybackChanged();
+      return result;
     },
   };
 }

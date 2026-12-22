@@ -4,6 +4,8 @@ import { Button } from './Button';
 import { Tooltip } from './controls/Tooltip';
 import { SelectField } from './SelectField';
 import { SettingsCard } from '../settings/SettingsCard';
+import { Chip } from '../settings/Chip';
+import { GroupBody, RowGroup } from './GroupedRows';
 import { isLightTheme, toneText } from '../settings/statusTones';
 
 const defaultPalette = {
@@ -48,7 +50,7 @@ function badgePalette(colors, tone) {
   if (tone === 'warning') return { ...colors, badgeBorder: colors.warning, badgeBackground: 'rgba(245, 158, 11, 0.15)', badgeText: toneText(colors, 'warning') };
   if (tone === 'success') return { ...colors, badgeBorder: colors.success, badgeBackground: 'rgba(16, 185, 129, 0.15)', badgeText: toneText(colors, 'success') };
   if (tone === 'info') return { ...colors, badgeBorder: colors.accent, badgeBackground: 'rgba(99, 102, 241, 0.15)', badgeText: toneText(colors, 'info') };
-  return { ...colors, badgeBackground: colors.surface };
+  return { ...colors, badgeBackground: colors.surfaceStrong };
 }
 
 function copyLabel(labels, state) {
@@ -139,10 +141,10 @@ function Parts({ parts, copy, colors, buttonPalette, labels, copyState, copyKey,
 
 function Steps({ steps = [], copy, colors, buttonPalette, labels, copyState, copyKey, onCopy, onOpenLink }) {
   const shared = { copy, colors, buttonPalette, labels, copyState, onCopy, onOpenLink };
-  return <View accessibilityRole="list" style={styles.steps}>
+  return <View role="list" style={styles.steps}>
     {steps.map((step, index) => {
       const parts = Array.isArray(step) ? step : step.parts || [];
-      return <View key={index} accessibilityRole="listitem" style={styles.step}>
+      return <View key={index} role="listitem" style={styles.step}>
         <View style={[styles.number, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Text style={[styles.numberText, { color: colors.text }]}>{index + 1}</Text>
         </View>
@@ -186,6 +188,7 @@ export function SetupGuide({
   labels,
   palette = {},
   buttonPalette = {},
+  grouped = false,
 }) {
   const [open, setOpen] = useState(false);
   const [method, setMethod] = useState(0);
@@ -194,8 +197,7 @@ export function SetupGuide({
   const colors = { ...defaultPalette, ...palette, isLight: light };
   const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const text = { ...defaultLabels, ...labels };
-  const cards = { ...colors, background: colors.surfaceStrong };
-  const badge = guide.badge ? { ...badgePalette(colors, guide.badge.tone), background: colors.surfaceStrong } : cards;
+  const badge = guide.badge ? badgePalette(colors, guide.badge.tone) : colors;
   // Code and value boxes sit one shade below the card they are drawn on.
   const inner = { ...colors, surface: colors.surfaceDim || colors.surface };
 
@@ -262,6 +264,10 @@ export function SetupGuide({
   </View>;
 
   if (guide.bare) return body;
+  if (grouped) return <RowGroup title={guide.title} palette={colors}
+    accessory={guide.badge?.label ? <Chip label={guide.badge.label} palette={badge} /> : null}>
+    <GroupBody key="guide">{body}</GroupBody>
+  </RowGroup>;
   return <SettingsCard title={guide.title} badge={guide.badge?.label} palette={badge}>{body}</SettingsCard>;
 }
 

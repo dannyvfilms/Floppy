@@ -12,10 +12,13 @@ from django.utils.translation import gettext_lazy as _
 
 from app import config
 from app.helpers import minutes_to_hhmm, seconds_to_clock
+from app.image_cache import is_public_image_url
 from app.models import (
     TV,
+    Album,
     AlbumTracker,
     Anime,
+    Artist,
     ArtistTracker,
     BoardGame,
     Book,
@@ -37,6 +40,8 @@ from app.models import (
     Status,
     Video,
 )
+from app.models.music import visible_music_catalog
+from app.services import reviews as review_service
 from users import rating_scales
 
 CHOICE_PAIR_LENGTH = 2
@@ -184,6 +189,39 @@ class ManualItemForm(forms.ModelForm):
         empty_label=_("Select"),
         label=_("Parent Season"),
     )
+    parent_artist = forms.ModelChoiceField(
+        required=False,
+        queryset=Artist.objects.none(),
+        empty_label=_("Select"),
+        label=_("Artist"),
+    )
+    new_artist_name = forms.CharField(
+        required=False,
+        label=_("New artist name"),
+        help_text=_("Create this artist when no existing artist is selected."),
+    )
+    parent_album = forms.ModelChoiceField(
+        required=False,
+        queryset=Album.objects.none(),
+        empty_label=_("No album"),
+        label=_("Album"),
+    )
+    new_album_title = forms.CharField(
+        required=False,
+        label=_("New album title"),
+        help_text=_("Optional. Leave blank to add the track without an album."),
+    )
+    track_number = forms.IntegerField(
+        required=False,
+        min_value=1,
+        label=_("Track number"),
+    )
+    disc_number = forms.IntegerField(
+        required=False,
+        min_value=1,
+        initial=1,
+        label=_("Disc number"),
+    )
     rss_feed_url = forms.URLField(
         required=False,
         label=_("RSS feed URL"),
@@ -227,8 +265,23 @@ class ManualItemForm(forms.ModelForm):
                 item__source=Sources.MANUAL.value,
                 item__media_type=MediaTypes.SEASON.value,
             )
+            self.fields["parent_artist"].queryset = visible_music_catalog(
+                Artist.objects.all(),
+                self.user,
+            )
+            self.fields["parent_album"].queryset = visible_music_catalog(
+                Album.objects.all(),
+                self.user,
+            )
         self.fields["image"].required = False
         self.fields["title"].required = False
+
+    def clean_image(self):
+        """Refuse an image link that is not a public web address."""
+        image = (self.cleaned_data.get("image") or "").strip()
+        if image and not is_public_image_url(image):
+            raise forms.ValidationError(_("Enter a public http or https image link."))
+        return image
 
     def clean(self):
         """Validate the form."""
@@ -261,17 +314,70 @@ class ManualItemForm(forms.ModelForm):
                     return cleaned_data
                 cleaned_data["title"] = parent.item.title
                 cleaned_data["season_number"] = parent.item.season_number
+            self._clear_music_fields(cleaned_data)
+        elif media_type == MediaTypes.MUSIC.value:
+            self._clean_music(cleaned_data)
         else:
             # For standalone media, title is required
             if not cleaned_data.get("title"):
                 self.add_error("title", _("Title is required for this media type"))
             cleaned_data["season_number"] = None
             cleaned_data["episode_number"] = None
+            self._clear_music_fields(cleaned_data)
 
         if media_type != MediaTypes.PODCAST.value:
             cleaned_data["rss_feed_url"] = ""
 
         return cleaned_data
+
+    def _clear_music_fields(self, cleaned_data):
+        """Drop music-only values so other media types cannot persist them."""
+        cleaned_data["parent_artist"] = None
+        cleaned_data["new_artist_name"] = ""
+        cleaned_data["parent_album"] = None
+        cleaned_data["new_album_title"] = ""
+        cleaned_data["track_number"] = None
+        cleaned_data["disc_number"] = None
+
+    def _clean_music(self, cleaned_data):
+        """Validate the required Artist -> optional Album -> Track hierarchy."""
+        artist = cleaned_data.get("parent_artist")
+        artist_name = (cleaned_data.get("new_artist_name") or "").strip()
+        album = cleaned_data.get("parent_album")
+        album_title = (cleaned_data.get("new_album_title") or "").strip()
+        title = (cleaned_data.get("title") or "").strip()
+
+        if not artist and not artist_name:
+            self.add_error("parent_artist", _("Select or create an artist."))
+        if album is not None and artist is None and not artist_name:
+            self.add_error(
+                "parent_artist",
+                _("Select an artist before choosing an album."),
+            )
+        if (
+            album is not None
+            and artist is not None
+            and album.artist_id
+            and album.artist_id != artist.id
+        ):
+            self.add_error(
+                "parent_album",
+                _("The album does not belong to that artist."),
+            )
+        if album is not None and album_title:
+            cleaned_data["new_album_title"] = ""
+
+        if not title:
+            self.add_error("title", _("Title is required for this media type"))
+        cleaned_data["title"] = title
+        cleaned_data["season_number"] = None
+        cleaned_data["episode_number"] = None
+        cleaned_data["parent_tv"] = None
+        cleaned_data["parent_season"] = None
+        if cleaned_data.get("track_number") and not cleaned_data.get("disc_number"):
+            cleaned_data["disc_number"] = 1
+        if artist is not None:
+            cleaned_data["new_artist_name"] = ""
 
     def save(self, commit=True):
         """Save the form and handle manual media ID generation."""
@@ -501,6 +607,7 @@ class RatingScaleFormMixin:
         result = getattr(self, "_criteria_result", None)
         if result is not None:
             instance._pending_entry_rating = result
+        review_service.assign_submitted(instance, self.data)
         if commit:
             instance.save()
             self._save_m2m()
@@ -659,8 +766,26 @@ class MangaForm(ReadingForm):
         """Bind form to model."""
 
         model = Manga
+        fields = [
+            "score",
+            "progress",
+            "progress_volumes",
+            "reading_time",
+            "status",
+            "start_date",
+            "end_date",
+            "notes",
+            "entry_source",
+        ]
         labels = {
             "progress": _("Progress (Chapters)"),
+            "progress_volumes": _("Progress (Volumes)"),
+        }
+        widgets = {
+            **ReadingForm.Meta.widgets,
+            "progress_volumes": forms.NumberInput(
+                attrs={"min": 0, "placeholder": "Volumes"},
+            ),
         }
 
     def __init__(self, *args, **kwargs):
@@ -674,6 +799,13 @@ class MangaForm(ReadingForm):
             self.fields["progress"].widget.attrs.update(
                 {"min": 0, "max": 100, "step": 0.1, "placeholder": "%"}
             )
+
+    def clean(self):
+        """Keep a stored volume count when an older client omits the field."""
+        cleaned_data = super().clean()
+        if "progress_volumes" not in self.data and self.instance.pk:
+            cleaned_data["progress_volumes"] = self.instance.progress_volumes
+        return cleaned_data
 
 
 class AnimeForm(MediaForm):

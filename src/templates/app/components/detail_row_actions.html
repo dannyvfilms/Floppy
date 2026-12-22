@@ -83,7 +83,7 @@
             data-children-action="history"
             class="p-2 bg-amber-600 hover:bg-amber-700 text-white rounded-full transition-colors cursor-pointer"
             title="{% translate "View your activity history" %}"
-            hx-get="{% url 'activity_sessions_modal' %}?media_type=tv&amp;media_id={{ episode.media_id|urlencode }}&amp;source={{ episode.source|urlencode }}&amp;season_number={{ episode.season_number }}&amp;episode_number={{ episode.episode_number }}"
+            hx-get="{% url 'activity_sessions_modal' %}?media_type=tv&amp;media_id={{ episode.media_id|urlencode }}&amp;source={{ episode.source|urlencode }}&amp;season_number={{ episode.season_number }}&amp;episode_number={{ episode.episode_number }}{% if episode.item.published_episode_id %}&amp;floppy_kind=episode&amp;floppy_id={{ episode.item.published_episode_id }}{% endif %}"
             hx-target="#session-history-modal-host"
             hx-swap="innerHTML"
             @click="$dispatch('open-session-history')">

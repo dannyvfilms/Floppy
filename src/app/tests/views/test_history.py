@@ -7,7 +7,7 @@ from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from django.utils import formats, timezone
 
-from app import history_cache
+from app import history_cache, statistics_cache
 from app.models import (
     CREDITS_BACKFILL_VERSION,
     TV,
@@ -333,6 +333,43 @@ class EpisodeHistoryModalTests(TestCase):
         descriptions = _descriptions(entry)
         self.assertTrue(any(d.startswith("Finished on") for d in descriptions))
         self.assertFalse(any(d.startswith("Marked as") for d in descriptions))
+
+    def test_episode_timeline_follows_source_correction_and_ignore(self, _mock_metadata):
+        from app.services.floppy_identity import identity_for_item
+        from integrations.external_references import set_playback_source_target
+        from integrations.models import ExternalReference, SourcePlaybackEvent
+
+        other_item = Item.objects.create(
+            media_id="123", source=Sources.TMDB.value, media_type=MediaTypes.EPISODE.value,
+            title="Another episode", season_number=1, episode_number=2,
+        )
+        incoming = Episode.objects.create(
+            item=other_item, related_season=self.season, end_date=timezone.now(),
+        )
+        reference = ExternalReference.objects.create(
+            user=self.user, integration="jellyfin", external_namespace="episode",
+            external_identity="server-episode", media_type="episode", matched_item=other_item,
+        )
+        SourcePlaybackEvent.objects.create(
+            user=self.user, provider="jellyfin", account_key="profile", server_key="server",
+            event_id="play-1", reference=reference, source_item=other_item,
+            episode_play=incoming, status="materialized",
+        )
+        identity = identity_for_item(self.episode_item)
+        set_playback_source_target(
+            self.user, reference.pk, self.episode_item, addressed=identity,
+        )
+        identity.refresh_from_db()
+        self.assertFalse(identity.has_relationships)
+
+        def visible_ids():
+            return {row["instance_id"] for row in self._history_modal().context["timeline"]}
+
+        self.assertEqual(
+            visible_ids(), {self.finished_play.pk, self.in_progress_play.pk, incoming.pk},
+        )
+        set_playback_source_target(self.user, reference.pk, addressed=identity)
+        self.assertEqual(visible_ids(), {self.finished_play.pk, self.in_progress_play.pk})
 
     def test_finishing_the_play_is_recorded(self, _mock_metadata):
         """Completing the open play adds a finish entry to its timeline."""
@@ -799,6 +836,69 @@ class SessionHistoryModalTests(TestCase):
         self.assertEqual(len(response.context["activity_intensity"]), 2)
         self.assertEqual(len(response.context["visible_marker_days"]), 1)
         self.assertContains(response, "View History", html=False)
+
+    def test_music_activity_shows_each_listen_and_ignores_edits(self):
+        """Repeated listens have distinct rows in web and API activity dialogs."""
+        artist = Artist.objects.create(name="Repeat Artist")
+        album = Album.objects.create(title="Repeat Album", artist=artist)
+        track = Track.objects.create(album=album, title="Repeat Track", duration_ms=180000)
+        item = self._create_item(MediaTypes.MUSIC.value, "repeat-track", "Repeat Track")
+        noon = timezone.localtime(self.base_time).replace(hour=12, minute=0)
+        music = Music.objects.create(
+            item=item, user=self.user, album=album, artist=artist, track=track,
+            status=Status.COMPLETED.value, progress=1, end_date=noon,
+        )
+        for index in (1, 2):
+            music.end_date = noon + timedelta(minutes=5 * index)
+            music.progress += 1
+            music.save()
+        music.score = 8
+        music.save(update_fields=["score"])
+
+        params = {"album": album.id, "format": "json"}
+        response = self.client.get(reverse("activity_sessions_modal"), params)
+        self.assertEqual(response.status_code, 200)
+        sessions = response.json()["sessions"]
+        self.assertEqual(len(sessions), 3)
+        self.assertEqual(len({session["key"] for session in sessions}), 3)
+        self.assertEqual(len({session["when"] for session in sessions}), 3)
+        self.assertTrue(all(session["label"] == "Listened · Repeat Track" for session in sessions))
+
+        api = self.client.get(reverse("api_history_sessions"), {"album": album.id})
+        self.assertEqual(api.status_code, 200)
+        self.assertEqual(api.json()["sessions"], sessions)
+        html = self.client.get(reverse("activity_sessions_modal"), {"album": album.id})
+        self.assertEqual(len(html.context["history_days"][0]["entries"]), 3)
+
+        day = history_cache.build_history_day(self.user, noon.date(), media_types=("music",))
+        cached_entries = day["entries"]
+        fresh_entries = history_cache.build_history_days(self.user, filters={"album": album.id})[0]["entries"]
+        self.assertEqual(len(cached_entries), 3)
+        self.assertEqual(len(fresh_entries), 3)
+        self.assertEqual([entry["entry_key"] for entry in cached_entries],
+                         [entry["entry_key"] for entry in fresh_entries])
+        self.assertTrue(all(entry["play_count"] == 1 for entry in cached_entries + fresh_entries))
+        self.assertTrue(all(entry["title"] == "Repeat Track" for entry in cached_entries + fresh_entries))
+        stats = statistics_cache.build_stats_for_day(self.user.id, noon.date())
+        self.assertEqual(stats["totals"]["plays_by_type"]["music"], 3)
+        self.assertEqual(stats["totals"]["minutes_by_type"]["music"], 9)
+
+        other_track = Track.objects.create(album=album, title="Other Track", duration_ms=120000)
+        other_item = self._create_item(MediaTypes.MUSIC.value, "other-track", "Other Track")
+        Music.objects.create(item=other_item, user=self.user, album=album, artist=artist,
+                             track=other_track, status=Status.COMPLETED.value, progress=1, end_date=noon)
+        track_params = {"media_type": "music", "media_id": item.media_id, "source": item.source, "format": "json"}
+        track_sessions = self.client.get(reverse("activity_sessions_modal"), track_params).json()["sessions"]
+        self.assertEqual(len(track_sessions), 3)
+        self.assertTrue(all(session["label"] == "Listened · Repeat Track" for session in track_sessions))
+        track_params.pop("format")
+        track_api = self.client.get(reverse("api_history_sessions"), track_params)
+        self.assertEqual(track_api.status_code, 200)
+        self.assertEqual(track_api.json()["sessions"], track_sessions)
+        track_html = self.client.get(reverse("activity_sessions_modal"), track_params)
+        self.assertTemplateUsed(track_html, "app/components/session_history_modal.html")
+        self.assertEqual(len(track_html.context["history_days"][0]["entries"]), 3)
+        self.assertNotContains(track_html, "Other Track")
 
 
 class DeleteHistoryRecordViewTests(TestCase):

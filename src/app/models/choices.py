@@ -58,6 +58,18 @@ class ProviderMetadataStatus(models.TextChoices):
     )
 
 
+class ReviewVisibility(models.TextChoices):
+    """Publication visibility for a note published as a review (issue #2449).
+
+    Private is the default every existing note keeps: notes stay personal
+    until the owner explicitly publishes them as a review.
+    """
+
+    PRIVATE = "private", gettext_noop("Private")
+    UNLISTED = "unlisted", gettext_noop("Unlisted")
+    PUBLIC = "public", gettext_noop("Public")
+
+
 class Status(models.TextChoices):
     """Choices for item status."""
 

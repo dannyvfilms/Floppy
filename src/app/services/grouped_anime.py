@@ -272,11 +272,19 @@ def route_requested_title(user, media_type, tmdb_id, metadata):
 
     route = None
     if is_show:
-        route = AnimeRouteResolver(user).route_for_show(
-            metadata,
-            tmdb_id=tmdb_id,
-            tvdb_id=tvdb_id,
-        )
+        try:
+            route = AnimeRouteResolver(user).route_for_show(
+                metadata,
+                tmdb_id=tmdb_id,
+                tvdb_id=tvdb_id,
+            )
+        except Exception:  # no Anime-IDs snapshot: keep the ordinary TV request
+            logger.warning(
+                "requested_anime_classification_failed tmdb_id=%s",
+                tmdb_id,
+                exc_info=True,
+            )
+            return None
         if route != "flat":
             return RequestedAnime(route) if route else None
 

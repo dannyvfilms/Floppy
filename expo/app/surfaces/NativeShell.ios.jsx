@@ -11,12 +11,12 @@ import { TopBar } from '../../../frontend/ui/Shell';
 import { RailModalHost, RailModalProvider, useRailModal } from '../../../frontend/ui/Modal';
 import { menuGeometry } from './menuGeometry.mjs';
 import { useDevicePose } from '../data/useDevicePose';
-import { horizontalContentPadding } from '../safeAreaSpacing.mjs';
+import { horizontalContentPadding, topRowPadding, usesTopRow } from '../safeAreaSpacing.mjs';
 import { FloatingSearchContext, ShellLayoutContext } from './shellContext';
 import { ScrollEdgeBlur } from '../../../frontend/ui/ScrollEdgeBlur';
 import { useEdgeColor } from '../data/useEdgeColor';
 
-function MenuLayout({ open, sidebar, search, children, palette, division, reduceMotion, inlineMenu, onToggle, labels }) {
+function MenuLayout({ open, sidebar, search, children, palette, division, reduceMotion, inlineMenu, onToggle, labels, topRow }) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [contentWidth, setContentWidth] = useState(0);
@@ -80,8 +80,11 @@ function MenuLayout({ open, sidebar, search, children, palette, division, reduce
         {scrolled ? <ScrollEdgeBlur color={edgeColor} style={[styles.scrollEdge, { height: searchHeight + 14, left: -insets.left, right: -insets.right }]} /> : null}
         <View pointerEvents="box-none" onLayout={event => setSearchHeight(event.nativeEvent.layout.height)}
           style={[styles.search, horizontalContentPadding(insets, 22), styles.searchOverlay,
-            { paddingTop: 25 + insets.top }]}>
-          <FloatingSearchContext.Provider value>{search}</FloatingSearchContext.Provider>
+            topRow ? topRowPadding(insets, viewport.width || width) : { paddingTop: 25 + insets.top }]}>
+          <FloatingSearchContext.Provider value>
+            {topRow ? <TopBar variant="app" showMenu showSearch search={search} menuOpen={open}
+              onToggleMenu={onToggle} labels={labels} palette={palette} /> : search}
+          </FloatingSearchContext.Provider>
         </View>
       </> : null}
     </View>
@@ -142,6 +145,10 @@ function EdgeSwipeBack({ onBack }) {
 function ShellWithRail({ open, onToggle, sidebar, search, children, palette, hasRail, canGoBack, onBack, division, labels }) {
   const modal = useRailModal()?.active;
   const insets = useSafeAreaInsets();
+  const pose = useDevicePose();
+  // A rail dialog is closed from the system bar, so the bar comes back while one is up.
+  const topRow = hasRail && !modal && usesTopRow(pose, insets);
+  const systemBar = hasRail && !topRow;
   const [reduceMotion, setReduceMotion] = useState(false);
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
@@ -155,12 +162,12 @@ function ShellWithRail({ open, onToggle, sidebar, search, children, palette, has
     onToggle();
   };
   const menu = { open, sidebar, search, palette, children, reduceMotion,
-    inlineMenu: !hasRail, onToggle: toggle, labels };
+    inlineMenu: !hasRail, onToggle: toggle, labels, topRow };
   return <>
     {/* A phone has no toolbar buttons now, so no native header to swallow touches over the top bar. */}
-    <Stack.Screen options={{ headerShown: hasRail, headerTransparent: true, headerShadowVisible: false,
+    <Stack.Screen options={{ headerShown: systemBar, headerTransparent: true, headerShadowVisible: false,
       title: '', headerTitle: '', headerTintColor: palette.text, contentStyle: { backgroundColor: palette.background } }} />
-    {hasRail ? <Stack.Toolbar placement="right">
+    {systemBar ? <Stack.Toolbar placement="right">
       <Stack.Toolbar.Button icon={modal ? 'xmark' : 'line.3.horizontal'} tintColor={palette.text}
         onPress={modal ? modal.onRequestClose : toggle}
         accessibilityLabel={modal ? 'Close dialog' : open ? 'Close navigation' : 'Open navigation'} />
@@ -177,7 +184,7 @@ function ShellWithRail({ open, onToggle, sidebar, search, children, palette, has
         : <MenuLayout {...menu} division={division} />}
       </View>
       <RailModalHost />
-      {!hasRail && canGoBack ? <EdgeSwipeBack onBack={onBack} /> : null}
+      {!systemBar && canGoBack ? <EdgeSwipeBack onBack={onBack} /> : null}
     </View>
   </>;
 }

@@ -101,6 +101,97 @@ A Plex webhook owner can share the existing tokenized webhook endpoint with othe
 
 The webhook URL and Plex token remain owned by the sharing user. Incoming events are matched to enabled shares when the Plex username matches any configured username, then processed into the recipient's history and playback state. Plex API lookups and collection metadata use the owner's Plex account, so recipients do not need to connect Plex separately. Share IDs, rather than Plex tokens, are passed to Celery; the worker reloads the share and rechecks that it is still enabled before processing.
 
+## Sending watched to Plex
+
+**Settings → Providers → Plex → Sync** marks Floppy-watched movies and episodes as watched for one Plex user (`src/integrations/plex_watched_push.py`, JSON views in `plex_push_views.py`). It is manual on purpose and does not go through the delivery engine: nothing reaches Plex without a person confirming a previewed list. The interface is the shared `frontend/providers/ProviderSendView.jsx`: another provider gets the same flow by adding a row to `users.provider_catalog.SEND_WATCHED` and serving the same four JSON routes (the app reaches them at `/api/v1/providers/<slug>/send/<step>/`).
+
+-   **Who**: the account owner or a Plex Home user, on a server the account owns. A Home user's token comes from `switch_home_user` (with their PIN when protected), lives for one request and is never stored. Friends a server is shared with are out of scope.
+-   **What**: watched only. Nothing is ever marked unwatched, and items already watched in Plex are skipped.
+-   **Matching**: saved Plex match decisions (`ExternalReference`) first, so corrections, ignores and episode mappings hold; otherwise an exact TMDB/TVDB/IMDB id, plus the show id and season/episode numbers for episodes. Anime-bucket and custom-order episodes need an episode-level decision. Numbers-only episode matches whose titles disagree are flagged and start unticked.
+-   **Send**: rebuilds the plan and writes only ticked rows it still contains, reads each item right before writing (`/:/scrobble` adds a play every call), reads it back afterwards, reads an item that this per-item read calls watched once more after the main pass (Plex was seen answering "watched" for items its listing and the next run showed unwatched) and sends it only if Plex then says unwatched, and stops on the first Plex error. It runs as the `Send watched to Plex` Celery task (`integrations/tasks/_plex_push.py`), outside the web request's timeout; on a tier with a soft time limit a send that reaches it stops, keeps what it sent, and says to check again for the rest; the view opens the session first to refuse a wrong PIN, hands the PIN over through the cache (never the task's stored arguments), and the page polls `plex_push_status` for progress and the result. The ticked rows post as one `writes` field so a large selection stays under `DATA_UPLOAD_MAX_NUMBER_FIELDS`.
+-   **One at a time**: a per-user lock covers a check or send. The send view stores a token in it and passes it to the task, which runs only while the lock still holds that token and releases only its own. A send still queued when the lock lapses (`LOCK_SECONDS`) never runs, and the page reports it stopped instead of polling forever.
+-   **Watch date**: Plex records the send time, not the Floppy date. The preview says so.
+-   **Echo**: every send is recorded in `PlexWatchedPush` before the write. The history importer skips a history row on the same server and rating key within `PUSH_ECHO_WINDOW` of a push (`skipped_floppy_push`), in every import mode, so a push never comes back as a second play. The match ignores which Plex user played, so a real play by another imported account on the same item inside the window is skipped too; telling them apart needs the Plex account id stored on the push.
+
+## Watchlist push (detail page)
+
+Floppy can put a catalog title onto the connected Plex account's watchlist
+(`integrations/plex_watchlist_push.py`, served by
+`/api/v1/media/<type>/<source>/<id>/plex-watchlist/` and shown in the Plex
+section of the detail page's Request panel, web and app). This is the write
+direction of `PlexAccount`; the inbound mirror stays in
+`integrations/plex_watchlist.py`.
+
+-   **The watchlist is keyed by cloud identity.** Plex's watchlist actions
+    (`PUT https://discover.provider.plex.tv/actions/addToWatchlist|removeFromWatchlist`)
+    take the Discover rating key, which is the last segment of the item's
+    `plex://` GUID — never a server library rating key. A title the user's
+    servers do not own can still be watchlisted, which is what tools like
+    watchlistarr downstream into Sonarr/Radarr rely on.
+-   **Resolution order is deterministic and cheapest-first:** a
+    `plex_cloud_key` cached in `Item.provider_external_ids` → the `plex_guid`
+    Floppy already recorded (on the item, or in the inbound watchlist ledger
+    `PlexWatchlistSyncItem`) → the copy's Plex server metadata, using the
+    `CollectionEntry.plex_rating_key`/`plex_uri` the Players link already
+    cached (one local request, no catalog search) → a route-level cache →
+    a Discover title search (plus a `"<title> <year>"` variant, because a
+    common title can push the right row past the first page) → per-candidate
+    metadata (`/library/metadata/<ratingKey>`), accepted only when the
+    candidate carries one of the same external ids (`imdb://`, `tmdb://`,
+    `tvdb://`). Search rows themselves usually carry only a `plex://` guid,
+    which is why identity is confirmed against the detail payload before any
+    write. No name-only guessing: a wrong match writes to the user's real Plex
+    account. The one exception is a catalog that returns no external ids at
+    all, where a single exact title-and-year row is accepted.
+-   **Titles on the server and titles already synced skip the catalog.** A
+    library copy's server metadata carries the same `plex://` GUID, so a title
+    Floppy already knows about never pays for a search; the watchlist ledger
+    does the same for imported watchlist titles.
+-   **A year disagreement alone does not disqualify a title.** Plex and TMDB
+    often date a show by different episodes (e.g. a 2017 pilot vs a 2019
+    series premiere); if the external ids agree, the title is the same title.
+-   **Untracked Discover titles work too.** A detail page opened from Discover
+    may have no `Item` row at all. The lookup then builds the same identity from
+    cached TMDB metadata (title, release year, `provider_external_ids`) instead
+    of creating a half-populated row; strict external-id matching is identical
+    for tracked and untracked titles. With no row to hold the key, the resolved
+    cloud key goes into a route cache keyed by source/type/id (shared across
+    users, since it is title identity), so repeat page loads and panel opens do
+    not re-search. A definitive no-match is cached for 6 hours; transient Plex
+    errors are not cached, so one outage cannot hide the link for everyone.
+-   **The cached key is self-healing.** Provider syncs may rewrite
+    `provider_external_ids` wholesale; a missing key simply re-resolves, so
+    the cache is an optimization, not a source of truth.
+-   **Season and anime routes resolve to the show row** (Plex watchlists
+    shows as a whole); only TMDB-sourced movies, shows and anime offer it,
+    matching Seerr's ground rule. A MAL-sourced anime route
+    resolves through Floppy's MAL->TMDB anime identity (the same mapping the
+    metadata overlay uses), with a strict, unique-exact TMDB title match as
+    the fallback when the pinned mapping has no entry; ambiguity refuses
+    rather than guesses. The MAL row keeps the resolved cloud key, so the
+    chip renders inline from then on.
+-   **The panel links to the title, not the watchlist.** "Open in Plex"
+    uses Plex Web's Discover deep link
+    (`#!/provider/tv.plex.provider.discover/details?key=%2Flibrary%2Fmetadata%2F<ratingKey>`),
+    built from the same cloud key the toggle uses.
+-   **The links menu can show two "Plex" chips, and they are different
+    places.** "External links → Plex" is the public catalog page and exists for
+    any title Plex can identify. "Players → Plex" plays the copy on the
+    viewer's own server and exists only when that server has it. The section
+    heading is what tells them apart. Because the cloud key is not in provider
+    metadata, the catalog chip is resolved after paint by the `plex_extras`
+    fragment (the same pattern as the Rotten Tomatoes extras) and swapped out of
+    band; the fragment is skipped once the key is cached, and the page render
+    only reads caches. The app has no deferred fragment, so it shows the catalog
+    chip once the key has been cached (a web visit, or opening Request).
+-   **The catalog chip is public.** `plex_extras` is not login-gated and the
+    catalog search needs no token. Public pages (`?public_view=1` or logged out)
+    render the links menu and none of the account-only controls. The watchlist
+    needs a connected Plex account with a token; the API answers 404 without one.
+-   **404 on userState is a normal answer** meaning "not watchlisted"; the
+    panel reads state from the account on every open and re-reads it after a
+    toggle so Plex, not the click, decides what the button says next.
+
 ## Troubleshooting & logging
 
 ### Common Log Messages

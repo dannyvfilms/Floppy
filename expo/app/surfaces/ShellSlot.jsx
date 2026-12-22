@@ -15,6 +15,7 @@ import { Shell } from '../../../frontend/ui/Shell';
 import { Sidebar } from '../../../frontend/ui/Sidebar';
 import { renderNativeIcon } from '../iconRenderer';
 import SearchSlot from './SearchSlot';
+import { markCurrentSavedViews, sameViewPath } from '../../../frontend/ui/savedViewHref.mjs';
 import { getShellPageType, subscribeShellPageType, FloatingSearchContext, ShellLayoutContext } from './shellContext';
 import NativeShell from './NativeShell';
 import { horizontalContentPadding } from '../safeAreaSpacing.mjs';
@@ -105,12 +106,13 @@ function withGlyphs(model) {
 
 function markActive(model, activeHref) {
   if (!activeHref) return model;
-  const active = href => Boolean(href) && (href === activeHref
-    || (href !== '/' && activeHref.startsWith(href)));
   const mark = item => ({
     ...item,
-    active: active(item.href),
-    views: (item.views || []).map(view => ({ ...view, current: view.href === activeHref })),
+    // Compare pages, not full addresses: a library's parent href carries
+    // ?status=All while the active href carries the open view's filters
+    // (#2294), and the native route drops the web's trailing slash.
+    active: Boolean(item.href) && sameViewPath(item.href, activeHref),
+    views: markCurrentSavedViews(item.views || [], activeHref),
   });
   return {
     ...model,
@@ -133,6 +135,7 @@ function absoluteLogo(model, serverUrl) {
 export default function ShellSlot({
   standalone = false,
   overlaySearch = false,
+  softScrollEdge = false,
   active = 'home',
   activeHref = '/',
   canGoBack = false,
@@ -188,10 +191,11 @@ export default function ShellSlot({
       return undefined;
     }
     let cancelled = false;
+    const controller = new AbortController();
     // Saved views change on other devices, so read them again each time the menu opens;
     // a menu that is already drawn stays up while it refreshes.
     setNavStatus(current => (current === 'ready' ? current : 'loading'));
-    auth.request('/api/v1/user/navigation/')
+    auth.request('/api/v1/user/navigation/', { signal: controller.signal })
       .then(model => {
         if (cancelled) return;
         // A host that is not a Floppy server (for example Metro's own dev page) answers with HTML.
@@ -208,7 +212,7 @@ export default function ShellSlot({
         setNavError(error);
         setNavStatus('error');
       });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; controller.abort(); };
   }, [session, navAttempt, open]);
 
   // Guided setup: the same state the web uses for its "Finish setting up" chip.
@@ -236,7 +240,8 @@ export default function ShellSlot({
     }
   };
 
-  const model = serverModel ? markActive(withGlyphs(serverModel), activeHref) : null;
+  const model = serverModel && modelSession === session
+    ? markActive(withGlyphs(serverModel), activeHref) : null;
   const routeMediaType = activeHref.match(/^\/medialist\/([^/?#]+)/)?.[1];
   // The type the user last picked wins on every screen (as on web); the page's own type is only the fallback.
   const searchType = lastSubmittedType || serverModel?.lastSearchType || pageType || routeMediaType || 'all';
@@ -278,7 +283,8 @@ export default function ShellSlot({
         <Button label="Retry" tone="surface" onPress={() => setNavAttempt(value => value + 1)} />
       </View>
     ) : null}
-    {model ? <Sidebar model={model} pins={pins} palette={adaptivePalette}
+    {/* Logout belongs to the device even before the server supplies navigation. */}
+    <Sidebar model={model} pins={pins} palette={adaptivePalette}
       labels={SIDEBAR_LABELS}
       renderIcon={renderNativeIcon}
       onNavigate={openItem}
@@ -289,9 +295,12 @@ export default function ShellSlot({
       onLogout={() => {
         setOpen(false);
         setSignOutError('');
-        signOut().catch(error => setSignOutError(error?.message || 'Could not sign out. Try again.'));
+        signOut().catch(error => {
+          setSignOutError(error?.message || 'Could not sign out. Try again.');
+          setOpen(true);
+        });
       }}
-      showLogo={false} /> : null}
+      showLogo={false} />
     {signOutError ? <Text accessibilityRole="alert" style={styles.navErrorText}>{signOutError}</Text> : null}
   </>;
   const content = wizardOpen

@@ -30,6 +30,7 @@ GROUPED_ANIME_PROVIDERS = {
 }
 
 logger = logging.getLogger(__name__)
+PREFERENCE_NOT_LOADED = object()
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -191,19 +192,24 @@ def metadata_default_source(user, media_type: str) -> str:
     return available[0].value if available else provider
 
 
-def metadata_language_default(user, item: Item | None = None) -> str:
-    """Return the effective preferred metadata language for a user/item."""
+def metadata_provider_preference(user, item: Item | None):
+    """Read the preference for a single authenticated viewer and physical Item."""
     if item is not None and user and getattr(user, "is_authenticated", False):
-        preference = (
-            MetadataProviderPreference.objects.filter(
-                user=user,
-                item=item,
-            )
-            .only("language")
-            .first()
-        )
-        if preference and preference.language:
-            return preference.language
+        return MetadataProviderPreference.objects.filter(user=user, item=item).first()
+    return None
+
+
+def metadata_language_default(
+    user,
+    item: Item | None = None,
+    *,
+    preference=PREFERENCE_NOT_LOADED,
+) -> str:
+    """Return the effective preferred metadata language for a user/item."""
+    if preference is PREFERENCE_NOT_LOADED:
+        preference = metadata_provider_preference(user, item)
+    if preference and preference.language:
+        return preference.language
 
     language = None
     if user and getattr(user, "is_authenticated", False):
@@ -273,6 +279,35 @@ def anime_library_visibility(user) -> tuple[bool, bool]:
         mode in {MediaTypes.ANIME.value, "both"},
         mode in {MediaTypes.TV.value, "both"},
     )
+
+
+def show_page_library(user, source, media_id, *, addressed_item=None) -> str:
+    """Return the library of a season or episode page whose URL names none.
+
+    The viewer's own tracking decides. Item rows are shared by every user and
+    outlive tracking, so with nothing tracked they mean anime only when the show
+    has no TV row. Otherwise a TV show turned into anime halfway through
+    browsing (#2284).
+    """
+    if addressed_item is not None:
+        libraries = {addressed_item.library_media_type}
+    elif getattr(user, "anime_enabled", False):
+        # One query: every show row, with whoever tracks it.
+        rows = list(
+            Item.objects.filter(
+                source=source,
+                media_id=media_id,
+                media_type=MediaTypes.TV.value,
+            ).values_list("library_media_type", "tv__user"),
+        )
+        libraries = {library for library, owner in rows if owner == user.pk} or {
+            library for library, _ in rows
+        }
+    else:
+        libraries = set()
+    if libraries == {MediaTypes.ANIME.value}:
+        return MediaTypes.ANIME.value
+    return MediaTypes.TV.value
 
 
 def prefers_grouped_anime(user) -> bool:
@@ -423,6 +458,7 @@ def get_preferred_provider(
     route_media_type: str,
     *,
     requested_source: str | None = None,
+    preference=PREFERENCE_NOT_LOADED,
 ) -> str:
     """Return the effective display provider for a detail route."""
     identity_provider = (
@@ -442,12 +478,8 @@ def get_preferred_provider(
         allowed.append(identity_provider)
         allowed_set.add(identity_provider)
 
-    preference = None
-    if user and getattr(user, "is_authenticated", False) and item is not None:
-        preference = MetadataProviderPreference.objects.filter(
-            user=user,
-            item=item,
-        ).first()
+    if preference is PREFERENCE_NOT_LOADED:
+        preference = metadata_provider_preference(user, item)
 
     if (
         preference
@@ -551,6 +583,10 @@ def _contradicts_item_identity(
     return True
 
 
+def _supports_item_external_ids(item, normalized_media_type):
+    return MediaTypes.EPISODE.value not in (item.media_type, normalized_media_type)
+
+
 def upsert_provider_links(
     item: Item | None,
     metadata: dict | None,
@@ -575,6 +611,8 @@ def upsert_provider_links(
         or metadata.get("media_type")
         or item.media_type
     )
+    if not _supports_item_external_ids(item, normalized_media_type):
+        return {}
 
     external_ids = _normalize_external_ids(metadata, provider=normalized_provider)
     external_ids = {
@@ -875,6 +913,8 @@ def _merge_stray_season_item(canonical_item: Item, stray_item: Item) -> None:
             for relation in Item._meta.related_objects:
                 related_model = relation.related_model
                 field_name = relation.field.name
+                if field_name in getattr(related_model, "IMMUTABLE_ITEM_FIELDS", ()):
+                    continue
                 for obj in related_model.objects.filter(**{field_name: stray_item}):
                     try:
                         with transaction.atomic():
@@ -1083,10 +1123,9 @@ def resolve_provider_media_id(
         {"max_retries": retry_max_retries} if retry_max_retries is not None else {}
     )
 
+    provider_links = ItemProviderLink.objects.filter(item=item, provider=provider)
     provider_link = (
-        ItemProviderLink.objects.filter(
-            item=item,
-            provider=provider,
+        provider_links.filter(
             provider_media_type=provider_media_type,
             season_number=season_number,
         )
@@ -1097,20 +1136,17 @@ def resolve_provider_media_id(
         return provider_link.provider_media_id
 
     external_key = PROVIDER_EXTERNAL_ID_KEYS.get(provider)
-    tmdb_id_is_known_movie = (
+    external_id = (item.provider_external_ids or {}).get(external_key) if external_key else None
+    tmdb_media_types = (MediaTypes.TV.value, MediaTypes.MOVIE.value)
+    if external_id and not (
         item.source == Sources.MAL.value
-        and route_media_type == MediaTypes.ANIME.value
         and provider == Sources.TMDB.value
-        and ItemProviderLink.objects.filter(
-            item=item,
-            provider=Sources.TMDB.value,
-            provider_media_type=MediaTypes.MOVIE.value,
-        ).exists()
-    )
-    if external_key and not tmdb_id_is_known_movie:
-        external_ids = item.provider_external_ids or {}
-        if external_ids.get(external_key):
-            return str(external_ids[external_key])
+        and provider_media_type in tmdb_media_types
+        and provider_links.filter(provider_media_type__in=tmdb_media_types)
+        .exclude(provider_media_type=provider_media_type)
+        .exists()
+    ):
+        return str(external_id)
 
     if (
         item.source == Sources.MAL.value
@@ -1329,6 +1365,62 @@ def _enrich_grouped_preview(grouped_preview: dict | None) -> dict | None:
     return grouped_preview
 
 
+def grouped_mapping_entries(
+    mal_id: str,
+    provider: str,
+    series_id: str,
+) -> list[dict]:
+    """Return the mapping entries that place a MAL title in a grouped series.
+
+    Community mapping entries are TVDB-first: most carry a tvdb_id but no
+    tmdb_*id field at all. An entry naming this series wins; otherwise one that
+    is silent on this provider still has valid season and episode-offset data.
+    """
+    entries = anime_mapping.find_entries_for_mal_id(mal_id)
+    series_ids = [(_provider_series_id(entry, provider), entry) for entry in entries]
+    return [entry for found, entry in series_ids if found == str(series_id)] or [
+        entry for found, entry in series_ids if found is None
+    ]
+
+
+def single_season_entry(
+    mal_id: str,
+    series_metadata: dict | None,
+    episode_total: int | None,
+) -> dict | None:
+    """Place a MAL title the mapping data does not list, only if unambiguous.
+
+    The series must have exactly one regular season, holding exactly as many
+    episodes as the MAL title.
+    """
+    if not episode_total or anime_mapping.find_entries_for_mal_id(mal_id):
+        return None
+    related = (series_metadata or {}).get("related") or {}
+    seasons = [
+        season
+        for season in related.get("seasons") or []
+        if (_safe_int(season.get("season_number")) or 0) > 0
+    ]
+    if len(seasons) != 1:
+        return None
+    season = seasons[0]
+    season_episodes = (
+        _safe_int(season.get("episode_count"))
+        or _safe_int((season.get("details") or {}).get("episodes"))
+        or _safe_int(season.get("max_progress"))
+    )
+    if season_episodes != episode_total:
+        return None
+    # TMDB reads the TVDB season key as its fallback.
+    return {"tvdb_season": _safe_int(season["season_number"])}
+
+
+def mal_episode_total(metadata: dict) -> int | None:
+    """Return the episode count of a flat MAL title."""
+    total = _safe_int((metadata.get("details") or {}).get("episodes"))
+    return total if total is not None else _safe_int(metadata.get("max_progress"))
+
+
 def _grouped_preview_target(
     *,
     item: Item | None,
@@ -1350,27 +1442,18 @@ def _grouped_preview_target(
     ):
         return None
 
-    # Community mapping entries are TVDB-first: most carry a tvdb_id but no
-    # tmdb_*id field at all. Require an exact match when the entry *does*
-    # carry this provider's ID (a real conflict), but don't reject an entry
-    # just because it's silent on this provider - its season/episode-offset
-    # data is still valid, since _provider_season_number/_episode_offset
-    # already fall back to the TVDB fields for TMDB.
-    mapping_entries = anime_mapping.find_entries_for_mal_id(media_id)
-    matching_entries = [
-        entry
-        for entry in mapping_entries
-        if _provider_series_id(entry, provider) in (None, str(provider_media_id))
-    ]
-    if not matching_entries:
+    episode_total = mal_episode_total(base_metadata)
+    matching_entries = grouped_mapping_entries(media_id, provider, provider_media_id)
+    mapping_entry = (
+        matching_entries[0]
+        if matching_entries
+        else single_season_entry(media_id, grouped_preview, episode_total)
+    )
+    if not mapping_entry:
         return None
 
-    mapping_entry = matching_entries[0]
     season_number = _provider_season_number(mapping_entry, provider)
     episode_offset = _provider_episode_offset(mapping_entry, provider)
-    episode_total = _safe_int((base_metadata.get("details") or {}).get("episodes"))
-    if episode_total is None:
-        episode_total = _safe_int(base_metadata.get("max_progress"))
 
     target = {
         "season_number": season_number,
@@ -1469,20 +1552,18 @@ def resolve_detail_metadata(
     retry_max_retries: int | None = None,
     on_persistence_deferred: Callable[[Exception], None] | None = None,
     persist_links: bool = True,
+    preference=PREFERENCE_NOT_LOADED,
 ) -> MetadataResolutionResult:
     """Resolve the detail-page display provider and overlay metadata when mapped."""
+    if preference is PREFERENCE_NOT_LOADED:
+        preference = metadata_provider_preference(user, item)
     provider = get_preferred_provider(
         user,
         item,
         route_media_type,
         requested_source=source,
+        preference=preference,
     )
-    preference = None
-    if user and getattr(user, "is_authenticated", False) and item is not None:
-        preference = MetadataProviderPreference.objects.filter(
-            user=user,
-            item=item,
-        ).first()
 
     identity_provider = item.source if item else source
     mapping_status = "identity"
@@ -1513,11 +1594,12 @@ def resolve_detail_metadata(
             persist_links=persist_links,
         )
         if provider_media_id:
+            language = metadata_language_default(user, item, preference=preference)
             overlay_metadata = services.get_media_metadata(
                 provider_route_media_type(route_media_type, provider),
                 provider_media_id,
                 provider,
-                language=metadata_language_default(user, item),
+                language=language,
             )
             header_metadata = _overlay_header_metadata(
                 base_metadata,
@@ -1541,7 +1623,7 @@ def resolve_detail_metadata(
                         for season in related_seasons
                         if season.get("season_number") is not None
                     ],
-                    language=metadata_language_default(user, item),
+                    language=language,
                 )
                 grouped_preview = _enrich_grouped_preview(grouped_preview)
                 grouped_preview_target = _grouped_preview_target(

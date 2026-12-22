@@ -48,16 +48,6 @@ const MEDIA_TYPE_VISUALS = {
 // even though this file is wrapped in an IIFE.
 window.MEDIA_TYPE_VISUALS = MEDIA_TYPE_VISUALS;
 
-// Icon shapes for the combined "Consumption" card's primary/secondary metrics,
-// rendered via x-html the same way MEDIA_TYPE_VISUALS.icon is above.
-const CONSUMPTION_ICON_PATHS = {
-  clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
-  gamepad: '<line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.649 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/>',
-  "book-open": '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
-  repeat: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
-  checkmark: '<path d="M20 6 9 17l-5-5"/>',
-};
-
 function dateRangePicker(options = {}) {
   const {
     initialRangeName = "",
@@ -67,10 +57,10 @@ function dateRangePicker(options = {}) {
     initialMediaTypeOptions = [],
     initialSelectedMediaTypes = "",
     refreshUrl = "",
+    cacheStatusUrl = "/api/cache-status/",
     compareModeUpdateUrl = "",
     mediaTypesUpdateUrl = "",
     csrfToken = "",
-    ratingScaleMax = 10,
   } = options;
 
   const today = new Date();
@@ -100,22 +90,19 @@ function dateRangePicker(options = {}) {
   ];
 
   return {
-    isRangeOpen: false,
-    isCompareOpen: false,
-    isMediaTypeOpen: false,
-    activeTab: "predefined",
     selectedRange: initialRangeName || "Last 12 Months",
     startDate: initialStartDate || formatDateForInput(defaultStartDate),
     endDate: initialEndDate || formatDateForInput(today),
-    customRangeLabel: "",
     compareMode: initialCompareMode,
     // Empty means "All media"; otherwise the ticked media type slugs.
     selectedMediaTypes: [],
     mediaTypeOptions: initialMediaTypeOptions.map((option) => ({ ...option, label: gettext(option.label) })),
-    ratingScaleMax: ratingScaleMax,
     summaryStatsByType: {},
-    consumptionStatsByType: {},
     refreshing: false,
+    refreshPollTimer: null,
+    refreshPollStopped: false,
+    refreshPollStarted: false,
+    refreshWaitSignaled: false,
     predefinedRanges,
     comparisonOptions,
 
@@ -143,94 +130,6 @@ function dateRangePicker(options = {}) {
 
     get currentConsumption() {
       return StatsMediaMerge.mergeConsumption(this.consumptionStatsByType, this.selectedMediaTypes);
-    },
-
-    fmt(value, decimals) {
-      return Number(value ?? 0).toLocaleString(document.documentElement.lang || undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-    },
-
-    consumptionIconPath(metric) {
-      return metric ? CONSUMPTION_ICON_PATHS[metric.icon] || "" : "";
-    },
-
-    consumptionUnitAbbr(unit) {
-      return unit === "Hours" ? gettext("hrs") : gettext(unit);
-    },
-
-    consumptionTiles() {
-      const c = this.currentConsumption;
-      if (!c || !c.primary) return [];
-      const primary = c.primary;
-      const secondary = c.secondary;
-      const buckets = [
-        { key: "year", label: gettext("Per Year"), field: "per_year" },
-        { key: "month", label: gettext("Per Month"), field: "per_month" },
-        { key: "day", label: gettext("Per Day"), field: "per_day" },
-      ];
-      const tiles = buckets.map((b) => ({
-        key: b.key,
-        icon: primary.icon,
-        bg: "bg-indigo-600/20",
-        color: "text-[var(--color-link)]",
-        label: b.label,
-        value: this.fmt(primary[b.field], 1) + " " + this.consumptionUnitAbbr(primary.unit),
-        caption: secondary ? this.fmt(secondary[b.field], 1) + " " + gettext(secondary.unit) : "",
-      }));
-      (c.bonuses || []).forEach((bonus, i) => {
-        tiles.push(this.consumptionBonusTile(bonus, i));
-      });
-      return tiles;
-    },
-
-    consumptionBonusTile(bonus, i) {
-      if (bonus.kind === "playtime") {
-        const hrs = bonus.value;
-        const value = hrs < 1 ? Math.round(hrs * 60) + " " + gettext("min") : this.fmt(hrs, 1) + " " + gettext("hrs");
-        return {
-          key: "bonus-" + i, icon: "gamepad", bg: "bg-emerald-600/20", color: "text-emerald-400",
-          label: gettext("Average Playtime"), value, caption: gettext("Per Day"),
-        };
-      }
-      if (bonus.kind === "length") {
-        return {
-          key: "bonus-" + i, icon: "book-open", bg: "bg-emerald-600/20", color: "text-emerald-400",
-          label: gettext("Average Length"), value: this.fmt(bonus.value, 0), caption: gettext("Pages"),
-        };
-      }
-      return {
-        key: "bonus-" + i, icon: bonus.icon, bg: "bg-emerald-600/20", color: "text-emerald-400",
-        label: gettext(bonus.label), value: this.fmt(bonus.value, 2) + " " + gettext(bonus.unit), caption: "",
-      };
-    },
-
-    averageRatingRows() {
-      const types = this.mediaTypeOptions.filter((opt) => (
-        this.selectedMediaTypes.length
-          ? this.selectedMediaTypes.includes(opt.value)
-          : opt.value !== "all"
-      ));
-      const scaleMax = this.ratingScaleMax || 10;
-      return types
-        .map((opt) => {
-          const visuals = MEDIA_TYPE_VISUALS[opt.value] || {};
-          const score = this.summaryStatsByType[opt.value]
-            ? this.summaryStatsByType[opt.value].average_score
-            : null;
-          const pct = score !== null && score !== undefined
-            ? Math.max(0, Math.min(100, (score / scaleMax) * 100))
-            : 0;
-          return {
-            value: opt.value,
-            label: opt.label,
-            average_score: score,
-            average_score_display: score !== null && score !== undefined ? score.toFixed(1) : "",
-            icon: visuals.icon || "",
-            color: visuals.color || "#9ca3af",
-            pct: pct,
-          };
-        })
-        .filter((row) => row.average_score !== null && row.average_score !== undefined)
-        .sort((a, b) => b.average_score - a.average_score);
     },
 
     get currentTypeLabel() {
@@ -291,70 +190,96 @@ function dateRangePicker(options = {}) {
         try { this.summaryStatsByType = JSON.parse(summaryEl.textContent); } catch (_) {}
       }
 
-      const consumptionEl = document.getElementById("consumption_stats_by_type");
-      if (consumptionEl) {
-        try { this.consumptionStatsByType = JSON.parse(consumptionEl.textContent); } catch (_) {}
-      }
-
       window.addEventListener("stats-charts-initialized", () => {
         if (this.selectedMediaTypes.length) {
           this.updateFilteredCharts();
         }
       });
-      const refitMenus = () => {
-        if (this.isRangeOpen || this.isMediaTypeOpen || this.isCompareOpen) {
-          this.fitOpenMenus();
-        }
-      };
-      window.addEventListener("resize", refitMenus);
-      window.addEventListener("scroll", refitMenus, { passive: true });
-    },
-
-    toggleRangeDropdown() {
-      this.isRangeOpen = !this.isRangeOpen;
-      if (this.isRangeOpen) {
-        this.isCompareOpen = false;
-        this.isMediaTypeOpen = false;
-        this.fitOpenMenus();
+      if (!this.refreshPollStarted) {
+        this.refreshPollStarted = true;
+        this.pollRefreshStatus();
       }
     },
 
-    // The menus are positioned under their buttons, and where that is depends on
-    // how the toolbar wraps and how far the page is scrolled. Cap each open menu
-    // to the room left below it so it scrolls instead of leaving the window.
-    fitOpenMenus() {
-      this.$nextTick(() => {
-        this.$root.querySelectorAll(".stats-dropdown-panel").forEach((panel) => {
-          if (!panel.offsetParent) {
-            return;
-          }
-          // offsetTop ignores the open/close scale animation, unlike getBoundingClientRect.
-          const top = panel.offsetParent.getBoundingClientRect().top + panel.offsetTop;
-          panel.style.maxHeight = `${Math.max(160, window.innerHeight - top - 16)}px`;
-        });
-      });
+    destroy() {
+      this.refreshPollStopped = true;
+      clearTimeout(this.refreshPollTimer);
     },
 
-    toggleCompareDropdown() {
-      if (!this.hasFiniteRange()) {
+    async pollRefreshStatus() {
+      clearTimeout(this.refreshPollTimer);
+      if (this.refreshPollStopped || !this.isKnownPredefinedRange(this.selectedRange)) return;
+      try {
+        const params = new URLSearchParams({ cache_type: "statistics", range_name: this.selectedRange });
+        const response = await fetch(`${cacheStatusUrl}?${params.toString()}`);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const status = await response.json();
+        if (this.refreshPollStopped) return;
+        this.refreshing = Boolean(status.is_refreshing || status.refresh_scheduled || status.background_refreshing);
+        if (status.is_refreshing && !this.refreshWaitSignaled) {
+          this.refreshWaitSignaled = true;
+          window.dispatchEvent(new CustomEvent('stats-cache-rebuild-started'));
+        }
+        if (!status.is_refreshing) this.refreshWaitSignaled = false;
+      } catch (error) {
+        console.warn("Statistics refresh status unavailable", error);
+      }
+      if (this.refreshing && !this.refreshPollStopped) {
+        this.refreshPollTimer = setTimeout(() => this.pollRefreshStatus(), 5000);
+      }
+    },
+
+    statisticsToolbarModel() {
+      return {
+        model: {
+          refreshing: this.refreshing,
+          range: {
+            selected: this.isKnownPredefinedRange(this.selectedRange) ? this.selectedRange : "custom",
+            label: this.rangeTriggerLabel(),
+            startDate: this.startDate,
+            endDate: this.endDate,
+            options: this.predefinedRanges.map(({ name, displayName }) => ({
+              value: name, label: displayName, dateLabel: this.getPredefinedRangeDatesLabel(name),
+            })),
+          },
+          mediaTypes: {
+            label: this.mediaTypeTriggerLabel(),
+            selected: [...this.selectedMediaTypes],
+            options: this.mediaTypeOptions.filter(option => option.value !== "all"),
+          },
+        },
+        comparison: this.hasFiniteRange() ? {
+          selected: this.compareMode,
+          options: this.comparisonOptions.map(option => ({
+            ...option, detail: this.comparisonSummaryLabel(option.value),
+          })),
+        } : null,
+        labels: {
+          range: gettext("Date range"),
+          mediaType: gettext("Media type"),
+          compareTo: gettext("Compare to:"),
+          allMedia: gettext("All media"),
+          customRange: gettext("Custom range"),
+          startDate: gettext("Start Date"),
+          endDate: gettext("End Date"),
+          cancel: gettext("Cancel"),
+          close: gettext("Close"),
+          apply: gettext("Apply Range"),
+          refresh: gettext("Refresh statistics"),
+          refreshing: gettext("Refreshing statistics"),
+        },
+      };
+    },
+
+    changeToolbarRange(range) {
+      if (range.value !== "custom") {
+        this.selectPredefinedRange(range.value);
         return;
       }
-
-      this.isCompareOpen = !this.isCompareOpen;
-      if (this.isCompareOpen) {
-        this.isRangeOpen = false;
-        this.isMediaTypeOpen = false;
-        this.fitOpenMenus();
-      }
-    },
-
-    toggleMediaTypeDropdown() {
-      this.isMediaTypeOpen = !this.isMediaTypeOpen;
-      if (this.isMediaTypeOpen) {
-        this.isRangeOpen = false;
-        this.isCompareOpen = false;
-        this.fitOpenMenus();
-      }
+      this.startDate = range.startDate;
+      this.endDate = range.endDate;
+      this.selectedRange = this.formatDateRange(range.startDate, range.endDate);
+      this.applyDateFilter();
     },
 
     // Every selectable type, without the "All media" row.
@@ -367,34 +292,14 @@ function dateRangePicker(options = {}) {
       return types.length === this.mediaTypeValues().length ? [] : types;
     },
 
-    isMediaTypeSelected(value) {
-      return value === "all"
-        ? this.selectedMediaTypes.length === 0
-        : this.selectedMediaTypes.includes(value);
-    },
-
     // The one selected type, or "all" when nothing or several are selected.
     singleMediaType() {
       return this.selectedMediaTypes.length === 1 ? this.selectedMediaTypes[0] : "all";
     },
 
-    // Clicking "All media" clears the selection; clicking a type adds or
-    // removes it, so from "All media" the first click selects just that type.
-    selectMediaType(value) {
-      let types;
-      if (value === "all") {
-        types = [];
-      } else if (this.selectedMediaTypes.includes(value)) {
-        types = this.selectedMediaTypes.filter((type) => type !== value);
-      } else {
-        types = [...this.selectedMediaTypes, value];
-      }
+    setMediaTypes(types) {
       const order = this.mediaTypeValues();
-      types.sort((a, b) => order.indexOf(a) - order.indexOf(b));
-      this.selectedMediaTypes = this.normalizeMediaTypes(types);
-      if (value === "all") {
-        this.isMediaTypeOpen = false;
-      }
+      this.selectedMediaTypes = this.normalizeMediaTypes(order.filter(type => types.includes(type)));
       const url = new URL(window.location.href);
       if (this.selectedMediaTypes.length) {
         url.searchParams.set("media-type", StatsMediaMerge.formatMediaTypeParam(this.selectedMediaTypes));
@@ -490,20 +395,6 @@ function dateRangePicker(options = {}) {
         : gettext("Custom range");
     },
 
-    currentRangeSummaryLabel() {
-      if (!this.hasFiniteRange()) {
-        return gettext("All activity");
-      }
-      return this.formatDateRange(this.startDate, this.endDate);
-    },
-
-    comparisonTriggerLabel() {
-      const option = this.comparisonOptions.find(
-        (entry) => entry.value === this.compareMode,
-      );
-      return option ? option.label : gettext("Previous period");
-    },
-
     comparisonSummaryLabel(mode = this.compareMode) {
       if (mode === "none") {
         return "";
@@ -523,13 +414,11 @@ function dateRangePicker(options = {}) {
 
     async selectComparisonMode(mode) {
       if (this.isComparisonDisabled(mode) || this.compareMode === mode) {
-        this.isCompareOpen = false;
         return;
       }
 
       const previousMode = this.compareMode;
       this.compareMode = mode;
-      this.isCompareOpen = false;
       try {
         await this.saveCompareModePreference(mode);
       } catch (error) {
@@ -543,7 +432,6 @@ function dateRangePicker(options = {}) {
     selectPredefinedRange(rangeName) {
       this.selectedRange = rangeName;
       this.updateDatesFromRange(rangeName);
-      this.isRangeOpen = false;
       this.applyDateFilter();
     },
 
@@ -627,22 +515,6 @@ function dateRangePicker(options = {}) {
         return gettext("All activity");
       }
       return this.formatDateRange(range.start, range.end);
-    },
-
-    updateDateRange() {
-      if (this.hasFiniteRange() && parseLocalDate(this.endDate) < parseLocalDate(this.startDate)) {
-        this.endDate = this.startDate;
-      }
-
-      this.customRangeLabel = this.formatDateRange(this.startDate, this.endDate);
-      this.compareMode = this.normalizeCompareMode(this.compareMode);
-    },
-
-    applyCustomRange() {
-      this.customRangeLabel = this.formatDateRange(this.startDate, this.endDate);
-      this.selectedRange = this.customRangeLabel;
-      this.isRangeOpen = false;
-      this.applyDateFilter();
     },
 
     applyDateFilter() {
@@ -899,8 +771,7 @@ function dateRangePicker(options = {}) {
         return;
       }
 
-      this.customRangeLabel = this.formatDateRange(this.startDate, this.endDate);
-      this.selectedRange = this.customRangeLabel;
+      this.selectedRange = this.formatDateRange(this.startDate, this.endDate);
     },
 
     isKnownPredefinedRange(rangeName) {
@@ -941,50 +812,8 @@ function dateRangePicker(options = {}) {
           // banner. All page reloads go through CacheUpdater which guards on
           // data.exists before reloading, preventing blank-page races.
           window.dispatchEvent(new CustomEvent('stats-cache-rebuild-started'));
-
-          // Poll only to know when to stop the button spinner.
-          const maxAttempts = 180;
-          let attempts = 0;
-
-          const pollForCompletion = async () => {
-            attempts += 1;
-            try {
-              const params = new URLSearchParams({
-                cache_type: "statistics",
-                range_name: this.selectedRange,
-              });
-              const statusResponse = await fetch(
-                `/api/cache-status/?${params.toString()}`,
-              );
-
-              if (statusResponse.ok) {
-                const statusData = await statusResponse.json();
-                const stillRefreshing =
-                  statusData.is_refreshing ||
-                  statusData.refresh_scheduled ||
-                  !statusData.exists;
-
-                if (!stillRefreshing || attempts >= maxAttempts) {
-                  this.refreshing = false;
-                } else {
-                  setTimeout(pollForCompletion, 1000);
-                }
-              } else if (attempts >= 5) {
-                this.refreshing = false;
-              } else {
-                setTimeout(pollForCompletion, 1000);
-              }
-            } catch (error) {
-              console.error("Error polling cache status:", error);
-              if (attempts >= 5) {
-                this.refreshing = false;
-              } else {
-                setTimeout(pollForCompletion, 1000);
-              }
-            }
-          };
-
-          setTimeout(pollForCompletion, 1000);
+          this.refreshWaitSignaled = true;
+          this.pollRefreshStatus();
         } else {
           console.error("Failed to refresh statistics");
           this.refreshing = false;

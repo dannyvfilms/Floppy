@@ -228,6 +228,46 @@ class PlexWatchlistSyncItem(models.Model):
         return f"PlexWatchlistSyncItem({self.user.username}, {self.item_id})"
 
 
+class PlexWatchedPush(models.Model):
+    """One watched mark Floppy sent to Plex.
+
+    The audit trail of what Floppy changed, and the echo filter: the mark lands
+    in Plex history, and the history importer skips it rather than recording
+    a second play.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="plex_watched_pushes",
+    )
+    item = models.ForeignKey(
+        "app.Item",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="plex_watched_pushes",
+    )
+    machine_identifier = models.CharField(max_length=255)
+    rating_key = models.CharField(max_length=50)
+    plex_user_uuid = models.CharField(max_length=64, blank=True, default="")
+    plex_user_title = models.CharField(max_length=255, blank=True, default="")
+    pushed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "Plex watched push"
+        verbose_name_plural = "Plex watched pushes"
+        indexes = [
+            models.Index(fields=["user", "machine_identifier", "rating_key"]),
+        ]
+
+    def __str__(self):
+        """Readable representation."""
+        return f"PlexWatchedPush({self.user_id}, {self.rating_key})"
+
+
 class PocketCastsAccount(models.Model):
     """Store Pocket Casts authentication tokens for a user."""
 
@@ -1304,6 +1344,38 @@ class JellyfinAccount(models.Model):
         """Return True when the account appears connected."""
         return bool(self.base_url and self.api_key) and not self.connection_broken
 
+    def current_movie_unplayed_marks(self):
+        """Return manual marks whose local watched state has not moved."""
+        return self.movie_unplayed_marks.filter(
+            local_state_at=models.F("watch_state__updated_at"),
+        )
+
+
+class JellyfinMovieUnplayedMark(models.Model):
+    """One profile's explicit unplayed choice for the current local state."""
+
+    account = models.ForeignKey(
+        JellyfinAccount,
+        on_delete=models.CASCADE,
+        related_name="movie_unplayed_marks",
+    )
+    watch_state = models.ForeignKey("app.WatchState", on_delete=models.CASCADE)
+    local_state_at = models.DateTimeField()
+
+    class Meta:
+        """Keep one mark per local title and Jellyfin connection."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["account", "watch_state"],
+                name="unique_jellyfin_movie_unplayed_mark",
+            ),
+        ]
+
+    def __str__(self):
+        """Identify this mark without loading the related records."""
+        return f"JellyfinMovieUnplayedMark({self.account_id}, {self.watch_state_id})"
+
 
 class CollectionSourceState(models.Model):
     """Track source-specific collection metadata freshness for each user+item."""
@@ -1796,6 +1868,13 @@ class ImportRun(models.Model):
         indexes = [
             models.Index(fields=["user", "-started_at"]),
             models.Index(fields=["user", "status"]),
+            # The write fence asks "is a destructive import running?" by
+            # status and source, with no user: the user indexes cannot answer
+            # that, so every check-in scanned the whole table.
+            models.Index(
+                fields=["status", "source"],
+                name="integration_status_source_idx",
+            ),
         ]
 
     def __str__(self):
@@ -2613,6 +2692,110 @@ class ExternalReference(models.Model):
     def __str__(self):
         """Return a safe readable identity."""
         return f"ExternalReference({self.integration}:{self.external_identity})"
+
+
+class SourcePlaybackEvent(models.Model):
+    """One owner's retained upstream event, including its unresolved or deleted play."""
+
+    IMMUTABLE_ITEM_FIELDS = frozenset({"source_item"})
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, db_index=False
+    )
+    provider = models.CharField(max_length=32)
+    account_key = models.CharField(max_length=255)
+    server_key = models.CharField(max_length=255)
+    event_id = models.CharField(max_length=255, blank=True)
+    delivery_id = models.CharField(max_length=64, blank=True)
+    reference = models.ForeignKey(ExternalReference, on_delete=models.RESTRICT)
+    occurred_at = models.DateTimeField(null=True)
+    duration_seconds = models.PositiveIntegerField(null=True)
+    candidate_provider = models.CharField(max_length=20, blank=True)
+    candidate_series = models.CharField(max_length=500, blank=True)
+    status = models.CharField(max_length=12, default="pending")
+    source_item = models.ForeignKey("app.Item", null=True, on_delete=models.PROTECT)
+    episode_play = models.OneToOneField(
+        "app.Episode", null=True, on_delete=models.SET_NULL, related_name="source_event"
+    )
+    movie_play = models.OneToOneField(
+        "app.MoviePlay",
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="source_event",
+    )
+    anime_play = models.OneToOneField(
+        "app.Anime", null=True, on_delete=models.SET_NULL, related_name="source_event"
+    )
+    original_play_id = models.BigIntegerField(null=True)
+    deleted_at = models.DateTimeField(null=True)
+
+    class Meta:
+        """Upstream IDs have meaning only within their original issuing account."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "provider", "account_key", "server_key", "event_id"],
+                condition=~models.Q(event_id=""),
+                name="source_playback_event_once",
+            ),
+            models.UniqueConstraint(
+                fields=["user", "provider", "account_key", "server_key", "delivery_id"],
+                condition=~models.Q(delivery_id=""),
+                name="source_playback_delivery_once",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["user", "provider", "account_key", "server_key", "status"],
+                name="source_playback_pending_idx",
+            ),
+            models.Index(
+                fields=["candidate_provider", "candidate_series", "status"],
+                name="source_playback_candidate_idx",
+            ),
+        ]
+
+    def __str__(self):
+        """Describe one retained delivery without displaying server identifiers."""
+        return f"{self.provider} playback event {self.pk} ({self.status})"
+
+
+class PlaybackReferenceDecision(models.Model):
+    """Preserve a viewer's explicit change to a server record's destination."""
+
+    IMMUTABLE_ITEM_FIELDS = frozenset({"target_item"})
+
+    reference = models.ForeignKey(ExternalReference, on_delete=models.CASCADE)
+    status = models.CharField(max_length=20)
+    target_item = models.ForeignKey("app.Item", null=True, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        """Describe the owner's decision without exposing their source data."""
+        return f"Playback binding {self.reference_id} ({self.status})"
+
+
+class RestoredPlaybackObservation(models.Model):
+    """A private archive receipt, never used to claim an authenticated delivery."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, db_index=False
+    )
+    media_type = models.CharField(max_length=10)
+    digest = models.CharField(max_length=64)
+    data = models.JSONField()
+    source_identity = models.ForeignKey("app.FloppyIdentity", null=True, on_delete=models.SET_NULL)
+
+    class Meta:
+        """Import an identical archive receipt at most once per viewer."""
+
+        constraints = [
+            models.UniqueConstraint(fields=["user", "digest"], name="restored_user_playback_observation")
+        ]
+
+    def __str__(self):
+        """Describe the archived receipt without exposing an external identifier."""
+        return f"Restored {self.media_type} observation {self.pk}"
 
 
 class UnresolvedExternalReference(models.Model):

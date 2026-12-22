@@ -267,6 +267,17 @@
             </button>
           {% endif %}
 
+          {% if filter_data.show_video_formats %}
+            <button class="flex items-center w-full px-4 py-2 text-left text-sm transition-colors cursor-pointer text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]"
+                    @click="view = 'video_format'; resetSearch()"
+                    type="button">
+              <span class="flex-shrink-0 mr-3">{% translate "Format" %}</span>
+              <span class="ml-auto text-xs text-[var(--color-text-muted)] block min-w-0 truncate max-w-[8rem]"
+                    x-text="videoFormatLabels[video_format] || gettext('Any')"></span>
+              <span class="ml-2">{% include "app/icons/chevron-right.svg" with classes="w-3.5 h-3.5" %}</span>
+            </button>
+          {% endif %}
+
           {% if filter_data.show_authors and filter_data.authors %}
             <button class="flex items-center w-full px-4 py-2 text-left text-sm transition-colors cursor-pointer text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]"
                     @click="view = 'author'; resetSearch()"
@@ -1390,6 +1401,45 @@
                 </span>
               </button>
             </template>
+          </div>
+        </div>
+
+        <div x-show="view === 'video_format'" x-cloak class="p-2">
+          <div class="flex items-center gap-2 px-2 py-1">
+            <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+                    @click="view = 'root'"
+                    type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
+            <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Format" %}</div>
+          </div>
+          <div class="max-h-64 overflow-y-auto">
+            <button hx-trigger="filter-apply"
+                    hx-get="{{ filter_hx_endpoint }}"
+                    hx-target="{{ filter_hx_target }}"
+                    hx-include="#{{ filter_form_id|default:'filter-form' }}"
+                    hx-indicator="#loading-indicator"
+                    class="flex items-center w-full px-4 py-2 text-left text-sm transition-colors cursor-pointer text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]"
+                    @click="video_format = ''; open = false; view = 'root'; setTimeout(() => applyFilterChange('{{ filter_hx_endpoint }}', '{{ filter_hx_target }}', '{{ resolved_filter_form_id }}'), 0); {{ filter_on_change }}"
+                    type="button">
+              <span>{% translate "Any Format" %}</span>
+              <span class="ml-auto" x-show="video_format === ''">
+                {% include "app/icons/checkmark.svg" with classes="w-4 h-4 text-green-400" %}
+              </span>
+            </button>
+            {% for option in filter_data.video_formats %}
+              <button hx-trigger="filter-apply"
+                    hx-get="{{ filter_hx_endpoint }}"
+                      hx-target="{{ filter_hx_target }}"
+                      hx-include="#{{ filter_form_id|default:'filter-form' }}"
+                      hx-indicator="#loading-indicator"
+                      class="flex items-center w-full px-4 py-2 text-left text-sm transition-colors cursor-pointer text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]"
+                      @click="video_format = '{{ option.value }}'; open = false; view = 'root'; setTimeout(() => applyFilterChange('{{ filter_hx_endpoint }}', '{{ filter_hx_target }}', '{{ resolved_filter_form_id }}'), 0); {{ filter_on_change }}"
+                      type="button">
+                <span class="block min-w-0 truncate max-w-[11rem]">{{ option.label }}</span>
+                <span class="ml-auto" x-show="video_format === '{{ option.value }}'">
+                  {% include "app/icons/checkmark.svg" with classes="w-4 h-4 text-green-400" %}
+                </span>
+              </button>
+            {% endfor %}
           </div>
         </div>
 

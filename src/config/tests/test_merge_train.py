@@ -397,6 +397,18 @@ class _FakeGh:
                 }
             }
             return json.dumps({"data": data})
+        if args[:3] == ("api", "--paginate", "--slurp"):
+            number = int(args[3].split("/")[-2])
+            record = next(p for p in self.prs if p["number"] == number)
+            return json.dumps([[
+                {"id": c.get("databaseId", 99), "body": c["body"],
+                 "created_at": c["createdAt"], "updated_at": c.get("updatedAt", c["createdAt"]),
+                 "user": c["author"]}
+                for c in record["comments"]["nodes"]
+            ]])
+        if args[:3] == ("api", "-X", "PATCH") and "/issues/comments/" in args[3]:
+            self.comments.append(args[-1].removeprefix("body="))
+            return json.dumps({"id": 99})
         if args[1].endswith(f"...{LATEST_SHA}"):  # latest's changes since the PR
             return json.dumps(
                 {"files": self.latest_files, "count": len(self.latest_files)}
@@ -637,7 +649,7 @@ UI_FILES = ["frontend/ui/x.jsx", "src/static/ui/chunk-AAAA.js"]
 
 def marker(head, kind, minutes=5, author="o"):
     return {
-        "body": f"<!-- merge-train-ui:{head}:{LATEST_SHA}:{kind} -->",
+        "body": f"<!-- merge-train-ui-v2:{head}:{LATEST_SHA}:{kind} -->",
         "createdAt": _iso(timedelta(minutes=minutes)),
         "author": {"login": author},
     }
@@ -675,7 +687,7 @@ class UiRefreshTests(MainTests):
             ],
         )
         self.assertIn(
-            f"merge-train-ui:{self.HEAD}:{LATEST_SHA}:started", fake.comments[0]
+            f"merge-train-ui-v2:{self.HEAD}:{LATEST_SHA}:started", fake.comments[0]
         )
 
     def test_flag_off_keeps_the_existing_behaviour(self):
@@ -738,12 +750,12 @@ class UiRefreshTests(MainTests):
             (code, fake.updated, self.ui_refresh, fake.comments), (0, [], [], [])
         )
 
-    def test_failed_or_expired_refresh_falls_back_to_the_api_once(self):
+    def test_failed_or_expired_refresh_is_parked_without_api_fallback(self):
         for kind, minutes in (("failed", 5), ("started", 45)):
             with self.subTest(kind):
                 prs = [self.ui_pr(comments=[marker(self.HEAD, kind, minutes)])]
                 _, fake = self.go(prs)
-                self.assertEqual((fake.updated, self.ui_refresh), ([1], []))
+                self.assertEqual((fake.updated, self.ui_refresh), ([], []))
 
     def test_failed_conflicted_refresh_is_parked_like_before(self):
         prs = [self.ui_pr(state="DIRTY", comments=[marker(self.HEAD, "failed")])]
@@ -765,8 +777,19 @@ class UiRefreshTests(MainTests):
         prs = [self.ui_pr(1, comments=[marker(self.HEAD, "failed")]), second]
         self.go(prs, {1: 2, 2: 2})
         self.assertEqual(
-            (self.fake.updated, [r["number"] for r in self.ui_refresh]), ([1], [2])
+            (self.fake.updated, [r["number"] for r in self.ui_refresh]), ([], [2])
         )
+
+    def test_failure_survives_latest_movement_and_legacy_comment_is_reused(self):
+        old = marker(self.HEAD, "failed")
+        old["body"] = old["body"].replace("ui-v2:", "ui:")
+        _, fake = self.go([self.ui_pr(comments=[old])])
+        self.assertEqual(len(self.ui_refresh), 1)
+        self.assertTrue(any(c[:3] == ("api", "-X", "PATCH") for c in fake.calls))
+        failed = marker(self.HEAD, "failed")
+        failed["body"] = failed["body"].replace(LATEST_SHA, "e" * 40)
+        _, fake = self.go([self.ui_pr(comments=[failed])])
+        self.assertEqual((self.ui_refresh, fake.updated, fake.comments), ([], [], []))
 
 
 class WorkflowTests(TestCase):
@@ -783,23 +806,45 @@ class WorkflowTests(TestCase):
     def test_runs_on_events_not_only_on_the_schedule(self):
         """Approval, ready, push and close events advance the queue at once."""
         self.assertLessEqual(
-            {"push", "schedule", "pull_request_target", "workflow_dispatch"},
+            {"push", "schedule", "workflow_dispatch"},
             set(self.triggers),
         )
         self.assertEqual(self.triggers["workflow_run"]["types"], ["completed"])
         self.assertEqual(
             set(self.triggers["workflow_run"]["workflows"]),
-            {"App Tests", "Lint", "Migration Order"},
+            {"App Tests", "Lint", "Migration Order", "PR Signal"},
         )
         gate = self.workflow["jobs"]["merge-train"]["if"]
         self.assertIn("github.event.workflow_run.event == 'pull_request'", gate)
         self.assertNotIn("conclusion", gate)
-        self.assertIn(
-            "auto_merge_enabled", self.triggers["pull_request_target"]["types"]
+
+    def test_pull_request_changes_arrive_through_the_signal(self):
+        """GitHub refuses to start pull_request_target on a public repository."""
+        workflows = _SCRIPT.parents[1] / ".github" / "workflows"
+        loaded = {
+            path.name: yaml.safe_load(path.read_text(encoding="utf-8"))
+            for path in workflows.glob("*.yml")
+        }
+        for name, workflow in loaded.items():
+            self.assertNotIn("pull_request_target", workflow[True], name)
+
+        signal = loaded["pr-signal.yml"]
+        types = signal[True]["pull_request"]["types"]
+        for event in ("auto_merge_enabled", "auto_merge_disabled", "closed"):
+            self.assertIn(event, types)
+        # It runs the pull request's copy, so it must hold nothing worth taking.
+        self.assertEqual(signal["permissions"], {})
+        self.assertNotIn("secrets.", json.dumps(signal["jobs"]))
+        self.assertEqual(
+            loaded["auto-merge-label.yml"][True]["workflow_run"]["workflows"],
+            [signal["name"]],
         )
+        # A closed or unapproved head must still re-plan the queue.
+        env = self.workflow["jobs"]["merge-train"]["steps"][-1]["env"]
+        self.assertIn("workflow_run.name != 'PR Signal'", env["CI_HEAD"])
 
     def test_never_checks_out_pull_request_code(self):
-        """pull_request_target has secrets, so only latest's own code may run."""
+        """workflow_run has secrets, so only latest's own code may run."""
         steps = self.workflow["jobs"]["merge-train"]["steps"]
         for step in steps:
             if str(step.get("uses", "")).startswith("actions/checkout"):

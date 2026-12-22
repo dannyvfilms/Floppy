@@ -50,6 +50,7 @@ SUPPORTED_MEDIA_TYPES = (
     *TITLE_MEDIA_TYPES,
     MediaTypes.SEASON.value,
     MediaTypes.EPISODE.value,
+    MediaTypes.MUSIC.value,
 )
 
 FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
@@ -75,6 +76,32 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
         top_level_key="episode_title",
         placeholder="Episode 1",
         media_types=(MediaTypes.EPISODE.value,),
+    ),
+    "artist_name": CustomMetadataFieldSpec(
+        name="artist_name",
+        label="Artist",
+        placeholder="Enter the artist name",
+        media_types=(MediaTypes.MUSIC.value,),
+    ),
+    "album_title": CustomMetadataFieldSpec(
+        name="album_title",
+        label="Album",
+        placeholder="Enter the album title, or leave blank",
+        media_types=(MediaTypes.MUSIC.value,),
+    ),
+    "track_number": CustomMetadataFieldSpec(
+        name="track_number",
+        label="Track number",
+        widget="number",
+        numeric_value=True,
+        media_types=(MediaTypes.MUSIC.value,),
+    ),
+    "disc_number": CustomMetadataFieldSpec(
+        name="disc_number",
+        label="Disc number",
+        widget="number",
+        numeric_value=True,
+        media_types=(MediaTypes.MUSIC.value,),
     ),
     "original_title": CustomMetadataFieldSpec(
         name="original_title",
@@ -226,6 +253,14 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
         label="Chapters",
         widget="number",
         detail_key="number_of_chapters",
+        numeric_value=True,
+        media_types=(MediaTypes.MANGA.value,),
+    ),
+    "volume_count": CustomMetadataFieldSpec(
+        name="volume_count",
+        label="Volumes",
+        widget="number",
+        detail_key="number_of_volumes",
         numeric_value=True,
         media_types=(MediaTypes.MANGA.value,),
     ),
@@ -494,6 +529,7 @@ MEDIA_TYPE_FIELD_ORDER: dict[str, list[str]] = {
         "end_date",
         "status",
         "chapter_count",
+        "volume_count",
         "authors",
         "publishers",
         "format",
@@ -576,6 +612,16 @@ MEDIA_TYPE_FIELD_ORDER: dict[str, list[str]] = {
         "themes",
         "country",
         "languages",
+    ],
+    MediaTypes.MUSIC.value: [
+        "title",
+        "image_url",
+        "synopsis",
+        "genres",
+        "artist_name",
+        "album_title",
+        "track_number",
+        "disc_number",
     ],
 }
 
@@ -936,75 +982,63 @@ def build_custom_overlay_metadata(base_metadata: dict, item) -> dict:
         merged["details"],
         fallback_max_progress=merged.get("max_progress"),
     )
+    merged["max_progress_volumes"] = manual_max_progress_volumes(
+        item,
+        merged["details"],
+        fallback_max_progress=merged.get("max_progress_volumes"),
+    )
     return merged
 
 
-def _metadata_details_map(metadata) -> dict:
-    details = (metadata or {}).get("details")
-    return details if isinstance(details, dict) else {}
+def set_provider_preference(user, item, media_type, provider):
+    """Persist a viewer's choice together with any first-use shared snapshot."""
+    from app.models import MetadataProviderPreference, Sources
+    from app.services.sync_lock import run_catalog_write
 
-
-def metadata_value_for_field(metadata: dict, field_name: str):
-    """Return the provider payload value for a custom metadata field."""
-    payload = metadata if isinstance(metadata, dict) else {}
-    spec = FIELD_SPECS[field_name]
-
-    if spec.name == IMAGE_FIELD_NAME:
-        image_value = payload.get("image") or ""
-        return "" if image_value == settings.IMG_NONE else image_value
-    if spec.name == "synopsis":
-        return payload.get("synopsis") or ""
-    if spec.top_level_key:
-        return payload.get(spec.top_level_key)
-    if spec.detail_key:
-        return _metadata_details_map(payload).get(spec.detail_key)
-    return ""
-
-
-def snapshot_custom_metadata(item, metadata: dict) -> list[str]:
-    """Persist the current display metadata as the item's Custom provider state."""
-    if not item or not supports_custom_metadata(item) or not isinstance(metadata, dict):
-        return []
-
-    update_fields: list[str] = []
-    manual_metadata = {}
-    details = {}
-
-    def assign(attr_name: str, new_value) -> None:
-        if getattr(item, attr_name) != new_value:
-            setattr(item, attr_name, new_value)
-            update_fields.append(attr_name)
-
-    for spec in field_specs_for_media_type(item.media_type):
-        value = _normalize_stored_value(
-            metadata_value_for_field(metadata, spec.name),
-            spec,
+    def save():
+        if provider == Sources.MANUAL.value and supports_custom_provider(media_type):
+            snapshot_custom_metadata(item)
+        MetadataProviderPreference.objects.update_or_create(
+            user=user, item=item, defaults={"provider": provider}
         )
 
-        if spec.name == IMAGE_FIELD_NAME:
-            assign("image", value or settings.IMG_NONE)
-        elif spec.item_attr:
-            assign(spec.item_attr, value)
+    run_catalog_write(save, "set metadata provider preference")
 
-        if spec.top_level_key and not _is_empty_value(value):
-            manual_metadata[spec.top_level_key] = value
-        if spec.detail_key and not _is_empty_value(value):
-            details[spec.detail_key] = value
 
-    payload = {"details": details} if details else {}
-    payload.update(manual_metadata)
-    assign("manual_metadata", payload)
+def snapshot_custom_metadata(item) -> list[str]:
+    """Initialize the shared Custom snapshot once from stored catalog fields."""
+    if not item or not supports_custom_metadata(item):
+        return []
+    from django.db import transaction
 
-    release_datetime = helpers.extract_release_datetime({"details": details})
-    assign("release_datetime", release_datetime)
+    from app.models import Item
 
-    runtime_value = str(item.runtime or "").strip()
-    runtime_minutes = parse_runtime_to_minutes(runtime_value) if runtime_value else None
-    assign("runtime_minutes", runtime_minutes)
-
-    if update_fields:
-        item.save(update_fields=list(dict.fromkeys(update_fields)))
-    return update_fields
+    with transaction.atomic():
+        stored = Item.objects.select_for_update().get(pk=item.pk)
+        if stored.manual_metadata:
+            item.manual_metadata = stored.manual_metadata
+            return []
+        payload = {"details": {}}
+        for spec in field_specs_for_media_type(stored.media_type):
+            if spec.name == "synopsis":
+                value = stored.synopsis
+            elif spec.name in {"season_title", "episode_title"}:
+                value = stored.title
+            else:
+                value = _get_item_field_value(stored, spec)
+            value = _normalize_stored_value(value, spec)
+            if not _is_empty_value(value):
+                if spec.top_level_key:
+                    payload[spec.top_level_key] = value
+                if spec.detail_key:
+                    payload["details"][spec.detail_key] = value
+        if Item.objects.filter(pk=stored.pk, manual_metadata={}).update(
+            manual_metadata=payload
+        ):
+            item.manual_metadata = payload
+            return ["manual_metadata"]
+        item.refresh_from_db(fields=["manual_metadata"])
+        return []
 
 
 def manual_max_progress(item, details: dict | None = None, fallback_max_progress=None):
@@ -1024,10 +1058,29 @@ def manual_max_progress(item, details: dict | None = None, fallback_max_progress
     return fallback_max_progress
 
 
+def manual_max_progress_volumes(
+    item,
+    details: dict | None = None,
+    fallback_max_progress=None,
+):
+    """Return a manual volume total for manga, or the provider fallback."""
+    if item.media_type != MediaTypes.MANGA.value:
+        return fallback_max_progress
+
+    details = details or {}
+    try:
+        value = details.get("number_of_volumes")
+        if value not in (None, ""):
+            return int(value)
+    except (TypeError, ValueError):
+        pass
+    return fallback_max_progress
+
+
 class ManualMetadataForm(forms.Form):
     """Edit metadata for a manual/custom library item."""
 
-    def __init__(self, *args, item=None, **kwargs):
+    def __init__(self, *args, item=None, partial=False, **kwargs):
         """Build the media-type-specific metadata form for a manual item."""
         self.item = item
         super().__init__(*args, **kwargs)
@@ -1036,11 +1089,37 @@ class ManualMetadataForm(forms.Form):
             return
 
         for spec in field_specs_for_media_type(item.media_type):
+            if (
+                partial
+                and self.is_bound
+                and self.add_prefix(spec.name) not in self.data
+            ):
+                continue
             self.fields[spec.name] = _build_field(spec)
+            if partial and spec.name == "title":
+                self.fields[spec.name].required = False
 
         if not self.is_bound:
             for spec in field_specs_for_media_type(item.media_type):
                 self.initial[spec.name] = initial_value_for_field(item, spec.name)
+            if item.media_type == MediaTypes.MUSIC.value:
+                from app.models import Music
+                from app.services import manual_music
+
+                music = (
+                    Music.objects.filter(item=item)
+                    .select_related("artist", "album", "track")
+                    .first()
+                )
+                if music is not None:
+                    relations = manual_music.music_relations_from_item(
+                        music.user,
+                        item,
+                    )
+                    self.initial["artist_name"] = relations["artist"]
+                    self.initial["album_title"] = relations["album"]
+                    self.initial["track_number"] = relations["track_number"]
+                    self.initial["disc_number"] = relations["disc_number"]
 
     def _clean_field_value(self, spec: CustomMetadataFieldSpec):
         value = self.cleaned_data.get(spec.name)
@@ -1063,33 +1142,6 @@ class ManualMetadataForm(forms.Form):
             setattr(item, attr_name, new_value)
             update_fields.append(attr_name)
 
-    def _build_payload(self) -> tuple[dict, dict]:
-        manual_metadata = {}
-        details = {}
-        for spec in field_specs_for_media_type(self.item.media_type):
-            value = self._clean_field_value(spec)
-
-            if spec.top_level_key and not _is_empty_value(value):
-                manual_metadata[spec.top_level_key] = value
-            if spec.detail_key and not _is_empty_value(value):
-                details[spec.detail_key] = value
-        return manual_metadata, details
-
-    def _sync_item_fields(self, update_fields: list[str]) -> None:
-        for spec in field_specs_for_media_type(self.item.media_type):
-            value = self._clean_field_value(spec)
-
-            if spec.name == "image_url":
-                self._assign_item_value(
-                    "image",
-                    value or settings.IMG_NONE,
-                    update_fields,
-                )
-                continue
-
-            if spec.item_attr:
-                self._assign_item_value(spec.item_attr, value, update_fields)
-
     def _sync_release_datetime(self, details: dict, update_fields: list[str]) -> None:
         release_datetime = helpers.extract_release_datetime({"details": details})
         self._assign_item_value("release_datetime", release_datetime, update_fields)
@@ -1101,23 +1153,176 @@ class ManualMetadataForm(forms.Form):
         )
         self._assign_item_value("runtime_minutes", runtime_minutes, update_fields)
 
-    def save(self):
-        """Persist manual metadata and synced item columns."""
+    def save(self, *, field_names=None, viewer=None):
+        """Merge only the supplied shared fields into the current catalog snapshot."""
         if not self.item or not supports_custom_metadata(self.item):
             return []
+        if field_names is None:
+            field_names = {
+                name for name in self.fields if self.add_prefix(name) in self.data
+            }
+        if not field_names:
+            return []
 
-        item = self.item
+        payload = dict(_manual_metadata_map(self.item))
+        details = dict(_manual_detail_map(self.item))
         update_fields = []
-        manual_metadata, details = self._build_payload()
+        for name in field_names:
+            spec = FIELD_SPECS[name]
+            value = self._clean_field_value(spec)
+            for key, values in (
+                (spec.top_level_key, payload),
+                (spec.detail_key, details),
+            ):
+                if key:
+                    if _is_empty_value(value):
+                        values.pop(key, None)
+                    else:
+                        values[key] = value
+            if name == IMAGE_FIELD_NAME:
+                self._assign_item_value(
+                    "image", value or settings.IMG_NONE, update_fields
+                )
+            elif spec.item_attr:
+                self._assign_item_value(spec.item_attr, value, update_fields)
 
-        self._sync_item_fields(update_fields)
-
-        payload = {"details": details} if details else {}
-        payload.update(manual_metadata)
+        if details or "details" in payload:
+            payload["details"] = details
         self._assign_item_value("manual_metadata", payload, update_fields)
-        self._sync_release_datetime(details, update_fields)
-        self._sync_runtime_minutes(update_fields)
+        if any(
+            FIELD_SPECS[name].detail_key in RELEASE_DATE_DETAIL_KEYS
+            for name in field_names
+        ):
+            self._sync_release_datetime(details, update_fields)
+        if "runtime" in field_names:
+            self._sync_runtime_minutes(update_fields)
 
         if update_fields:
-            item.save(update_fields=list(dict.fromkeys(update_fields)))
+            self.item.save(update_fields=update_fields)
+
+        relation_fields = {
+            "artist_name",
+            "album_title",
+            "track_number",
+            "disc_number",
+        }
+        if (
+            self.item.media_type == MediaTypes.MUSIC.value
+            and relation_fields.intersection(field_names)
+        ):
+            from app.services import manual_music
+
+            music = manual_music.manual_music_for_item(
+                viewer or self._music_owner(),
+                self.item,
+            )
+            if music is None:
+                message = (
+                    "This music entry has no tracked row to attach relationships to."
+                )
+                raise forms.ValidationError(message)
+            current = manual_music.music_relations_from_item(music.user, self.item)
+            artist_name = (
+                self.cleaned_data.get("artist_name")
+                if "artist_name" in field_names
+                else current["artist"]
+            )
+            album_title = (
+                self.cleaned_data.get("album_title")
+                if "album_title" in field_names
+                else current["album"]
+            )
+            track_number = (
+                self.cleaned_data.get("track_number")
+                if "track_number" in field_names
+                else current["track_number"]
+            )
+            disc_number = (
+                self.cleaned_data.get("disc_number")
+                if "disc_number" in field_names
+                else current["disc_number"]
+            )
+            manual_music.attach_manual_music_from_metadata(
+                user=viewer or music.user,
+                music=music,
+                title=self.item.title,
+                artist_name=artist_name,
+                album_title=album_title,
+                track_number=track_number,
+                disc_number=disc_number,
+            )
+            update_fields.append("music_relationships")
         return update_fields
+
+    def _music_owner(self):
+        from app.models import Music
+
+        music = Music.objects.filter(item=self.item).only("user_id").first()
+        return music.user if music is not None else None
+
+
+def save_metadata_form_for_viewer(form, viewer):
+    """Route each submitted field to its current private or shared scope atomically."""
+    from django.core.exceptions import ValidationError
+
+    from app.models import Item, MetadataProviderPreference, Sources
+    from app.services.floppy_identity import identity_for_item
+    from app.services.metadata_fields import write_metadata_override
+    from app.services.sync_lock import run_catalog_write
+
+    def save():
+        item = Item.objects.select_for_update().get(pk=form.item.pk)
+        form.item = item
+        identity = identity_for_item(item)
+        if (
+            (
+                not identity
+                and item.media_type not in {"movie", "tv", "season", "episode", "anime"}
+            )
+            or item.source == Sources.MANUAL.value
+            or MetadataProviderPreference.objects.filter(
+                item=item,
+                user=viewer,
+                provider=Sources.MANUAL.value,
+            ).exists()
+        ):
+            if (
+                "title" in form.fields
+                and form.add_prefix("title") in form.data
+                and not form.cleaned_data["title"]
+            ):
+                message = "Enter a title for shared metadata."
+                raise ValidationError(message)
+            return form.save(viewer=viewer)
+
+        private_names = {
+            "title": "title",
+            "episode_title": "title",
+            "season_title": "title",
+            "synopsis": "description",
+            IMAGE_FIELD_NAME: "episode_thumbnail"
+            if item.media_type == MediaTypes.EPISODE.value
+            else "poster",
+            "release_date": "release_date",
+            "start_date": "release_date",
+            "first_air_date": "release_date",
+            "air_date": "release_date",
+        }
+        changed = []
+        shared = []
+        for name in form.fields:
+            if form.add_prefix(name) not in form.data:
+                continue
+            if field := private_names.get(name):
+                if identity is None:
+                    message = "A permanent title address is needed to save a private display field."
+                    raise ValidationError(message)
+                write_metadata_override(
+                    identity, viewer, field, form._clean_field_value(FIELD_SPECS[name])
+                )
+                changed.append(field)
+            else:
+                shared.append(name)
+        return changed + form.save(field_names=shared, viewer=viewer)
+
+    return run_catalog_write(save, "save scoped metadata fields")

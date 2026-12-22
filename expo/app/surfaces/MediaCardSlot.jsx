@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { shareLink } from '../../../frontend/ui/shareLink';
 import { AccessibilityInfo, FlatList, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Button } from '../../../frontend/ui/Button';
 import { createListTransport } from '../data/listTransport';
+import { identityKey } from '../data/detailTransportCore';
 import { ListsForm } from '../../../frontend/ui/ListsFormView';
 import { MediaCardActionHost } from '../../../frontend/ui/MediaCardActionHost';
 import { MediaCard } from '../../../frontend/ui/MediaCard';
@@ -21,8 +23,10 @@ import { mediaCardPalette, palette, spacing } from '../theme';
 import { renderSelectRowPicker } from './SelectRowPicker';
 import { brightAccent } from './brightAccent';
 import { renderMonthYearWheels, renderNumberWheel, renderTimeWheels } from './TrackDatePanels';
-import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
+import { AdaptivePresentationSheet, renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { trackRailItems } from './TrackPresentation';
+import { withIdentityFooter } from './TrackIdentityFooter';
+import HomeProgress from './HomeProgress';
 import { emitMediaCardChange, subscribeMediaCardChange } from './mediaCardEvents';
 import {
   createTag,
@@ -64,17 +68,6 @@ const signInLabels = {
   body: 'Sign in to your Floppy server to use this action.',
 };
 
-function identityKey(identity) {
-  if (!identity) return '';
-  return [
-    identity.mediaType,
-    identity.source,
-    identity.mediaId,
-    identity.seasonNumber || '',
-    identity.episodeNumber || '',
-  ].join('|');
-}
-
 function actionGlyph(action) {
   if (action.kind === 'drag') return '≡';
   if (action.modal === 'track') return '✎';
@@ -107,7 +100,7 @@ function SignInPrompt() {
   </View>;
 }
 
-const listLabels = {
+export const listLabels = {
   title: 'Lists',
   close: 'Close',
   loading: 'Loading',
@@ -382,6 +375,7 @@ function TrackAction({ action, onClose, railTabs = false, activeTab, onTabChange
   }
 
   return <TrackDialog
+    onShareLink={url => shareLink(url).catch(() => {})}
     open
     embedded
     grouped
@@ -389,6 +383,7 @@ function TrackAction({ action, onClose, railTabs = false, activeTab, onTabChange
       renderMonthYearWheels={renderMonthYearWheels}
       renderTimeWheels={renderTimeWheels}
       renderNumberWheel={renderNumberWheel}
+      renderSheet={renderBrowseSheet}
     railTabs={railTabs}
     activeTab={activeTab}
     onTabChange={onTabChange}
@@ -401,7 +396,10 @@ function TrackAction({ action, onClose, railTabs = false, activeTab, onTabChange
     labels={trackLabels}
     palette={formPalette}
     showHeader={false}
-    tabs={tabs}
+    tabs={withIdentityFooter(tabs, { palette: formPalette, onChanged: async ({ watched }) => {
+      await retryTabs();
+      if (watched) emitMediaCardChange({ identity, source: 'track', tracked: true });
+    } })}
     onChange={change}
     onRetry={() => setAttempt(current => current + 1)}
     onRetryTabs={retryTabs}
@@ -454,7 +452,7 @@ function DiscoverAction({ action, onClose }) {
         onPress={() => setAttempt(current => current + 1)} />
     </View>;
   }
-  return <Text accessibilityRole="status" accessibilityLiveRegion="polite" style={styles.hostBody}>
+  return <Text role="status" accessibilityLiveRegion="polite" style={styles.hostBody}>
     {planning ? `Adding "${vals.title || action.title}" to Planning…` : `Hiding "${vals.title || action.title}" from Discover…`}
   </Text>;
 }
@@ -560,6 +558,7 @@ const SlotCard = React.memo(function SlotCard({
   const onReorder = useCallback(step => handlers.reorder(item, step), [handlers, item]);
   const onReorderDrag = useCallback(event => handlers.drag(item, event), [handlers, item]);
   const onRate = useCallback(score => handlers.rate(item, score), [handlers, item]);
+  const onProgressChange = useCallback(updated => handlers.progressChange(item, updated), [handlers, item]);
   const onLayout = useCallback(event => handlers.layout(item, event), [handlers, item]);
   const onAction = useCallback(action => handlers.runAction(action, model.title), [handlers, model.title]);
   const onStatus = useCallback(status => handlers.changeStatus({ ...item, model }, status), [handlers, item, model]);
@@ -580,12 +579,18 @@ const SlotCard = React.memo(function SlotCard({
   return <View onLayout={onLayout}
     style={[dragging && styles.draggingCard, !dragging && dropTarget && styles.dropTarget]}>
     {card}
+    {item.progress && !selectionMode && !readOnly ? <View style={styles.cardProgress}>
+      <HomeProgress progress={item.progress} identity={model.identity} phoneButtons
+        onProgressChange={onProgressChange} />
+    </View> : null}
   </View>;
 });
 
 
 export default function MediaCardSlot({
   items = [],
+  onProgressUpdate,
+  onRate,
   onOpenDetail,
   onOpenLink,
   readOnly = false,
@@ -623,7 +628,14 @@ export default function MediaCardSlot({
   const layouts = useRef({});
   const columns = width >= 760 ? 4 : width >= 560 ? 3 : 2;
   // The library page sizes cards like the web grid: three compact columns on a phone.
-  const library = gridLayout === 'library' ? libraryGridLayout(width, mobileGridLayout) : null;
+  // The scroll view may extend under a rail. Size the cards and the
+  // FlatList's column count from the same usable width after Screen padding.
+  const content = StyleSheet.flatten(scrollProps?.contentContainerStyle) || {};
+  const side = key => content[key] ?? content.paddingHorizontal ?? content.padding ?? 0;
+  const available = virtualized
+    ? (listWidth || width) - side('paddingLeft') - side('paddingRight')
+    : listWidth || undefined;
+  const library = gridLayout === 'library' ? libraryGridLayout(width, mobileGridLayout, available) : null;
   const cardWidth = cardWidthProp || (library
     ? library.width
     : Math.min(180, Math.max(120, (width - 32 - (columns - 1) * spacing.md) / columns)));
@@ -652,6 +664,9 @@ export default function MediaCardSlot({
     if (!hasMediaCardTransport()) return;
     try {
       await saveScore(item.model.identity, score);
+      // The host surface may need the saved rating (Home reloads the row the
+      // card came from, so a filtered row drops the item just rated).
+      try { await onRate?.(item, score); } catch (error) { /* the rating itself saved */ }
     } catch (error) {
       setRatings(current => {
         const next = { ...current };
@@ -762,7 +777,7 @@ export default function MediaCardSlot({
   // Card callbacks go through a ref to this render's functions, so the
   // handlers object never changes and memoized cards skip unrelated renders.
   const latest = useRef(null);
-  latest.current = { onOpenDetail, onOpenLink, onToggleSelection, runAction, changeStatus, reorder, handleReorderDrag, rate };
+  latest.current = { onOpenDetail, onOpenLink, onToggleSelection, onProgressUpdate, runAction, changeStatus, reorder, handleReorderDrag, rate };
   const handlers = useMemo(() => ({
     hasOpen: () => !!latest.current.onOpenDetail,
     hasLink: () => !!(latest.current.onOpenLink || latest.current.onOpenDetail),
@@ -776,6 +791,7 @@ export default function MediaCardSlot({
     reorder: (item, step) => latest.current.reorder(item, step),
     drag: (item, event) => latest.current.handleReorderDrag(item, event),
     rate: (item, score) => latest.current.rate(item, score),
+    progressChange: (item, updated) => latest.current.onProgressUpdate?.(item, updated),
     layout: (item, event) => { layouts.current[item.key] = event.nativeEvent.layout; },
   }), []);
 
@@ -857,9 +873,6 @@ export default function MediaCardSlot({
     // anchors keep working, and its images already load lazily).
     // The column count matches the wrapping grid at this width, so the layout
     // is unchanged.
-    const content = StyleSheet.flatten(scrollProps?.contentContainerStyle) || {};
-    const side = key => content[key] ?? content.paddingHorizontal ?? content.padding ?? 0;
-    const available = (listWidth || width) - side('paddingLeft') - side('paddingRight');
     const columns = Math.max(1, Math.floor((available + gridGap + 0.5) / (cardWidth + gridGap)));
     return <>
       <FlatList
@@ -888,7 +901,8 @@ export default function MediaCardSlot({
   }
 
   return <>
-    <View style={[styles.grid, { gap: gridGap }]}>
+    <View style={[styles.grid, { gap: gridGap }]}
+      onLayout={library ? event => setListWidth(event.nativeEvent.layout.width) : undefined}>
       {orderedItems.map((item, index) => renderCard(item, index))}
     </View>
     {errorText}
@@ -898,6 +912,8 @@ export default function MediaCardSlot({
 
 const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  // The library quick-progress changer under its card (LibraryGrid items only).
+  cardProgress: { marginTop: 8, alignItems: 'center', justifyContent: 'center' },
   list: { flex: 1 },
   // Rows are spaced by the grid gap, not the page's section gap.
   listContent: { gap: 0, rowGap: 0 },
