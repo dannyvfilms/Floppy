@@ -47,10 +47,10 @@ export function RatingSheet({
   // body's first line because Dialog's header carries only the title.
   if (onPrimary) return <Dialog open={open} title={title} closeLabel={closeLabel} onClose={requestClose} palette={palette}
     actions={footer || <View style={styles.dialogFooter}>
-      <Button label={cancelLabel} tone="ghost" size="base" disabled={primaryBusy} onPress={requestClose}
+      <Button label={cancelLabel} tone="ghost" disabled={primaryBusy} onPress={requestClose}
         palette={{ ...palette, ghost: { background: 'transparent', pressed: palette.surfaceStrong,
           hovered: palette.surfaceStrong, text: palette.textSecondary, border: 'transparent' } }} />
-      <Button label={primaryLabel} pendingLabel={primaryPendingLabel} size="base" palette={palette} busy={primaryBusy}
+      <Button label={primaryLabel} pendingLabel={primaryPendingLabel} palette={palette} busy={primaryBusy}
         disabled={primaryBusy || primaryDisabled} onPress={onPrimary} />
     </View>}>
     {subtitle ? <Text style={[styles.subtitle, { color: palette.textMuted }]}>{subtitle}</Text> : null}
