@@ -40,6 +40,9 @@ dependencies = [
     "unidecode==1.4.0",
     "psnawp==2.0.0",
     "zeroconf==0.154.0",
+    "httpx[http2]==0.28.1",
+    "pyjwt[crypto]==2.15.1",
+    "google-auth==2.63.7",
 ]
 
 [dependency-groups]

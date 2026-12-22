@@ -3,6 +3,8 @@
 // detailTransportCore.js.
 import { metadataFieldRequest, resolveFloppyActionPath } from '../../../frontend/ui/floppyIdentity.js';
 import { getActiveAuthSession } from './authSession';
+import { notifyPlaybackChanged } from './playbackTransport';
+import { personalMediaRequest, videoGamePath, videoGameRequest } from '../../../frontend/ui/detailSecondaryModel';
 import { formatUserDate, loadDatePreferences } from './userDate.js';
 import {
   activitySessionQuery,
@@ -25,6 +27,19 @@ function call(path, options) {
     return Promise.reject(new Error('Sign in to your Floppy server to load this page.'));
   }
   return session.request(path, options);
+}
+
+export function searchVideoGames(query) {
+  return call(`/api/v1/library/bulk/video-game/?q=${encodeURIComponent(query)}`);
+}
+
+export function changeVideoGame(video, mode, choice) {
+  return call(videoGamePath(video), videoGameRequest(mode, choice));
+}
+
+export function personalAction(action, source, data) {
+  const { path, options } = personalMediaRequest(action, source, data);
+  return call(path, options);
 }
 
 export function submitFloppyAction(path, payload) {
@@ -228,8 +243,10 @@ export async function loadCheckIn(identity) {
 }
 
 /** Run one Check-in action (start, resume, pause, finish, stop, cancel, log_play); returns the new actions. */
-export function runCheckIn(identity, action) {
-  return call(`${mediaPath(identity)}/checkin/`, { method: 'POST', body: { action } });
+export async function runCheckIn(identity, action) {
+  const result = await call(`${mediaPath(identity)}/checkin/`, { method: 'POST', body: { action } });
+  notifyPlaybackChanged();
+  return result;
 }
 
 const NO_SCORES = { chips: [], graphs: {}, gameLengths: null };
