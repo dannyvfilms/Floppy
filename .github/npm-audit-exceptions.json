@@ -1,3 +1,11 @@
 {
-  "exceptions": []
+  "exceptions": [
+    {
+      "advisory": "GHSA-rwwr-mcmf-whxp",
+      "package": "plist",
+      "expires": "2027-01-20",
+      "approved": "Daniel, 2026-12-21, in the PR #2442 session",
+      "reason": "Uncontrolled recursion in plist's binary property-list parser (fixed in plist 6). plist reaches Expo only through simple-plist, xcode and @expo/config-plugins, which read the project's own Info.plist and entitlements at build time; no untrusted input is parsed and nothing ships in the app. plist 6 is ESM-only and simple-plist still requires ^3, so an override would risk breaking Expo builds. Remove this exception when Expo's tooling moves to a patched plist."
+    }
+  ]
 }
