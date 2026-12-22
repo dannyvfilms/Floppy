@@ -32,6 +32,7 @@ export {
   customValuesPayload,
   emptyCopyValues,
   entryPayload,
+  gamePlatformOptionsFromPayload,
   hasMoreFromPayload,
   mediaTypeColorsFromPayload,
   totalFromPayload,

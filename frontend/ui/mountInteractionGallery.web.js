@@ -1,15 +1,20 @@
-// The scanned revision only supplies data. Bundle the checkout's production modules.
+// Draws one family's live examples inside the dashboard's isolated frame. The
+// dashboard sends the family and theme, and gets the drawn height back.
 import { createElement } from 'react';
 import { mountRoot } from '../settings/root';
 import { readThemePalette } from '../providers/transport.web';
-import { InteractionExplorer } from './InteractionGallery';
+import { setIconRenderer } from './Icon';
+import { Icon } from './IconRenderer.web.jsx';
+import { InteractionGallery } from './InteractionGallery';
 import { MarkdownPreview } from './MarkdownPreview';
 
+setIconRenderer((spec, options) => createElement(Icon, { spec, ...options }));
 const host = document.getElementById('gallery');
-const palette = readThemePalette();
 let unmount;
-window.showInventory = report => {
+window.showFamily = (family, theme) => {
   unmount?.();
-  unmount = mountRoot(host, createElement(InteractionExplorer, { report, palette, Preview: MarkdownPreview }));
+  document.documentElement.className = theme;
+  unmount = mountRoot(host, createElement(InteractionGallery, { family, palette: readThemePalette(), Preview: MarkdownPreview }));
 };
-window.showInventory(parent.dashboardInventory);
+new ResizeObserver(() => parent.galleryHeight?.(host.scrollHeight)).observe(host);
+parent.galleryReady?.();

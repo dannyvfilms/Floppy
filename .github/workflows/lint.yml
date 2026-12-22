@@ -31,6 +31,9 @@ jobs:
         with:
           node-version: "22"
 
+      # Technical results only. Design review is separate
+      # (design-acceptance.yml), so a pending maintainer approval never
+      # reads as a lint failure.
       - name: Set up uv
         uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
         with:
@@ -63,7 +66,7 @@ jobs:
         run: |
           # Review enforcement changes independently. A feature must pass the
           # existing rules without changing the checker in the same diff.
-          if ! git diff --quiet "$UI_ARCH_BASE" HEAD -- scripts/ui_patterns.mjs scripts/ui_template_controls.py scripts/check_ui_architecture.mjs &&
+          if ! git diff --quiet "$UI_ARCH_BASE" HEAD -- scripts/ui_review.mjs scripts/ui_patterns.mjs scripts/ui_design.mjs scripts/ui_template_controls.py scripts/check_ui_architecture.mjs .github/workflows/design-acceptance.yml &&
              ! git diff --quiet "$UI_ARCH_BASE" HEAD -- frontend expo/app expo/App.js src/templates; then
             echo "::error::Separate UI policy changes from feature changes. Run npm run ui:find for the existing owners."
             exit 1

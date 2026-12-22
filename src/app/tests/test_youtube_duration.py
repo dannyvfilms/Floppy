@@ -82,6 +82,74 @@ class YouTubeDurationTests(TestCase):
         self.assertEqual(video.progress, 750)
         self.assertEqual(video.duration_evidence, ["takeout_interval"])
 
+    def test_recorded_positions_replace_profile_estimates_after_sync(self):
+        completed = self.play(
+            "completed", 1928, from_history_sync=True, progress=1928,
+            estimated_seconds=460, duration_evidence=["profile_gap"],
+            window_start=self.start, window_end=self.start + timedelta(minutes=15),
+        )
+        partial = self.play(
+            "partial", 1801, from_history_sync=True, progress=612,
+            estimated_seconds=482, duration_evidence=["profile_gap"],
+        )
+        self.assertEqual(self.reconcile(completed, partial), 2)
+        self.assertEqual([self.duration(p) for p in (completed, partial)], [1928, 612])
+        self.assertEqual(completed.duration_evidence, ["resume_position"])
+        self.assertEqual(partial.duration_evidence, ["resume_position"])
+        self.assertEqual(self.reconcile(completed, partial), 0)
+
+    def test_reconciled_position_ignores_sync_window(self):
+        play = self.play(
+            "long", 1928, from_history_sync=True, progress=1928,
+            window_start=self.start, window_end=self.start + timedelta(minutes=15),
+        )
+        self.reconcile(play)
+        self.assertEqual(self.duration(play), 1928)
+        self.assertEqual(play.duration_evidence, ["resume_position"])
+
+    def test_short_livestream_replay_uses_its_position_but_a_long_one_does_not(self):
+        partial = self.play("replay-partial", 1531, kind="archive", progress=153,
+                            from_history_sync=True)
+        full = self.play("replay-full", 1531, 3600, kind="archive", progress=1531,
+                         from_history_sync=True)
+        marathon = self.play("replay-marathon", 59566, 7200, kind="archive",
+                             progress=59566, from_history_sync=True)
+        self.reconcile(partial, full, marathon)
+        self.assertEqual([self.duration(p) for p in (partial, full)], [153, 1531])
+        self.assertEqual(full.duration_evidence, ["resume_position"])
+        # Never credited as watched; with no viewing profile it is unknown.
+        self.assertLess(self.duration(marathon) or 0, 600)
+        self.assertNotIn("resume_position", marathon.duration_evidence)
+
+    def test_short_replay_position_stops_at_a_later_media_server_play(self):
+        replay = self.play("replay-bounded", 900, kind="archive", progress=900,
+                           from_history_sync=True, observed_started_at=self.start)
+        Movie.objects.create(
+            item=Item.objects.create(media_id="m1", title="Movie", source=Sources.TMDB,
+                                     media_type=MediaTypes.MOVIE),
+            user=self.user, status="Completed", entry_source="jellyfin",
+            start_date=self.start + timedelta(seconds=60),
+            end_date=self.start + timedelta(seconds=3600),
+        )
+        self.reconcile(replay)
+        self.assertEqual(self.duration(replay), 60)
+        self.assertEqual(replay.duration_evidence, ["resume_position", "other_video"])
+
+    def test_recorded_position_respects_anchored_history_order(self):
+        observation = {
+            "history_observed_at": self.start + timedelta(hours=2),
+            "history_day": timezone.localtime(self.start).date(),
+            "from_history_sync": True,
+        }
+        first = self.play("first", 60, history_order=3, observed_started_at=self.start,
+                          observed_seconds=10, **observation)
+        middle = self.play("middle", 1800, 60, progress=1000, history_order=2, **observation)
+        last = self.play("last", 60, 120, history_order=1, observed_seconds=1,
+                         observed_started_at=self.start + timedelta(seconds=120), **observation)
+        self.reconcile(first, middle, last)
+        self.assertEqual(self.duration(middle), 110)
+        self.assertEqual(middle.duration_evidence, ["resume_position", "history_order_window"])
+
     def test_observed_zero_and_overlap_have_priority_over_runtime(self):
         first = self.play("overlap", 1800, observed_seconds=3100, progress=99, takeout=True)
         zero = self.play("zero", 60, 30, observed_seconds=0, takeout=True)
@@ -162,6 +230,13 @@ class YouTubeDurationTests(TestCase):
         self.assertEqual(metrics["effective_changed"], 0)
         invalidate.assert_not_called()
         self.assertEqual(self.duration(play), 900)
+
+    @patch("app.statistics_cache.invalidate_statistics_days")
+    def test_reported_position_refreshes_statistics_even_when_seconds_match(self, invalidate):
+        play = self.play("reported-position", 900, progress=500, estimated_seconds=500,
+                         duration_evidence=["profile_gap"])
+        self.reconcile(play)
+        invalidate.assert_called_once_with(self.user.pk, {"20260910"}, reason="youtube_duration_evidence")
 
     def sessions(self):
         """Nine earlier sessions of 20 minutes each, with 10 minute gaps."""
@@ -253,3 +328,103 @@ class YouTubeDurationTests(TestCase):
         state.refresh_from_db()
         self.assertEqual(state.last_cursor_item_id, 0)
         self.assertIsNotNone(state.next_run_after)
+
+    def test_live_edge_position_is_not_elapsed_playback(self):
+        stream = self.play("live-edge", 59566, kind="live", progress=59566,
+                           from_history_sync=True, history_order=75)
+        self.assertIsNone(self.duration(stream))
+        self.reconcile(stream)
+        self.assertIsNone(self.duration(stream))
+        self.assertEqual(stream.progress, 59566)
+        self.assertEqual(stream.duration_evidence, ["unknown"])
+
+    def test_reconciliation_reports_effective_and_evidence_only_changes(self):
+        stream = self.play("legacy-live", 59566, kind="live", progress=59566,
+                           estimated_seconds=59566, duration_evidence=["position"])
+        self.play("measured", 600, observed_seconds=720)
+        self.play("zero", 600, observed_seconds=0)
+        self.play("regular", 600, window_start=self.start,
+                  window_end=self.start + timedelta(seconds=100))
+        metrics = Counter()
+        reconcile_days(self.user.pk, {_day(stream)}, metrics=metrics)
+        self.assertEqual(metrics["plays_examined"], 4)
+        self.assertEqual(metrics["effective_changed"], 1)
+        self.assertEqual(metrics["to_unknown"], 0)
+        self.assertEqual(metrics["seconds_added"], 500)
+        self.assertEqual(metrics["evidence_only"], 3)
+        self.assertEqual(metrics["dates_invalidated"], 1)
+
+    def test_live_edge_respects_sync_window_and_measured_playback(self):
+        window = {"window_start": self.start, "window_end": self.start + timedelta(minutes=15)}
+        stream = self.play("live-edge", 59566, kind="live", progress=59566,
+                           from_history_sync=True, **window)
+        measured = self.play("measured", 600, observed_seconds=1800, **window)
+        self.reconcile(stream, measured)
+        self.assertLessEqual(self.duration(stream) or 0, 900)
+        self.assertEqual(self.duration(measured), 1800)
+
+    def test_sparse_channel_estimates_can_change_with_new_measurements(self):
+        for number, seconds in enumerate((2, 5)):
+            play = self.play(f"prior-{number}", 59566, -86400 * (number + 1),
+                             kind="live", observed_seconds=seconds)
+            Video.objects.filter(pk=play.video_id).update(channel="Example")
+        stream = self.play("new", 59566, kind="live", progress=59566)
+        Video.objects.filter(pk=stream.video_id).update(channel="Example")
+        self.reconcile(stream)
+        self.assertIsNotNone(self.duration(stream))
+        self.assertLess(self.duration(stream), 10)
+        self.assertIn("profile_duration", stream.duration_evidence)
+
+    def test_sparse_channel_is_weighted_with_a_broader_profile(self):
+        for number, seconds in enumerate((2, 5, *([1000] * 8))):
+            play = self.play(f"sample-{number}", 59566, -86400 * (number + 1),
+                             kind="live", observed_seconds=seconds)
+            if number < 2:
+                Video.objects.filter(pk=play.video_id).update(channel="Example")
+        stream = self.play("weighted", 59566, kind="live", progress=59566)
+        Video.objects.filter(pk=stream.video_id).update(channel="Example")
+        self.reconcile(stream)
+        self.assertEqual(self.duration(stream), 889)
+        self.assertEqual(stream.duration_evidence, ["profile_duration"])
+
+    def test_ordered_history_uses_real_anchors_without_using_sync_timestamps(self):
+        observation = {
+            "history_observed_at": self.start + timedelta(hours=2),
+            "history_day": timezone.localtime(self.start).date(),
+            "from_history_sync": True,
+        }
+        first = self.play("first", 59566, kind="live", history_order=3,
+                          observed_started_at=self.start, observed_seconds=10, **observation)
+        middle = self.play("middle", 59566, 3600, kind="live", history_order=2,
+                           progress=59566, **observation)
+        last = self.play("last", 59566, 7200, kind="live", history_order=1,
+                         observed_started_at=self.start + timedelta(seconds=100),
+                         observed_seconds=1, **observation)
+        for number in range(8):
+            self.play(f"profile-{number}", 59566, -86400 * (number + 1),
+                      kind="live", observed_seconds=420)
+        self.reconcile(first, middle, last)
+        self.assertEqual(self.duration(middle), 90)
+        self.assertIn("history_order_window", middle.duration_evidence)
+
+    def test_delayed_sync_does_not_cap_measured_or_long_form_playback(self):
+        window = {"window_start": self.start, "window_end": self.start + timedelta(hours=4)}
+        documentary = self.play("documentary", 3 * 3600, from_history_sync=True, **window)
+        measured = self.play("measured", 600, observed_seconds=1200, **window)
+        self.reconcile(documentary, measured)
+        self.assertEqual(self.duration(documentary), 3 * 3600)
+        self.assertEqual(self.duration(measured), 1200)
+
+    def test_video_history_payload_separates_runtime_watch_and_position(self):
+        from app.history_entry_builders import _build_video_play_entry
+
+        play = self.play("overrun", 600, progress=200, observed_seconds=720)
+        payload = _build_video_play_entry(play)["video_history"]
+        self.assertEqual(payload["published_runtime_seconds"], 600)
+        self.assertEqual(payload["watch_seconds"], 720)
+        self.assertEqual(payload["resume_seconds"], 200)
+        self.assertFalse(payload["is_estimate"])
+        live = self.play("live", 59566, kind="live", observed_seconds=0)
+        payload = _build_video_play_entry(live)["video_history"]
+        self.assertIsNone(payload["published_runtime_seconds"])
+        self.assertEqual(payload["watch_seconds"], 0)

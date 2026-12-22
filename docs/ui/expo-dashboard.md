@@ -23,38 +23,32 @@ reaches `latest` appears on the open page within a few seconds. Use Python 3, No
 
 The script is `scripts/expo_dashboard.py` with its page in `scripts/expo_dashboard.template.html`.
 
-## Component gallery and interaction inventory
+## Components
 
-Open the disclosure below the summary. Start with a family, choose a screen,
-then switch between candidates and canonical sites. The dashboard shows the
-owner, example, matching files, source lines and platform reach. A candidate
-is a place to inspect. Inferred screens share a register with a page root or
-a parent template. A shared file counts once in the global total and can
-appear on several screens. Use **unplaced** for missing ownership links.
-The same data is available through `npm run --silent ui:inventory -- --json`.
+The **Components** tab shows one shared component family at a time:
 
-The report scans the selected ref as data. The gallery always bundles this
-checkout’s React components and browser styles. Reload the served page or
-regenerate the snapshot after changing those modules. The report never
-executes code from the selected ref. Live inventory changes reset demo values.
+- **Live example**: the real component from this checkout, in its tones, sizes and states, on the dark or light theme.
+  Nothing is saved.
+- **Uses that still take their look from the screen**: how many uses pass a palette, colour or style, by component.
+  Press a component to list the files. Choices a component offers itself (`tone`, `size`, `variant`) do not count.
+- **Rule**: the design contract that decides how it looks, read from the file that defines it.
+- **No rule yet**: shared components that several files restyle and no contract describes.
 
-The `gallery` property in the interaction catalog identifies the matching
-example. Choose a family to open it or switch examples directly. From `expo/`
-run `EXPO_PUBLIC_INTERACTION_PREVIEW=group npx expo start` in development.
-Use `rating` or `feedback` to start in a different example. The native route
-uses AppFrame and Screen with real insets. Standalone mode omits the signed-in
-shell and is unsuitable for page comparisons.
+The goal for each count is zero: the component and its contract decide, and one change there reaches every screen.
+A count includes uses that only pass the theme through, because the screen could still change it.
 
-| Example | Try |
-| --- | --- |
-| group | Clear the required name, change visibility, lock and unlock editing. |
-| rating | Select a half star, clear the rating, format notes and preview the draft. |
-| feedback | Retry after an error and switch among saving, saved and ready states. |
+`scripts/ui_library.mjs` does the counting. It reads the chosen ref as data and never runs it, while the examples and
+rules always come from this checkout. For hand-built controls that bypass a component, use `npm run ui:inventory`.
 
-These are local examples. Verify actual network writes, permission gates,
-theme variants and device poses on the owning screen. Keep new examples in
-`frontend/ui/InteractionGallery.jsx`, add the catalog mapping and exercise
-both hosts. The inventory is a developer tool and never enters app data.
+To add a live example, extend `frontend/ui/InteractionGallery.jsx` and set `gallery` on the family in
+`docs/ui/architecture-registry.json` (presentation records are listed in the page's `LIVE`). Pass values and the
+theme only: an example that needs styling shows a gap in the component.
+
+The same examples run on a device in development. From `expo/`:
+
+```bash
+EXPO_PUBLIC_INTERACTION_PREVIEW=action npx expo start
+```
 
 ## What the bars mean
 
@@ -100,8 +94,8 @@ The rule is repeated in [the register's maintenance section](component-register.
 
 - Sizes count non-comment lines. Components are detected from imports and JSX, not by running the app.
 - The tree stops at another page's screen, so shared screen helpers are listed once under the page that owns them.
-- Server controls enter the interaction inventory. Page conversion bars still measure
+- Page conversion bars still measure
   the native tree only. Conditional templates and dynamic imports require review.
 - Sign-offs come from the ref being read. A line added on a branch shows after it reaches `latest`,
   or immediately with `--worktree` on that branch.
-- The component gallery and inventory remain useful after native sign-off.
+- The Components tab stays useful after native sign-off.

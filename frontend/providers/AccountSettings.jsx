@@ -3,9 +3,7 @@ import { StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { Button } from '../ui/Button';
 import { Chip } from '../settings/Chip';
 import { isLightTheme, toneText } from '../settings/statusTones';
-import { SelectField } from '../ui/SelectField';
-import { SettingsCard } from '../settings/SettingsCard';
-import { TextField } from '../ui/TextField';
+import { GroupBody, GroupNote, GroupedSelectRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
 
 const defaultPalette = {
   background: '#18181b',
@@ -66,23 +64,16 @@ function statusPalette(colors, tone) {
   return { ...colors, badgeBackground: colors.surface };
 }
 
-function FieldControl({ field, value, onChange, colors }) {
-  const common = {
-    id: field.name,
-    name: field.name,
-    label: field.label,
-    disabled: field.disabled,
-    required: field.required,
-    palette: colors,
-  };
+function FieldRow({ field, value, onChange, colors }) {
   if (field.type === 'select') {
-    return <SelectField {...common} value={value ?? field.value ?? field.options?.[0]?.value}
-      options={field.options || []} help={field.help}
-      onChange={event => onChange(event.target.value)} />;
+    return <GroupedSelectRow id={field.name} name={field.name} label={field.label} palette={colors}
+      value={value ?? field.value ?? field.options?.[0]?.value} options={field.options || []}
+      disabled={field.disabled} help={field.help} onChange={event => onChange(event.target.value)} />;
   }
-  return <TextField {...common} type={field.type || 'text'} value={value}
-    placeholder={field.placeholder} help={field.help} maskedPreview={field.maskedPreview}
-    autoComplete="off" onChangeText={onChange} />;
+  return <GroupedTextRow id={field.name} label={field.label} value={value} onChangeText={onChange}
+    placeholder={field.placeholder} help={field.help} masked={field.maskedPreview} secure={field.type === 'password'}
+    keyboardType={field.type === 'url' ? 'url' : undefined} editable={!field.disabled}
+    autoComplete="off" autoCapitalize="none" palette={colors} />;
 }
 
 /**
@@ -183,18 +174,17 @@ export function AccountSettings({
     }
   }
 
-  const cards = { ...colors, background: colors.surfaceStrong };
-  return <><SettingsCard title={model.title || 'Account connection'} badge={status}
-    palette={statusPalette(cards, tone)}>
-    {model.description ? <Text style={[styles.copy, { color: colors.textSecondary }]}>{model.description}</Text> : null}
-    {model.badges?.length ? <View style={styles.badges}>{model.badges.map(badge =>
-      <Chip key={badge.label} label={badge.label} palette={statusPalette(colors, badge.tone)} />)}</View> : null}
-    {model.summary?.url || model.summary?.lastSync ? <Text style={[styles.copy, { color: colors.textMuted }]}>
-      {[model.summary.url, model.summary.lastSync].filter(Boolean).join(' • ')}
-    </Text> : null}
-    {model.summary?.error ? <Text accessibilityRole="alert" style={[styles.copy, { color: colors.danger }]}>{model.summary.error}</Text> : null}
-    {model.instances?.length ? <View style={styles.instances}>
-      {model.instances.map(instance => <View key={instance.id} style={[styles.instance, { borderColor: colors.border }]}>
+  const fields = showForm ? (model.fields || []) : [];
+  const summary = [model.summary?.url, model.summary?.lastSync].filter(Boolean).join(' • ');
+
+  return <View style={styles.stack}>
+    <RowGroup title={model.title || 'Account connection'} palette={colors} intro={[model.description, model.instances?.length ? '' : message].filter(Boolean).join(' ') || null}
+      accessory={<Chip label={status} palette={statusPalette(colors, tone)} />}>
+      {model.badges?.length ? <GroupBody key="badges" style={styles.badges}>{model.badges.map(badge =>
+        <Chip key={badge.label} label={badge.label} palette={statusPalette(colors, badge.tone)} />)}</GroupBody> : null}
+      {summary ? <GroupBody key="summary"><Text style={[styles.copy, { color: colors.textMuted }]}>{summary}</Text></GroupBody> : null}
+      {model.summary?.error ? <GroupBody key="summary-error"><Text accessibilityRole="alert" style={[styles.copy, { color: colors.danger }]}>{model.summary.error}</Text></GroupBody> : null}
+      {(model.instances || []).map(instance => <GroupBody key={instance.id} style={styles.instance}>
         <View style={styles.instanceHeading}>
           <Text style={[styles.instanceName, { color: colors.text }]}>{instance.name}</Text>
           <Chip label={instance.connected ? labels.connected : labels.disconnectedStatus}
@@ -214,15 +204,14 @@ export function AccountSettings({
               onPress={() => disconnect(instance.id)} palette={buttons} />
           </View>
         </View>
-      </View>)}
-    </View> : <Text style={[styles.copy, { color: colors.textSecondary }]}>{message}</Text>}
+      </GroupBody>)}
+    </RowGroup>
     {formContent || null}
-    {showForm ? <View style={styles.fields}>
-      {editingInstance ? <Text style={[styles.instanceName, { color: colors.text }]}>{editingInstance.name}</Text> : null}
-      {(model.fields || []).map(field => <FieldControl key={`${editingId || 'new'}-${field.name}`}
+    {fields.length ? <RowGroup title={editingInstance?.name} palette={colors}>
+      {fields.map(field => <FieldRow key={`${editingId || 'new'}-${field.name}`}
         field={editingId && field.name === 'api_key' ? { ...field, required: false } : field}
         value={values[field.name]} onChange={value => change(field.name, value)} colors={colors} />)}
-    </View> : null}
+    </RowGroup> : null}
     {showForm ? <View style={styles.actions}>
       <Button label={pending === 'connect' ? labels.saving : (editingId ? labels.saveConnection : (model.submitLabel || (editing || model.saved ? labels.reconnect : labels.connect)))}
         busy={pending === 'connect'} width="full" disabled={Boolean(pending)} onPress={submit} palette={buttons} />
@@ -237,26 +226,23 @@ export function AccountSettings({
         busy={pending === 'disconnect'} width="full" disabled={Boolean(pending)}
         onPress={() => disconnect()} palette={buttons} />
     </View> : null}
-    {notice ? <Text accessibilityLiveRegion="polite" style={[styles.copy, { color: colors.success }]}>{notice}</Text> : null}
-    {error ? <Text accessibilityRole="alert" style={[styles.copy, { color: colors.danger }]}>{error}</Text> : null}
-  </SettingsCard>
-  {model.followUp ? <SettingsCard title={model.followUp.title} palette={colors}>
-    <Text style={[styles.copy, { color: colors.textSecondary }]}>{model.followUp.description}</Text>
-    <Button label={model.followUp.label} width="full" onPress={() => onFollowUp?.(model.followUp)}
-      palette={buttons} />
-  </SettingsCard> : null}
-  </>;
+    {notice ? <GroupNote tone="success" palette={colors}>{notice}</GroupNote> : null}
+    {error ? <GroupNote tone="danger" palette={colors}>{error}</GroupNote> : null}
+    {model.followUp ? <>
+      <RowGroup title={model.followUp.title} palette={colors} note={model.followUp.description} />
+      <Button label={model.followUp.label} width="full" onPress={() => onFollowUp?.(model.followUp)} palette={buttons} />
+    </> : null}
+  </View>;
 }
 
 const styles = StyleSheet.create({
-  copy: { fontSize: 12, lineHeight: 17 },
+  stack: { gap: 12, minWidth: 0 },
+  copy: { fontSize: 13, lineHeight: 19 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  instances: { gap: 10 },
-  instance: { gap: 6, borderWidth: 1, borderRadius: 8, padding: 10 },
+  instance: { gap: 6 },
   instanceHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   instanceActions: { flexDirection: 'row', gap: 8 },
   instanceAction: { flex: 1 },
   instanceName: { flexShrink: 1, fontSize: 14, fontWeight: '600' },
-  fields: { gap: 12 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

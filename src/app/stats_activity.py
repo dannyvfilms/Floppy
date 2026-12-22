@@ -191,47 +191,13 @@ def time_line_sort_key(media):
 # ---------------------------------------------------------------------------
 
 
-def _convert_chart_to_day_minutes(daily_hours_data):
-    """Convert Chart.js formatted daily hours data to day_minutes_by_type format.
-
-    Args:
-        daily_hours_data: {"labels": ["2025-01-01", ...], "datasets": [...]}
-
-    Returns:
-        Dict mapping media_type -> {date_iso_str -> minutes}
-    """
-    day_minutes_by_type = {}
-    labels = daily_hours_data.get("labels", [])
-    datasets = daily_hours_data.get("datasets", [])
-
-    for dataset in datasets:
-        # Use a generic key since we just need total minutes per day
-        media_type = dataset.get("label", "unknown")
-        data = dataset.get("data", [])
-
-        if media_type not in day_minutes_by_type:
-            day_minutes_by_type[media_type] = {}
-
-        for i, hours in enumerate(data):
-            if i < len(labels):
-                date_str = labels[i]
-                # Convert hours back to minutes
-                minutes = float(hours) * 60 if hours else 0
-                day_minutes_by_type[media_type][date_str] = minutes
-
-    return day_minutes_by_type
-
-
-def get_activity_data(user, start_date, end_date, daily_hours_data=None, media_types=None):
+def get_activity_data(user, start_date, end_date, media_types=None):
     """Get daily activity counts for the activity calendar.
 
     Args:
         user: The user to get activity data for
         start_date: Start of the date range
         end_date: End of the date range
-        daily_hours_data: Optional Chart.js formatted daily hours data from
-            get_daily_hours_by_media_type(). If provided, used for more accurate
-            "most active day" calculation.
         media_types: Optional collection of statistics media buckets to count.
             Omitted counts every type.
     """
@@ -269,25 +235,10 @@ def get_activity_data(user, start_date, end_date, daily_hours_data=None, media_t
         for x in range((end_date.date() - start_date_aligned.date()).days + 1)
     ]
 
-    # Calculate most active day using daily hours data if available
-    has_chart_data = (
-        daily_hours_data
-        and daily_hours_data.get("labels")
-        and daily_hours_data.get("datasets")
+    most_active_day, day_percentage = calculate_day_of_week_stats(
+        date_counts,
+        start_date.date(),
     )
-    if has_chart_data:
-        # Convert Chart.js format to day_minutes_by_type format
-        day_minutes_by_type = _convert_chart_to_day_minutes(daily_hours_data)
-        most_active_day, day_percentage = calculate_most_active_weekday(
-            day_minutes_by_type,
-            date_range,
-        )
-    else:
-        # Fallback to legacy calculation for backward compatibility
-        most_active_day, day_percentage = calculate_day_of_week_stats(
-            date_counts,
-            start_date.date(),
-        )
 
     streaks = calculate_streak_details(
         date_counts,

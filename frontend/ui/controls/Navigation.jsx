@@ -150,11 +150,13 @@ export function ScrollRow({
     if (!target || metrics.width <= 0) return;
     const max = Math.max(0, metrics.content - metrics.width);
     const desired = Math.max(0, Math.min(max, target.x + target.width / 2 - metrics.width / 2));
-    if (Math.abs(desired - metrics.x) < 1) return;
+    if (Math.abs(desired - metricsRef.current.x) < 1) return;
     const node = localRef.current;
     if (node?.scrollTo) node.scrollTo({ x: desired, y: 0, animated: true });
     else if (node?.scrollToOffset) node.scrollToOffset({ offset: desired, animated: true });
-  }, [centerSelected, horizontal, layoutVersion, metrics.content, metrics.width, metrics.x, selectedIndex, selectedKey]);
+    // metrics.x is left out on purpose: re-centring on scroll would pull the row
+    // back while someone is swiping it.
+  }, [centerSelected, horizontal, layoutVersion, metrics.content, metrics.width, selectedIndex, selectedKey]);
 
   const atStart = metrics.x > 1;
   const atEnd = metrics.content > metrics.width + 1 && metrics.x + metrics.width < metrics.content - 1;
@@ -227,7 +229,10 @@ export function Tabs({
     return { item, index, key, isSelected, press, disabled };
   });
 
-  return <ScrollRow {...rest} scrollRef={scrollRef} selectedKey={selected == null ? undefined : String(selected)}
+  const selectedIndex = tabs.findIndex(tab => tab.isSelected);
+
+  // By index: the row's child keys carry the position, so a key never matches.
+  return <ScrollRow {...rest} scrollRef={scrollRef} selectedIndex={selectedIndex < 0 ? undefined : selectedIndex}
     edgeHints={edgeHints} hintColor={hintColor || colors.surface} palette={colors} gap={20}
     accessibilityLabel={accessibilityLabel || label} role={rest.role || rest.accessibilityRole || 'tablist'}
     style={[styles.tabs, { borderBottomColor: colors.border }, style]}>

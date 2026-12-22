@@ -82,6 +82,21 @@ def track_actions(media_type, status, checkin_phase=None):
 
 def _session_actions(media_type, status, checkin_phase, edit, add_entry):
     """Return the actions for a type that is checked in as a session."""
+    if media_type == MediaTypes.GAME.value:
+        if checkin_phase["phase"] == checkin_session.PHASE_PAUSED:
+            return [
+                {"key": "resume", "label": _("Resume"), "icon": "play"},
+                {"key": "stop", "label": _("Stop"), "icon": "stop"},
+                {"key": "cancel", "label": _("Cancel check-in"), "icon": "x"},
+                edit,
+            ]
+        if checkin_phase["phase"] == checkin_session.PHASE_SESSION:
+            return [
+                {"key": "pause", "label": _("Pause"), "icon": "pause"},
+                {"key": "stop", "label": _("Stop"), "icon": "stop"},
+                {"key": "cancel", "label": _("Cancel check-in"), "icon": "x"},
+                edit,
+            ]
     if checkin_phase["phase"] == checkin_session.PHASE_SESSION:
         stop = {"key": "stop", "label": _("Stop"), "icon": "stop"}
         if media_type in checkin_session.READING:

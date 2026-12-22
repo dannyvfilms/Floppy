@@ -1042,6 +1042,12 @@ paths:
           type: string
         description: Filter music entries by an implied (derived) genre name.
       - in: query
+        name: layout
+        schema:
+          type: string
+        description: '`grid` groups music listens by album and day. Omit or use `list`
+          for individual plays.'
+      - in: query
         name: limit
         schema:
           type: integer
@@ -1213,6 +1219,12 @@ paths:
         name: implied_genre
         schema:
           type: string
+      - in: query
+        name: layout
+        schema:
+          type: string
+        description: '`grid` groups music listens by album and day. Omit or use `list`
+          for individual plays.'
       - in: query
         name: logging_style
         schema:
@@ -6064,6 +6076,17 @@ paths:
         card; 'pause' also stores a resume point when it carries a position past the
         skim floor; 'stop' persists a durable watch/progress update; 'unwatch' retracts
         the recorded watch and clears the saved resume position.
+      parameters:
+      - in: query
+        name: min_progress
+        schema:
+          type: number
+          format: double
+          default: 90
+        description: Optional completion threshold percentage from 50 to 100 for 'stop'
+          events. Defaults to 90 when omitted. An explicit 'completed' flag still
+          wins, and a supplied threshold without a calculable progress value never
+          falls back to elapsed seconds.
       tags:
       - api
       requestBody:

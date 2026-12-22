@@ -23,9 +23,10 @@
     return new Date(day * DAY_MS).toISOString().slice(0, 10);
   }
 
-  // Same rules as stats_activity.calculate_streak_details (longest wins; on a
-  // tie the later one wins; "current" only counts if it reaches the end day).
-  function streaksFromDays(daySet, endDay) {
+  // Same rules as the shared calendar-day streak model (longest wins; on a
+  // tie the later one wins). A live range ending today keeps a run ending
+  // yesterday active until today ends; a historical range needs its end day.
+  function streaksFromDays(daySet, endDay, live = false) {
     const days = [...daySet].sort((a, b) => a - b);
     if (!days.length) {
       return { current: 0, longest: 0, longestStart: null, longestEnd: null };
@@ -55,9 +56,13 @@
     closeRun();
 
     let current = 0;
-    if (endDay !== null && daySet.has(endDay)) {
+    const candidates = endDay === null || endDay === undefined ? [] : [Number(endDay)];
+    if (live && candidates.length) candidates.push(candidates[0] - 1);
+    for (const candidate of candidates) {
+      if (!daySet.has(candidate)) continue;
       current = 1;
-      while (daySet.has(endDay - current)) current += 1;
+      while (daySet.has(candidate - current)) current += 1;
+      break;
     }
     return { current, longest, longestStart, longestEnd };
   }
@@ -78,6 +83,8 @@
     const weekday = [0, 0, 0, 0, 0, 0, 0];
     const activeDays = new Set();
     let endDay = null;
+    let rangeEndDay = null;
+    let live = false;
     parts.forEach((part) => {
       completed += part.completed || 0;
       total += part.total || 0;
@@ -88,8 +95,11 @@
       (part.active_runs || []).forEach(([start, length]) => {
         for (let i = 0; i < length; i++) activeDays.add(start + i);
       });
-      if (part.streak_end_day !== undefined) endDay = part.streak_end_day;
+      if (part.streak_end_day !== undefined && part.streak_end_day !== null) endDay = part.streak_end_day;
+      if (part.streak_range_end_day !== undefined && part.streak_range_end_day !== null) rangeEndDay = part.streak_range_end_day;
+      if (part.streak_live) live = true;
     });
+    if (rangeEndDay === null) rangeEndDay = endDay;
 
     const weekdayTotal = weekday.reduce((a, b) => a + b, 0);
     let mostActiveDay = null;
@@ -99,7 +109,7 @@
       mostActiveDay = WEEKDAY_NAMES[top];
       mostActivePct = Math.round((weekday[top] / weekdayTotal) * 100);
     }
-    const streaks = streaksFromDays(activeDays, endDay);
+    const streaks = streaksFromDays(activeDays, rangeEndDay, live);
 
     return {
       completed,

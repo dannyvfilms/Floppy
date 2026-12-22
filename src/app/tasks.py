@@ -26,6 +26,10 @@ from app.models import (
 from app.providers.services import ProviderNotConfiguredError
 from app.services import game_lengths as game_length_services
 from app.services import trakt_popularity as trakt_popularity_service
+from app.tasks_playback_surface import (  # noqa: F401
+    reconcile_playback_surfaces,
+    refresh_playback_surfaces,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -224,6 +228,7 @@ from app.tasks_genre import (  # noqa: E402
     populate_genre_backfill_queue,
     populate_genre_data_for_items,
     reconcile_genre_backfill,
+    refresh_genre_counts_task,  # noqa: F401  (registration only)
 )
 from app.tasks_igdb_ratings import (  # noqa: E402
     IGDB_RATINGS_BACKFILL_ITEMS_QUEUE_KEY,
@@ -331,11 +336,13 @@ from app.tasks_watch_state import (  # noqa: E402
     ensure_watch_state_repair,
 )
 from app.tasks_youtube_game import (  # noqa: E402,F401
+    backfill_podcast_categories,
     backfill_youtube_game_detail,
     backfill_youtube_game_tags,
     backfill_youtube_video_runtimes,
     lookup_youtube_game_tag,
     reconcile_youtube_watch_durations,
+    refresh_youtube_api_metadata,
 )
 
 RELEASE_BACKFILL_SOURCES = (

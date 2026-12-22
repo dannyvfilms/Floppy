@@ -3,6 +3,8 @@ import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'r
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
 import { ArtworkImage } from './ArtworkImage';
+// Use the universal implementation because the platform card adapters only export MediaCard.
+import { CornerChip } from './MediaCard.jsx';
 import { getCardMenu } from './cardMenuHost';
 import { buildCardMenu } from './cardMenu';
 
@@ -11,6 +13,28 @@ import { buildCardMenu } from './cardMenu';
 // same press-and-hold menu.
 
 const GAP = 12;
+
+function videoClock(seconds) {
+  const total = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor(total / 60) % 60;
+  const remainder = total % 60;
+  return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`
+    : `${minutes}:${String(remainder).padStart(2, '0')}`;
+}
+
+function videoWatchLabel(history) {
+  if (history.watch_seconds == null) return history.unknown_label || 'Watch time unknown';
+  const total = Math.max(0, Math.floor(history.watch_seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor(total / 60) % 60;
+  const seconds = total % 60;
+  const duration = [hours && `${hours}h`, minutes && `${minutes}m`, (seconds || !total) && `${seconds}s`]
+    .filter(Boolean).join(' ');
+  const runtime = history.published_runtime_seconds;
+  const percent = runtime > 0 ? ` (${Math.round(total / runtime * 100)}%)` : '';
+  return `${history.is_estimate ? '~' : ''}${duration}${percent}`;
+}
 
 // The title is the thing itself or what contains it (show, podcast, album); the
 // line under it says which part: "S1 • E3 - Reboot", a podcast episode, or the
@@ -28,7 +52,7 @@ export function historyRowText(entry) {
     };
   }
   if (entry.mediaType === 'music') {
-    return { title: entry.title, detail: entry.item?.title || entry.album?.artist_name || '' };
+    return { title: entry.title, detail: [entry.album?.title || entry.album?.artist_name, entry.subtitle].filter(Boolean).join(' · ') };
   }
   if (entry.mediaType === 'video') return { title: entry.title, detail: entry.subtitle || '' };
   return {
@@ -53,7 +77,8 @@ function RowArtwork({ entry, title, palette }) {
   </>;
 }
 
-export function HistoryRow({ entry, actions, palette, onOpen, onAction, dateLabel, width, ranking }) {
+// `linkProps` makes the row a real link where the platform has one (web: `href`).
+export function HistoryRow({ entry, actions, palette, onOpen, onAction, dateLabel, width, ranking, linkProps }) {
   const { width: viewportWidth } = useWindowDimensions();
   if (ranking) return <RowBody testID={entry.testID} style={[styles.rankingRow, ranking.style]}
     onPress={onOpen ? () => onOpen(entry) : undefined} palette={palette}>
@@ -65,12 +90,14 @@ export function HistoryRow({ entry, actions, palette, onOpen, onAction, dateLabe
         : <Icon spec={actionIcons[entry.typeIcon] || actionIcons.image} size={22} color={entry.typeColor} />}
     </View>
     <View style={styles.rankingCopy}>
-      <View style={styles.rankingTypeRow}>
+      {entry.typeLabel ? <View style={styles.rankingTypeRow}>
         {entry.typeIcon ? <Icon spec={actionIcons[entry.typeIcon]} size={13} color={entry.typeColor} /> : null}
         <Text numberOfLines={1} style={[styles.rankingType, { color: entry.typeColor }]}>{entry.typeLabel}</Text>
-      </View>
+      </View> : null}
       <Text numberOfLines={1} style={[styles.rankingTitle, { color: palette.text }]}>{entry.title}</Text>
-      {entry.subtitle ? <Text numberOfLines={1} style={[styles.rankingType, { color: palette.textMuted }]}>
+      {/* A subtitle written as separate lines keeps them: dates, then the other figure. */}
+      {entry.subtitle ? <Text numberOfLines={String(entry.subtitle).includes('\n') ? 2 : 1}
+        style={[styles.rankingType, { color: palette.textMuted }]}>
         {entry.subtitle}
       </Text> : null}
     </View>
@@ -79,21 +106,33 @@ export function HistoryRow({ entry, actions, palette, onOpen, onAction, dateLabe
 
   const thumbnail = Math.round(Math.min(180, Math.max(120, viewportWidth * 0.3)));
   const { title, detail } = historyRowText(entry);
+  const video = entry.mediaType === 'video' ? entry.videoHistory : null;
+  const videoDetail = video ? [video.channel, dateLabel || entry.dateLine].filter(Boolean).join(' · ') : '';
+  const watchLabel = video ? videoWatchLabel(video) : '';
   const NativeCardMenu = getCardMenu();
   const menu = NativeCardMenu ? buildCardMenu({ title }, { actions }) : [];
 
-  const row = ({ onLongPress } = {}) => <RowBody onLongPress={onLongPress} width={width}
-    accessibilityLabel={[title, detail, dateLabel].filter(Boolean).join(', ')}
+  const row = ({ onLongPress } = {}) => <RowBody onLongPress={onLongPress} width={width} linkProps={linkProps}
+    accessibilityLabel={[title, video ? videoDetail : detail, video ? watchLabel : dateLabel].filter(Boolean).join(', ')}
     actions={actions?.items} onAction={onAction}
     onPress={onOpen ? () => onOpen(entry) : undefined} palette={palette}>
     <View style={[styles.thumbnail, { width: thumbnail, backgroundColor: palette.surfaceStrong }]}>
       <RowArtwork entry={entry} title={title} palette={palette} />
+      {video?.published_runtime_seconds > 0 ? <CornerChip
+        chip={{ kind: 'runtime', text: videoClock(video.published_runtime_seconds) }}
+        palette={palette} labels={{}} overlay /> : null}
     </View>
     {/* An explicit width too: inside the iOS menu host, long lines otherwise do not wrap. */}
     <View style={[styles.text, width ? { width: Math.max(0, width - thumbnail - GAP) } : styles.flexText]}>
       <Text numberOfLines={1} style={[styles.title, { color: palette.text }]}>{title}</Text>
-      {detail ? <Text numberOfLines={2} style={[styles.detail, { color: palette.textMuted }]}>{detail}</Text> : null}
-      {dateLabel ? <Text numberOfLines={1} style={[styles.date, { color: palette.textSecondary }]}>{dateLabel}</Text> : null}
+      {video ? <>
+        {videoDetail ? <Text numberOfLines={2} style={[styles.detail, { color: palette.textMuted }]}>{videoDetail}</Text> : null}
+        <Text numberOfLines={2} style={[styles.date, { color: palette.textSecondary }]}>{watchLabel}</Text>
+      </> : <>
+        {detail ? <Text numberOfLines={2} style={[styles.detail, { color: palette.textMuted }]}>{detail}</Text> : null}
+        {dateLabel ? <Text numberOfLines={entry.mediaType === 'music' ? 2 : 1}
+          style={[styles.date, { color: palette.textSecondary }]}>{dateLabel}</Text> : null}
+      </>}
     </View>
   </RowBody>;
 
@@ -118,11 +157,12 @@ function MenuTarget({ render, onLongPress }) {
   return render({ onLongPress });
 }
 
-function RowBody({ children, onPress, onLongPress, accessibilityLabel, actions = [], onAction, palette, width, style, testID }) {
-  if (!onPress && !onLongPress && !actions.length) {
+function RowBody({ children, onPress, onLongPress, accessibilityLabel, actions = [], onAction, palette, width, style, testID, linkProps }) {
+  if (!onPress && !onLongPress && !actions.length && !linkProps) {
     return <View testID={testID} style={[styles.row, { borderBottomColor: palette.border }, style]}>{children}</View>;
   }
-  return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel}
+  return <Pressable testID={testID} accessibilityRole={linkProps ? 'link' : 'button'} {...linkProps}
+    accessibilityLabel={accessibilityLabel}
     accessibilityActions={actions.map(action => ({ name: action.key, label: action.title }))}
     onAccessibilityAction={event => {
       const action = actions.find(item => item.key === event.nativeEvent.actionName);

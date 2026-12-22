@@ -362,12 +362,6 @@ def compare_existing(config_path):
                             for selector in clicks:
                                 page.locator(selector).first.click(timeout=12000)
                                 page.wait_for_timeout(1800)
-                            if side in case.get("frame_clicks", {}):
-                                frame = page.locator(case["frame"])
-                                frame.scroll_into_view_if_needed()
-                                for selector in case["frame_clicks"][side]:
-                                    frame.content_frame.locator(selector).first.click(timeout=12000)
-                                    page.wait_for_timeout(600)
                             if case.get("scroll_to"):
                                 page.locator(case["scroll_to"]).first.scroll_into_view_if_needed(timeout=12000)
                             try:
@@ -383,15 +377,6 @@ def compare_existing(config_path):
                               headings: [...document.querySelectorAll('h1,h2,h3')].filter(e => e.getBoundingClientRect().height).slice(0,15).map(e => e.textContent.trim()),
                               mountedIslands: document.querySelectorAll('[data-react-mounted="true"]').length
                             })""")
-                            if side in case.get("frame_clicks", {}):
-                                result["state"].update(frame.content_frame.locator("body").evaluate("""body => ({
-                                  horizontalOverflow: body.scrollWidth > body.clientWidth + 1,
-                                  mountedIslands: body.querySelectorAll('[data-react-mounted="true"]').length,
-                                  controlsStyled: !body.querySelector('.ui-button') ||
-                                    Boolean(getComputedStyle(body.querySelector('.ui-button')).getPropertyValue('--ui-action').trim())
-                                })"""))
-                                if not result["state"]["mountedIslands"]:
-                                    raise ValueError("No mounted gallery")
                             file = f'{case["id"]}-{size}-{side}.png'
                             masks = [page.locator("input[type=password], #token")]
                             masks.extend(page.locator(selector) for selector in case.get("mask", []))

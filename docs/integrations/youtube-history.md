@@ -24,19 +24,27 @@ API](#other-ways-to-get-history-in) instead.
 
 ## Connect
 
-1. In a private window, sign in to `https://www.youtube.com`.
-2. Right-click the page, choose **Inspect** and open **Network**. In Safari,
-   first turn on **Settings > Advanced > Show features for web developers**.
-3. With it open, type `youtube.com/feed/history` in the address bar. Clicking to
-   History inside YouTube does not make the request you need.
-4. Find the **Document** request called **history**.
-5. Right-click it, choose **Copy as cURL**, and paste it into
-   **Providers > YouTube > Connection**.
+1. Open a private window and sign in to `https://www.youtube.com` with the
+   channel you want to sync.
+2. Open **Network** in the browser’s developer tools. In Safari, first enable
+   **Settings > Advanced > Show features for web developers** if needed, then
+   choose **Develop > Show Web Inspector**. In Chrome, choose
+   **More Tools > Developer Tools**.
+3. With Network open, navigate to `https://www.youtube.com/feed/history` or
+   reload it. Filter for `youtubei` and select **XHR/Fetch** (called
+   **Fetch/XHR** in Chrome).
+4. Select a successful `youtubei/v1/guide` request, typically a POST. Check
+   its request headers locally for a `Cookie` header. If no guide request
+   appears, reload with Network open. The history **Document** may be served by
+   a service worker without cookies, so use the guide request.
+5. Right-click the guide request and choose **Copy as cURL** in Safari. In
+   Chrome, choose **Copy > Copy as cURL** (choose the bash version if offered).
+   Paste the full copy into the cURL field under **Providers > YouTube >
+   Connection**, then select **Connect YouTube**.
 6. Close the private window without signing out.
 
-No history request? Under **XHR/Fetch**, search `youtubei` and copy any request.
-The copy must contain a `Cookie` line (or `-b`); the `Cookie` value on its own
-also works. A link does not: it carries no sign-in.
+**Treat the copy like a password.** Keep it private and never attach it to an
+issue. The `Cookie` value on its own also works. A link carries no sign-in.
 
 Closing the window matters: YouTube renews the cookies of a session that stays
 open in a browser, which signs the copy out. Floppy saves the renewals YouTube
@@ -150,7 +158,8 @@ The Activity tab lists every run. No browser and no new dependency is involved.
 
 | Message | What to do |
 |---|---|
-| "That request carried no cookies" | Copy one of the two requests in [Connect](#connect), not another one |
+| "That cURL copy contains no Cookie header" | Select a request whose copy includes Cookie: or `-b`, as in [Connect](#connect) |
+| "Floppy couldn't read that cURL command" | Copy the full command again; do not edit or run it |
 | "No YouTube sign-in found in that" | The cookies are there but you are signed out in that window. Sign in, reload and copy again |
 | "A link doesn't carry your sign-in" | Copy the request as cURL, not its address |
 | "YouTube signed this session out" | Reconnect with a new copy from a private window |
@@ -165,11 +174,11 @@ The Activity tab lists every run. No browser and no new dependency is involved.
   credentials, manual.
 - **A client on each device:** `POST /api/v1/videos/youtube/<video id>/plays/`.
 
-Statistics uses a known video length, then the published runtime found by the
-background YouTube metadata lookup, then a reported position. Takeout does not
-include watch duration, so a published runtime is an estimate per play rather
-than proof of time watched. Videos without any timing add plays but no minutes;
-rankings and percentages become more complete as metadata is found. The lookup
+Statistics uses measured playback when available. Takeout does not include watch
+duration, so the shared estimator uses published runtime and surrounding
+evidence to estimate each play. A reported position can bound an estimate. A livestream replay reports a full bar however little of it was played, so its position counts only when the replay is 30 minutes or shorter.
+Videos without sufficient evidence add plays but no minutes. Rankings and
+percentages become more complete as metadata is found. The lookup
 continues in a single chain of bounded batches across all watched videos and
 pauses when YouTube rate-limits requests or repeated lookups fail. The scheduler
 recovers a lost chain after a pause or worker restart. Videos are processed by
@@ -214,8 +223,14 @@ discovered plays. Synthetic display timestamps never train the profile.
 Importers skip video-days recorded as deleted. A new direct playback report can
 track that day again.
 
-Elapsed playback takes priority over a reported position. A plausible published
-runtime counts when no later start cut it short and stronger evidence is absent. For extreme, active live or
+Elapsed playback takes priority over a reported position. A reported position
+supplies the watch-time proxy for an ordinary finite video when no
+earlier playback boundary is known. History displays an uncapped position without
+the estimate marker, and Statistics counts it as reported. The evidence remains
+`resume_position` because seeking and rewatching can make position differ from
+elapsed time. A position capped by another boundary remains an estimate. A
+plausible published runtime counts when no position or
+later start is available. For extreme, active live or
 uncertain archived runtimes, use nearby evidence or leave time unknown when the
 evidence is insufficient. Shorts routes, player broadcast flags and an explicit
 broadcast end distinguish known content formats without an additional request.

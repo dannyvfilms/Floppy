@@ -7,11 +7,12 @@ from http import HTTPStatus as HTTP  # noqa: N814
 from django.conf import settings
 from django.db.models import Count
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import serializers
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
-from app import fork_services_history, history_cache_reader
+from app import favorites, fork_services_history, history_cache_reader
 from app.fork_services_episode import drop_episode, resolve_or_create_season
 from app.fork_services_movie import resolve_or_create_movie
 from app.history_artwork import attach_list_art
@@ -22,6 +23,7 @@ from app.history_cache_utils import (
 from app.models import (
     BasicMedia,
     Episode,
+    Item,
     ItemTag,
     MediaTypes,
     Movie,
@@ -31,15 +33,24 @@ from app.models import (
 )
 from app.providers import services
 from app.services import metadata_resolution
-from app.tag_views import tag_type_counts
+from app.tag_views import (
+    PEOPLE_TYPE_KEY,
+    people_for_tag,
+    tag_person_counts,
+    tag_type_counts,
+)
 from app.tasks_bulk_plays import bulk_episode_plays_task
-from app.templatetags.app_tags import media_url
+from app.templatetags.app_tags import image_url, media_url
 from integrations.state.ratings import rating_edit
 
 from . import fork_helpers
 from .contract_serializers import DetailErrorSerializer, EpisodeWatchRequestSerializer
 from .errors import failure_response
-from .fork_views_history import history_day_for_api, history_entry_for_api
+from .fork_views_history import (
+    HISTORY_LAYOUT_PARAM,
+    history_day_for_api,
+    history_entry_for_api,
+)
 from .helpers import (
     MEDIA_TYPE_MODEL_MAP,
     apply_episode_score,
@@ -458,13 +469,20 @@ class TagsView(drf_views.APIView):
         )
         # FORK: per-media-type counts, the same ones the web Tags page shows.
         counts_by_tag = tag_type_counts(request.user)
+        person_counts = tag_person_counts(request.user)
         results = []
         for tag in tags:
-            payload = _serialize_tag(tag, tag.item_count)
+            people = person_counts.get(tag.id, 0)
+            payload = _serialize_tag(tag, tag.item_count + people)
+            payload["person_count"] = people
             payload["type_breakdown"] = [
                 {"media_type": media_type, "count": count}
                 for media_type, count in counts_by_tag.get(tag.id, {}).items()
             ]
+            if people:
+                payload["type_breakdown"].append(
+                    {"media_type": PEOPLE_TYPE_KEY, "count": people},
+                )
             results.append(payload)
         return Response({"results": results}, status=HTTP.OK)
 
@@ -523,6 +541,85 @@ class TagDetailView(drf_views.APIView):
             return Response({"detail": "Tag not found."}, status=HTTP.NOT_FOUND)
         tag.delete()
         return Response(status=HTTP.NO_CONTENT)
+
+
+# /api/v1/tags/[tag_id]/people/
+class TagPeopleView(drf_views.APIView):
+    """The people the caller has put one tag on."""
+
+    @extend_schema(operation_id="getTagPeople", responses={200: dict, 404: dict})
+    def get(self, request, tag_id):
+        """Return the tag and its people as name, picture and department."""
+        tag = Tag.objects.filter(id=tag_id, user=request.user).first()
+        if tag is None:
+            return Response({"detail": "Tag not found."}, status=HTTP.NOT_FOUND)
+        return Response(
+            {
+                "tag": _serialize_tag(tag),
+                "results": [
+                    {
+                        "id": person.id,
+                        "source": person.source,
+                        "personId": person.source_person_id,
+                        "name": person.name,
+                        "imageUrl": image_url(person.image or settings.IMG_NONE),
+                        "department": person.known_for_department,
+                    }
+                    for person in people_for_tag(request.user, tag)
+                ],
+            },
+            status=HTTP.OK,
+        )
+
+
+# /api/v1/items/[item_id]/favorite/
+class ItemFavoriteView(drf_views.APIView):
+    """Read or set the caller's favorite state for an item.
+
+    Favorites are membership of a reserved user tag, so this exposes the same
+    state the web heart and the tag editor write.
+    """
+
+    _response = inline_serializer(
+        name="FavoriteState",
+        fields={"favorited": serializers.BooleanField()},
+    )
+
+    def _get_item(self, request, item_id):
+        return Item.objects.filter(id=item_id).first()
+
+    @extend_schema(operation_id="getItemFavorite", responses={200: _response})
+    def get(self, request, item_id):
+        """Return whether the item is one of the caller's favorites."""
+        item = self._get_item(request, item_id)
+        if item is None:
+            return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
+        return Response(
+            {"favorited": favorites.is_favorite(request.user, item)},
+            status=HTTP.OK,
+        )
+
+    @extend_schema(
+        operation_id="setItemFavorite",
+        request=inline_serializer(
+            name="FavoriteWrite",
+            fields={"favorited": serializers.BooleanField()},
+        ),
+        responses={200: _response},
+    )
+    def post(self, request, item_id):
+        """Set the item's favorite state and return the stored value."""
+        item = self._get_item(request, item_id)
+        if item is None:
+            return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
+        favorited = request.data.get("favorited")
+        if not isinstance(favorited, bool):
+            return Response(
+                {"detail": "'favorited' must be true or false."},
+                status=HTTP.BAD_REQUEST,
+            )
+        stored = favorites.set_favorite(request.user, item, favorited)
+        return Response({"favorited": stored}, status=HTTP.OK)
 
 
 # /api/v1/media/[media_type]/[source]/[media_id]/tags/
@@ -656,7 +753,7 @@ class HistoryView(drf_views.APIView):
     """
 
     @extend_schema(
-        parameters=HISTORY_LIST_PARAMS,
+        parameters=[*HISTORY_LIST_PARAMS, HISTORY_LAYOUT_PARAM],
         operation_id="listHistory",
     )
     def get(self, request):
@@ -742,6 +839,7 @@ class HistoryView(drf_views.APIView):
                 filters=filters or None,
                 logging_style_override=logging_style or None,
                 max_entries_per_day=max_entries_per_day,
+                group_music=request.GET.get("layout") == "grid",
                 date_filters=date_filters or None,
             )
         else:
@@ -751,6 +849,7 @@ class HistoryView(drf_views.APIView):
                 date_filters=date_filters or None,
                 logging_style_override=logging_style or None,
                 max_entries_per_day=max_entries_per_day,
+                group_music=request.GET.get("layout") == "grid",
             )
             total_days = None
         if indexable_request:

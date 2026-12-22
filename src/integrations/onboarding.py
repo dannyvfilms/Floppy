@@ -325,6 +325,14 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         connect_fields=(("user", "Steam ID", "text"),),
     ),
     OnboardingSource(
+        "letterboxd",
+        (MOVIE,),
+        "upload",
+        tags=("screen",),
+        connect_url_name="import_letterboxd",
+        upload_field_name="letterboxd_export",
+    ),
+    OnboardingSource(
         "imdb",
         (MOVIE, TV),
         "upload",

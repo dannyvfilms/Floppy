@@ -98,7 +98,7 @@ class SidebarViewTests(TestCase):
             [MediaTypes.ANIME.value, MediaTypes.TV.value, MediaTypes.MOVIE.value],
         )
         self.assertEqual(
-            [item["media_type"] for item in get_sidebar_media_types(self.user)][:3],
+            [item["media_type"] for item in get_sidebar_media_types({}, self.user)][:3],
             [MediaTypes.ANIME.value, MediaTypes.TV.value, MediaTypes.MOVIE.value],
         )
 

@@ -19,7 +19,7 @@ const LIGHT_TYPE_COLORS = {
   podcast: '#6341ab', music: '#a52a5a', book: '#087253', manga: '#a52a5a',
 };
 const INTEREST_COLORS = ['game', 'podcast', 'tv', 'movie', 'music', 'anime'];
-const TYPE_ICONS = {
+export const TYPE_ICONS = {
   movie: 'monitor', tv: 'monitor', anime: 'monitor', video: 'play', game: 'gamepad', boardgame: 'cube',
   podcast: 'audioLines', music: 'disc', book: 'book', manga: 'book', comic: 'book',
 };
@@ -42,18 +42,28 @@ const platformFamily = title => {
   return 'Platform';
 };
 
-export function StatisticsSectionHeading({ title, subtitle, icon, tint, palette, menu, testID, singleLine }) {
-  return <View testID={testID} style={styles.heading}>
-    <View style={[styles.badge, { backgroundColor: palette.surface }]}>
-      {icon ? <Icon spec={actionIcons[icon]} size={15} color={tint} />
-        : <Text style={{ color: palette.link, fontSize: 13 }}>{'\u2726'}</Text>}
+// S-HEAD-SELECT: the heading line is [badge] title + subtitle, with the section's one primary
+// selector in the trailing slot (`menu`). A section that needs a second selector passes it as
+// `secondaryMenu` with the `secondaryLabel` that names it: it sits on its own line under the
+// heading, trailing-aligned, so no page lays out a second control beside the first on its own.
+export function StatisticsSectionHeading({ title, subtitle, icon, tint, palette, menu, secondaryMenu, secondaryLabel, testID, singleLine }) {
+  return <View testID={testID} style={styles.headingBlock}>
+    <View style={styles.heading}>
+      <View style={[styles.badge, { backgroundColor: palette.surface }]}>
+        {icon ? <Icon spec={actionIcons[icon]} size={15} color={tint} />
+          : <Text style={{ color: palette.link, fontSize: 13 }}>{'\u2726'}</Text>}
+      </View>
+      <View style={styles.headingCopy}>
+        <Text accessibilityRole="header" style={[styles.headingTitle, { color: palette.text }]}>{title}</Text>
+        {subtitle ? <Text numberOfLines={singleLine ? 1 : undefined}
+          style={[styles.headingSubtitle, { color: palette.textMuted }]}>{subtitle}</Text> : null}
+      </View>
+      {menu}
     </View>
-    <View style={styles.headingCopy}>
-      <Text accessibilityRole="header" style={[styles.headingTitle, { color: palette.text }]}>{title}</Text>
-      <Text numberOfLines={singleLine ? 1 : undefined}
-        style={[styles.headingSubtitle, { color: palette.textMuted }]}>{subtitle}</Text>
-    </View>
-    {menu}
+    {secondaryMenu ? <View testID={testID ? `${testID}-secondary` : undefined} style={styles.headingSecondary}>
+      {secondaryLabel ? <Text style={[styles.headingSubtitle, { color: palette.textMuted }]}>{secondaryLabel}</Text> : null}
+      {secondaryMenu}
+    </View> : null}
   </View>;
 }
 
@@ -87,23 +97,27 @@ function supportingText(row) {
 
 function Metric({ row, denominator, color, palette }) {
   const share = denominator > 0 && row.minutes > 0 ? Math.min(1, row.minutes / denominator) : null;
-  if (row.scoreLabel == null && share == null) return null;
+  if (row.scoreLabel == null && share == null && row.metricLabel == null) return null;
   const percent = share == null ? null : Math.round(share * 100);
+  const bar = row.barValue == null ? null : Math.max(0, Math.min(1, Number(row.barValue) || 0));
+  const value = row.metricLabel ?? row.scoreLabel ?? (percent === 0 ? '<1%' : `${percent}%`);
   return <View style={styles.metric}>
-    <Text accessibilityLabel={percent == null ? undefined : `${percent === 0 ? 'Less than one' : percent} percent of tracked time`}
+    <Text accessibilityLabel={row.metricAccessibilityLabel ?? (percent == null ? undefined
+      : `${percent === 0 ? 'Less than one' : percent} percent of tracked time`)}
       style={[styles.metricValue, { color: palette.text }]}>
-      {row.scoreLabel ?? (percent === 0 ? '<1%' : `${percent}%`)}
+      {value}
     </Text>
-    {share == null ? null : <View style={[styles.track, { backgroundColor: palette.border }]}>
-      <View style={[styles.track, { backgroundColor: color, width: `${share * 100}%` }]} />
+    {(bar ?? share) == null ? null : <View style={[styles.track, { backgroundColor: palette.border }]}>
+      <View style={[styles.track, { backgroundColor: color, width: `${(bar ?? share) * 100}%` }]} />
     </View>}
   </View>;
 }
 
-function RankedRows({ rows, palette, onSelect, denominator, narrow, testID, limit = true }) {
+export function RankedRows({ rows, palette, onSelect, denominator, narrow, testID, limit = true, supportingText: rowText, canOpen, metricColor }) {
   const items = rows.map((row, index) => {
     const colorKind = row.group ? INTEREST_COLORS[index % INTEREST_COLORS.length] : row.kind;
     const color = (palette.light && LIGHT_TYPE_COLORS[colorKind]) || palette[TYPE_COLORS[colorKind]] || palette.link;
+    const openable = onSelect && (canOpen ? canOpen(row) : (limit || row.href));
     return <HistoryRow key={row.key} entry={{
       ...row,
       image: { src: row.image },
@@ -112,17 +126,55 @@ function RankedRows({ rows, palette, onSelect, denominator, narrow, testID, limi
       testID: `${testID}-row-${index}`,
       typeColor: color,
       typeIcon: row.group ? 'tag' : TYPE_ICONS[row.kind],
-      subtitle: supportingText(row),
-    }} palette={palette} onOpen={onSelect && (limit || row.href) ? () => onSelect(row) : undefined}
+      subtitle: rowText ? rowText(row) : row.subtitle || supportingText(row),
+    }} palette={palette} onOpen={openable ? () => onSelect(row) : undefined}
       ranking={{
         narrow,
         style: [styles.row, { borderBottomColor: palette.border }, index === rows.length - 1 && styles.lastRow],
-        accessory: <Metric row={row} denominator={denominator} color={color} palette={palette} />,
+        accessory: <Metric row={row} denominator={denominator} color={metricColor || color} palette={palette} />,
       }} />;
   });
   return limit && rows.length > VISIBLE_ROWS
     ? <ScrollView testID={testID} nestedScrollEnabled style={styles.visibleRows}>{items}</ScrollView>
     : <View testID={testID}>{items}</View>;
+}
+
+const SECTION_GAP = 22;
+
+function StatisticsModeMenu({ Menu, id, title, modes, keys, active, change, palette }) {
+  return <Menu id={id} label={modes[active]} accessibilityLabel={`${title}: ${modes[active]}`} compact align="end"
+    items={keys.map(value => ({ value, label: modes[value], checked: value === active, onPress: () => change(value) }))}
+    closeLabel="Close" palette={palette} />;
+}
+
+export function InterestSection({ data, kinds, mode, onMode, palette, Menu = ToolbarMenu, onSelect, narrow, denominator, rating = false }) {
+  const groups = rating ? data?.ratingInterests : data?.interests;
+  const contributors = rating ? data?.ratingContributorRows : data?.contributorRows;
+  const modes = data?.interestModes || {};
+  const keys = Object.keys(modes).filter(key => kinds.some(kind => groups?.[key]?.[kind]?.length));
+  const active = keys.includes(mode) ? mode : keys[0];
+  if (!active) return null;
+  const rows = interestRows(groups[active], kinds, contributors || {}, active, { rating, scale: data.ratingScale || 10 });
+  const title = rating ? 'Ratings by Interest' : 'Top Interests';
+  const gold = palette.light ? '#805600' : palette.ratingStar;
+  return <View>
+    <StatisticsSectionHeading title={title}
+      subtitle={rating ? 'Highest average personal ratings.' : 'What held your attention this period.'}
+      icon={rating ? 'star' : 'pulse'} tint={rating ? gold : palette.link} palette={palette}
+      menu={<StatisticsModeMenu Menu={Menu} id={rating ? 'rating-interests' : 'top-interests'} title={title}
+        modes={modes} keys={keys} active={active} change={onMode} palette={palette} />} />
+    <RankedRows rows={rows.map(row => ({
+      ...row,
+      typeLabel: active === 'studios' && row.studioCount > 1 ? `${row.studioCount} Studios`
+        : active === 'genres' ? (row.artworkTypeLabel || INTEREST_LABELS.genres)
+        : active === 'platforms' ? platformFamily(row.title) : INTEREST_LABELS[active] || 'Media Type',
+      unit: (INTEREST_UNITS[active] || 'title') + (row.count === 1 ? '' : 's'),
+      ...(rating ? { subtitle: `${row.count.toLocaleString()} rated ${row.count === 1 ? 'title' : 'titles'}` } : {}),
+    }))} palette={palette} narrow={narrow} limit={!rating} testID={rating ? 'stats-rating-interests' : 'stats-top-interests'}
+      canOpen={rating ? () => true : undefined}
+      denominator={rating ? undefined : denominator} metricColor={rating ? gold : undefined}
+      onSelect={row => onSelect(row, active)} />
+  </View>;
 }
 
 export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenItem, renderSheet }) {
@@ -156,16 +208,12 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
     kinds.some(kind => data.interests?.[key]?.[kind]?.length));
   const activeContent = contentKeys.includes(contentMode) ? contentMode : contentKeys[0];
   const activeInterest = interestKeys.includes(interestMode) ? interestMode : interestKeys[0];
-  const interests = activeInterest ? interestRows(data.interests[activeInterest], kinds, data.contributorRows || {}, activeInterest) : [];
   const total = kinds.reduce((sum, kind) => sum + (data.totals?.[kind] || 0), 0);
   const narrow = width < 370;
-  const modeMenu = (id, title, modes, keys, active, change) => <Menu id={id}
-    label={modes[active]} accessibilityLabel={`${title}: ${modes[active]}`} compact align="end"
-    items={keys.map(value => ({ value, label: modes[value], checked: value === active, onPress: () => change(value) }))}
-    closeLabel="Close" palette={palette} />;
+  const modeMenu = (id, title, modes, keys, active, change) => <StatisticsModeMenu
+    {...{ Menu, id, title, modes, keys, active, change, palette }} />;
   const rangeLabel = model.rankingRange || model.range?.label;
   const contentTitle = 'Top Content';
-  const interestsTitle = 'Top Interests';
   if (!activeContent && !activeInterest) return null;
 
   const sheet = detail && {
@@ -194,9 +242,14 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
       </Text> : null}
     </>,
   };
+  // Columns get an explicit half: left to `flex`, iOS sizes them by their text,
+  // and the longer genre names push Top Interests under the side rail.
+  const paired = width >= 840 && activeContent && activeInterest;
+  const column = width >= 840
+    ? [styles.column, { width: paired ? (width - SECTION_GAP) / 2 : width }] : styles.section;
   return <View testID="stats-rankings" onLayout={event => setWidth(event.nativeEvent.layout.width)}
     style={[styles.sections, width >= 840 && styles.sideBySide]}>
-    {activeContent ? <View style={styles.section}>
+    {activeContent ? <View style={column}>
       <StatisticsSectionHeading title={contentTitle} subtitle="Leaders for this period." singleLine
         icon="trophy" tint={palette.ratingStar} palette={palette}
         menu={modeMenu('top-content', contentTitle, CONTENT_MODES, contentKeys, activeContent, setContentMode)} />
@@ -216,18 +269,9 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
           denominator: activeContent === 'rated' ? null : total,
         })} />
     </View> : null}
-    {activeInterest ? <View style={styles.section}>
-      <StatisticsSectionHeading title={interestsTitle} subtitle="What held your attention this period."
-        icon="pulse" tint={palette.link} palette={palette}
-        menu={modeMenu('top-interests', interestsTitle, data.interestModes, interestKeys, activeInterest, setInterestMode)} />
-      <RankedRows rows={interests.map(row => ({
-        ...row,
-        typeLabel: activeInterest === 'studios' && row.studioCount > 1 ? `${row.studioCount} Studios`
-          : activeInterest === 'genres' ? (row.artworkTypeLabel || INTEREST_LABELS.genres)
-          : activeInterest === 'platforms' ? platformFamily(row.title) : INTEREST_LABELS[activeInterest],
-        unit: (INTEREST_UNITS[activeInterest] || 'title') + (row.count === 1 ? '' : 's'),
-      }))}
-        palette={palette} narrow={narrow} testID="stats-top-interests" denominator={total} onSelect={row => openDetail({
+    {activeInterest ? <View style={column}>
+      <InterestSection {...{ data, kinds, palette, Menu, narrow }} mode={interestMode} onMode={setInterestMode}
+        denominator={total} onSelect={row => openDetail({
           title: row.title,
           heading: 'Top contributing content',
           subtitle: [row.typeLabel, rangeLabel].filter(Boolean).join(' · '),
@@ -244,10 +288,13 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
 }
 
 const styles = StyleSheet.create({
-  sections: { gap: 22, width: '100%' },
+  sections: { gap: SECTION_GAP, width: '100%' },
   sideBySide: { flexDirection: 'row' },
-  section: { flex: 1, minWidth: 0 },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  section: { minWidth: 0 },
+  column: { minWidth: 0, flexGrow: 0, flexShrink: 0 },
+  headingBlock: { marginBottom: 12, gap: 8 },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headingSecondary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
   badge: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   headingCopy: { flex: 1, minWidth: 0 },
   headingTitle: { fontSize: 15, lineHeight: 19, fontWeight: '700' },

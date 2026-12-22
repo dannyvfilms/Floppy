@@ -1,3 +1,7 @@
 node_modules/
 dist/
 .expo/
+/ios/
+/android/
+/modules/**/build/
+/modules/**/.gradle/

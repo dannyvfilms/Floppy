@@ -334,6 +334,7 @@ FILE_IMPORT_EXTENSIONS = {
     "yamtrack": (".csv", ".csv.gz", ".gz"),
     "trakt-collection": (".csv",),
     "trakt-export": (".zip", ".json", ".csv"),
+    "letterboxd": (".zip", ".csv"),
     "hltb": (".csv",),
     "playnite": (".csv",),
     "grouvee": (".json", ".zip"),
@@ -474,6 +475,17 @@ class ProviderFileImportView(drf_views.APIView):
         mode = _resolve_mode(request)
         if mode is None:
             return Response({"detail": "Invalid mode."}, status=HTTP.BAD_REQUEST)
+        if service == "letterboxd":
+            from integrations.imports import helpers as import_helpers
+
+            if mode not in import_helpers.LETTERBOXD_IMPORT_MODES:
+                return Response(
+                    {
+                        "detail": import_helpers.LETTERBOXD_IMPORT_UNSUPPORTED_MODE_MESSAGE,
+                        "choices": list(import_helpers.LETTERBOXD_IMPORT_MODES),
+                    },
+                    status=HTTP.BAD_REQUEST,
+                )
         body = _json_body(request)
         name = str(body.get("name") or f"{slug}.csv")
         if slug == "trakt" and name.lower().endswith(".csv"):
@@ -699,6 +711,34 @@ class ProviderSyncView(drf_views.APIView):
             **_json_body(request),
         }
         return _call(request, view, post=post)
+
+
+# /api/v1/providers/<slug>/send/<step>/
+class ProviderSendStepView(drf_views.APIView):
+    """Send watched history: targets and status read, preview and send post."""
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request, slug, step):
+        """Return the targets to choose from, or the running send's status."""
+        return self._step(request, slug, step, "GET", {"targets", "status"})
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request, slug, step):
+        """Preview with {user_uuid, machine_identifier, pin}; send adds writes."""
+        return self._step(request, slug, step, "POST", {"preview", "send"})
+
+    def _step(self, request, slug, step, method, steps):
+        from users.provider_catalog import SEND_WATCHED
+
+        prefix = SEND_WATCHED.get(slug)
+        if prefix is None or step not in steps:
+            return Response({"detail": "Not found."}, status=HTTP.NOT_FOUND)
+        name = f"{prefix}_{step}"
+        denied = _demo_blocked(request, name)
+        if denied:
+            return denied
+        post = _json_body(request) if method == "POST" else None
+        return _delegate(request, _view_for(name), post=post, method=method)
 
 
 # /api/v1/providers/<slug>/import/

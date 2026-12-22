@@ -122,6 +122,41 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--v-signed);cursor:
   .row .chev{grid-column:2;grid-row:1}
   .bcell .tl{display:block}
 }
+.controls[hidden]{display:none}
+.views{display:flex;gap:4px;border-bottom:1px solid var(--line)}
+.views button{border:0;background:none;padding:8px 14px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.views button[aria-selected="true"]{color:var(--fg);font-weight:600;border-color:var(--accent)}
+#v-pages,#v-components{display:flex;flex-direction:column;gap:20px}
+#v-pages[hidden],#v-components[hidden]{display:none}
+.lib{display:grid;grid-template-columns:220px minmax(0,1fr);gap:28px;align-items:start}
+.libnav{position:sticky;top:12px;display:flex;flex-direction:column;gap:1px}
+.libnav h2{font-size:12px;color:var(--muted);font-weight:500;padding:12px 10px 4px}
+.libnav button{border:0;background:none;border-radius:6px;padding:6px 10px;display:flex;align-items:baseline;justify-content:space-between;gap:8px;text-align:left}
+.libnav button:hover{background:var(--line2)}
+.libnav button[aria-current="true"]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.libnav .n{color:var(--muted);font-weight:400;font-variant-numeric:tabular-nums;font-size:12.5px}
+.libmain{display:flex;flex-direction:column;gap:28px;min-width:0}
+.libmain h2{font-size:22px}
+.libmain h3{font-size:15px;margin-bottom:8px}
+.libmain p{margin:4px 0 0;max-width:68ch;color:var(--muted)}
+.stage{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
+.stage header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 8px 8px 16px;border-bottom:1px solid var(--line)}
+.stage iframe{display:block;width:100%;border:0;height:320px}
+.rules{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:7px;max-width:76ch}
+.rules li{padding-left:14px;border-left:2px solid var(--line)}
+.rules li.must{border-color:var(--accent)}
+.rulekind{font-weight:600;margin:14px 0 8px}
+.rules code{font-family:var(--f-mono);font-size:12px}
+.meter{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--line2);min-width:90px}
+.meter i{background:var(--warn)}
+#use{min-width:660px}
+#use td{vertical-align:middle}
+#use th.num{text-align:right}
+#use td.w{width:22%}
+#use td button{border:0;background:none;padding:0;text-align:left;font-weight:600}
+#use .sub td{padding:3px 8px 3px 24px;border:0}
+#use .sub .mono{overflow-wrap:anywhere}
+@media (max-width:900px){.lib{grid-template-columns:minmax(0,1fr)}.libnav{position:static;flex-direction:row;overflow-x:auto}.libnav h2{display:none}.libnav button{white-space:nowrap}}
 .tl{display:none;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:2px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -131,7 +166,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--v-signed);cursor:
   <header class="top">
     <div>
       <h1>Floppy Expo Build Tracker</h1>
-      <p>Every screen in <span class="mono">expo/</span> and the components it renders: how much is React Native, how much is shared with the web build, and how much is signed off in the component register.</p>
+      <p id="intro">Every screen in <span class="mono">expo/</span> and the components it renders: how much is React Native, how much is shared with the web build, and how much is signed off in the component register.</p>
     </div>
     <div class="controls">
       <div class="seg" role="group" aria-label="Weight bars by"><button id="w-loc" aria-pressed="true">Lines of code</button><button id="w-files" aria-pressed="false">File count</button></div>
@@ -139,6 +174,11 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--v-signed);cursor:
     </div>
   </header>
   <div id="banner" class="banner" hidden></div>
+  <nav class="views" role="tablist" aria-label="View">
+    <button role="tab" id="t-pages" aria-controls="v-pages" aria-selected="true">Pages</button>
+    <button role="tab" id="t-components" aria-controls="v-components" aria-selected="false">Components</button>
+  </nav>
+  <div id="v-pages" role="tabpanel" aria-labelledby="t-pages">
   <section class="summary" id="summary" aria-label="Overall progress"></section>
   <details class="how">
     <summary>How the bars are calculated</summary>
@@ -149,11 +189,22 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--v-signed);cursor:
       <div><dt>Page tree</dt><dd>Each page lists every file reachable from its native screen (and shared view), following <span class="mono">.native</span>/<span class="mono">.ios</span> variants as Metro does. Other pages' screens are not followed. Sign-offs apply to the file, so one sign-off counts on every page that uses it.</dd></div>
     </dl>
   </details>
-  <details class="how" id="interactions">
-    <summary>Component gallery and interaction inventory <span id="debt"></span></summary>
-    <iframe title="Component gallery and interaction inventory" style="width:100%;height:640px;border:0;border-radius:10px;margin-top:12px" srcdoc="/*GALLERY*/"></iframe>
-  </details>
   <div id="groups"></div>
+  </div>
+  <div id="v-components" role="tabpanel" aria-labelledby="t-components" hidden>
+    <div class="lib">
+      <nav class="libnav" id="libnav" aria-label="Components"></nav>
+      <div class="libmain">
+        <div id="libhead"></div>
+        <section class="stage" id="stage" aria-label="Live example">
+          <header><strong>Live example</strong><div class="seg" role="group" aria-label="App theme"><button data-theme-pick="dark" aria-pressed="true">Dark</button><button data-theme-pick="light" aria-pressed="false">Light</button></div></header>
+          <iframe id="gallery" title="Live component example" srcdoc="/*GALLERY*/"></iframe>
+        </section>
+        <div id="libuse"></div>
+        <div id="librules"></div>
+      </div>
+    </div>
+  </div>
   <p class="muted" id="foot" style="font-size:12px"></p>
 </div>
 <div class="toast" id="toast" hidden></div>
@@ -166,9 +217,6 @@ let DATA = /*DATA*/null;
 let F=[], P={};
 let signed=new Map();
 function load(d){
-  window.dashboardInventory=d.interactions;
-  document.querySelector('#debt').textContent=' · '+d.interactions.rows.reduce((sum,r)=>sum+r.findings.length,0)+' candidates';
-  document.querySelector('#interactions iframe').contentWindow?.showInventory?.(d.interactions);
   DATA=d;P=d.pages;F=d.files.map((a,i)=>({i,path:a[0],name:a[0].split('/').pop(),kind:a[1],loc:a[2],layer:a[3],own:a[4],onWeb:a[5],uses:a[6],reg:a[7],ver:a[8],ev:a[9],purpose:a[10],variants:a[11],usedBy:a[12],signoff:a[13]}));signed=new Map(F.filter(f=>f.signoff).map(f=>[f.path,f.signoff]))}
 load(DATA);
 const KINDS=[['rn','React Native','k-rn'],['neutral','Neutral composition','k-neutral'],['mixed','Mixed / DOM','k-mixed'],['dom','DOM only','k-dom'],['logic','Logic / data','k-logic']];
@@ -248,10 +296,9 @@ function renderGroups(){
 function pageRow(k){
   const p=P[k], list=pageFiles(k), open=openPage===k;
   const noNative=!p.f.length;
-  const debt=DATA.interactions.rows.reduce((sum,row)=>sum+(row.screens.includes(k)?row.findings.length:0),0);
   const pill=p.status==='shared'?'<span class="pill shared">Shared view</span>':'<span class="pill legacy">Legacy page</span>';
   const web=p.serverOwned?'<span class="pill" title="No web React adapter: the browser page is server-rendered">Web: server-owned</span>':'';
-  return '<button class="row" data-page="'+k+'" aria-expanded="'+open+'" id="r-'+k+'"><div class="pname"><strong>'+esc(p.label)+pill+web+'</strong><span class="mono">'+esc(p.route)+' · '+debt+' candidates</span></div>'+
+  return '<button class="row" data-page="'+k+'" aria-expanded="'+open+'" id="r-'+k+'"><div class="pname"><strong>'+esc(p.label)+pill+web+'</strong><span class="mono">'+esc(p.route)+'</span></div>'+
     (noNative?'<div class="bcell muted" style="grid-column:2 / 5">No native implementation of its own: Sidebar settings has no native view yet.</div>':bars(list))+'<span class="chev" aria-hidden="true">›</span></button>'+(open?detail(k):'');
 }
 function famOf(f){return f.reg||LAYER[f.layer]||f.layer}
@@ -313,11 +360,69 @@ document.addEventListener('click',e=>{
 document.addEventListener('change',e=>{if(e.target.id==='logic'){inclLogic=e.target.checked; renderAll()}});
 document.addEventListener('input',e=>{const t=e.target; if(t.id&&t.id.startsWith('q-')){pfOf(openPage).q=t.value; renderAll()}});
 
+/* ---- components ---- */
+const NAMES={action:'Buttons',confirmation:'Confirmation',group:'Grouped rows',selection:'Selection and menus',feedback:'Status and errors',rating:'Rating',date:'Dates',markdown:'Notes',sheet:'Sheets',navigation:'Screen frame',tracking:'Tracking form',history:'History',media:'Media cards',typography:'Titles',icon:'Icons',badge:'Badges',chip:'Chips',heading:'Headings',toolbar:'Toolbars',artwork:'Artwork','content-row':'Content rows',statistics:'Statistics',surface:'Surfaces'};
+// Presentation records have no catalog key of their own for a live example.
+const LIVE=['typography','icon','badge','chip'];
+let family='action', theme='dark', openUse=null, allFiles=false;
+const sum=(list,key)=>list.reduce((n,c)=>n+c[key],0);
+const code=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>');
+const lib=()=>DATA.interactions.library;
+const entry=()=>lib().entries.find(e=>e.id===family);
+function drawExample(){
+  const e=entry(), live=e&&(e.gallery||(LIVE.includes(e.id)&&e.id));
+  $('#stage').hidden=!live;
+  if(live) $('#gallery').contentWindow?.showFamily?.(live,theme);
+}
+window.galleryReady=drawExample; // the frame may finish before or after this script
+window.galleryHeight=h=>{$('#gallery').style.height=Math.max(340,h)+'px'};
+function useTable(components){
+  return '<div class="tscroll"><table id="use"><thead><tr><th>Component</th><th class="num">Uses</th><th class="num">Files</th><th>Look set by the screen</th><th>What screens set</th></tr></thead><tbody>'+components.map(c=>{
+    const key=c.owner+'#'+c.name, open=openUse===key, hot=c.files.filter(f=>f.lines.length);
+    return '<tr><td><button data-use="'+esc(key)+'" aria-expanded="'+open+'"'+(hot.length?'':' disabled')+'>'+esc(c.name)+'</button><div class="pth mono muted">'+esc(c.owner)+'</div></td><td class="num">'+c.uses+'</td><td class="num">'+c.files.length+'</td>'+
+      '<td class="w"><div class="meter" aria-hidden="true"><i style="width:'+(c.uses?100*c.overridden/c.uses:0)+'%"></i></div><span class="muted">'+(c.uses?c.overridden+' of '+c.uses:'No uses found')+'</span></td>'+
+      '<td class="muted">'+(c.props.map(p=>'<span class="mono">'+esc(p[0])+'</span> '+p[1]).join(', ')||'Nothing')+'</td></tr>'+
+      (open?hot.slice(0,allFiles?hot.length:12).map(f=>'<tr class="sub"><td colspan="4"><span class="mono">'+esc(f.path)+'</span></td><td class="muted mono" title="Lines '+f.lines.join(', ')+'">'+f.lines.length+(f.lines.length===1?' place, line ':' places, from line ')+f.lines[0]+'</td></tr>').join('')+(!allFiles&&hot.length>12?'<tr class="sub"><td colspan="5"><button data-all>Show all '+hot.length+' files</button></td></tr>':''):'');
+  }).join('')+'</tbody></table></div>';
+}
+function renderLib(){
+  const L=lib(), item=e=>{const o=sum(e.components,'overridden');return '<button data-fam="'+e.id+'" aria-current="'+(family===e.id)+'"><span>'+esc(NAMES[e.id]||e.id)+'</span><span class="n" title="Uses where the screen sets the look">'+o+'</span></button>'};
+  $('#libnav').innerHTML='<h2>Controls</h2>'+L.entries.filter(e=>e.kind==='control').map(item).join('')+'<h2>Presentation</h2>'+L.entries.filter(e=>e.kind==='presentation').map(item).join('')+
+    '<h2>Gaps</h2><button data-fam="unruled" aria-current="'+(family==='unruled')+'"><span>No rule yet</span><span class="n">'+L.unruled.length+'</span></button>';
+  const e=entry();
+  if(!e){
+    $('#libhead').innerHTML='<h2>No rule yet</h2><p>Shared components that several files use and restyle, but that no design contract describes. Nothing says how these should look, so each screen decides.</p>';
+    $('#libuse').innerHTML=useTable(L.unruled); $('#librules').innerHTML=''; return;
+  }
+  const uses=sum(e.components,'uses'), over=sum(e.components,'overridden');
+  $('#libhead').innerHTML='<h2>'+esc(NAMES[e.id]||e.id)+'</h2><p>'+code(e.choose||e.use)+'</p>';
+  $('#libuse').innerHTML='<h3>'+(over?over+' of '+uses+' uses still take their look from the screen':uses?'The component owns its look everywhere':'No uses found')+'</h3>'+useTable(e.components);
+  const cap=s=>s[0].toUpperCase()+s.slice(1), list=(items,kind,label)=>items.length?'<div class="rulekind">'+label+'</div><ul class="rules">'+items.map(x=>'<li class="'+kind+'">'+code(cap(x))+'</li>').join('')+'</ul>':'';
+  $('#librules').innerHTML=e.rules.map((r,i)=>'<h3'+(i?' style="margin-top:32px"':'')+'>Rule: '+esc(r.title)+'</h3><p style="margin:0">Defined once, as <span class="mono">'+esc(r.id)+'</span> in <span class="mono">'+esc(r.doc)+'</span>.</p>'+list(r.must,'must','Always')+list(r.default,'','Unless a screen has a stated reason')).join('');
+}
+const INTRO=$('#intro').innerHTML;
+function view(name){
+  $('#intro').innerHTML=name==='pages'?INTRO:'Each shared component as its owner draws it, the rule it follows, and the screens that still set its look themselves. The count beside a name is how many uses are left to fix.';
+  for(const v of ['pages','components']){ $('#v-'+v).hidden=v!==name; $('#t-'+v).setAttribute('aria-selected',v===name) }
+  document.querySelector('header.top .controls').hidden=name!=='pages';
+}
+function go(id){ family=id; openUse=null; renderLib(); drawExample(); history.replaceState(null,'','#'+id) }
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('button'); if(!b) return;
+  if(b.id==='t-pages'){view('pages');history.replaceState(null,'',' ')}
+  else if(b.id==='t-components'){view('components');go(family)}
+  else if(b.dataset.fam) go(b.dataset.fam);
+  else if(b.dataset.use){openUse=openUse===b.dataset.use?null:b.dataset.use;allFiles=false;renderLib()}
+  else if('all' in b.dataset){allFiles=true;renderLib()}
+  else if(b.dataset.themePick){theme=b.dataset.themePick;document.querySelectorAll('[data-theme-pick]').forEach(x=>x.setAttribute('aria-pressed',x===b));drawExample()}
+});
+
 /* ---- boot ---- */
-renderAll();
+renderAll(); renderLib(); drawExample();
+{const id=location.hash.slice(1); if(id==='unruled'||lib().entries.some(e=>e.id===id)){family=id;renderLib();view('components')}}
 const live=/*LIVE*/false;
 async function refresh(){
-  try{const r=await fetch('/data.json',{cache:'no-store'}); if(!r.ok) throw 0; const d=await r.json(); if(d.source!==DATA.source||JSON.stringify(d.interactions)!==JSON.stringify(DATA.interactions)||JSON.stringify(d.files)!==JSON.stringify(DATA.files)||JSON.stringify(d.pages)!==JSON.stringify(DATA.pages)){load(d); renderAll(); toast('Updated from the repo')} const un=d.unplaced||[]; $('#banner').hidden=false; $('#banner').textContent='Live: '+d.source+'. Updates when this branch moves.'+(un.length?' Sign-off lines name files that are on no page tree: '+un.join(', ')+'.':''); $('#banner').classList.toggle('warn',un.length>0)}
+  try{const r=await fetch('/data.json',{cache:'no-store'}); if(!r.ok) throw 0; const d=await r.json(); if(d.source!==DATA.source||JSON.stringify(d.interactions)!==JSON.stringify(DATA.interactions)||JSON.stringify(d.files)!==JSON.stringify(DATA.files)||JSON.stringify(d.pages)!==JSON.stringify(DATA.pages)){load(d); renderAll(); renderLib(); toast('Updated from the repo')} const un=d.unplaced||[]; $('#banner').hidden=false; $('#banner').textContent='Live: '+d.source+'. Updates when this branch moves.'+(un.length?' Sign-off lines name files that are on no page tree: '+un.join(', ')+'.':''); $('#banner').classList.toggle('warn',un.length>0)}
   catch(e){$('#banner').hidden=false; $('#banner').textContent='Live rescan stopped. Restart with python3 scripts/expo_dashboard.py --serve.'; $('#banner').classList.add('warn')}
 }
 if(live){const tick=()=>refresh().finally(()=>setTimeout(tick,4000)); tick()} else {$('#banner').hidden=false; $('#banner').textContent='Snapshot of '+DATA.source+', generated '+DATA.generated+'. Re-run scripts/expo_dashboard.py to refresh, or use --serve for a live view.'}

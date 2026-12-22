@@ -2,7 +2,8 @@
 
 ## Interaction contract (required before UI edits)
 
-Start with `npm run ui:find -- <interaction>` from the app root. Run without a query
+Start with `npm run ui:plan` from the app root. Choose a task, then use
+`npm run ui:find -- <interaction>`. Run without a query
 to browse. The `patterns` section of the [architecture registry](../ui/architecture-registry.json)
 owns the names, source modules, examples, states and avoided alternatives. The
 [component register](../ui/component-register.md) describes rollout and the
@@ -22,18 +23,53 @@ component or old screenshot alone is insufficient precedent.
    `UI_ARCH_BASE=origin/latest npm run check:ui-architecture` (use the parent branch
    for a stack), then run the existing parity, asset and test gates.
 
-Try the [interactive gallery](../ui/expo-dashboard.md#component-gallery-and-interaction-inventory)
-before editing. Match the catalog’s `gallery` key on Expo and web. A family
-without a live example still points to its production consumer.
+See the component live, with its rule and the screens that still override it, in the
+[Components tab](../ui/expo-dashboard.md#components) before editing.
+
+This contract says which interaction and which owner. Two companions say how it
+looks and how it is arranged: [component contracts](ui-design-components.md)
+(`F-…`, `C-…`) and [layout contracts](ui-design-layouts.md) (`L-…`, `S-…`, `A-…`).
+Each identifier is defined once, there. [design-index.json](../ui/design-index.json)
+connects them to families, owners and layouts, and records which described
+capabilities are implemented and which are only proposed.
+
+Before a UI edit, identify the applicable IDs:
+
+- `npm run ui:find -- <family, term or ID>` for components and foundations.
+- `npm run ui:plan -- <task> --layout <archetype>` for a page. Intent and layout
+  are separate choices.
+- `npm run ui:plan -- --compose <S-id>` for one section of an existing page.
+- `npm run ui:review -- origin/latest` for the contracts the changed files reach.
+
+Name the IDs in the plan and in a `Design contracts:` line in the PR. `Must`
+lines are obligations for the changed code, `Default` lines need a stated reason
+to depart, and `Review` lines (printed as "Look for") are reviewer judgment. No
+static check enforces them, and they grant no design acceptance. The contracts and
+the index are protected: changing them follows [design authority](#design-authority).
 
 ### Find existing debt and verify selection
+
+**Opportunistic modernization.** Before editing a file, run
+`npm run ui:inventory -- --file <path>` (or `-- --changed` for everything you have
+touched since `origin/latest`). Each line names the construct, its confidence and the
+canonical component to use instead, with the screens and platforms that reach it.
+`deterministic` findings break a rule; fix those in code you are already changing.
+`heuristic` ones (a bare `Pressable`, `Alert.alert`, a Django control) need judgment,
+since a platform implementation can be legitimate. A family with no detector reads
+0, which is not compliance. Do not start a migration batch for debt in files you
+are not editing. `npm run ui:catalog [-- --family <id>]` lists each family's canonical
+components, platform variants, recorded verification and sign-off (unknown stays
+unknown), then the shared components that no family owns yet: each is a feature
+composition, adapter, helper or a candidate for a new or extended family, to be
+classified by the owner, never promoted by an agent.
 
 Run `npm run ui:inventory` for the checkout. Add `-- --family group --screen home`
 for file and line locations or `-- --json` for all findings and observed usage.
 For another revision use `python3 scripts/expo_dashboard.py --ref <ref> --json`.
 This reads source as data with the current policy. It includes pre-existing
 constructions, even when CI accepts an unchanged line. Compare like policy
-versions. A location counts once across all screens. Reach is static import
+versions. A location counts once across all screens. An explicit tab, switch or
+radio role takes precedence over its generic selected or checked state. Reach is static import
 reach from registered roots by platform. An inferred match only shares a
 register ID with a page root. Neither establishes runtime display. Check
 shared imports, conditional rendering and server fallbacks against the source
@@ -51,6 +87,75 @@ This never waives construction checks. Rehearse with
 `UI_ARCH_BASE=<base> UI_REVIEW_BODY=<path-to-body> npm run check:ui-architecture`.
 Reviewers still check prop forwarding, indirect wrappers, dynamic branches,
 disabled states and whether the chosen control fits the interaction.
+
+### Menu and selection layout contract
+
+The selection family owns this layout. A feature supplies options, values and
+callbacks; it never adds its own spacing, check glyph or logo mapping.
+
+**Intent decides the menu.** A *value selector* sets one field (`SelectField`,
+`GroupedSelectRow`). A *multi-select* sets several. A *command menu* runs actions
+(`DropdownMenu` with `DropdownItem`), with destructive commands last.
+
+**Separate slots, in this order:** selection indicator, icon or logo, label,
+trailing value or chevron.
+
+- A selectable group reserves the indicator slot on every row, including when
+  nothing is selected. Choosing, clearing or changing a value moves no label, no
+  icon and not the menu itself.
+- On iOS use a native `Picker` or `Toggle`, so the system owns the gutter. Never
+  express selection with a row icon that exists only on the chosen row.
+- Web and Android take the slot widths from `dropdownRowLayout` in
+  `dropdownMetrics.js`. A command menu reserves no indicator slot.
+- Trailing values and chevrons align at the row end.
+
+**Icons and logos.** Value selectors are text only unless an image helps someone
+tell options apart. Provider, brand and platform selectors may use the identity
+logo when one exists for the set from the established source (`ProviderLogo`,
+`src/static/img/`). If any row in a group has one, every row reserves the slot
+and `fallbackIcon` fills the gaps. Command menus use action symbols. No
+decorative icons. The game Platform picker ships without logos because only some
+platforms have one.
+
+**Long lists.** Keep the values that matter for this title in the first level and
+put the rest behind a row that says what it opens ("Other Platforms…"), with
+search, an empty state ("No results") and a way back that leaves the parent
+form's draft alone. A value chosen from the long list shows, checked, at the top
+of the first level. The row's trailing chevron is web and Android only: iOS 27
+draws a menu item's symbol before its label, so iOS relies on the ellipsis.
+iOS opens the long list in a native searchable sheet with a Close button.
+
+### Choose the interaction before styling it
+
+| User intent | Starting point | Reject in review |
+| --- | --- | --- |
+| Inspect or navigate | Push a destination with Screen and a stable Back path. Place the identity before supporting facts. | A sheet that becomes a second navigation stack, a chevron that changes a value |
+| Change one value | A reversible on/off setting gets a switch. An exclusive choice shows the current value and opens a checked selector. A command gets a verb. | Several independent switches for one choice, Save for a command that already committed |
+| Edit a bounded object | One title, one scrolling form, the smallest set of required fields first, then options. Show the error at its correction. | Nested cards for single facts, repeated headings, separate scroll areas for each group |
+| Manage many items | Group by purpose. One primary row target and a reachable sibling menu, one Add per collection. Name what deletion retains. | A button strip per row, a swipe-only command, an interactive control inside another target |
+
+Use the same outcome on each platform. The feature supplies content, order,
+capabilities and effects. The owner sets scale, shape, semantic color, padding,
+divider, pressed and focus treatments. Use existing theme roles and shared
+spacing and typography. Reserve raw color for data such as a user-selected swatch.
+A new component starts with a semantic API, two alternatives tested on the same
+task, and the smallest real consumer. A novelty in appearance alone is no gap.
+
+- **iOS** — Prefer system bars, Back, sheet dismissal, confirmation roles,
+  menus and date controls. Use the leading cancel and trailing completion
+  placements where the system supplies them. Allow Dynamic Type to reflow.
+  Aim for [44 pt hit regions](https://developer.apple.com/design/human-interface-guidelines/buttons)
+  even for small icons. Apple allows more than one prominent control in a
+  view. Floppy chooses one emphasized commit per decision.
+- **Android** — Use platform picker and [dialog](https://developer.android.com/develop/ui/compose/components/dialog)
+  behavior, including Back and outside dismissal through the same draft guard.
+  Aim for [48 dp targets](https://developer.android.com/codelabs/jetpack-compose-accessibility).
+  Test keyboard insets and TalkBack order. Keep iOS material and wheel styling in iOS adapters.
+- **Web** — Use links for destinations and native form semantics for submits.
+  Verify focus order, 200% zoom and keyboard-only use. A [modal dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)
+  contains focus, supports Escape through the dismissal guard, and restores
+  focus to its trigger or a surviving neighbor. Prefer initial focus on a safe
+  action for irreversible loss. Keep hover-only actions available by keyboard.
 
 ### What reviewers should see
 
@@ -90,12 +195,87 @@ native picker behavior. All three must expose the same data and permitted action
 A mechanical port preserves the accepted baseline. In an authorized modernization
 replace obsolete variants with the contract and explain each intentional change
 against the baseline. Never preserve a defect solely to match a picture.
+A check that fails because you edited a shared component is work to do in that
+component, never a reason to leave it unedited or to duplicate it. Extend the
+canonical component to keep the current appearance; show any remaining difference
+before and after for every consumer.
+
+**Check the owner before adding another rule.** A caller can pass a pending
+flag without blocking repeated activation. Test the production button adapters
+by activating twice during a simulated slow request, then once after success.
+The first interval must emit no additional writes and the last action must
+work. Until both adapters enforce that contract, bind disabled to pending too.
+The feature owns validation and concurrent writes before the first render.
+Static analysis can find a nameless icon, but cannot decide whether a label
+truthfully describes a destructive callback.
+
+### Design authority
+
+Registration records architecture. The checks establish mechanical compliance.
+Runtime evidence describes a state on a platform. None grants design approval.
+`ui:find` names the implementation to reuse, a production example to inspect
+and a behavior to try. An unapproved example may have weak hierarchy or
+density. Reuse the API and reassess its arrangement.
+
+1. **Routine composition** — Keep the same owner, intent and behavior. Run
+   `npm run ui:review -- origin/latest` to see the scope before opening a PR.
+   Ordinary compositions require no special approval. Trace the action to its
+   write and compare success, failure and cancellation visually.
+2. **Protected change** — Owner files and platform variants, shared foundations,
+   catalog changes, sign-offs, extensions and policy changes need maintainer
+   acceptance (step 3). Check two different consumers where available, the most constrained
+   pane, long content, keyboard, larger text and a failure. Show the alternatives,
+   missing capability, impact, actual comparisons by platform and reversal plan.
+   Keep competing designs provisional. Changing a rule requires a separate PR.
+3. **Review** — On PRs targeting `latest`, the `Design review` check
+   (.github/workflows/design-acceptance.yml) classifies the diff with
+   `ui:review` and reports the protected scopes with their examples, while
+   the work is still a draft. The technical `lint` check reports only code
+   and documentation results, so a pending maintainer decision never reads
+   as a lint failure. A maintainer is the repository owner or a user
+   GitHub reports with `write` or `admin` permission; there is no separate
+   reviewer list to maintain and no particular review text is required.
+
+   - **Maintainer-authored PRs** pass the check as authored. Marking such a
+     PR ready for review is the maintainer's explicit acceptance, including
+     its design decisions, and Owner Auto-merge then enables auto-merge
+     exactly as before. Read the reported scopes before that transition;
+     there is no further label, approval or auto-merge step.
+   - **Contributor-authored PRs** pass with a maintainer's approving review
+     of the exact head commit. A maintainer whose latest review requests
+     changes blocks acceptance until they review the new revision, and a
+     new head needs a fresh approval. The check re-runs automatically on
+     review events.
+
+   No separate required status check or ruleset change is needed:
+   `lint`, tests and migration order remain the required enforcement for
+   everyone, and for contributor PRs the maintainer's existing manual
+   auto-merge step stays deliberate. Stacks are checked at integration.
+   Review changes to the workflows themselves separately under repository
+   rules.
+
+   This gate asks for deliberate maintainer attention; it is not a security
+   boundary. GitHub cannot distinguish an agent acting with maintainer
+   credentials from the maintainer, and bot reviews carry no maintainer
+   judgement. Agents must therefore never mark a draft ready, approve or
+   otherwise grant acceptance themselves without explicit maintainer
+   authorization: the accepting action stays with the human maintainer, in
+   multi-maintainer projects and for a sole maintainer.
+4. **Precedent** — Accepting a change does not promote it. Only the owner can
+   append `Design reference: <id>@<fingerprint>.` to a real owner sign-off in
+   the register covering the example and owner paths. Inspect all platform
+   variants before promotion. Obtain the fingerprint from `npm run ui:find -- <id>`.
+   Discovery reads that line from fetched `origin/latest`, never from the feature.
+   A different example, catalog entry, owner or platform variant requires
+   re-review. A file sign-off alone still means only what its author inspected.
 
 ### Ownership and enforcement
 
-New modules under `frontend/ui/` record `design` in their existing architecture
-entry, for example `{"families":["selection"],"kind":"extension","reuse":"SelectField with an optional empty value"}`.
-Use `composition` for arrangements, `extension` for owner changes and `new` only
+New shared presentation modules under `frontend/ui/` (including JavaScript
+without JSX) record `design` in their existing architecture
+entry, for example `{"families":["selection"],"kind":"composition","reuse":"SelectField chooses one library audience"}`.
+List every directly rendered family in the file. A sibling module cannot
+supply the evidence. Use `composition` for arrangements, `extension` for owner changes and `new` only
 with a documented `gap`. A new family also records `evaluated`, `gap` and
 `verification` alongside the standard catalog fields. Existing consumer and
 owner exports must resolve. An alternative needs a separate reviewed policy
@@ -114,7 +294,7 @@ For a stacked or older PR, run `npm run ui:audit -- <base> <head>` from the
 checkout containing the current policy. It compares the merge base with the head
 without switching branches. This diagnostic reports control additions. Run the
 normal architecture gate separately for metadata, ledgers and classifications.
-The unused modal exports from MusicView are deprecated. Import the page view by
+MusicView no longer exports modal or detail implementations. Import the page view by
 name for its mounted album and relationship parts. Use the named interaction
 families for tracking, date selection, notes and sheets.
 
@@ -276,6 +456,13 @@ authentication/scopes, expiry/revocation and TLS handling. Existing APIs in
 not a promise of parity with every template form. Check required fields, pagination,
 errors, ownership and writes against their contract tests before choosing an island.
 HTMX fragments and cache polling endpoints are not portable data contracts.
+
+Native navigation keeps Logout available before the server returns a navigation
+model. The device removes its saved credentials and cancels requests when the
+user signs out. Remote session termination is best effort and has a time limit.
+The authentication entrance retains the address for editing. Network failures
+alone leave the saved session intact so Retry can recover it. Browser logout
+continues to depend on the server clearing its same-origin session cookie.
 
 Keep provider/source/media identity separate from navigation URLs and database row
 identity. Represent dates/timezones, nullable ratings, progress units and repeat or

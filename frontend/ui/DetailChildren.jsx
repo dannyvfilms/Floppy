@@ -1,3 +1,4 @@
+import { RowGroup } from './GroupedRows';
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Badge } from './Badge';
@@ -534,9 +535,24 @@ export function DetailChildren({
   </View>;
 }
 
-export function DetailHistoryDialog({ open = false, title, rows = [], labels, palette, onClose }) {
+export function DetailHistoryDialog({ open = false, title, rows = [], labels, palette, onClose, renderSheet }) {
   const copy = { ...DEFAULT_LABELS, ...(labels || {}) };
   const colors = mergePalette(palette);
+  const body = rows.length ? <RowGroup variant="inset" palette={colors}>
+    {rows.map((row, index) => <View key={row.key || index} style={styles.historyRow}>
+      <View style={styles.historyHeading}>
+        <Text style={[styles.historyAction, { color: colors.text }]}>{row.actionLabel}</Text>
+        {row.score == null ? null : <Text style={[styles.historyScore, { color: colors.warning }]}>
+          ★ {row.score}
+        </Text>}
+      </View>
+      <Text style={[styles.historyDate, { color: colors.textSecondary }]}>{row.dateLabel}</Text>
+      {row.note ? <Text style={[styles.historyNote, { color: colors.text }]}>{row.note}</Text> : null}
+    </View>)}
+  </RowGroup> : <Text style={[styles.empty, { color: colors.textMuted, borderColor: colors.surfaceBorder }]}>
+    {copy.noHistory}
+  </Text>;
+  if (renderSheet) return renderSheet({ open, title: title || copy.history, onClose, children: body });
   return <MediaCardActionHost open={open} action={{ title: title || copy.history }}
     labels={{ close: copy.close }} onClose={onClose}
     palette={{
@@ -546,19 +562,7 @@ export function DetailHistoryDialog({ open = false, title, rows = [], labels, pa
       textMuted: colors.textMuted,
       backdrop: 'rgba(0, 0, 0, 0.6)',
     }}>
-    <View style={styles.historyRows}>
-      {rows.length ? rows.map((row, index) => <View key={row.key || index}
-        style={[styles.historyRow, { borderColor: colors.surfaceBorder }]}>
-        <Text style={[styles.historyDate, { color: colors.text }]}>{row.dateLabel}</Text>
-        <Text style={[styles.historyAction, { color: colors.textSecondary }]}>{row.actionLabel}</Text>
-        {row.score == null ? null : <Text style={[styles.historyScore, { color: colors.warning }]}>
-          ★ {row.score}
-        </Text>}
-        {row.note ? <Text style={[styles.historyNote, { color: colors.textMuted }]}>{row.note}</Text> : null}
-      </View>) : <Text style={[styles.empty, { color: colors.textMuted, borderColor: colors.surfaceBorder }]}>
-        {copy.noHistory}
-      </Text>}
-    </View>
+    {body}
   </MediaCardActionHost>;
 }
 
@@ -585,12 +589,12 @@ const styles = StyleSheet.create({
   seasonActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   child: { borderWidth: 1, borderRadius: 10, overflow: 'hidden' },
   empty: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, fontSize: 12 },
-  historyRows: { gap: 8 },
-  historyRow: { borderTopWidth: 1, paddingTop: 8, gap: 2 },
-  historyDate: { fontSize: 13, fontWeight: '600' },
-  historyAction: { fontSize: 12 },
-  historyScore: { fontSize: 12, fontWeight: '600' },
-  historyNote: { fontSize: 12, lineHeight: 17 },
+  historyRow: { paddingVertical: 12, gap: 4 },
+  historyHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  historyDate: { fontSize: 14, lineHeight: 19 },
+  historyAction: { flexShrink: 1, fontSize: 17, fontWeight: '600' },
+  historyScore: { fontSize: 15, fontWeight: '600' },
+  historyNote: { fontSize: 15, lineHeight: 21, marginTop: 4 },
   detailCard: { borderWidth: 1, borderRadius: 10, overflow: 'hidden' },
   detailWide: { flexDirection: 'row' },
   detailNarrow: { flexDirection: 'column' },
