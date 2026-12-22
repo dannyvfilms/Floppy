@@ -244,6 +244,22 @@ test('a book without a known page count is not capped at the placeholder max_pro
   } finally { resetMediaCardTransport(); }
 });
 
+test('a manga entry offers a Volumes field beside Progress and other media do not', async () => {
+  const state = path => path.endsWith('/state/')
+    ? { tracked: true, consumptions: [{ status: 1, progress: 120, progress_volumes: 14 }] }
+    : null;
+  const { session } = authFixture(state);
+  configureMediaCardTransport({ auth: session });
+  try {
+    const manga = await loadTrack({ mediaType: 'manga', source: 'mal', mediaId: '2' });
+    const names = manga.model.fields.map(field => field.name);
+    assert.ok(names.indexOf('progress_volumes') === names.indexOf('progress') + 1);
+    assert.equal(manga.model.fields.find(field => field.name === 'progress_volumes').value, '14');
+    const book = await loadTrack({ mediaType: 'book', source: 'openlibrary', mediaId: 'OL1W' });
+    assert.equal(book.model.fields.some(field => field.name === 'progress_volumes'), false);
+  } finally { resetMediaCardTransport(); }
+});
+
 test('track datetime-local values round trip in the viewer timezone without shifting date-only values', async () => {
   const originalTimezone = process.env.TZ;
   const identity = { mediaType: 'episode', source: 'tmdb', mediaId: '31911', seasonNumber: 1, episodeNumber: 1 };

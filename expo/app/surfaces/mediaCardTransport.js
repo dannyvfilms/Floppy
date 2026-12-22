@@ -227,6 +227,10 @@ function trackFields(identity, detail, consumption, withTime = false, scaleMax =
       help: detail && detail.progress_unit ? String(detail.progress_unit) : '',
     }));
   }
+  // Manga also counts volumes, apart from chapters. Empty saves as null (not tracked), not 0.
+  if (mediaType === 'manga') {
+    fields.push(field('progress_volumes', 'Volumes', 'number', consumption?.progress_volumes, { min: 0 }));
+  }
   if (DATE_TYPES.has(mediaType)) {
     // The release date and runtime feed the Release Date, Start Now and Just Finished presets.
     const meta = (detail && detail.media_metadata) || {};
