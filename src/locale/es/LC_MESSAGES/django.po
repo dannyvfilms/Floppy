@@ -20595,8 +20595,11 @@ msgstr "Temporadas de anime - Floppy"
 msgid "Anime Seasons"
 msgstr "Temporadas de anime"
 
-msgid "Previous season"
-msgstr "Temporada anterior"
+msgid "This season"
+msgstr "Esta temporada"
+
+msgid "Select the title to see the whole season."
+msgstr "Selecciona el título para ver la temporada completa."
 
 msgid "Next season"
 msgstr "Temporada siguiente"
