@@ -275,7 +275,10 @@ def rewrite_payload_images(payload, request=None):
         return {
             key: (
                 rewrite_image_url(value, request=request)
-                if key in image_keys and isinstance(value, str)
+                if isinstance(value, str)
+                # Card models carry a local cover as ``{"image": {"src": ...}}``,
+                # which the native app can only load as a full address.
+                and (key in image_keys or (key == "src" and local_covers.is_local(value)))
                 else rewrite_payload_images(value, request=request)
             )
             for key, value in payload.items()
