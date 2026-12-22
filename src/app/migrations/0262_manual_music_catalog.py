@@ -9,7 +9,7 @@ from app.migration_operations import AddFieldIfNotExists
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("app", "0260_historicalmanga_progress_volumes_and_more"),
+        ("app", "0261_albummergealias"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

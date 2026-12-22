@@ -962,6 +962,12 @@ def safe_attr(obj, attr):
 
 
 @register.filter
+def progress_activity(media):
+    """Return the entry's last-played progress time, as the sort reads it."""
+    return helpers.progress_activity(media) if media else None
+
+
+@register.filter
 def safe_count(value):
     """Coerce a value to an int for use as a blocktranslate 'count', defaulting to 0.
 

@@ -22,7 +22,8 @@ import {
   listenDate,
   TrackingModal,
 } from '../components/MusicParts';
-import { AlbumPage, ArtistPage, ShowPage, TrackPage } from '../../../frontend/ui/MusicParts';
+import { RatingSheet } from '../../../frontend/ui/RatingSheet';
+import { AlbumMergePicker, AlbumPage, ArtistPage, ShowPage, TrackPage } from '../../../frontend/ui/MusicParts';
 import { MusicView } from '../../../frontend/pages/MusicView';
 import { createMusicTransport } from '../data/musicTransport';
 import { formatUserDate } from '../data/userDate';
@@ -31,6 +32,8 @@ import {
   endDateStamp,
   flattenAlbums,
   loadArtistWithRelations,
+  mapAlbumMergeCandidates,
+  mapAlbumMergePlan,
   mapAlbumPayload,
   mapArtistPayload,
   mapBrowseList,
@@ -195,6 +198,8 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
   const [confirm, setConfirm] = useState(null);
   const [dateValue, setDateValue] = useState(nowDateTimeStr);
   const [history, setHistory] = useState({ rows: [], loading: false });
+  // Manual duplicate-album merge (superuser-only on the server).
+  const [albumMerge, setAlbumMerge] = useState(null);
   // Set while the server is still filling in this artist or album.
   const [artistRepairing, setArtistRepairing] = useState(false);
   const [albumRepairing, setAlbumRepairing] = useState(false);
@@ -559,6 +564,95 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
         await loadEpisodePage(false);
       },
     });
+  }
+
+  async function openAlbumMerge() {
+    setAlbumMerge({ groups: [], sourceId: null, survivorId: null, plan: null, busy: true, error: '' });
+    const payload = await run(
+      'loadAlbumMergeCandidates',
+      { artistId: artistRemoteId },
+      'Duplicate albums could not be loaded.',
+    );
+    if (payload === REQUEST_FAILED) {
+      setAlbumMerge(current => (current ? { ...current, busy: false, error: 'Duplicate albums could not be loaded.' } : current));
+      return;
+    }
+    const groups = mapAlbumMergeCandidates(payload);
+    // The first two same-title albums are the likeliest pair, so Preview works on open (same as web).
+    setAlbumMerge({
+      groups,
+      sourceId: groups[0]?.albums[1]?.id ?? null,
+      survivorId: groups[0]?.albums[0]?.id ?? null,
+      plan: null,
+      busy: false,
+      error: '',
+    });
+  }
+
+  function pickAlbumMerge(side, id) {
+    setAlbumMerge(current => {
+      if (!current) return current;
+      // busy is cleared too: a preview still in flight for the old pair is ignored below, so it must not hold the sheet busy.
+      const next = { ...current, plan: null, error: '', busy: false };
+      if (side === 'source') {
+        next.sourceId = id;
+        if (next.survivorId === id) next.survivorId = null;
+      } else {
+        next.survivorId = id;
+        if (next.sourceId === id) next.sourceId = null;
+      }
+      return next;
+    });
+  }
+
+  async function previewAlbumMerge() {
+    if (!albumMerge?.sourceId || !albumMerge?.survivorId) return;
+    setAlbumMerge(current => (current ? { ...current, busy: true, error: '' } : current));
+    const { sourceId, survivorId } = albumMerge;
+    const payload = await run('previewAlbumMerge', {
+      artistId: artistRemoteId,
+      sourceAlbumId: sourceId,
+      survivorAlbumId: survivorId,
+    }, 'The merge preview could not be loaded.');
+    // A preview answers only the pair it was asked about; the person may have chosen another while it ran.
+    const current = pair => pair && pair.sourceId === sourceId && pair.survivorId === survivorId;
+    if (payload === REQUEST_FAILED) {
+      setAlbumMerge(now => (current(now) ? { ...now, busy: false, error: 'The merge preview could not be loaded.' } : now));
+      return;
+    }
+    setAlbumMerge(now => (current(now) ? { ...now, busy: false, plan: mapAlbumMergePlan(payload) } : now));
+  }
+
+  // The commit lives in the sheet toolbar (C-ACTION.5); a filled danger button only appears inside this confirmation.
+  function askAlbumMerge() {
+    const plan = albumMerge?.plan;
+    if (!plan?.eligible) return;
+    setConfirm({
+      title: 'Merge albums?',
+      message: `“${plan.source?.title || 'This album'}” will be removed and its plays moved to the album you keep. This cannot be undone.`,
+      confirmLabel: 'Merge',
+      onConfirm: confirmAlbumMerge,
+    });
+  }
+
+  async function confirmAlbumMerge() {
+    if (!albumMerge?.sourceId || !albumMerge?.survivorId) return;
+    setAlbumMerge(current => (current ? { ...current, busy: true, error: '' } : current));
+    const result = await run('mergeAlbums', {
+      artistId: artistRemoteId,
+      sourceAlbumId: albumMerge.sourceId,
+      survivorAlbumId: albumMerge.survivorId,
+    }, 'The albums could not be merged.');
+    if (result === REQUEST_FAILED) {
+      // A blocked plan (409) or a stale pick: reload the preview so the
+      // current reasons show instead of guessing.
+      setAlbumMerge(current => (current ? { ...current, busy: false, plan: null, error: 'This merge is blocked now; preview it again.' } : current));
+      return;
+    }
+    const survivorTitle = result?.survivor?.title || 'the kept album';
+    setAlbumMerge(null);
+    setNotice(`Albums merged into “${survivorTitle}”.`);
+    await reloadArtist();
   }
 
   async function syncArtistDiscography() {
@@ -1007,7 +1101,8 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
             onRate={rateArtist}
             onOpenNotes={() => openTracking('artist', artist)}
             onSyncMembers={artistRemoteId ? syncArtistMembers : null}
-            onMoreAlbums={artistRemoteId ? loadMoreAlbums : null} />
+            onMoreAlbums={artistRemoteId ? loadMoreAlbums : null}
+            onMergeAlbums={artist.canMergeAlbums && artistRemoteId ? openAlbumMerge : null} />
           {artist.relations.members.length || artist.relations.alsoIn.length
             ? null
             : <EmptyPanel title="No band relations yet"
@@ -1144,6 +1239,21 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
     <MusicConfirmation open={Boolean(confirm)} title={confirm?.title || 'Confirm'}
       message={confirm?.message} onClose={() => setConfirm(null)}
       destructive={confirm?.destructive !== false} label={confirm?.confirmLabel || 'Confirm'} onConfirm={runConfirm} />
+
+    <RatingSheet renderSheet={renderBrowseSheet} open={Boolean(albumMerge)} title="Merge albums" subtitle={artist?.name || ''}
+      palette={palette} onClose={() => setAlbumMerge(null)} primaryLabel="Merge" primaryBusy={Boolean(albumMerge?.busy)}
+      primaryDisabled={!albumMerge?.plan?.eligible || Boolean(albumMerge?.busy)} onPrimary={askAlbumMerge}>
+      <AlbumMergePicker palette={palette}
+        groups={albumMerge?.groups || []}
+        sourceId={albumMerge?.sourceId}
+        survivorId={albumMerge?.survivorId}
+        plan={albumMerge?.plan}
+        busy={Boolean(albumMerge?.busy)}
+        error={albumMerge?.error || ''}
+        onPickSource={id => pickAlbumMerge('source', id)}
+        onPickSurvivor={id => pickAlbumMerge('survivor', id)}
+        onPreview={previewAlbumMerge} />
+    </RatingSheet>
 
     <ReleasePickerModal open={releases.open} title={album?.title || 'Releases'} state={releases}
       onSelect={chooseRelease}
