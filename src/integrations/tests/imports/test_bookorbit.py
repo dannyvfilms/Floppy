@@ -196,6 +196,15 @@ class BookOrbitImporterTests(TestCase):
         self.assertEqual(item.series_name, "My series")
         self.assertFalse([url for url in self.gets if url.endswith("/cover")])
 
+    def test_a_synopsis_added_later_is_picked_up(self):
+        book = _book(1, "reading", file_format="m4b", updatedAt="2026-10-01")
+        self._sync(book)
+        self.details[1] = {"description": "Added later."}
+
+        self._sync({**book, "updatedAt": "2026-10-02"})
+
+        self.assertEqual(self._entry("Book 1").item.synopsis, "Added later.")
+
     def test_unchanged_details_are_not_requested_again(self):
         book = self._offer_details()
         self._sync(book)

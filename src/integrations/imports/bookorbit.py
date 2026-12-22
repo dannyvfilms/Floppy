@@ -171,9 +171,11 @@ def _primary_format(book):
 
 
 def _details_state(book):
-    """Return which cover and series BookOrbit offers, to know when to look again."""
+    """Return what tells us BookOrbit's details may have changed."""
     return json.dumps(
         [
+            # Moves on a metadata edit, such as a synopsis added later.
+            book.get("updatedAt"),
             bool(book.get("hasCover")),
             book.get("coverVersion"),
             book.get("seriesName"),
