@@ -1,8 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import React from 'react';
 import { View } from 'react-native';
 import { mountRoot } from './root';
-import { SelectField } from '../ui/SelectField';
 import { SettingsView } from '../pages/SettingsView';
 import { SettingsAccountView } from '../pages/SettingsAccountView';
 import { SettingsPreferencesView } from '../pages/SettingsPreferencesView';
@@ -52,62 +50,6 @@ const pagePalette = {
   radius: 8,
 };
 
-const preferenceFieldPalette = {
-  surface: 'var(--color-panel)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  border: 'var(--color-surface-border)',
-  fieldBorder: 'var(--color-surface-border)',
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  accent: 'var(--color-link)',
-  accentStrong: 'var(--color-link)',
-  accentText: 'var(--color-text)',
-  overlay: 'rgba(0, 0, 0, 0.55)',
-  disabled: 'var(--color-text-muted)',
-  preferenceCards: true,
-};
-
-function DefaultEditEntryDateField({ field }) {
-  const reactRoot = field?.querySelector('[data-default-edit-entry-date-react]');
-  const valueInput = field?.querySelector('[data-default-edit-entry-date-value]');
-  const choices = field?.querySelector('#default-edit-entry-date-choices');
-  const [value, setValue] = useState(valueInput?.value || 'current_date');
-  const [ready, setReady] = useState(false);
-
-  // The server text names the saved choice until the shared control takes its place.
-  useEffect(() => {
-    if (!reactRoot) return undefined;
-    const saved = Array.from(reactRoot.childNodes);
-    reactRoot.replaceChildren();
-    setReady(true);
-    return () => reactRoot.replaceChildren(...saved);
-  }, [reactRoot]);
-
-  if (!ready || !valueInput || !choices) return null;
-  const options = JSON.parse(choices.textContent).map(([option, label]) => ({ value: option, label }));
-  const change = event => {
-    const nextValue = String(event.target.value);
-    setValue(nextValue);
-    valueInput.value = nextValue;
-    valueInput.dispatchEvent(new Event('input', { bubbles: true }));
-    valueInput.dispatchEvent(new Event('change', { bubbles: true }));
-  };
-
-  return createPortal(<SelectField
-    id="default_edit_entry_date"
-    name="default_edit_entry_date"
-    label={field.dataset.label}
-    help={field.dataset.help}
-    options={options}
-    value={value}
-    palette={preferenceFieldPalette}
-    iconChevron
-    onChange={change}
-  />, reactRoot);
-}
-
 // Keep the server-rendered page body in place. React mounts a plain container and
 // the original node is re-parented into it; unmount restores the cloned fallback.
 function ServerContent({ node }) {
@@ -121,27 +63,21 @@ const webStickyNav = { position: 'sticky', top: 80, maxHeight: 'calc(100vh - 7re
 
 export function mountSettingsView(host, props) {
   const content = host.querySelector('[data-settings-page-content]');
-  const defaultEndDateField = props.page === 'settingsPreferences'
-    ? content?.querySelector('[data-default-edit-entry-date-field]')
-    : null;
   const Page = PAGES[props.page];
   const contentSlot = content ? <ServerContent node={content} /> : null;
   // Web only: keep the long menu in view and scroll it on its own (#1525).
-  const dispose = mountRoot(host, <>
-    <SettingsView navColumnStyle={webStickyNav}
-      active={props.active}
-      navigation={props.navigation}
-      permissions={props.permissions}
-      availablePages={props.availablePages}
-      labels={props.labels}
-      icons={props.icons}
-      palette={pagePalette}>
-      {Page
-        ? <Page heading={false} content={contentSlot} labels={props.labels} palette={pagePalette} />
-        : contentSlot}
-    </SettingsView>
-    {defaultEndDateField ? <DefaultEditEntryDateField field={defaultEndDateField} /> : null}
-  </>);
+  const dispose = mountRoot(host, <SettingsView navColumnStyle={webStickyNav}
+    active={props.active}
+    navigation={props.navigation}
+    permissions={props.permissions}
+    availablePages={props.availablePages}
+    labels={props.labels}
+    icons={props.icons}
+    palette={pagePalette}>
+    {Page
+      ? <Page heading={false} content={contentSlot} labels={props.labels} palette={pagePalette} />
+      : contentSlot}
+  </SettingsView>);
   // Anchors rendered by React are new to HTMX. Boost only the navigation card so
   // settings links keep the body-swap behavior and content links keep their
   // normal navigation, matching the server fallback.

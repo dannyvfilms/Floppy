@@ -5,7 +5,6 @@
 const PREFERENCE_FIELDS = [
   'date_format',
   'time_format',
-  'default_edit_entry_date',
   'currency',
   'week_start_day',
   'statistics_activity_trend',

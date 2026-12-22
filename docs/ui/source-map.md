@@ -1,5 +1,23 @@
 # UI source ownership map
 
+Average Daily Activity: `StatisticsInsights.jsx` owns composition and context;
+`StatisticsRankings.jsx` owns the shared interest rows and
+`statisticsInterestRows.js` supplies their merged populations.
+Active-day figures are rows in the Habits group, not a second line under the
+headline (C-HEADING).
+`StatisticsActivity.jsx` owns `TrendBars` and `Insight`, used by the daily mix,
+yearly counts, Rating Distribution and Activity Trends.
+`expo/app/components/SheetHost.ios.jsx` keeps the navigable Statistics sheet body
+out of flow: in flow, a tall body sized the sheet to itself and nothing scrolled.
+`StatisticsSummary.jsx` owns the sheet state; the PWA summary island and
+`expo/app/screens/StatisticsScreen.jsx` host it. These surfaces are fully React
+owned; the server summary remains a first paint fallback until the PWA page
+owns first paint. The Expo host uses the full detent for the activity sheet.
+Verification: the PWA renders in Chromium at desktop and phone widths; the Expo
+preview renders on an iPhone 16 simulator and an Android API 35 emulator. Native
+frames use the preview fixture. Platform evidence is recorded separately in the
+change review.
+
 For interaction ownership run `npm run ui:find`. The [registry](architecture-registry.json)
 maps each family to the implementation and a live consumer. Follow the
 [selection workflow](../architecture/ui-modernization.md#interaction-contract-required-before-ui-edits)
@@ -755,7 +773,7 @@ Status: `Partial / coexisting` — browser rows remain server-owned; Expo render
 
 For a new completed entry at a permanent address, `src/app/identity_track_forms.py` contributes signed intent and edition fields to `src/app/track_modal_views.py` and routes the validated form in `src/app/save_views.py`. Expo's `DetailFeatures.jsx` supplies the same fields to TrackForm. Its `mediaCardTransport.js` uses the record’s authorized watch endpoint and operation ID. Both adapters use the ordinary tracker save when a viewer marks a movie Completed with an empty end date.
 
-TrackForm keeps the accepted tabbed dialog and field composition. Date shortcuts retain runtime pairing, and mountTrackForm submits the normalized payload and watches episode popup state. The Default End Date preference is serialized in the track model; React TrackDialog and Alpine fallbacks both suppress automatic dates for `no_date`, retaining `current_date` as the default. Chromium verified a Completed movie remained undated after save. Native ManualEntry stays explicit-date and does not inherit web auto-fill behavior. SelectField retains its original filter chevron with additive style props for other consumers. iOS/Android are not verified.
+TrackForm keeps the accepted tabbed dialog and field composition. Date shortcuts retain runtime pairing, and mountTrackForm submits the normalized payload and watches episode popup state. SelectField retains its original filter chevron with additive style props for other consumers. Existing ownership and retirement conditions remain; browser interaction coverage and native runtime are distinct checks.
 
 Episode runtime resolution: the web episode shell requests a missing runtime after load; `mountTrackForm` supplies it to the shared `TrackForm`. Expo `DetailFeatures` and `mediaCardTransport` do the same and save both dates through the episode watch API. These consumers remain partial/coexisting with server-owned episode shells and forms; retire those fallbacks after all remaining consumers migrate. Web: Chromium episode-dialog interaction verified. iOS: the shared form was exercised in an Expo Go simulator fixture; the complete authenticated detail flow was not verified. Android: the shared form was exercised in an Expo Go emulator fixture; the complete authenticated detail flow was not verified.
 
@@ -1168,17 +1186,15 @@ Status: `Partial / coexisting`
 
 ## SET-PREFERENCES
 
-SelectField exposes optional trigger, text and label styles for the native manual-entry form; defaults preserve existing consumers. The Default End Date browser preference uses this shared control through a DOM-only portal adapter and submits through a hidden input that holds the saved value if the script does not load. Browser: React preference save and save without the script verified; screenshot reviewed. iOS and Android not verified.
+SelectField exposes optional trigger, text and label styles for the native manual-entry form; defaults preserve existing preference and browser consumers. iOS and Android not verified.
 
 Status: `Partial / coexisting`
 
-Expo consumes `frontend/ui/PreferencesForm.jsx`, `frontend/ui/SelectField.jsx`, and `frontend/pages/SettingsPreferencesView.jsx` through `expo/app/surfaces/PreferencesSlot.jsx`; its preference transport round-trips `default_edit_entry_date`. Native ManualEntry keeps explicit dates rather than adding web-only auto-fill behavior. Native section frames, icons, dropdowns and card link remain partial parity. Browser settings uses the shared SelectField through the settings web adapter for this one control and preserves the Django `<select>` fallback; other preferences remain server-owned. Browser React save/fallback save verified; iOS and Android not verified.
+Expo consumes `frontend/ui/PreferencesForm.jsx`, `frontend/ui/SelectField.jsx`, `frontend/pages/SettingsPreferencesView.jsx` through `expo/app/surfaces/PreferencesSlot.jsx`. Native section frames, icons, dropdowns and card link remain partial parity. Currency saved/restored in browser; iOS and Android not verified. Django/Alpine remains until complete parity.
 
 - `expo/app/surfaces/SettingsSaveBar.jsx` adapts shared `FormSaveBar` to the Settings viewport; consumed by `SettingsScreen`, `PreferencesSlot`, `AppearanceSettingsSlot`. Home Screen uses an inline save action. Props-only shared presentation; native readiness Primitives.
 
 - `src/templates/users/preferences.html`
-- `expo/app/data/settingsTransportCore.js`, `expo/app/surfaces/PreferencesSlot.jsx`
-- `src/users/models.py`, `src/users/views.py`, `src/users/migrations/0159_user_default_edit_entry_date_and_more.py`, `src/api/fork_views_users.py`
 
 ## SET-APPEARANCE
 

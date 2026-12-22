@@ -14,8 +14,7 @@
     </button>
   </div>
 
-  <form method="post" x-data="mediaForm" x-init="init"
-        data-default-edit-entry-date="{{ request.user.default_edit_entry_date }}">
+  <form method="post" x-data="mediaForm" x-init="init">
     {% csrf_token %}
     {{ form.show_id }}
 
