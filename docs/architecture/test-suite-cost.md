@@ -4,7 +4,7 @@
 ## Balanced shards (November 2026)
 
 [PR #2005](https://github.com/dannyvfilms/Floppy/pull/2005) replaced the
-three app-label shards (`app`, `integrations`, `other`) with six shards of
+three app-label shards (`app`, `integrations`, `other`) with six (now seven) shards of
 roughly equal cost, and made `test (3.12)` prove on every run that each
 required test ran exactly once.
 
@@ -18,7 +18,7 @@ browser failure was reported only at the end of the longest job.
 | Shard | Runs | Chromium |
 | --- | --- | --- |
 | `test (browser, 3.12)` | every required Playwright test of every app | yes, the only shard that installs it |
-| `test (unit-1 … unit-5, 3.12)` | every other test of every app, split by module with `FLOPPY_TEST_SHARD=<i>/5` | no |
+| `test (unit-1 … unit-6, 3.12)` | every other test of every app, split by module with `FLOPPY_TEST_SHARD=<i>/6` | no |
 
 What must run, per mode (`pr`, `release`, `full`), and how the shards cover it,
 are side by side in `scripts/ci_tests.sh`. A pull request now discovers the
@@ -39,6 +39,15 @@ shard; a module missing from it goes to `sha256(name) mod n`. The result depends
 only on the sorted module list, the weights file and the count, so every
 module lands in exactly one shard by construction. Stale weights cost balance,
 never completeness.
+
+**Migration tests** that need an older schema call
+`app.tests.migrations.roll_back(self, targets)`. Django spends most of a rollback
+rendering historical models no operation asks for; the helper leaves that out,
+rolls back once per class and target, and on SQLite restores a copy afterwards
+instead of replaying every migration. The seven modules that do this fell from
+1,581 to 529 seconds on one machine, with the same schema at each stop. Use it
+for any new one: `MigrationExecutor(connection).migrate(older)` alone costs
+minutes in CI.
 
 **Accounting.** With `FLOPPY_TEST_ACCOUNTING_DIR` set, the runner writes:
 

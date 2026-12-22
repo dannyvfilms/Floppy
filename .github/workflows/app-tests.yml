@@ -296,23 +296,27 @@ jobs:
           - python-version: "3.12"
             suite: unit-1
             role: unit
-            shard: 1/5
+            shard: 1/6
           - python-version: "3.12"
             suite: unit-2
             role: unit
-            shard: 2/5
+            shard: 2/6
           - python-version: "3.12"
             suite: unit-3
             role: unit
-            shard: 3/5
+            shard: 3/6
           - python-version: "3.12"
             suite: unit-4
             role: unit
-            shard: 4/5
+            shard: 4/6
           - python-version: "3.12"
             suite: unit-5
             role: unit
-            shard: 5/5
+            shard: 5/6
+          - python-version: "3.12"
+            suite: unit-6
+            role: unit
+            shard: 6/6
     # Only "Run Tests" may read the event (scripts/tests/test_reuse_pr_workflow.py):
     # everything else in a shard is the same on a pull request and the
     # publish gate, so a reused pull request result covers the gate.
