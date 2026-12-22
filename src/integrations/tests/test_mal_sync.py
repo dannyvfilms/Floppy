@@ -1044,6 +1044,52 @@ class PushStatus(TestCase):
         self.assertEqual(data["num_chapters_read"], 64)
         self.assertEqual(data["score"], 8)
 
+    def test_status_payload_sends_known_volumes_and_omits_unknown(self, *_mocks):
+        known = Manga(
+            item=self.manga_item,
+            status=Status.IN_PROGRESS.value,
+            progress=10,
+            progress_volumes=3,
+        )
+        zero = Manga(
+            item=self.manga_item,
+            status=Status.IN_PROGRESS.value,
+            progress=0,
+            progress_volumes=0,
+        )
+        unknown = Manga(
+            item=self.manga_item,
+            status=Status.IN_PROGRESS.value,
+            progress=10,
+            progress_volumes=None,
+        )
+
+        self.assertEqual(mal_sync.status_payload(known)["num_volumes_read"], 3)
+        self.assertEqual(mal_sync.status_payload(zero)["num_volumes_read"], 0)
+        self.assertNotIn("num_volumes_read", mal_sync.status_payload(unknown))
+
+    @patch("requests.Session.put")
+    def test_push_manga_sends_and_verifies_volumes(self, mock_put, *_mocks):
+        mock_put.return_value = MagicMock(
+            json=lambda: {
+                "status": "reading",
+                "num_chapters_read": 10,
+                "num_volumes_read": 3,
+            },
+        )
+        manga = Manga.objects.create(
+            user=self.user,
+            item=self.manga_item,
+            status=Status.IN_PROGRESS.value,
+            progress=10,
+            progress_volumes=3,
+        )
+
+        mal_sync.push_status(manga, self.account)
+
+        data = mock_put.call_args.kwargs["data"]
+        self.assertEqual(data["num_volumes_read"], 3)
+
     @patch("requests.Session.put")
     def test_sync_ratings_disabled_omits_score(self, mock_put, *_mocks):
         """Turning off ratings sync leaves score out of the pushed payload."""
@@ -4470,3 +4516,131 @@ class MALTokenRefreshTransactionScope(TransactionTestCase):
             "the MAL token request ran inside the database write transaction",
         )
         self.assertEqual(token, "refreshed-access")
+
+
+class MALVolumeProgressPull(TestCase):
+    """MAL's volume counter is adopted independently of chapter progress."""
+
+    def setUp(self):
+        self.user = _make_user()
+        self.account = make_mal_account(self.user)
+        self.item = Item.objects.create(
+            media_id="volume-99",
+            source=Sources.MAL.value,
+            media_type=MediaTypes.MANGA.value,
+            title="Volume Manga",
+        )
+
+    def test_higher_remote_volumes_are_pulled_without_chapters(self):
+        with patch("integrations.tasks.sync_mal_status.delay"):
+            manga = Manga.objects.create(
+                user=self.user,
+                item=self.item,
+                status=Status.IN_PROGRESS.value,
+                progress=10,
+                progress_volumes=2,
+            )
+
+        updates = mal_sync._local_pull_updates(
+            MediaTypes.MANGA.value,
+            manga,
+            {"status": "reading", "num_chapters_read": 10, "num_volumes_read": 5},
+            self.account,
+        )
+
+        self.assertEqual(updates, {"progress_volumes": 5})
+
+    def test_missing_remote_volumes_do_not_wipe_local_volumes(self):
+        with patch("integrations.tasks.sync_mal_status.delay"):
+            manga = Manga.objects.create(
+                user=self.user,
+                item=self.item,
+                status=Status.IN_PROGRESS.value,
+                progress=10,
+                progress_volumes=4,
+            )
+
+        updates = mal_sync._local_pull_updates(
+            MediaTypes.MANGA.value,
+            manga,
+            {"status": "reading", "num_chapters_read": 10},
+            self.account,
+        )
+
+        self.assertEqual(updates, {})
+
+    def test_exact_pull_sets_volumes(self):
+        with patch("integrations.tasks.sync_mal_status.delay"):
+            manga = Manga.objects.create(
+                user=self.user,
+                item=self.item,
+                status=Status.IN_PROGRESS.value,
+                progress=10,
+                progress_volumes=1,
+            )
+
+        mal_sync.pull_mal_entry(
+            manga,
+            {"status": "reading", "num_chapters_read": 10, "num_volumes_read": 6},
+        )
+
+        manga.refresh_from_db()
+        self.assertEqual(manga.progress_volumes, 6)
+        self.assertEqual(manga.progress, 10)
+
+
+class MALVolumePreview(TestCase):
+    """The full-sync preview reports volume changes separately from chapters."""
+
+    def setUp(self):
+        self.user = _make_user()
+        self.account = make_mal_account(self.user)
+        with patch("integrations.tasks.sync_mal_status.delay"):
+            self.manga = Manga.objects.create(
+                user=self.user,
+                item=Item.objects.create(
+                    media_id="vol-preview",
+                    source=Sources.MAL.value,
+                    media_type=MediaTypes.MANGA.value,
+                    title="Preview Manga",
+                ),
+                status=Status.IN_PROGRESS.value,
+                progress=10,
+                progress_volumes=2,
+            )
+
+    @patch("integrations.mal_sync.services.api_request")
+    def test_volume_only_advancement_is_previewed(self, mock_request):
+        mock_request.side_effect = [
+            {"data": [], "paging": {}},
+            {
+                "data": [
+                    {
+                        "node": {"id": "vol-preview"},
+                        "list_status": {
+                            "status": "reading",
+                            "num_chapters_read": 10,
+                            "num_volumes_read": 5,
+                        },
+                    }
+                ],
+                "paging": {},
+            },
+        ]
+
+        with override_settings(ROOT_URLCONF="config.celery_urls"):
+            preview = mal_sync.preview_full_sync(self.user, self.account)
+
+        self.assertEqual(len(preview), 1)
+        self.assertEqual(
+            preview[0]["changes"],
+            [
+                {
+                    "target": "floppy",
+                    "target_label": "Floppy",
+                    "field": "Volumes read",
+                    "from": 2,
+                    "to": 5,
+                }
+            ],
+        )
