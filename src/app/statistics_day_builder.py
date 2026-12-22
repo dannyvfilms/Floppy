@@ -13,6 +13,7 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
+from app import statistics_title_facts
 from app.metadata_utils import ANIME_SUPPLEMENT_GENRE, genre_list_has_name
 from app.models import MediaTypes, Sources
 from app.play_duration import (
@@ -2434,5 +2435,16 @@ def build_stats_for_day(
         missing_genres,
         missing_credits,
         scheduled_credit_backfills,
+    )
+    # What ranges keep about these titles may describe them as they were
+    # before this change to the day.
+    statistics_title_facts.forget(
+        {
+            int(item_id)
+            for entries in day_stats["top_played"].values()
+            for item_id in entries
+            if str(item_id).isdigit()
+        },
+        [user_id],
     )
     return day_stats
