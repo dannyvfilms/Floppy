@@ -120,7 +120,7 @@ const roleFamily = { radio: 'selection', checkbox: 'selection', menuitem: 'selec
 // importable while its legacy modal bodies are retired.
 const obsolete = { TrackingModal: 'tracking', DateEntryModal: 'date', NotesModal: 'markdown', SheetModal: 'sheet' };
 const raw = new Set(['Pressable', 'TouchableOpacity', 'TouchableHighlight', 'TouchableWithoutFeedback']);
-const tones = new Set(['primary','surface','danger-solid','danger-deep','ghost-danger','ghost','text']);
+const tones = new Set(['primary','surface','danger-solid','danger-deep','ghost-danger','ghost','text','text-quiet']);
 
 const moduleId = file => file.replace(/\.[mc]?[jt]sx?$/, '').replace(/\.(web|ios|android|native)$/, '');
 

@@ -286,7 +286,7 @@ test('retire the unused MusicView modal API while retaining live album and relat
   assert.deepEqual(controlDebt("export { DateEntryModal as Picker } from './MusicView.jsx'"), ['date']);
   assert.deepEqual(controlDebt("export * from './MusicView'"), ['tracking']);
   assert.deepEqual(controlDebt('const v=<Button tone="ghost" palette={palette}/>'), []);
-  for (const tone of ['ghost', 'text']) assert.deepEqual(controlDebt(`const v=<Button tone="${tone}"/>`), []);
+  for (const tone of ['ghost', 'text', 'text-quiet']) assert.deepEqual(controlDebt(`const v=<Button tone="${tone}"/>`), []);
   assert.deepEqual(controlDebt('const v=<Button tone="loud"/>'), ['action']);
   assert.deepEqual(controlDebt('const v=<Button tone="purple" palette={palette}/>'), ['action']);
   const step = 'const v=<Pressable accessibilityRole="button" style={{backgroundColor:color}}/>';
