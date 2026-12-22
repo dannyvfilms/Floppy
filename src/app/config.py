@@ -64,6 +64,10 @@ COLORS = {
 }
 
 # --- Central Configuration Dictionary ---
+# Catalogues too narrow to answer for their media type unasked: without IGDB, a
+# game import must fail rather than match titles against visual novels.
+NEVER_STAND_IN_SOURCES = frozenset({Sources.VNDB.value})
+
 MEDIA_TYPE_CONFIG = {
     MediaTypes.TV.value: {
         "sources": [Sources.TMDB, Sources.TVDB],
@@ -151,7 +155,7 @@ MEDIA_TYPE_CONFIG = {
         "unit": ("#", gettext_noop("Chapter")),
     },
     MediaTypes.GAME.value: {
-        "sources": [Sources.IGDB],
+        "sources": [Sources.IGDB, Sources.VNDB],
         "default_source": Sources.IGDB,
         "unicode_icon": "🎮",
         "verb": (gettext_noop("play"), gettext_noop("played")),

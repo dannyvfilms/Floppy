@@ -91,6 +91,7 @@ function assign(url) {
 
 function Adapter({ host, props }) {
   const [palette, setPalette] = useState(readPalette);
+  const [refreshSignal, setRefreshSignal] = useState(0);
   const itemWidth = useShelfCardWidth();
   // The same Home endpoints the Expo app calls, over the page's cookie session.
   const [home] = useState(() => createRemoteHomeActions(createWebRequest({ csrfToken: props.csrfToken })));
@@ -112,8 +113,42 @@ function Adapter({ host, props }) {
     };
   }, []);
 
-  function loadRow(rowId) {
-    return home.loadRow({ rowId, limit: rowLimit });
+  // The episode save dispatches this after it swaps; an Up Next card then shows
+  // the next queued episode, so its row is read again.
+  useEffect(() => {
+    const saved = () => setRefreshSignal(n => n + 1);
+    window.addEventListener('detail-progress-updated', saved);
+    return () => window.removeEventListener('detail-progress-updated', saved);
+  }, []);
+
+  function loadRow(rowId, limit) {
+    return home.loadRow({ rowId, limit: limit ?? rowLimit });
+  }
+
+  // The score POST the card's own fallback used to make, now returned so
+  // HomeShelves can reload the row once the rating has landed (a filtered
+  // row such as Not Yet Rated drops the item just rated).
+  function rateOnHome(score, item) {
+    const rating = item?.card?.rating;
+    if (!rating?.rateUrl) return undefined;
+    const values = { score: score ?? rating.value ?? '', toggle: 'true' };
+    const csrfToken = props.csrfToken || item.card.csrfToken || '';
+    if (window.htmx?.ajax) {
+      return window.htmx.ajax('POST', rating.rateUrl, {
+        swap: 'none',
+        headers: { 'X-CSRFToken': csrfToken },
+        values,
+      });
+    }
+    return fetch(rating.rateUrl, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-CSRFToken': csrfToken, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ score: String(values.score), toggle: 'true' }),
+    }).then(response => {
+      if (!response.ok) throw new Error(`Rating failed (${response.status})`);
+      return response;
+    });
   }
 
   async function loadMore(row) {
@@ -129,8 +164,9 @@ function Adapter({ host, props }) {
     return home.refreshCovers({ ids, pending });
   }
 
-  function renderCard(item) {
+  function renderCard(item, row, handlers) {
     return <MediaCard model={item.card} labels={props.labels} host={host} standalone
+      onRate={handlers?.rate ? score => handlers.rate(score) : undefined}
       variant={item.card?.shape === 'square' ? 'grid-square' : 'grid'} />;
   }
 
@@ -151,11 +187,13 @@ function Adapter({ host, props }) {
     onOpenCard={item => assign(item.card.href)}
     onOpenLink={href => assign(href)}
     onOpenRowTitle={href => assign(href)}
-    onLoadRow={id => loadRow(id)}
+    onLoadRow={loadRow}
+    refreshSignal={refreshSignal}
     watchRow={watchRow}
     rowHeights={rowHeightMemory}
     progressHeight={progressHeight}
     onLoadMore={loadMore}
+    onRate={rateOnHome}
     onSortRow={sortRow}
     onRefreshCovers={refreshCovers}
     onOpenSettings={() => assign(props.settingsUrl || '/settings/home-screen')} />;

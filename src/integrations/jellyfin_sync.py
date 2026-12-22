@@ -219,8 +219,25 @@ class JellyfinPushSyncService:
 
     def _push_movies(self, client: JellyfinClient, movie_index: dict) -> None:
         movies = Movie.objects.filter(user=self.user).select_related("item")
+        marked_unplayed = set(
+            self.account.current_movie_unplayed_marks().values_list(
+                "watch_state__item_id",
+                flat=True,
+            ),
+        )
+        # A title can have several viewing rows and an unfinished rewatch.
+        # Make one decision for Jellyfin's single checkmark.
+        by_item = {}
         for movie in movies:
-            item = movie.item
+            if movie.item_id in marked_unplayed:
+                continue
+            item, watched = by_item.get(movie.item_id, (movie.item, False))
+            by_item[movie.item_id] = (
+                item,
+                watched or movie.status == Status.COMPLETED.value,
+            )
+
+        for item, watched in by_item.values():
             provider = _SOURCE_TO_JELLYFIN_PROVIDER.get(item.source)
             if not provider:
                 self.counts["skipped_unsupported_source"] += 1
@@ -232,11 +249,7 @@ class JellyfinPushSyncService:
                 self._record_no_match(item)
                 continue
 
-            self._apply_state(
-                client,
-                jf_item,
-                watched=movie.status == Status.COMPLETED.value,
-            )
+            self._apply_state(client, jf_item, watched=watched)
 
     def _push_episodes(self, client: JellyfinClient, episode_index: dict) -> None:
         episodes = Episode.objects.filter(

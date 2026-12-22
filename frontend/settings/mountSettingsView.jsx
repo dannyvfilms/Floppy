@@ -127,6 +127,8 @@ function ServerContent({ node }) {
   return <View ref={attach} style={{ minWidth: 0 }} />;
 }
 
+const webStickyNav = { position: 'sticky', top: 80, maxHeight: 'calc(100vh - 7rem)', overflowY: 'auto', borderRadius: 8 };
+
 export function mountSettingsView(host, props) {
   const content = host.querySelector('[data-settings-page-content]');
   const defaultEndDateField = props.page === 'settingsPreferences'
@@ -134,8 +136,9 @@ export function mountSettingsView(host, props) {
     : null;
   const Page = PAGES[props.page];
   const contentSlot = content ? <ServerContent node={content} /> : null;
+  // Web only: keep the long menu in view and scroll it on its own (#1525).
   const dispose = mountRoot(host, <>
-    <SettingsView
+    <SettingsView navColumnStyle={webStickyNav}
       active={props.active}
       navigation={props.navigation}
       permissions={props.permissions}

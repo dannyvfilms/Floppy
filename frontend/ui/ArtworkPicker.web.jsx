@@ -386,7 +386,7 @@ export function EditionPicker({ host, props }) {
   return <SharedEditionPicker
     title={props.title}
     description={props.description}
-    provider={props.provider}
+    // The Metadata tab's section heading and description already name the provider.
     query={query}
     placeholder={props.placeholder}
     results={rows}

@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+// The platform Modal (not React Native's directly) so a confirmation over a
+// presentation sheet registers with the sheet host and paints inside its
+// canvas on every platform, instead of presenting behind the sheet.
+import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
+import { hasSystemConfirm, systemConfirm } from '../ui/systemConfirm';
 
 const defaultPalette = {
   text: '#fafafa',
@@ -41,6 +46,7 @@ export function ConfirmDialog({
   buttonPalette = {},
   onCancel,
   onConfirm,
+  systemAlert = false,
   children,
 }) {
   const colors = { ...defaultPalette, ...palette };
@@ -52,6 +58,13 @@ export function ConfirmDialog({
   }, [visible]);
 
   const ready = !requirePhrase || phrase === requirePhrase;
+  // A sheet paints its own dialogs inside itself, so they cannot dim the sheet's system buttons.
+  // A yes/no prompt that answers at once uses the system alert on a phone. Web has no system alert.
+  const system = systemAlert && hasSystemConfirm;
+  useEffect(() => {
+    if (system && visible) systemConfirm({ title, message, cancelLabel, confirmLabel, onCancel, onConfirm });
+  }, [system, visible]);
+  if (system) return null;
 
   return <Modal transparent visible={visible} animationType="fade" accessibilityViewIsModal onRequestClose={() => { if (!busy) onCancel?.(); }}>
     <View style={[styles.overlay, { backgroundColor: colors.overlay }]}>

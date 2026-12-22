@@ -84,7 +84,6 @@ class UpdateTopTalentSortMediaTypeFilterTests(TestCase):
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertTrue(data["success"])
-        self.assertIn("studio_footprint_html", data)
         self.assertIn("Game Actor", data["role_leaders_html"])
         self.assertNotIn("Movie Actor", data["role_leaders_html"])
 

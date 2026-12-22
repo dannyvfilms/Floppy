@@ -14,6 +14,7 @@ and update both. The scenario table below was agreed with Daniel on 2026-10-28.
 | R4 | **Only "ended" finishes a show.** Completed needs the provider to say the series has ended (or a manual show), and every aired season Completed. A provider that is unreachable, silent or unrecognised leaves the status alone. | `TV._handle_completed_season_inner` |
 | R5 | **Otherwise a played show is In Progress, and the label says Caught Up.** In Progress on a show means "I am following this". It stays on the Home shelf. When every aired episode is watched and more is still to come, the details page progress card reads Caught Up. This is display only; the stored status does not change. Library cards get no extra chip. | `ProgressBreakdown.caught_up`, `detail_progress_card_slot.html` |
 | R6 | **Announcements and plays reopen.** A new season announced for a Completed show reopens it to In Progress with a Planning season. A real play reopens Planning, Paused or Dropped entries. | `events/calendar/tv.py`, `integrations/webhooks/base.py` |
+| R7 | **Specials never decide the show.** Season 0 is ignored when deciding if a show is Completed or In Progress: watched main seasons finish an ended show, and watching a special never reopens it. | `Season._sync_status_after_episode_change`, `TV.has_unfinished_aired_seasons` |
 
 **What counts as watching an episode.** A play is a watch only when it is finished:
 status Completed and not dropped. An open play (a check-in, a paused scrobble) is
@@ -41,6 +42,7 @@ library's Caught Up filter (`helpers.is_caught_up_media`) is unchanged.
 | S5 | User reopens a Completed season on purpose | In Progress (rewatch pass) | #925 |
 | S6 | Season is Paused or Dropped, then a new play arrives | Resumes. A duplicate scrobble does not. | #375, #1266 |
 | S7 | Next season announced but unaired | Earlier season untouched | #1618 |
+| S8 | Provider lowers a season's episode count, every remaining episode already watched | Completed without another play (background repair; Paused and Dropped keep their status) | #1926 |
 
 ### Shows
 
@@ -68,6 +70,11 @@ library's Caught Up filter (`helpers.is_caught_up_media`) is unchanged.
 - **Unaired seasons are judged by the provider's date, not by status alone.** A
   Planning season with no date may be one the user skipped, so it keeps blocking
   completion. Only a season the provider explicitly dates in the future is ignored.
+- **A lowered provider count finishes a season, never reopens one.** When a fetched
+  season payload lowers the stored episode count and every remaining episode is
+  watched, a background task completes the season (and closes an open rewatch pass)
+  without another play. Paused and Dropped stay, and a count that rises still waits
+  for a play.
 - **The label is display only, and only on the details page.** No migration, no new status value, no API change, no new chip on library cards.
 
 ## When two copies of a title are merged
@@ -104,4 +111,5 @@ field list but ask the user to choose when the two values differ.
 
 #929 (duplicate plays kept seasons open), #925 (rewatch passes), #375 (shows
 "forgotten"), #1036 and #1266 (user status wins, caught-up shelf), #1289 (production
-status decides completion), #1265 (returning series stays open), #1618 (this page).
+status decides completion), #1265 (returning series stays open), #1618 (this page),
+#1926 (a lowered episode count completes a fully watched season).

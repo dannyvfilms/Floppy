@@ -23,6 +23,7 @@ const FIXED = {
   importRunCompletedBackground: 'rgba(74, 222, 128, 0.1)',
   warning: '#f59e0b',
   danger: '#ef4444',
+  favorite: '#fb7185',
   dangerPressed: '#b91c1c',
   onDanger: '#ffffff',
   dangerSoft: 'rgba(239, 68, 68, 0.18)',
@@ -290,6 +291,7 @@ const makeRailPalette = () => ({
 export const railPalette = liveObject(makeRailPalette);
 
 const makeStatisticsPalette = () => ({
+  light: getTheme().scheme === 'light',
   background: palette.background,
   surface: palette.surface,
   surfaceStrong: palette.surfaceStrong,

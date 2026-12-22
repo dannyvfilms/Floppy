@@ -78,6 +78,9 @@ function NodeSlot({ node }) {
   useLayoutEffect(() => {
     if (!node || !ref.current) return;
     if (node.parentNode !== ref.current) ref.current.replaceChildren(node);
+    // The slot already has the card's measured width. The phone grid's
+    // percentage width would shrink the card to a fraction of that slot.
+    node.style.setProperty('width', '100%', 'important');
   }, [node]);
   return <View ref={ref} style={slotStyle} />;
 }

@@ -7,7 +7,7 @@ import logging
 from datetime import date, datetime
 from http import HTTPStatus as HTTP  # noqa: N814
 
-from django.db.models import Model
+from django.db.models import Model, Prefetch, prefetch_related_objects
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from drf_spectacular.types import OpenApiTypes
@@ -18,22 +18,32 @@ from rest_framework.response import Response
 from app import statistics_cache, stats_cast_crew
 from app import statistics_views as web_statistics
 from app.models import MediaTypes
+from app.statistics_deferred import lean_streak_data, streak_rankings_detail
+from app.statistics_goal_cards import build_goal_cards
+from app.statistics_insights import build_insights
+from app.statistics_scope import (
+    InvalidStatisticsMediaTypeError,
+    resolve_statistics_media_type,
+    scope_statistics_data,
+)
 from app.statistics_views import (
     _get_predefined_range_date_strings,
     _identify_predefined_range,
 )
 from app.stats_utils import MEDIA_TYPE_HOURS_ORDER
 from users.models import (
-    ActivityHistoryViewChoices,
     DurationFormatChoices,
     GenreSortChoices,
     RatingScaleChoices,
+    StatisticsActivityTrendChoices,
+    StatisticsActivityViewChoices,
     StatisticsCompareChoices,
     TopTalentSortChoices,
     WeekStartDayChoices,
 )
 
 from .fork_views_history import django_request
+from .schema import STATISTICS_MEDIA_TYPE_PARAM
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +61,42 @@ _MODEL_PROJECTION_FIELDS = (
     "end_date",
     "notes",
 )
+
+
+_PREFETCH_BATCH = 20
+
+
+def _prefetch_embedded_shows(value):
+    """Load the seasons and episodes of every TV row in the data at once.
+
+    A TV row's progress and dates are read from its seasons and episodes, and
+    projecting them one row at a time cost a few thousand queries (about 19 s
+    on a large library).
+    """
+    from app.models import TV, Episode
+
+    shows = []
+
+    def collect(item):
+        if isinstance(item, TV):
+            shows.append(item)
+        elif isinstance(item, dict):
+            for child in item.values():
+                collect(child)
+        elif isinstance(item, (list, tuple, set)):
+            for child in item:
+                collect(child)
+
+    collect(value)
+    # In batches: one query over hundreds of shows can pass SQLite's expression limit.
+    for start in range(0, len(shows), _PREFETCH_BATCH):
+        prefetch_related_objects(
+            shows[start : start + _PREFETCH_BATCH],
+            "seasons__item",
+            # Joined, not prefetched: a second IN query over a long show's
+            # episodes fails on SQLite ("expression tree is too large").
+            Prefetch("seasons__episodes", queryset=Episode.objects.select_related("item")),
+        )
 
 
 def _json_safe(value):
@@ -98,12 +144,17 @@ def _resolve_range(request):
     start_date_param = request.GET.get("start_date")
     end_date_param = request.GET.get("end_date")
     requested_range = request.GET.get("range_name")
+    named_range = (
+        requested_range
+        if requested_range in statistics_cache.PREDEFINED_RANGES
+        else None
+    )
 
-    if requested_range in statistics_cache.PREDEFINED_RANGES:
+    if named_range:
         # A named range resolves on the server so the dates use the account's
         # timezone, not the device's.
         start_date_param, end_date_param = _get_predefined_range_date_strings(
-            requested_range,
+            named_range,
             today,
             _TIME_FORMAT,
         )
@@ -112,6 +163,7 @@ def _resolve_range(request):
         preferred_range = getattr(request.user, "statistics_default_range", None)
         if preferred_range not in statistics_cache.PREDEFINED_RANGES:
             preferred_range = "Last 12 Months"
+        named_range = preferred_range
         preferred_start, preferred_end = _get_predefined_range_date_strings(
             preferred_range,
             today,
@@ -149,7 +201,10 @@ def _resolve_range(request):
             tz,
         )
 
-    range_name = _identify_predefined_range(start_date, end_date)
+    # A requested or saved range keeps its name: on the 30th of a month
+    # "Last 30 Days" and "This Month" cover the same dates, and re-labelling
+    # them would name the other one.
+    range_name = named_range or _identify_predefined_range(start_date, end_date)
     return start_date, end_date, range_name, None
 
 
@@ -170,23 +225,29 @@ def _media_type_gate(user):
     }
 
 
-def _activity_period_label(range_name, selected):
-    """Name the compared period the way the web activity card does."""
-    shorthand = {
-        "Today": "yesterday",
-        "Yesterday": "previous day",
-        "This Week": "last week",
-        "This Month": "last month",
-        "This Year": "last year",
-    }
-    if range_name and range_name.lower().startswith("last"):
-        return range_name.lower()
-    if range_name in shorthand:
-        return shorthand[range_name]
-    return web_statistics.STATISTICS_COMPARE_LABELS.get(selected, "").lower()
+def _scoped_top_talent(user, start_date, end_date, media_type):
+    """Re-aggregate talent for one type, as the page's filtered section does.
+
+    The published range payload stores one cross-type talent rollup, so it is
+    rebuilt from the same source the Statistics page uses rather than filtered
+    from truncated top-N lists. Types without cast or crew have no talent.
+    """
+    from app.statistics_aggregator import _empty_top_talent_payload
+    from app.statistics_talent import TALENT_MEDIA_TYPES, _aggregate_top_talent
+
+    sort_by = getattr(user, "top_talent_sort_by", "plays")
+    if media_type not in TALENT_MEDIA_TYPES:
+        return _empty_top_talent_payload(sort_by=sort_by)
+    return _aggregate_top_talent(
+        user,
+        start_date,
+        end_date,
+        media_type=media_type,
+        is_all_time=start_date is None and end_date is None,
+    )
 
 
-def _comparison_block(request, data, start_date, end_date, range_name):
+def _comparison_block(request, data, start_date, end_date, range_name, media_type=None):
     """Return the Compare-to section: options plus per-type deltas."""
     web = web_statistics
     requested = request.GET.get("compare")
@@ -213,6 +274,12 @@ def _comparison_block(request, data, start_date, end_date, range_name):
             compare_end,
             range_name=_identify_predefined_range(compare_start, compare_end),
         )
+        if media_type:
+            comparison_minutes = {
+                key: value
+                for key, value in comparison_minutes.items()
+                if key == media_type
+            }
     current_tooltip, compare_tooltip = web._get_statistics_card_tooltip_labels(
         range_name,
         selected,
@@ -248,7 +315,7 @@ def _comparison_block(request, data, start_date, end_date, range_name):
         duration_format=getattr(request.user, "duration_format", "hours_minutes"),
     ).get("all")
     section = web._statistics_comparison_section(request.user, context, data)
-    period_label = _activity_period_label(range_name, selected)
+    period_label = web._statistics_activity_period_label(range_name, selected)
     section["total"] = {
         "periodLabel": period_label,
         **web._statistics_comparison(total_comparison or {}, period_label),
@@ -276,6 +343,7 @@ class StatisticsOverviewView(drf_views.APIView):
     @extend_schema(
         operation_id="getStatisticsOverview",
         parameters=[
+            STATISTICS_MEDIA_TYPE_PARAM,
             OpenApiParameter("start_date", str),
             OpenApiParameter("end_date", str),
             OpenApiParameter(
@@ -283,11 +351,29 @@ class StatisticsOverviewView(drf_views.APIView):
                 str,
                 description="previous_period, last_year or none (default: preference)",
             ),
+            OpenApiParameter(
+                "lean",
+                str,
+                description=(
+                    "1 leaves each streak type's ranked rows out (marked "
+                    "rankings_deferred); read them with getStatisticsStreakRankings. "
+                    "They are tens of megabytes on a long video or music history."
+                ),
+            ),
         ],
     responses={200: OpenApiTypes.OBJECT},
     )
     def get(self, request):
         """Return statistics for the date range (default: user's preference)."""
+        try:
+            media_type = resolve_statistics_media_type(
+                request.query_params.get("media_type")
+            )
+        except InvalidStatisticsMediaTypeError as exc:
+            return Response(
+                {"detail": exc.detail, "valid_values": exc.valid_values},
+                status=HTTP.BAD_REQUEST,
+            )
         start_date, end_date, range_name, error = _resolve_range(request)
         if error:
             return error
@@ -298,19 +384,77 @@ class StatisticsOverviewView(drf_views.APIView):
             range_name=range_name,
         )
         building = bool(data.pop("statistics_building", False))
+        if request.query_params.get("lean") == "1":
+            data = lean_streak_data(data)
+        if media_type:
+            data = scope_statistics_data(data, media_type)
+            # A range with no snapshot yet is served empty while it builds;
+            # leave talent empty too instead of scanning the library inline.
+            data["top_talent"] = (
+                {} if building else _scoped_top_talent(
+                    request.user, start_date, end_date, media_type
+                )
+            )
+        from app import statistics_sync
+
+        entry = statistics_sync.load_snapshot_meta(request.user.id, range_name) if range_name else None
+        range_stale = bool(range_name and statistics_sync.entry_is_stale(entry, user_id=request.user.id))
         compare = _comparison_block(
             request,
             data,
             start_date,
             end_date,
             range_name,
+            media_type=media_type,
         )
+        goals = build_goal_cards(
+            data,
+            request.user,
+            start_date,
+            end_date,
+            media_types=[media_type] if media_type else None,
+        )
+        public_cards = [*goals["all"], *goals["mediumByType"].values(), *goals["memories"]["all"]]
+        for groups in (goals["byType"], goals["candidatesByType"], goals["genresByType"], goals["memories"]["byType"]):
+            for cards in groups.values():
+                public_cards.extend(cards)
+        for card in public_cards:
+            for cover in (card, *card.get("artworkChoices", [])):
+                if cover["image"].startswith("/"):
+                    cover["image"] = request.build_absolute_uri(cover["image"])
+        _prefetch_embedded_shows(data)
+        statistics = _json_safe(data)
+        rankings = statistics.get("rankings", {})
+        ranked_rows = list(rankings.get("contributorRows", {}).values())
+        ranked_rows.extend(rankings.get("ratingContributorRows", {}).values())
+        for group in ("content", "rated"):
+            for rows in rankings.get(group, {}).values():
+                ranked_rows.extend(rows)
+        for entry in ranked_rows:
+            for field in ("image", "landscape"):
+                if isinstance(entry.get(field), str) and entry[field].startswith("/"):
+                    entry[field] = request.build_absolute_uri(entry[field])
+        # Media Story artwork follows the same rule as ranking rows.
+        story_rows = []
+        for observations in (statistics.get("media_story") or {}).get("byScope", {}).values():
+            for observation in observations or []:
+                if observation.get("representative"):
+                    story_rows.append(observation["representative"])
+                story_rows.extend(observation.get("contributors") or [])
+                story_rows.extend(observation.get("artworkCandidates") or [])
+        for row in story_rows:
+            for field in ("image", "landscape"):
+                if isinstance(row.get(field), str) and row[field].startswith("/"):
+                    row[field] = request.build_absolute_uri(row[field])
         return Response(
             {
                 "range": {
                     "start_date": start_date,
                     "end_date": end_date,
                     "range_name": range_name,
+                    "days": web_statistics._statistics_range_days(
+                        start_date, end_date, data.get("summary_stats_by_type") or {},
+                    ),
                     "label": web_statistics._format_statistics_range_label(
                         request.user,
                         start_date,
@@ -318,17 +462,70 @@ class StatisticsOverviewView(drf_views.APIView):
                     ),
                 },
                 "building": building,
+                "refreshing": statistics_sync.background_refreshing(request.user.id),
+                "range_stale": range_stale,
                 "comparison": compare,
                 "media_types": _media_type_gate(request.user),
-                "statistics": _json_safe(data),
+                "highlightGoals": goals,
+                "insights": build_insights(data, request.user),
+                "statistics": statistics,
             },
             status=HTTP.OK,
         )
 
 
+# /api/v1/statistics/streak-rankings/
+class StatisticsStreakRankingsView(drf_views.APIView):
+    """One media type's complete ranked streak rows, left out of a lean overview."""
+
+    @extend_schema(
+        operation_id="getStatisticsStreakRankings",
+        parameters=[
+            OpenApiParameter("kind", str, required=True, description="Media type, as in streaks.by_type."),
+            OpenApiParameter("start_date", str),
+            OpenApiParameter("end_date", str),
+            OpenApiParameter("range_name", str),
+        ],
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    def get(self, request):
+        """Return the ranked streak rows for one type in the range."""
+        kind = request.query_params.get("kind")
+        if not kind:
+            return Response({"detail": "kind is required."}, status=HTTP.BAD_REQUEST)
+        start_date, end_date, range_name, error = _resolve_range(request)
+        if error:
+            return error
+        data = statistics_cache.get_statistics_data(
+            request.user, start_date, end_date, range_name=range_name,
+        )
+        if data.get("statistics_building"):
+            return Response({"building": True}, status=HTTP.ACCEPTED)
+        return Response(_json_safe(streak_rankings_detail(data.get("streaks"), kind)))
+
+
 # /api/v1/statistics/refresh/
 class StatisticsRefreshView(drf_views.APIView):
     """Force a statistics-cache refresh (mirrors web refresh_statistics)."""
+
+    @extend_schema(
+        operation_id="getStatisticsRefreshStatus",
+        parameters=[OpenApiParameter("range_name", str, required=False)],
+        responses={200: OpenApiTypes.OBJECT},
+        extensions={"x-required-scope": "statistics:read"},
+    )
+    def get(self, request):
+        """Report background work and whether a named range is ready."""
+        from app import statistics_sync
+
+        range_name = request.query_params.get("range_name")
+        if range_name and range_name not in statistics_cache.PREDEFINED_RANGES:
+            return Response({"detail": "Invalid range_name."}, status=HTTP.BAD_REQUEST)
+        entry = statistics_sync.load_snapshot_meta(request.user.id, range_name) if range_name else None
+        return Response({
+            "refreshing": statistics_sync.background_refreshing(request.user.id),
+            "range_stale": bool(range_name and statistics_sync.entry_is_stale(entry, user_id=request.user.id)),
+        })
 
     def post(self, request):
         """Invalidate and rebuild the given predefined range."""
@@ -364,13 +561,20 @@ _PREFERENCE_CHOICES = {
     "top_talent_sort_by": ("top_talent_sort_by", TopTalentSortChoices.values),
     "genre_sort_by": ("genre_sort_by", GenreSortChoices.values),
     "studio_sort_by": ("studio_sort_by", GenreSortChoices.values),
+    "statistics_activity_trend": (
+        "statistics_activity_trend",
+        StatisticsActivityTrendChoices.values,
+    ),
+    "statistics_activity_view": (
+        "statistics_activity_view",
+        StatisticsActivityViewChoices.values,
+    ),
 }
 
 
 # The statistics modal's display preferences (web update_statistics_preferences).
-# Changing the last four reshapes the day payloads, so every day rebuilds.
+# Changing any of them reshapes the day payloads, so every day rebuilds.
 _DISPLAY_CHOICES = {
-    "activity_history_view": ActivityHistoryViewChoices.values,
     "duration_format": DurationFormatChoices.values,
     "week_start_day": WeekStartDayChoices.values,
     "rating_scale": RatingScaleChoices.values,
@@ -381,14 +585,23 @@ def _preferences_payload(user):
     from app.providers import tvdb
 
     return {
-        "activity_history_view": user.activity_history_view,
+        # Read only, for app builds from before the activity row: their
+        # preferences sheet will not save while this is missing.
+        "activity_history_view": (
+            "stacked" if user.statistics_activity_view == "media_types" else "heatmap"
+        ),
+        "statistics_activity_trend": user.statistics_activity_trend,
+        "statistics_activity_view": user.statistics_activity_view,
         "duration_format": user.duration_format,
         "week_start_day": user.week_start_day,
         "rating_scale": user.rating_scale,
         # The Anime split only exists when TVDB can tag a show as anime.
         "stats_split_tv_anime": user.stats_split_tv_anime,
         "stats_split_available": bool(not user.anime_enabled and tvdb.enabled()),
-        "display_choices": {key: list(values) for key, values in _DISPLAY_CHOICES.items()},
+        "display_choices": {
+            "activity_history_view": ["heatmap", "stacked"],
+            **{key: list(values) for key, values in _DISPLAY_CHOICES.items()},
+        },
         "compare_mode": user.statistics_compare_mode,
         "default_range": user.statistics_default_range,
         "top_talent_sort_by": user.top_talent_sort_by,
@@ -474,11 +687,10 @@ class StatisticsPreferencesView(drf_views.APIView):
             changed.append("stats_split_tv_anime")
         if changed:
             request.user.save(update_fields=changed)
-            if set(changed) - {"activity_history_view"}:
-                statistics_cache.invalidate_all_statistics_days(
-                    request.user.id,
-                    reason="statistics_preferences_changed",
-                )
+            statistics_cache.invalidate_all_statistics_days(
+                request.user.id,
+                reason="statistics_preferences_changed",
+            )
         if media_types is not None:
             request.user.update_preference("statistics_default_media_types", media_types)
         return Response(_preferences_payload(request.user), status=HTTP.OK)

@@ -12,6 +12,8 @@ from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 
+from app.tests.migrations import roll_back
+
 BEFORE = ("app", "0229_podcast_show_url_derived_titles")
 fill_migration = importlib.import_module("app.migrations.0230_fill_empty_item_buckets")
 
@@ -31,19 +33,11 @@ class FillEmptyItemBucketsMigrationTests(TransactionTestCase):
     """Empty buckets are filled or folded; nothing a user recorded is lost."""
 
     def setUp(self):
-        self.executor = MigrationExecutor(connection)
-        self.after = self.executor.loader.graph.leaf_nodes()
-        self.before = [node for node in self.after if node[0] != "app"] + [BEFORE]
-        self.executor.migrate(self.before)
-        self.executor.loader.build_graph()
-
-    def tearDown(self):
-        MigrationExecutor(connection).migrate(self.after)
+        self.before_apps = roll_back(self, [BEFORE]).apps
 
     def _migrate_forward(self):
         executor = MigrationExecutor(connection)
-        executor.migrate(self.after)
-        return executor.loader.project_state(self.after).apps
+        return executor.migrate([("app", "0231_item_library_media_type_set")]).apps
 
     def _seed(self, apps):
         user_model = apps.get_model("users", "User")
@@ -144,7 +138,7 @@ class FillEmptyItemBucketsMigrationTests(TransactionTestCase):
         return ids
 
     def test_fills_and_folds_without_losing_user_data(self):
-        before_apps = self.executor.loader.project_state(self.before).apps
+        before_apps = self.before_apps
         ids = self._seed(before_apps)
         before_counts = _item_relation_counts(before_apps)
 
@@ -248,7 +242,7 @@ class FillEmptyItemBucketsMigrationTests(TransactionTestCase):
             )
 
     def test_is_a_no_op_on_a_clean_database_and_when_run_again(self):
-        before_apps = self.executor.loader.project_state(self.before).apps
+        before_apps = self.before_apps
         before_apps.get_model("app", "Item").objects.create(
             media_id="1",
             source="manual",

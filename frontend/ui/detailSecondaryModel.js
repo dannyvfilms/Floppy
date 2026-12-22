@@ -1,10 +1,33 @@
 const DEFAULT_ZONES = {
-  sidebar: ['history', 'details', 'genres', 'studios', 'collection'],
+  sidebar: ['history', 'details', 'genres', 'studios', 'game_groups', 'collection'],
   content: ['notes', 'related', 'seasons', 'episodes', 'cast', 'crew', 'recommendations', 'game_lengths'],
 };
 
 const DATE_KEYS = new Set(['start_date', 'end_date', 'publish_date', 'release_date', 'last_updated']);
 const HIDDEN_DETAIL_KEYS = new Set(['themes', 'last_air_date', 'episodes', 'seasons']);
+
+export function videoGamePath(video) {
+  return `/api/v1/videos/${encodeURIComponent(video.source)}/${encodeURIComponent(video.media_id)}/game/`;
+}
+
+export function videoGameRequest(mode, choice) {
+  if (mode === 'link') return { method: 'PUT', body: { source: choice.source, media_id: choice.media_id } };
+  if (mode === 'auto') return { method: 'PATCH', body: { mode: 'auto' } };
+  return { method: 'DELETE' };
+}
+
+export function personalMediaRequest(action, source, data = {}) {
+  if (action === 'search') return {
+    path: `/api/v1/associations/candidates/?target_type=${encodeURIComponent(data.type)}&q=${encodeURIComponent(data.query)}`,
+  };
+  const path = `/api/v1/associations/media/${encodeURIComponent(source.media_type)}/${encodeURIComponent(source.source)}/${encodeURIComponent(source.media_id)}/`;
+  if (action === 'remove') return { path: `${path}${encodeURIComponent(data.id)}/`, options: { method: 'DELETE' } };
+  const target = data.target_type === 'item' ? data.target_item : data.target_person;
+  return { path, options: { method: 'POST', body: {
+    target_type: data.target_type, target_source: target.source,
+    target_media_id: target.media_id || target.source_person_id, target_media_type: target.media_type,
+  } } };
+}
 
 function display(value, unknown = 'Unknown') {
   if (value === null || value === undefined || value === '') return unknown;
@@ -103,21 +126,46 @@ export function detailSecondaryModel(payload = {}, { formatDate = value => Strin
   return {
     layout: payload.layout,
     publicView: Boolean(payload.public_view || payload.read_only),
-    genres: (payload.tag_sections || []).find(group => group.title === 'Genres')?.entries?.map(entry => ({ label: entry.label, href: entry.url || '' }))
+    genres: (payload.tag_sections || []).find(group => group.title === 'Genres')?.entries?.map(entry => ({ label: entry.label, href: entry.url || '',
+      count: entry.count ?? (secondary.genre_counts || {})[entry.label] }))
       || (payload.sections || []).find(section => section.id === 'genres')?.items?.map(label => ({ label: String(label), href: '' })) || [],
     facts,
+    videoGame: secondary.video_game || null,
+    relatedMedia: secondary.related_media || null,
+    personalMedia: secondary.personal_media || [],
     promoted,
     studios,
+    franchises: (secondary.franchises_linked || []).map(group => ({
+      kind: 'franchise', source: group.source || '', id: String(group.id || ''),
+      name: group.name || '', label: group.name || unknown, href: group.href || '',
+    })),
+    collections: (secondary.collections_linked || []).map(group => ({
+      kind: 'collection', source: group.source || '', id: String(group.id || ''),
+      name: group.name || '', label: group.name || unknown, href: group.href || '',
+    })),
+    platformCounts: secondary.platform_counts || {},
     watchProviders: secondary.watch_providers ?? null,
     watchProviderRegion: secondary.watch_provider_region ?? 'UNSET',
     labels,
-    gameLengths: lengths || payload.identity?.media_type === 'game' ? {
+    // VNDB gives one estimate, listed as Length in the facts; nothing fills Time to Beat for it.
+    gameLengths: lengths || (payload.identity?.media_type === 'game' && payload.identity?.source !== 'vndb') ? {
       available: Boolean(lengths?.available), pending: Boolean(lengths?.pending || payload.game_lengths_pending),
       sourceLabel: lengths?.source_label || '', sourceUrl: lengths?.source_url || '',
       cards: (lengths?.cards || []).map(card => ({ label: card.label, value: card.value, count: card.count, glyph: card.glyph || '◷' })),
     } : null,
-    youtubeWatch: youtube ? { seconds: youtube.seconds, hoursLabel: youtube.hours_label || '', videos: youtube.videos || 0 } : null,
+    // "12h 3min played" arrives as the activity subtitle; the card shows the duration alone.
+    playedLabel: payload.identity?.media_type === 'game'
+      ? String(payload.activity_subtitle?.duration_text || '').replace(/ played$/, '') : '',
+    youtubeWatch: detailYoutubeWatchModel(youtube),
   };
+}
+
+export function detailYoutubeWatchModel(youtube) {
+  return youtube ? {
+    seconds: youtube.seconds, hoursLabel: youtube.hours_label || '', videos: youtube.videos || 0,
+    videosWithoutTime: youtube.videos_without_time ?? 0, channels: youtube.channels || [],
+    ...(youtube.items ? { items: youtube.items } : {}),
+  } : null;
 }
 
 /** Missing layouts use the established default; explicit empty zones stay hidden. */
@@ -126,10 +174,15 @@ export function detailSecondaryOrder(layout, available, zone) {
   const order = zones?.[zone] ?? DEFAULT_ZONES[zone] ?? [];
   const seen = new Set();
   const rows = order.flatMap((key, index) => {
-    if (!available.includes(key) || seen.has(key)) return [];
+    if (!available.includes(key) || seen.has(key) || (key === 'personal_media' && zone !== 'sidebar')) return [];
     seen.add(key);
     return [{ key, order: index }];
   });
+  // Personal links belong to the supporting column, even on older saved layouts.
+  if (zone === 'sidebar' && available.includes('personal_media') && !seen.has('personal_media')) {
+    const details = rows.find(row => row.key === 'details');
+    rows.push({ key: 'personal_media', order: details ? details.order + 0.5 : -1 });
+  }
   // The PWA's YouTube estimate is an unconfigured game summary with order zero.
   // It follows the first configured order-zero section and precedes later orders.
   if (zone === 'content' && available.includes('youtube_watch') && !seen.has('youtube_watch')) rows.push({ key: 'youtube_watch', order: 0 });

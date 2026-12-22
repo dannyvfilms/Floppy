@@ -1,10 +1,25 @@
 """Helpers for reconciling collection metadata across multiple sources."""
 
+from django.db import transaction
 from django.utils import timezone
 
 from app.models import CollectionEntry
 from integrations.imports.helpers import retry_on_lock
-from integrations.models import CollectionSourceState
+from integrations.models import CollectionSourceState, SourcePage
+
+# Link sources of the copies Jellyfin keeps measured: one it created, a blank
+# copy beside a Radarr or Sonarr record that it fills while it has the file,
+# and any other copy it was matched to (whose filled values it never replaces).
+JELLYFIN_CREATED_COPY = "jellyfin"
+JELLYFIN_FILLED_COPY = "jellyfin_filled"
+JELLYFIN_MATCHED_COPY = "jellyfin_matched"
+JELLYFIN_COPY_SOURCES = (
+    JELLYFIN_CREATED_COPY,
+    JELLYFIN_FILLED_COPY,
+    JELLYFIN_MATCHED_COPY,
+)
+# The copies whose values follow the file while Jellyfin links them.
+JELLYFIN_OWNED_COPIES = (JELLYFIN_CREATED_COPY, JELLYFIN_FILLED_COPY)
 
 QUALITY_RANKS = {
     "480p": 1,
@@ -73,6 +88,13 @@ def _entry_is_source_synced_placeholder(entry) -> bool:
             entry.plex_rating_key,
             entry.plex_uri,
             entry.plex_rating_key_updated_at,
+            entry.purchase_price is not None,
+            entry.purchase_location,
+            # The edit form stores an unticked checkbox as False.
+            any(
+                value is not False and value not in (None, "")
+                for value in (entry.custom_field_values or {}).values()
+            ),
         ],
     )
 
@@ -100,7 +122,13 @@ def _reconcile_collection_entry(*, user, item):
     # Kapowarr): it neither blanks nor outranks a resolution set by hand,
     # through the API or by another source.
     best_state = _get_best_state([state for state in states if state.quality_label])
-    if best_state and entry.resolution != best_state.quality_label:
+    # A copy Jellyfin owns keeps the resolution read from the file; a
+    # quality name from Radarr or Sonarr would flip it on every sync.
+    if (
+        best_state
+        and entry.resolution != best_state.quality_label
+        and not entry.source_records.filter(source__in=JELLYFIN_OWNED_COPIES).exists()
+    ):
         entry.resolution = best_state.quality_label
         entry.save(update_fields=["resolution", "updated_at"])
 
@@ -234,3 +262,75 @@ def remove_collection_source_state(
         return _reconcile_collection_entry(user=user, item=item)
 
     return retry_on_lock(_remove_state)
+
+
+def replace_source_pages(*, user, source, source_instance_id, pages):
+    """Make one server's saved pages match ``pages``; return rows written.
+
+    ``pages`` maps ``(provider, media_type, media_id)`` to a path and must be
+    the server's complete list: anything not in it is deleted. Unchanged rows
+    are left alone, so a scheduled sync of an unchanged library writes nothing.
+    """
+    scope = SourcePage.objects.filter(
+        user=user, source=source, source_instance_id=source_instance_id
+    )
+    existing = {
+        (row.provider, row.media_type, row.media_id): row
+        for row in scope.only("id", "provider", "media_type", "media_id", "path")
+    }
+    stale = [row.pk for key, row in existing.items() if key not in pages]
+    changed = [
+        row
+        for key, row in existing.items()
+        if key in pages and row.path != pages[key]
+    ]
+    now = timezone.now()
+    for row in changed:
+        row.path = pages[(row.provider, row.media_type, row.media_id)]
+        row.updated_at = now
+    new = [
+        SourcePage(
+            user=user,
+            source=source,
+            source_instance_id=source_instance_id,
+            provider=provider,
+            media_type=media_type,
+            media_id=media_id,
+            path=path,
+        )
+        for (provider, media_type, media_id), path in pages.items()
+        if (provider, media_type, media_id) not in existing
+    ]
+    with transaction.atomic():
+        if stale:
+            scope.filter(pk__in=stale).delete()
+        if changed:
+            SourcePage.objects.bulk_update(changed, ["path", "updated_at"])
+        if new:
+            SourcePage.objects.bulk_create(new, ignore_conflicts=True)
+    return len(stale) + len(changed) + len(new)
+
+
+def set_source_page(
+    *,
+    user,
+    source,
+    provider,
+    media_type,
+    media_id,
+    path,
+    source_instance_id=0,
+):
+    """Save (or with an empty ``path``, drop) one page of a source's server."""
+    key = {
+        "user": user,
+        "source": source,
+        "source_instance_id": source_instance_id,
+        "provider": provider,
+        "media_type": media_type,
+        "media_id": str(media_id),
+    }
+    if not path:
+        SourcePage.objects.filter(**key).delete()
+        return
+    SourcePage.objects.update_or_create(**key, defaults={"path": path})

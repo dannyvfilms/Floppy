@@ -37,6 +37,8 @@ from app.models import (
     Status,
     Video,
 )
+from app.services import reviews as review_service
+from users import rating_scales
 
 CHOICE_PAIR_LENGTH = 2
 
@@ -454,11 +456,57 @@ class RatingScaleFormMixin:
             )
 
     def clean_score(self):
-        """Validate the score field."""
+        """Validate the score field, or derive it from the custom scale's criteria."""
         score = self.cleaned_data.get("score")
+        self._criteria_result = None
+        if self.user and self.user.custom_rating_scale_id and self.data.get(
+            "criteria_submitted",
+        ):
+            return self._clean_criteria_score(score)
         if score is None or not self.user:
             return score
         return self.user.scale_score_for_storage(score)
+
+    def _clean_criteria_score(self, typed_score):
+        """Score an entry from its criterion values; a manual score overrides it."""
+        prefix = "criterion:"
+        raw = {
+            key[len(prefix):]: value
+            for key, value in self.data.items()
+            if key.startswith(prefix)
+        }
+        manual = self.data.get("score_is_manual") in {"1", "true", "on"}
+        manual_score = self.user.scale_score_for_storage(typed_score) if manual else None
+        try:
+            score, computed, manual, cleaned = rating_scales.apply_rating(
+                self.user,
+                raw,
+                manual_score,
+            )
+        except rating_scales.RatingScaleError as error:
+            raise forms.ValidationError(error.message) from error
+        if rating_scales.keeps_plain_score(self.instance, cleaned, manual):
+            # Rated before the custom scale: keep that score unless criteria are filled in.
+            return self.user.scale_score_for_storage(typed_score)
+        self._criteria_result = {
+            "user": self.user,
+            "values": cleaned,
+            "computed": computed,
+            "manual": manual,
+        }
+        return score
+
+    def save(self, commit=True):
+        """Save, then attach the per-criterion values to the saved entry."""
+        instance = super().save(commit=False)
+        result = getattr(self, "_criteria_result", None)
+        if result is not None:
+            instance._pending_entry_rating = result
+        review_service.assign_submitted(instance, self.data)
+        if commit:
+            instance.save()
+            self._save_m2m()
+        return instance
 
 
 class MediaForm(RatingScaleFormMixin, forms.ModelForm):
@@ -613,8 +661,26 @@ class MangaForm(ReadingForm):
         """Bind form to model."""
 
         model = Manga
+        fields = [
+            "score",
+            "progress",
+            "progress_volumes",
+            "reading_time",
+            "status",
+            "start_date",
+            "end_date",
+            "notes",
+            "entry_source",
+        ]
         labels = {
             "progress": _("Progress (Chapters)"),
+            "progress_volumes": _("Progress (Volumes)"),
+        }
+        widgets = {
+            **ReadingForm.Meta.widgets,
+            "progress_volumes": forms.NumberInput(
+                attrs={"min": 0, "placeholder": "Volumes"},
+            ),
         }
 
     def __init__(self, *args, **kwargs):
@@ -628,6 +694,13 @@ class MangaForm(ReadingForm):
             self.fields["progress"].widget.attrs.update(
                 {"min": 0, "max": 100, "step": 0.1, "placeholder": "%"}
             )
+
+    def clean(self):
+        """Keep a stored volume count when an older client omits the field."""
+        cleaned_data = super().clean()
+        if "progress_volumes" not in self.data and self.instance.pk:
+            cleaned_data["progress_volumes"] = self.instance.progress_volumes
+        return cleaned_data
 
 
 class AnimeForm(MediaForm):
@@ -1396,7 +1469,7 @@ class CollectionEntryForm(forms.ModelForm):
                 attrs={"placeholder": "9.99", "step": "0.01", "min": "0"},
             ),
             "purchase_location": forms.TextInput(
-                attrs={"placeholder": "Steam, NAS, Home, Storage"},
+                attrs={"placeholder": "Amazon"},
             ),
         }
 

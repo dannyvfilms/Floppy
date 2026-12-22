@@ -21,10 +21,16 @@ from lists.models import (
     ListActivityType,
     ListRecommendation,
 )
+from lists.sort_preferences import sort_preference_state
 from lists.tiers import TierError, clean_tiers, resolve_tiers
 from lists.views_add_reorder import apply_full_order, apply_reorder_action
-from lists.views_helpers import list_has_item_identity
+from lists.views_helpers import (
+    add_list_item_once,
+    list_has_item_identity,
+    new_manual_list_items,
+)
 from lists.views_recommendations import get_or_create_recommendation_item
+from lists.views_sort_defaults import apply_sort_default
 from lists.views_tiers import apply_fill, apply_undo
 
 from .contract_serializers import (
@@ -241,9 +247,8 @@ class ListItemsBulkAddView(drf_views.APIView):
             return Response({"detail": "'item_ids' must contain at most 500 item ids."}, status=HTTP.BAD_REQUEST)
         with transaction.atomic():
             CustomListItem.objects.lock_custom_lists([custom_list.id])
-            items = Item.objects.in_bulk({int(value) for value in item_ids})
-            existing = set(CustomListItem.objects.filter(custom_list=custom_list, item_id__in=items).values_list("item_id", flat=True))
-            new_items = [item for item_id, item in items.items() if item_id not in existing]
+            items = Item.objects.select_related("floppy_identity").in_bulk({int(value) for value in item_ids})
+            new_items = new_manual_list_items(custom_list, items.values(), request.user)
             created = CustomListItem.objects.bulk_create([
                 CustomListItem(custom_list=custom_list, item=item, added_by=request.user)
                 for item in new_items
@@ -358,6 +363,57 @@ class ListSmartSyncView(drf_views.APIView):
             {"items_count": custom_list.items.count()},
             status=HTTP.OK,
         )
+
+
+# /api/v1/lists/[list_id]/sort-default/
+class ListSortDefaultView(drf_views.APIView):
+    """Read or save the requesting user's default sort for one list (#1761).
+
+    The preference is personal to the caller: viewers of a shared list each
+    keep their own, and saving one never touches the list itself.
+    """
+
+    def _get_viewable_list(self, request, list_id):
+        custom_list = (
+            CustomList.objects.select_related("owner")
+            .prefetch_related("collaborators", "viewers")
+            .filter(id=list_id)
+            .first()
+        )
+        if custom_list is None or not custom_list.user_can_view(request.user):
+            return None, Response({"detail": "List not found."}, status=HTTP.NOT_FOUND)
+        return custom_list, None
+
+    @_OBJ_READ
+    def get(self, request, list_id):
+        """Return the caller's saved sort state for this list."""
+        custom_list, error = self._get_viewable_list(request, list_id)
+        if error:
+            return error
+        return Response(sort_preference_state(request.user, custom_list), status=HTTP.OK)
+
+    @_OBJ_WRITE
+    def put(self, request, list_id):
+        """Save the caller's sort for this list, for all lists, or clear it."""
+        custom_list, error = self._get_viewable_list(request, list_id)
+        if error:
+            return error
+        state, validation_error = apply_sort_default(
+            request.user, custom_list, request.data
+        )
+        if validation_error:
+            return Response({"detail": validation_error}, status=HTTP.BAD_REQUEST)
+        return Response(state, status=HTTP.OK)
+
+    def delete(self, request, list_id):
+        """Clear the caller's override for this list (inherit again)."""
+        custom_list, error = self._get_viewable_list(request, list_id)
+        if error:
+            return error
+        state, _ = apply_sort_default(
+            request.user, custom_list, {"scope": "clear"}
+        )
+        return Response(state, status=HTTP.OK)
 
 
 # /api/v1/lists/[list_id]/collaborators/
@@ -727,7 +783,7 @@ class ListRecommendationsView(drf_views.APIView):
                 "Could not resolve item.", e, status=HTTP.BAD_GATEWAY
             )
 
-        if list_has_item_identity(custom_list, item):
+        if list_has_item_identity(custom_list, item, viewer=request.user):
             return Response(
                 {"detail": f'"{item.title}" is already in this list.'},
                 status=HTTP.CONFLICT,
@@ -776,13 +832,8 @@ class ListRecommendationDecisionView(drf_views.APIView):
         recommender_name = recommendation.recommender_display_name
 
         if decision == "approve":
-            added = False
-            if not custom_list.items.filter(id=item.id).exists():
-                CustomListItem.objects.create(
-                    custom_list=custom_list,
-                    item=item,
-                    added_by=request.user,
-                )
+            added = add_list_item_once(custom_list, item, request.user, added_by=request.user)
+            if added:
                 ListActivity.objects.create(
                     custom_list=custom_list,
                     user=request.user,
@@ -790,7 +841,6 @@ class ListRecommendationDecisionView(drf_views.APIView):
                     item=item,
                     details=f"Recommended by {recommender_name}",
                 )
-                added = True
             recommendation.delete()
             return Response(
                 {"approved": True, "added": added},

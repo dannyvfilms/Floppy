@@ -1,0 +1,30 @@
+{% load app_tags humanize i18n static %}
+{% for chip in observed_rating_chips %}
+  <div class="relative">
+    <div class="detail-provider-score-card detail-provider-score-card--{{ chip.provider }} inline-flex h-[1.875rem] min-w-0 items-center gap-0.5 overflow-hidden rounded-full border border-[var(--color-surface-border)] bg-[var(--color-surface)] pl-0 pr-1.5 shadow-sm sm:h-8 sm:gap-2 sm:pr-3 md:rounded-xl" data-score-provider="{{ chip.provider }}">
+      <span class="detail-provider-score-card__source">
+        <span class="sr-only">{% blocktranslate trimmed with provider=chip.label %}{{ provider }} score{% endblocktranslate %}</span>
+        <span class="-my-px -ml-px flex h-[1.875rem] w-[1.875rem] shrink-0 items-center justify-center rounded-full border border-[var(--color-surface-border)] bg-[var(--color-surface-strong)] sm:h-8 sm:w-8 md:m-0 md:h-9 md:w-9">
+          {% if chip.provider == "tvdb" %}
+            <img src="{% static 'img/tvdb-logo.png' %}" alt="" class="h-3.5 w-3.5 object-contain sm:h-4 sm:w-4">
+          {% elif chip.provider == "tmdb" %}
+            <img src="{% static 'img/tmdb-logo.png' %}" alt="" class="h-3 w-3 object-contain sm:h-3.5 sm:w-3.5">
+          {% elif chip.provider == "mal" %}
+            <img src="{% static 'img/myanimelist-logo.svg' %}" alt="" class="h-3 w-3 object-contain sm:h-3.5 sm:w-3.5">
+          {% elif chip.provider == "imdb" %}
+            <img src="{% static 'img/imdb-logo.png' %}" alt="" class="h-3.5 w-3.5 object-contain sm:h-4 sm:w-4">
+          {% elif chip.provider == "trakt" %}
+            <img src="{% static 'img/trakt-logo.svg' %}" alt="" class="h-3.5 w-3.5 object-contain sm:h-4 sm:w-4">
+          {% endif %}
+        </span>
+      </span>
+      <div class="detail-provider-score-card__graph">
+        <span class="detail-provider-score-card__score text-[12px] font-semibold text-[var(--color-text)] sm:text-sm">{{ chip.rating }}</span>
+        {% if chip.count is not None %}
+          <span class="detail-provider-score-card__separator text-[12px] text-[var(--color-text-muted)] sm:text-sm">|</span>
+          <span class="detail-provider-score-card__count truncate text-[12px] text-[var(--color-text-secondary)] sm:text-sm">{% blocktranslate trimmed with formatted=chip.count|intcomma count votes=chip.count|safe_count %}{{ formatted }} vote{% plural %}{{ formatted }} votes{% endblocktranslate %}</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+{% endfor %}

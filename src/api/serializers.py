@@ -1,6 +1,8 @@
 import copy
+from urllib.parse import urlencode
 
 from django.conf import settings
+from django.urls import NoReverseMatch, reverse
 from django.utils.timezone import now
 from rest_framework import serializers
 
@@ -9,6 +11,7 @@ from app.artwork_sizes import card_image_url
 from app.backdrops import cached_backdrop_or_warm  # FORK: horizontal artwork
 from app.helpers import build_provider_ids
 from app.history_entry_builders import _serialize_show
+from app.media_list_entry_grouping import preference_field
 from app.models import (
     TV,
     AlbumTracker,
@@ -33,9 +36,11 @@ from app.models import (
     Status,
     Video,  # FORK: fork-only media type
 )
+from app.services import reviews as review_service
 from app.templatetags.app_tags import media_url
 from events.models import Event
 from lists.models import CustomList, CustomListItem
+from users import rating_scales
 from users.home_screen import HomeRowEntry
 
 from .changes_history_processor import (
@@ -45,6 +50,7 @@ from .changes_history_processor import (
 from .helpers import (
     build_item_id,
     build_parent_id,
+    check_source_type,
     filter_item_bucket,
     get_media_status,
 )
@@ -79,6 +85,38 @@ _EPISODIC_MEDIA_TYPES = frozenset(
     },
 )
 _UNSET = object()
+
+
+def _list_tracking_address(media, viewer_id):
+    listed = getattr(media, "list_display_item", None)
+    if listed is None or listed.pk == media.item_id or viewer_id is None:
+        return {}
+    episode = isinstance(media, Episode)
+    owner_id = media.related_season.user_id if episode else media.user_id
+    if owner_id != viewer_id:
+        return {}
+    item = media.item
+    children = ()
+    route = "api_media_consumption_entry_detail"
+    media_type = item.media_type
+    query = {"library_media_type": item.library_media_type}
+    if episode:
+        route = "api_media_episode_consumption_entry_detail"
+        media_type = MediaTypes.TV.value
+        children = (item.season_number, item.episode_number)
+    elif isinstance(media, Season):
+        route = "api_media_season_consumption_entry_detail"
+        media_type = MediaTypes.TV.value
+        children = (item.season_number,)
+    elif preference_field(item.library_media_type):
+        query["tracker_item_id"] = item.pk
+    if not check_source_type(media_type, item.source):
+        return {}
+    try:
+        path = reverse(route, args=(media_type, item.source, item.media_id, *children, media.pk))
+    except NoReverseMatch:
+        return {}
+    return {"tracking_address": f"{path}?{urlencode(query)}"}
 
 
 def _episode_remaining(media, *, total_episode_count=_UNSET):
@@ -141,6 +179,28 @@ class ItemSerializer(serializers.ModelSerializer):
     url = serializers.SerializerMethodField()
     ids = serializers.SerializerMethodField()
     card_image = serializers.SerializerMethodField()
+    floppy_id = serializers.SerializerMethodField()
+    floppy_kind = serializers.SerializerMethodField()
+
+    def to_representation(self, instance):
+        """Expose published addresses only when the caller loaded them in bulk."""
+        data = super().to_representation(instance)
+        if data.get("floppy_id") is None:
+            data.pop("floppy_id", None)
+            data.pop("floppy_kind", None)
+        return data
+
+    def get_floppy_id(self, obj) -> str | None:
+        """Read a preloaded permanent video address without a per-item query."""
+        state = getattr(obj, "_state", None)
+        identity = state.fields_cache.get("floppy_identity") if state else None
+        return str(identity.pk) if identity else None
+
+    def get_floppy_kind(self, obj) -> str | None:
+        """Return the published type belonging to the optional UUID."""
+        state = getattr(obj, "_state", None)
+        identity = state.fields_cache.get("floppy_identity") if state else None
+        return identity.kind if identity else None
 
     def get_media_id(self, obj):
         """Return media_id preserving alphanumeric provider IDs."""
@@ -154,7 +214,7 @@ class ItemSerializer(serializers.ModelSerializer):
         if not getattr(obj, "media_id", None):
             return None
         try:
-            return media_url(obj) or None
+            return media_url(obj, prefer_permanent=False) or None
         except Exception:
             return None
 
@@ -168,7 +228,15 @@ class ItemSerializer(serializers.ModelSerializer):
 
     class Meta:  # noqa: D106
         model = Item
-        exclude = ("id", "provider_episode_count")
+        exclude = (
+            "id",
+            "provider_episode_count",
+            "imdb_rating_tconst",
+            "imdb_rating_match",
+            # Classification provenance is internal bookkeeping; the class
+            # itself (video_format) is part of the item payload.
+            "video_format_source",
+        )
 
 
 # One shared instance: building a ModelSerializer's fields costs ~5 ms, and
@@ -270,6 +338,7 @@ class CompleteEpisodeSerializer(serializers.Serializer):
             "media_type": media_type,
             "title": episode.get("name"),
             "max_progress": 1,
+            "max_progress_volumes": None,
             "episodes_left": None,
             "total_episodes_left": None,
             "image": image,
@@ -530,6 +599,14 @@ class CompleteMediaSerializer(serializers.Serializer):
 
         # TODO: Check why some informations take a while to update after a change
 
+        max_progress_volumes = media_metadata.get("max_progress_volumes")
+        if max_progress_volumes is None:
+            max_progress_volumes = getattr(
+                instance.get("item"),
+                "provider_volume_count",
+                None,
+            )
+
         return {
             "id": user_medias[0].item_id if user_medias else None,
             "media_id": (
@@ -545,6 +622,11 @@ class CompleteMediaSerializer(serializers.Serializer):
             "max_progress": int(media_metadata.get("max_progress"))
             if media_metadata.get("max_progress") is not None
             else 1,
+            "max_progress_volumes": (
+                int(max_progress_volumes)
+                if max_progress_volumes is not None
+                else None
+            ),
             "episodes_left": episode_left_values[0],
             "total_episodes_left": episode_left_values[1],
             "image": media_metadata.get("image"),
@@ -591,7 +673,7 @@ class EpisodeSerializer(serializers.ModelSerializer):
         context = self.context or {}
 
         if isinstance(instance, Episode):
-            item = getattr(instance, "item", None)
+            item = getattr(instance, "list_display_item", instance.item)
             lists_by_item_id = context.get("lists_by_item_id", {})
             return {
                 "id": item.id if item is not None else None,
@@ -621,10 +703,16 @@ class EpisodeSerializer(serializers.ModelSerializer):
                 "start_date": instance.start_date,
                 "end_date": instance.end_date,
                 "notes": instance.notes,
+                "review_visibility": getattr(instance, "review_visibility", "private"),
+                "review_contains_spoilers": bool(
+                    getattr(instance, "review_contains_spoilers", False)
+                ),
+                "review_url": review_service.review_path(instance),
                 "source": instance.entry_source,
                 "lists": lists_by_item_id.get(item.id, []),
                 "next_episode": None,
                 "show": None,
+                **_list_tracking_address(instance, context.get("list_rating_viewer_id")),
             }
 
         media_id = instance.get("show_id")
@@ -673,15 +761,22 @@ class EpisodeSerializer(serializers.ModelSerializer):
                     ),
                 )
 
-        if hasattr(episode, "lists"):
-            lists = episode.lists
-        else:
-            lists = context.get("lists_by_number", {}).get(episode_number, [])
-            if not lists and item is not None:
-                lists_by_item_id = context.get("lists_by_item_id", {})
-                lists = lists_by_item_id.get(item.id, [])
+        sync_item_serializer = context.get("sync_item_serializer")
+        if sync_item_serializer is None:
+            if hasattr(episode, "lists"):
+                lists = episode.lists
+            else:
+                lists = context.get("lists_by_number", {}).get(episode_number, [])
+                if not lists and item is not None:
+                    lists_by_item_id = context.get("lists_by_item_id", {})
+                    lists = lists_by_item_id.get(item.id, [])
 
-        serialized_item = _ITEM_SERIALIZER.to_representation(item) if item else None
+        item_serializer = (
+            sync_item_serializer
+            if sync_item_serializer is not None
+            else _ITEM_SERIALIZER
+        )
+        serialized_item = item_serializer.to_representation(item) if item else None
         if serialized_item is not None:
             serialized_item["title"] = instance.get("name") or serialized_item["title"]
             if not serialized_item.get("release_datetime") and instance.get(
@@ -692,6 +787,16 @@ class EpisodeSerializer(serializers.ModelSerializer):
                         {"release_date": instance.get("air_date")},
                     )
                 )
+
+        if sync_item_serializer is not None:
+            return {
+                "id": item.id if item is not None else None,
+                "consumption_id": episode.id if episode is not None else None,
+                "item": serialized_item,
+                "tracked": tracked,
+                "status": 3 if tracked else None,
+                "progress": 1 if tracked else None,
+            }
 
         return {
             "id": item.id if item is not None else None,
@@ -805,13 +910,20 @@ class HistorySerializer(serializers.Serializer):
                 "score": float(instance.score)
                 if getattr(instance, "score", None) is not None
                 else None,
+                "criteria": rating_scales.api_criteria(instance),
                 "scored_at": getattr(instance, "scored_at", None),
                 "progress": 1 if instance.end_date else 0,
+                "progress_volumes": None,
                 "progressed_at": instance.end_date,
                 "status": get_media_status(getattr(instance, "status", None)),
                 "start_date": getattr(instance, "start_date", None),
                 "end_date": instance.end_date,
                 "notes": getattr(instance, "notes", ""),
+                "review_visibility": getattr(instance, "review_visibility", "private"),
+                "review_contains_spoilers": bool(
+                    getattr(instance, "review_contains_spoilers", False)
+                ),
+                "review_url": review_service.review_path(instance),
                 "source": getattr(instance, "entry_source", ""),
                 # FORK: client-supplied play id, so a syncing client can match
                 # its own event to the stored play after a restart.
@@ -825,12 +937,18 @@ class HistorySerializer(serializers.Serializer):
                 "score": float(tracker.score) if tracker.score is not None else None,
                 "scored_at": getattr(tracker, "scored_at", None),
                 "progress": instance.progress,
+                "progress_volumes": None,
                 "played_up_to_seconds": instance.played_up_to_seconds,
                 "progressed_at": instance.end_date or instance.updated_at,
                 "status": get_media_status(instance.status),
                 "start_date": instance.start_date,
                 "end_date": instance.end_date,
                 "notes": tracker.notes,
+                "review_visibility": getattr(tracker, "review_visibility", "private"),
+                "review_contains_spoilers": bool(
+                    getattr(tracker, "review_contains_spoilers", False)
+                ),
+                "review_url": review_service.review_path(tracker),
                 "source": instance.entry_source,
                 "external_id": instance.external_id,
             }
@@ -844,8 +962,10 @@ class HistorySerializer(serializers.Serializer):
             "score": float(instance.score)
             if hasattr(instance, "score") and instance.score is not None
             else None,
+            "criteria": rating_scales.api_criteria(instance),
             "scored_at": getattr(instance, "scored_at", None),
             "progress": instance.progress if hasattr(instance, "progress") else None,
+            "progress_volumes": getattr(instance, "progress_volumes", None),
             "progressed_at": instance.progressed_at
             if hasattr(instance, "progressed_at") and instance.progressed_at is not None
             else None,
@@ -859,6 +979,11 @@ class HistorySerializer(serializers.Serializer):
             "notes": instance.notes
             if hasattr(instance, "notes") and instance.notes is not None
             else None,
+            "review_visibility": getattr(instance, "review_visibility", None),
+            "review_contains_spoilers": bool(
+                getattr(instance, "review_contains_spoilers", False)
+            ),
+            "review_url": review_service.review_path(instance),
             "source": instance.entry_source
             if hasattr(instance, "entry_source") and instance.entry_source is not None
             else None,
@@ -1001,7 +1126,7 @@ class MediaSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         """Serialize media."""
-        item = getattr(instance, "item", None)
+        item = getattr(instance, "list_display_item", None) or getattr(instance, "item", None)
         episodes_left, total_episodes_left = _episode_remaining(instance)
         next_episode_by_item_id = (self.context or {}).get(
             "next_episode_by_item_id",
@@ -1033,6 +1158,10 @@ class MediaSerializer(serializers.ModelSerializer):
                 else instance.show
             )
 
+        score = getattr(instance, "aggregated_score", None)
+        if score is None:
+            score = getattr(instance, "score", None)
+
         return {
             "id": item.id if item is not None else None,
             "consumption_id": None if isinstance(instance, (PodcastShowTracker, AlbumTracker)) else instance.id,
@@ -1048,12 +1177,15 @@ class MediaSerializer(serializers.ModelSerializer):
             "tracked": getattr(instance, "id", None) is not None,
             "created_at": instance.created_at,
             "updated_at": getattr(instance, "updated_at", None),
-            "score": float(instance.score)
-            if hasattr(instance, "score") and instance.score is not None
-            else None,
+            "score": float(score) if score is not None else None,
             "scored_at": getattr(instance, "scored_at", None),
-            "status": StatusField().to_representation(instance),
+            # The title's status across its entries, as the web card shows it.
+            "status": get_media_status(
+                getattr(instance, "aggregated_status", None)
+                or getattr(instance, "status", None)
+            ),
             "progress": instance.progress if hasattr(instance, "progress") else None,
+            "progress_volumes": getattr(instance, "progress_volumes", None),
             "episodes_left": episodes_left,
             "total_episodes_left": total_episodes_left,
             # `progress` is always this single entry's own value (this play,
@@ -1076,10 +1208,18 @@ class MediaSerializer(serializers.ModelSerializer):
             else None,
             "end_date": instance.end_date if hasattr(instance, "end_date") else None,
             "notes": instance.notes if hasattr(instance, "notes") else None,
+            "review_visibility": getattr(instance, "review_visibility", None),
+            "review_contains_spoilers": bool(
+                getattr(instance, "review_contains_spoilers", False)
+            ),
+            "review_url": review_service.review_path(instance),
             "source": instance.entry_source if hasattr(instance, "entry_source") else None,
             "lists": lists,
             "next_episode": next_episode,
             "show": _serialize_show(show),
+            **_list_tracking_address(
+                instance, (self.context or {}).get("list_rating_viewer_id"),
+            ),
             # FORK: lets a native client open the artist/album/track page of
             # a music row without a second lookup.
             **_music_identity(instance),
@@ -1139,6 +1279,7 @@ class UntrackedMediaSerializer(serializers.Serializer):
             "scored_at": None,
             "status": None,
             "progress": None,
+            "progress_volumes": None,
             "episodes_left": None,
             "total_episodes_left": None,
             "progress_scope": None,

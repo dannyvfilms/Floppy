@@ -24,6 +24,17 @@ from integrations.oauth_scope_info import FIRST_PARTY_CLIENT_ID, FULL_ACCOUNT_SC
 
 JSON = {"HTTP_ACCEPT": "application/json"}
 HTML = {"HTTP_ACCEPT": "text/html"}
+# Settings only installs the middleware when the variable is set at start.
+_AUTH = "django.contrib.auth.middleware.AuthenticationMiddleware"
+_AUTH_AT = settings.MIDDLEWARE.index(_AUTH) + 1
+AUTO_LOGIN = {
+    "FLOPPY_AUTO_LOGIN_USERNAME": "person",
+    "MIDDLEWARE": [
+        *settings.MIDDLEWARE[:_AUTH_AT],
+        "app.middleware.AutoLoginMiddleware",
+        *settings.MIDDLEWARE[_AUTH_AT:],
+    ],
+}
 
 
 class InteractiveMarkClassificationTests(TestCase):
@@ -151,9 +162,31 @@ class InteractiveMarkClassificationTests(TestCase):
             with self.subTest(name):
                 self.assertFalse(self.sets_mark(client, method, path, **extra))
 
-    @override_settings(FLOPPY_AUTO_LOGIN_USERNAME="person")
+    @override_settings(**AUTO_LOGIN)
     def test_auto_login_does_not_make_a_credentialless_client_count(self):
         self.assertFalse(self.sets_mark(self.client, "get", self.media, **JSON))
+
+    def test_logged_out_page_requests_do_not(self):
+        login_page = reverse("account_login")
+        stale = self.client_class()
+        stale.cookies[settings.SESSION_COOKIE_NAME] = "expired"
+        cases = {
+            "uptime check without Accept": (self.client, "get", "/", {}),
+            "browser redirected to login": (self.client, "get", "/", HTML),
+            "login page": (self.client, "get", login_page, HTML),
+            "head": (self.client, "head", "/", {}),
+            "htmx": (self.client, "get", "/", {"HTTP_HX_REQUEST": "true"}),
+            "expired session cookie": (stale, "get", "/", HTML),
+        }
+        for name, (client, method, path, extra) in cases.items():
+            with self.subTest(name):
+                self.assertFalse(self.sets_mark(client, method, path, **extra))
+
+    @override_settings(**AUTO_LOGIN)
+    def test_auto_login_page_counts_once_the_browser_returns_the_cookie(self):
+        # A monitor keeps no cookie, so every one of its requests is a first one.
+        self.assertFalse(self.sets_mark(self.client, "get", "/", **HTML))
+        self.assertTrue(self.sets_mark(self.client, "get", "/", **HTML))
 
     def test_classifying_an_api_read_adds_no_query(self):
         token = IntegrationToken.objects.get(client_identifier=FIRST_PARTY_CLIENT_ID)

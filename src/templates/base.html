@@ -18,7 +18,11 @@
     <meta name="description" content="Search and track media on Floppy.">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-status-bar-style" content="black-translucent">
+    {# iOS reads only the apple- prefixed names for the status bar; without it an installed app keeps a reserved band that rotation re-applies (#2354). #}
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="mobile-web-app-title" content="Floppy">
+    <meta name="floppy-base-path" content="{% script_prefix %}">
 
     <title>
       {% block title %}
@@ -289,10 +293,10 @@
                 {% for item in sidebar_media_types %}
                   {% if item.saved_views %}
                     {% url 'medialist' media_type=item.media_type as media_list_url %}
-                    {% include "app/components/sidebar_saved_views.html" with group_key=item.media_type group_url=media_list_url group_label=item.display_name group_current=media_type|str_equals:item.media_type saved_views=item.saved_views %}
+                    {% include "app/components/sidebar_saved_views.html" with group_key=item.media_type group_url=media_list_url|add:"?status=All" group_label=item.display_name group_current=media_type|str_equals:item.media_type saved_views=item.saved_views %}
                   {% else %}
                     <li>
-                      <a href="{% url 'medialist' media_type=item.media_type %}"
+                      <a href="{% url 'medialist' media_type=item.media_type %}?status=All"
                          class="flex items-center space-x-3 px-4 py-2 rounded-md transition-colors duration-200 text-sm {% if media_type == item.media_type %}text-[var(--color-text)] bg-[var(--color-border)]{% else %}text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-hover-dim)]{% endif %}">
                         {% icon item.media_type is_active=media_type|str_equals:item.media_type %}
                         <span>{{ item.display_name }}</span>
@@ -844,6 +848,7 @@
     <script src="{% static 'js/stats-media-merge.js' %}{% get_static_file_mtime 'js/stats-media-merge.js' %}"></script>
     <script src="{% static 'js/date-range.js' %}{% get_static_file_mtime 'js/date-range.js' %}"></script>
     <script src="{% static 'js/searchShortcut.js' %}{% get_static_file_mtime 'js/searchShortcut.js' %}"></script>
+    <script src="{% static 'js/gamepadNavigation.js' %}{% get_static_file_mtime 'js/gamepadNavigation.js' %}"></script>
     <script src="{% static 'js/searchAutocomplete.js' %}{% get_static_file_mtime 'js/searchAutocomplete.js' %}"></script>
     <script src="{% static 'js/horizontal-scroll.js' %}{% get_static_file_mtime 'js/horizontal-scroll.js' %}"></script>
     <script src="{% static 'js/keepPopupsOnScreen.js' %}{% get_static_file_mtime 'js/keepPopupsOnScreen.js' %}"></script>

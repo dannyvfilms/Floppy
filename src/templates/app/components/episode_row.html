@@ -2,6 +2,7 @@
 {% load i18n %}
 {% load app_tags %}
 {% load user_tags %}
+{% episode_row_history episode as visible_history %}
 {% with unreleased=episode.air_date|is_future_date %}
 <div class="episode-card {% if unreleased %}bg-[color-mix(in_srgb,var(--color-surface)_90%,black)]{% else %}bg-[var(--color-surface)]{% endif %} rounded-lg overflow-hidden shadow-lg"
      x-show="!$store.epLayout || $store.epLayout !== 'list'">
@@ -16,7 +17,7 @@
          revealed: false,
          hovering: false,
          canHover: window.matchMedia('(hover: hover)').matches,
-         epWatched: {% if episode.history or episode.watched_by_progress %}true{% else %}false{% endif %},
+         epWatched: {% if visible_history.active %}true{% else %}false{% endif %},
          blurActive: {% if not public_view|default:False and user.is_authenticated %}{{ user.obfuscate_episodes|yesno:'true,false' }}{% else %}false{% endif %},
          syncBlurState(active) {
            this.blurActive = active;
@@ -114,7 +115,7 @@
         <div class="px-4 md:hidden" :style="{ filter: (blurActive && !epWatched && !revealed) ? 'blur(6px)' : '', transition: 'filter 0.4s ease' }">
           {% include "app/components/detail_synopsis.html" with synopsis=episode.overview episode_preview=True preview_lines=3 %}
         </div>
-        <div class="hidden md:block {% if episode.history or episode.collection_entry and episode.collection_entry.resolution %}md:h-[calc(2*1.5rem)]{% else %}md:h-[calc(3*1.5rem)]{% endif %} px-4"
+        <div class="hidden md:block {% if visible_history.active or episode.collection_entry and episode.collection_entry.resolution %}md:h-[calc(2*1.5rem)]{% else %}md:h-[calc(3*1.5rem)]{% endif %} px-4"
              :class="(blurActive && !epWatched && !revealed) ? 'md:overflow-visible' : 'md:overflow-y-auto'">
           {% if ep_detail_url %}<a href="{{ ep_detail_url }}" class="block">{% endif %}
           <p class="text-sm text-[var(--color-text-secondary)] leading-relaxed text-pretty"
@@ -163,7 +164,7 @@
       {% endif %}
     </p>
     <p class="text-xs text-[var(--color-text-muted)] truncate mt-0.5">
-      {{ episode.air_date|user_date_format:user|default_if_none:"" }}{% if episode.runtime %} · {{ episode.runtime }}{% endif %}{% if not public_view|default:False and episode.all_history %}{% with wc=episode.all_history|watched_count %}{% if wc %} · {% blocktranslate trimmed with value_1=wc %}{{ value_1 }}× watched{% endblocktranslate %}{% endif %}{% endwith %}{% endif %}
+      {{ episode.air_date|user_date_format:user|default_if_none:"" }}{% if episode.runtime %} · {{ episode.runtime }}{% endif %}{% if not public_view|default:False %}{% with wc=episode|episode_lifetime_watches %}{% if wc %} · {% blocktranslate trimmed with value_1=wc %}{{ value_1 }}× watched{% endblocktranslate %}{% endif %}{% endwith %}{% endif %}
     </p>
     {% card_lines 'episode' episode episode %}
     {% if ep_detail_url %}</a>{% endif %}

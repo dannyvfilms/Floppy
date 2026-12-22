@@ -5,9 +5,12 @@ from django.core.cache import cache
 from django.db.models import Sum
 from django.test import TestCase
 from django.urls import reverse
+from django.utils.dateparse import parse_datetime
 
+from api.helpers import get_media_status
 from app import checkin, checkin_session, live_playback
 from app.models import (
+    BasicMedia,
     BoardGame,
     Book,
     Game,
@@ -136,6 +139,34 @@ class GameSessionTests(SessionTestCase):
             checkin_session.stop(self.user, "igdb", "game", "1942")
 
         self.assertEqual(Game.objects.exclude(pk=self.earlier.pk).get().progress, 1)
+
+    def test_pause_and_resume_exclude_paused_time_and_keep_the_same_entry(self):
+        self.start()
+        record = running_session(self.user.id)
+        with self.at(90):
+            checkin_session.pause(self.user, "igdb", "game", "1942")
+        entry = Game.objects.exclude(pk=self.earlier.pk).get()
+        self.assertEqual(entry.progress, 2)
+        self.assertEqual(self.phase(), checkin_session.PHASE_PAUSED)
+        self.assertIsNone(live_playback.peek_user_playback_state(self.user.id, "game"))
+        with patch("app.checkin_session._now_ts", return_value=record["started_at_ts"] + 690):
+            checkin_session.resume(self.user, "igdb", "game", "1942")
+        with self.at(30):
+            checkin_session.stop(self.user, "igdb", "game", "1942")
+        entry.refresh_from_db()
+        self.assertEqual(entry.progress, 2)
+        self.assertIsNotNone(entry.end_date)
+        self.assertEqual(Game.objects.exclude(pk=self.earlier.pk).count(), 1)
+
+    def test_cancel_after_pause_removes_only_the_created_entry(self):
+        self.start()
+        with self.at(90):
+            checkin_session.pause(self.user, "igdb", "game", "1942")
+        with self.assertRaises(checkin.CheckInError):
+            checkin_session.pause(self.user, "igdb", "game", "1942")
+        checkin_session.cancel(self.user, "igdb", "game", "1942")
+        self.assertEqual(Game.objects.count(), 1)
+        self.assertTrue(Game.objects.filter(pk=self.earlier.pk).exists())
 
     def test_another_users_tracker_does_not_allow_a_check_in(self):
         stranger = get_user_model().objects.create_user(username="stranger")
@@ -269,7 +300,7 @@ class GameSessionTests(SessionTestCase):
         running = checkin.phase(self.user, self.earlier)
         self.assertEqual(
             [a["key"] for a in track_actions("game", Status.COMPLETED.value, running)],
-            ["stop", "cancel", "edit"],
+            ["pause", "stop", "cancel", "edit"],
         )
 
 
@@ -632,6 +663,171 @@ class ReadingSessionTests(SessionTestCase):
         self.assertEqual(running[0]["then"], "edit")
 
 
+class TwoReadsTests(SessionTestCase):
+    """A dropped 2022 read beside a completed 2025 read of one book (#2268)."""
+
+    media_type = MediaTypes.BOOK.value
+    model = Book
+
+    def setUp(self):
+        super().setUp()
+        Item.objects.filter(pk=self.item.pk).update(source="openlibrary")
+        self.item.refresh_from_db()
+        self.client.force_login(self.user)
+        Book.objects.all().delete()
+
+    def read(self, status, start, end=None):
+        return Book.objects.create(
+            item=self.item,
+            user=self.user,
+            status=status,
+            start_date=parse_datetime(f"{start}T12:00:00Z"),
+            end_date=end and parse_datetime(f"{end}T12:00:00Z"),
+        )
+
+    def dropped(self):
+        return self.read(Status.DROPPED.value, "2022-09-09")
+
+    def completed(self):
+        return self.read(Status.COMPLETED.value, "2025-10-17", "2026-12-02")
+
+    def reads(self):
+        return {
+            row.pk: (row.status, row.start_date, row.end_date)
+            for row in Book.objects.all()
+        }
+
+    def start(self):
+        checkin_session.start(self.user, "openlibrary", self.media_type, "1942")
+
+    def api_edit_action(self):
+        response = self.client.get("/api/v1/media/book/openlibrary/1942/checkin/")
+        return next(a for a in response.json()["actions"] if a["key"] == "edit")
+
+    def test_check_in_never_reopens_either_read_in_either_order(self):
+        for order in (("dropped", "completed"), ("completed", "dropped")):
+            with self.subTest(order=order):
+                Book.objects.all().delete()
+                cache.clear()
+                for name in order:
+                    getattr(self, name)()
+                before = self.reads()
+
+                self.start()
+
+                after = self.reads()
+                self.assertEqual({pk: after[pk] for pk in before}, before)
+                self.assertEqual(len(after), 3)
+
+    def test_a_lone_dropped_read_is_left_alone(self):
+        read = self.dropped()
+        before = self.reads()[read.pk]
+
+        self.start()
+
+        self.assertEqual(self.reads()[read.pk], before)
+        self.assertEqual(Book.objects.count(), 2)
+
+    def test_cancel_removes_only_the_read_check_in_added(self):
+        self.dropped()
+        self.completed()
+        before = self.reads()
+        self.start()
+
+        checkin_session.cancel(self.user, "openlibrary", self.media_type, "1942")
+
+        self.assertEqual(self.reads(), before)
+
+    def test_an_open_read_wins_over_later_dated_history(self):
+        for status in (Status.IN_PROGRESS.value, Status.PAUSED.value):
+            with self.subTest(status=status):
+                Book.objects.all().delete()
+                cache.clear()
+                self.dropped()
+                # In progress outranks newer dates; Paused has to be the newest.
+                start = "2023-01-01" if status == Status.IN_PROGRESS.value else "2026-12-05"
+                current = self.read(status, start)
+                self.completed()
+
+                self.assertEqual(self.api_edit_action()["instance_id"], str(current.pk))
+                self.start()
+
+                self.assertEqual(Book.objects.count(), 3)
+                self.assertEqual(running_session(self.user.id)["row_id"], current.pk)
+
+    def test_the_library_does_not_rank_a_dropped_read_by_when_it_was_logged(self):
+        self.completed()
+        self.dropped()  # Typed in afterwards, with no finish date.
+        manager = BasicMedia.objects
+
+        def listed(status="All"):
+            return list(
+                manager.get_media_list(
+                    self.user, self.media_type, status, sort_filter="title"
+                )
+            )
+
+        self.assertEqual(listed()[0].aggregated_status, Status.COMPLETED.value)
+        # The app's cards read the same answer, whichever way the list is built.
+        for sort in ("title", "score", "date_added"):
+            card = self.client.get("/api/v1/media/book/", {"sort": sort})
+            self.assertEqual(
+                card.json()["results"][0]["status"],
+                get_media_status(Status.COMPLETED.value),
+                sort,
+            )
+        for status, expected in (
+            (Status.COMPLETED.value, 1),
+            (Status.DROPPED.value, 0),
+        ):
+            response = self.client.get(
+                "/api/v1/media/book/", {"status": get_media_status(status)}
+            )
+            self.assertEqual(response.json()["pagination"]["total"], expected)
+
+    def test_the_app_page_shows_the_same_entry_and_dates_as_the_web(self):
+        self.completed()
+        self.dropped()
+
+        payload = self.client.get(
+            "/api/v1/media/book/openlibrary/1942/detail/"
+        ).json()
+
+        self.assertEqual(payload["tracking"]["status"], Status.COMPLETED.value)
+        subtitle = payload["activity_subtitle"]
+        self.assertIn("2022-09-09", subtitle["date_start"])
+        self.assertIn("2026-12-02", subtitle["date_end"])
+
+    def test_the_native_edit_action_names_the_entry_the_web_shows(self):
+        completed = self.completed()
+        self.dropped()
+
+        action = self.api_edit_action()
+
+        self.assertEqual(action["instance_id"], str(completed.pk))
+        self.assertEqual(action["status"], Status.COMPLETED.value)
+
+    def test_the_button_after_saving_matches_a_reload(self):
+        completed = self.completed()
+
+        response = self.client.post(
+            reverse("media_save"),
+            {
+                "media_id": "1942",
+                "source": "openlibrary",
+                "media_type": "book",
+                "status": Status.DROPPED.value,
+                "progress": 0,
+                "start_date": "2022-09-09T12:00",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+
+        self.assertEqual(Book.objects.count(), 2)
+        self.assertContains(response, "Add new entry")
+        self.assertContains(response, f'"instance_id": "{completed.pk}"')
+
+
 class VideoSessionTests(SessionTestCase):
     media_type = MediaTypes.VIDEO.value
     model = Video
@@ -719,7 +915,7 @@ class SessionViewTests(SessionTestCase):
     def test_refresh_keeps_the_same_session_and_modal_targets(self):
         started = self.client.post(self.url(), {"action": "start"})
         current = Game.objects.order_by("-id").first()
-        self.assertContains(started, "Stop</span>")
+        self.assertContains(started, "Pause</span>")
         self.assertContains(started, f'"instance_id": "{current.id}"')
         count = Game.objects.count()
         with patch("app.providers.services.get_media_metadata", side_effect=AssertionError("provider called")):

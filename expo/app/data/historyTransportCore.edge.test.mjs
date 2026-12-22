@@ -63,6 +63,19 @@ test('a bare entry falls back to the day date, the movie type and read-only flag
   }]);
 });
 
+test('video history keeps zero, unknown runtime and evidence separate', () => {
+  const videoHistory = {
+    channel: 'Example', published_runtime_seconds: null, watch_seconds: 0,
+    resume_seconds: 59566, duration_evidence: ['observed'], is_estimate: false,
+  };
+  const [entry] = historyEntriesFromPayload([{
+    date: '2026-01-02', entries: [{ media_type: 'video', video_history: videoHistory }],
+  }]);
+  assert.deepEqual(entry.videoHistory, videoHistory);
+  assert.ok(entry.dateLine);
+  assert.equal(entry.sessions[0].videoHistory, undefined);
+});
+
 test('episodes are editable and deletable, unknown media types are not', () => {
   const [episode] = historyEntriesFromPayload([{
     date: '2026-01-02',
@@ -146,6 +159,20 @@ test('genreOptionsFromPayload trims, drops blanks and rejects non-arrays', () =>
     genreOptionsFromPayload({ genres: ['a', ' b ', '', 7], implied_genres: 'x' }),
     { genres: ['a', 'b', '7'], impliedGenres: [] },
   );
+});
+
+test('combined genre groups and selections work with the History query contract', () => {
+  assert.deepEqual(genreOptionsFromPayload({
+    genres: ['Puzzle'], implied_genres: ['Jazz'],
+    genre_groups: { game: [' Puzzle '], music: ['Jazz', ''] },
+  }), {
+    genres: ['Puzzle'], impliedGenres: ['Jazz'],
+    genreGroups: { game: ['Puzzle'], music: ['Jazz'] },
+  });
+  assert.deepEqual(historyQuery({ mediaTypes: ['game', 'music'], genreAny: 'Puzzle,Jazz' }), {
+    media_type: 'game,music', genre_any: 'Puzzle,Jazz',
+  });
+  assert.equal(historySavedViewQuery({ genreAny: ['Puzzle', 'Jazz'] }), 'genre_any=Puzzle%2CJazz');
 });
 
 test('month helpers cross year boundaries and bound leap Februaries', () => {

@@ -19,10 +19,12 @@
     "src": "https://example.com/movie.jpg"
   },
   "book_formats": [],
+  "canonical_url": "/floppy/movie/2aec34cb-e1d7-5748-ad59-062ff66ce56c/",
   "capabilities": {
     "can_request_seerr": false,
     "can_track": false,
-    "can_update": true
+    "can_update": true,
+    "can_watchlist_plex": false
   },
   "children": {
     "episodes": [],
@@ -90,6 +92,13 @@
       "view_all_url": null
     }
   },
+  "editions": [
+    {
+      "floppy_id": "2aec34cb-e1d7-5748-ad59-062ff66ce56c",
+      "source": "tmdb",
+      "title": "Sample Movie"
+    }
+  ],
   "facts": [
     {
       "label": "format",
@@ -100,6 +109,58 @@
       "value": "2010-01-01"
     }
   ],
+  "favorite": {
+    "enabled": true,
+    "item_id": 8,
+    "value": false
+  },
+  "field_selection": {
+    "backdrop": {
+      "language": null,
+      "origin": "unavailable",
+      "provider": null,
+      "value": null
+    },
+    "description": {
+      "language": null,
+      "origin": "unknown",
+      "provider": null,
+      "value": "A sample movie."
+    },
+    "episode_thumbnail": {
+      "language": null,
+      "origin": "unavailable",
+      "provider": null,
+      "value": null
+    },
+    "logo": {
+      "language": null,
+      "origin": "unavailable",
+      "provider": null,
+      "value": null
+    },
+    "poster": {
+      "image_url": "https://example.com/movie.jpg",
+      "language": null,
+      "origin": "unknown",
+      "provider": null,
+      "value": "https://example.com/movie.jpg"
+    },
+    "release_date": {
+      "language": null,
+      "origin": "unknown",
+      "provider": null,
+      "value": "2010-01-01"
+    },
+    "title": {
+      "language": null,
+      "origin": "unknown",
+      "provider": null,
+      "value": "Sample Movie"
+    }
+  },
+  "floppy_id": "2aec34cb-e1d7-5748-ad59-062ff66ce56c",
+  "floppy_kind": "movie",
   "game_lengths": null,
   "history": [
     {
@@ -118,6 +179,14 @@
     "parent_media_type": null,
     "season_number": null,
     "source": "tmdb"
+  },
+  "identity_actions": {
+    "personal_link": "/api/v1/floppy/movie/2aec34cb-e1d7-5748-ad59-062ff66ce56c/link/",
+    "shared_link": null,
+    "source_link": null,
+    "source_unlink": null,
+    "unlink": "/api/v1/floppy/movie/2aec34cb-e1d7-5748-ad59-062ff66ce56c/unlink/",
+    "watch": "/api/v1/floppy/movie/2aec34cb-e1d7-5748-ad59-062ff66ce56c/watch/"
   },
   "layout": {
     "family": "media",
@@ -159,6 +228,8 @@
     "format": "Movie",
     "release_date": "2010-01-01"
   },
+  "metadata_active_fields": [],
+  "metadata_field_url_template": "/api/v1/floppy/movie/2aec34cb-e1d7-5748-ad59-062ff66ce56c/fields/{field}/",
   "people": {
     "cast": [
       {
@@ -183,10 +254,21 @@
     ],
     "crew": []
   },
+  "provider_ratings": {},
   "providers": {},
   "public_view": false,
+  "rating_visibility": {},
   "read_only": false,
   "related_sections": [],
+  "related_supported_categories": [
+    "collections",
+    "sequels",
+    "prequels",
+    "similar",
+    "related",
+    "remakes"
+  ],
+  "relationships": [],
   "score_chips": [
     {
       "kind": "viewer",
@@ -204,6 +286,7 @@
     ],
     "authors_linked": [],
     "book_formats_replaces": "",
+    "collections_linked": [],
     "details": {
       "format": "Movie",
       "release_date": "2010-01-01"
@@ -212,19 +295,28 @@
       "format": "Movie",
       "release_date": "Jan. 1, 2010"
     },
+    "franchises_linked": [],
+    "genre_counts": {},
     "labels": {
       "airDates": "AIR DATES",
       "anime": "Anime",
       "author": "AUTHOR",
       "authors": "AUTHORs",
+      "collection": "COLLECTION",
+      "collections": "Series",
       "details": "Details",
       "format": "Format",
+      "franchise": "FRANCHISE",
+      "franchises": "Franchises",
       "noDetails": "No details available",
       "noWatchProviders": "No watch providers",
       "runtime": "RUNTIME",
+      "series": "Series",
       "streaming": "STREAMING",
       "unknown": "Unknown"
     },
+    "personal_media": [],
+    "platform_counts": {},
     "promotion": {
       "fields": [
         {
@@ -245,11 +337,20 @@
         "release_date"
       ]
     },
+    "related_media": {
+      "rows": [],
+      "source": {
+        "media_id": "9400201",
+        "media_type": "movie",
+        "source": "tmdb"
+      }
+    },
     "studio_detail_keys": [
       "studios",
       "companies"
     ],
     "studios_linked": [],
+    "video_game": null,
     "watch_provider_region": "UNSET",
     "watch_providers": null
   },
@@ -262,6 +363,8 @@
       "title": "Genres"
     }
   ],
+  "source_records": [],
+  "source_records_more": false,
   "subtitle": "",
   "synopsis": "A sample movie.",
   "tag_sections": [
@@ -288,8 +391,12 @@
   "title": "Sample Movie",
   "tracking": {
     "max_progress": 1,
+    "max_progress_volumes": null,
     "notes": "",
     "progress": 1,
+    "progress_volumes": null,
+    "review_contains_spoilers": false,
+    "review_visibility": "private",
     "score": 7.0,
     "status": "In progress"
   },
@@ -297,6 +404,7 @@
     {
       "can_edit": true,
       "completed_episode_count": null,
+      "criteria": null,
       "display_score": 7.0,
       "end_date": "2026-01-15T12:00:00+00:00",
       "formatted_progress": "1",
@@ -311,12 +419,16 @@
         "source": "tmdb"
       },
       "max_progress": 1,
+      "max_progress_volumes": null,
       "media_type": "movie",
       "notes": "",
       "progress": 1,
       "progress_is_percentage": false,
       "progress_unit": null,
+      "progress_volumes": null,
       "reading_time": null,
+      "review_contains_spoilers": false,
+      "review_visibility": "private",
       "scale_max": 10,
       "score": 7.0,
       "start_date": "2025-12-16T12:00:00+00:00",
@@ -326,9 +438,12 @@
   "tracking_entries_count": 1,
   "tracking_entries_has_more": false,
   "viewer_rating": {
+    "criteria": null,
     "enabled": true,
     "scale_max": 10,
     "value": 7.0
   },
-  "youtube_watch": null
+  "watch_operation_id": "00000000-0000-0000-0000-000000000000",
+  "youtube_watch": null,
+  "youtube_watch_pending": false
 }

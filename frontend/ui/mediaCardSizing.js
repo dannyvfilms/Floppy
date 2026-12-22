@@ -1,8 +1,11 @@
 // Width used by the Lists page's responsive media-card grid.
-export function mediaCardGridWidth(viewportWidth) {
+export function mediaCardGridWidth(viewportWidth, available = viewportWidth - 32) {
   const columns = viewportWidth >= 760 ? 4 : viewportWidth >= 560 ? 3 : 2;
-  return Math.min(184, Math.max(128, (viewportWidth - 32 - (columns - 1) * 12) / columns));
+  return Math.min(184, Math.max(128, (available - (columns - 1) * 12) / columns));
 }
+
+// Home's compact shelf cards, and the smallest card the app draws.
+export const COMPACT_CARD_WIDTH = 110;
 
 // Home playback spans the same number of regular cards as the user's mobile
 // grid preference, or two cards on desktop. Compact phone cards use the Home
@@ -18,15 +21,21 @@ export function playbackCardWidth(viewportWidth, mobileGridLayout = 'compact') {
   return width * columns + (columns - 1) * gap;
 }
 
-// Card width and gap of the library grid. Phones show the user's mobile grid
-// preference (three compact columns by default, two comfortable ones), the
-// with the web library's gutters; wider viewports use the Lists grid.
-export function libraryGridLayout(viewportWidth, mobileGridLayout = 'compact') {
-  if (viewportWidth >= 769) return { width: mediaCardGridWidth(viewportWidth), gap: 12 };
+// Match .media-grid in input.css. Phones fill the row, wider mobile screens
+// add cards at the cap. Measured containers already exclude padding and rails.
+export function libraryGridLayout(viewportWidth, mobileGridLayout = 'compact', available = viewportWidth - 32) {
+  const gap = 12;
+  // Size breakpoints against the pane, even when a sidebar narrows it
+  // without changing the window. The measured width already excludes gutters.
+  const pane = Math.min(viewportWidth, available + 32);
+  if (viewportWidth >= 769 && available >= 600) {
+    return { width: Math.floor(mediaCardGridWidth(viewportWidth, available)), gap };
+  }
 
   const compact = mobileGridLayout !== 'comfortable';
   const columns = compact ? 3 : 2;
-  const gap = 12;
-  const cardCap = compact ? 110 : 168;
-  return { width: Math.min(cardCap, (viewportWidth - 32 - (columns - 1) * gap) / columns), gap };
+  const cap = pane <= 480 ? Infinity : compact ? 108 : 168;
+  // Fractional column widths can round up in Yoga and wrap the final card.
+  const width = Math.floor((available - (columns - 1) * gap) / columns);
+  return { width: Math.max(1, Math.min(cap, width)), gap };
 }

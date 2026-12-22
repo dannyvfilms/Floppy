@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   useWindowDimensions,
@@ -10,11 +9,9 @@ import {
 } from 'react-native';
 import { Badge } from './Badge';
 import { Button } from './Button.jsx';
-import { CollectionEntryGroup, CollectionSectionHeading } from './CollectionCopies';
+import { RowGroup, GroupedRow, GroupedSwitchRow } from './GroupedRows';
 import { SelectField } from './SelectField';
-import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
-import { cardTypography } from './cardTypography';
 
 const FALLBACK_PALETTE = {
   surface: '#27272a',
@@ -145,24 +142,14 @@ export function CalendarLinks({
   const wide = width >= 768;
   const grouped = !embedded || !wide;
   const styles = useMemo(() => createStyles(colors, wide, embedded), [colors, width, embedded]);
-  const releaseTypeValues = useMemo(() => valuesFor(releaseMediaTypes), [releaseMediaTypes]);
-  const historyTypeValues = useMemo(() => valuesFor(historyMediaTypes), [historyMediaTypes]);
-  const statusValues = useMemo(() => valuesFor(statuses), [statuses]);
   const allReleaseTypeValues = useMemo(() => valuesFor(releaseTypes), [releaseTypes]);
-
   const [feed, setFeed] = useState(initialFeed === 'history' ? 'history' : 'releases');
-  const [releaseTypesSelection, setReleaseTypesSelection] = useState(() =>
-    selectedValues(initialReleaseMediaTypes, releaseTypeValues),
-  );
-  const [historyTypesSelection, setHistoryTypesSelection] = useState(() =>
-    selectedValues(initialHistoryMediaTypes, historyTypeValues),
-  );
-  const [statusesSelection, setStatusesSelection] = useState(() =>
-    selectedValues(initialStatuses, statusValues),
-  );
-  const [datesSelection, setDatesSelection] = useState(() =>
-    selectedValues(initialReleaseTypes, allReleaseTypeValues),
-  );
+  const [selections, setSelections] = useState(() => ({
+    releaseMediaTypes: selectedValues(initialReleaseMediaTypes, valuesFor(releaseMediaTypes)),
+    historyMediaTypes: selectedValues(initialHistoryMediaTypes, valuesFor(historyMediaTypes)),
+    statuses: selectedValues(initialStatuses, valuesFor(statuses)),
+    releaseTypes: selectedValues(initialReleaseTypes, allReleaseTypeValues),
+  }));
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -174,24 +161,13 @@ export function CalendarLinks({
   }, [copied]);
 
   const exportUrl = feed === 'history'
-    ? historyCalendarLinkUrl(historyBaseUrl, { mediaTypes: historyTypesSelection })
+    ? historyCalendarLinkUrl(historyBaseUrl, { mediaTypes: selections.historyMediaTypes })
     : releaseCalendarLinkUrl(releaseBaseUrl, {
-      mediaTypes: releaseTypesSelection,
-      statuses: statusesSelection,
-      releaseTypes: datesSelection,
+      mediaTypes: selections.releaseMediaTypes,
+      statuses: selections.statuses,
+      releaseTypes: selections.releaseTypes,
       allReleaseTypes: allReleaseTypeValues,
     });
-
-  function selectionState(next = {}) {
-    return {
-      feed,
-      releaseMediaTypes: releaseTypesSelection,
-      historyMediaTypes: historyTypesSelection,
-      statuses: statusesSelection,
-      releaseTypes: datesSelection,
-      ...next,
-    };
-  }
 
   function changeFeed(value) {
     if (value === feed) {
@@ -199,21 +175,7 @@ export function CalendarLinks({
     }
     setFeed(value);
     setCopied(false);
-    onFeedChange?.(selectionState({ feed: value }));
-  }
-
-  function changeSelection(key, next, notify = selectionState()) {
-    if (key === 'releaseMediaTypes') {
-      setReleaseTypesSelection(next);
-    } else if (key === 'historyMediaTypes') {
-      setHistoryTypesSelection(next);
-    } else if (key === 'statuses') {
-      setStatusesSelection(next);
-    } else if (key === 'releaseTypes') {
-      setDatesSelection(next);
-    }
-    setCopied(false);
-    onSelectionChange?.(notify);
+    onFeedChange?.({ feed: value, ...selections });
   }
 
   async function copyLink() {
@@ -238,7 +200,6 @@ export function CalendarLinks({
   ];
   const selectedPicker = pickerOptions.find(option => option.value === feed);
   const mediaOptions = feed === 'history' ? historyMediaTypes : releaseMediaTypes;
-  const selectedMedia = feed === 'history' ? historyTypesSelection : releaseTypesSelection;
 
   const badgePalette = {
     outline: {
@@ -255,63 +216,47 @@ export function CalendarLinks({
 
   // Expo and mobile web share the grouped-card layout (Collection sheet pattern);
   // desktop web keeps its original single card with tabs.
+  const variant = embedded ? 'web' : 'inset';
+  const shared = { ...colors, surfaceMuted: colors.surfaceDim, accentContrast: colors.accentText };
+  const mediaKey = feed === 'history' ? 'historyMediaTypes' : 'releaseMediaTypes';
+  function switchRows(items, key) {
+    const selection = selections[key];
+    return items.map(item => {
+      const checked = selection.includes(item.value);
+      function change() {
+        const next = { ...selections, [key]: toggle(selection, item.value) };
+        setSelections(next);
+        setCopied(false);
+        onSelectionChange?.({ feed, ...next });
+      }
+      return grouped
+        ? <GroupedSwitchRow key={item.value} icon={item.icon} label={item.label} value={checked}
+            palette={shared} variant={variant} onValueChange={change} />
+        : <OptionSwitch key={item.value} label={item.label} checked={checked} styles={styles} onPress={change} />;
+    });
+  }
+
   if (grouped) {
-    const variant = embedded ? 'web' : 'native';
-    const group = (title, children) => <View style={styles.newSection}>
-      {title ? <CollectionSectionHeading title={title} palette={colors} variant={variant} /> : null}
-      <CollectionEntryGroup palette={colors} variant={variant}>
-        <View style={styles.newCard}>{children}</View>
-      </CollectionEntryGroup>
-    </View>;
-    const withDividers = rows => rows.map((row, index) => <View key={row.key}>
-      {index ? <View style={styles.rowDivider} /> : null}
-      {row}
-    </View>);
-    const switchRow = (key, item, selection, onToggle) => <View key={key} style={styles.switchRow}>
-      <View style={styles.rowLabel}>
-        {item.icon ? <Icon spec={item.icon} color={colors.textMuted} size={20} /> : null}
-        <Text style={styles.pickerLabel}>{item.label}</Text>
-      </View>
-      <View style={styles.switchSlot}><Switch accessibilityLabel={item.label} value={selection.includes(item.value)}
-        // Web matches the desktop OptionSwitch colors; Expo keeps the system switch look.
-        trackColor={embedded ? { false: colors.surfaceDim, true: colors.accentStrong } : { false: colors.surfaceStrong, true: colors.accent }}
-        thumbColor={embedded ? (selection.includes(item.value) ? colors.accentText : colors.textSecondary) : '#ffffff'}
-        activeThumbColor={embedded ? colors.accentText : '#ffffff'}
-        onValueChange={onToggle} /></View>
-    </View>;
-    const switchRows = (items, selection, key) => withDividers(items.map(item => switchRow(item.value, item, selection, () => {
-      const next = toggle(selection, item.value);
-      changeSelection(key, next, selectionState({ [key]: next }));
-    })));
-    const actionRow = (key, label, trailing, icon, onPress) => <Pressable key={key} accessibilityRole="button"
-      accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.switchRow, pressed && styles.pressed]}>
-      <View style={styles.rowLabel}>
-        <Icon spec={icon} color={colors.textMuted} size={20} />
-        <Text style={styles.pickerLabel}>{label}</Text>
-      </View>
-      <Text style={styles.pickerValue}>{trailing}</Text>
-    </Pressable>;
-    const mediaKey = feed === 'history' ? 'historyMediaTypes' : 'releaseMediaTypes';
     const actions = [
-      onCopyLink && exportUrl ? actionRow('copy', 'Copy Calendar', copied ? 'Copied' : 'Copy', actionIcons.link, copyLink) : null,
-      onDownload && exportUrl ? actionRow('download', 'Download Calendar', 'Download', actionIcons.download, () => onDownload(exportUrl)) : null,
-    ].filter(Boolean);
+      onCopyLink && exportUrl ? <GroupedRow key="copy" label="Copy Calendar" value={copied ? 'Copied' : 'Copy'}
+        icon={actionIcons.link} palette={shared} onPress={copyLink} /> : null,
+      onDownload && exportUrl ? <GroupedRow key="download" label="Download Calendar" value="Download"
+        icon={actionIcons.download} palette={shared} onPress={() => onDownload(exportUrl)} /> : null,
+    ];
     return <View style={styles.linksStack}>
-      {group('Calendar Links', <View style={styles.switchRow}>
-        <View style={styles.rowLabel}>
-          <Icon spec={actionIcons.calendar} color={colors.textMuted} size={20} />
-          <Text numberOfLines={1} style={styles.pickerLabel}>Calendar Type</Text>
-        </View>
-        {renderFeedPicker ? renderFeedPicker({ value: feed, options: pickerOptions, onChange: changeFeed, palette: colors }) : <SelectField label="Calendar Type" labelHidden value={feed} options={pickerOptions} displayValue={selectedPicker.displayLabel} palette={colors}
-          accessibilityLabel={`Calendar Type: ${selectedPicker.label}`}
-          onChange={event => changeFeed(event.target.value)} popover
-          triggerStyle={styles.pickerTrigger} triggerTextStyle={styles.pickerValue}
-          indicator={<Text style={styles.pickerIndicator}>⌃{'\n'}⌄</Text>} />}
-      </View>)}
-      {group('Media Types', switchRows(mediaOptions, selectedMedia, mediaKey))}
-      {feed === 'releases' && statuses.length ? group('Status', switchRows(statuses, statusesSelection, 'statuses')) : null}
-      {feed === 'releases' && releaseTypes.length ? group('Release Dates', switchRows(releaseTypes, datesSelection, 'releaseTypes')) : null}
-      {actions.length ? group(copy.ics, withDividers(actions)) : null}
+      <RowGroup title="Calendar Links" palette={shared} variant={variant}>
+        <GroupedRow label="Calendar Type" icon={actionIcons.calendar} palette={shared}>
+          {renderFeedPicker ? renderFeedPicker({ value: feed, options: pickerOptions, onChange: changeFeed, palette: colors }) : <SelectField label="Calendar Type" labelHidden value={feed} options={pickerOptions} displayValue={selectedPicker.displayLabel} palette={shared}
+            accessibilityLabel={`Calendar Type: ${selectedPicker.label}`}
+            onChange={event => changeFeed(event.target.value)} popover
+            triggerStyle={styles.pickerTrigger} triggerTextStyle={styles.pickerValue}
+            indicator={<Text style={styles.pickerIndicator}>⌃{'\n'}⌄</Text>} />}
+        </GroupedRow>
+      </RowGroup>
+      <RowGroup title="Media Types" palette={shared} variant={variant}>{switchRows(mediaOptions, mediaKey)}</RowGroup>
+      {feed === 'releases' && statuses.length ? <RowGroup title="Status" palette={shared} variant={variant}>{switchRows(statuses, 'statuses')}</RowGroup> : null}
+      {feed === 'releases' && releaseTypes.length ? <RowGroup title="Release Dates" palette={shared} variant={variant}>{switchRows(releaseTypes, 'releaseTypes')}</RowGroup> : null}
+      {actions.some(Boolean) ? <RowGroup title={copy.ics} palette={shared} variant={variant}>{actions}</RowGroup> : null}
     </View>;
   }
 
@@ -341,34 +286,14 @@ export function CalendarLinks({
       <Text style={styles.sectionTitle}>{copy.mediaTypes}</Text>
       <Text style={styles.sectionHelp}>{copy.historyMediaHelp}</Text>
       <View style={styles.options}>
-        {historyMediaTypes.map((item) => <OptionSwitch
-          key={item.value}
-          label={item.label}
-          checked={historyTypesSelection.includes(item.value)}
-          styles={styles}
-          onPress={() => {
-            const next = toggle(historyTypesSelection, item.value);
-            changeSelection('historyMediaTypes', next, selectionState({
-              historyMediaTypes: next,
-            }));
-          }} />)}
+        {switchRows(historyMediaTypes, 'historyMediaTypes')}
       </View>
     </View> : <View style={styles.releaseSections}>
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>{copy.mediaTypes}</Text>
         <Text style={styles.sectionHelp}>{copy.releaseMediaHelp}</Text>
         <View style={styles.options}>
-          {releaseMediaTypes.map((item) => <OptionSwitch
-            key={item.value}
-            label={item.label}
-            checked={releaseTypesSelection.includes(item.value)}
-            styles={styles}
-            onPress={() => {
-              const next = toggle(releaseTypesSelection, item.value);
-              changeSelection('releaseMediaTypes', next, selectionState({
-                releaseMediaTypes: next,
-              }));
-            }} />)}
+          {switchRows(releaseMediaTypes, 'releaseMediaTypes')}
         </View>
       </View>
 
@@ -376,15 +301,7 @@ export function CalendarLinks({
         <Text style={styles.sectionTitle}>{copy.status}</Text>
         <Text style={styles.sectionHelp}>{copy.statusHelp}</Text>
         <View style={styles.options}>
-          {statuses.map((item) => <OptionSwitch
-            key={item.value}
-            label={item.label}
-            checked={statusesSelection.includes(item.value)}
-            styles={styles}
-            onPress={() => {
-              const next = toggle(statusesSelection, item.value);
-              changeSelection('statuses', next, selectionState({ statuses: next }));
-            }} />)}
+          {switchRows(statuses, 'statuses')}
         </View>
       </View>
 
@@ -392,15 +309,7 @@ export function CalendarLinks({
         <Text style={styles.sectionTitle}>{copy.releaseDates}</Text>
         <Text style={styles.sectionHelp}>{copy.releaseDatesHelp}</Text>
         <View style={styles.options}>
-          {releaseTypes.map((item) => <OptionSwitch
-            key={item.value}
-            label={item.label}
-            checked={datesSelection.includes(item.value)}
-            styles={styles}
-            onPress={() => {
-              const next = toggle(datesSelection, item.value);
-              changeSelection('releaseTypes', next, selectionState({ releaseTypes: next }));
-            }} />)}
+          {switchRows(releaseTypes, 'releaseTypes')}
         </View>
       </View> : null}
     </View>}
@@ -449,14 +358,6 @@ function createStyles(colors, wide, embedded) {
   const optionWidth = wide ? '32%' : '100%';
   return StyleSheet.create({
     linksStack: { gap: 20 },
-    newSection: { gap: 10 },
-    // Rows carry their own 50pt height; only Expo needs side inset (web's surface already pads 0).
-    newCard: { paddingHorizontal: embedded ? 0 : 16 },
-    rowLabel: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
-    pickerLabel: { color: colors.text, ...cardTypography.title, flexShrink: 1 },
-    rowDivider: { marginLeft: 28, height: 1, backgroundColor: colors.textMuted, opacity: 0.4 },
-    switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 50 },
-    switchSlot: { height: 50, justifyContent: 'center', alignItems: 'center' },
     pickerTrigger: { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 },
     pickerValue: { color: colors.textSecondary, fontSize: 16 },
     pickerIndicator: { color: colors.textMuted, fontSize: 13, lineHeight: 8, textAlign: 'center' },
