@@ -555,6 +555,8 @@ titles wrap in full; detail pages never truncate a title (F-TYPE.5).
 Many seasons → shelf. Many cast → shelf with "See all". Unknown runtime → omit from the
 facts line, never "0m".
 
+**Editor sheet by platform.** iPhone: top toolbar (Cancel, centred title, regular primary). Closed Duo: the system rail holds Close and a checkmark primary and the header is the title alone. Android: the title sits left under the handle, and Cancel and the primary are text buttons in a footer at the bottom right, confirm rightmost, the primary in the accent colour. Web: footer, right-aligned, primary rightmost. `AdaptivePresentationSheet` implements all four; a feature passes `cancelLabel` and `primaryAction` and draws none of it.
+
 **Platform chrome.**
 - iOS: backdrop runs under a transparent nav bar (existing `artworkBleed`); back
   chevron and actions float over the art on a material; title appears in the nav bar
@@ -794,8 +796,12 @@ anatomy (C-ROW web); FormSaveBar only for staged preferences; URLs per destinati
 - Zones: header with title and identity strip, one scrolling body (required then optional fields), platform footer or header actions.
 - Adapt: full width on phones; web dialog 560, forms 640, two-pane 800; tablet sheets at most 640.
 - Must: one title, one scroll owner, the draft survives failure, actions stay reachable with the keyboard open.
+- Must: the commit is the one primary action in the header toolbar (web: footer), never a button in the body; a destructive commit asks first, and only that confirmation holds a filled danger button.
+- Must: a sheet header with a subtitle keeps the title on the close button's line, with the subtitle hanging below it.
+- Must: on iPhone the toolbar is one 44 pt line below the grabber (top inset 20, side inset 16): Cancel as a plain text button leading, the title centred, the primary as the regular `Button` trailing (no `size` or shape override), all on the same centre line. A subtitle hangs under the title and never moves the buttons. No control touches the sheet's top edge.
 - Default: action placement per F-PLAT.4.
-- Review: a sheet that grows its own navigation, Save in two places, a dialog far wider than its fields.
+- Default: a sheet that picks between items is a RowGroup of one-word select rows with a value-row result group; it shows the result when the choice is valid, so it has no Preview button, no intro paragraph and one short footer (C-ROW.6).
+- Review: a sheet that grows its own navigation, Save in two places, a dialog far wider than its fields, a filled button resting in a sheet body, toolbar buttons riding the top edge or off the title's line, a pill or otherwise restyled primary in a sheet toolbar.
 - Read-only sheets (insights, rankings, export previews) follow C-SHEET-NAV "Read-only sheet header and actions": one-line friendly subtitle, actions at the bottom (the Duo rail group, a bottom bar, or the web footer), Copy above Share.
 
 Behaviour and placement stand (ui-modernization interaction contract, sheet and
