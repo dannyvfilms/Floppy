@@ -295,7 +295,14 @@ def _sync_library_media_type(related_season, library_media_type):
     """Propagate an explicit library bucket to the season and TV items."""
     if not library_media_type:
         return
-    if related_season.item.library_media_type != library_media_type:
+    if (
+        related_season.item.library_media_type != library_media_type
+        # The library already holds its own copy of this season; relabelling
+        # this one would make a second.
+        and not Item.objects.in_season(
+            related_season.item, library_media_type
+        ).exists()
+    ):
         related_season.item.library_media_type = library_media_type
         related_season.item.save(update_fields=["library_media_type"])
     if (

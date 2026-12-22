@@ -5,7 +5,7 @@ import uuid
 from collections import defaultdict
 
 from django.conf import settings
-from django.db import connection, models, transaction
+from django.db import IntegrityError, connection, models, transaction
 from django.db.models import CheckConstraint, Q, UniqueConstraint
 from django.utils import translation
 from unidecode import unidecode
@@ -89,6 +89,10 @@ def _existing_show_aliases(items, value):
 
 
 FLAT_ANIME_LEGACY_BUCKETS = ("anime", "season", "episode")
+# The buckets one non-anime season can be stored in: "season" today, the show's
+# "tv" bucket on rows written before seasons had their own. They name the same
+# season, so only one of them may exist (`unique_item_one_season_per_show`).
+SEASON_BUCKETS = ("season", "tv")
 
 
 class ItemQuerySet(models.QuerySet):
@@ -106,6 +110,56 @@ class ItemQuerySet(models.QuerySet):
         if item.library_media_type == "anime":
             return rows.filter(library_media_type="anime")
         return rows.exclude(library_media_type="anime")
+
+    def in_season(self, item, library_media_type):
+        """Select other copies of season `item` in the library a bucket belongs to."""
+        return self.filter(
+            media_id=item.media_id,
+            source=item.source,
+            media_type=MediaTypes.SEASON.value,
+            season_number=item.season_number,
+            episode_order_id=item.episode_order_id,
+            library_media_type__in=(
+                SEASON_BUCKETS
+                if library_media_type in SEASON_BUCKETS
+                else [library_media_type]
+            ),
+        ).exclude(pk=item.pk)
+
+    def _stored_season(self, lookup):
+        """Return the season `lookup` names, whichever non-anime bucket holds it."""
+        if (
+            lookup.get("media_type") != MediaTypes.SEASON.value
+            or lookup.get("library_media_type", MediaTypes.ANIME.value)
+            not in (*SEASON_BUCKETS, "")
+            or lookup.get("episode_order") is not None
+            or lookup.get("episode_order_id") is not None
+        ):
+            return None
+        address = {
+            name: value
+            for name, value in lookup.items()
+            if name not in ("library_media_type", "episode_order", "episode_order_id")
+        }
+        return self.filter(
+            **address,
+            library_media_type__in=SEASON_BUCKETS,
+            episode_order=None,
+        ).first()
+
+    def get_or_create(self, defaults=None, **kwargs):
+        """Reuse a season stored under its other bucket instead of splitting it."""
+        season = self._stored_season(kwargs)
+        if season is not None:
+            return season, False
+        try:
+            return super().get_or_create(defaults, **kwargs)
+        except IntegrityError:
+            # Another request stored the season under the other bucket first.
+            season = self._stored_season(kwargs)
+            if season is None:
+                raise
+            return season, False
 
     @transaction.atomic(savepoint=False)
     def bulk_create(self, objs, *args, **kwargs):
@@ -606,6 +660,17 @@ class Item(CalendarTriggerMixin, models.Model):
                 ],
                 condition=Q(season_number__isnull=False, episode_number__isnull=True),
                 name="unique_item_with_season",
+            ),
+            # "tv" and "season" name the same non-anime season (SEASON_BUCKETS),
+            # so a show holds one of them; grouped anime keeps its own copy.
+            UniqueConstraint(
+                fields=["media_id", "source", "season_number"],
+                condition=Q(
+                    media_type=MediaTypes.SEASON.value,
+                    library_media_type__in=SEASON_BUCKETS,
+                    episode_order__isnull=True,
+                ),
+                name="unique_item_one_season_per_show",
             ),
             # Ensures episodes are unique within a season per library type
             UniqueConstraint(

@@ -53,9 +53,6 @@ WATCH_CONFLICT = "watch_conflict"
 EDITION_REQUIRED = "edition_required"
 INVALID_EDITION = "invalid_edition"
 INVALID_ENTRY = "invalid_entry"
-# The non-anime buckets one TV season can be stored in: "season" today, the
-# show's "tv" bucket on rows written before seasons had their own.
-LEGACY_SEASON_BUCKETS = ("season", "tv")
 
 
 class IdentityWatchError(ValueError):
@@ -338,35 +335,14 @@ def season_for_address(actor, item):
     )
     if tv.active_episode_order_id:
         raise IdentityWatchError(MISSING_SOURCE)
-    # Seasons written before the "season" bucket existed carry their show's
-    # "tv" bucket. Reuse either one: creating a second season Item would split
-    # the season's plays across two trackers and make its page ambiguous.
-    season_items = Item.objects.filter(
+    # get_or_create reuses a season stored under the older "tv" bucket.
+    season_item, _ = Item.objects.get_or_create(
         **lookup,
         media_type="season",
         season_number=item.season_number,
-        library_media_type__in=["anime"] if anime else LEGACY_SEASON_BUCKETS,
+        library_media_type="anime" if anime else "season",
+        defaults={"title": show.title, "series_name": show.title, "image": show.image},
     )
-    tracked = (
-        Season.objects.filter(user=actor, related_tv=tv, item__in=season_items)
-        .order_by("pk")
-        .first()
-    )
-    if tracked is not None:
-        return tracked
-    season_item = season_items.order_by("pk").first()
-    if season_item is None:
-        season_item, _ = Item.objects.get_or_create(
-            **lookup,
-            media_type="season",
-            season_number=item.season_number,
-            library_media_type="anime" if anime else "season",
-            defaults={
-                "title": show.title,
-                "series_name": show.title,
-                "image": show.image,
-            },
-        )
     season, _ = Season.objects.get_or_create(
         user=actor,
         item=season_item,
