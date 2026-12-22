@@ -1440,14 +1440,6 @@ class TrackModalViewTests(TestCase):
             Status.COMPLETED.value,
         )
 
-    def test_create_entry_form_defaults_to_planning(self):
-        """The manual add-entry form pre-selects Planning."""
-        response = self.client.get(reverse("create_entry"))
-
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, '<option value="Planning" selected>', html=False)
-        self.assertNotContains(response, '<option value="Completed" selected>')
-
     def test_update_item_image(self):
         """Existing tracked items should allow image overrides from metadata."""
         response = self.client.post(

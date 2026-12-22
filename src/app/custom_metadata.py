@@ -50,6 +50,7 @@ SUPPORTED_MEDIA_TYPES = (
     *TITLE_MEDIA_TYPES,
     MediaTypes.SEASON.value,
     MediaTypes.EPISODE.value,
+    MediaTypes.MUSIC.value,
 )
 
 FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
@@ -75,6 +76,32 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
         top_level_key="episode_title",
         placeholder="Episode 1",
         media_types=(MediaTypes.EPISODE.value,),
+    ),
+    "artist_name": CustomMetadataFieldSpec(
+        name="artist_name",
+        label="Artist",
+        placeholder="Enter the artist name",
+        media_types=(MediaTypes.MUSIC.value,),
+    ),
+    "album_title": CustomMetadataFieldSpec(
+        name="album_title",
+        label="Album",
+        placeholder="Enter the album title, or leave blank",
+        media_types=(MediaTypes.MUSIC.value,),
+    ),
+    "track_number": CustomMetadataFieldSpec(
+        name="track_number",
+        label="Track number",
+        widget="number",
+        numeric_value=True,
+        media_types=(MediaTypes.MUSIC.value,),
+    ),
+    "disc_number": CustomMetadataFieldSpec(
+        name="disc_number",
+        label="Disc number",
+        widget="number",
+        numeric_value=True,
+        media_types=(MediaTypes.MUSIC.value,),
     ),
     "original_title": CustomMetadataFieldSpec(
         name="original_title",
@@ -426,6 +453,10 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
     ),
 }
 
+MUSIC_RELATION_FIELDS = frozenset(
+    {"artist_name", "album_title", "track_number", "disc_number"}
+)
+
 MEDIA_TYPE_FIELD_ORDER: dict[str, list[str]] = {
     MediaTypes.TV.value: [
         "title",
@@ -586,6 +617,16 @@ MEDIA_TYPE_FIELD_ORDER: dict[str, list[str]] = {
         "country",
         "languages",
     ],
+    MediaTypes.MUSIC.value: [
+        "title",
+        "image_url",
+        "synopsis",
+        "genres",
+        "artist_name",
+        "album_title",
+        "track_number",
+        "disc_number",
+    ],
 }
 
 DETAIL_VALUE_ORDER: dict[str, list[str]] = {
@@ -642,6 +683,44 @@ def supports_custom_provider(item_or_media_type) -> bool:
 def field_specs_for_media_type(media_type: str) -> list[CustomMetadataFieldSpec]:
     """Return ordered field specs for the given media type."""
     return [FIELD_SPECS[name] for name in MEDIA_TYPE_FIELD_ORDER.get(media_type, [])]
+
+
+def field_specs_for_item(item) -> list[CustomMetadataFieldSpec]:
+    """Return the fields this item's editor offers.
+
+    Artist, album and track position link a Custom music entry to the manual
+    catalog, so a provider track does not offer them.
+    """
+    from app.models import Sources
+
+    specs = field_specs_for_media_type(item.media_type)
+    if item.source == Sources.MANUAL.value:
+        return specs
+    return [spec for spec in specs if spec.name not in MUSIC_RELATION_FIELDS]
+
+
+def _music_relation_values(item) -> dict:
+    """Return the editor values of a Custom music entry's catalog links."""
+    from app.models import Music, Sources
+
+    if item.media_type != MediaTypes.MUSIC.value or item.source != Sources.MANUAL.value:
+        return {}
+    music = (
+        Music.objects.filter(item=item)
+        .select_related("artist", "album", "track")
+        .first()
+    )
+    if music is None:
+        return {}
+    from app.services import manual_music
+
+    relations = manual_music.music_relations_from_item(music.user, item)
+    return {
+        "artist_name": relations["artist"],
+        "album_title": relations["album"],
+        "track_number": relations["track_number"],
+        "disc_number": relations["disc_number"],
+    }
 
 
 def detail_field_names_for_media_type(media_type: str) -> list[str]:
@@ -1010,8 +1089,9 @@ def editor_state(item, viewer) -> dict:
     """Return the current values and locks the editor shows this viewer."""
     values = {
         spec.name: initial_value_for_field(item, spec.name)
-        for spec in field_specs_for_media_type(item.media_type)
+        for spec in field_specs_for_item(item)
     }
+    values.update(_music_relation_values(item))
     lockable = not uses_custom_display(item, viewer)
     locked = set()
     if lockable:
@@ -1100,7 +1180,7 @@ def editor_payload(item, viewer) -> dict:
     """Return the editable field specs and current values for API clients."""
     state = editor_state(item, viewer)
     fields = []
-    for spec in field_specs_for_media_type(item.media_type):
+    for spec in field_specs_for_item(item):
         value = state["values"][spec.name]
         fields.append(
             {
@@ -1308,7 +1388,7 @@ class ManualMetadataForm(forms.Form):
         if not item or not supports_custom_metadata(item):
             return
 
-        for spec in field_specs_for_media_type(item.media_type):
+        for spec in field_specs_for_item(item):
             if (
                 partial
                 and self.is_bound
@@ -1320,8 +1400,9 @@ class ManualMetadataForm(forms.Form):
                 self.fields[spec.name].required = False
 
         if not self.is_bound:
-            for spec in field_specs_for_media_type(item.media_type):
+            for spec in field_specs_for_item(item):
                 self.initial[spec.name] = initial_value_for_field(item, spec.name)
+            self.initial.update(_music_relation_values(item))
 
     lockable = False
     locked_names = frozenset()
@@ -1365,7 +1446,7 @@ class ManualMetadataForm(forms.Form):
         )
         self._assign_item_value("runtime_minutes", runtime_minutes, update_fields)
 
-    def save(self, *, field_names=None, lock=False, release=()):
+    def save(self, *, field_names=None, viewer=None, lock=False, release=()):
         """Merge only the supplied shared fields into the current catalog snapshot.
 
         With ``lock``, the saved names are also recorded in the
@@ -1434,7 +1515,60 @@ class ManualMetadataForm(forms.Form):
 
         if update_fields:
             self.item.save(update_fields=update_fields)
+
+        if (
+            self.item.media_type == MediaTypes.MUSIC.value
+            and MUSIC_RELATION_FIELDS.intersection(field_names)
+        ):
+            from app.services import manual_music
+
+            music = manual_music.manual_music_for_item(
+                viewer or self._music_owner(),
+                self.item,
+            )
+            if music is None:
+                message = (
+                    "This music entry has no tracked row to attach relationships to."
+                )
+                raise forms.ValidationError(message)
+            current = manual_music.music_relations_from_item(music.user, self.item)
+            artist_name = (
+                self.cleaned_data.get("artist_name")
+                if "artist_name" in field_names
+                else current["artist"]
+            )
+            album_title = (
+                self.cleaned_data.get("album_title")
+                if "album_title" in field_names
+                else current["album"]
+            )
+            track_number = (
+                self.cleaned_data.get("track_number")
+                if "track_number" in field_names
+                else current["track_number"]
+            )
+            disc_number = (
+                self.cleaned_data.get("disc_number")
+                if "disc_number" in field_names
+                else current["disc_number"]
+            )
+            manual_music.attach_manual_music_from_metadata(
+                user=viewer or music.user,
+                music=music,
+                title=self.item.title,
+                artist_name=artist_name,
+                album_title=album_title,
+                track_number=track_number,
+                disc_number=disc_number,
+            )
+            update_fields.append("music_relationships")
         return update_fields
+
+    def _music_owner(self):
+        from app.models import Music
+
+        music = Music.objects.filter(item=self.item).only("user_id").first()
+        return music.user if music is not None else None
 
 
 def save_metadata_form_for_viewer(form, viewer):
@@ -1464,7 +1598,7 @@ def save_metadata_form_for_viewer(form, viewer):
 
         if uses_custom_display(item, viewer):
             require_shared_title()
-            return form.save()
+            return form.save(viewer=viewer)
 
         identity = identity_for_item(item)
         # Non-video titles have no permanent address for private overrides, so
@@ -1479,7 +1613,7 @@ def save_metadata_form_for_viewer(form, viewer):
         private_names = private_field_names(item) if video else {}
         private = _private_overrides(item, viewer) if video else {}
         locked = set(locked_fields(item)) | set(private)
-        names = {spec.name for spec in field_specs_for_media_type(item.media_type)}
+        names = {spec.name for spec in field_specs_for_item(item)}
         raw = form.data.get(form.add_prefix(LOCKS_INPUT))
         if raw is None:
             wanted = None
@@ -1531,6 +1665,7 @@ def save_metadata_form_for_viewer(form, viewer):
                 shared.append(name)
         return changed + form.save(
             field_names=shared,
+            viewer=viewer,
             lock=True,
             release=[n for n in released if n not in private_names],
         )

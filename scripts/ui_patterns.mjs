@@ -463,8 +463,10 @@ export function addedTemplateControls(before, after) {
   const [old, current] = JSON.parse(execFileSync('python3', ['scripts/ui_template_controls.py'], {
     input: JSON.stringify([before, after]), encoding: 'utf8',
   }));
+  // Handing an existing control to the shared corner (F-SHAPE) doesn't make it a new one.
+  const corner = tag => tag.replace(/(?<![\w:-])(?:ui-corner|rounded(?:-(?:md|lg|xl|2xl|3xl))?)(?![\w-])/g, 'ui-corner');
   return current.filter(([id, , text]) => {
-    const i = old.findIndex(([family, , tag]) => family === id && tag === text);
+    const i = old.findIndex(([family, , tag]) => family === id && corner(tag) === corner(text));
     if (i < 0) return true;
     old.splice(i, 1);
     return false;
