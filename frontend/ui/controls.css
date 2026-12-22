@@ -303,7 +303,7 @@ a.ui-badge[data-tone="genre"]:hover { background-color: var(--color-genre-badge-
 /* BUTTON: modifiers that reproduce the buttons templates used to write by hand (no border, fit-to-label, text-sm,
    solid red, surface and ghost-red tones). The host adds no box. A modifier-free .ui-button is unchanged. */
 .ui-button-host { display: contents; }
-.ui-button.ui-button-flat { border-width: 0; border-radius: var(--theme-radius, 0.375rem); }
+.ui-button.ui-button-flat { border-width: 0; }
 .ui-button.ui-button-flat:focus-visible { outline: revert; outline-offset: revert; }
 .ui-button.ui-button-auto { width: auto; }
 .ui-button.ui-button-small { font-size: 0.875rem; line-height: calc(1.25 / 0.875); }
