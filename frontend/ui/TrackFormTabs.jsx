@@ -24,7 +24,7 @@ const DEFAULT_LABELS = {
   artworkFailed: "Couldn't save the artwork.",
   artworkUnavailable: 'Save this item before changing its artwork.',
   editMetadata: 'Edit metadata',
-  editMetadataHelp: 'Editing a field locks it. Unlock it to follow the provider again.',
+  editMetadataHelp: 'Locked fields ignore provider updates.',
   saveMetadata: 'Save metadata',
   metadataSaved: 'Metadata saved.',
   metadataFailed: "Couldn't save metadata.",

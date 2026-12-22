@@ -187,7 +187,7 @@ class ProviderMetadataEditTests(TestCase):
         self.assertTrue(response.context["can_edit_custom_metadata"])
         self.assertIsNotNone(response.context["manual_metadata_form"])
         self.assertContains(response, "Custom Metadata")
-        self.assertContains(response, "Editing a field locks it")
+        self.assertContains(response, "Locked fields ignore provider updates.")
 
     def test_a_refresh_cannot_overwrite_a_locked_column(self):
         self._post(self.comic, {"metadata-title": "Fables", "metadata-genres": "Drama"})
@@ -279,3 +279,10 @@ class ProviderMetadataEditTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["title"], "Fables: Deluxe Edition")
+
+    def test_a_lock_without_a_stored_title_keeps_the_column(self):
+        self.comic.manual_metadata = {custom_metadata.LOCKED_FIELDS_KEY: ["title"]}
+        self.comic.save()
+
+        self.comic.refresh_from_db()
+        self.assertEqual(self.comic.title, "Fabulas")

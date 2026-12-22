@@ -114,7 +114,7 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
         widget="textarea",
         top_level_key="genres",
         placeholder="Drama, Thriller",
-        help_text="Enter one per line or separate values with commas.",
+        help_text="One per line, or comma separated.",
         item_attr="genres",
         list_value=True,
         media_types=SUPPORTED_MEDIA_TYPES,
@@ -284,7 +284,7 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
         item_attr="studios",
         list_value=True,
         placeholder="Studio Bones, Madhouse",
-        help_text="Enter one per line or separate values with commas.",
+        help_text="One per line, or comma separated.",
         media_types=(
             MediaTypes.TV.value,
             MediaTypes.MOVIE.value,
@@ -318,7 +318,7 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
         item_attr="languages",
         list_value=True,
         placeholder="English, Japanese",
-        help_text="Enter one per line or separate values with commas.",
+        help_text="One per line, or comma separated.",
         media_types=(
             MediaTypes.TV.value,
             MediaTypes.MOVIE.value,
@@ -339,7 +339,7 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
         item_attr="authors",
         list_value=True,
         placeholder="Author Name",
-        help_text="Enter one per line or separate values with commas.",
+        help_text="One per line, or comma separated.",
         media_types=(
             MediaTypes.BOOK.value,
             MediaTypes.COMIC.value,
@@ -369,7 +369,7 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
         item_attr="isbn",
         list_value=True,
         placeholder="9780141187761",
-        help_text="Enter one per line or separate values with commas.",
+        help_text="One per line, or comma separated.",
         media_types=(MediaTypes.BOOK.value,),
     ),
     "platforms": CustomMetadataFieldSpec(
@@ -380,7 +380,7 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
         item_attr="platforms",
         list_value=True,
         placeholder="PC, PlayStation 5",
-        help_text="Enter one per line or separate values with commas.",
+        help_text="One per line, or comma separated.",
         media_types=(MediaTypes.GAME.value,),
     ),
     "themes": CustomMetadataFieldSpec(
@@ -391,7 +391,7 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
         item_attr="themes",
         list_value=True,
         placeholder="Fantasy, Sci-Fi",
-        help_text="Enter one per line or separate values with commas.",
+        help_text="One per line, or comma separated.",
         media_types=(
             MediaTypes.GAME.value,
             MediaTypes.BOARDGAME.value,
@@ -413,7 +413,7 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
         item_attr="creators",
         list_value=True,
         placeholder="Creator Name",
-        help_text="Enter one per line or separate values with commas.",
+        help_text="One per line, or comma separated.",
         media_types=(MediaTypes.COMIC.value,),
     ),
 }
@@ -1036,6 +1036,9 @@ def locked_columns(item) -> dict:
         if not column:
             continue
         if _is_empty_value(value):
+            # A cleared field stays cleared, but a title is never blank.
+            if name == "title":
+                continue
             value = [] if spec.list_value else ""
         columns[column] = value
         if name == "runtime":

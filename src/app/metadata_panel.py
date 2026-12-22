@@ -259,7 +259,7 @@ def _custom(ctx):
         return None
     return {
         "title": _("Edit Metadata") if form.lockable else _("Custom Metadata"),
-        "help": _("Editing a field locks it. Unlock it to follow the provider again.")
+        "note": _("Locked fields ignore provider updates.")
         if form.lockable
         else "",
         "rows": [
