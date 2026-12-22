@@ -1,7 +1,11 @@
 from django.test import SimpleTestCase
 
 from app.history_cache_utils import _coerce_genre_list as history_genres
-from app.metadata_utils import apply_provider_episode_count, normalize_genres
+from app.metadata_utils import (
+    apply_provider_episode_count,
+    apply_provider_volume_count,
+    normalize_genres,
+)
 from app.models import Item, MediaTypes
 from app.stats_utils import _coerce_genre_list as statistics_genres
 
@@ -56,3 +60,36 @@ class ProviderEpisodeCountTests(SimpleTestCase):
 
         self.assertEqual(changed, [])
         self.assertIsNone(item.provider_episode_count)
+
+
+class ProviderVolumeCountTests(SimpleTestCase):
+    """Manga volume totals are stored separately and never erased by a gap."""
+
+    def test_applies_total_volumes_to_manga(self):
+        item = Item(media_type=MediaTypes.MANGA.value)
+
+        changed = apply_provider_volume_count(
+            item,
+            {"max_progress_volumes": "12"},
+        )
+
+        self.assertEqual(changed, ["provider_volume_count"])
+        self.assertEqual(item.provider_volume_count, 12)
+
+    def test_zero_or_missing_volume_total_leaves_a_known_value(self):
+        item = Item(
+            media_type=MediaTypes.MANGA.value,
+            provider_volume_count=9,
+        )
+
+        self.assertEqual(apply_provider_volume_count(item, {"max_progress_volumes": 0}), [])
+        self.assertEqual(item.provider_volume_count, 9)
+
+    def test_does_not_apply_volume_total_to_other_types(self):
+        item = Item(media_type=MediaTypes.BOOK.value)
+
+        self.assertEqual(
+            apply_provider_volume_count(item, {"max_progress_volumes": 12}),
+            [],
+        )
+        self.assertIsNone(item.provider_volume_count)
