@@ -29,6 +29,14 @@ test('a look set by the screen is counted, a choice the component offers is not'
   assert.deepEqual(button.files.map(file => file.lines), [[1], [1]]);
 });
 
+test('appearance is styling on Badge and an ordinary choice elsewhere', () => {
+  const sources = {
+    'frontend/ui/Badge.jsx': 'export function Badge() {}', 'frontend/ui/Tabs.jsx': 'export function Tabs() {}',
+    'frontend/lists/A.jsx': "import { Badge } from '../ui/Badge'; import { Tabs } from '../ui/Tabs'; const v = <><Badge appearance={{ color: 'red' }}/><Tabs appearance/></>;",
+  };
+  assert.deepEqual(componentUse(sources).map(({ name, look }) => [name, look]), [['Badge', ['appearance']], ['Tabs', []]]);
+});
+
 test('a restyled shared component that no contract names is reported as a gap', () => {
   const use = "import { Card } from '../ui/Card'; const v = <Card palette={p}/>;";
   const { unruled } = library({ 'frontend/ui/Card.jsx': 'export const Card = 1;', 'frontend/lists/A.jsx': use, 'frontend/lists/B.jsx': use }, patterns, design);

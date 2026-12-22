@@ -14,6 +14,8 @@ const canonical = path => path.replace(/\.(web|native|ios|android)(?=\.jsx?$)/, 
 // Props that hand a component its colours or styling. Choices such as `tone`, `size` and `variant` are the
 // component's own vocabulary, so a screen picking one is not an override.
 export const LOOK = /^(palette|colors|buttonPalette|style|\w+Style|color|\w+Color|radius|shape)$/;
+// Props that are styling on one component only. Elsewhere `appearance` is an ordinary on/off choice.
+const OWN_LOOK = { Badge: ['appearance'] };
 const SKIP = new Set(['loc', 'start', 'end', 'extra', 'leadingComments', 'trailingComments', 'innerComments']);
 
 export function componentUse(sources, owners = new Set()) {
@@ -70,7 +72,7 @@ export function componentUse(sources, owners = new Set()) {
       if (node.type === 'JSXOpeningElement' && imported.has(node.name.name)) {
         const [owner, name] = imported.get(node.name.name);
         uses.push({ owner, name, path, line: node.loc.start.line,
-          look: node.attributes.map(item => item.name?.name).filter(prop => prop && LOOK.test(prop)) });
+          look: node.attributes.map(item => item.name?.name).filter(prop => prop && (LOOK.test(prop) || OWN_LOOK[name]?.includes(prop))) });
       }
       for (const key of Object.keys(node)) if (!SKIP.has(key)) walk(node[key]);
     })(body);
