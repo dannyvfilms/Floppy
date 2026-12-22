@@ -13,27 +13,28 @@ _VIEWER_FIELDS = frozenset({"score", "notes"})
 _SYNC_STATUSES = frozenset({Status.IN_PROGRESS.value, Status.COMPLETED.value})
 
 
-def _video_evidence_labels(evidence):
-    """Describe the evidence used for a YouTube duration estimate."""
+def _video_evidence_label(evidence):
+    """Name what settled a YouTube duration estimate, short enough for one line."""
     labels = {
-        "position_change": gettext("how far it moved between syncs"),
-        "resume_position": gettext("where YouTube says it stopped"),
-        "position_bound": gettext("where YouTube says it stopped"),
-        "profile_duration": gettext("your usual watch time"),
-        "profile_gap": gettext("your usual time before the next video"),
-        "profile_completion": gettext("how much of a video like this you usually watch"),
-        "nearby_shorts": gettext("the Shorts watched around it"),
-        "playback_interval": gettext("when the next video started"),
-        "takeout_interval": gettext("when the next video started"),
-        "history_order_window": gettext("the videos before and after it"),
-        "sync_window": gettext("the time between syncs"),
-        "daily_profile": gettext("your usual daily watch time"),
-        "other_video": gettext("when something else started playing"),
-        "runtime": gettext("the video's length"),
-        "short_cap": gettext("how long Shorts are usually watched"),
+        "position_change": gettext("From progress between syncs"),
+        "resume_position": gettext("From the YouTube position"),
+        "position_bound": gettext("From the YouTube position"),
+        "lowest_bar": gettext("Opened briefly"),
+        "profile_duration": gettext("Your usual watch time"),
+        "profile_gap": gettext("Your usual gap between videos"),
+        "profile_completion": gettext("How much you usually watch"),
+        "nearby_shorts": gettext("Watched among Shorts"),
+        "playback_interval": gettext("Until the next video"),
+        "takeout_interval": gettext("Until the next video"),
+        "history_order_window": gettext("From the videos around it"),
+        "sync_window": gettext("Fits the time between syncs"),
+        "daily_profile": gettext("Your usual daily total"),
+        "other_video": gettext("Until something else played"),
+        "runtime": gettext("From the video's length"),
+        "short_cap": gettext("Shorts count up to 90 seconds"),
     }
-    # Two kinds of evidence can read the same; say it once.
-    return ", ".join(dict.fromkeys(labels[reason] for reason in evidence if reason in labels))
+    # Each step adds its reason after the one it changed, so the last one set the time.
+    return next((labels[reason] for reason in reversed(evidence) if reason in labels), "")
 
 
 def _watch_duration(seconds):
@@ -50,10 +51,7 @@ def _video_watch_reason(play):
     """Say where a play's watch time comes from."""
     if play.observed_seconds is not None:
         return gettext("Measured during playback")
-    if play.duration_evidence[:1] == ["lowest_bar"]:
-        return gettext("Opened briefly")
-    reason = _video_evidence_labels(play.duration_evidence)
-    return gettext("Based on %(reason)s") % {"reason": reason} if reason else ""
+    return _video_evidence_label(play.duration_evidence)
 
 
 def _video_positions(play, user):

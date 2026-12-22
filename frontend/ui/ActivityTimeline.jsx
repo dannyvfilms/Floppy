@@ -45,11 +45,10 @@ export function ActivityTimeline({ days = [], entries = [], multiple = false, pa
   return <View style={styles.timeline}>
     {days.map(day => <RowGroup key={day.day} title={day.label} palette={palette} testID="activity-day">
       {(day.watches || []).flatMap(watch => watchRows(watch, copy, palette))}
-      {(day.entries || []).map(entry => {
-        const [first, ...rest] = entry.changes;
-        const detail = [multiple && entry.instance ? copy.instance(entry.instance) : '', ...rest].filter(Boolean).join('\n');
-        return <GroupedRow key={entry.id} label={first} detail={detail || undefined} value={entry.time || entry.date} palette={palette} />;
-      })}
+      {/* One row per change, so a subtitle never becomes a stack of lines (C-ROW.5). */}
+      {(day.entries || []).flatMap(entry => entry.changes.map((change, index) => <GroupedRow key={`${entry.id}-${index}`}
+        label={change} detail={multiple && entry.instance ? copy.instance(entry.instance) : undefined}
+        value={entry.time || entry.date} palette={palette} />))}
     </RowGroup>)}
     {entries.length ? <RowGroup title={copy.tracking} palette={palette} testID="activity-entries">
       {entries.map(entry => <GroupedRow key={entry.id} label={entry.title}

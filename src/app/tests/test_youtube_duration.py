@@ -95,11 +95,26 @@ class YouTubeDurationTests(TestCase):
         days = self.client.get("/api/v1/media/video/youtube/history-samples/activity-timeline/").json()["days"]
         watches = [watch for day in days for watch in day["watches"]]
         self.assertEqual([(w["seconds"], w["estimate"], w["reason"]) for w in watches],
-                         [(195, True, "Based on how far it moved between syncs")])
+                         [(195, True, "From progress between syncs")])
         self.assertEqual([p["value"] for p in watches[0]["positions"]], ["0:45 (15%)", "2:00 (40%)", "3:15 (65%)"])
         changes = [change for day in days for entry in day["entries"] for change in entry["changes"]]
         self.assertEqual(len(changes), 1)
         self.assertIn("8", changes[0])
+
+    def test_watch_reason_fits_one_line(self):
+        """The reason is a row's subtitle, so it says only what settled the time (C-ROW)."""
+        from app.history_processor import _video_evidence_label
+
+        for reason in (
+            "position_change", "resume_position", "position_bound", "lowest_bar", "profile_duration",
+            "profile_gap", "profile_completion", "nearby_shorts", "playback_interval", "takeout_interval",
+            "history_order_window", "sync_window", "daily_profile", "other_video", "runtime", "short_cap",
+        ):
+            label = _video_evidence_label([reason])
+            self.assertTrue(label, reason)
+            self.assertLessEqual(len(label), 30, label)
+        self.assertEqual(_video_evidence_label(["runtime", "sync_window"]), "Fits the time between syncs")
+        self.assertEqual(_video_evidence_label(["unknown"]), "")
 
     def test_detail_sheet_gives_the_reason_for_each_watch_time(self):
         """The web detail page opens this sheet, not the older dialog."""
@@ -111,7 +126,7 @@ class YouTubeDurationTests(TestCase):
             reverse("activity_sessions_modal"),
             {"media_type": "video", "media_id": "sheet", "source": "youtube"},
         )
-        self.assertContains(response, "Based on how far it moved between syncs")
+        self.assertContains(response, "From progress between syncs")
         self.assertContains(response, "12:00 (20%)")
         self.assertContains(response, "~30m")
         # It has no rating, so it shows no star either.
