@@ -563,7 +563,10 @@ jobs:
     needs:
       [docs_scope, quick_checks, docs_checks, reuse_decision, discover, test_shards,
       migration_checks, oauth_postgres]
-    if: always()
+    # Runs whatever its needs did, except in a cancelled run. There GitHub marks
+    # it cancelled, which never satisfies a required check. With always() it
+    # would wait for a runner, and the newer push's run waits for this one to end.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

@@ -38,6 +38,15 @@ class RunnerUseTests(unittest.TestCase):
                     },
                 )
 
+    def test_a_cancelled_run_ends_without_waiting_for_a_runner(self):
+        # A run in the same concurrency group stays pending until the cancelled
+        # one ends, and a job with always() still queues for a runner.
+        for workflow in ("app-tests", "lint"):
+            for name, job in load(workflow)["jobs"].items():
+                with self.subTest(workflow=workflow, job=name):
+                    self.assertNotIn("always()", str(job.get("if", "")))
+        self.assertEqual(load("app-tests")["jobs"]["test"]["if"], "${{ !cancelled() }}")
+
     def test_long_jobs_wait_for_the_quick_checks(self):
         jobs = load("app-tests")["jobs"]
         for name in ("test_shards", "oauth_postgres", "upgrade"):
