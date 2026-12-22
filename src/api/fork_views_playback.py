@@ -638,32 +638,69 @@ def resolve_video_item(user, media_type, ids, season_number, episode_number, *, 
     ).item
 
 
-@contextmanager
-def writing_resume_item(user, data, *, create):
-    """Resolve using the client's numbering and keep the decision valid through save."""
+def write_with_resume_item(user, data, *, create, write):
+    """Run one atomic item write, retrying an ambiguous episode as native TVDB."""
     media_type = data["media_type"]
     ids = data["ids"]
     season, episode = data.get("season_number"), data.get("episode_number")
-    with ExitStack() as stack:
+
+    if media_type != MediaTypes.EPISODE.value:
         try:
-            if media_type == MediaTypes.EPISODE.value:
-                address = resume_episode_address(
-                    ids, int(season), int(episode), data.get("coordinate_source"), user
-                )
-                address = stack.enter_context(address.for_write(user))
-                item = address.item(user, create=create)
-            else:
-                item = resolve_video_item(
-                    user, media_type, ids, season, episode, create=create
-                )
-        except AmbiguousEpisode:
-            raise
+            item = resolve_video_item(
+                user, media_type, ids, season, episode, create=create
+            )
         except Exception:
             logger.warning(
                 "Could not resolve media for playback progress.", exc_info=True
             )
             item = None
-        yield item
+        return write(item)
+
+    try:
+        address = resume_episode_address(
+            ids, int(season), int(episode), data.get("coordinate_source"), user
+        )
+    except AmbiguousEpisode:
+        raise
+    except Exception:
+        logger.warning(
+            "Could not resolve media for playback progress.", exc_info=True
+        )
+        return write(None)
+
+    def attempt_write(candidate):
+        stack = ExitStack()
+        try:
+            local = stack.enter_context(candidate.for_write(user))
+            item = local.item(user, create=create)
+        except AmbiguousEpisode as exc:
+            stack.__exit__(type(exc), exc, exc.__traceback__)
+            raise
+        except Exception as exc:
+            stack.__exit__(type(exc), exc, exc.__traceback__)
+            logger.warning(
+                "Could not resolve media for playback progress.", exc_info=True
+            )
+            return write(None)
+        with stack:
+            return write(item)
+
+    try:
+        return attempt_write(address)
+    except AmbiguousEpisode:
+        fallback = tvdb_fallback_address(
+            ids,
+            int(season),
+            int(episode),
+            data.get("coordinate_source"),
+            user,
+            address.series
+            if address.source == "tmdb"
+            else getattr(address, "tmdb_series", None),
+        )
+        if fallback is None:
+            raise
+    return attempt_write(fallback)
 
 
 def _resolve_podcast(user, ids):
@@ -1296,24 +1333,47 @@ class PlaybackProgressView(drf_views.APIView):
     def _put_video(self, request, media_type):
         """Upsert a movie/episode position, creating the Item if needed."""
         data = request.data
-        with writing_resume_item(request.user, data, create=True) as item:
+        position = _coerce_position(data.get("position_seconds"))
+        raw_duration = data.get("duration_seconds")
+        duration = _coerce_position(raw_duration) if raw_duration is not None else None
+        written_item = None
+
+        def write(item):
+            nonlocal written_item
             if item is None:
                 return Response(
                     {"detail": "Could not resolve media."},
                     status=HTTP.NOT_FOUND,
                 )
 
-            duration = data.get("duration_seconds")
+            written_item = item
             progress = upsert_playback_progress(
                 request.user,
                 item,
-                _coerce_position(data.get("position_seconds")),
-                _coerce_position(duration) if duration is not None else None,
+                position,
+                duration,
                 completed=bool(data.get("completed")),
             )
             progress.item = item
             references = item_reference_maps([item], viewer=request.user)
             return Response(_serialize_progress(progress, references), status=HTTP.OK)
+
+        response = write_with_resume_item(
+            request.user, data, create=True, write=write
+        )
+        if response.status_code == HTTP.OK and written_item is not None:
+            try:
+                live_playback.update_playback_position(
+                    user_id=request.user.id,
+                    item=written_item,
+                    position_seconds=position,
+                    duration_seconds=duration,
+                )
+            except Exception:
+                logger.warning(
+                    "Could not update live playback for progress write.", exc_info=True
+                )
+        return response
 
     def _put_podcast(self, request):
         """Write a podcast position onto the existing Podcast row."""
@@ -1376,7 +1436,7 @@ class PlaybackProgressView(drf_views.APIView):
             )
             return Response(status=HTTP.NO_CONTENT)
 
-        with writing_resume_item(request.user, data, create=False) as item:
+        def write(item):
             if item is None:
                 return Response(
                     {"detail": "Could not resolve media."},
@@ -1403,6 +1463,10 @@ class PlaybackProgressView(drf_views.APIView):
                     scope |= Q(item_id__in=member_item_ids(identity, request.user))
                 PlaybackProgress.objects.filter(scope, user=request.user).delete()
             return Response(status=HTTP.NO_CONTENT)
+
+        return write_with_resume_item(
+            request.user, data, create=False, write=write
+        )
 
 
 

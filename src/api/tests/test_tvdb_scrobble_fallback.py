@@ -3,7 +3,9 @@ from unittest.mock import Mock, patch
 
 from rest_framework.response import Response
 
+from api import fork_views_playback
 from api.fork_views_playback import AmbiguousEpisode, EpisodeAddress
+from app import live_playback
 from app.models import TV, Episode, Item, PlaybackProgress, Season
 
 from .base import FloppyApiTestCase
@@ -222,6 +224,169 @@ class TvdbScrobbleFallbackTests(FloppyApiTestCase):
         )
 
         self.assertEqual(response.status_code, 200, response.data)
+        progress = PlaybackProgress.objects.get(
+            user=self.user1,
+            item=self.episode_item,
+        )
+        self.assertEqual(progress.position_seconds, 240)
+
+    def test_seek_progress_updates_only_the_existing_now_playing_card(self):
+        now = live_playback._now_ts()
+        live_playback.set_user_playback_state(
+            self.user1.id,
+            {
+                "event_type": "media.play",
+                "media_type": "episode",
+                "media_id": "451479",
+                "source": "tvdb",
+                "title": "Ranmas Schwäche",
+                "series_title": "Ranma ½ (2024)",
+                "season_number": 2,
+                "episode_number": 1,
+                "view_offset_seconds": 60,
+                "duration_seconds": 1200,
+                "started_at_ts": now - 120,
+                "status": live_playback.PLAYBACK_STATUS_PLAYING,
+                "updated_at_ts": now - 120,
+                "expires_at_ts": now + 3600,
+                "image": "https://example.com/ranma.jpg",
+                "image_source": "primary",
+            },
+        )
+        self.addCleanup(live_playback.clear_user_playback_state, self.user1.id)
+        payload = {
+            "media_type": "episode",
+            "ids": {"tvdb": "451479"},
+            "series_title": "Ranma ½ (2024)",
+            "season_number": 2,
+            "episode_number": 1,
+            "coordinate_source": "tvdb",
+            "position_seconds": 240,
+            "duration_seconds": 1464,
+            "completed": False,
+        }
+
+        response = self.request(
+            payload,
+            method="put",
+            endpoint="api_playback_progress",
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        state = live_playback.get_user_playback_state(self.user1.id)
+        self.assertEqual(state["view_offset_seconds"], 240)
+        self.assertEqual(state["duration_seconds"], 1464)
+        self.assertEqual(state["status"], live_playback.PLAYBACK_STATUS_PLAYING)
+        card = live_playback.build_home_playback_card(self.user1)
+        self.assertEqual(card["offset_seconds"], 240)
+        self.assertEqual(card["duration_seconds"], 1464)
+
+        live_playback.clear_user_playback_state(self.user1.id)
+        response = self.request(
+            {**payload, "position_seconds": 300},
+            method="put",
+            endpoint="api_playback_progress",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertIsNone(live_playback.peek_user_playback_state(self.user1.id))
+
+    def test_progress_write_conflict_retries_native_tvdb_address(self):
+        original = EpisodeAddress("259140", 2, 1, "tmdb-episode")
+        fallback = EpisodeAddress(
+            "451479",
+            2,
+            1,
+            "10862517",
+            source="tvdb",
+        )
+
+        @contextmanager
+        def for_write(address, _user):
+            if address is original:
+                raise AmbiguousEpisode
+            yield address
+
+        with (
+            patch(
+                "api.fork_views_playback.resume_episode_address",
+                return_value=original,
+            ),
+            patch(
+                "api.fork_views_playback.tvdb_fallback_address",
+                return_value=fallback,
+            ) as fallback_resolver,
+            patch.object(EpisodeAddress, "for_write", new=for_write),
+        ):
+            response = self.request(
+                {
+                    "media_type": "episode",
+                    "ids": {"tvdb": "451479"},
+                    "season_number": 2,
+                    "episode_number": 1,
+                    "coordinate_source": "tvdb",
+                    "position_seconds": 240,
+                    "duration_seconds": 1464,
+                    "completed": False,
+                },
+                method="put",
+                endpoint="api_playback_progress",
+            )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        fallback_resolver.assert_called_once()
+
+    def test_progress_write_conflict_retries_after_rollback(self):
+        original = EpisodeAddress("259140", 2, 1, "tmdb-episode")
+        fallback = EpisodeAddress(
+            "451479",
+            2,
+            1,
+            "10862517",
+            source="tvdb",
+        )
+        upsert = fork_views_playback.upsert_playback_progress
+        calls = 0
+
+        def conflict_then_write(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise AmbiguousEpisode
+            return upsert(*args, **kwargs)
+
+        with (
+            patch(
+                "api.fork_views_playback.resume_episode_address",
+                return_value=original,
+            ),
+            patch(
+                "api.fork_views_playback.tvdb_fallback_address",
+                return_value=fallback,
+            ) as fallback_resolver,
+            patch.object(EpisodeAddress, "item", return_value=self.episode_item),
+            patch(
+                "api.fork_views_playback.upsert_playback_progress",
+                side_effect=conflict_then_write,
+            ),
+        ):
+            response = self.request(
+                {
+                    "media_type": "episode",
+                    "ids": {"tvdb": "451479"},
+                    "season_number": 2,
+                    "episode_number": 1,
+                    "coordinate_source": "tvdb",
+                    "position_seconds": 240,
+                    "duration_seconds": 1464,
+                    "completed": False,
+                },
+                method="put",
+                endpoint="api_playback_progress",
+            )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(calls, 2)
+        fallback_resolver.assert_called_once()
         progress = PlaybackProgress.objects.get(
             user=self.user1,
             item=self.episode_item,

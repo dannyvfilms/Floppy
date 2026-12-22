@@ -164,6 +164,16 @@ class IdentityReadTests(TestCase):
             (4, 4, 200),
         )
 
+    def test_completed_addresses_avoids_relevant_history_subquery(self):
+        tv, tracker = self.track("tmdb", self.viewer)
+        self.play("tmdb", 1, tracker)
+        with patch(
+            "app.services.identity_watches.group_member_identities",
+            create=True,
+            side_effect=AssertionError("unexpected relevant history subquery"),
+        ):
+            completed_addresses(tv)
+
     def test_progress_collapses_an_explicit_duplicate_within_the_same_catalog(self):
         tv, tracker = self.track("tmdb", self.viewer)
         self.link(self.episodes["tmdb", 1], self.episodes["tmdb", 2])

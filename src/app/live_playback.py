@@ -367,6 +367,66 @@ def _identifiers_from_state(
     )
 
 
+def _state_matches_item(state: dict | None, item: Item | None) -> bool:
+    if not state or item is None:
+        return False
+    if state.get("mapped_item_id") is not None:
+        return str(state["mapped_item_id"]) == str(item.pk)
+    if state.get("media_type") != item.media_type:
+        return False
+    if item.media_type == MediaTypes.EPISODE.value and (
+        _coerce_int(state.get("season_number")) != item.season_number
+        or _coerce_int(state.get("episode_number")) != item.episode_number
+    ):
+        return False
+    return (
+        (state.get("source") or Sources.TMDB.value) == item.source
+        and str(state.get("media_id") or "") == str(item.media_id)
+    )
+
+
+def update_playback_position(
+    *,
+    user_id: int,
+    item: Item,
+    position_seconds: int,
+    duration_seconds: int | None = None,
+) -> bool:
+    """Move an existing real playback card without changing its session state."""
+    state = get_user_playback_state(user_id)
+    if (
+        not state
+        or state.get("checkin_token")
+        or state.get("status") not in (PLAYBACK_STATUS_PLAYING, PLAYBACK_STATUS_PAUSED)
+        or not _state_matches_item(state, item)
+    ):
+        return False
+
+    now_ts = _now_ts()
+    updated = dict(state)
+    updated.pop("estimated_progress_seconds", None)
+    updated.update(
+        {
+            "view_offset_seconds": max(0, int(position_seconds)),
+            "updated_at_ts": now_ts,
+            "event_ts": float(now_ts),
+            "expires_at_ts": now_ts + PLAYBACK_HARD_STALE_SECONDS,
+            "progress_percent": None,
+            "scrobble_expires_at_ts": None,
+            "stop_expires_at_ts": None,
+        }
+    )
+    if duration_seconds is not None:
+        updated["duration_seconds"] = max(0, int(duration_seconds))
+    updated["pause_expires_at_ts"] = (
+        now_ts + PLAYBACK_PAUSE_STALE_SECONDS
+        if updated.get("status") == PLAYBACK_STATUS_PAUSED
+        else None
+    )
+    set_user_playback_state(user_id, updated)
+    return True
+
+
 def _store_playback_progress(
     user_id: int,
     *,
@@ -884,7 +944,10 @@ def apply_playback_event(
         from app.providers.services import cached_provider_reads
 
         if allow_provider_reads is None:
-            allow_provider_reads = mapped_item is None
+            allow_provider_reads = (
+                mapped_item is None
+                or playback_media_type == MediaTypes.EPISODE.value
+            )
         with cached_provider_reads(enabled=not allow_provider_reads):
             _attach_resolved_image(state)
 
@@ -948,7 +1011,10 @@ def apply_plex_event(
         media_id=media_id,
         source=source,
         mapped_item=mapped_item,
-        allow_provider_reads=True,
+        allow_provider_reads=(
+            mapped_item is None
+            or playback_media_type == MediaTypes.EPISODE.value
+        ),
         rating_key=str(raw_rk).strip() or None,
         title=metadata.get("title"),
         series_title=metadata.get("grandparentTitle"),
@@ -1432,7 +1498,11 @@ def resolve_state_image(user_id: int, slot: str | None = None) -> None:
         return
     from app.providers.services import cached_provider_reads
 
-    with cached_provider_reads(enabled=False):
+    allow_provider_reads = (
+        state.get("mapped_item_id") is None
+        or state.get("media_type") == MediaTypes.EPISODE.value
+    )
+    with cached_provider_reads(enabled=not allow_provider_reads):
         _attach_resolved_image(state)
     if helpers.has_real_image(state.get("image")):
         set_user_playback_state(user_id, state, slot)
