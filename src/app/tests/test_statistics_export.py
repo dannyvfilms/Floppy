@@ -6,6 +6,7 @@ from datetime import date, datetime
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -18,7 +19,8 @@ class StatisticsExportTests(TestCase):
     """The export reads the page's own snapshot, whatever it contains."""
 
     def setUp(self):
-        """Create a user and log in."""
+        """Create a user and log in, with no snapshot left over from another test."""
+        cache.clear()  # rolled-back user ids are reused, and snapshots are keyed by them
         self.credentials = {"username": "test", "password": "12345"}
         self.user = get_user_model().objects.create_user(**self.credentials)
         self.client.login(**self.credentials)
@@ -54,7 +56,8 @@ class StatisticsExportTests(TestCase):
         text = response.content.decode()
         self.assertEqual(response.status_code, 200)
         self.assertIn("# Floppy Statistics export", text)
-        self.assertIn("2026-01-01 to 2026-12-21", text)  # a future end is clipped to today
+        end = min(date(2026, 12, 31), timezone.localdate())
+        self.assertIn(f"2026-01-01 to {end}", text)  # a future end is clipped to today
         self.assertIn("Beta", text)
         self.assertNotIn("Alpha", text)
         self.assertNotIn("### 2025", text)  # one year: no yearly sections
