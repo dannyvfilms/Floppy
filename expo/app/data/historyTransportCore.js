@@ -148,6 +148,7 @@ export function historyQuery(params = {}) {
   if (params.genreAny) query.genre_any = params.genreAny;
   if (params.loggingStyle) query.logging_style = params.loggingStyle;
   if (params.artwork) query.artwork = params.artwork;
+  if (params.layout) query.layout = params.layout;
   if (params.limit !== undefined) query.limit = params.limit;
   if (params.offset !== undefined) query.offset = params.offset;
   if (params.maxEntriesPerDay !== undefined) {
@@ -191,11 +192,16 @@ function mapEntries(day, dayIndex) {
       date,
       time,
       when: session.when,
-      whenValue: `${date}T${time}`,
+      whenValue: entry.played_at_local || `${date}T${time}`,
       verb: VERBS[mediaType] || 'Watched',
       mediaType,
       title,
-      subtitle: entry.episode_label || entry.episode_code || entry.show?.title || '',
+      musicGrouped: Boolean(entry.music_grouped),
+      playCount: entry.play_count || 1,
+      subtitle: entry.music_grouped
+        ? entry.time_range_display || ''
+        : mediaType === 'music' ? ''
+        : entry.episode_label || entry.episode_code || entry.show?.title || '',
       runtime,
       runtimeMinutes: entry.runtime_minutes || 0,
       ...(entry.video_history ? {
@@ -272,7 +278,7 @@ export function sessionQuery(entry) {
     mediaId: item.media_id,
     source: item.source,
     seasonNumber: entry.mediaType === 'episode' && item.season_number ? item.season_number : undefined,
-    albumId: entry.mediaType === 'music' ? entry.album?.id : undefined,
+    albumId: entry.mediaType === 'music' && (entry.musicGrouped || !(item.media_id && item.source)) ? entry.album?.id : undefined,
     podcastShowId: entry.mediaType === 'podcast' ? entry.show?.id : undefined,
     floppyKind: item.floppy_kind,
     floppyId: item.floppy_id,

@@ -229,6 +229,14 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
         numeric_value=True,
         media_types=(MediaTypes.MANGA.value,),
     ),
+    "volume_count": CustomMetadataFieldSpec(
+        name="volume_count",
+        label="Volumes",
+        widget="number",
+        detail_key="number_of_volumes",
+        numeric_value=True,
+        media_types=(MediaTypes.MANGA.value,),
+    ),
     "issue_count": CustomMetadataFieldSpec(
         name="issue_count",
         label="Issues",
@@ -494,6 +502,7 @@ MEDIA_TYPE_FIELD_ORDER: dict[str, list[str]] = {
         "end_date",
         "status",
         "chapter_count",
+        "volume_count",
         "authors",
         "publishers",
         "format",
@@ -936,6 +945,11 @@ def build_custom_overlay_metadata(base_metadata: dict, item) -> dict:
         merged["details"],
         fallback_max_progress=merged.get("max_progress"),
     )
+    merged["max_progress_volumes"] = manual_max_progress_volumes(
+        item,
+        merged["details"],
+        fallback_max_progress=merged.get("max_progress_volumes"),
+    )
     return merged
 
 
@@ -1004,6 +1018,25 @@ def manual_max_progress(item, details: dict | None = None, fallback_max_progress
                 return int(value)
         except (TypeError, ValueError):
             pass
+    return fallback_max_progress
+
+
+def manual_max_progress_volumes(
+    item,
+    details: dict | None = None,
+    fallback_max_progress=None,
+):
+    """Return a manual volume total for manga, or the provider fallback."""
+    if item.media_type != MediaTypes.MANGA.value:
+        return fallback_max_progress
+
+    details = details or {}
+    try:
+        value = details.get("number_of_volumes")
+        if value not in (None, ""):
+            return int(value)
+    except (TypeError, ValueError):
+        pass
     return fallback_max_progress
 
 
