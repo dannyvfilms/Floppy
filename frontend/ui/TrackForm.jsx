@@ -139,6 +139,9 @@ function DurationRow({ field, value, icon, error, minuteCount, palette, onChange
     onFocus={() => setDraft(String(value))} onBlur={() => setDraft(null)} palette={palette} />;
 }
 
+// One array for every render: a new one each time would restart the highlight effect forever.
+const NOTHING_CHANGED = [];
+
 // Tints a row the form just changed for the person, then fades. `icon` is read by RowGroup.
 function ChangedRow({ active, palette, children }) {
   return <View style={[styles.changedRow, active && { backgroundColor: palette.surfaceStrong }]}>{children}</View>;
@@ -157,7 +160,7 @@ export function TrackForm({
   // The When row (trackWhen.js): its state, the choice handler and the values it just changed.
   when,
   onWhen,
-  changed = [],
+  changed = NOTHING_CHANGED,
   onSearchPeople,
   onSubmit,
   onDelete,

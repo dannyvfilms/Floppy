@@ -775,7 +775,7 @@ For a new completed entry at a permanent address, `src/app/identity_track_forms.
 
 - `frontend/ui/trackWhen.js` (the When row's rules, applied by `TrackDialog.jsx` for the two groups `TrackForm.jsx` lays out)
 - `frontend/ui/PeopleRow.jsx` (the With row of the Tracking form)
-- `frontend/ui/WatchTogether.jsx` (Home's Watched with you row, Access settings list)
+- `frontend/ui/WatchTogether.jsx` (Home's Watched with you row, Access settings list) Always add is one request: the server accepts everything else waiting from that person.
 - `frontend/ui/watchTogetherApi.js` (its transport, over `src/api/fork_views_watch_together.py` and `src/app/services/watch_together.py`)
 
 Tracking form groups: the server names the groups and says whether people can be added (`labels`, `people` in `src/app/track_modal_views.py`).

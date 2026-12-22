@@ -22,6 +22,7 @@ from app.models import (
     Sources,
     Status,
     TrustedWatcher,
+    Video,
 )
 from app.services import watch_together
 
@@ -183,6 +184,55 @@ class WatchTogetherTests(TestCase):
                     self.assertEqual(self.answer(share, accept=True).status_code, 204)
                 copy = apps.get_model("app", kind).objects.get(user=self.sam, item=item)
                 self.assertEqual((copy.status, copy.end_date), (Status.COMPLETED.value, self.end))
+
+    def test_a_video_the_recipient_already_finished_gains_a_play(self):
+        """A video keeps one entry per person, so another watch of it is a play."""
+        item = Item.objects.create(
+            media_id="v1", source=Sources.MANUAL.value, media_type="video", title="Clip", image="none.jpg"
+        )
+        video = Video.objects.create(
+            user=self.sam, item=item, status=Status.COMPLETED.value, end_date=self.end - timedelta(days=9)
+        )
+        share = SharedWatch.objects.create(
+            sender=self.alex, recipient=self.sam, item=item, entry_type="video", entry_id=1,
+            status=Status.COMPLETED.value, end_date=self.end,
+        )
+        self.assertEqual(self.answer(share, accept=True).status_code, 204)
+        video.refresh_from_db()
+        self.assertEqual((video.status, video.end_date), (Status.COMPLETED.value, self.end))
+        self.assertTrue(video.plays.filter(end_date=self.end).exists())
+
+    def test_each_viewing_of_a_movie_has_its_own_people(self):
+        """Sharing or unsharing one play never touches another play's invitations."""
+        robin = get_user_model().objects.create_user(username="robin", password="x")
+        self.share()
+        later, _ = self.entry.watch(self.end + timedelta(days=3))
+        first = self.entry.plays.get(end_date=self.end)
+        selected = lambda entry: [  # noqa: E731
+            row["name"] for row in watch_together.form_people(self.alex, "movie", entry)["selected"]
+        ]
+        self.assertEqual((selected(first), selected(later), selected(self.entry)), (["sam"], [], []))
+        watch_together.share_entry(self.alex, later, {self.sam.pk, robin.pk})
+        self.assertEqual(SharedWatch.objects.filter(sender=self.alex, recipient=self.sam).count(), 2)
+        watch_together.share_entry(self.alex, later, set())
+        self.assertEqual((selected(first), selected(later)), (["sam"], []))
+
+    def test_always_accepts_everything_already_waiting(self):
+        """More can be waiting than the Home row lists; all of it is accepted."""
+        shares = []
+        for number in range(23):
+            item = Item.objects.create(
+                media_id=f"w{number}", source=Sources.MANUAL.value, media_type=MediaTypes.MOVIE.value,
+                title=f"Film {number}", image="none.jpg",
+            )
+            shares.append(SharedWatch.objects.create(
+                sender=self.alex, recipient=self.sam, item=item, entry_type="movie", entry_id=900 + number,
+                status=Status.COMPLETED.value, end_date=self.end,
+            ))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.answer(shares[-1], accept=True, always=True).status_code, 204)
+        self.assertFalse(watch_together.pending(self.sam).exists())
+        self.assertEqual(Movie.objects.filter(user=self.sam).count(), 23)
 
     def test_entries_of_other_people_cannot_be_shared(self):
         """Sam cannot invite people to Alex's entry."""

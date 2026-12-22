@@ -87,12 +87,25 @@ def search_people(user, query=""):
     return _person_payloads(user, people, recent)
 
 
+def _own_watch(entry):
+    """Return the single watch ``entry`` stands for.
+
+    A movie tracker shows its latest watch. Once it has plays, that play is what
+    is shared, so each viewing keeps its own people.
+    """
+    if entry._meta.model_name == "movie" and entry.end_date:
+        return entry.plays.filter(end_date=entry.end_date).order_by("-id").first() or entry
+    return entry
+
+
 def _entry_q(entry):
     query = Q(entry_type=entry._meta.model_name, entry_id=entry.pk)
-    if entry._meta.model_name == "movie":
-        query |= Q(
-            entry_type="movieplay", entry_id__in=entry.plays.values("pk")
-        )
+    if entry._meta.model_name == "movieplay":
+        # Shared while the movie had one watch and no plays: it belongs to the play of that date.
+        same_watch = Q(entry_type="movie", entry_id=entry.movie_id)
+        if entry.movie.plays.exclude(pk=entry.pk).exists():
+            same_watch &= Q(end_date=entry.end_date)
+        query |= same_watch
     return query
 
 
@@ -102,7 +115,7 @@ def form_people(user, media_type, entry=None):
         return None
     selected = []
     if entry is not None and entry.pk:
-        shares = SharedWatch.objects.filter(_entry_q(entry), sender=user)
+        shares = SharedWatch.objects.filter(_entry_q(_own_watch(entry)), sender=user)
         selected = list(
             get_user_model().objects.filter(pk__in=shares.values("recipient_id")).order_by("username")
         )
@@ -145,11 +158,12 @@ def share_entry(user, entry, people):
     """
     if people is None or entry is None:
         return
+    entry = _own_watch(entry)
     item, show = _item_and_show(entry)
     if item.media_type in UNSHARED_TYPES:
         return
     movie = entry.movie if isinstance(entry, MoviePlay) else entry
-    existing = SharedWatch.objects.filter(_entry_q(movie) | _entry_q(entry), sender=user)
+    existing = SharedWatch.objects.filter(_entry_q(entry), sender=user)
     already = set(existing.values_list("recipient_id", flat=True))
     existing.exclude(recipient_id__in=people).delete()
     added = list(shareable_users(user).filter(pk__in=people - already)[:MAX_PEOPLE])
@@ -172,9 +186,13 @@ def share_entry(user, entry, people):
             },
         )
         if person.pk in trusting:
-            from app.tasks_watch_together import copy_shared_watch_task
+            _copy_later(share.pk)
 
-            transaction.on_commit(lambda pk=share.pk: copy_shared_watch_task.delay(pk))
+
+def _copy_later(share_id):
+    from app.tasks_watch_together import copy_shared_watch_task
+
+    transaction.on_commit(lambda: copy_shared_watch_task.delay(share_id))
 
 
 def pending(user):
@@ -186,7 +204,11 @@ def pending(user):
 
 
 def answer(share, *, accept, always=False):
-    """Record the recipient's answer; accepting copies the entry to their library."""
+    """Record the recipient's answer; accepting copies the entry to their library.
+
+    ``always`` also accepts everything else waiting from the same person. Those
+    copies run in the background, since each may have to load its title.
+    """
     if not accept:
         SharedWatch.objects.filter(pk=share.pk, state=SharedWatch.State.PENDING).update(
             state=SharedWatch.State.DECLINED, answered_at=timezone.now()
@@ -195,6 +217,8 @@ def answer(share, *, accept, always=False):
     copy_share(share.pk)
     if always:
         TrustedWatcher.objects.get_or_create(user=share.recipient, person=share.sender)
+        for share_id in pending(share.recipient).filter(sender=share.sender).values_list("pk", flat=True):
+            _copy_later(share_id)
 
 
 def copy_share(share_id):
@@ -263,6 +287,8 @@ def _copy_entry(share):
             MoviePlay.objects.filter(movie__in=entries), share
         ):
             return
+        if share.item.media_type == MediaTypes.VIDEO.value and _repeat_video(entries.first(), share):
+            return
         open_entry = entries.exclude(
             status__in=[Status.COMPLETED.value, Status.DROPPED.value]
         ).order_by("-id").first()
@@ -289,6 +315,28 @@ def _copy_entry(share):
         if entry.start_date and entry.end_date and entry.start_date > entry.end_date:
             entry.start_date = share.start_date
     entry.save()
+
+
+def _repeat_video(video, share):
+    """Add the watch as a play when the recipient already has the video.
+
+    A video keeps one entry per person and lists its viewings as plays. Returns
+    whether the invitation is settled.
+    """
+    if video is None:
+        return False
+    if share.end_date is None:
+        # Nothing to date a play with: an unfinished entry is completed as usual.
+        return video.status in {Status.COMPLETED.value, Status.DROPPED.value}
+    if _same_watch(video.plays, share):
+        return True
+    video.upsert_play(
+        f"shared-watch:{share.pk}", max(video.length_seconds, video.progress), share.end_date
+    )
+    if video.status != Status.COMPLETED.value:
+        video.status = Status.COMPLETED.value
+        video.save(update_fields=["status"])
+    return True
 
 
 def shared_item_ids(user, name):

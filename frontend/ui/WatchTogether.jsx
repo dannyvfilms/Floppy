@@ -36,16 +36,15 @@ export function WatchInvitations({ api, palette, itemWidth, RailComponent = Rail
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  async function answer(entries, accept, always) {
+  async function answer(entry, accept, always) {
     if (busy) return;
     setBusy(true);
     setError('');
     try {
-      // One at a time: each copy may have to load its title's details.
-      for (const entry of entries) {
-        await api.answer(entry.id, accept, always);
-        setData(current => ({ ...current, waiting: current.waiting.filter(row => row.id !== entry.id) }));
-      }
+      await api.answer(entry.id, accept, always);
+      // Always also accepts everything else from this person, on the server.
+      const settled = row => row.id === entry.id || (always && row.from === entry.from);
+      setData(current => ({ ...current, waiting: current.waiting.filter(row => !settled(row)) }));
     } catch (cause) {
       setError(cause?.detail || labels.failed);
     } finally {
@@ -58,11 +57,11 @@ export function WatchInvitations({ api, palette, itemWidth, RailComponent = Rail
   const items = data.waiting.map(entry => ({ id: entry.id, entry, card: { ...entry.card, actions: {
     href: entry.card.href,
     items: [
-      { kind: 'button', tone: 'emerald', icon: actionIcons.check, title: labels.add, disabled: busy, run: () => answer([entry], true, false) },
+      { kind: 'button', tone: 'emerald', icon: actionIcons.check, title: labels.add, disabled: busy, run: () => answer(entry, true, false) },
       // Said once, it covers what is already waiting from this person too. Settings turns it off.
       { kind: 'button', tone: 'indigo', icon: actionIcons.users, title: named(labels.always, entry.from), disabled: busy,
-        run: () => answer(data.waiting.filter(row => row.from === entry.from), true, true) },
-      { kind: 'button', tone: 'rose', icon: actionIcons.x, title: labels.remove, disabled: busy, run: () => answer([entry], false, false) },
+        run: () => answer(entry, true, true) },
+      { kind: 'button', tone: 'rose', icon: actionIcons.x, title: labels.remove, disabled: busy, run: () => answer(entry, false, false) },
     ],
   } } }));
   return <View style={styles.row}>
