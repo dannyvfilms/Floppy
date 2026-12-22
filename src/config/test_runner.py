@@ -223,8 +223,33 @@ class _UnrecoveredSubsuites:
         return f"{len(self.indexes)} subsuites whose results were never delivered"
 
 
+def _leave_history_rebuild_queued():
+    """Start and return the patch behind ``TEST_RUN_HISTORY_REFRESH``."""
+    from app.tasks import refresh_history_cache_task as task
+
+    run_now = task.apply_async
+
+    def apply_async(*args, **options):
+        if settings.TEST_RUN_HISTORY_REFRESH:
+            return run_now(*args, **options)
+        return None
+
+    patch = mock.patch.object(task, "apply_async", apply_async)
+    patch.start()
+    return patch
+
+
+def _init_worker(*args, **kwargs):
+    """Set up a worker, including what a spawned one does not inherit."""
+    ParallelTestSuite.init_worker(*args, **kwargs)
+    if multiprocessing.get_start_method() == "spawn":
+        _leave_history_rebuild_queued()
+
+
 class ResilientParallelTestSuite(ParallelTestSuite):
     """``ParallelTestSuite`` that recovers from undelivered worker results."""
+
+    init_worker = _init_worker
 
     def run(self, result):
         """Dispatch, and re-dispatch whatever the pool fails to deliver."""
@@ -584,19 +609,7 @@ class ResilientDiscoverRunner(DiscoverRunner):
         See ``TEST_RUN_HISTORY_REFRESH`` in ``config.test_settings``.
         """
         super().setup_test_environment(**kwargs)
-        from app.tasks import refresh_history_cache_task as task
-
-        run_now = task.apply_async
-
-        def apply_async(*args, **options):
-            if settings.TEST_RUN_HISTORY_REFRESH:
-                return run_now(*args, **options)
-            return None
-
-        self._history_refresh_patch = mock.patch.object(
-            task, "apply_async", apply_async
-        )
-        self._history_refresh_patch.start()
+        self._history_refresh_patch = _leave_history_rebuild_queued()
 
     def teardown_test_environment(self, **kwargs):
         """Put the real task back."""
