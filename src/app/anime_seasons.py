@@ -256,7 +256,7 @@ def _season_options(current_year, current_season):
                 -1,
             )
         )
-        if ANIME_SEASON_MIN_YEAR <= year and f"{year}-{season}" not in listed
+        if year >= ANIME_SEASON_MIN_YEAR and f"{year}-{season}" not in listed
     )
     return options
 
