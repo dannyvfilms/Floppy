@@ -34,7 +34,12 @@ from app.detail_builders import (
     build_book_formats,
     build_detail_link_sections,
 )
-from app.detail_related import enrich_detail_related_cards, enrich_detail_seasons
+from app.detail_related import (
+    enrich_detail_related_cards,
+    enrich_detail_seasons,
+    related_category,
+    supported_related_categories,
+)
 from app.detail_secondary_props import (
     game_group_links,
     genre_library_counts,
@@ -247,7 +252,7 @@ _primitive = primitive
 
 
 def _secondary_detail(
-    metadata, item, source, media_type, route_media_type, viewer, book_formats, *, language,
+    metadata, item, source, media_type, route_media_type, viewer, book_formats, *, language, can_write,
 ):
     """Project the web detail sidebar without rendering HTML or doing writes."""
     authors = []
@@ -339,7 +344,17 @@ def _secondary_detail(
         if media_type == "game"
         else {"franchise": [], "collection": []}
     )
+    from app.services.media_associations import (
+        personal_media_for_item,
+        related_media_detail,
+    )
+    from app.services.video_game_associations import video_game_detail
+
     return {
+        "related_media": related_media_detail(viewer, item) if can_write else None,
+        "personal_media": personal_media_for_item(viewer, item)
+        if can_write and not getattr(viewer, "is_demo", False) else [],
+        "video_game": video_game_detail(viewer, item) if can_write else None,
         "details": _primitive(details),
         "display_details": display_details,
         "labels": sidebar_labels(),
@@ -681,9 +696,9 @@ class DetailPageView(drf_views.APIView):
             youtube_watch_pending = (
                 can_show_youtube_watch and youtube_game_watch.request_game_backfill(viewer, item)
             )
+            watch = youtube_game_watch.cached_watched_for_game(viewer, item) if can_show_youtube_watch else None
             response = Response({
-                "youtube_watch": youtube_game_watch.cached_watched_for_game(viewer, item)
-                if can_show_youtube_watch else None,
+                "youtube_watch": watch,
                 "youtube_watch_pending": youtube_watch_pending,
             })
             response["Cache-Control"] = "private, no-store"
@@ -767,7 +782,7 @@ class DetailPageView(drf_views.APIView):
         metadata = dict(metadata) if isinstance(metadata, dict) else {}
         rt_metadata = (provider_metadata or {}) if detail_type == "season" else metadata
         rt_season_number = season_number if detail_type == "season" else None
-        if item is not None and custom_metadata.provider_edit_fields(item):
+        if item is not None and custom_metadata.locked_fields(item):
             # Edits made on top of a provider display apply here too; the
             # viewer's private field selection below still wins for video.
             metadata = custom_metadata.build_provider_overlay_metadata(metadata, item)
@@ -912,7 +927,7 @@ class DetailPageView(drf_views.APIView):
                     continue
                 cards = [card for entry in _nonempty_list(entries) if (card := _media_card(entry, public_view=public_view, viewer=viewer, can_write=can_write))]
                 if cards:
-                    related_sections.append({"id": key, "label": section_labels.get(key, key.replace("_", " ").title()), "items": cards})
+                    related_sections.append({"id": key, "category": related_category(key, media_type), "label": section_labels.get(key, key.replace("_", " ").title()), "items": cards})
 
         person_rows = _build_detail_person_rows(metadata, item=item)
         people = {
@@ -1153,12 +1168,13 @@ class DetailPageView(drf_views.APIView):
             },
             "secondary": _secondary_detail(
                 metadata, item, source, detail_type, media_type,
-                scope_viewer, book_formats, language=preference_language,
+                scope_viewer, book_formats, language=preference_language, can_write=can_write,
             ),
             "sections": sections,
             "score_chips": _primitive(score_chips),
             "tag_sections": _primitive(tag_sections),
             "related_sections": related_sections,
+            "related_supported_categories": supported_related_categories(media_type),
             "people": people,
             "children": children,
             "providers": providers,

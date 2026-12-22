@@ -377,12 +377,14 @@ class StatisticsOverviewView(drf_views.APIView):
         statistics = _json_safe(data)
         rankings = statistics.get("rankings", {})
         ranked_rows = list(rankings.get("contributorRows", {}).values())
+        ranked_rows.extend(rankings.get("ratingContributorRows", {}).values())
         for group in ("content", "rated"):
             for rows in rankings.get(group, {}).values():
                 ranked_rows.extend(rows)
         for entry in ranked_rows:
-            if entry["image"].startswith("/"):
-                entry["image"] = request.build_absolute_uri(entry["image"])
+            for field in ("image", "landscape"):
+                if isinstance(entry.get(field), str) and entry[field].startswith("/"):
+                    entry[field] = request.build_absolute_uri(entry[field])
         # Media Story artwork follows the same rule as ranking rows.
         story_rows = []
         for observations in (statistics.get("media_story") or {}).get("byScope", {}).values():

@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
-import { RowGroup, GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, GroupNote } from './GroupedRows';
+import { RowGroup, GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, GroupNote, FieldLock } from './GroupedRows';
 import { FormError } from './MediaCardFormControls';
+import { lockedInput, useFieldLocks } from './fieldLocks';
 
 // The Tracking tabs in the iOS grouped-list layout the Collection modal and the Media Details
 // sidebar use. Native only: web keeps the compact form bodies in TrackFormTabs (see the
@@ -54,38 +55,30 @@ function TagsBody({ tab, palette, labels, onTagToggle, onTagCreate }) {
   </View>;
 }
 
-// Shared by the grouped and compact Metadata bodies so both keep the same draft,
-// label and retry behavior. The draft is only replaced when the server sends new
-// editor fields, so a failed save leaves every typed value in place.
+// The draft, locks and retry behavior of the Metadata tab's editor.
 export function useMetadataEditor(tab, onMetadataSave, labels) {
   const editorFields = tab.canEditMetadata && onMetadataSave ? (tab.editorFields || []) : [];
-  const [drafts, setDrafts] = useState(() => Object.fromEntries(
-    editorFields.map(field => [field.name, field.value || '']),
-  ));
+  const { values: drafts, locked, change, toggle } = useFieldLocks(editorFields);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  useEffect(() => {
-    setDrafts(Object.fromEntries((tab.editorFields || []).map(field => [field.name, field.value || ''])));
-  }, [tab.editorFields]);
-  const update = (name, value) => {
-    setDrafts(current => ({ ...current, [name]: value }));
-    setError('');
-    setNotice('');
-  };
+  const clear = () => { setError(''); setNotice(''); };
+  const update = (name, value) => { change(name, value); clear(); };
+  const toggleLock = name => { toggle(name); clear(); };
+  const lockable = Boolean(tab.lockable);
   const save = async () => {
     setBusy(true);
     setError('');
     setNotice('');
     try {
-      await onMetadataSave?.({ ...drafts });
+      await onMetadataSave?.({ ...drafts, ...(lockable ? { locked_fields: lockedInput(locked) } : {}) });
       setNotice(labels.metadataSaved || 'Metadata saved.');
     } catch (cause) {
       setError(cause.message || labels.metadataFailed || "Couldn't save metadata.");
     }
     setBusy(false);
   };
-  return { editorFields, drafts, update, save, busy, error, notice };
+  return { editorFields, drafts, update, save, busy, error, notice, lockable, locked, toggleLock };
 }
 
 function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave }) {
@@ -122,12 +115,14 @@ function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave }) {
     {error ? <FormError message={error} palette={palette} /> : null}
     {editing ? <View style={styles.stack}>
       <RowGroup variant="inset" title={labels.editMetadata || 'Edit metadata'} palette={palette}
-        note={labels.editMetadataHelp || 'Changes apply on top of the provider; unchanged fields keep following it.'}>
+        note={labels.editMetadataHelp || 'Editing a field locks it. Unlock it to follow the provider again.'}>
         {editor.editorFields.map(field => <GroupedTextRow key={field.name} label={field.label}
           value={editor.drafts[field.name] ?? ''} placeholder={field.placeholder || undefined}
           multiline={field.widget === 'textarea'}
           keyboardType={field.widget === 'number' ? 'decimal-pad' : undefined}
           help={field.help || undefined}
+          accessory={editor.lockable ? <FieldLock label={field.label} locked={editor.locked.has(field.name)}
+            palette={palette} onPress={() => editor.toggleLock(field.name)} /> : undefined}
           palette={palette}
           onChangeText={value => editor.update(field.name, value)} />)}
       </RowGroup>

@@ -266,7 +266,7 @@
       <div>
         <h3 class="text-xl font-semibold text-[var(--color-text)]">{% translate "Custom Metadata" %}</h3>
         <p class="text-sm text-[var(--color-text-muted)] mt-1">
-          {% translate "Edits stay on top of the provider shown above; unchanged fields keep following it." %}
+          {% translate "Editing a field locks it. Unlock it to follow the provider again." %}
         </p>
       </div>
 
@@ -463,6 +463,11 @@
       </div>
     </section>
     </div>
+  {% endif %}
+
+  {% if metadata_sections.associations %}
+    {{ metadata_sections.associations|json_script:metadata_sections.associations.propsId }}
+    <div data-metadata-section-root data-props-id="{{ metadata_sections.associations.propsId }}"></div>
   {% endif %}
 
   {% if floppy_record %}

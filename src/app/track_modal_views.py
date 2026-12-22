@@ -521,8 +521,7 @@ def track_tab_labels(context):
             "editMetadata": str(gettext("Edit metadata")),
             "editMetadataHelp": str(
                 gettext(
-                    "Changes apply on top of the provider; unchanged fields keep "
-                    "following it.",
+                    "Editing a field locks it. Unlock it to follow the provider again.",
                 ),
             ),
             "saveMetadata": str(gettext("Save metadata")),
@@ -700,7 +699,7 @@ def track_form_presentation(
     suggestion = date_suggestion or {}
     for field in fields:
         if field["name"] == "score":
-            # The score is picked from 1 to the viewer's scale, like Expo's; the value stays 0-10.
+            # The score is typed on the viewer's scale in tenths, like Expo's; the value stays 0-10.
             field["scaleMax"] = getattr(request.user, "rating_scale_max", 10) or 10
             # A custom scale swaps the picker for a button that opens the criteria modal.
             custom = rating_scales.entry_payload(request.user, media)
@@ -1504,6 +1503,7 @@ def _render_standard_track_modal(
             item=metadata_item,
             prefix="metadata",
         )
+        manual_metadata_form.show_viewer_state(request.user)
 
     can_change_cover = bool(
         metadata_item is not None

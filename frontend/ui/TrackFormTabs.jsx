@@ -4,7 +4,7 @@ import { Icon } from './Icon';
 import { Button } from './Button';
 import { FormError, FormStatus, FormTextField } from './MediaCardFormControls';
 import { SelectField } from './SelectField';
-import { GroupedTabBody, useMetadataEditor } from './TrackTabsGrouped';
+import { GroupedTabBody } from './TrackTabsGrouped';
 
 const DEFAULT_LABELS = {
   general: 'General',
@@ -24,7 +24,7 @@ const DEFAULT_LABELS = {
   artworkFailed: "Couldn't save the artwork.",
   artworkUnavailable: 'Save this item before changing its artwork.',
   editMetadata: 'Edit metadata',
-  editMetadataHelp: 'Changes apply on top of the provider; unchanged fields keep following it.',
+  editMetadataHelp: 'Editing a field locks it. Unlock it to follow the provider again.',
   saveMetadata: 'Save metadata',
   metadataSaved: 'Metadata saved.',
   metadataFailed: "Couldn't save metadata.",
@@ -153,13 +153,11 @@ function TagsBody({ tab, palette, labels, onTagToggle, onTagCreate }) {
   </View>;
 }
 
-function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave }) {
+function MetadataBody({ tab, palette, labels, onArtworkSave }) {
   const [imageUrl, setImageUrl] = useState(tab.imageUrl || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => { setImageUrl(tab.imageUrl || ''); }, [tab.imageUrl]);
-  const editor = useMetadataEditor(tab, onMetadataSave, labels);
-  const editing = editor.editorFields.length > 0;
   return <View style={styles.stack}>
     {(tab.fields || []).map(field => <View key={field.label} style={styles.detailRow}>
       <Text style={[styles.detailLabel, { color: palette.textMuted }]}>{field.label}</Text>
@@ -170,7 +168,7 @@ function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave }) {
         <FormTextField label={labels.artwork} value={imageUrl} editable={Boolean(tab.canEditArtwork)}
           onChangeText={value => { setImageUrl(value); setError(''); }} palette={palette} />
       </View>
-      <Button label={labels.saveArtwork} tone={editing ? 'surface' : 'primary'} busy={busy}
+      <Button label={labels.saveArtwork} busy={busy}
         disabled={busy || !tab.canEditArtwork}
         onPress={async () => {
           setBusy(true);
@@ -185,26 +183,6 @@ function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave }) {
     </View>
     {!tab.canEditArtwork ? <Text style={[styles.help, { color: palette.textMuted }]}>{labels.artworkUnavailable}</Text> : null}
     {error ? <FormError message={error} palette={palette} /> : null}
-    {editing ? <View style={styles.stack}>
-      <Text style={[styles.detailLabel, { color: palette.textMuted }]}>{labels.editMetadata || 'Edit metadata'}</Text>
-      {editor.editorFields.map(field => <FormTextField key={field.name} label={field.label}
-        value={editor.drafts[field.name] ?? ''} placeholder={field.placeholder || undefined}
-        multiline={field.widget === 'textarea'}
-        keyboardType={field.widget === 'number' ? 'decimal-pad' : 'default'}
-        help={field.help || undefined}
-        palette={palette}
-        onChangeText={value => editor.update(field.name, value)} />)}
-      <Text style={[styles.help, { color: palette.textMuted }]}>
-        {labels.editMetadataHelp || 'Changes apply on top of the provider; unchanged fields keep following it.'}
-      </Text>
-      <View style={styles.inline}>
-        <View style={styles.grow} />
-        <Button label={labels.saveMetadata || 'Save metadata'} busy={editor.busy} disabled={editor.busy}
-          onPress={editor.save} palette={palette} />
-      </View>
-      {editor.error ? <FormError message={editor.error} palette={palette} /> : null}
-      {editor.notice ? <Text accessibilityLiveRegion="polite" style={[styles.help, { color: palette.success || palette.text }]}>{editor.notice}</Text> : null}
-    </View> : null}
   </View>;
 }
 
@@ -325,7 +303,7 @@ function TabContent({ tab, palette, labels, handlers }) {
   if (tab.kind === 'tags') return <TagsBody tab={tab} palette={palette} labels={labels}
     onTagToggle={handlers.onTagToggle} onTagCreate={handlers.onTagCreate} />;
   if (tab.kind === 'metadata') return <MetadataBody tab={tab} palette={palette} labels={labels}
-    onArtworkSave={handlers.onArtworkSave} onMetadataSave={handlers.onMetadataSave} />;
+    onArtworkSave={handlers.onArtworkSave} />;
   if (tab.kind === 'collection') return <CollectionBody tab={tab} palette={palette} labels={labels} />;
   if (tab.kind === 'plays') return <PlaysBody tab={tab} palette={palette} labels={labels} />;
   if (tab.kind === 'status-history') return <StatusHistoryBody tab={tab} palette={palette} labels={labels} />;

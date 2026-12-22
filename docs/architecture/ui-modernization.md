@@ -456,6 +456,13 @@ not a promise of parity with every template form. Check required fields, paginat
 errors, ownership and writes against their contract tests before choosing an island.
 HTMX fragments and cache polling endpoints are not portable data contracts.
 
+Native navigation keeps Logout available before the server returns a navigation
+model. The device removes its saved credentials and cancels requests when the
+user signs out. Remote session termination is best effort and has a time limit.
+The authentication entrance retains the address for editing. Network failures
+alone leave the saved session intact so Retry can recover it. Browser logout
+continues to depend on the server clearing its same-origin session cookie.
+
 Keep provider/source/media identity separate from navigation URLs and database row
 identity. Represent dates/timezones, nullable ratings, progress units and repeat or
 session identity explicitly. Preserve server normalization and validation. Avoid

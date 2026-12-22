@@ -1973,6 +1973,127 @@ class PlexWebhookTests(TestCase):
         self.assertEqual(season_item.source, Sources.TVDB.value)
         mock_tvdb_tv_with_seasons.assert_called_with("555002", [1])
 
+    @override_settings(TVDB_API_KEY="test-tvdb-key")
+    @patch("app.providers.tvdb.tv_with_seasons")
+    @patch("app.providers.tmdb.tv_with_seasons")
+    def test_tv_episode_on_tvdb_tracked_show_uses_tvdb_season_metadata(
+        self,
+        mock_tmdb_tv_with_seasons,
+        mock_tvdb_tv_with_seasons,
+    ):
+        """A play on a TVDB-tracked show is matched with TVDB episode ids (#2522).
+
+        The TVDB episode item already carries its TVDB episode id. TMDB names
+        the same episode with a different id, so matching it with TMDB season
+        metadata raised InvalidEpisodeCoordinateError and dropped the play.
+        """
+        tvdb_item = Item.objects.create(
+            media_id="449390",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.TV.value,
+            title="Adults",
+            image="",
+        )
+        tv = TV.objects.create(
+            item=tvdb_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+        )
+        # TVDB genesis links the show's TMDB id, which this event resolves to.
+        ItemProviderLink.objects.create(
+            item=tvdb_item,
+            provider=Sources.TMDB.value,
+            provider_media_id="260458",
+            provider_media_type=MediaTypes.TV.value,
+        )
+        season_item = Item.objects.create(
+            media_id="449390",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.SEASON.value,
+            library_media_type=MediaTypes.SEASON.value,
+            season_number=1,
+            title="Adults",
+            image="",
+        )
+        Season.objects.create(
+            item=season_item,
+            user=self.user,
+            related_tv=tv,
+            status=Status.IN_PROGRESS.value,
+        )
+        episode_item = Item.objects.create(
+            media_id="449390",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            library_media_type=MediaTypes.EPISODE.value,
+            season_number=1,
+            episode_number=2,
+            provider_episode_id="11073832",
+            title="Adults",
+            image="",
+        )
+
+        mock_tmdb_tv_with_seasons.return_value = {
+            "media_id": "260458",
+            "title": "Adults",
+            "image": "",
+            "tvdb_id": "449390",
+            "season/1": {
+                "image": "",
+                "episodes": [
+                    {"episode_number": 2, "id": 6114552, "name": "Spitroast"},
+                ],
+            },
+        }
+        mock_tvdb_tv_with_seasons.return_value = {
+            "media_id": "449390",
+            "title": "Adults",
+            "image": "",
+            "season/1": {
+                "image": "",
+                "episodes": [
+                    {
+                        "episode_number": 2,
+                        "provider_episode_id": "11073832",
+                        "name": "Spit Roast",
+                    },
+                ],
+            },
+        }
+
+        payload = {
+            "event": "media.scrobble",
+            "Metadata": {
+                "type": "episode",
+                "grandparentTitle": "Adults",
+                "title": "Spit Roast",
+                "index": 2,
+                "parentIndex": 1,
+                "Guid": [{"id": "tmdb://6114552"}, {"id": "tvdb://11073832"}],
+            },
+        }
+
+        PlexWebhookProcessor()._handle_tv_episode(
+            "260458",
+            1,
+            2,
+            payload,
+            self.user,
+        )
+
+        mock_tvdb_tv_with_seasons.assert_called_with("449390", [1])
+        self.assertTrue(
+            Episode.objects.filter(item=episode_item, related_season__user=self.user)
+            .exists(),
+        )
+        self.assertFalse(
+            Item.objects.filter(
+                source=Sources.TMDB.value,
+                media_type=MediaTypes.TV.value,
+            ).exists(),
+        )
+
     @patch("app.providers.tmdb.search", return_value={"results": []})
     @patch("app.providers.tmdb.find")
     @patch("app.providers.tmdb.tv_with_seasons")

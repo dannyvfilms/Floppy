@@ -69,6 +69,10 @@ def _href(ctx):
             },
         )
     url = app_tags.media_url(item)
+    # An Up Next card is showing one queued episode, so a click opens that episode.
+    queued = _queued_episode_url(ctx)
+    if queued and not ctx.get("public_view") and not ctx.get("public_list_reference"):
+        return queued
     if ctx.get("public_list_reference"):
         from urllib.parse import quote
 
@@ -76,6 +80,29 @@ def _href(ctx):
     if ctx.get("public_view"):
         return f"{url}?public_view=1"
     return url
+
+
+def _queued_episode(ctx):
+    """Return the episode an Up Next card displays, or None for other cards."""
+    media = ctx.get("media")
+    queue = _safe(media, "next_episode_queue") if ctx.get("show_episode_queue") else None
+    if not queue or queue.get("season_number") is None or queue.get("episode_number") is None:
+        return None
+    return {
+        "media_type": MediaTypes.EPISODE.value,
+        "source": queue["source"],
+        "media_id": queue["media_id"],
+        "season_number": queue["season_number"],
+        "episode_number": queue["episode_number"],
+        "released": bool(queue.get("released")),
+    }
+
+
+def _queued_episode_url(ctx):
+    """Return the queued episode's page for an Up Next card, else an empty string."""
+    if not _queued_episode(ctx):
+        return ""
+    return app_tags.episode_queue_url(ctx.get("item"), ctx.get("media")) or ""
 
 
 def _title(ctx, media_type):
@@ -550,6 +577,8 @@ def _history_info_parts(entry, media_type, history_mode, user):
             {"text": when(played, user), "muted": True},
         ]
     if media_type == MediaTypes.MUSIC.value:
+        if _safe(entry, "music_grouped"):
+            return [{"text": _safe(entry, "time_range_display")}]
         return [
             {"text": _plays_text(plays), "link": True},
             {"text": _safe(entry, "time_range_display"), "muted": True},
@@ -588,6 +617,8 @@ def history_card_model(entry, card_class, history_mode, user, request=None):
         or _safe(entry, "title")
         or ""
     )
+    if _safe(entry, "music_grouped"):
+        title = _safe(entry, "display_title") or title
     poster = _safe(entry, "poster")
     video = media_type == MediaTypes.VIDEO.value
     status = _safe(entry, "status")
@@ -601,7 +632,9 @@ def history_card_model(entry, card_class, history_mode, user, request=None):
             "colorClass": app_tags.status_color(value),
         }
     corner = []
-    if _safe(entry, "runtime_display"):
+    if _safe(entry, "music_grouped"):
+        corner.append({"kind": "runtime-top", "text": _plays_text(_safe(entry, "play_count") or 1)})
+    elif _safe(entry, "runtime_display"):
         corner.append({"kind": "runtime-top", "text": entry["runtime_display"] if isinstance(entry, dict) else entry.runtime_display})
     score = _safe(entry, "score")
     score_text = None
@@ -612,9 +645,12 @@ def history_card_model(entry, card_class, history_mode, user, request=None):
             visible = True
         if visible:
             score_text = str(app_tags.score_display(score, user))
-    lines = [
-        {"join": "plain", "parts": _history_info_parts(entry, media_type, history_mode, user)},
-    ]
+    grouped_music = _safe(entry, "music_grouped")
+    lines = [{
+        "join": "plain",
+        **({"clamp": True} if grouped_music else {}),
+        "parts": _history_info_parts(entry, media_type, history_mode, user),
+    }]
     lines.extend(
         {
             "clamp": True,
@@ -624,7 +660,7 @@ def history_card_model(entry, card_class, history_mode, user, request=None):
                 for part in line["parts"]
             ],
         }
-        for line in card_lines(user, media_type, item, entry)
+        for line in (() if grouped_music else card_lines(user, media_type, item, entry))
     )
     return {
         "mediaType": media_type,
@@ -640,7 +676,7 @@ def history_card_model(entry, card_class, history_mode, user, request=None):
             "source": "primary",
         },
         "title": title,
-        "altTitle": app_tags.alternative_title(item, user),
+        "altTitle": None if _safe(entry, "music_grouped") else app_tags.alternative_title(item, user),
         "statusChip": chip,
         "cornerChips": corner,
         "titleLinks": [],
@@ -740,20 +776,24 @@ def lists_modal_spec(item, target, return_url="", url=None, label_overrides=None
 TONES = {"track": "indigo", "lists": "emerald", "history": "amber", "plan": "indigo", "hide": "rose"}
 
 
-def _history_href(ctx, media_type):
+def _history_href(ctx, media_type, episode=None):
     """Return the History page filtered to this item, as the hover button links."""
     from urllib.parse import quote
 
     item, media = ctx["item"], ctx.get("media")
-    kind = _safe(item, "media_type")
-    media_id = quote(str(_safe(item, "media_id") or ""), safe="")
-    source = quote(str(_safe(item, "source") or ""), safe="")
+    # An Up Next card is a series whose visible content is one episode, so the
+    # History filter follows the episode the way a standalone episode card does.
+    kind = MediaTypes.EPISODE.value if episode else _safe(item, "media_type")
+    source_value = _safe(episode, "source") if episode else _safe(item, "source")
+    media_id = quote(str((_safe(episode, "media_id") if episode else _safe(item, "media_id")) or ""), safe="")
+    source = quote(str(source_value or ""), safe="")
+    season_number = _safe(episode, "season_number") if episode else _safe(item, "season_number")
     base = reverse("history")
     show = _safe(media, "show") or _safe(_safe(media, "tracker"), "show")
     if kind in {MediaTypes.SEASON.value, MediaTypes.EPISODE.value}:
         query = f"media_type={MediaTypes.TV.value}&media_id={media_id}&source={source}"
-        if _safe(item, "season_number"):
-            query += f"&season_number={_safe(item, 'season_number')}"
+        if season_number is not None:
+            query += f"&season_number={season_number}"
     elif kind == MediaTypes.TV.value:
         query = f"media_type={MediaTypes.TV.value}&media_id={media_id}&source={source}"
     elif kind == MediaTypes.PODCAST.value and show:
@@ -763,6 +803,55 @@ def _history_href(ctx, media_type):
     if kind in {MediaTypes.GAME.value, MediaTypes.BOARDGAME.value}:
         query += "&logging_style=sessions"
     return f"{base}?{query}"
+
+
+def _track_action(title, url, vals, target, icon="edit"):
+    """Describe one hover button that opens the shared Track modal."""
+    return {
+        "kind": "modal",
+        "modal": "track",
+        "tone": TONES["track"],
+        "title": title,
+        "icon": file_icon(icon),
+        "url": url,
+        "vals": vals,
+        "target": target,
+    }
+
+
+def _episode_identity(episode):
+    """Return the native write identity for one episode item or queue entry."""
+    return {
+        "mediaType": MediaTypes.EPISODE.value,
+        "source": _safe(episode, "source"),
+        "mediaId": str(_safe(episode, "media_id")),
+        "seasonNumber": _safe(episode, "season_number"),
+        "episodeNumber": _safe(episode, "episode_number"),
+    }
+
+
+def _episode_track_action(episode, return_url, suffix, media_pk=None, target_item=None):
+    """Build the episode card's Track action for a stored or queued episode."""
+    season, number = _safe(episode, "season_number"), _safe(episode, "episode_number")
+    vals = {"return_url": return_url, "episode_number": str(number)}
+    vals.update({"instance_id": str(media_pk)} if media_pk else {"is_create": "1"})
+    action = _track_action(
+        _("Watched") if media_pk else _("Mark watched"),
+        reverse(
+            "track_modal",
+            kwargs={
+                "source": _safe(episode, "source"),
+                "media_type": MediaTypes.EPISODE.value,
+                "media_id": _safe(episode, "media_id"),
+                "season_number": season,
+            },
+        ),
+        vals,
+        f"#{app_tags.component_id('track', target_item or episode, media_pk)}{suffix}",
+    )
+    # Native writes through this identity; the card's own identity stays the series.
+    action["media"] = _episode_identity(episode)
+    return action
 
 
 def card_actions(ctx):
@@ -795,25 +884,13 @@ def card_actions(ctx):
             "icon": file_icon("list-add"),
         }
 
-    def history_button():
+    def history_button(episode=None):
         return {
             "kind": "link",
             "tone": TONES["history"],
             "title": _("View your activity history"),
             "icon": file_icon("history"),
-            "href": _history_href(ctx, media_type),
-        }
-
-    def track_button(title, url, vals, target, icon="edit"):
-        return {
-            "kind": "modal",
-            "modal": "track",
-            "tone": TONES["track"],
-            "title": title,
-            "icon": file_icon(icon),
-            "url": url,
-            "vals": vals,
-            "target": target,
+            "href": _history_href(ctx, media_type, episode),
         }
 
     if mode == "discover":
@@ -854,34 +931,28 @@ def card_actions(ctx):
             )
         items.append(lists_button())
     elif _safe(item, "media_type") == MediaTypes.EPISODE.value:
-        vals = {
-            "return_url": return_url,
-            "episode_number": str(_safe(tracked_item, "episode_number")),
-        }
-        vals.update({"instance_id": str(media_pk)} if media else {"is_create": "1"})
         items.append(
-            track_button(
-                _("Watched") if media else _("Mark watched"),
-                reverse(
-                    "track_modal",
-                    kwargs={
-                        "source": _safe(tracked_item, "source"),
-                        "media_type": "episode",
-                        "media_id": _safe(tracked_item, "media_id"),
-                        "season_number": _safe(tracked_item, "season_number"),
-                    },
-                ),
-                vals,
-                f"#{track_id}",
+            _episode_track_action(
+                tracked_item,
+                return_url,
+                suffix,
+                media_pk if media else None,
+                target_item=item,
             ),
         )
         items.extend([lists_button(), history_button()])
     else:
+        queued = _queued_episode(ctx)
         home = {"home_row_id": str(row)} if row else {}
-        if show:
+        if queued and queued["released"]:
+            # The card shows this episode, so its Track action edits the episode,
+            # not the series. Unreleased episodes keep the series action because
+            # there is no episode row to write yet.
+            items.append(_episode_track_action(queued, return_url, suffix))
+        elif show:
             target = f"#podcast-show-track-modal-{show.id}-{media_pk}{f'-home-{row}' if row else ''}"
             items.append(
-                track_button(
+                _track_action(
                     _("Edit tracking"),
                     reverse("podcast_show_track_modal", args=[show.id]),
                     {"return_url": return_url, **home},
@@ -890,7 +961,7 @@ def card_actions(ctx):
             )
         elif album:
             items.append(
-                track_button(
+                _track_action(
                     _("Edit tracking"),
                     reverse("album_track_modal", args=[album.id]),
                     {"return_url": return_url, **home},
@@ -899,7 +970,7 @@ def card_actions(ctx):
             )
         elif artist:
             items.append(
-                track_button(
+                _track_action(
                     _("Edit tracking"),
                     reverse("artist_track_modal", args=[artist.id]),
                     {"return_url": return_url, **home},
@@ -911,14 +982,14 @@ def card_actions(ctx):
             if media:
                 vals["instance_id"] = str(media_pk)
             items.append(
-                track_button(
+                _track_action(
                     _("Add to tracker"),
                     app_tags.media_view_url("track_modal", tracked_item),
                     vals,
                     f"#{track_id}",
                 ),
             )
-        items.extend([lists_button(), history_button()])
+        items.extend([lists_button(), history_button(queued)])
 
     overlay_href = (
         _safe(media, "card_tile_url")
@@ -977,7 +1048,11 @@ def history_actions(entry, history_mode, user, request):
     media_id = quote(str(_safe(item, "media_id") or ""), safe="")
     source = quote(str(_safe(item, "source") or ""), safe="")
     show = _safe(entry, "show")
-    if media_type == MediaTypes.MUSIC.value and _safe(entry, "album"):
+    if _safe(entry, "music_grouped") and _safe(entry, "album"):
+        query = f"album={_safe(_safe(entry, 'album'), 'id')}"
+    elif media_type == MediaTypes.MUSIC.value and media_id and source:
+        query = f"media_type={media_type}&media_id={media_id}&source={source}"
+    elif media_type == MediaTypes.MUSIC.value and _safe(entry, "album"):
         album = entry["album"] if isinstance(entry, dict) else entry.album
         query = f"album={_safe(album, 'id')}"
     elif media_type == MediaTypes.PODCAST.value and show:
@@ -1020,6 +1095,7 @@ def history_actions(entry, history_mode, user, request):
             },
             {
                 "kind": "link",
+                **({"modal": "activity"} if media_type == MediaTypes.MUSIC.value else {}),
                 "tone": "amber",
                 "title": _("View your activity history"),
                 "icon": file_icon("history"),

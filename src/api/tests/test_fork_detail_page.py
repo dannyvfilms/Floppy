@@ -250,7 +250,7 @@ class DetailPageTests(FloppyApiTestCase):
         item = self.items_by_type[MediaTypes.MOVIE.value][0]
         item.manual_metadata = {
             "genres": ["Comedy", "Satire"],
-            "_provider_edit_fields": ["genres"],
+            "_locked_fields": ["genres"],
         }
         item.save(update_fields=["manual_metadata"])
         response = self.client.get(
@@ -415,6 +415,8 @@ class DetailPageTests(FloppyApiTestCase):
         self.assertEqual(body["artwork"]["gallery"]["video"]["key"], "trailer-id")
         self.assertEqual(body["synopsis"], "A full synopsis.")
         self.assertEqual(body["related_sections"][0]["label"], "Recommendations")
+        self.assertEqual(body["related_sections"][0]["category"], "recommendations")
+        self.assertIn("collections", body["related_supported_categories"])
         self.assertEqual(body["related_sections"][0]["items"][0]["model"]["title"], "Related Movie")
 
     @patch(

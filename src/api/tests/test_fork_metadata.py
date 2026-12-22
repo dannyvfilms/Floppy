@@ -183,7 +183,7 @@ class ItemMetadataTests(FloppyApiTestCase):
         comic.refresh_from_db()
         self.assertEqual(comic.title, "Fables: Deluxe")
         self.assertEqual(
-            comic.manual_metadata[custom_metadata.PROVIDER_EDIT_FIELDS_KEY],
+            comic.manual_metadata[custom_metadata.LOCKED_FIELDS_KEY],
             ["title"],
         )
 

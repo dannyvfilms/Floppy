@@ -63,7 +63,7 @@ class ProviderMetadataEditTests(TestCase):
         self.assertEqual(self.comic.title, "Fables: Deluxe Edition")
         self.assertEqual(self.comic.genres, ["Fantasy", "Drama"])
         self.assertEqual(
-            self.comic.manual_metadata[custom_metadata.PROVIDER_EDIT_FIELDS_KEY],
+            self.comic.manual_metadata[custom_metadata.LOCKED_FIELDS_KEY],
             ["genres", "title"],
         )
         self.assertEqual(self.comic.manual_metadata["genres"], ["Fantasy", "Drama"])
@@ -96,7 +96,7 @@ class ProviderMetadataEditTests(TestCase):
         self.comic.refresh_from_db()
         self.assertIn(
             "synopsis",
-            self.comic.manual_metadata[custom_metadata.PROVIDER_EDIT_FIELDS_KEY],
+            self.comic.manual_metadata[custom_metadata.LOCKED_FIELDS_KEY],
         )
         merged = custom_metadata.build_provider_overlay_metadata(
             {"title": "Fabulas", "synopsis": "Spanish publication."}, self.comic
@@ -128,7 +128,7 @@ class ProviderMetadataEditTests(TestCase):
             MetadataFieldOverride.objects.filter(user=self.user).exists()
         )
         self.assertNotIn(
-            custom_metadata.PROVIDER_EDIT_FIELDS_KEY,
+            custom_metadata.LOCKED_FIELDS_KEY,
             movie_item.manual_metadata or {},
         )
 
@@ -187,4 +187,71 @@ class ProviderMetadataEditTests(TestCase):
         self.assertTrue(response.context["can_edit_custom_metadata"])
         self.assertIsNotNone(response.context["manual_metadata_form"])
         self.assertContains(response, "Custom Metadata")
-        self.assertContains(response, "on top of the provider shown above")
+        self.assertContains(response, "Editing a field locks it")
+
+    def test_a_refresh_cannot_overwrite_a_locked_column(self):
+        self._post(self.comic, {"metadata-title": "Fables", "metadata-genres": "Drama"})
+        item = Item.objects.get(pk=self.comic.pk)
+        item.title = "Provider title"
+        item.genres = ["Provider genre"]
+        item.save(update_fields=["title", "genres"])
+        item.title = "Provider title"
+        item.save()
+
+        item.refresh_from_db()
+        self.assertEqual((item.title, item.genres), ("Fables", ["Drama"]))
+
+    def test_locking_without_editing_pins_the_current_value(self):
+        self._post(self.comic, {"metadata-locked_fields": "synopsis"})
+        item = Item.objects.get(pk=self.comic.pk)
+        item.synopsis = "Rewritten by a refresh."
+        item.save(update_fields=["synopsis"])
+
+        item.refresh_from_db()
+        self.assertEqual(item.synopsis, "Spanish publication.")
+
+    def test_unlocking_hands_the_field_back_to_the_provider(self):
+        self._post(self.comic, {"metadata-title": "Fables"})
+        self._post(
+            self.comic,
+            {"metadata-title": "Fables", "metadata-locked_fields": ""},
+        )
+        item = Item.objects.get(pk=self.comic.pk)
+        self.assertEqual(custom_metadata.locked_fields(item), [])
+        self.assertNotIn("title", item.manual_metadata)
+        item.title = "Provider title"
+        item.save(update_fields=["title"])
+
+        item.refresh_from_db()
+        self.assertEqual(item.title, "Provider title")
+
+    def test_unlocking_a_video_title_drops_only_this_viewers_value(self):
+        movie = Item.objects.create(
+            media_id="27",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Provider Movie",
+            image="https://example.com/poster.jpg",
+        )
+        Movie.objects.create(item=movie, user=self.user, status=Status.PLANNING.value)
+        self._post(movie, {"metadata-title": "My Title"})
+        state = custom_metadata.editor_state(movie, self.user)
+        self.assertEqual(state["values"]["title"], "My Title")
+        self.assertIn("title", state["locked"])
+
+        self._post(
+            movie, {"metadata-title": "My Title", "metadata-locked_fields": ""}
+        )
+        self.assertFalse(MetadataFieldOverride.objects.filter(field="title").exists())
+
+    def test_a_chosen_cover_replaces_a_locked_one(self):
+        self._post(self.comic, {"metadata-locked_fields": "image_url"})
+        item = Item.objects.get(pk=self.comic.pk)
+        url = "https://example.com/chosen.jpg"
+        item.image = url
+        item.save(
+            update_fields=["image", *custom_metadata.follow_chosen_image(item, url)]
+        )
+
+        item.refresh_from_db()
+        self.assertEqual(item.image, url)

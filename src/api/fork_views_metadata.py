@@ -380,7 +380,12 @@ class ItemImageView(drf_views.APIView):
 
         if item.image != image_url:
             item.image = image_url
-            item.save(update_fields=["image"])
+            item.save(
+                update_fields=[
+                    "image",
+                    *custom_metadata.follow_chosen_image(item, image_url),
+                ]
+            )
         return Response(
             {"id": item.id, "image": item.image},
             status=HTTP.OK,
@@ -408,7 +413,7 @@ class ItemMetadataView(drf_views.APIView):
         if custom_metadata.supports_custom_metadata(item):
             # The editable specs and current values behind PATCH on this route,
             # for clients (the apps' Metadata tab) that edit in place.
-            payload["editor"] = custom_metadata.editor_payload(item)
+            payload["editor"] = custom_metadata.editor_payload(item, viewer)
         return Response(payload, status=HTTP.OK, headers=PRIVATE_METADATA_HEADERS)
 
     def patch(self, request, item_id):

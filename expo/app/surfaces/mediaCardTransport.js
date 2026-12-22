@@ -343,10 +343,12 @@ async function loadMetadataTab(identity) {
   ]);
   const itemId = detail.id || null;
   let editorFields = [];
+  let lockable = false;
   if (itemId) {
     try {
       const projection = await request(`/api/v1/metadata/items/${encodeURIComponent(itemId)}/`);
       editorFields = (projection && projection.editor && projection.editor.fields) || [];
+      lockable = Boolean(projection && projection.editor && projection.editor.lockable);
     } catch {
       editorFields = [];
     }
@@ -358,6 +360,7 @@ async function loadMetadataTab(identity) {
     canEditArtwork: Boolean(detail.tracked && detail.id),
     canEditMetadata: Boolean(itemId && editorFields.length),
     editorFields,
+    lockable,
     floppy: full ? floppyModel(full, getActiveAuthSession()?.serverUrl) : null,
   };
 }

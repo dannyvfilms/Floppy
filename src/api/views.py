@@ -27,7 +27,13 @@ from rest_framework import views as drf_views
 from rest_framework.response import Response
 
 from api.sync_projection import serialize_sync_episodes
-from app import backdrops, history_cache, local_covers, metadata_utils
+from app import (
+    backdrops,
+    custom_metadata,
+    history_cache,
+    local_covers,
+    metadata_utils,
+)
 from app.activity_builders import (
     _get_game_lengths_refresh_lock,
     _queue_game_lengths_refresh,
@@ -2821,7 +2827,9 @@ class MediaSyncView(drf_views.APIView):
                 )
             else:
                 item_fields["image"] = local_covers.provider_image_update(item_fields["image"])
-                Item.objects.filter(pk=item.pk).update(**item_fields)
+                Item.objects.filter(pk=item.pk).update(
+                    **{**item_fields, **custom_metadata.locked_columns(item)}
+                )
                 item.refresh_from_db()
 
             sync_warnings, _preferred_provider_synced = enrich_synced_item(
@@ -4186,7 +4194,9 @@ class MediaSeasonSyncView(drf_views.APIView):
                 )
             else:
                 item_fields["image"] = local_covers.provider_image_update(item_fields["image"])
-                Item.objects.filter(pk=item.pk).update(**item_fields)
+                Item.objects.filter(pk=item.pk).update(
+                    **{**item_fields, **custom_metadata.locked_columns(item)}
+                )
                 item.refresh_from_db()
 
             sync_warnings, _preferred_provider_synced = enrich_synced_item(

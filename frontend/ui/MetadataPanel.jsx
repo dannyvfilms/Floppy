@@ -2,15 +2,17 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { actionIcons } from './actionIcons';
 import { Button } from './Button';
-import { RowGroup, GroupedRow, GroupHeading, GroupedSelectRow, GroupedTextRow, GroupNote, Explanation } from './GroupedRows';
+import { RowGroup, GroupedRow, GroupHeading, GroupedSelectRow, FieldLock, GroupedTextRow, GroupNote, Explanation } from './GroupedRows';
 import { DateTimePicker } from './DateTimePicker';
+import { RelatedMediaRow } from './DetailSecondary';
 
 // One section of the Tracking window's Metadata tab, built from the same grouped-card rows as
 // the Collection tab and the Media Details sidebar. Props only: the platform adapter owns the
 // values, the saving and whatever fills the search results.
 export function MetadataSection({
   model, values = {}, onChange, onSubmit, busy = false, query = '', onQuery, onSearchFocus,
-  results, linkProps, palette, variant,
+  results, linkProps, palette, variant, onRemoveAssociation, onPersonalAction,
+  locked, onToggleLock,
 }) {
   const muted = { color: palette.textMuted };
 
@@ -18,24 +20,31 @@ export function MetadataSection({
     const icon = spec.icon ? actionIcons[spec.icon] : undefined;
     const change = value => onChange?.(spec.name, value);
     const key = spec.name || spec.href || spec.label;
+    const lock = model.lockInput && locked
+      ? <FieldLock label={spec.label} locked={locked.has(spec.name)} palette={palette}
+        onPress={() => onToggleLock?.(spec.name)} /> : undefined;
     let control;
     if (spec.type === 'link') {
       return <GroupedRow key={key} icon={icon} label={spec.label} chevron palette={palette}
         linkProps={linkProps?.(spec.href)} />;
     }
-    if (spec.type === 'value') {
+    if (spec.type === 'association') {
+      control = <GroupedRow icon={icon} label={spec.label} value={spec.value} palette={palette} wrap
+        accessory={<Button label={spec.removeLabel || 'Remove'} tone="surface" palette={palette}
+          disabled={busy} onPress={() => onRemoveAssociation?.(spec)} />} />;
+    } else if (spec.type === 'value') {
       control = <GroupedRow icon={icon} label={spec.label} value={spec.value} palette={palette} />;
     } else if (spec.type === 'select') {
       control = <GroupedSelectRow icon={icon} label={spec.label} value={values[spec.name] ?? ''}
         options={spec.options} onChange={({ target }) => change(target.value)} filter popover palette={palette} />;
     } else if (spec.type === 'date') {
-      control = <GroupedRow icon={icon} label={spec.label} palette={palette}>
+      control = <GroupedRow icon={icon} label={spec.label} accessory={lock} palette={palette}>
         <DateTimePicker value={values[spec.name] ?? ''} onChange={change} palette={palette} />
       </GroupedRow>;
     } else {
       control = <GroupedTextRow icon={icon} label={spec.label} required={spec.required}
         multiline={spec.type === 'multiline'} value={values[spec.name] ?? ''} placeholder={spec.placeholder}
-        keyboardType={spec.type === 'number' ? 'decimal-pad' : undefined} onChangeText={change}
+        keyboardType={spec.type === 'number' ? 'decimal-pad' : undefined} onChangeText={change} accessory={lock}
         palette={palette} />;
     }
     if (!spec.help) return React.cloneElement(control, { key });
@@ -53,6 +62,9 @@ export function MetadataSection({
     </View>
     {model.rows?.length ? <RowGroup palette={palette} variant={variant}>
       {model.rows.map(row)}
+    </RowGroup> : null}
+    {model.relatedMedia && onPersonalAction ? <RowGroup palette={palette} variant={variant}>
+      <RelatedMediaRow initial={model.relatedMedia} palette={palette} onAction={onPersonalAction} />
     </RowGroup> : null}
     {model.note ? <GroupNote palette={palette}>{model.note}</GroupNote> : null}
     {model.submit ? <View style={styles.actions}>

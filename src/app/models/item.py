@@ -825,6 +825,9 @@ class Item(CalendarTriggerMixin, models.Model):
             if value is None:
                 setattr(self, field_name, {})
 
+        if not self._state.adding:
+            self._hold_locked_fields(update_fields)
+
         if (
             self.pk
             and not self._state.adding
@@ -840,6 +843,17 @@ class Item(CalendarTriggerMixin, models.Model):
             )
         else:
             super().save(*args, **kwargs)
+
+    def _hold_locked_fields(self, update_fields):
+        """Keep locked fields' columns, whichever refresh is writing them."""
+        from app import custom_metadata
+
+        guarded = custom_metadata.LOCKABLE_COLUMNS
+        if update_fields is not None and guarded.isdisjoint(update_fields):
+            return
+        for column, value in custom_metadata.locked_columns(self).items():
+            if update_fields is None or column in update_fields:
+                setattr(self, column, value)
 
     @transaction.atomic
     def delete(self, *args, **kwargs):

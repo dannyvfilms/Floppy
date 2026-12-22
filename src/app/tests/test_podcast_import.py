@@ -35,6 +35,7 @@ class ResolveShowMetadataTests(SimpleTestCase):
             {
                 "description": "From iTunes.",
                 "website_url": "https://example.com/show",
+                "genres": ["Technology"],
             },
             "https://example.com/feed.xml",
         )

@@ -1057,6 +1057,12 @@ paths:
           type: string
         description: Filter music entries by an implied (derived) genre name.
       - in: query
+        name: layout
+        schema:
+          type: string
+        description: '`grid` groups music listens by album and day. Omit or use `list`
+          for individual plays.'
+      - in: query
         name: limit
         schema:
           type: integer
@@ -1228,6 +1234,12 @@ paths:
         name: implied_genre
         schema:
           type: string
+      - in: query
+        name: layout
+        schema:
+          type: string
+        description: '`grid` groups music listens by album and day. Omit or use `list`
+          for individual plays.'
       - in: query
         name: logging_style
         schema:

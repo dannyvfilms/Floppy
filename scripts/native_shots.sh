@@ -17,6 +17,7 @@ count=0
 if [ -z "${FLOPPY_ANDROID_ONLY:-}" ] && command -v xcrun >/dev/null 2>&1; then
   while IFS='|' read -r udid name; do
     [ -n "$udid" ] || continue
+    [ -z "${FLOPPY_IOS_ONLY:-}" ] || [ "$udid" = "$FLOPPY_IOS_ONLY" ] || continue
     slug=$(printf '%s' "$name" | tr -c 'A-Za-z0-9' '-' | sed 's/-*$//')
     # A folded Duo may expose a black primary display. Target its active
     # screen without changing which display the other simulators capture.
@@ -29,7 +30,7 @@ if [ -z "${FLOPPY_ANDROID_ONLY:-}" ] && command -v xcrun >/dev/null 2>&1; then
   done < <(xcrun simctl list devices booted | sed -nE 's/^ *(.*) \(([0-9A-F-]{36})\) \(Booted\).*/\2|\1/p')
 fi
 
-if command -v adb >/dev/null 2>&1; then
+if [ -z "${FLOPPY_IOS_ONLY:-}" ] && command -v adb >/dev/null 2>&1; then
   while read -r serial state _; do
     [ "$state" = device ] || continue
     [ -z "${FLOPPY_ANDROID_ONLY:-}" ] || [ "$serial" = "$FLOPPY_ANDROID_ONLY" ] || continue

@@ -732,6 +732,22 @@ class ListenBrainzAuthenticationScheme(OpenApiAuthenticationExtension):
         }
 
 
+class PlaybackSurfaceAuthenticationScheme(OpenApiAuthenticationExtension):
+    """Describe the revocable, device-only playback surface credential."""
+
+    target_class = "api.fork_views_playback_surface.SurfaceDeviceAuthentication"
+    name = "playbackSurface"
+
+    def get_security_definition(self, _auto_schema):
+        """Return the authorization header used by registered devices."""
+        return {
+            "type": "apiKey",
+            "in": "header",
+            "name": "Authorization",
+            "description": "Device credential in the form `PlaybackSurface <credential>`.",
+        }
+
+
 class StatusFieldExtension(OpenApiSerializerFieldExtension):
     """Describe the real wire format of StatusField for OpenAPI generation."""
 

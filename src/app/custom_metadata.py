@@ -605,6 +605,10 @@ RELEASE_DATE_DETAIL_KEYS = (
 )
 
 IMAGE_FIELD_NAME = "image_url"
+LOCKABLE_COLUMNS = frozenset(
+    {"image", "synopsis", "release_datetime", "runtime_minutes"}
+    | {spec.item_attr for spec in FIELD_SPECS.values() if spec.item_attr}
+)
 
 
 def supports_custom_metadata(item_or_source, media_type: str | None = None) -> bool:
@@ -860,13 +864,18 @@ def detail_value_for_item(item, field_name: str, fallback_details: dict | None =
     return str(value).strip() if value not in (None, "") else ""
 
 
-PROVIDER_EDIT_FIELDS_KEY = "_provider_edit_fields"
+# Fields a person locked (editing one locks it). A locked field keeps its value
+# through provider refreshes; unlocking hands it back to the provider.
+LOCKED_FIELDS_KEY = "_locked_fields"
+# Form/API key listing every field that should be locked after a save. Absent
+# means "leave the locks alone".
+LOCKS_INPUT = "locked_fields"
 
 
-def provider_edit_fields(item) -> list[str]:
+def locked_fields(item) -> list[str]:
     """Return the field names explicitly edited while a provider was displayed."""
     payload = _manual_metadata_map(item)
-    marked = payload.get(PROVIDER_EDIT_FIELDS_KEY)
+    marked = payload.get(LOCKED_FIELDS_KEY)
     if not isinstance(marked, list):
         return []
     allowed = {spec.name for spec in field_specs_for_media_type(item.media_type)}
@@ -875,7 +884,7 @@ def provider_edit_fields(item) -> list[str]:
 
 def edited_title(item):
     """Return this item's provider-overlay title, or None when it has none."""
-    if "title" not in provider_edit_fields(item):
+    if "title" not in locked_fields(item):
         return None
     value = _manual_metadata_map(item).get("title")
     return value or None
@@ -890,7 +899,7 @@ def build_provider_overlay_metadata(base_metadata: dict, item) -> dict:
     Marked values are read from the manual payload directly, so a later
     provider sync rewriting the Item columns cannot clobber an edit.
     """
-    marked = provider_edit_fields(item)
+    marked = locked_fields(item)
     if not marked:
         return dict(base_metadata or {})
     merged = dict(base_metadata or {})
@@ -935,11 +944,117 @@ def build_provider_overlay_metadata(base_metadata: dict, item) -> dict:
     return merged
 
 
-def editor_payload(item) -> dict:
+def private_field_names(item) -> dict[str, str]:
+    """Map editor fields to the per-viewer override that stores them on videos."""
+    return {
+        "title": "title",
+        "episode_title": "title",
+        "season_title": "title",
+        "synopsis": "description",
+        IMAGE_FIELD_NAME: "episode_thumbnail"
+        if item.media_type == MediaTypes.EPISODE.value
+        else "poster",
+        "release_date": "release_date",
+        "start_date": "release_date",
+        "first_air_date": "release_date",
+        "air_date": "release_date",
+    }
+
+
+def _private_overrides(item, viewer) -> dict:
+    """Return this viewer's private values, keyed by editor field name."""
+    from app.models import MetadataFieldOverride
+    from app.services.floppy_identity import identity_for_item
+
+    identity = identity_for_item(item)
+    if identity is None:
+        return {}
+    stored = dict(
+        MetadataFieldOverride.objects.filter(
+            user=viewer, identity=identity
+        ).values_list("field", "value")
+    )
+    names = {spec.name for spec in field_specs_for_media_type(item.media_type)}
+    return {
+        name: stored[field]
+        for name, field in private_field_names(item).items()
+        if name in names and field in stored
+    }
+
+
+def uses_custom_display(item, viewer) -> bool:
+    """Return whether no provider refresh can reach what this viewer sees."""
+    from app.models import MetadataProviderPreference, Sources
+
+    return item.source == Sources.MANUAL.value or (
+        MetadataProviderPreference.objects.filter(
+            item=item, user=viewer, provider=Sources.MANUAL.value
+        ).exists()
+    )
+
+
+def editor_state(item, viewer) -> dict:
+    """Return the current values and locks the editor shows this viewer."""
+    values = {
+        spec.name: initial_value_for_field(item, spec.name)
+        for spec in field_specs_for_media_type(item.media_type)
+    }
+    lockable = not uses_custom_display(item, viewer)
+    locked = set()
+    if lockable:
+        private = _private_overrides(item, viewer)
+        values.update(private)
+        locked = set(locked_fields(item)) | set(private)
+    return {"values": values, "lockable": lockable, "locked": locked}
+
+
+def locked_columns(item) -> dict:
+    """Return the Item columns that locked fields pin, with their values."""
+    payload = _manual_metadata_map(item)
+    details = _manual_detail_map(item)
+    columns = {}
+    for name in locked_fields(item):
+        spec = FIELD_SPECS[name]
+        if name == IMAGE_FIELD_NAME:
+            columns["image"] = payload.get("image") or settings.IMG_NONE
+            continue
+        if spec.detail_key in RELEASE_DATE_DETAIL_KEYS:
+            columns["release_datetime"] = helpers.extract_release_datetime(
+                {"details": details}
+            )
+        column = "synopsis" if name == "synopsis" else spec.item_attr
+        if name == "genres":
+            column, value = "genres", payload.get("genres")
+        elif spec.top_level_key in payload:
+            value = payload[spec.top_level_key]
+        else:
+            value = details.get(spec.detail_key)
+        if not column:
+            continue
+        if _is_empty_value(value):
+            value = [] if spec.list_value else ""
+        columns[column] = value
+        if name == "runtime":
+            columns["runtime_minutes"] = (
+                parse_runtime_to_minutes(str(value)) if value else None
+            )
+    return columns
+
+
+def follow_chosen_image(item, url) -> list[str]:
+    """Move a locked artwork field to the picture a person just chose."""
+    if IMAGE_FIELD_NAME not in locked_fields(item):
+        return []
+    item.manual_metadata = {**item.manual_metadata, "image": url}
+    return ["manual_metadata"]
+
+
+def editor_payload(item, viewer) -> dict:
     """Return the editable field specs and current values for API clients."""
+    state = editor_state(item, viewer)
     fields = []
     for spec in field_specs_for_media_type(item.media_type):
-        value = initial_value_for_field(item, spec.name)
+        value = state["values"][spec.name]
         fields.append(
             {
                 "name": spec.name,
@@ -949,9 +1064,10 @@ def editor_payload(item) -> dict:
                 "placeholder": spec.placeholder,
                 "help": spec.help_text,
                 "required": spec.required,
+                "locked": spec.name in state["locked"],
             }
         )
-    return {"fields": fields}
+    return {"fields": fields, "lockable": state["lockable"]}
 
 
 def build_manual_detail_payload(
@@ -1134,6 +1250,16 @@ class ManualMetadataForm(forms.Form):
             for spec in field_specs_for_media_type(item.media_type):
                 self.initial[spec.name] = initial_value_for_field(item, spec.name)
 
+    lockable = False
+    locked_names = frozenset()
+
+    def show_viewer_state(self, viewer):
+        """Fill the form with what this viewer sees, and which fields are locked."""
+        state = editor_state(self.item, viewer)
+        self.initial.update(state["values"])
+        self.lockable = state["lockable"]
+        self.locked_names = state["locked"]
+
     def _clean_field_value(self, spec: CustomMetadataFieldSpec):
         value = self.cleaned_data.get(spec.name)
         if spec.list_value:
@@ -1166,10 +1292,10 @@ class ManualMetadataForm(forms.Form):
         )
         self._assign_item_value("runtime_minutes", runtime_minutes, update_fields)
 
-    def save(self, *, field_names=None, provider_edit=False):
+    def save(self, *, field_names=None, lock=False, release=()):
         """Merge only the supplied shared fields into the current catalog snapshot.
 
-        With ``provider_edit``, the saved names are also recorded in the
+        With ``lock``, the saved names are also recorded in the
         payload marker so the provider display can overlay exactly those
         fields (see ``build_provider_overlay_metadata``).
         """
@@ -1179,12 +1305,18 @@ class ManualMetadataForm(forms.Form):
             field_names = {
                 name for name in self.fields if self.add_prefix(name) in self.data
             }
-        if not field_names:
+        if not field_names and not release:
             return []
 
         payload = dict(_manual_metadata_map(self.item))
         details = dict(_manual_detail_map(self.item))
         update_fields = []
+        for name in release:
+            spec = FIELD_SPECS[name]
+            payload.pop(spec.top_level_key, None)
+            details.pop(spec.detail_key, None)
+            if name == "genres":
+                payload.pop("genres", None)
         for name in field_names:
             spec = FIELD_SPECS[name]
             value = self._clean_field_value(spec)
@@ -1213,12 +1345,11 @@ class ManualMetadataForm(forms.Form):
 
         if details or "details" in payload:
             payload["details"] = details
-        if provider_edit:
-            marked = payload.get(PROVIDER_EDIT_FIELDS_KEY)
-            marked = marked if isinstance(marked, list) else []
-            payload[PROVIDER_EDIT_FIELDS_KEY] = sorted(
-                set(marked) | set(field_names)
-            )
+        if lock or release:
+            marked = set(payload.get(LOCKED_FIELDS_KEY) or [])
+            if lock:
+                marked |= set(field_names)
+            payload[LOCKED_FIELDS_KEY] = sorted(marked - set(release))
         self._assign_item_value("manual_metadata", payload, update_fields)
         if any(
             FIELD_SPECS[name].detail_key in RELEASE_DATE_DETAIL_KEYS
@@ -1237,30 +1368,17 @@ def save_metadata_form_for_viewer(form, viewer):
     """Route each submitted field to its current private or shared scope atomically."""
     from django.core.exceptions import ValidationError
 
-    from app.models import Item, MetadataProviderPreference, Sources
+    from app.models import Item
     from app.services.floppy_identity import identity_for_item
-    from app.services.metadata_fields import write_metadata_override
+    from app.services.metadata_fields import (
+        clear_metadata_override,
+        write_metadata_override,
+    )
     from app.services.sync_lock import run_catalog_write
 
     def save():
         item = Item.objects.select_for_update().get(pk=form.item.pk)
         form.item = item
-        identity = identity_for_item(item)
-        custom_display = item.source == Sources.MANUAL.value or (
-            MetadataProviderPreference.objects.filter(
-                item=item,
-                user=viewer,
-                provider=Sources.MANUAL.value,
-            ).exists()
-        )
-
-        def submitted_changed(name):
-            spec = FIELD_SPECS[name]
-            cleaned = form._clean_field_value(spec)
-            current = _normalize_stored_value(
-                _get_item_field_value(item, spec), spec
-            )
-            return cleaned != current
 
         def require_shared_title():
             if (
@@ -1271,55 +1389,66 @@ def save_metadata_form_for_viewer(form, viewer):
                 message = "Enter a title for shared metadata."
                 raise ValidationError(message)
 
-        if not identity and item.media_type not in {
+        if uses_custom_display(item, viewer):
+            require_shared_title()
+            return form.save()
+
+        identity = identity_for_item(item)
+        # Non-video titles have no permanent address for private overrides, so
+        # every field of theirs is shared.
+        video = identity or item.media_type in {
             "movie",
             "tv",
             "season",
             "episode",
             "anime",
-        }:
-            # Non-video titles have no permanent address for private
-            # overrides, so every field is shared. On a provider display
-            # only the fields actually changed are saved and marked, so
-            # the rest keep following the provider.
-            require_shared_title()
-            if custom_display:
-                return form.save()
-            shared = [
-                name
-                for name in form.fields
-                if form.add_prefix(name) in form.data and submitted_changed(name)
-            ]
-            return form.save(field_names=shared, provider_edit=True)
-        if custom_display:
-            require_shared_title()
-            return form.save()
-
-        private_names = {
-            "title": "title",
-            "episode_title": "title",
-            "season_title": "title",
-            "synopsis": "description",
-            IMAGE_FIELD_NAME: "episode_thumbnail"
-            if item.media_type == MediaTypes.EPISODE.value
-            else "poster",
-            "release_date": "release_date",
-            "start_date": "release_date",
-            "first_air_date": "release_date",
-            "air_date": "release_date",
         }
+        private_names = private_field_names(item) if video else {}
+        private = _private_overrides(item, viewer) if video else {}
+        locked = set(locked_fields(item)) | set(private)
+        names = {spec.name for spec in field_specs_for_media_type(item.media_type)}
+        raw = form.data.get(form.add_prefix(LOCKS_INPUT))
+        if raw is None:
+            wanted = None
+        else:
+            listed = raw if isinstance(raw, list) else str(raw).split(",")
+            wanted = names & set(listed)
+        released = set() if wanted is None else locked - wanted
+        pinned = set() if wanted is None else wanted - locked
+
+        submitted = [n for n in form.fields if form.add_prefix(n) in form.data]
+        for name in pinned - set(submitted):
+            form.cleaned_data[name] = initial_value_for_field(item, name)
+
+        def changed_by_viewer(name):
+            spec = FIELD_SPECS[name]
+            current = private.get(name, _get_item_field_value(item, spec))
+            return form._clean_field_value(spec) != _normalize_stored_value(
+                current, spec
+            )
+
+        # An untouched field must not freeze the provider value: only edits and
+        # explicit locks are saved, and both lock the field.
+        keep = [n for n in submitted if n not in released and changed_by_viewer(n)]
+        keep += [n for n in sorted(pinned) if n not in keep]
+        if not video and "title" in keep and not form.cleaned_data["title"]:
+            message = "Enter a title for shared metadata."
+            raise ValidationError(message)
+
         changed = []
         shared = []
-        for name in form.fields:
-            if form.add_prefix(name) not in form.data:
-                continue
-            if not submitted_changed(name):
-                # Provider-backed edit: an untouched field must not freeze
-                # the provider value into a private override or the marker.
-                continue
+        for name in sorted(released):
+            field = private_names.get(name)
+            if field and name in private:
+                clear_metadata_override(identity, viewer, field)
+                changed.append(field)
+        for name in keep:
             if field := private_names.get(name):
                 if identity is None:
-                    message = "A permanent title address is needed to save a private display field."
+                    message = (
+                        "A permanent title address is needed to save a private "
+                        "display field."
+                    )
                     raise ValidationError(message)
                 write_metadata_override(
                     identity, viewer, field, form._clean_field_value(FIELD_SPECS[name])
@@ -1327,6 +1456,10 @@ def save_metadata_form_for_viewer(form, viewer):
                 changed.append(field)
             else:
                 shared.append(name)
-        return changed + form.save(field_names=shared, provider_edit=True)
+        return changed + form.save(
+            field_names=shared,
+            lock=True,
+            release=[n for n in released if n not in private_names],
+        )
 
     return run_catalog_write(save, "save scoped metadata fields")
