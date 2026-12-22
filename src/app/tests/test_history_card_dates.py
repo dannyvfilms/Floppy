@@ -175,7 +175,7 @@ class HistoryCardDateTests(TestCase):
             self.assertEqual([line["text"] for line in lines], [self._expected(record)])
 
     def test_music_and_podcast_history_cards_show_the_dates(self):
-        """Grouped music uses its latest play record; podcasts read the history row."""
+        """Music and podcast history cards use their play dates."""
         self._add_music_and_podcast()
         for media_type, record in (
             (MediaTypes.MUSIC.value, self.music),

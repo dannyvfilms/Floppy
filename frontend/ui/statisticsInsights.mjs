@@ -156,6 +156,10 @@ export function activityInsight(insights, selected, { totalMinutes, rangeDays })
   };
 }
 
+export function formatRating(value, digits = 1) {
+  return Number(value).toLocaleString(undefined, { maximumFractionDigits: digits, useGrouping: false });
+}
+
 export function ratingInsight(insights, selected) {
   const types = insights?.types || {};
   const kinds = selectedKinds(insights, selected);
@@ -163,9 +167,18 @@ export function ratingInsight(insights, selected) {
   const distribution = rows => labels.map((_, index) => sum(rows.map(kind => types[kind].distribution?.[index])));
   const rated = kinds.filter(kind => number(types[kind].scoreCount) > 0);
   const scored = sum(rated.map(kind => types[kind].scoreCount));
+  const exact = new Map();
+  for (const kind of kinds) {
+    for (const [value, count] of types[kind].exactScores || []) exact.set(value, (exact.get(value) || 0) + count);
+  }
+  const scaleMax = insights?.scaleMax || 10;
+  // Old snapshots only have integer buckets; the cache version prevents their
+  // use for new distributions. Never label truncated buckets as exact scores.
+  const values = new Set([...Array.from({ length: scaleMax + 1 }, (_, index) => index), ...exact.keys()]);
+  const bars = exact.size ? [...values].sort((a, b) => a - b).map(value => ({ value, count: exact.get(value) || 0 })) : [];
   return {
     labels,
-    scaleMax: insights?.scaleMax || 10,
+    scaleMax, bars,
     scored,
     unrated: Math.max(0, sum(kinds.map(kind => types[kind].total)) - scored),
     distribution: distribution(kinds),
@@ -177,6 +190,93 @@ export function ratingInsight(insights, selected) {
       average: (types[kind].scoreSum / types[kind].scoreCount).toFixed(1),
       distribution: distribution([kind]),
     })).sort((a, b) => b.average - a.average || b.count - a.count) : [],
+  };
+}
+
+function normalizeStreak(streak = {}, liveFallback = false) {
+  const latest = streak.latest_activity || '';
+  return {
+    current: number(streak.current_streak),
+    currentStart: streak.current_streak_start || '',
+    currentEnd: streak.current_streak_end || '',
+    longest: number(streak.longest_streak),
+    longestStart: streak.longest_streak_start || '',
+    longestEnd: streak.longest_streak_end || '',
+    latest,
+    activeDays: number(streak.active_days),
+    live: streak.live === undefined ? liveFallback : Boolean(streak.live),
+    rangeStart: streak.range_start || '',
+    rangeEnd: streak.range_end || '',
+  };
+}
+
+function normalizeStreakRow(row, live) {
+  return {
+    key: row.key,
+    kind: row.kind,
+    grouping: row.grouping || '',
+    title: row.title || '',
+    image: row.image || '',
+    landscape: row.landscape || '',
+    href: row.href || '',
+    detail: row.detail || '',
+    typeLabel: row.type_label || '',
+    ...normalizeStreak(row, live),
+  };
+}
+
+export function streakInsight(insights, selected = [], summary = {}) {
+  const streaks = insights?.streaks || {};
+  const byType = streaks.by_type || {};
+  const kinds = (selected.length ? selected : Object.keys(byType)).filter(kind => byType[kind]);
+  const live = Boolean(streaks.range?.live ?? summary?.streakLive);
+  const types = kinds.map(kind => {
+    const item = byType[kind] || {};
+    const streak = normalizeStreak(item.streak, live);
+    const rankings = {};
+    for (const [grouping, rows] of Object.entries(item.rankings || {})) {
+      rankings[grouping] = (rows || []).map(row => normalizeStreakRow(row, live));
+    }
+    return {
+      kind,
+      label: item.label || kind,
+      singularLabel: item.singular_label || item.label || kind,
+      color: item.color || '',
+      grouping: item.grouping || '',
+      groupings: (item.groupings || []).map(group => ({ ...group })),
+      rankings,
+      contentCount: number(item.content_count),
+      ...streak,
+    };
+  }).filter(type => type.longest > 0 || type.current > 0 || type.activeDays > 0)
+    .sort((a, b) => b.current - a.current || b.longest - a.longest
+      || b.longestEnd.localeCompare(a.longestEnd) || a.label.localeCompare(b.label));
+  const topContent = (streaks.top_content || [])
+    .filter(row => kinds.includes(row.kind))
+    .map(row => normalizeStreakRow(row, live))
+    .sort((a, b) => b.longest - a.longest
+      || b.longestEnd.localeCompare(a.longestEnd) || a.kind.localeCompare(b.kind)
+      || a.key.localeCompare(b.key));
+  return {
+    available: Object.keys(byType).length > 0 || Boolean(streaks.overall),
+    live,
+    rangeStart: streaks.range?.start || '',
+    rangeEnd: streaks.range?.end || '',
+    overall: {
+      current: number(summary?.currentStreak),
+      currentStart: summary?.currentStreakStart || '',
+      currentEnd: summary?.currentStreakEnd || '',
+      longest: number(summary?.longestStreak),
+      longestStart: summary?.longestStreakStart || '',
+      longestEnd: summary?.longestStreakEnd || '',
+      latest: summary?.latestActivity || '',
+      activeDays: number(summary?.activeDayCount),
+      live,
+      rangeStart: streaks.range?.start || '',
+      rangeEnd: streaks.range?.end || '',
+    },
+    types,
+    topContent,
   };
 }
 
@@ -204,4 +304,20 @@ export function statusInsight(insights, selected) {
       };
     }).sort((a, b) => b.total - a.total),
   };
+}
+
+// Navigation state for the streak sheet (C-SHEET-NAV): a single selected media type opens drilled in,
+// and the presenter's title follows the drilled-into type.
+export function initialStreakKind(model) {
+  const selected = model.mediaTypes?.selected || [];
+  if (selected.length !== 1) return null;
+  const { types } = streakInsight(model.insights, selected, model.summary || {});
+  return types.some(type => type.kind === selected[0]) ? selected[0] : null;
+}
+
+export function streakDrilldown(model, kind) {
+  if (!kind) return null;
+  const { types } = streakInsight(model.insights, model.mediaTypes?.selected || [], model.summary || {});
+  const type = types.find(item => item.kind === kind);
+  return type ? { type, title: `${type.singularLabel} Streaks` } : null;
 }

@@ -114,21 +114,21 @@ function chunks(items, size) {
   return result;
 }
 
-function Stepper({ label, value, onStep, palette, earlierLabel, laterLabel, style }) {
+function Stepper({ label, value, onStep, palette, earlierLabel, laterLabel, vertical }) {
   return (
-    <View style={[styles.stepper, style]}>
+    <View style={[styles.stepper, vertical && styles.verticalStepper]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={earlierLabel}
         onPress={() => onStep(-1)}
         style={({ pressed }) => [
-          styles.stepperButton,
+          styles.stepperButton, vertical && styles.verticalButton,
           { borderColor: palette.border, backgroundColor: pressed ? palette.surfaceMuted : palette.surface },
         ]}
       >
         <Text style={[styles.stepperGlyph, { color: palette.textSecondary }]}>-</Text>
       </Pressable>
-      <View style={styles.stepperValue}>
+      <View style={vertical ? styles.verticalValue : styles.stepperValue}>
         <Text style={[styles.stepperLabel, { color: palette.textMuted }]}>{label}</Text>
         <Text style={[styles.stepperNumber, { color: palette.text }]}>{value}</Text>
       </View>
@@ -137,7 +137,7 @@ function Stepper({ label, value, onStep, palette, earlierLabel, laterLabel, styl
         accessibilityLabel={laterLabel}
         onPress={() => onStep(1)}
         style={({ pressed }) => [
-          styles.stepperButton,
+          styles.stepperButton, vertical && styles.verticalButton,
           { borderColor: palette.border, backgroundColor: pressed ? palette.surfaceMuted : palette.surface },
         ]}
       >
@@ -193,6 +193,7 @@ export function DateTimePicker({
   markerDays = [],
   activityIntensity = {},
   inline = false,
+  timeOnly = false,
   presets = false,
   initialViewDate = '',
   selectableDays = null,
@@ -466,7 +467,7 @@ export function DateTimePicker({
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={inline ? undefined : styles.panelContent}
             >
-              {view === 'days' ? (
+              {!timeOnly && view === 'days' ? (
                 <View>
                   <View style={styles.navRow}>
                     <Pressable
@@ -584,7 +585,7 @@ export function DateTimePicker({
                 </View>
               ) : null}
 
-              {view === 'months' ? (
+              {!timeOnly && view === 'months' ? (
                 <View>
                   <View style={styles.navRow}>
                     <Pressable
@@ -666,7 +667,7 @@ export function DateTimePicker({
                 </View>
               ) : null}
 
-              {view === 'years' ? (
+              {!timeOnly && view === 'years' ? (
                 <View>
                   <View style={styles.navRow}>
                     <Pressable
@@ -756,12 +757,12 @@ export function DateTimePicker({
               ) : null}
 
               {trackTime ? (
-                <View style={[styles.section, { borderTopColor: palette.border }]}>
+                <View style={timeOnly ? undefined : [styles.section, { borderTopColor: palette.border }]}>
                   <Text style={[styles.sectionLabel, { color: palette.textMuted }]}>
                     {labels.time}
                   </Text>
                   <View style={styles.timeRow}>
-                    <Stepper
+                    <Stepper vertical={timeOnly}
                       label={labels.hour}
                       value={displayHour(baseTime.hour, use12Hour)}
                       earlierLabel={labels.earlierHour}
@@ -772,7 +773,7 @@ export function DateTimePicker({
                       }
                     />
                     <Text style={[styles.timeColon, { color: palette.textMuted }]}>:</Text>
-                    <Stepper
+                    <Stepper vertical={timeOnly}
                       label={labels.minute}
                       value={String(baseTime.minute).padStart(2, '0')}
                       earlierLabel={labels.earlierMinute}
@@ -781,7 +782,7 @@ export function DateTimePicker({
                       onStep={amount => changeTime({ minute: stepMinute(baseTime.minute, amount) })}
                     />
                     <Text style={[styles.timeColon, { color: palette.textMuted }]}>:</Text>
-                    <Stepper
+                    <Stepper vertical={timeOnly}
                       label={labels.second}
                       value={String(baseTime.second).padStart(2, '0')}
                       earlierLabel={labels.earlierSecond}
@@ -1064,6 +1065,9 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     overflow: 'hidden',
   },
+  verticalStepper: { flexDirection: 'column-reverse' },
+  verticalButton: { width: '100%', minHeight: 48 },
+  verticalValue: { alignItems: 'center', paddingVertical: 8 },
   stepperButton: {
     width: 26,
     minHeight: 36,

@@ -2,19 +2,31 @@ import React from 'react';
 import { View } from 'react-native';
 import { BottomSheet } from '@expo/ui';
 import { Button, Host, NavigationStack, RNHostView, ScrollView, Toggle, Toolbar, ToolbarItem } from '@expo/ui/swift-ui';
-import { ignoreSafeArea, toggleStyle } from '@expo/ui/swift-ui/modifiers';
+import { disabled, ignoreSafeArea, interactiveDismissDisabled, toggleStyle } from '@expo/ui/swift-ui/modifiers';
 import { useVerticalBarEdgeIOS } from 'expo-status-bar';
 import { useDevicePose } from '../data/useDevicePose';
+import { NavigableSheetScrollView } from '../../../frontend/ui/SheetCard';
 
 // The iOS sheet header may place its close control in the Duo's system rail;
 // its body reapplies the app's safe-area insets separately.
 const horizontal = ignoreSafeArea({ regions: 'container', edges: 'horizontal' });
 const bottom = ignoreSafeArea({ regions: 'container', edges: 'bottom' });
-export function SheetContainer({ modifiers = [], ...props }) {
-  return <BottomSheet {...props} modifiers={[horizontal, ...modifiers]} />;
+export function SheetContainer({ modifiers = [], dismissGuarded = false, preventInteractiveDismiss = false, ...props }) {
+  // A guarded editor (dirty or pending) must route every dismissal through
+  // its own request handler, so the system swipe is disabled while guarded
+  // instead of silently discarding the draft behind the sheet. The caller
+  // keeps this stable for the whole presentation (editor toolbar sheets):
+  // toggling sheet modifiers mid-presentation rebuilds the host view and
+  // breaks touch handling in the body under @expo/ui.
+  const guard = dismissGuarded || preventInteractiveDismiss ? [interactiveDismissDisabled({ disabled: true })] : [];
+  return <BottomSheet {...props} modifiers={[horizontal, ...guard, ...modifiers]} />;
 }
 // A SwiftUI scroll view keeps its offset when the sheet changes detents on iOS.
-export function SheetBodyScrollView({ children, contentContainerStyle, testID }) {
+export function SheetBodyScrollView({ children, contentContainerStyle, testID, navigation, back }) {
+  // Navigable Statistics sheets restore the parent offset on Back. SwiftUI's
+  // scroll host does not expose that offset to the React presentation.
+  if (navigation) return <NavigableSheetScrollView back={back} testID={testID} style={{ flex: 1 }}
+    contentContainerStyle={contentContainerStyle} nestedScrollEnabled>{children}</NavigableSheetScrollView>;
   return <Host style={{ flex: 1 }}>
     <ScrollView testID={testID}>
       <RNHostView matchContents={{ vertical: true }}>
@@ -34,7 +46,7 @@ export function useNativeSheetClose(insets) {
 // railItems ({ value, label, icon }) become one group of rail buttons beside the close button,
 // the way Calendar groups Filters and Settings. When the rail is too short (a half-height sheet)
 // the system folds the last ones into its own "..." menu in the same group.
-export function SheetHost({ nativeClose, onClose, railItems, railValue, onRailChange, children, ...props }) {
+export function SheetHost({ nativeClose, onClose, railItems, railValue, onRailChange, railButtons = [], children, ...props }) {
   const rail = Boolean(nativeClose && onClose && railItems?.length);
   if (!nativeClose || !onClose) return <RNHostView {...props} modifiers={[horizontal]}>{children}</RNHostView>;
   // Inside the NavigationStack the body would also stop above the bottom safe area, leaving a
@@ -59,6 +71,10 @@ export function SheetHost({ nativeClose, onClose, railItems, railValue, onRailCh
       {[...(rail ? railItems : [])].reverse().map(item => <ToolbarItem key={item.value} placement="primaryAction">
         <Toggle label={item.label} systemImage={item.icon} isOn={item.value === railValue}
           onIsOnChange={() => onRailChange?.(item.value)} modifiers={[toggleStyle('button')]} />
+      </ToolbarItem>)}
+      {railButtons.map(item => <ToolbarItem key={item.key} placement="primaryAction">
+        <Button label={item.label} systemImage={item.systemImage} onPress={item.onPress}
+          modifiers={item.disabled ? [disabled(true)] : undefined} />
       </ToolbarItem>)}
     </Toolbar.Content>
   </Toolbar></NavigationStack>;

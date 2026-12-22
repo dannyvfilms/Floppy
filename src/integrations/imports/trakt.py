@@ -905,12 +905,20 @@ class TraktMetadataResolverMixin:
             return self._item_memo[memo_key]
 
         existing = list(app.models.Item.objects.filter(**item_kwargs))
-        if existing:
-            item = next(
-                (item for item in existing if item.library_media_type == desired_bucket),
-                existing[0],
-            )
-        else:
+        item = next(
+            (item for item in existing if item.library_media_type == desired_bucket),
+            None,
+        )
+        # A grouped-anime show only adopts anime-bucket seasons (TV._completed),
+        # so borrowing a 'season'-bucket Item here leaves it unrecognised and
+        # finishing the show creates a second active Season (#2476).
+        anime_season = (
+            media_type == MediaTypes.SEASON.value
+            and desired_bucket == MediaTypes.ANIME.value
+        )
+        if item is None and existing and not anime_season:
+            item = existing[0]
+        if item is None:
             item = self._find_preferred_provider_item(
                 media_type, tmdb_id, season_number, desired_bucket,
             )

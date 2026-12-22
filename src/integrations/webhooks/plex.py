@@ -9,6 +9,7 @@ from app.log_safety import exception_summary, mapping_keys, presence_map, safe_u
 from app.models import MediaTypes, Sources, Status
 from app.providers.services import cached_provider_reads
 from app.services import music_scrobble
+from app.services.completion import select_preferred_activity_entry
 from app.services.episode_evidence import record_server_observation
 from app.services.sync_lock import state_transaction
 from integrations import external_references, plex_audiobook_sync
@@ -1110,20 +1111,23 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
             },
         )
 
-        # Get or create movie instance
-        movie_instance, created = app.models.Movie.objects.get_or_create(
-            item=movie_item,
-            user=user,
-            defaults={
-                "status": Status.COMPLETED.value,
-                "progress": 1,
-            },
-        )
-
-        # Update rating (Plex is master, overwrites existing)
-        # Skip an unchanged score: a redelivered event must not
-        # add a history row (webhook-delivery.md, "Redelivery").
-        if movie_instance.score != rating:
+        # A rewatched movie has one Movie row per play. Rate the one the web UI
+        # and Jellyfin pick, and create a row only when none exists.
+        entries = app.models.Movie.objects.filter(item=movie_item, user=user)
+        movie_instance = select_preferred_activity_entry(entries)
+        created = movie_instance is None
+        if created:
+            app.models.Movie.objects.create(
+                item=movie_item,
+                user=user,
+                status=Status.COMPLETED.value,
+                progress=1,
+                score=rating,
+            )
+        elif movie_instance.score != rating:
+            # Plex is master, overwrites existing. Skip an unchanged score:
+            # a redelivered event must not add a history row
+            # (webhook-delivery.md, "Redelivery").
             movie_instance.score = rating
             movie_instance.save(update_fields=["score"])
 
@@ -1386,10 +1390,9 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
             )
 
             # Only remove rating from existing instances
-            movie_instance = app.models.Movie.objects.filter(
-                item=movie_item,
-                user=user,
-            ).first()
+            movie_instance = select_preferred_activity_entry(
+                app.models.Movie.objects.filter(item=movie_item, user=user),
+            )
 
             if movie_instance:
                 if movie_instance.score is not None:

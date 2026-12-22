@@ -103,7 +103,6 @@ function PreferencesAdapter({ host }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const values = useMemo(() => ({
-    activity_history_view: host.dataset.activityHistoryView,
     duration_format: host.dataset.durationFormat,
     week_start_day: host.dataset.weekStartDay,
     rating_scale: host.dataset.ratingScale,
@@ -197,6 +196,8 @@ function Adapter({ props }) {
       highlightGoals: props.highlightGoals || {},
       highlightCardWidth,
       rankings: props.rankings,
+      mediaStory: props.mediaStory,
+      activity: props.activity,
       insights: props.insights,
       rankingRange: props.rankingRange,
       mediaTypes: { selected: selectedTypes },
@@ -213,6 +214,17 @@ function Adapter({ props }) {
   }
 
   const translate = window.gettext || (message => message);
+  // Saved through the same form post as the preferences sheet.
+  function saveActivityChoice(key, value) {
+    const form = document.querySelector('[data-statistics-preferences-root]')?.dataset;
+    if (!form?.saveUrl) return;
+    fetch(form.saveUrl, {
+      method: 'POST',
+      headers: { 'X-CSRFToken': form.csrf },
+      body: new URLSearchParams({ [key]: value }),
+      keepalive: true,
+    }).catch(failure => console.warn('Statistics choice could not be saved', failure));
+  }
   return <StatisticsView
     title=""
     subtitle=""
@@ -231,8 +243,13 @@ function Adapter({ props }) {
         hoursShort: translate('hrs'),
         highlightsTitle: translate('Your Highlights'),
         highlightsCopy: translate('Standouts from your library this period.'),
+        title: translate('Your Media Story'),
+        copy: translate('Patterns in what held your attention over time.'),
+        emptyPeriod: translate('No activity'),
+        showPeriod: translate('Show story for'),
       }}
-      onSelectHighlight={openHighlight} />} />;
+      onSelectHighlight={openHighlight}
+      onActivityPreference={saveActivityChoice} />} />;
 }
 
 export function mountStatisticsSummary(host, props) {

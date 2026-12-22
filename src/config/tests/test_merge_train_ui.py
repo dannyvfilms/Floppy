@@ -448,8 +448,7 @@ class PublishTests(GitCase):
         with (
             patch.object(ui, "check_current", lambda *_: None),
             patch.object(ui, "_auth_env", lambda _t: {}),
-            patch.object(ui, "_comment") as comment,
-            patch.object(ui, "_delete_comment"),
+            patch.object(ui, "_finish_comment") as comment,
             patch.object(
                 ui, "publish_one", side_effect=[ui.RefreshError("boom"), "#1 refreshed"]
             ),
@@ -458,5 +457,11 @@ class PublishTests(GitCase):
         self.assertTrue(failed)
         self.assertEqual(len(lines), 2)
         self.assertIn(
-            f"merge-train-ui:{'a' * 40}:{'b' * 40}:failed", comment.call_args.args[2]
+            f"merge-train-ui-v2:{'a' * 40}:{'b' * 40}:failed", comment.call_args_list[0].args[2]
         )
+
+    def test_status_update_does_not_overwrite_a_newer_attempt(self):
+        entry = {"number": 1, "head": "a" * 40, "base": "b" * 40, "started_comment": "42"}
+        with patch.object(ui, "_gh_json", return_value={"body": "a newer status"}) as gh:
+            ui._finish_comment("o/r", entry, "failed")
+        self.assertEqual(gh.call_count, 1)
