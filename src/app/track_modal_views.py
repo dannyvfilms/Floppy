@@ -521,7 +521,7 @@ def track_tab_labels(context):
             "editMetadata": str(gettext("Edit metadata")),
             "editMetadataHelp": str(
                 gettext(
-                    "Locked fields ignore provider updates.",
+                    "Tap a lock to stop provider updates.",
                 ),
             ),
             "saveMetadata": str(gettext("Save metadata")),

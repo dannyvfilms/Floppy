@@ -122,7 +122,7 @@ function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave }) {
     </>}
     {editing ? <View style={styles.stack}>
       <RowGroup variant="inset" title={labels.editMetadata || 'Edit metadata'} palette={palette}
-        note={labels.editMetadataHelp || 'Locked fields ignore provider updates.'}>
+        intro={labels.editMetadataHelp || 'Tap a lock to stop provider updates.'}>
         {editor.editorFields.map(field => <GroupedTextRow key={field.name} label={field.label}
           value={editor.drafts[field.name] ?? ''} placeholder={field.placeholder || undefined}
           multiline={field.widget === 'textarea'}
