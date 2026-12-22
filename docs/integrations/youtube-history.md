@@ -112,7 +112,9 @@ move it. Floppy stores it as the play's position:
 - only for the video's newest day, because YouTube keeps one position per video;
 - never backwards;
 - never over a position a scrobbler reported;
-- and marks finite videos completed at 80%. A live edge cannot establish completion.
+- and marks the video completed at 80%. A livestream, or a replay that reached
+  the end faster than it could have played, is not completed. Home's In Progress
+  shelf leaves such a visit out; the library still lists it.
 
 ### Duplicates
 
@@ -223,19 +225,31 @@ discovered plays. Synthetic display timestamps never train the profile.
 Importers skip video-days recorded as deleted. A new direct playback report can
 track that day again.
 
-Elapsed playback takes priority over a reported position. A reported position
-can supply a watch-time proxy for an ordinary finite video. History marks
-inferred time with the estimate marker, including uncapped positions.
-Statistics continues to include estimates in combined totals. Seeking and
-rewatching can make position differ from elapsed time. Changed positions from
-existing syncs are retained with their observation times and format. Plausible
-changes can support a longer watch. A live edge cannot establish elapsed time.
-Shorts and isolated live visits use available viewing context and personal
-habits, with unknown time when evidence is insufficient. A plausible published
-runtime can count when no position or
-later start is available. For extreme, active live or
-uncertain archived runtimes, use nearby evidence or leave time unknown when the
-evidence is insufficient. Shorts routes, player broadcast flags and an explicit
+Elapsed playback takes priority over a reported position. Everything else is an
+estimate, and History marks it with `~`. Statistics adds estimates into its
+totals. Each sync keeps a position that changed, with the time it was seen and
+the format the video had then. A play is estimated from the first of these that
+applies:
+
+- **Movement between syncs.** Movement slow enough to have been played counts in
+  full. A larger jump counts for no more than the time that passed. On a
+  livestream or its replay such a jump counts for nothing, because the bar can
+  sit at the live edge.
+- **The position already on the bar** when the video was first seen. After a
+  sustained watch on an earlier day only the new part counts. A single early
+  position the day before, such as an autoplay preview, takes nothing away.
+- **A livestream with no timing** counts as one swipe when it arrived in the same
+  sync as mostly Shorts. YouTube lists a day's Shorts apart from its other
+  videos, so list order cannot show that a stream came up between two of them.
+- **A Short with no timing** counts for the share of a Short the viewer usually
+  watches, or its length until there are enough samples. The usual number of
+  seconds is not used: it would cut a long Short to the length of a short one.
+  While the length is still being looked up the time is unknown.
+- **The published runtime** of an ordinary video with no position or later start.
+
+A livestream watched for an hour and one passed in a second can look identical in
+the history. When nothing around it helps, its time stays unknown.
+Shorts routes, YouTube's live badge, player broadcast flags and an explicit
 broadcast end distinguish known content formats without an additional request.
 When the source does not identify the format, it stays unknown.
 

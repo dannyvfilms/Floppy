@@ -367,6 +367,13 @@ def refresh_game_tag(item_id):
         video_format_service.record(
             item, formats[0], video_format_service.SOURCE_PLAYER_RESPONSE,
         )
+    if existing is None or (runtime and runtime != stored):
+        # Settle recent estimates that were made before the length or format
+        # was known. The duration sweep picks these up on its next run.
+        VideoPlay.objects.filter(
+            video__item=item, observed_seconds__isnull=True,
+            created_at__gte=timezone.now() - timedelta(days=1),
+        ).exclude(duration_evidence=[]).update(estimated_seconds=None, duration_evidence=[])
     if runtime and runtime != stored:
         from app import history_cache, statistics_sync
 

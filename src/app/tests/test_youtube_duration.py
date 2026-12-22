@@ -84,28 +84,150 @@ class YouTubeDurationTests(TestCase):
         entries = process_history_entries(play.video.history.all(), MediaTypes.VIDEO, 1, self.user)
         entries = annotate_video_history(entries, play.video, self.user)
         descriptions = [change["description"] for entry in entries for change in entry["changes"]]
-        self.assertEqual(sum("YouTube position observed" in text for text in descriptions), 3)
-        self.assertIn("Estimated watch time: 195 seconds (changes in YouTube position)", descriptions)
+        self.assertEqual(sum("YouTube showed" in text for text in descriptions), 3)
+        self.assertIn("Watched about 3:15, based on how far it moved between syncs", descriptions)
 
     def test_unused_sync_window_does_not_become_watch_time(self):
         results = {1: (360, ["runtime"]), 2: (None, ["unknown"])}
-        _share_budget(results, [1, 2], {2}, 900, "sync_window", {2})
+        _share_budget(results, [1, 2], {2}, 900, "sync_window")
         self.assertEqual(results[2], (None, ["unknown"]))
 
     def test_live_visit_cannot_become_full_archive_from_metadata_alone(self):
         play = self.play("live-visit", 60000, kind="archive", from_history_sync=True, progress=60000)
-        play._position_samples = [SimpleNamespace(video_format="live")]
+        play._position_samples = [SimpleNamespace(video_format="live", percent=100, runtime_seconds=60000, observed_at=self.start)]
         from app.services.youtube_duration import estimate_day
         seconds, evidence = estimate_day([play], [play], [], {})[play.pk]
         self.assertIsNone(seconds)
         self.assertEqual(evidence, ["unknown"])
 
-    def test_short_without_timing_does_not_assume_full_runtime(self):
-        play = self.play("short-swipe", 98, kind="short", from_history_sync=True)
-        from app.services.youtube_duration import estimate_day
-        seconds, evidence = estimate_day([play], [play], [], {})[play.pk]
-        self.assertIsNone(seconds)
-        self.assertEqual(evidence, ["unknown"])
+    def sync_window(self, minutes=0, width=15):
+        end = self.start + timedelta(minutes=minutes)
+        return {"window_start": end - timedelta(minutes=width), "window_end": end, "from_history_sync": True}
+
+    def observe(self, play, *samples, kind="unknown", runtime=None):
+        """Record ``(minutes after start, percent)`` positions."""
+        for minutes, percent in samples:
+            YouTubePositionObservation.objects.create(
+                play=play, observed_at=self.start + timedelta(minutes=minutes), percent=percent,
+                runtime_seconds=runtime or play.video.length_seconds, video_format=kind,
+            )
+
+    def shorts_run(self, runtime, gap, count=12):
+        """Takeout Shorts started every ``gap`` seconds, two days earlier."""
+        for i in range(count):
+            self.play(f"run-{runtime}-{gap}-{i}", runtime, i * gap - 2 * 86400, kind="short", takeout=True)
+
+    def test_short_without_habits_uses_its_length(self):
+        play = self.play("short", 98, kind="short", from_history_sync=True)
+        self.reconcile(play)
+        self.assertEqual(self.duration(play), 98)
+        self.assertEqual(play.duration_evidence, ["runtime"])
+
+    def test_long_short_is_not_cut_to_the_usual_seconds_between_shorts(self):
+        """Watching 30 second Shorts to the end says nothing against a 98 second one."""
+        self.shorts_run(runtime=30, gap=32)
+        play = self.play("long-short", 98, kind="short", from_history_sync=True)
+        self.reconcile(play)
+        self.assertEqual(self.duration(play), 98)
+        self.assertEqual(play.duration_evidence, ["profile_completion"])
+
+    def test_viewer_who_swipes_gets_part_of_a_short(self):
+        self.shorts_run(runtime=60, gap=15)
+        play = self.play("swiped", 60, kind="short", from_history_sync=True)
+        self.reconcile(play)
+        self.assertEqual(self.duration(play), 15)
+
+    def test_short_waits_for_its_length_instead_of_guessing(self):
+        self.shorts_run(runtime=30, gap=32)
+        play = self.play("no-length", 0, from_history_sync=True)
+        Item.objects.filter(pk=play.video.item_id).update(video_format="short")
+        self.reconcile(play)
+        self.assertIsNone(self.duration(play))
+
+    def test_live_visit_synced_with_shorts_counts_as_a_swipe(self):
+        """Order cannot place it: YouTube lists all of a day's Shorts first."""
+        window = self.sync_window()
+        observed = {"history_day": self.start.date(), "history_observed_at": self.start}
+        for i in range(9):
+            self.play(f"short-{i}", 30 + i, kind="short", history_order=i + 1, **window, **observed)
+        live = self.play("live", 0, kind="live", history_order=24, **window, **observed)
+        self.reconcile(live)
+        self.assertEqual(self.duration(live), 34)
+        self.assertEqual(live.duration_evidence, ["nearby_shorts"])
+
+    def test_live_visit_among_long_videos_is_not_a_swipe(self):
+        window = self.sync_window()
+        self.play("long", 400, kind="regular", **window)
+        live = self.play("live", 0, kind="live", **window)
+        self.reconcile(live)
+        self.assertIsNone(self.duration(live))
+
+    def test_long_watch_does_not_take_the_shorts_time_from_its_first_window(self):
+        window = self.sync_window()
+        film = self.play("film", 4200, progress=4200, history_day=self.start.date(), **window)
+        self.observe(film, (0, 10), (15, 32), (30, 53), (45, 75), (60, 96))
+        short = self.play("short", 60, kind="short", **window)
+        self.reconcile(film, short)
+        self.assertEqual(self.duration(film), 4032)
+        self.assertEqual(self.duration(short), 60)
+
+    def test_long_watch_first_seen_before_samples_keeps_its_position(self):
+        """A play synced before positions were kept must not shrink as it goes on."""
+        play = self.play("upgrade-day", 3600, progress=3240, from_history_sync=True,
+                         history_day=self.start.date())
+        self.observe(play, (0, 83))
+        self.reconcile(play)
+        before = self.duration(play)
+        self.observe(play, (15, 90))
+        self.reconcile(play)
+        self.assertGreaterEqual(self.duration(play), 3240)
+        self.assertLessEqual(before, self.duration(play))
+
+    def test_skipping_ahead_counts_no_more_than_the_time_that_passed(self):
+        play = self.play("skipped", 3600, progress=3420, history_day=self.start.date(), **self.sync_window())
+        self.observe(play, (0, 5), (15, 95))
+        self.reconcile(play)
+        self.assertEqual(self.duration(play), 180 + 900)
+
+    def test_replay_that_jumps_to_the_live_edge_earns_nothing_for_the_jump(self):
+        play = self.play("edge", 59566, kind="archive", progress=59566,
+                         history_day=self.start.date(), **self.sync_window())
+        self.observe(play, (0, 1), (15, 100), kind="archive")
+        self.reconcile(play)
+        self.assertIsNone(self.duration(play))
+
+    def test_replay_watched_after_a_live_visit_counts(self):
+        play = self.play("replay", 4000, kind="archive", progress=3000,
+                         history_day=self.start.date(), **self.sync_window())
+        self.observe(play, (0, 100), kind="live")
+        self.observe(play, (60, 10), (75, 30), (90, 50), (105, 75), kind="archive")
+        self.reconcile(play)
+        self.assertEqual(self.duration(play), 2600)
+
+    def two_days(self, earlier, later, runtime=3600):
+        first = self.play("two-days", runtime, -86400, progress=runtime * earlier[-1] // 100, from_history_sync=True,
+                          history_day=self.start.date() - timedelta(days=1))
+        self.observe(first, *[(i * 15 - 1440, p) for i, p in enumerate(earlier)])
+        second = VideoPlay.objects.create(
+            video=first.video, external_id="youtube:two-days:later", end_date=self.start,
+            progress=runtime * later[-1] // 100, history_day=self.start.date(), **self.sync_window(),
+        )
+        self.observe(second, *[(i * 15, p) for i, p in enumerate(later)])
+        self.reconcile(first, second)
+        return self.duration(second)
+
+    def test_continuing_on_a_later_day_counts_only_the_new_part(self):
+        self.assertEqual(self.two_days((25, 50), (75,)), 900)
+        self.assertEqual(VideoPlay.objects.count(), 2)
+
+    def test_preview_the_day_before_does_not_reduce_a_full_watch(self):
+        self.assertEqual(self.two_days((10,), (10, 59, 100), runtime=1531), 1531)
+
+    def test_same_evidence_gives_the_same_estimate(self):
+        play = self.play("stable", 3600, progress=1800, history_day=self.start.date(), **self.sync_window())
+        self.observe(play, (0, 20), (15, 50))
+        self.assertEqual(self.reconcile(play), 1)
+        self.assertEqual(self.reconcile(play), 0)
 
     def test_precise_events_bound_livestream_and_keep_extended_documentary(self):
         first = self.play("short", 30, takeout=True, kind="short")

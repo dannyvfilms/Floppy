@@ -420,6 +420,50 @@ class SyncTests(SyncTestCase):
             [40, 80, 10],
         )
 
+    def sync_after(self, minutes, *rows):
+        """Sync again as if the last successful one was ``minutes`` ago."""
+        YouTubeAccount.objects.filter(pk=self.account.pk).update(
+            last_sync_at=timezone.now() - datetime.timedelta(minutes=minutes),
+        )
+        self.youtube.first = page(("Today", list(rows)))
+        self.sync()
+
+    def test_live_badge_is_read_without_waiting_for_metadata(self):
+        """The row says it is live; a brief visit is neither finished nor long."""
+        live = video(PART, 100, duration=None)
+        live["videoRenderer"]["thumbnailOverlays"].append(
+            {"thumbnailOverlayTimeStatusRenderer": {"style": "LIVE", "text": {"simpleText": "EN DIRECTO"}}},
+        )
+        self.sync_after(15, live)
+        play = self.plays()[0]
+        self.assertEqual(play.video.item.video_format, "live")
+        self.assertEqual(play.position_observations.get().video_format, "live")
+        # The stream ends and gets a length; its bar is still at the edge.
+        self.sync_after(15, video(PART, 100, duration="16:32:46"))
+        play = self.plays()[0]
+        self.assertEqual(play.video.status, Status.IN_PROGRESS.value)
+        self.assertNotEqual(play.estimated_seconds, 59566)
+
+    def test_unclassified_broadcast_at_its_edge_is_not_completed(self):
+        self.sync_after(15, video(PART, 100, duration="16:32:46"))
+        self.assertEqual(self.plays()[0].video.status, Status.IN_PROGRESS.value)
+
+    def test_replay_played_to_the_end_is_completed(self):
+        self.sync_after(15, video(PART, 70, duration="1:00:00"))
+        Item.objects.filter(media_id=PART).update(video_format="archive")
+        self.sync_after(15, video(PART, 95, duration="1:00:00"))
+        self.assertEqual(self.plays()[0].video.status, Status.COMPLETED.value)
+
+    def test_sync_settles_its_estimates(self):
+        """History shows one number after a sync, not one now and one later."""
+        self.sync_after(15, video(PART, 40))
+        play = self.plays()[0]
+        self.assertEqual((play.estimated_seconds, play.duration_evidence), (240, ["resume_position"]))
+
+    def test_repeated_row_does_not_hide_the_position(self):
+        self.sync_after(15, video(PART, 40), video(PART))
+        self.assertEqual(self.plays()[0].position_observations.get().percent, 40)
+
     def test_new_plays_get_honest_times(self):
         """Today is dated when seen; older days noon, never the sync time."""
         self.youtube.first = page(

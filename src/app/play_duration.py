@@ -47,11 +47,6 @@ def tracked_video_play_seconds(play):
     )
 
 
-def is_reported_video_position(position, seconds, evidence):
-    """Resume positions are estimates of elapsed watch time."""
-    return False
-
-
 def elapsed_minutes(start, end, *, range_start=None, range_end=None):
     """Return elapsed minutes, optionally clipped to a half-open time range.
 
