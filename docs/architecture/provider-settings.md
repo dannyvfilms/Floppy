@@ -125,11 +125,13 @@ the fields supplied.
 An owned title on any display provider can also be edited in place from its
 Metadata tab (issue #1798). Only fields whose values actually changed are
 saved: supported display fields go to the viewer's private overrides on video
-titles, and the remaining shared fields are marked in the manual payload
-(`_provider_edit_fields`). Provider displays overlay exactly the marked
+titles, and the remaining shared fields are locked in the manual payload
+(`_locked_fields`), which also stops metadata refreshes overwriting them.
+A field can be locked without editing it, and unlocking hands it back to the
+provider. Provider displays overlay exactly the locked
 fields — including a cleared field, which hides the provider value — while
 untouched fields keep following the provider. The Custom snapshot carries no
-marker, so it never leaks into a provider display. Non-video titles have no
+lock, so it never leaks into a provider display. Non-video titles have no
 permanent address, so all of their edits are shared and marked the same way;
 a comic issue's edited title also replaces the placeholder name in its
 series' issue list. The apps read the editable specs and values from the

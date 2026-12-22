@@ -88,31 +88,38 @@ function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave }) {
   useEffect(() => { setImageUrl(tab.imageUrl || ''); }, [tab.imageUrl]);
   const editor = useMetadataEditor(tab, onMetadataSave, labels);
   const editing = editor.editorFields.length > 0;
+  const editsImage = editor.editorFields.some(field => field.name === 'image_url');
+  // A field the editor below already shows is not listed twice (C-ROW: one heading per group).
+  const edited = new Set(editor.editorFields.map(field => field.label));
+  const shown = (tab.fields || []).filter(field => !edited.has(field.label));
   return <View style={styles.stack}>
-    {(tab.fields || []).length ? <RowGroup variant="inset" title={labels.metadata} palette={palette}>
-      {tab.fields.map(field => <GroupedRow key={field.label} label={field.label} value={field.value}
-        multiline palette={palette} />)}
+    {shown.length ? <RowGroup variant="inset" title={labels.metadata} palette={palette}>
+      {shown.map(field => <GroupedRow key={field.label} label={field.label} value={field.value}
+        multiline={field.value.length <= 30} wrap={field.value.length > 30} palette={palette} />)}
     </RowGroup> : null}
-    <RowGroup variant="inset" palette={palette}
-      note={!tab.canEditArtwork ? labels.artworkUnavailable : undefined}>
-      <GroupedTextRow label={labels.artwork} value={imageUrl} editable={Boolean(tab.canEditArtwork)}
-        placeholder="https://" palette={palette} onChangeText={value => { setImageUrl(value); setError(''); }} />
-    </RowGroup>
-    <View style={styles.actions}>
-      <Button label={labels.saveArtwork} tone={editing ? 'surface' : 'primary'} busy={busy}
-        disabled={busy || !tab.canEditArtwork} palette={palette}
-        onPress={async () => {
-          setBusy(true);
-          setError('');
-          try {
-            await onArtworkSave?.(imageUrl.trim());
-          } catch (failure) {
-            setError(failure.message || labels.artworkFailed);
-          }
-          setBusy(false);
-        }} />
-    </View>
-    {error ? <FormError message={error} palette={palette} /> : null}
+    {/* The editor's Image URL row replaces this one, so there is one place to save. */}
+    {editsImage ? null : <>
+      <RowGroup variant="inset" palette={palette}
+        note={!tab.canEditArtwork ? labels.artworkUnavailable : undefined}>
+        <GroupedTextRow label={labels.artwork} value={imageUrl} editable={Boolean(tab.canEditArtwork)}
+          placeholder="https://" palette={palette} onChangeText={value => { setImageUrl(value); setError(''); }} />
+      </RowGroup>
+      <View style={styles.actions}>
+        <Button label={labels.saveArtwork} busy={busy}
+          disabled={busy || !tab.canEditArtwork} palette={palette}
+          onPress={async () => {
+            setBusy(true);
+            setError('');
+            try {
+              await onArtworkSave?.(imageUrl.trim());
+            } catch (failure) {
+              setError(failure.message || labels.artworkFailed);
+            }
+            setBusy(false);
+          }} />
+      </View>
+      {error ? <FormError message={error} palette={palette} /> : null}
+    </>}
     {editing ? <View style={styles.stack}>
       <RowGroup variant="inset" title={labels.editMetadata || 'Edit metadata'} palette={palette}
         note={labels.editMetadataHelp || 'Editing a field locks it. Unlock it to follow the provider again.'}>

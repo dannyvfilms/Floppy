@@ -266,3 +266,16 @@ class ProviderMetadataEditTests(TestCase):
             {"title": "Fabulas", "localized_title": "Fables (es)"}, item
         )
         self.assertEqual(overlay["localized_title"], "Fables")
+
+    def test_the_app_detail_response_shows_locked_fields(self):
+        self._post(self.comic, {"metadata-title": "Fables: Deluxe Edition"})
+        self.user.token = "detail-token"
+        self.user.save(update_fields=["token"])
+
+        response = self.client.get(
+            f"/api/v1/media/comic/comicvine/{self.comic.media_id}/",
+            HTTP_AUTHORIZATION="Bearer detail-token",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["title"], "Fables: Deluxe Edition")

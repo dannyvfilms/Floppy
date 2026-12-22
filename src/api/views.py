@@ -1682,6 +1682,15 @@ class MediaDetailView(drf_views.APIView):
                 ).first()
             )
 
+        if (
+            top_level_item
+            and custom_metadata.locked_fields(top_level_item)
+            and not custom_metadata.uses_custom_display(top_level_item, user)
+        ):
+            media_metadata = custom_metadata.build_provider_overlay_metadata(
+                media_metadata, top_level_item
+            )
+
         data = {
             "media_metadata": media_metadata,
             "user_medias": user_medias,
