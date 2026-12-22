@@ -9,13 +9,19 @@ what BookOrbit last reported and a book is written only when that changes, so a
 sync does not undo an edit or deletion made in Floppy.
 """
 
+import html
 import json
 import logging
 from datetime import datetime
+from http import HTTPStatus
 
+import requests
+from django.conf import settings
 from django.utils import timezone
+from django.utils.html import strip_tags
 
 import app
+from app import cache_utils, local_covers
 from app.models import MediaTypes, Sources, Status
 from app.providers import services
 from app.services.synced_status import keep_held_status
@@ -33,6 +39,7 @@ from integrations.imports.reading_server import (
 )
 from integrations.imports.storygraph import BookResolver
 from integrations.models import BookOrbitAccount, BookOrbitBookLink
+from integrations.safe_fetch import SelfHostedUrlError, send_to_self_hosted_pinned
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +47,8 @@ ENTRY_SOURCE = "bookorbit"
 PAGE_SIZE = 200
 SESSION_PAGE_SIZE = 100
 SESSION_MAX_PAGES = 20
+# A server that stops answering for covers and details is given up on for the run.
+DETAIL_FAILURE_LIMIT = 5
 ISBN10_LENGTH = 10
 AUDIO_FORMATS = frozenset({"m4b", "mp3", "m4a", "opus", "ogg", "flac"})
 COMIC_FORMATS = frozenset({"cbz", "cbr", "cb7", "cbx"})
@@ -113,6 +122,25 @@ class BookOrbitClient:
         """Return one book's detail."""
         return self._request("get", f"/books/{book_id}")
 
+    def cover(self, book_id):
+        """Return the book's cover image bytes, or None when it has none."""
+        try:
+            response = send_to_self_hosted_pinned(
+                "GET",
+                f"{self.base_url}/api/v1/books/{book_id}/cover",
+                headers={"Authorization": f"Bearer {self.api_key}"},
+                max_bytes=local_covers.MAX_COVER_BYTES,
+            )
+        except (SelfHostedUrlError, requests.RequestException) as error:
+            msg = f"Could not fetch a BookOrbit cover ({type(error).__name__})"
+            raise MediaImportError(msg) from error
+        if response.status_code == HTTPStatus.NOT_FOUND:
+            return None
+        if response.status_code >= HTTPStatus.BAD_REQUEST:
+            msg = f"BookOrbit cover request failed ({response.status_code})"
+            raise MediaImportError(msg)
+        return response.content
+
     def sessions(self, book_id, page):
         """Return one page of a book's sessions, newest first (pages from 1)."""
         return self._request(
@@ -141,6 +169,34 @@ def _primary_format(book):
     return str(primary.get("format") or "").lower()
 
 
+def _details_state(book):
+    """Return which cover and series BookOrbit offers, to know when to look again."""
+    return json.dumps(
+        [
+            bool(book.get("hasCover")),
+            book.get("coverVersion"),
+            book.get("seriesName"),
+            book.get("seriesIndex"),
+        ],
+        separators=(",", ":"),
+    )
+
+
+def _plain_text(value):
+    """Return a BookOrbit description without its markup."""
+    text = str(value or "")
+    for tag in ("<br>", "<br/>", "<br />", "</p>"):
+        text = text.replace(tag, f"{tag}\n")
+    return html.unescape(strip_tags(text)).strip()
+
+
+def _series_position(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def _remote_state(book):
     """Return what BookOrbit says about a book, to spot changes between runs."""
     status = book.get("readStatus") or {}
@@ -167,6 +223,12 @@ class BookOrbitImporter(ReadingServerImporter):
     link_field = "bookorbit_book_id"
     client_class = BookOrbitClient
 
+    def __init__(self, user):
+        """Set up the importer and this run's detail counters."""
+        super().__init__(user)
+        self._detail_failures = 0
+        self._details_filled = set()
+
     def sync(self, cutoff, counts, links):
         """Import every book whose BookOrbit data changed since the last run."""
         server = self.client.base_url.lower()
@@ -178,8 +240,81 @@ class BookOrbitImporter(ReadingServerImporter):
             link = links.get(key)
             if link and link.remote_state == state:
                 counts["skipped"] += 1
-                continue
-            self._import_book(book, key, state, links, counts)
+            else:
+                self._import_book(book, key, state, links, counts)
+            link = links.get(key)
+            if link:
+                self._fill_details(book, link)
+        if self._details_filled:
+            cache_utils.clear_library_view_caches(
+                self.user.id,
+                media_types=tuple(self._details_filled),
+            )
+
+    def _fill_details(self, book, link):
+        """Give the item the cover, synopsis and series it is missing.
+
+        Runs for books imported earlier too, and only asks BookOrbit again when
+        what it offers has changed. Nothing already on the item is replaced.
+        A failure here never fails the sync; the book is retried next run.
+        """
+        state = _details_state(book)
+        if link.details_state == state or self._detail_failures >= DETAIL_FAILURE_LIMIT:
+            return
+        item = link.item
+        try:
+            item.refresh_from_db()
+            filled = retry_on_lock(lambda: self._apply_details(book, item))
+        except MediaImportError as error:
+            self._detail_failures += 1
+            logger.warning("BookOrbit book %s details failed: %s", book["id"], error)
+            self.warnings.append("Some BookOrbit covers or details could not be fetched")
+            return
+        self._detail_failures = 0
+        if filled:
+            self._details_filled.add(item.media_type)
+        link.details_state = state
+        retry_on_lock(lambda: link.save(update_fields=["details_state"]))
+
+    def _apply_details(self, book, item):
+        """Write what ``item`` is missing and return whether anything changed."""
+        manual = item.source == Sources.MANUAL.value
+        custom = dict(item.manual_metadata or {})
+        fields = []
+
+        series = book.get("seriesName")
+        if series and not item.series_name:
+            item.series_name = series
+            item.series_position = _series_position(book.get("seriesIndex"))
+            fields += ["series_name", "series_position"]
+
+        if not (item.synopsis or custom.get("synopsis")):
+            synopsis = _plain_text(self.client.book(book["id"]).get("description"))
+            if synopsis:
+                item.synopsis = synopsis
+                fields.append("synopsis")
+                # A manual item's page reads its synopsis from here.
+                if manual:
+                    item.manual_metadata = {**custom, "synopsis": synopsis}
+                    fields.append("manual_metadata")
+
+        no_cover = item.image in ("", settings.IMG_NONE) and custom.get("image") in (
+            None,
+            "",
+            settings.IMG_NONE,
+        )
+        if no_cover and book.get("hasCover"):
+            data = self.client.cover(book["id"])
+            if data:
+                try:
+                    item.image = local_covers.store_bytes(data)
+                    fields.append("image")
+                except local_covers.CoverError as error:
+                    logger.warning("BookOrbit book %s cover: %s", book["id"], error)
+
+        if fields:
+            item.save(update_fields=fields)
+        return bool(fields)
 
     def _import_book(self, book, key, state, links, counts):
         """Write one book, then remember what was written."""

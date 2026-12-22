@@ -14,6 +14,19 @@ def stored_detail_children(item):
     return rows.filter(media_type="season").order_by("season_number", "pk")
 
 
+def with_stored_book_details(metadata, item):
+    """Fill a book's missing synopsis and series from what an import stored."""
+    if not item or item.media_type != "book" or not isinstance(metadata, dict):
+        return metadata
+    filled = dict(metadata)
+    if item.synopsis and filled.get("synopsis") in (None, "", "No synopsis available."):
+        filled["synopsis"] = item.synopsis
+    if item.series_name and not filled.get("series_name"):
+        filled["series_name"] = item.series_name
+        filled["series_position"] = item.series_position
+    return filled
+
+
 def stored_metadata_fallback(item, *, include_children=False):
     """Build minimal metadata from a stored Item when the provider is unavailable."""
     metadata = {

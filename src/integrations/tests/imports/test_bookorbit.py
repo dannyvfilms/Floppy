@@ -1,12 +1,15 @@
 """Tests for the BookOrbit sync."""
 
+import io
+import tempfile
 from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django_celery_beat.models import PeriodicTask
+from PIL import Image
 
 from app.models import (
     Book,
@@ -74,6 +77,13 @@ class BookOrbitImporterTests(TestCase):
         self.books = []
         self.details = {}
         self.sessions = {}
+        self.covers = {}
+        self.gets = []
+        self.data_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.data_dir.cleanup)
+        overrides = override_settings(FLOPPY_DATA_DIR=self.data_dir.name)
+        overrides.enable()
+        self.addCleanup(overrides.disable)
 
     def _post(self, url, **kwargs):
         self.query = (url, kwargs)
@@ -81,10 +91,19 @@ class BookOrbitImporterTests(TestCase):
 
     def _get(self, url, **kwargs):
         book_id = int(url.split("/books/")[1].split("/")[0])
+        self.gets.append(url)
         if url.endswith("/sessions"):
             rows = self.sessions.get(book_id, [])
             return _response({"items": rows, "total": len(rows)})
-        return _response(self.details[book_id])
+        return _response(self.details.get(book_id, {}))
+
+    def _cover(self, method, url, **kwargs):
+        book_id = int(url.split("/books/")[1].split("/")[0])
+        self.gets.append(url)
+        data = self.covers.get(book_id)
+        response = _response({}, 200 if data else 404)
+        response.content = data
+        return response
 
     def _sync(self, *books):
         if books:
@@ -98,11 +117,96 @@ class BookOrbitImporterTests(TestCase):
                 "integrations.imports.reading_server.requests.get",
                 side_effect=self._get,
             ),
+            patch(
+                "integrations.imports.bookorbit.send_to_self_hosted_pinned",
+                side_effect=self._cover,
+            ),
         ):
             return bookorbit.importer(None, self.user, "new")
 
     def _entry(self, title):
         return Book.objects.get(user=self.user, item__title=title)
+
+    def _png(self):
+        buffer = io.BytesIO()
+        Image.new("RGB", (8, 8), "red").save(buffer, format="PNG")
+        return buffer.getvalue()
+
+    def _offer_details(self):
+        self.covers[1] = self._png()
+        self.details[1] = {"description": "<p>A <b>fine</b> tale &amp; more.</p>"}
+        return _book(
+            1,
+            "reading",
+            file_format="m4b",
+            hasCover=True,
+            coverVersion="a",
+            seriesName="The Saga",
+            seriesIndex="2.5",
+        )
+
+    def test_an_audiobook_arrives_with_cover_synopsis_and_series(self):
+        self._sync(self._offer_details())
+
+        item = self._entry("Book 1").item
+        self.assertTrue(item.image.startswith("/covers/"), item.image)
+        self.assertEqual(item.synopsis, "A fine tale & more.")
+        self.assertEqual(item.manual_metadata["synopsis"], item.synopsis)
+        self.assertEqual((item.series_name, item.series_position), ("The Saga", 2.5))
+
+    def test_an_earlier_import_is_filled_in_without_touching_progress(self):
+        self._sync(_book(1, "reading", file_format="m4b"))
+        entry = self._entry("Book 1")
+        entry.score = 7
+        entry.save()
+
+        counts, _ = self._sync(self._offer_details())
+
+        entry.refresh_from_db()
+        self.assertEqual(float(entry.score), 7.0)
+        self.assertEqual(counts["skipped"], 1)
+        self.assertTrue(entry.item.image.startswith("/covers/"))
+        self.assertEqual(entry.item.series_name, "The Saga")
+
+    def test_details_already_on_the_item_are_kept(self):
+        self._sync(_book(1, "reading", file_format="m4b"))
+        Item.objects.update(
+            image="https://example.com/mine.jpg",
+            synopsis="Mine",
+            series_name="My series",
+        )
+
+        self._sync(self._offer_details())
+
+        item = self._entry("Book 1").item
+        self.assertEqual(item.image, "https://example.com/mine.jpg")
+        self.assertEqual(item.synopsis, "Mine")
+        self.assertEqual(item.series_name, "My series")
+        self.assertFalse([url for url in self.gets if url.endswith("/cover")])
+
+    def test_unchanged_details_are_not_requested_again(self):
+        book = self._offer_details()
+        self._sync(book)
+        self.gets.clear()
+
+        self._sync(book)
+
+        self.assertEqual(self.gets, [])
+
+    def test_a_failed_cover_is_retried_and_does_not_fail_the_sync(self):
+        book = self._offer_details()
+        with patch.object(
+            bookorbit.BookOrbitClient,
+            "cover",
+            side_effect=helpers.MediaImportError("down"),
+        ):
+            counts, warnings = self._sync(book)
+        self.assertEqual(counts["created"], 1)
+        self.assertIn("could not be fetched", warnings)
+
+        self._sync(book)
+
+        self.assertTrue(self._entry("Book 1").item.image.startswith("/covers/"))
 
     def test_a_reread_book_updates_only_its_newest_entry(self):
         self._sync(_book(1, "read"))
