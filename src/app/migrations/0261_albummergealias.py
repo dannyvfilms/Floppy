@@ -7,7 +7,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("app", "0259_archive_asset_failed_url"),
+        ("app", "0260_historicalmanga_progress_volumes_and_more"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
