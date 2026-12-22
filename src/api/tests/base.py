@@ -2,6 +2,7 @@ from unittest.mock import patch
 from urllib.parse import urlencode
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APITestCase
@@ -49,6 +50,9 @@ class FloppyApiTestCase(APITestCase):
     def setUp(self):
         """Patch the noisy provider calls for the length of the test."""
         super().setUp()
+        # Rolled-back tests reuse ids, so an earlier test's cached page would
+        # otherwise answer for this one.
+        cache.clear()
         self._fetch_releases_patcher = patch(
             "app.models.Item.fetch_releases",
             return_value=None,
