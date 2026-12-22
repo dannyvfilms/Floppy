@@ -47,6 +47,32 @@ def _video_watch_line(play):
     return gettext("Watched about %(time)s, based on %(reason)s") % values
 
 
+def _video_position_lines(play, user, clock=app_tags.datetime_format):
+    """Yield ``(when, text)`` for each position a sync saw change."""
+    for sample in play.position_observations.all():
+        values = {"time": clock(sample.observed_at, user)}
+        if sample.video_format == video_format.LIVE:
+            yield sample.observed_at, gettext("%(time)s: live on YouTube") % values
+        elif sample.percent is not None:
+            length = sample.runtime_seconds or play.video.length_seconds
+            values["percent"] = sample.percent
+            if length:
+                values["position"] = seconds_to_clock(length * sample.percent // 100)
+                text = gettext("%(time)s: YouTube showed %(position)s (%(percent)s%%)")
+            else:
+                text = gettext("%(time)s: YouTube showed %(percent)s%%")
+            yield sample.observed_at, text % values
+
+
+def _synced_plays(plays):
+    return (
+        plays.filter(from_history_sync=True)
+        .prefetch_related("position_observations")
+        .select_related("video__item__video_game_tag")
+        .order_by("end_date")
+    )
+
+
 def annotate_video_history(entries, video, user):
     """Explain synced YouTube watch times within the existing activity entries."""
     if not entries:
@@ -56,32 +82,34 @@ def annotate_video_history(entries, video, user):
         entry = min(entries, key=lambda row: abs((row["date"] - when).total_seconds()))
         entry["changes"].append({"description": description})
 
-    plays = (
-        video.plays.filter(from_history_sync=True)
-        .prefetch_related("position_observations")
-        .select_related("video__item__video_game_tag")
-        .order_by("end_date")
-    )
-    for play in plays:
+    for play in _synced_plays(video.plays):
         last = play.end_date
-        for sample in play.position_observations.all():
-            values = {"time": app_tags.datetime_format(sample.observed_at, user)}
-            if sample.video_format == video_format.LIVE:
-                add(sample.observed_at, gettext("%(time)s: live on YouTube") % values)
-            elif sample.percent is not None:
-                length = sample.runtime_seconds or play.video.length_seconds
-                values["percent"] = sample.percent
-                if length:
-                    values["position"] = seconds_to_clock(length * sample.percent // 100)
-                    text = gettext("%(time)s: YouTube showed %(position)s (%(percent)s%%)")
-                else:
-                    text = gettext("%(time)s: YouTube showed %(percent)s%%")
-                add(sample.observed_at, text % values)
-            else:
-                continue
-            last = max(last, sample.observed_at)
+        for when, text in _video_position_lines(play, user):
+            add(when, text)
+            last = max(last, when)
         add(last, _video_watch_line(play))
     return entries
+
+
+def attach_video_evidence(history_days, user):
+    """Give the shown video plays the reason for their watch time.
+
+    Only for a sheet about one title: it reads the positions of every play shown.
+    """
+    from app.models import VideoPlay
+
+    shown = {
+        entry["instance_id"]: entry
+        for day in history_days for entry in day["entries"]
+        if entry.get("media_type") == MediaTypes.VIDEO.value and entry.get("instance_id")
+    }
+    if shown:
+        for play in _synced_plays(VideoPlay.objects.filter(pk__in=shown, video__user=user)):
+            shown[play.pk]["watch_evidence"] = [
+                _video_watch_line(play),
+                # The sheet already groups plays under their day.
+                *(text for _when, text in _video_position_lines(play, user, app_tags.time_format)),
+            ]
 
 
 def process_history_entries(history_records, media_type, media_entry_number, user):

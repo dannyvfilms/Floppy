@@ -10,9 +10,14 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import connection
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 
-from app.history_processor import annotate_video_history, process_history_entries
+from app.history_processor import (
+    annotate_video_history,
+    attach_video_evidence,
+    process_history_entries,
+)
 from app.models import (
     BackfillReconcileState,
     Item,
@@ -86,6 +91,26 @@ class YouTubeDurationTests(TestCase):
         descriptions = [change["description"] for entry in entries for change in entry["changes"]]
         self.assertEqual(sum("YouTube showed" in text for text in descriptions), 3)
         self.assertIn("Watched about 3:15, based on how far it moved between syncs", descriptions)
+
+    def test_detail_sheet_gives_the_reason_for_each_watch_time(self):
+        """The web detail page opens this sheet, not the older dialog."""
+        play = self.play("sheet", 3600, progress=1800, history_day=self.start.date(), **self.sync_window())
+        self.observe(play, (0, 20), (15, 50))
+        self.reconcile(play)
+        self.client.force_login(self.user)
+        response = self.client.get(
+            reverse("activity_sessions_modal"),
+            {"media_type": "video", "media_id": "sheet", "source": "youtube"},
+        )
+        self.assertContains(response, "Watched about 30:00, based on how far it moved between syncs")
+        self.assertContains(response, "YouTube showed 12:00 (20%)")
+
+    def test_detail_sheet_keeps_another_viewers_plays_out(self):
+        play = self.play("private", 60, kind="short", **self.sync_window())
+        days = [{"entries": [{"media_type": "video", "instance_id": play.pk}]}]
+        other = get_user_model().objects.create_user(username="someone-else")
+        attach_video_evidence(days, other)
+        self.assertNotIn("watch_evidence", days[0]["entries"][0])
 
     def test_unused_sync_window_does_not_become_watch_time(self):
         results = {1: (360, ["runtime"]), 2: (None, ["unknown"])}

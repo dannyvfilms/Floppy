@@ -2,16 +2,22 @@
 
 ## YouTube activity history
 
-The existing Activity History displays position observations and estimate reasons
-through its shared history data. Web retains the legacy `fill_history.html`
-presentation. Expo uses `DetailFeatures` in the adaptive sheet. The component
-layouts remain unchanged. This is a partial, coexisting implementation. The web
-modal remains a consumer of the legacy template until its shared replacement
-supports the existing activity and edit actions.
+Activity history says what a synced YouTube play counts for, why, and which
+positions the syncs saw. The words come from `src/app/history_processor.py`, so
+every surface reads the same.
 
-Web runtime was verified with synthetic Activity History data. Android runtime
-was verified in Expo Go with a synthetic response. iOS uses the shared timeline
-response and remains unverified at runtime.
+- Web detail pages: the Activity history sheet, `session_history_row.html`
+  (legacy template, `Partial / coexisting` as recorded below). The added lines
+  are plain text beside the audiobook "stopped at" and book "at page" lines.
+- Web dialog on other pages: legacy `fill_history.html`, unchanged layout.
+- iOS and Android: `PlaysDialog` in `DetailFeatures`, unchanged layout.
+
+Retirement: the lines move with the row when the web sheet adopts the shared
+`HistoryRow`. Home's In Progress shelf also leaves out livestream visits with
+nothing to resume, on every platform; that is a server rule with no component change.
+
+Verified at runtime on web and in Expo Go on an iOS simulator with sample data.
+Android was checked in Expo Go with a synthetic response before the wording changed.
 
 Select the canonical interaction with `npm run ui:find` before using the rollout
 entries below. The [interaction contract](../architecture/ui-modernization.md#interaction-contract-required-before-ui-edits)

@@ -35,6 +35,7 @@ from app import (
     helpers,
     history_cache,
     history_cache_reader,
+    history_processor,
 )
 from app import statistics as stats
 from app.history_artwork import attach_list_art
@@ -1058,6 +1059,7 @@ def activity_sessions_modal(request):
         timezone.localdate(),
     )
     visible_days = history_days[:SESSION_HISTORY_MAX_DAYS]
+    history_processor.attach_video_evidence(visible_days, request.user)
     visible_marker_days = sorted(
         {day["date"].isoformat() for day in visible_days if day.get("date")},
     )

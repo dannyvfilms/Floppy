@@ -55,6 +55,10 @@
         {% endif %}
       </span>
 
+      {% for line in entry.watch_evidence %}
+        <span class="mt-1 block text-xs text-[var(--color-text-secondary)]">{{ line }}</span>
+      {% endfor %}
+
       {% if entry.notes %}
         {% with plain_note=entry.notes|striptags %}
           <span x-show="!noteExpanded"
