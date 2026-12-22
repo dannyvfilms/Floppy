@@ -340,6 +340,7 @@ function StreakDrilldown({ type, palette, onSelectHighlight, Menu }) {
     ? grouping : type.grouping;
   const groupingOption = type.groupings.find(group => group.id === activeGrouping);
   const rows = type.rankings?.[activeGrouping] || [];
+  const loading = type.rankingsDeferred && !rows.length;
   const sorted = [...rows].sort(streakSortKey(sort));
   const maxValue = Math.max(0, ...sorted.map(row => sort === 'current' ? row.current : row.longest));
   const shown = sorted.slice(0, visible).map(row => streakMetricRow(row, sort, maxValue, { grouped: true }));
@@ -367,9 +368,9 @@ function StreakDrilldown({ type, palette, onSelectHighlight, Menu }) {
         icon="flame" tint={palette.streak} palette={palette} menu={rankMenu}
         secondaryMenu={groupMenu} secondaryLabel="Group by" />
       <View testID="stats-streak-rankings">
-        <RankedRows rows={shown} palette={palette} narrow testID="stats-streak-ranking-list" limit={false}
+        {loading ? <Text style={[textRoles.secondary, { color: palette.textMuted }]}>Loading…</Text> : <RankedRows rows={shown} palette={palette} narrow testID="stats-streak-ranking-list" limit={false}
           onSelect={row => onSelectHighlight?.(row)} canOpen={row => Boolean(row.href)}
-          supportingText={row => streakRowSubtitle(row, sort)} />
+          supportingText={row => streakRowSubtitle(row, sort)} />}
       </View>
     </View>
     {sorted.length > visible ? <View testID="stats-streak-load-more">
@@ -383,6 +384,13 @@ function StreakDrilldown({ type, palette, onSelectHighlight, Menu }) {
 function Streak({ insights, selected, summary, palette, variant, onSelectHighlight, Menu, kind, onKind }) {
   const insight = streakInsight(insights, selected, summary);
   const activeType = kind ? insight.types.find(type => type.kind === kind) : null;
+  // A type's ranked rows are read when its drill-down opens; Expo and the
+  // JSON model send them whole and have no loader.
+  const requestRankings = insights?.requestStreakRankings;
+  const waiting = Boolean(activeType?.rankingsDeferred);
+  useEffect(() => {
+    if (waiting) requestRankings?.(kind);
+  }, [waiting, kind, requestRankings]);
   return <View testID="stats-insight-streak" style={styles.body}>
     {activeType ? <StreakDrilldown key={activeType.kind} type={activeType} palette={palette}
       onSelectHighlight={onSelectHighlight} Menu={Menu} />

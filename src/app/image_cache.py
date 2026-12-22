@@ -10,6 +10,7 @@ import shutil
 import tempfile
 import time
 from contextlib import suppress
+from functools import lru_cache
 from ipaddress import ip_address
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
@@ -188,9 +189,19 @@ def is_public_image_url(url):
 
 
 def is_approved_url(url):
-    """Return whether a URL is safe to proxy as provider artwork."""
+    """Return whether a URL is safe to proxy as provider artwork.
+
+    Depends only on the URL and the fixed host lists, and a Statistics rebuild
+    asks about the same artwork URLs tens of thousands of times, so answers for
+    strings are kept (bounded).
+    """
     if not isinstance(url, str) or not url:
         return False
+    return _is_approved_string(url)
+
+
+@lru_cache(maxsize=32768)
+def _is_approved_string(url):
     try:
         parsed = urlparse(url)
     except ValueError:

@@ -245,6 +245,8 @@ export function streakInsight(insights, selected = [], summary = {}) {
       grouping: item.grouping || '',
       groupings: (item.groupings || []).map(group => ({ ...group })),
       rankings,
+      // The rows are read when the drill-down opens (statistics_deferred.py).
+      rankingsDeferred: Boolean(item.rankings_deferred),
       contentCount: number(item.content_count),
       ...streak,
     };
