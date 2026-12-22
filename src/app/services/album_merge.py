@@ -59,6 +59,7 @@ from app.models import (
     MusicReleasePreference,
     Track,
 )
+from app.models.music import is_manual_music
 from app.services.tracker_fold import fold_tracker_into
 
 logger = logging.getLogger(__name__)
@@ -139,6 +140,10 @@ def build_track_mapping(source_tracks, survivor_tracks) -> dict:
     position held by a different survivor track.
     """
     survivor_tracks = list(survivor_tracks)
+    # A manual track is private to its creator: it keeps its row (and holds its
+    # position) but is never treated as the same track as another.
+    matchable = [t for t in survivor_tracks if not is_manual_music(t)]
+    source_matchable = [t for t in source_tracks if not is_manual_music(t)]
     claimed: set[int] = set()
     matched: dict[int, tuple[int, str]] = {}
 
@@ -148,11 +153,11 @@ def build_track_mapping(source_tracks, survivor_tracks) -> dict:
 
     # 1. Validated recording identity. A missing id never matches.
     by_recording: dict[str, list] = {}
-    for track in survivor_tracks:
+    for track in matchable:
         recording_id = (track.musicbrainz_recording_id or "").strip()
         if recording_id:
             by_recording.setdefault(recording_id, []).append(track)
-    for track in source_tracks:
+    for track in source_matchable:
         recording_id = (track.musicbrainz_recording_id or "").strip()
         if not recording_id:
             continue
@@ -172,10 +177,10 @@ def build_track_mapping(source_tracks, survivor_tracks) -> dict:
     # 2. Disc + track position, corroborated by recording, title or duration.
     by_position = {
         (t.disc_number, t.track_number): t
-        for t in survivor_tracks
+        for t in matchable
         if t.track_number is not None
     }
-    for track in source_tracks:
+    for track in source_matchable:
         if track.id in matched or track.track_number is None:
             continue
         candidate = by_position.get((track.disc_number, track.track_number))
@@ -197,7 +202,7 @@ def build_track_mapping(source_tracks, survivor_tracks) -> dict:
             claim(track, candidate, "position")
 
     # 3. Unambiguous normalized title, with compatible duration.
-    for track in source_tracks:
+    for track in source_matchable:
         if track.id in matched:
             continue
         norm = normalize_title(track.title)
@@ -206,7 +211,7 @@ def build_track_mapping(source_tracks, survivor_tracks) -> dict:
         source_recording = (track.musicbrainz_recording_id or "").strip()
         candidates = [
             t
-            for t in survivor_tracks
+            for t in matchable
             if t.id not in claimed
             and normalize_title(t.title) == norm
             and not (
@@ -322,6 +327,11 @@ def eligibility_reasons(
 
     if source.id is not None and source.id == survivor.id:
         return ["Source and survivor are the same album row."], warnings
+
+    if is_manual_music(source) or is_manual_music(survivor):
+        # A manual album is private to its creator; folding it either way
+        # would hand one person's rows to everyone, or delete them.
+        return ["Manually created albums cannot be merged."], warnings
 
     shared = _shared_identity(source, survivor)
     if (
@@ -567,7 +577,7 @@ def artist_has_automatic_duplicates(artist) -> bool:
     """
     if artist is None:
         return False
-    albums = list(Album.objects.filter(artist=artist))
+    albums = list(Album.objects.filter(artist=artist, source="musicbrainz"))
     groups: dict[str, list] = {}
     for album in albums:
         groups.setdefault(normalize_title(album.title), []).append(album)
@@ -605,7 +615,9 @@ def duplicate_album_groups(artist) -> list[tuple[str, list]]:
     artist sharing a normalized title, as (title, albums) in title order.
     """
     groups: dict[str, list] = {}
-    for album in Album.objects.filter(artist=artist).order_by("title", "id"):
+    for album in Album.objects.filter(
+        artist=artist, source="musicbrainz",
+    ).order_by("title", "id"):
         groups.setdefault(normalize_title(album.title), []).append(album)
     return [
         (group[0].title, group) for group in groups.values() if len(group) > 1

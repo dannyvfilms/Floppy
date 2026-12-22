@@ -74,7 +74,8 @@ export function DropdownItem({ label, icon, fallbackIcon, detail, description, c
   numberOfLines, accessibilityRole = 'menuitem', testID, selectionGutter = false, iconSlot = false }) {
   const color = danger ? palette.danger : palette.textSecondary;
   const checkable = accessibilityRole === 'checkbox' || accessibilityRole === 'radio';
-  const leading = icon || (iconSlot ? fallbackIcon : null);
+  // `icon` is a rendered node. A spec object (the shape `Icon` takes) is not one and would crash the row, so it is ignored.
+  const leading = (React.isValidElement(icon) ? icon : null) || (iconSlot ? fallbackIcon : null);
   return <Pressable accessibilityRole={accessibilityRole} accessibilityLabel={label}
     aria-checked={checkable ? checked : undefined}
     accessibilityState={{ disabled, selected, ...(checkable ? { checked } : {}) }} disabled={disabled} onPress={onPress} testID={testID}
