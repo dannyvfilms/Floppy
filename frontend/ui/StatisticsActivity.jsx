@@ -36,9 +36,9 @@ function HitGrid({ width, height, onPick, label, children }) {
   </View>;
 }
 
-function Insight({ headline, sentence, color, palette, large }) {
+export function Insight({ headline, sentence, color, palette, large, testID }) {
   return <View style={styles.insight}>
-    <Text numberOfLines={1} adjustsFontSizeToFit
+    <Text testID={testID} numberOfLines={1} adjustsFontSizeToFit
       style={[large ? styles.headlineLarge : styles.headline, { color }]}>{headline}</Text>
     <Text style={[styles.sentence, { color: palette.textSecondary }]}>{sentence}</Text>
   </View>;
@@ -61,7 +61,9 @@ function Scale({ color, palette, unit }) {
 // stacked, nothing is beside them and they keep a comfortable chart.
 // Shared by activity trends and rating distribution. The caller owns the
 // selection and the text alternative; bars retain the activity chart geometry.
-export function TrendBars({ bars, leader, active, onPick, color, palette, paired, keepLeader = false, minSlotWidth = 0, labelEvery = 1, hoverOnMove = false, testID = 'stats-activity-bar' }) {
+// A bar may name its own color and the lines written under its label; `solid`
+// keeps every colored bar at full strength when the colors carry the meaning.
+export function TrendBars({ bars, leader, active, onPick, color, palette, paired, keepLeader = false, minSlotWidth = 0, labelEvery = 1, hoverOnMove = false, solid = false, labelWidth = 48, testID = 'stats-activity-bar' }) {
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   const [containerWidth, setContainerWidth] = useState(0);
   const scroll = useRef(null);
@@ -69,6 +71,7 @@ export function TrendBars({ bars, leader, active, onPick, color, palette, paired
   const slot = bars.length ? plotWidth / bars.length : 0;
   const peak = Math.max(0, ...bars.map(bar => bar.value)) || 1;
   const labelsEvery = typeof labelEvery === 'function' ? labelEvery(slot) : labelEvery;
+  const lines = Math.max(0, ...bars.map(bar => bar.lines?.length || 0));
   // A newly opened sheet can appear underneath a stationary web pointer.
   // Wait for movement there so the leading rating remains the default.
   const chart = <View style={[styles.trendChart, minSlotWidth ? { width: plotWidth } : null]}>
@@ -88,18 +91,22 @@ export function TrendBars({ bars, leader, active, onPick, color, palette, paired
           onHoverOut={() => onPick(null)} style={styles.trendSlot}>
           <View testID={`${testID}-fill`} style={[styles.trendBar, {
             height: bar.value > 0 ? Math.max(3, Math.round((bar.value / peak) * height)) : 3,
-            backgroundColor: bar.value > 0 ? color : palette.surfaceStrong,
-            opacity: index === (active ?? leader) || (keepLeader && index === leader) ? 1 : bar.value > 0 ? 0.3 : 0.6,
+            backgroundColor: bar.value > 0 ? bar.color || color : palette.surfaceStrong,
+            opacity: (solid && active == null) || index === (active ?? leader) || (keepLeader && index === leader)
+              ? 1 : bar.value > 0 ? 0.3 : 0.6,
           }]} />
         </Pressable>)}
         </View>
       </View>
-      <View style={styles.trendLabels}>
-        {slot ? bars.map((bar, index) => bar.short && index % labelsEvery === 0 ? <Text key={bar.name}
-          testID="stats-activity-bar-label" numberOfLines={1} style={[styles.trendLabel, {
-            left: (index + 0.5) * slot - 24,
+      <View style={[styles.trendLabels, lines ? { height: 20 + lines * 15 } : null]}>
+        {slot ? bars.map((bar, index) => bar.short && index % labelsEvery === 0 ? <View key={bar.name}
+          style={[styles.trendColumn, { width: labelWidth, left: (index + 0.5) * slot - labelWidth / 2 }]}>
+          <Text testID="stats-activity-bar-label" numberOfLines={1} style={[styles.trendText, {
             color: index === (active ?? leader) || (keepLeader && index === leader) ? palette.text : palette.textMuted,
-          }]}>{bar.short}</Text> : null) : null}
+          }]}>{bar.short}</Text>
+          {bar.lines?.map((line, row) => <Text key={row} numberOfLines={1} style={[styles.trendText,
+            row ? { color: palette.textMuted } : [styles.trendValue, { color: palette.text }]]}>{line}</Text>)}
+        </View> : null) : null}
       </View>
   </View>;
   return minSlotWidth ? <View onLayout={event => setContainerWidth(event.nativeEvent.layout.width)}>
@@ -357,6 +364,9 @@ const styles = StyleSheet.create({
   trendBar: { width: '100%', borderRadius: 5 },
   trendLabels: { height: 20, marginTop: 4 },
   trendLabel: { position: 'absolute', width: 48, textAlign: 'center', fontSize: 11, lineHeight: 14 },
+  trendColumn: { position: 'absolute' },
+  trendText: { textAlign: 'center', fontSize: 11, lineHeight: 15 },
+  trendValue: { fontWeight: '700', fontVariant: ['tabular-nums'] },
   cell: { borderRadius: 3 },
   gridArea: { flexGrow: 1, alignItems: 'center', justifyContent: 'center' },
   gridAxis: { height: 16, marginTop: 4 },

@@ -14,10 +14,29 @@ on:
       - "latest"
     tags:
       - "v*"
+  # Only when a pull request changes what the image or its start-up is made of.
+  # These jobs are not required to merge and share the runners with the tests
+  # that are. Every push to latest still builds and smokes the image before
+  # anything is published.
   pull_request:
     branches:
       - "latest"
       - "release"
+    paths:
+      - "Dockerfile*"
+      - ".dockerignore"
+      - "bundled/**"
+      - "*entrypoint.sh"
+      - "nginx.conf"
+      - "supervisord.conf"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "mcp_server/**"
+      - "src/manage.py"
+      - "src/config/**"
+      - "src/*/migrations/**"
+      - "scripts/bundled_smoke.sh"
+      - ".github/workflows/docker-image.yml"
 
 # A push to latest must not be overtaken by an older build that started later
 # because runners were queued. Keep one publish per ref in flight and let the
