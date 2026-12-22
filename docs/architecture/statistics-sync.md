@@ -29,6 +29,18 @@ payload also reads live database state (undated items, current status and
 score, reading completions, talent), which is why a change makes every range
 stale by default while only the days it touched need rebuilding.
 
+### Title facts
+
+What every range needs to know about a title and that does not depend on the
+range (metadata row, the viewer's tags, studios, the game a video is about) is
+kept per title in the cache (`app/statistics_title_facts.py`), so ranges share
+it between rebuilds. A title's facts are dropped when a day holding it is
+rebuilt and when the rows behind them are saved or deleted (`app/signals.py`).
+Video game answers depend on rows across the library, so a change to a game, a
+video's tag or a link retires all of them. Writes that skip model signals are
+picked up after the six hour timeout. A new fact that ranges read from the
+database belongs here, with its invalidation.
+
 ## Which ranges a change reaches
 
 A mark whose reason is in `statistics_sync.DAY_ONLY_REASONS` (YouTube watch-time

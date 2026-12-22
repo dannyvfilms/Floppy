@@ -94,10 +94,12 @@ test('range and compare ride the query; named ranges drop explicit dates', async
   await actions.loadModel({ rangeName: 'This Year', startDate: '2026-01-01', endDate: '2026-11-09', compare: 'last_year' });
   await actions.loadModel({ startDate: '2026-02-01', endDate: '2026-02-28' });
   await actions.loadTalent({ rangeName: 'All Time' });
-  assert.equal(calls[0].path, '/api/v1/statistics/overview/');
-  assert.equal(calls[1].path, '/api/v1/statistics/overview/?range_name=This+Year&compare=last_year');
-  assert.equal(calls[2].path, '/api/v1/statistics/overview/?start_date=2026-02-01&end_date=2026-02-28');
+  assert.equal(calls[0].path, '/api/v1/statistics/overview/?lean=1');
+  assert.equal(calls[1].path, '/api/v1/statistics/overview/?range_name=This+Year&compare=last_year&lean=1');
+  assert.equal(calls[2].path, '/api/v1/statistics/overview/?start_date=2026-02-01&end_date=2026-02-28&lean=1');
   assert.equal(calls[3].path, '/api/v1/statistics/talent/?range_name=All+Time');
+  await actions.loadStreakRankings({ rangeName: 'All Time', compare: 'none' }, 'video');
+  assert.equal(calls[4].path, '/api/v1/statistics/streak-rankings/?range_name=All+Time&compare=none&kind=video');
 });
 
 test('preferences and featured person use the /api/v1 statistics routes', async () => {

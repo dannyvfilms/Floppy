@@ -6,6 +6,7 @@ const EXPORT_PATH = '/api/v1/statistics/export/';
 
 const PREFERENCES_PATH = '/api/v1/statistics/preferences/';
 const TALENT_PATH = '/api/v1/statistics/talent/';
+const STREAK_RANKINGS_PATH = '/api/v1/statistics/streak-rankings/';
 const FEATURED_PERSON_PATH = '/api/v1/statistics/featured-person/';
 
 const READABLE_TYPES = {
@@ -489,8 +490,13 @@ export function createRemoteStatisticsActions(request) {
   return {
     mode: 'server',
     // With no range the server answers with the account's default range.
+    // lean leaves each streak type's ranked rows out (tens of megabytes on a long
+    // video or music history); loadStreakRankings reads them when a type is opened.
     loadModel(range = {}) {
-      return request(OVERVIEW_PATH + queryString(rangeQuery(range)));
+      return request(OVERVIEW_PATH + queryString({ ...rangeQuery(range), lean: 1 }));
+    },
+    loadStreakRankings(range = {}, kind) {
+      return request(STREAK_RANKINGS_PATH + queryString({ ...rangeQuery(range), kind }));
     },
     loadTalent(range = {}) {
       return request(TALENT_PATH + queryString(rangeQuery(range)));

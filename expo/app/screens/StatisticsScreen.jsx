@@ -1,6 +1,7 @@
-import React, { useContext, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, useWindowDimensions } from 'react-native';
 import { shelfCardWidth } from '../../../frontend/ui/HomeShelves';
+import { mergeStreaks, streakKey } from '../../../frontend/ui/statisticsDeferred.mjs';
 import { useMobileGridLayout } from '../data/useMobileGridLayout';
 import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
 import { SheetBodyScrollView } from '../components/SheetHost';
@@ -86,6 +87,25 @@ export default function StatisticsScreen({ navigate, onBack }) {
 
   const rangeKey = JSON.stringify(rangeRequest);
 
+  // A streak type's ranked rows are left out of the overview and read when its
+  // drill-down opens. One store per overview, so a late answer for an earlier
+  // range cannot reach a newer one; each type is read once.
+  const loadedRange = useRef({});
+  const [streakVersion, setStreakVersion] = useState(0);
+  const streakStore = useMemo(() => ({ results: new Map(), pending: new Set() }), [payload]);
+  const requestStreakRankings = useCallback(kind => {
+    const key = streakKey(kind);
+    if (!server || !kind || streakStore.results.has(key) || streakStore.pending.has(key)) return;
+    streakStore.pending.add(key);
+    transport.loadStreakRankings(loadedRange.current, kind).then(body => {
+      if (body?.rankings) {
+        streakStore.results.set(key, body);
+        setStreakVersion(count => count + 1);
+      }
+    }).catch(error => console.warn('Streak rankings could not load', error))
+      .finally(() => streakStore.pending.delete(key));
+  }, [transport, server, streakStore]);
+
   useEffect(() => {
     if (!server) return undefined;
     let cancelled = false;
@@ -106,8 +126,10 @@ export default function StatisticsScreen({ navigate, onBack }) {
     }
     let cancelled = false;
     setModelState(current => (current === 'ready' || current === 'refreshing' ? 'refreshing' : 'loading'));
-    transport.loadModel({ ...rangeRequest, compare }).then(data => {
+    const requested = { ...rangeRequest, compare };
+    transport.loadModel(requested).then(data => {
       if (cancelled) return;
+      loadedRange.current = requested;
       setPayload(data || null);
       setModelState('ready');
       setRefreshing(false);
@@ -207,7 +229,7 @@ export default function StatisticsScreen({ navigate, onBack }) {
     highlightCardWidth: shelfCardWidth(width, mobileGridLayout),
     rankings: remote?.rankings,
     mediaStory: remote?.mediaStory,
-    insights: remote?.insights,
+    insights: remote?.insights && { ...mergeStreaks(remote.insights, streakStore.results), requestStreakRankings },
     activity: remote?.activity && {
       ...remote.activity,
       selected: { trend: prefs?.statistics_activity_trend, view: prefs?.statistics_activity_view },
@@ -219,7 +241,7 @@ export default function StatisticsScreen({ navigate, onBack }) {
     empty,
     refreshing: refreshing || modelState === 'refreshing' || Boolean(remote?.building || remote?.refreshing || remote?.rangeStale),
     updatedLabel: '',
-  }), [range, types, remote, loading, error, empty, refreshing, modelState, width, mobileGridLayout, prefs]);
+  }), [range, types, remote, loading, error, empty, refreshing, modelState, width, mobileGridLayout, prefs, streakStore, streakVersion, requestStreakRankings]);
 
   const featured = useMemo(
     () => featuredOverride || featuredFromPerson(talentPayload?.featuredPerson),
