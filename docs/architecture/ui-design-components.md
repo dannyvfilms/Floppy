@@ -419,7 +419,7 @@ with one value.
 | Element | Radius |
 | --- | --- |
 | Chips, badges, segmented control outer, switches | `pill` |
-| Buttons | iOS/web `sm`–`md` (existing 6 baseline on web); Android **pill** for text buttons (M3 default) |
+| Buttons | `sm` (6; a custom theme's radius overrides) on every platform, set by the shared `Button` and not by the screen. Never a pill. Icon-only controls may be circles (C-ACTION.4) |
 | Inputs | `sm` web/iOS; Android outlined field 4 |
 | Media artwork in cards | `sm` (posters) |
 | Cards, metric tiles | `lg` |
@@ -556,7 +556,7 @@ web/iOS with `surfaceStrong`, **no container at rest on Android app bars** (stan
 icon button) with a 40 dp state layer on press. Always `accessibilityLabel`; web shows a
 tooltip of the same label on hover.
 
-**C-ACTION.5 Placement.** A sheet's commit is its one primary action in the toolbar (web: footer), labelled with the verb ("Merge"), disabled until it can succeed. Geometry (A-EDITOR): a 44 pt toolbar line below the grabber, Cancel as plain text leading, the primary a capsule trailing, both centred on the title's line and clear of the top edge; check every sheet against the Rating editor, not just your own. If the commit destroys or replaces data, it opens a confirmation, and the filled danger button exists only there. iOS: sheet commit trailing in the nav bar, Cancel leading.
+**C-ACTION.5 Placement.** A sheet's commit is its one primary action in the toolbar (web: footer), labelled with the verb ("Merge"), disabled until it can succeed. Geometry (A-EDITOR): a 44 pt toolbar line below the grabber, Cancel as plain text leading, the primary the regular `Button` trailing, both centred on the title's line and clear of the top edge; check every sheet against the Rating editor, not just your own. If the commit destroys or replaces data, it opens a confirmation, and the filled danger button exists only there. iOS: sheet commit trailing in the nav bar, Cancel leading.
 Android: dialog actions bottom-right as text buttons, confirm rightmost; full-screen
 dialog has "Save" text trailing in the top bar. Web: footer, right-aligned, primary
 rightmost. FormSaveBar is for persistent preferences only (existing rule); it pins to
