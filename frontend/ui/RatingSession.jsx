@@ -5,15 +5,16 @@ import { ArtworkImage } from './ArtworkImage';
 import { Button } from './Button';
 import { GroupedRow, RowGroup } from './GroupedRows';
 import { MediaCard } from './MediaCard';
-import { NumberPickerRow } from './NumberPickerRow';
+import { NumberPickerRow, NumberStepper } from './NumberPickerRow';
 import { Rail as SharedRail } from './Rail';
+import { RatingComparison } from './RatingComparison';
 import { RatingStars } from './RatingStars';
 import { actionIcons } from './actionIcons';
 import { ratingCardModel } from './cardModels';
 import { Tabs } from './controls/Navigation';
 import { useInlineNumbers } from './inlineNumbers';
-import { CRITERION_PREFIX, criterionStep, formatResult } from './ratingScaleModel';
-import { draftScore, fromDisplay, scoreLabel, setCriterion, setOverall, toDisplay, usesStars } from './ratingSessionModel';
+import { CRITERION_PREFIX, criterionStep, formatResult, formatScore } from './ratingScaleModel';
+import { comparisonSize, draftScore, fromDisplay, scoreLabel, setCriterion, setOverall, toDisplay, usesStars } from './ratingSessionModel';
 
 export const ratingSessionLabels = {
   back: 'Back',
@@ -26,9 +27,12 @@ export const ratingSessionLabels = {
   keep: 'Keep rating',
   skip: 'Skip',
   undo: 'Undo',
-  more: 'I liked it more',
+  overall: 'Set it yourself',
+  calculated: 'Use calculated',
+  question: 'Which did you like more?',
+  pick: 'This one',
   same: 'About the same',
-  less: 'I liked it less',
+  adjust: 'Adjust',
   forget: "Don't remember",
 };
 
@@ -68,8 +72,48 @@ function ScoreEditor({ state, palette, text, renderStar, compact }) {
   </View>;
 }
 
-/** The custom scale: each criterion, and the result they work out to. */
-function CriteriaEditor({ state, palette, text, renderWheel, renderStar, showActive, compact }) {
+/** The custom scale beside the artwork: the result first, as for a single score, then a plain line for each part. */
+function CriteriaColumns({ state, palette, text, renderStar, showActive }) {
+  const { scale, draft, score } = state;
+  const manual = Boolean(draft.score_is_manual);
+  const [setting, setSetting] = useState(false);
+  const own = setting || manual;
+  return <View style={styles.columns}>
+    <View style={styles.result}>
+      {own ? <NumberStepper label={text.rating} min={0} max={10} step={0.5} value={score ?? ''} palette={palette}
+        onChange={next => state.change(setOverall(draft, next === '' ? null : next, scale))} />
+        : <Text accessibilityLiveRegion="polite" style={[styles.score, { color: score == null ? palette.textMuted : palette.text }]}>
+          {score == null ? text.notRated : `${formatResult(score)} / 10`}
+        </Text>}
+      <Button label={own ? text.calculated : text.overall} tone="surface" palette={palette} onPress={() => {
+        if (manual) state.change(setOverall(draft, null, scale));
+        setSetting(!own);
+      }} />
+    </View>
+    <View style={styles.parts}>
+      {scale.custom.criteria.map((criterion, index) => {
+        const value = draft[CRITERION_PREFIX + criterion.id];
+        // The tint marks where a typed number goes.
+        const active = showActive && index === state.active;
+        const set = next => { state.setActive(index); state.change(setCriterion(draft, criterion.id, next)); };
+        return <View key={criterion.id} style={[styles.part, active && { backgroundColor: palette.surfaceMuted }]}>
+          <Text numberOfLines={2} style={[styles.partName, { color: palette.text }]}>{criterion.name}</Text>
+          {usesStars(criterion) ? <>
+            <View style={{ width: Number(criterion.max) * 34 }}>
+              <Stars renderStar={renderStar} criterion={criterion} label={criterion.name} value={value === '' ? null : Number(value)}
+                size={26} palette={active ? { ...palette, surfaceMuted: palette.border } : palette} onSelect={set} />
+            </View>
+            <Text style={[styles.partValue, { color: palette.textSecondary }]}>{value === '' ? '' : formatScore(Number(value))}</Text>
+          </> : <NumberStepper label={criterion.name} min={criterion.min} max={criterion.max} step={criterionStep(criterion)}
+            value={value} palette={palette} onChange={set} />}
+        </View>;
+      })}
+    </View>
+  </View>;
+}
+
+/** The custom scale on a phone: the same grouped rows as the track form. */
+function CriteriaRows({ state, palette, text, renderWheel, renderStar }) {
   const { scale, draft } = state;
   const [open, setOpen] = useState(null);
   const inline = useInlineNumbers();
@@ -80,15 +124,13 @@ function CriteriaEditor({ state, palette, text, renderWheel, renderStar, showAct
     <RowGroup variant="inset" palette={palette} title={scale.custom.name}>
       {criteria.map((criterion, index) => {
         const value = draft[CRITERION_PREFIX + criterion.id];
-        const active = showActive && index === state.active;
-        // The arrow marks where a typed number goes.
-        const label = active ? `› ${criterion.name}` : criterion.name;
+        const label = criterion.name;
         const set = next => state.change(setCriterion(draft, criterion.id, next));
         return usesStars(criterion)
           ? <GroupedRow key={criterion.id} label={label} wrap palette={palette} accessibilityLabel={criterion.name}>
-            {/* A phone gives the stars a line of their own, so every row matches and each star is easier to hit. */}
-            <View style={[styles.criterionStars, { width: compact ? '100%' : Number(criterion.max) * 26 }, compact && styles.criterionStarsBelow]}>
-              <Stars renderStar={renderStar} criterion={criterion} label={criterion.name} value={value === '' ? null : Number(value)} size={compact ? 24 : 20}
+            {/* The stars get a line of their own, so every row matches and each star is easier to hit. */}
+            <View style={styles.criterionStars}>
+              <Stars renderStar={renderStar} criterion={criterion} label={criterion.name} value={value === '' ? null : Number(value)} size={24}
                 palette={palette} onSelect={next => { state.setActive(index); set(next); }} />
             </View>
           </GroupedRow>
@@ -108,40 +150,6 @@ function CriteriaEditor({ state, palette, text, renderWheel, renderStar, showAct
     </RowGroup>
   </View>;
 }
-
-function Comparison({ state, palette, text, newTab, onOpen }) {
-  const { compare, row, scale } = state;
-  if (compare.status === 'none') {
-    return <Text style={[styles.copy, { color: palette.textSecondary }]}>
-      {compare.seen.length ? 'There are no more titles to compare with. Rate this one directly.'
-        : 'Rate a few more titles like this one first, then Floppy can compare them.'}
-    </Text>;
-  }
-  if (compare.status === 'error') {
-    return <PageState state="error" palette={palette} error={{ title: 'The comparison could not load' }} onRetry={state.retryCompare} />;
-  }
-  const { anchor } = compare;
-  return <View style={styles.comparison}>
-    <View style={styles.anchor}>
-      {anchor ? <MediaCard variant="grid" readOnly width={140} palette={palette}
-        model={ratingCardModel(anchor, { scoreText: scoreLabel(anchor.score, scale), newTab })}
-        onOpen={onOpen && anchor.url ? () => onOpen(anchor) : undefined} />
-        : <PageState state="loading" palette={palette} labels={{ loading: 'Finding a title…' }} />}
-    </View>
-    <View style={styles.answers}>
-      <Text accessibilityLiveRegion="polite" style={[styles.question, { color: palette.text }]}>
-        {anchor ? `How does ${row.title} compare with ${anchor.title}?` : ' '}
-      </Text>
-      {['more', 'same', 'less'].map(value => <Button key={value} label={text[value]} tone="surface" size="lg" width="full"
-        palette={palette} disabled={!anchor} onPress={() => state.answer(value)} />)}
-      <Button label={text.forget} tone="ghost" size="lg" width="full" disabled={!anchor} onPress={() => state.answer('skip')}
-        palette={{ ...palette, ghost: ghost(palette) }} />
-    </View>
-  </View>;
-}
-
-const ghost = palette => ({ background: 'transparent', pressed: palette.surfaceStrong, hovered: palette.surfaceStrong,
-  text: palette.textSecondary, border: 'transparent' });
 
 function References({ state, palette, Rail, newTab, onOpen }) {
   const { similar, scale, score, row } = state;
@@ -165,7 +173,7 @@ export function RatingSession({
   state, labels, palette, Rail = SharedRail, renderWheel, renderStar, onOpen, newTab = false, keyboardHint,
 }) {
   const text = { ...ratingSessionLabels, ...labels };
-  const { width: viewport } = useWindowDimensions();
+  const { width: viewport, height } = useWindowDimensions();
   const [available, setAvailable] = useState(0);
   const wide = (available || viewport) >= SIDE_BY_SIDE;
   const { row, scale } = state;
@@ -201,24 +209,23 @@ export function RatingSession({
     {row.subtitle ? <Text style={[styles.subtitle, { color: palette.textSecondary }]}>{row.subtitle}</Text> : null}
     {detail.map(line => <Text key={line} style={[styles.copy, { color: palette.textMuted }]}>{line}</Text>)}
   </View>;
-  const editor = <View style={styles.editor}>
-    <Tabs label={text.mode} selected={state.mode} onSelect={state.chooseMode} palette={palette}
-      items={[{ key: 'direct', label: text.direct }, { key: 'compare', label: text.compare }]} />
-    {state.mode === 'compare' ? <Comparison state={state} palette={palette} text={text} newTab={newTab} onOpen={onOpen} /> : <>
-      {state.suggested ? <Text accessibilityLiveRegion="polite" style={[styles.copy, { color: palette.textSecondary }]}>
-        Suggested from your comparisons. Change it or confirm it.
-      </Text> : null}
-      {scale.custom ? <CriteriaEditor key={row.id} state={state} palette={palette} text={text} renderWheel={renderWheel} renderStar={renderStar}
-        showActive={Boolean(keyboardHint)} compact={!wide} />
-        : <ScoreEditor renderStar={renderStar} state={state} palette={palette} text={text} compact={!wide} />}
-    </>}
-    <View style={styles.actions}>
-      {state.mode === 'direct' ? <Button label={state.unchanged ? text.keep : text.confirm} size="lg" palette={palette}
+  const comparing = state.mode === 'compare';
+  const settled = !comparing || state.compare.status === 'done';
+  const actions = <>
+    <View style={[styles.actions, comparing && styles.centered]}>
+      {settled ? <Button label={state.unchanged ? text.keep : text.confirm} size="lg" palette={palette}
         disabled={state.score == null} onPress={state.confirm} /> : null}
+      {comparing && settled ? <Button label={text.adjust} tone="surface" size="lg" palette={palette} onPress={state.adjust} /> : null}
       <Button label={text.skip} tone="surface" size="lg" palette={palette} onPress={state.skip} />
       {undo}
     </View>
-    {keyboardHint ? <Text style={[styles.hint, { color: palette.textMuted }]}>{keyboardHint}</Text> : null}
+    {keyboardHint ? <Text style={[styles.hint, comparing && styles.hintCentered, { color: palette.textMuted }]}>{keyboardHint}</Text> : null}
+  </>;
+  const editor = <View style={styles.editor}>
+    {!scale.custom ? <ScoreEditor renderStar={renderStar} state={state} palette={palette} text={text} compact={!wide} />
+      : wide ? <CriteriaColumns key={row.id} state={state} palette={palette} text={text} renderStar={renderStar} showActive={Boolean(keyboardHint)} />
+        : <CriteriaRows key={row.id} state={state} palette={palette} text={text} renderWheel={renderWheel} renderStar={renderStar} />}
+    {actions}
   </View>;
   const art = <View style={{ width: artWidth, aspectRatio: 2 / 3, borderRadius: 8, overflow: 'hidden' }}>
     <ArtworkImage key={row.id} src={row.image} title={row.title} loading="eager" style={StyleSheet.absoluteFill} palette={palette} />
@@ -232,9 +239,15 @@ export function RatingSession({
       </Text>
     </View>
     {failed}
-    {wide ? <View style={styles.wide}>{art}<View style={styles.wideBody}>{heading}{editor}</View></View>
+    <Tabs label={text.mode} selected={state.mode} onSelect={state.chooseMode} palette={palette}
+      items={[{ key: 'direct', label: text.direct }, { key: 'compare', label: text.compare }]} />
+    {comparing ? <>
+      <RatingComparison state={state} text={text} palette={palette} facts={facts}
+        size={comparisonSize({ width: available || viewport - 32, height })} />
+      {actions}
+    </> : wide ? <View style={styles.wide}>{art}<View style={styles.wideBody}>{heading}{editor}</View></View>
       : <><View style={styles.narrow}>{art}<View style={styles.narrowHeading}>{heading}</View></View>{editor}</>}
-    {state.mode === 'direct' ? <References state={state} palette={palette} Rail={Rail} newTab={newTab} onOpen={onOpen} /> : null}
+    {!comparing ? <References state={state} palette={palette} Rail={Rail} newTab={newTab} onOpen={onOpen} /> : null}
   </View>;
 }
 
@@ -254,13 +267,17 @@ const styles = StyleSheet.create({
   scoreEditor: { gap: 12 },
   score: { fontSize: 28, lineHeight: 34, fontWeight: '700' },
   criteria: { gap: 12 },
-  criterionStars: { paddingVertical: 8 },
-  criterionStarsBelow: { paddingTop: 0 },
+  criterionStars: { width: '100%', paddingBottom: 8 },
+  columns: { gap: 14 },
+  result: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 16, minHeight: 40 },
+  // Out by its own padding, so the names line up with the score above.
+  parts: { gap: 2, marginLeft: -12, alignSelf: 'flex-start' },
+  part: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 48, paddingHorizontal: 12, borderRadius: 8 },
+  partName: { width: 130, fontSize: 16, lineHeight: 21, fontWeight: '600' },
+  partValue: { minWidth: 28, fontSize: 16, lineHeight: 21, fontVariant: ['tabular-nums'] },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  comparison: { flexDirection: 'row', gap: 20, alignItems: 'flex-start', minHeight: 270 },
-  anchor: { width: 140 },
-  answers: { flex: 1, minWidth: 0, maxWidth: 320, gap: 10 },
-  question: { fontSize: 16, lineHeight: 22, fontWeight: '600' },
+  centered: { justifyContent: 'center' },
+  hintCentered: { textAlign: 'center' },
   references: { minHeight: 250 },
   failure: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 8, padding: 12 },
   failureText: { flex: 1 },

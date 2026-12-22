@@ -24,14 +24,16 @@ export function useRatingSession({ request, session, onEnd }) {
   // By title, so undo comes back to what was entered.
   const [drafts, setDrafts] = useState({});
   const [active, setActive] = useState(0);
-  const [mode, setMode] = useState('direct');
-  // A comparison ends in the direct editor; the next title starts the way the person chose.
-  const chosenMode = useRef('direct');
+  const [mode, setMode] = useState(session.mode || 'direct');
+  // Changing one suggestion by hand is not a change of method; the next title starts the way the person chose.
+  const chosenMode = useRef(session.mode || 'direct');
   const [history, setHistory] = useState([]);
   const [failures, setFailures] = useState([]);
   const [similar, setSimilar] = useState({ status: 'idle', rows: [] });
   const [compare, setCompare] = useState({ ...COMPARE_START, status: 'idle', anchor: null });
-  const [suggested, setSuggested] = useState(false);
+  // The questions already answered for this title, so undo can go back one.
+  const [trail, setTrail] = useState([]);
+  const asking = useRef(0);
   const [loadError, setLoadError] = useState(false);
   const chain = useRef(Promise.resolve());
   const loading = useRef(false);
@@ -82,7 +84,8 @@ export function useRatingSession({ request, session, onEnd }) {
     setIndex(next);
     setMode(chosenMode.current);
     setActive(0);
-    setSuggested(false);
+    asking.current += 1;
+    setTrail([]);
     setCompare({ ...COMPARE_START, status: 'idle', anchor: null });
   }, []);
 
@@ -101,6 +104,14 @@ export function useRatingSession({ request, session, onEnd }) {
   }, [row, index, goTo]);
 
   const undo = useCallback(() => {
+    if (mode === 'compare' && trail.length) {
+      const back = trail[trail.length - 1];
+      asking.current += 1;
+      setTrail(current => current.slice(0, -1));
+      setDrafts(current => ({ ...current, [row.id]: back.draft }));
+      setCompare(back.compare);
+      return;
+    }
     const last = history[history.length - 1];
     if (!last) return;
     const target = rows[last.index];
@@ -110,7 +121,7 @@ export function useRatingSession({ request, session, onEnd }) {
     }
     setHistory(current => current.slice(0, -1));
     goTo(last.index);
-  }, [history, rows, scale, save, goTo]);
+  }, [mode, trail, row, history, rows, scale, save, goTo]);
 
   // "Rated around 7.5": follows the draft, keeping the last row while the next one loads.
   useEffect(() => {
@@ -128,27 +139,28 @@ export function useRatingSession({ request, session, onEnd }) {
     return () => { stale = true; clearTimeout(timer); };
   }, [request, row, score]);
 
-  const ask = useCallback((state, target) => {
-    setCompare({ ...state, status: 'loading', anchor: null });
+  const ask = useCallback((state, target, shown = null) => {
+    asking.current += 1;
+    const turn = asking.current;
+    if (compareDone(state)) { finish(state); return; }
+    // The last pair stays up while the next one loads, so the page never blinks.
+    setCompare({ ...state, status: 'loading', anchor: shown });
     references(request, target, {
       compare: 1, score: compareTarget(state), low: state.low, high: state.high, exclude: state.seen.join(','), limit: 1,
     }).then(([anchor]) => {
-      if (live.current.row?.id !== target.id) return;
+      if (asking.current !== turn) return;
       if (anchor) setCompare({ ...state, status: 'asking', anchor });
       else if (compareDone(state, true)) finish(state);
       else setCompare({ ...state, status: 'none', anchor: null });
     }).catch(() => {
-      if (live.current.row?.id === target.id) setCompare({ ...state, status: 'error', anchor: null });
+      if (asking.current === turn) setCompare({ ...state, status: 'error', anchor: null });
     });
     // The answers become a rating to look over, never one saved outright.
     function finish(done) {
       setCompare({ ...done, status: 'done', anchor: null });
       setDrafts(current => ({ ...current,
         [target.id]: setOverall(current[target.id] || draftFor(target, scale), compareSuggestion(done, scale), scale) }));
-      setSuggested(true);
-      setMode('direct');
     }
-    if (compareDone(state)) finish(state);
   }, [request, scale]);
 
   useEffect(() => {
@@ -157,20 +169,24 @@ export function useRatingSession({ request, session, onEnd }) {
 
   const answer = useCallback(value => {
     if (compare.status !== 'asking') return;
-    const { low, high, seen, asked, anchor } = compare;
-    ask(compareAnswer({ low, high, seen, asked }, value, anchor), row);
-  }, [compare, ask, row]);
+    const { status, anchor, ...state } = compare;
+    setTrail(current => [...current, { compare, draft }]);
+    ask(compareAnswer(state, value, anchor), row, anchor);
+  }, [compare, ask, row, draft]);
 
   const change = useCallback(next => {
     if (!row) return;
     setDrafts(current => ({ ...current, [row.id]: next }));
-    setSuggested(false);
   }, [row]);
   const chooseMode = useCallback(next => {
-    if (next === 'compare') setCompare({ ...COMPARE_START, status: 'idle', anchor: null });
+    asking.current += 1;
+    setTrail([]);
+    setCompare({ ...COMPARE_START, status: 'idle', anchor: null });
     chosenMode.current = next;
     setMode(next);
   }, []);
+
+  const adjust = useCallback(() => setMode('direct'), []);
 
   // Leaving waits for saves on their way, so the page behind reloads with them in it.
   const end = useCallback(() => {
@@ -184,8 +200,9 @@ export function useRatingSession({ request, session, onEnd }) {
     scale, row, index, total: Math.max(session.total, rows.length),
     status: row ? 'rating' : loadError ? 'error' : hasMore ? 'loading' : 'done',
     draft, change, score, active, setActive, unchanged: row ? row.score != null && sameRating(draft, row, scale) : false,
-    mode, chooseMode, compare, answer, retryCompare: () => ask(compare, row), suggested,
-    similar, confirm, skip, undo, canUndo: history.length > 0,
+    mode, chooseMode, compare, answer, adjust,
+    retryCompare: () => { const { status, anchor, ...state } = compare; ask(state, row, anchor); },
+    similar, confirm, skip, undo, canUndo: history.length > 0 || (mode === 'compare' && trail.length > 0),
     rated: count('rate'), kept: count('keep'), skipped: count('skip'),
     failures, retry, loadMore, end,
   };

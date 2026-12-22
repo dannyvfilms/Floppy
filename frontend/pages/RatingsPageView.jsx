@@ -19,6 +19,7 @@ import { agreementSides, ratingTabs } from './useRatingsPage';
 export const ratingsPageLabels = {
   title: 'Ratings',
   start: 'Start rating',
+  compare: 'Compare',
   rerate: 'Re-rate these',
   loadMore: 'Load more',
   loading: 'Loading your ratings…',
@@ -155,8 +156,9 @@ export function RatingsPageView({
   }
   return <View style={[styles.root, style]} testID={testID}>
     <PageHeading title={text.title} palette={palette}
-      actions={tab !== 'agreement' ? <Button label={tab === 'mine' ? text.rerate : text.start} size="lg" palette={palette}
-        disabled={!canStart} onPress={() => page.startSession(0)} /> : null} />
+      actions={tab !== 'agreement' ? [['compare', text.compare, 'surface'], ['direct', tab === 'mine' ? text.rerate : text.start, 'primary']]
+        .map(([mode, label, tone]) => <Button key={mode} label={label} tone={tone} size="lg" palette={palette}
+          disabled={!canStart} onPress={() => page.startSession(0, mode)} />) : null} />
     <StatisticsToolbar model={page.toolbar} labels={toolbarLabels} palette={palette} Menu={Menu}
       onChangeRange={page.changeRange} onChangeMediaTypes={page.changeMediaTypes} onRefresh={page.refresh} />
     <Tabs label={text.title} items={ratingTabs} selected={tab} onSelect={page.setTab} palette={palette} />

@@ -108,9 +108,10 @@ export function compareAnswer(state, answer, anchor) {
   const next = { ...state, seen: [...state.seen, anchor.item_id] };
   if (answer === 'skip') return next;
   next.asked = state.asked + 1;
-  if (answer === 'more') next.low = anchor.score;
-  if (answer === 'less') next.high = anchor.score;
-  if (answer === 'same') next.match = anchor.score;
+  // The titles stay with their scores, so the result can show what it lies between.
+  if (answer === 'more') Object.assign(next, { low: anchor.score, lowTitle: anchor });
+  if (answer === 'less') Object.assign(next, { high: anchor.score, highTitle: anchor });
+  if (answer === 'same') Object.assign(next, { match: anchor.score, matchTitle: anchor });
   return next;
 }
 
@@ -148,4 +149,17 @@ export function nextOffset(rows, saved, query) {
     const score = saved[row.id] ?? row.score;
     return score >= min && score < below;
   }).length;
+}
+
+// The space between the two posters, and the column of other answers that fits there from BETWEEN up.
+export const COMPARE_GAP = 28;
+export const COMPARE_MIDDLE = 200;
+const BETWEEN = 640;
+
+/** How wide each poster can be so the whole question fits on screen. */
+export function comparisonSize({ width, height }) {
+  const wide = width >= BETWEEN;
+  const across = wide ? (width - COMPARE_MIDDLE - COMPARE_GAP * 2) / 2 : (width - 12) / 2;
+  const tall = (height - (wide ? 480 : 510)) * 2 / 3;
+  return { width, wide, poster: Math.round(Math.min(across, wide ? 340 : 260, Math.max(tall, wide ? 200 : 130))) };
 }

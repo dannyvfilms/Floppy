@@ -245,9 +245,9 @@ export function useRatingsPage({ request, initial }) {
   })), []);
   const changeMediaTypes = useCallback(mediaTypes => setScope(current => ({ ...current, mediaTypes })), []);
 
-  const startSession = useCallback((index = 0) => {
+  const startSession = useCallback((index = 0, mode = 'direct') => {
     if (!queryKey || !list.rows.length || !scale) return;
-    setSession({ rows: list.rows, index, total: list.total, hasMore: list.hasMore, query: JSON.parse(queryKey), scale });
+    setSession({ mode, rows: list.rows, index, total: list.total, hasMore: list.hasMore, query: JSON.parse(queryKey), scale });
   }, [queryKey, list, scale]);
   // `row` comes from outside the list, such as an Agreement shelf, so it is rated on its own.
   const rateOne = useCallback(row => {

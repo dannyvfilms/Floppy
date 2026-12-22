@@ -11,10 +11,12 @@ import { createWebRequest } from '../ui/webRequest.web';
 import { CRITERION_PREFIX, clampValue } from '../ui/ratingScaleModel';
 import { fromDisplay, setCriterion, setOverall, toDisplay, toggleHalf, typeDigit } from '../ui/ratingSessionModel';
 
-const COMPARE_KEYS = { 1: 'more', 2: 'same', 3: 'less' };
+// Each arrow points at its answer on screen.
+const COMPARE_KEYS = { ArrowLeft: 'more', ArrowDown: 'same', ArrowRight: 'less' };
 const DIRECT_HINT = 'Number keys rate, . adds a half, Enter confirms, S skips, Z undoes.';
 const CRITERIA_HINT = 'Number keys fill each criterion, arrow keys move between them, Enter confirms, S skips, Z undoes.';
-const COMPARE_HINT = 'Press 1 if you liked it more, 2 for about the same, 3 if you liked it less, S if you don’t remember.';
+const COMPARE_HINT = 'Left or right arrow picks a side, down arrow is about the same, S if you don’t remember, Z goes back.';
+const RESULT_HINT = 'Enter confirms, S skips, Z goes back.';
 
 // Keyboard rating is web-only: the native app has no hardware-key layer, and its
 // stars, number wheel and buttons cover the same steps.
@@ -27,7 +29,7 @@ function handleKey(event, state) {
     // Enter on a focused button presses that button; on a star it would clear the rating just given.
     const button = node instanceof Element && node.closest('a, button, [role="button"], [role="tab"]');
     if (button && !button.hasAttribute('aria-pressed')) return false;
-    if (state.mode !== 'direct') return false;
+    if (state.mode === 'compare' && state.compare.status !== 'done') return false;
     state.confirm();
     return true;
   }
@@ -37,12 +39,13 @@ function handleKey(event, state) {
   }
   const letter = key.toLowerCase();
   if (letter === 'z' || key === 'Backspace') { state.undo(); return true; }
-  if (state.mode === 'compare') {
+  if (state.mode === 'compare' && state.compare.status !== 'done') {
     if (COMPARE_KEYS[key]) { state.answer(COMPARE_KEYS[key]); return true; }
     if (letter === 's') { state.answer('skip'); return true; }
     return false;
   }
   if (letter === 's') { state.skip(); return true; }
+  if (state.mode === 'compare') return false;
 
   const { scale, draft } = state;
   const criteria = scale.custom?.criteria;
@@ -120,7 +123,7 @@ function Session({ page, request, palette }) {
     };
   }, []);
 
-  const hint = state.mode === 'compare' ? COMPARE_HINT : state.scale.custom ? CRITERIA_HINT : DIRECT_HINT;
+  const hint = state.mode === 'compare' ? state.compare.status === 'done' ? RESULT_HINT : COMPARE_HINT : state.scale.custom ? CRITERIA_HINT : DIRECT_HINT;
   return <RatingsPageView page={page} session={state} palette={palette} renderStar={RatingStarIcon} onOpenTitle={open} newTab
     keyboardHint={keyboard ? hint : undefined} testID="ratings-page" />;
 }
