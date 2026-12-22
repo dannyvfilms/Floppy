@@ -41,6 +41,7 @@ from app.models import (
     Status,
     Tag,
 )
+from app.models.item import stored_bucket
 from app.providers import services
 from app.services.floppy_identity import PUBLIC_DETAIL_SOURCES, can_view_identity
 from app.signals import importer_replacing_rows
@@ -1307,7 +1308,7 @@ class YamtrackImporter:
                         ),
                         source=row["source"],
                         media_type=media_type,
-                        library_media_type=library_type or media_type,
+                        library_media_type=stored_bucket(media_type, library_type),
                         season_number=season,
                         episode_number=episode,
                     )
@@ -1327,7 +1328,7 @@ class YamtrackImporter:
                     source=row["source"],
                     media_id=row["media_id"],
                     media_type=media_type,
-                    library_media_type=library_type or media_type,
+                    library_media_type=stored_bucket(media_type, library_type),
                     season_number=season,
                     episode_number=episode,
                     episode_order__isnull=True,

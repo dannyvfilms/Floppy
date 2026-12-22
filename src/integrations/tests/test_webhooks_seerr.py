@@ -130,7 +130,7 @@ class SeerrWebhookTests(TestCase):
         }
 
         # A show can legitimately have Item rows in both the "tv" and
-        # "season" library buckets (see issue #1015). A bucket-unaware
+        # "anime" library buckets (see issue #1015). A bucket-unaware
         # get_or_create on (media_id, source, media_type) raises
         # MultipleObjectsReturned in this state.
         Item.objects.create(
@@ -147,7 +147,7 @@ class SeerrWebhookTests(TestCase):
             media_type=MediaTypes.TV.value,
             title="Dual Bucket Show",
             image="https://example.com/dual.jpg",
-            library_media_type=MediaTypes.SEASON.value,
+            library_media_type=MediaTypes.ANIME.value,
         )
 
         payload = {

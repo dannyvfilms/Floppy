@@ -1553,17 +1553,17 @@ class PlaybackEventTests(TransactionTestCase):
             self.assertEqual(live_playback.peek_user_playback_state(self.user.pk)["image"], backdrop)
             outbound.assert_not_called()
 
-    def test_exact_episode_reuses_legacy_tv_season_bucket(self):
+    def test_exact_episode_reuses_the_tracked_season(self):
         from integrations.imports.trakt import _retained_season
 
         show = Item.objects.create(source="tmdb", media_type="tv", media_id="771")
         tv = TV.objects.create(item=show, user=self.user, status=Status.PAUSED)
-        legacy = Item.objects.create(
+        season_item = Item.objects.create(
             source="tmdb", media_type="season", library_media_type="tv", media_id="771", season_number=1,
         )
-        season = Season.objects.create(item=legacy, user=self.user, related_tv=tv, status=Status.PAUSED)
+        season = Season.objects.create(item=season_item, user=self.user, related_tv=tv, status=Status.PAUSED)
         episode = Item.objects.create(
             source="tmdb", media_type="episode", media_id="771", season_number=1, episode_number=5,
         )
         self.assertEqual(_retained_season(self.user.pk, episode), season)
-        self.assertFalse(Item.objects.filter(media_type="season", library_media_type="season", media_id="771").exists())
+        self.assertEqual(Item.objects.filter(media_type="season", media_id="771").count(), 1)

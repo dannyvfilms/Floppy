@@ -335,7 +335,6 @@ def season_for_address(actor, item):
     )
     if tv.active_episode_order_id:
         raise IdentityWatchError(MISSING_SOURCE)
-    # get_or_create reuses a season stored under the older "tv" bucket.
     season_item, _ = Item.objects.get_or_create(
         **lookup,
         media_type="season",

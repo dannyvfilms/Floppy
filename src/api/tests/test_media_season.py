@@ -1493,11 +1493,11 @@ class MediaSeasonTests(FloppyApiTestCase):
         self.assertEqual(len(item_counts), 1, item_counts)
 
     @patch("api.views.services.get_media_metadata")
-    def test_season_episodes_memberships_use_bucket_and_lowest_item_id(
+    def test_season_episodes_memberships_use_the_requested_library(
         self,
         mock_metadata,
     ):
-        """Default resolution excludes anime and chooses the first eligible Item."""
+        """The anime copy is used only when asked for."""
         seed_item = self.items_by_type[MediaTypes.EPISODE.value][0]
         anime_item = Item.objects.create(
             media_id=seed_item.media_id,
@@ -1516,21 +1516,12 @@ class MediaSeasonTests(FloppyApiTestCase):
             season_number=1,
             episode_number=4,
         )
-        tv_item = Item.objects.create(
-            media_id=first_item.media_id,
-            source=first_item.source,
-            media_type=MediaTypes.EPISODE.value,
-            library_media_type=MediaTypes.TV.value,
-            title="TV episode",
-            season_number=1,
-            episode_number=4,
-        )
         memberships = {
             item.id: CustomListItem.objects.create(
                 custom_list=self.lists_by_name["favorites"],
                 item=item,
             )
-            for item in (first_item, anime_item, tv_item)
+            for item in (first_item, anime_item)
         }
         mock_metadata.return_value = {
             "episodes": [
@@ -1545,7 +1536,7 @@ class MediaSeasonTests(FloppyApiTestCase):
         for bucket, expected_item in (
             (None, first_item),
             (MediaTypes.ANIME.value, anime_item),
-            (MediaTypes.TV.value, tv_item),
+            (MediaTypes.TV.value, first_item),
         ):
             with (
                 self.subTest(bucket=bucket),

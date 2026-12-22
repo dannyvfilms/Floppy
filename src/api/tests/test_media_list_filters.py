@@ -729,7 +729,7 @@ class MediaListFilterParityTests(FloppyApiTestCase):
             media_id="1001",
             source=Sources.TMDB.value,
             media_type="episode",
-            library_media_type="tv",
+            library_media_type="anime",
             title="The Second One",
             season_number=1,
             episode_number=2,

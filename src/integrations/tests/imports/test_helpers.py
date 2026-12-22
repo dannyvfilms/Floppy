@@ -817,7 +817,7 @@ class GetOrCreateItemAcrossBucketsTests(TestCase):
     def test_reuses_existing_row_when_identity_is_in_two_buckets(self):
         """Prefers the requested bucket, where get_or_create raised."""
         tv = self._create(MediaTypes.TV.value)
-        self._create(MediaTypes.SEASON.value)
+        self._create(MediaTypes.ANIME.value)
 
         item, created = helpers.get_or_create_item_across_buckets(
             preferred_bucket=MediaTypes.TV.value,
@@ -844,7 +844,7 @@ class GetOrCreateItemAcrossBucketsTests(TestCase):
         user = get_user_model().objects.create_user(username="a", password="x")
         other = get_user_model().objects.create_user(username="b", password="x")
         self._create(MediaTypes.TV.value)
-        mine = self._create(MediaTypes.SEASON.value)
+        mine = self._create(MediaTypes.ANIME.value)
         TV.objects.create(item=mine, user=user, status=Status.PLANNING.value)
         TV.objects.create(
             item=Item.objects.get(

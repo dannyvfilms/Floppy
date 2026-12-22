@@ -1,4 +1,4 @@
-"""0260 and 0261: a season stored in both buckets becomes one, without loss."""
+"""0260 and 0261: a show item stored in two buckets becomes one, without loss."""
 
 import os
 from unittest import skipIf
@@ -12,8 +12,8 @@ BEFORE = [("app", "0259_archive_asset_failed_url"), ("integrations", "0075_plex_
 
 
 @skipIf(os.environ.get("FLOPPY_TEST_FAST_DB") == "1", "Requires migration replay")
-class MergeSplitSeasonsMigrationTests(TransactionTestCase):
-    """The pair folds onto the older item; separate records stay separate."""
+class MergeSplitShowItemsMigrationTests(TransactionTestCase):
+    """Copies fold onto one item; separate records stay separate."""
 
     def setUp(self):
         executor = MigrationExecutor(connection)
@@ -23,7 +23,7 @@ class MergeSplitSeasonsMigrationTests(TransactionTestCase):
 
     def _forward(self):
         executor = MigrationExecutor(connection)
-        return executor.migrate([("app", "0261_item_one_season_per_show")]).apps
+        return executor.migrate([("app", "0261_item_one_copy_per_show")]).apps
 
     def _item(self, media_type, bucket, media_id="100", **extra):
         return self.before.get_model("app", "Item").objects.create(
@@ -136,3 +136,73 @@ class MergeSplitSeasonsMigrationTests(TransactionTestCase):
             season_model.objects.filter(pk=switched.pk).update(
                 provider_switch_origin_id=current.pk
             )
+
+    def test_folds_split_episodes_and_keeps_their_watches(self):
+        app = self.before.get_model
+        user = app("users", "User").objects.create(username="alice")
+        show = self._item("tv", "season")
+        season_item = self._item("season", "tv", season_number=1)
+        address = {"season_number": 1, "episode_number": 4}
+        original = self._item("episode", "tv", **address)
+        copy = self._item(
+            "episode", "episode", provider_episode_id="77", runtime_minutes=50, **address
+        )
+        unused = {"season_number": 1, "episode_number": 5}
+        kept_unused = self._item("episode", "tv", **unused)
+        self._item("episode", "episode", **unused)
+        anime = self._item("episode", "anime", **address)
+        tv = app("app", "TV").objects.create(user=user, item=show, status="In progress")
+        season = app("app", "Season").objects.create(
+            user=user, item=season_item, related_tv=tv, status="In progress"
+        )
+        identities = app("app", "FloppyIdentity").objects
+        watch = {
+            "related_season": season,
+            "status": "Completed",
+            "end_date": timezone.now(),
+        }
+        episodes = app("app", "Episode").objects
+        episodes.create(item=original, **watch)
+        manual = episodes.create(
+            item=copy, addressed_identity=identities.get(item=copy), **watch
+        )
+
+        after = self._forward().get_model
+
+        self.assertEqual(
+            set(
+                after("app", "Item").objects.values_list(
+                    "pk", "media_type", "library_media_type"
+                )
+            ),
+            {
+                (show.pk, "tv", "tv"),
+                (season_item.pk, "season", "season"),
+                (original.pk, "episode", "episode"),
+                (kept_unused.pk, "episode", "episode"),
+                (anime.pk, "episode", "anime"),
+            },
+        )
+        merged = after("app", "Item").objects.get(pk=original.pk)
+        self.assertEqual((merged.provider_episode_id, merged.runtime_minutes), ("77", 50))
+        # Both watches stay, and the manual one counts for the kept episode.
+        plays = after("app", "Episode").objects.filter(item_id=original.pk)
+        self.assertEqual(plays.count(), 2)
+        self.assertEqual(
+            plays.get(pk=manual.pk).addressed_identity.item_id, original.pk
+        )
+
+    def test_a_copy_linked_to_other_titles_is_the_one_kept(self):
+        app = self.before.get_model
+        address = {"season_number": 1, "episode_number": 4}
+        self._item("episode", "tv", **address)
+        linked = self._item("episode", "episode", **address)
+        app("app", "FloppyIdentity").objects.filter(item=linked).update(
+            has_relationships=True
+        )
+
+        after = self._forward().get_model
+
+        self.assertEqual(
+            list(after("app", "Item").objects.values_list("pk", flat=True)), [linked.pk]
+        )

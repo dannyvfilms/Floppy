@@ -182,6 +182,7 @@ def _resolve_favorite_item(value):
     heart off surfaces that are not attached to one stored item.
     """
     from app.models import Item
+    from app.models.item import stored_bucket
 
     if value is None:
         return None
@@ -209,7 +210,11 @@ def _resolve_favorite_item(value):
             query = query.filter(**coordinates)
         library_media_type = value.get("library_media_type")
         if library_media_type:
-            query = query.filter(library_media_type=library_media_type)
+            query = query.filter(
+                library_media_type=stored_bucket(
+                    lookup["media_type"], library_media_type
+                )
+            )
         item = query.first()
         if item is None and lookup["media_type"] == "anime" and lookup["source"] in {
             "tmdb",

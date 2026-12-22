@@ -28,6 +28,7 @@ from app.models import (
     ReviewVisibility,
     Season,
 )
+from app.models.item import stored_bucket
 from app.services.episode_coordinates import (
     InvalidEpisodeCoordinateError,
     cleanup_episode_history_for_route,
@@ -442,7 +443,9 @@ def filter_item_bucket(queryset, media_type, *, library_media_type=None):  # FOR
         MediaTypes.EPISODE.value,
     ):
         if library_media_type:
-            queryset = queryset.filter(library_media_type=library_media_type)
+            queryset = queryset.filter(
+                library_media_type=stored_bucket(media_type, library_media_type)
+            )
         else:
             queryset = queryset.exclude(
                 library_media_type=MediaTypes.ANIME.value,
@@ -1162,7 +1165,11 @@ def get_tracked_season(
         user=user,
     )
     if library_media_type:
-        seasons = seasons.filter(item__library_media_type=library_media_type)
+        seasons = seasons.filter(
+            item__library_media_type=stored_bucket(
+                MediaTypes.SEASON.value, library_media_type
+            )
+        )
     return seasons.order_by("id").first()
 
 

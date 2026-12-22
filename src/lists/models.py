@@ -9,6 +9,7 @@ from django.db.models.functions import Coalesce
 from django.urls import reverse
 
 from app.models import Item, MediaTypes, Sources
+from app.models.item import stored_bucket
 from app.providers import credentials, services
 from lists import smart_rules
 
@@ -363,7 +364,9 @@ class CustomList(models.Model):
             "item__media_type": media_type,
         }
         if library_media_type:
-            filters["item__library_media_type"] = library_media_type
+            filters["item__library_media_type"] = stored_bucket(
+                media_type, library_media_type
+            )
 
         if season_number is not None:
             filters["item__season_number"] = season_number

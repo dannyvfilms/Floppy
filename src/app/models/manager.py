@@ -37,7 +37,7 @@ import events
 import users
 from app.models.choices import MediaTypes, Sources, Status
 from app.models.discovery import ItemTag
-from app.models.item import Item
+from app.models.item import Item, stored_bucket
 from app.query_hints import off_index_int
 from app.title_sort import title_sort_expr
 from integrations.import_scope import ImportScopedQuerySet
@@ -3381,7 +3381,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
             if media_type != MediaTypes.ANIME.value:
                 if library_media_type:
                     item_queryset = item_queryset.filter(
-                        library_media_type=library_media_type,
+                        library_media_type=stored_bucket(media_type, library_media_type),
                     )
                 else:
                     item_queryset = item_queryset.exclude(
@@ -3421,7 +3421,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         ):
             if library_media_type:
                 queryset = queryset.filter(
-                    item__library_media_type=library_media_type,
+                    item__library_media_type=stored_bucket(media_type, library_media_type),
                 )
             else:
                 queryset = queryset.exclude(
