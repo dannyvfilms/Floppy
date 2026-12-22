@@ -1,5 +1,23 @@
 # UI source ownership map
 
+Average Daily Activity: `StatisticsInsights.jsx` owns composition and context;
+`StatisticsRankings.jsx` owns the shared interest rows and
+`statisticsInterestRows.js` supplies their merged populations.
+Active-day figures are rows in the Habits group, not a second line under the
+headline (C-HEADING).
+`StatisticsActivity.jsx` owns `TrendBars` and `Insight`, used by the daily mix,
+yearly counts, Rating Distribution and Activity Trends.
+`expo/app/components/SheetHost.ios.jsx` keeps the navigable Statistics sheet body
+out of flow: in flow, a tall body sized the sheet to itself and nothing scrolled.
+`StatisticsSummary.jsx` owns the sheet state; the PWA summary island and
+`expo/app/screens/StatisticsScreen.jsx` host it. These surfaces are fully React
+owned; the server summary remains a first paint fallback until the PWA page
+owns first paint. The Expo host uses the full detent for the activity sheet.
+Verification: the PWA renders in Chromium at desktop and phone widths; the Expo
+preview renders on an iPhone 16 simulator and an Android API 35 emulator. Native
+frames use the preview fixture. Platform evidence is recorded separately in the
+change review.
+
 For interaction ownership run `npm run ui:find`. The [registry](architecture-registry.json)
 maps each family to the implementation and a live consumer. Follow the
 [selection workflow](../architecture/ui-modernization.md#interaction-contract-required-before-ui-edits)
@@ -490,7 +508,7 @@ GlobalSearch and SearchResults retain the accepted menu/results geometry and the
 
 Suggestion requests (2026-11-16): `GlobalSearch` cancels the superseded request with an `AbortController` and passes `signal` to the platform loader; web loads through `frontend/ui/webRequest.web.js`, Expo through `searchTransportCore` and `authTransportCore` `send`. Both send a per-box `sid` (made in `GlobalSearch.web.jsx`, and per transport by `searchBoxId` in `searchTransportCore`) that `search_views.suggestion_superseded_check` uses to stop older All-media requests early.
 
-ParentPicker's native manual-entry consumer opts into an unframed search field. The web create-entry template places each island's configuration within the host parent required by the loader, and the adapter explicitly imports shared presentation rather than resolving itself; its fallback remains. The mounted web picker retains its plain input, overlaid results and original result IDs. The TV manual-entry browser acceptance test covers parent search and selection; both web roots mounted and Expo also selected Deep Field. Ownership remains partial/coexisting and retirement still requires complete parity and web adoption. iOS and Android not verified.
+ParentPicker's native manual-entry consumer opts into an unframed search field. The web create-entry template places each island's configuration within the host parent required by the loader, and the adapter explicitly imports shared presentation rather than resolving itself; its fallback remains. The mounted web picker retains its plain input, overlaid results and original result IDs. The manual-entry form now uses the same picker for music Artist and Album, with the album query scoped to the selected artist and reset when the artist changes. The TV manual-entry browser acceptance test covers parent search and selection; both web roots mounted and Expo also selected Deep Field. Music artist/album picker coverage is in the manual music tests; the real Expo app rendered those pickers on a booted iPhone 16 Pro and the Android emulator, where Android created a manual Artist -> Album -> Track entry. Ownership remains partial/coexisting and retirement still requires complete parity and web adoption. iOS and Android runtime verified for the create form; picker search on device remains unverified.
 
 - `src/templates/app/icons/magnifying-glass.svg` (connected SVG shared by GlobalSearch, CollectionBrowser, ProviderDirectoryView and remaining server-template search controls; shared SearchIcon is mapped under SHELL)
 
@@ -763,9 +781,13 @@ Song and podcast episode consumers in `fill_track_song.html` mount TrackDialog t
 
 The podcast show page, paginated episode rows, post-save replacement row and episode track modal share one episode/show/history adapter contract in `src/app/podcast_views.py`. The post-save row now carries the same episode description, episode-or-show artwork and runtime as the first page, and every surface reads one newest-first completed-play list. No template or reusable component changed, so presentation ownership and retirement conditions above are unchanged. Tests: `app.tests.views.test_podcast_show_detail`. Browser, iOS and Android rendering were not recaptured for this data-only change; the existing Chromium podcast coverage above still applies.
 
-Shared `ManualEntryView` is consumed by native `SearchScreen` create-entry mode and the shell /create route. Search transport supplies structured options, owner-scoped parents and web-form validation. Browser manual-entry/remaining popup consumers stay server-owned until parity and web adoption. Expo searched and selected Deep Field, created season 99, and the test entry was removed and verified absent; final layout comparison pending. iOS/Android not verified, Primitives.
+Shared `ManualEntryView` is consumed by native `SearchScreen` create-entry mode and, on the web, by the /create page through the `mountManualEntry` adapter; both drive it with `useManualEntryForm` over the shared search transport (cookie session and CSRF in the browser). Search transport supplies structured options, owner-scoped parents and web-form validation. Music adds Artist, optional Album, track number and disc number fields; selecting an artist resets the album search, and the server rejects a mismatched pair. Browser manual-entry/remaining popup consumers stay server-owned until parity and web adoption. Expo searched and selected Deep Field, created season 99, and the test entry was removed and verified absent. The music variant of this form rendered on a booted iPhone 16 Pro and on the Android emulator; Android created a manual Artist -> Album -> Track entry against a local server. iOS/Android detail and picker flows beyond that create run remain unverified, Primitives.
 
 - `frontend/pages/ManualEntryView.jsx`
+- `frontend/pages/mountManualEntry.jsx`
+- `frontend/pages/useManualEntryForm.js`
+- `frontend/ui/searchTransportCore.js`
+- `frontend/ui/payloadGuard.js`
 
 Status: `Partial / coexisting`
 
@@ -878,7 +900,7 @@ Shared ArtworkPicker and EditionPicker presentation is consumed by the browser t
 
 Status: `Partial / coexisting`
 
-The artist relation and album grids are React islands over server-rendered fallbacks (`MusicRelationGrid`, `MusicAlbumGrid`, `mountMusicRelations`, `mountMusicAlbums`), also consumed by native `ArtistPage`. Their hosts leave layout to the mounted grid or the fallback, and native artist loading joins relation data before presenting it. Chromium artist-grid rendering was checked at desktop and phone sizes; a fixture preview of the grids ran in Expo Go on iOS. The full iOS artist flow and Android rendering remain unverified. Album/track details, podcast pages and episode rows remain server-owned or Alpine; retire each remaining group when its component migration preserves the existing fallback and behavior. Native `MusicScreen` reuses shared presentation without an empty header/Back row and sets the shell Music/Podcasts context. Browser track-title navigation is verified; notes/date formatting and broader layout remain Partial. Native readiness is `Primitives`.
+The artist relation and album grids are React islands over server-rendered fallbacks (`MusicRelationGrid`, `MusicAlbumGrid`, `mountMusicRelations`, `mountMusicAlbums`), also consumed by native `ArtistPage`. Their hosts leave layout to the mounted grid or the fallback, and native artist loading joins relation data before presenting it. Chromium artist-grid rendering was checked at desktop and phone sizes; a fixture preview of the grids ran in Expo Go on iOS. The full iOS artist flow and Android rendering remain unverified. Manual music adds `src/app/services/manual_music.py` (create and relink an Artist -> optional Album -> Track hierarchy), `src/templates/app/components/search_parent_artist.html` and `search_parent_album.html` (picker fragments), plus manual source/owner fields and a nullable `Track.album`/`Track.artist` in `src/app/models/music.py`. Manual rows are private to their owner, albumless tracks render under the artist and keep their own route, and provider repair/sync leaves them untouched. Browser rendering of the new fields was inspected in Chromium at desktop width; the real Expo form rendered on a booted iPhone 16 Pro and the Android emulator, where Android created a manual entry. Album and albumless track detail were inspected on web only. Album/track details, podcast pages and episode rows remain server-owned or Alpine; retire each remaining group when its component migration preserves the existing fallback and behavior. Native `MusicScreen` reuses shared presentation without an empty header/Back row and sets the shell Music/Podcasts context. Browser track-title navigation is verified; notes/date formatting and broader layout remain Partial. Native readiness is `Primitives`.
 
 - `src/templates/app/components/album_grid.html`
 - `src/templates/app/components/album_list_grid_items.html`
