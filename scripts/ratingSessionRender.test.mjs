@@ -67,9 +67,29 @@ test('a custom scale draws every criterion', () => {
   assert.match(html, /Craft/);
 });
 
-test('comparing asks about the title it is compared with', () => {
-  const html = render({ mode: 'compare', compare: { status: 'ready', seen: [], anchor: { ...row, id: 'movie:2', title: 'Dune', score: 7 } } });
-  assert.match(html, /How does Arrival compare with Dune\?/);
+const dune = { ...row, id: 'movie:2', item_id: 2, title: 'Dune', score: 7 };
+const heat = { ...row, id: 'movie:3', item_id: 3, title: 'Heat', score: 8 };
+
+test('comparing shows both titles, an answer for each, and how far the rating has narrowed', () => {
+  const html = render({ mode: 'compare', compare: { status: 'asking', seen: [], anchor: dune, low: 6, high: 8 } });
+  assert.match(html, /Which did you like more\?/);
+  assert.match(html, /This one: Arrival/);
+  assert.match(html, /This one: Dune/);
+  assert.match(html, /Between 6(\.0)? and 8(\.0)? so far/);
+  assert.doesNotMatch(html, /Confirm/);
+});
+
+test('a finished comparison places the title between its neighbours and waits for Confirm', () => {
+  const html = render({ mode: 'compare', score: 7.5, draft: { score: 7.5 },
+    compare: { status: 'done', seen: [2, 3], anchor: null, low: 7, high: 8, lowTitle: dune, highTitle: heat } });
+  assert.match(html, /That puts Arrival at 7\.5/);
+  assert.match(html, /more than Dune and less than Heat/);
+  assert.match(html, /Confirm/);
+  assert.match(html, /Adjust/);
+});
+
+test('with nothing to compare against it offers to rate directly', () => {
+  assert.match(render({ mode: 'compare', compare: { status: 'none', seen: [], anchor: null } }), /Rate it directly/);
 });
 
 test('the end of the queue says what was done, and an unsaved rating is named', () => {

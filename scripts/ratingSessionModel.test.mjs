@@ -73,6 +73,9 @@ test('comparisons narrow to a score that agrees with every answer', () => {
   state = compareAnswer(state, 'less', { item_id: 3, score: 7 });
   assert.equal(compareDone(state), true);
   assert.equal(compareSuggestion(state, ten), 6.5);
+  // The result shows the titles it lies between.
+  assert.equal(state.lowTitle.item_id, 1);
+  assert.equal(state.highTitle.item_id, 3);
   assert.deepEqual(state.seen, [1, 2, 3]);
   const same = compareAnswer(COMPARE_START, 'same', { item_id: 4, score: 7 });
   assert.equal(compareDone(same), true);
