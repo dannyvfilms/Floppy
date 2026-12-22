@@ -152,3 +152,52 @@ class ImportAniList(TestCase):
             "new",
             "fhdsufdsu",
         )
+
+
+class ImportAniListVolumes(TestCase):
+    """AniList volume progress imports separately from chapter progress."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="anilist-volumes",
+            password="12345",
+        )
+
+    def _manga_entry(self, *, repeat=0, progress_volumes=4):
+        return {
+            "media": {
+                "idMal": 98270,
+                "title": {"userPreferred": "Volume Manga"},
+                "coverImage": {"large": "https://example.com/cover.jpg"},
+                "volumes": 10,
+            },
+            "status": "CURRENT",
+            "score": 8,
+            "progress": 20,
+            "progressVolumes": progress_volumes,
+            "startedAt": {"year": 2020, "month": 1, "day": 1},
+            "completedAt": {"year": 0, "month": 0, "day": 0},
+            "updatedAt": 0,
+            "repeat": repeat,
+            "notes": "",
+        }
+
+    def test_current_entry_keeps_its_own_volume_progress(self):
+        importer = anilist.AniListImporter(None, self.user, "new", "test")
+
+        importer._process_entry(self._manga_entry(), "manga")
+
+        rows = importer.bulk_media["manga"]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].progress_volumes, 4)
+        self.assertEqual(rows[0].progress, 20)
+
+    def test_completed_rereads_use_the_series_total_not_the_live_partial(self):
+        importer = anilist.AniListImporter(None, self.user, "new", "test")
+
+        importer._process_entry(self._manga_entry(repeat=1), "manga")
+
+        rows = importer.bulk_media["manga"]
+        self.assertEqual(len(rows), 2)
+        self.assertEqual([row.progress_volumes for row in rows], [10, 4])
+        self.assertEqual([row.status for row in rows], [Status.COMPLETED.value, Status.IN_PROGRESS.value])

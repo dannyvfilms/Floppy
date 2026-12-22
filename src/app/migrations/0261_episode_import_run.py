@@ -9,7 +9,7 @@ from app.migration_operations import AddFieldIfNotExists
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("app", "0259_archive_asset_failed_url"),
+        ("app", "0260_historicalmanga_progress_volumes_and_more"),
         ("integrations", "0021_importrun"),
     ]
 
