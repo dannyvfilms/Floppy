@@ -4668,7 +4668,7 @@
         },
         "ios": {
           "status": "verified",
-          "evidence": "Expo Go on an iPhone 16 simulator against the same local server: To Rate and Agreement in the light theme inspected. My Ratings was not opened on device."
+          "evidence": "Expo Go on an iPhone 16 simulator against the same local server: To Rate, My Ratings and Agreement in the light theme inspected. The period and filter menus were not opened on device."
         },
         "android": {
           "status": "unverified",
@@ -4697,7 +4697,7 @@
         },
         "ios": {
           "status": "verified",
-          "evidence": "Expo Go on an iPhone 16 simulator: custom scale stars, Confirm saved to the server, and the first comparison. The number wheel and undo were not exercised on device."
+          "evidence": "Expo Go on an iPhone 16 simulator: plain and custom scale stars, Confirm and Undo saved to the server, similar titles, and the first comparison. The number wheel was not exercised on device."
         },
         "android": {
           "status": "unverified",
