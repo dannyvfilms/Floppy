@@ -40,5 +40,8 @@
   },
   "devDependencies": {
     "typescript": "~6.0.3"
+  },
+  "overrides": {
+    "plist": "^5.2.2"
   }
 }

@@ -510,6 +510,21 @@ urlpatterns = [
         name="api_music_artist_albums",
     ),
     re_path(
+        r"^music/artists/(?P<artist_id>\d+)/album-merges/candidates/?$",
+        fork_views_music.MusicArtistAlbumMergeCandidatesView.as_view(),
+        name="api_music_artist_album_merge_candidates",
+    ),
+    re_path(
+        r"^music/artists/(?P<artist_id>\d+)/album-merges/preview/?$",
+        fork_views_music.MusicArtistAlbumMergePreviewView.as_view(),
+        name="api_music_artist_album_merge_preview",
+    ),
+    re_path(
+        r"^music/artists/(?P<artist_id>\d+)/album-merges/?$",
+        fork_views_music.MusicArtistAlbumMergesView.as_view(),
+        name="api_music_artist_album_merges",
+    ),
+    re_path(
         r"^music/artists/(?P<artist_id>\d+)/sync-discography/?$",
         fork_views_music.MusicArtistSyncView.as_view(),
         name="api_music_artist_sync",
@@ -1214,6 +1229,11 @@ urlpatterns = [
         r"^statistics/overview/?$",
         fork_views_statistics.StatisticsOverviewView.as_view(),
         name="api_statistics_overview",
+    ),
+    re_path(
+        r"^statistics/streak-rankings/?$",
+        fork_views_statistics.StatisticsStreakRankingsView.as_view(),
+        name="api_statistics_streak_rankings",
     ),
     re_path(
         r"^statistics/preferences/?$",

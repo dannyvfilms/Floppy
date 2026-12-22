@@ -140,17 +140,34 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
   const textAnim = useRef(null);
   const firstSelection = useRef(true);
   const featuredSrcNow = backdropSrcFor(observations[selectedIndex]?.representative);
+  // Fades the committed artwork in; the outgoing layer leaves with it. A
+  // running fade is only stopped by the fade that replaces it, never by a
+  // newer selection still loading, so it cannot be left half way.
+  const fadeBackdropIn = (src, duration) => {
+    backdropAnim.current?.stop?.();
+    backdropAnim.current = Animated.timing(backdropFade, {
+      toValue: 1, duration, useNativeDriver: true,
+    });
+    backdropAnim.current.start(({ finished }) => {
+      if (finished) {
+        setBackdropState(prev => (prev.src === src && prev.prev ? { ...prev, prev: null } : prev));
+      }
+    });
+  };
   useEffect(() => {
-    if (featuredSrcNow === shownSrcRef.current) return undefined;
+    if (featuredSrcNow === shownSrcRef.current) {
+      // Back to the artwork already on the stage, possibly part way through
+      // fading out for a period that had none.
+      if (featuredSrcNow) fadeBackdropIn(featuredSrcNow, 220);
+      return undefined;
+    }
     let cancelled = false;
-    const stopBackdrop = () => {
-      backdropAnim.current?.stop?.();
-      backdropAnim.current = null;
-    };
     if (!featuredSrcNow) {
       // A period with no backdrop: fade the current art out instead of
       // unmounting the stage in the same frame as the selection.
-      stopBackdrop();
+      backdropAnim.current?.stop?.();
+      // Only the current layer fades; an outgoing one would reappear.
+      setBackdropState(prev => (prev.prev ? { ...prev, prev: null } : prev));
       backdropAnim.current = Animated.timing(backdropFade, {
         toValue: 0, duration: 220, useNativeDriver: true,
       });
@@ -160,7 +177,7 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
           setBackdropState({ src: '', prev: null });
         }
       });
-      return () => { cancelled = true; stopBackdrop(); };
+      return () => { cancelled = true; };
     }
     const src = featuredSrcNow;
     const measured = new Promise(resolve => {
@@ -179,20 +196,13 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
       const prevSrc = shownSrcRef.current || null;
       shownSrcRef.current = src;
       setBackdropState({ src, prev: prevSrc && prevSrc !== src ? prevSrc : null });
-      stopBackdrop();
+      backdropAnim.current?.stop?.();
       backdropFade.setValue(0);
-      backdropAnim.current = Animated.timing(backdropFade, {
-        toValue: 1, duration: 380, useNativeDriver: true,
-      });
-      backdropAnim.current.start(({ finished }) => {
-        if (finished && !cancelled) {
-          setBackdropState(prev => (prev.src === src && prev.prev ? { ...prev, prev: null } : prev));
-        }
-      });
+      fadeBackdropIn(src, 380);
     });
     // A rapid run of selections settles on the last one: superseded loads
     // resolve into a cancelled closure and never touch the stage.
-    return () => { cancelled = true; stopBackdrop(); };
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [featuredSrcNow]);
   // Layout effect, so the reset to transparent lands before the new text
@@ -323,9 +333,14 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
           artless period fades the old art away instead of dropping it. */}
       {featuredSrc || backdropState.src || backdropState.prev ? (
         <View testID="stats-media-story-artwork" pointerEvents="none" style={backdropStyle}>
+          {/* The art has soft, see-through edges, so the outgoing picture has
+              to fade too: left opaque it shows through and then snaps off. */}
           {backdropState.prev ? (
-            <StoryBackdrop key={`prev-${backdropState.prev}`}
-              style={StyleSheet.absoluteFill} {...backdropProps(backdropState.prev)} />
+            <Animated.View key={`prev-${backdropState.prev}`} style={[StyleSheet.absoluteFill, {
+              opacity: backdropFade.interpolate({ inputRange: [0, 0.35, 1], outputRange: [1, 1, 0] }),
+            }]}>
+              <StoryBackdrop style={StyleSheet.absoluteFill} {...backdropProps(backdropState.prev)} />
+            </Animated.View>
           ) : null}
           <Animated.View style={[StyleSheet.absoluteFill, { opacity: backdropFade }]}>
             <StoryBackdrop key={shownSrc}

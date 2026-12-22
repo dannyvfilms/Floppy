@@ -284,12 +284,16 @@ function cardModel(entry, copy, webActions) {
     title: entry.title,
     altTitle: entry.altTitle || null,
     statusChip: entry.status ? { kind: 'status-native', status: entry.status, label: entry.status } : null,
-    cornerChips: entry.runtime ? [{ kind: 'runtime-top', text: entry.runtime }] : [],
+    cornerChips: entry.musicGrouped
+      ? [{ kind: 'runtime-top', text: `${entry.playCount} ${entry.playCount === 1 ? 'play' : 'plays'}` }]
+      : entry.runtime ? [{ kind: 'runtime-top', text: entry.runtime }] : [],
     titleLinks: [],
     progressBar: null,
     scoreText: entry.score == null ? null : String(entry.score),
     matched: entry.subtitle ? { text: entry.subtitle, title: entry.subtitle } : null,
-    lines: parts.length ? [{ join: 'plain', parts }] : [],
+    lines: entry.musicGrouped
+      ? [{ join: 'plain', clamp: true, parts: entry.subtitle ? [{ text: entry.subtitle }] : [] }]
+      : parts.length ? [{ join: 'plain', parts }] : [],
     actions: items.length ? { items } : null,
   };
 }
@@ -801,11 +805,14 @@ export function HistoryActivityDialog({
   const markerDays = sessions.map(session => session.date).filter(Boolean);
   const visible = selectedDay ? sessions.filter(session => session.date === selectedDay) : sessions;
   const totalMinutes = sessions.reduce((sum, session) => sum + minutesFromRuntime(session.runtimeMinutes ?? session.runtime), 0);
+  // Activity sessions are supplied newest first.
+  const firstSession = sessions[sessions.length - 1];
+  const lastSession = sessions[0];
   const stats = [
     { label: copy.sessions, value: String(sessions.length) },
     { label: copy.trackedTime, value: durationLabel(totalMinutes) || 'None' },
-    { label: copy.firstSession, value: sessions[0]?.when || sessions[0]?.date || 'None' },
-    { label: copy.lastSession, value: sessions[sessions.length - 1]?.when || sessions[sessions.length - 1]?.date || 'None' },
+    { label: copy.firstSession, value: firstSession?.when || firstSession?.date || 'None' },
+    { label: copy.lastSession, value: lastSession?.when || lastSession?.date || 'None' },
     { label: copy.averageSession, value: durationLabel(Math.round(totalMinutes / Math.max(sessions.length, 1))) || 'None' },
   ];
   return <DialogShell title={copy.activityHistory} closeLabel={copy.close} onClose={onClose} colors={colors}>

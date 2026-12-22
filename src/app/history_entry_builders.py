@@ -630,117 +630,40 @@ def _get_music_runtime_minutes(music_entry, track_duration_cache=None):
     return 0
 
 
-def _build_music_album_entries(
-    music_entries_for_album,
-    album,
-    day_date,
-    user,
-    track_duration_cache=None,
-    album_scores=None,
-):
-    """Build a single history entry for an album's plays on a given day.
-
-    Groups all track plays for an album on a day into one card showing:
-    - Album poster
-    - Play count (sum of plays that day from history records)
-    - Album name
-    - Time range (earliest to latest play time)
-    - Total runtime
-    - Album rating (if available)
-    """
-    if not music_entries_for_album:
-        return None
-
-    # Collect all play times and runtimes for this album on this day
-    # We need to count history records, not Music entries, since a track
-    # played twice creates 2 history records on the same Music entry
-    play_times = []
-    total_runtime_minutes = 0
-    play_count = 0
-    latest_play_time = None
-    primary_music = None
-
-    for music in music_entries_for_album:
-        runtime_for_track = _get_music_runtime_minutes(music, track_duration_cache)
-
-        # Check history records for plays on this day
-        # Each history record with an end_date on this day counts as a play
-        for history_record in music.history.all():
-            # Only include history records for this user (or null history_user for legacy records)
-            history_user = getattr(history_record, "history_user", None)
-            if history_user is not None and history_user != user:
-                continue
-
-            history_end_date = getattr(history_record, "end_date", None)
-            if history_end_date:
-                play_time = _localize_datetime(history_end_date)
-                if play_time and play_time.date() == day_date:
-                    play_times.append(play_time)
-                    play_count += 1
-                    total_runtime_minutes += runtime_for_track
-                    if latest_play_time is None or play_time > latest_play_time:
-                        latest_play_time = play_time
-                        primary_music = music
-
-    if not play_times:
-        return None
-
-    play_times.sort()
-    earliest_time = play_times[0]
-    latest_time = play_times[-1]
-
-    # Format time range (just times, no date)
-    if len(play_times) == 1:
-        time_range_display = formats.time_format(earliest_time, "g:i A")
-    else:
-        time_range_display = f"{formats.time_format(earliest_time, 'g:i A')} - {formats.time_format(latest_time, 'g:i A')}"
-
-    # Get album poster
-    poster = settings.IMG_NONE
-    if album and album.image:
-        poster = album.image
-
-    # Album name
+def _build_music_play_entry(music, play_time, track_duration_cache, album_scores):
+    """Build the history card for one distinct listen."""
+    album = music.album
+    item = music.item
     album_name = album.title if album else "Unknown Album"
     artist_name = album.artist.name if album and album.artist else "Unknown Artist"
-
-    entry_item = primary_music.item if primary_music and primary_music.item else None
-    instance_id = primary_music.id if primary_music else None
-    track = getattr(primary_music, "track", None) if primary_music else None
-    genres = _resolve_music_genres(
-        album=album, artist=album.artist if album else None, track=track
-    )
-    implied_genres = _coerce_genre_list(getattr(album, "implied_genres", None))
-    entry_key = f"{album.id if album else 'album'}-{day_date.strftime('%Y%m%d')}"
-
-    # Get album score if available
-    album_score = None
-    if album_scores and album and album.id:
-        album_score = album_scores.get(album.id)
-
+    title = item.title if item else album_name
+    runtime = _get_music_runtime_minutes(music, track_duration_cache)
+    timestamp = play_time.strftime("%Y%m%dT%H%M%S%f%z").replace("+", "p").replace("-", "m")
     entry = {
         "media_type": MediaTypes.MUSIC.value,
-        "item": _serialize_item(entry_item),
+        "item": _serialize_item(item),
         "album": _serialize_album(album),
-        "poster": poster,
-        "title": album_name,
-        "display_title": album_name,
+        "poster": album.image if album and album.image else settings.IMG_NONE,
+        "title": title,
+        "display_title": title,
         "artist_name": artist_name,
-        "play_count": play_count,
-        "time_range_display": time_range_display,
+        "play_count": 1,
+        "time_range_display": formats.time_format(play_time, "g:i A"),
         "episode_label": None,
         "episode_code": None,
-        "played_at_local": latest_time,  # Use latest play for sorting
-        **_entry_dates(primary_music),
-        "end_date": latest_time,
-        "runtime_minutes": total_runtime_minutes,
-        "runtime_display": helpers.minutes_to_hhmm(total_runtime_minutes)
-        if total_runtime_minutes
-        else None,
-        "instance_id": instance_id,
-        "entry_key": entry_key,
-        "score": album_score,  # Album tracker score
+        "played_at_local": play_time,
+        **_entry_dates(music),
+        "end_date": play_time,
+        "runtime_minutes": runtime,
+        "runtime_display": helpers.minutes_to_hhmm(runtime) if runtime else None,
+        "instance_id": music.id,
+        "entry_key": f"music-{music.id}-{timestamp}",
+        "score": album_scores.get(music.album_id) if album_scores else None,
     }
+    genres = _resolve_music_genres(
+        album=album, artist=album.artist if album else None, track=music.track
+    )
+    implied_genres = _coerce_genre_list(getattr(album, "implied_genres", None))
     if genres:
         entry["genres"] = genres
     if implied_genres:

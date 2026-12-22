@@ -836,8 +836,12 @@ class SyncMetadataViewTests(TestCase):
             )
 
         self.assertEqual(response.status_code, 302)
-        mock_delete_many.assert_called_once()
-        deleted_keys = mock_delete_many.call_args.args[0]
+        # Saving the title also drops its Statistics facts, so pick this call.
+        [deleted_keys] = [
+            call.args[0]
+            for call in mock_delete_many.call_args_list
+            if primary_key in call.args[0]
+        ]
         # The refresh reads its TTL from the first key, so the one this request
         # is actually about has to lead; the rest are order-independent.
         self.assertEqual(deleted_keys[0], primary_key)
