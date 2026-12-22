@@ -632,12 +632,23 @@ def profile_key(user_id):
     return f"youtube-duration-profile:v4:{user_id}"
 
 
+def announce_duration_change(user_id, days, *, reason):
+    """Refresh every total built from these days after a bulk duration write."""
+    from app.services.youtube_game_watch import invalidate_watch_summaries
+    from app.signals import _handle_media_cache_change, _history_specs
+
+    invalidate_watch_summaries(user_id)
+    _handle_media_cache_change(
+        user_id, "video", reason=reason,
+        history_specs=_history_specs(days), statistics_day_values=days,
+        history_dates_may_have_moved=False,
+    )
+
+
 def reconcile_days(user_id, days, *, metrics=None):
     """Persist estimates in date blocks, and invalidate effective duration changes."""
     from app.history_cache import history_day_key
     from app.history_cache_lifecycle import invalidate_history_days
-    from app.services.youtube_game_watch import invalidate_watch_summaries
-    from app.signals import _handle_media_cache_change, _history_specs
 
     key = profile_key(user_id)
     profile = cache.get(key)
@@ -724,10 +735,5 @@ def reconcile_days(user_id, days, *, metrics=None):
             ("oldest_date", days[0], min), ("newest_date", days[-1], max),
         ):
             metrics[name] = compare(metrics.get(name, value), value)
-        invalidate_watch_summaries(user_id)
-        _handle_media_cache_change(
-            user_id, "video", reason="youtube_duration_change",
-            history_specs=_history_specs(days), statistics_day_values=days,
-            history_dates_may_have_moved=False,
-        )
+        announce_duration_change(user_id, days, reason="youtube_duration_change")
     return changed_count

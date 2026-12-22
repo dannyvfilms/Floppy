@@ -13,6 +13,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from app.history_cache import history_day_key
 from app.history_processor import (
     attach_video_evidence,
 )
@@ -28,6 +29,7 @@ from app.models import (
     YouTubePositionObservation,
 )
 from app.play_duration import tracked_video_play_seconds
+from app.services import youtube_game
 from app.services.youtube_duration import (
     _day,
     _progress_estimate,
@@ -471,6 +473,23 @@ class YouTubeDurationTests(TestCase):
                          duration_evidence=["profile_gap"])
         self.reconcile(play)
         invalidate.assert_not_called()
+
+    def test_reopening_an_estimate_refreshes_the_totals_built_from_it(self):
+        """A first lookup finds an archive: its old hour must leave every total."""
+        play = self.play("late-archive", 3600, progress=3600, from_history_sync=True,
+                         estimated_seconds=3600, duration_evidence=["resume_position"])
+        other = self.play("untouched", 600, estimated_seconds=600, duration_evidence=["profile_gap"])
+        day = history_day_key(play.end_date)
+        with (
+            patch.object(youtube_game, "fetch_watch_page", return_value=({}, 3600, "archive")),
+            patch("app.statistics_cache.invalidate_statistics_days") as statistics,
+            patch("app.services.youtube_game_watch.invalidate_watch_summaries") as summaries,
+        ):
+            youtube_game.refresh_game_tag(play.video.item_id)
+        self.assertIsNone(self.duration(play))
+        self.assertEqual(self.duration(other), 600)
+        self.assertIn(day, [d for call in statistics.call_args_list for d in call.kwargs["day_values"]])
+        summaries.assert_any_call(self.user.pk)
 
     def sessions(self):
         """Nine earlier sessions of 20 minutes each, with 10 minute gaps."""

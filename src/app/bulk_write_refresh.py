@@ -639,11 +639,11 @@ BULK_WRITE_SITES = {
         history="The batched media change handler invalidates the affected days.",
         watch_state="Video estimates do not change watched state.",
     ),
-    ("app/services/youtube_game.py", "refresh_game_tag", "VideoPlay"): Refresh(
+    ("app/services/youtube_game.py", "_reopen_recent_estimates", "VideoPlay"): Refresh(
         changes="Reopen recent estimates made before the video's length or format was known.",
-        view_caches="The duration reconciler clears caches if the estimate changes.",
-        statistics="The duration reconciler dirties any changed viewing day.",
-        history="The duration reconciler invalidates any changed viewing day.",
+        view_caches="Cleared by the batched media change handler.",
+        statistics="The batched media change handler dirties the affected days.",
+        history="The batched media change handler invalidates the affected days.",
         watch_state="Video estimates do not change watched state.",
     ),
     ("integrations/imports/youtube_history.py", "YouTubeHistorySync._sync_recent", "VideoPlay"): Refresh(
