@@ -314,6 +314,7 @@ urlpatterns = [
     ),
     path("statistics", views.statistics, name="statistics"),
     path("statistics/refresh", views.refresh_statistics, name="refresh_statistics"),
+    path("statistics/detail", views.statistics_detail, name="statistics_detail"),
     path(
         "statistics/preferences",
         views.update_statistics_preferences,
