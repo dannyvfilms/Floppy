@@ -90,7 +90,7 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
         </View>
         {subtitle ? <Text numberOfLines={2} style={{ color: subtitleColor, fontSize: 13, lineHeight: 18 }}>{subtitle}</Text> : null}
       </View> : toolbar ? <View style={{ minHeight: 80, paddingTop: nativeClose ? 0 : 20, paddingBottom: 8, flexDirection: 'row', alignItems: nativeClose ? 'center' : 'flex-start', gap: 8, paddingLeft: nativeClose ? 16 : 16 + insets.left, paddingRight: nativeClose ? 16 : 16 + insets.right }}>
-        {back ? <SheetBackButton label={back.label} onPress={back.onPress} palette={palette} /> : null}
+        {back ? <View style={toolbarSlot}><SheetBackButton label={back.label} onPress={back.onPress} color={titleColor} Control={SheetCloseButton} /></View> : null}
         {!nativeClose && cancelLabel ? <View style={toolbarSlot}><Button label={cancelLabel} tone="ghost"
           disabled={Boolean(primaryAction?.busy)} onPress={requestClose} palette={ghostToolbarPalette(palette)} /></View> : null}
         {headerTitle}

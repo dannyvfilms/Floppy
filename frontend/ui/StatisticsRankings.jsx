@@ -5,6 +5,7 @@ import { HistoryRow } from './HistoryRow';
 import { Icon } from './Icon';
 import { RatingSheet } from './RatingSheet';
 import { interestRows, timeOrder } from './statisticsInterestRows';
+import { dailyActivityMetric } from './statisticsInsights.mjs';
 import { ToolbarMenu } from './StatisticsToolbar';
 
 const ROW_HEIGHT = 76;
@@ -24,7 +25,7 @@ export const TYPE_ICONS = {
   podcast: 'audioLines', music: 'disc', book: 'book', manga: 'book', comic: 'book',
 };
 const INTEREST_LABELS = {
-  genres: 'Genre', tags: 'Tag', studios: 'Studio', authors: 'Author', years: 'Release Year', decades: 'Decade', countries: 'Country',
+  genres: 'Genre', tags: 'Tag', studios: 'Studio', franchises: 'Franchise', authors: 'Author', years: 'Release Year', decades: 'Decade', countries: 'Country',
   languages: 'Language', platforms: 'Platform', artists: 'Artist', albums: 'Album',
 };
 const INTEREST_UNITS = { platforms: 'game', artists: 'track', albums: 'track' };
@@ -101,7 +102,7 @@ function Metric({ row, denominator, color, palette }) {
   const percent = share == null ? null : Math.round(share * 100);
   const bar = row.barValue == null ? null : Math.max(0, Math.min(1, Number(row.barValue) || 0));
   const value = row.metricLabel ?? row.scoreLabel ?? (percent === 0 ? '<1%' : `${percent}%`);
-  return <View style={styles.metric}>
+  return <View style={[styles.metric, row.metricWide && styles.metricWide]}>
     <Text accessibilityLabel={row.metricAccessibilityLabel ?? (percent == null ? undefined
       : `${percent === 0 ? 'Less than one' : percent} percent of tracked time`)}
       style={[styles.metricValue, { color: palette.text }]}>
@@ -149,14 +150,14 @@ function StatisticsModeMenu({ Menu, id, title, modes, keys, active, change, pale
 
 // A mode is offered when it has rows for a chosen type, whether those rows came
 // with the page or are listed in interestKinds and read on demand.
-function interestModeKeys(data, kinds, rating) {
+export function interestModeKeys(data, kinds, rating) {
   const groups = rating ? data?.ratingInterests : data?.interests;
   const listed = rating ? data?.ratingInterestKinds : data?.interestKinds;
   return Object.keys(data?.interestModes || {}).filter(key =>
     kinds.some(kind => groups?.[key]?.[kind]?.length || listed?.[key]?.includes(kind)));
 }
 
-export function InterestSection({ data, kinds, mode, onMode, palette, Menu = ToolbarMenu, onSelect, narrow, denominator, rating = false }) {
+export function InterestSection({ data, kinds, mode, onMode, palette, Menu = ToolbarMenu, onSelect, narrow, denominator, rating = false, dailyDays, durationFormat }) {
   const groups = rating ? data?.ratingInterests : data?.interests;
   const contributors = rating ? data?.ratingContributorRows : data?.contributorRows;
   const modes = data?.interestModes || {};
@@ -171,13 +172,15 @@ export function InterestSection({ data, kinds, mode, onMode, palette, Menu = Too
   }, [active, loaded, rating, requestMode]);
   if (!active) return null;
   const rows = interestRows(groups?.[active], kinds, contributors || {}, active, { rating, scale: data.ratingScale || 10 });
-  const title = rating ? 'Ratings by Interest' : 'Top Interests';
+  const daily = dailyDays != null;
+  const title = rating ? 'Ratings by Interest' : daily ? 'Activity by Interest' : 'Top Interests';
   const gold = palette.light ? '#805600' : palette.ratingStar;
   return <View>
     <StatisticsSectionHeading title={title}
-      subtitle={rating ? 'Highest average personal ratings.' : 'What held your attention this period.'}
+      subtitle={rating ? 'Highest average personal ratings.' : !daily ? 'What held your attention this period.'
+        : active === 'mediaTypes' ? 'Average daily time by interest.' : 'Average daily time. Interests can overlap.'}
       icon={rating ? 'star' : 'pulse'} tint={rating ? gold : palette.link} palette={palette}
-      menu={<StatisticsModeMenu Menu={Menu} id={rating ? 'rating-interests' : 'top-interests'} title={title}
+      menu={<StatisticsModeMenu Menu={Menu} id={rating ? 'rating-interests' : daily ? 'activity-interests' : 'top-interests'} title={title}
         modes={modes} keys={keys} active={active} change={onMode} palette={palette} />} />
     <RankedRows rows={rows.map(row => ({
       ...row,
@@ -186,8 +189,11 @@ export function InterestSection({ data, kinds, mode, onMode, palette, Menu = Too
         : active === 'platforms' ? platformFamily(row.title) : INTEREST_LABELS[active] || 'Media Type',
       unit: (INTEREST_UNITS[active] || 'title') + (row.count === 1 ? '' : 's'),
       ...(rating ? { subtitle: `${row.count.toLocaleString()} rated ${row.count === 1 ? 'title' : 'titles'}` } : {}),
-    }))} palette={palette} narrow={narrow} limit={!rating} testID={rating ? 'stats-rating-interests' : 'stats-top-interests'}
-      canOpen={rating ? () => true : undefined}
+      ...(daily ? { ...dailyActivityMetric(row, dailyDays, denominator, durationFormat),
+        subtitle: `${row.count.toLocaleString()} ${row.count === 1 ? 'title' : 'titles'} · ${dailyActivityMetric(row, dailyDays, denominator, durationFormat).dailyShare} of tracked time` } : {}),
+    }))} palette={palette} narrow={narrow} limit={!rating && !daily}
+      testID={rating ? 'stats-rating-interests' : daily ? 'stats-activity-interests' : 'stats-top-interests'}
+      canOpen={rating || daily ? () => true : undefined}
       denominator={rating ? undefined : denominator} metricColor={rating ? gold : undefined}
       onSelect={row => onSelect(row, active)} />
   </View>;
@@ -318,6 +324,7 @@ const styles = StyleSheet.create({
   lastRow: { borderBottomWidth: 0 },
   visibleRows: { maxHeight: ROW_HEIGHT * VISIBLE_ROWS },
   metric: { width: 47, gap: 5, alignItems: 'flex-end', marginRight: 3 },
+  metricWide: { width: 88 },
   metricValue: { fontSize: 15, lineHeight: 18, fontWeight: '700' },
   track: { width: '100%', height: 5, borderRadius: 3 },
   detailTotal: { fontSize: 26, lineHeight: 30, fontWeight: '700' },
