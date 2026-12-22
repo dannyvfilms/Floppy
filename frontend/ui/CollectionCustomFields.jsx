@@ -330,15 +330,15 @@ export function CollectionFieldManager({
           .map(([value, label]) => ({ value, label }))}
         mediaTypes={mediaTypes} palette={palette} labels={labels} onChange={changeField} />)}
 
-      <Button label={labels.addField} tone="surface" palette={palette}
+      <Button label={labels.addField} tone="surface"
         onPress={() => addField(groupIndex)} />
     </View>)}
 
-    <Button label={labels.addGroup} tone="surface" palette={palette} onPress={addGroup} />
+    <Button label={labels.addGroup} tone="surface" onPress={addGroup} />
     <FormError message={error} palette={palette} />
     <View style={styles.managerFooter}>
-      {dirty ? <Button label={labels.discard} tone="surface" palette={palette} onPress={onReset} /> : null}
-      <Button label={saving ? labels.saving : labels.save} palette={palette}
+      {dirty ? <Button label={labels.discard} tone="surface" onPress={onReset} /> : null}
+      <Button label={saving ? labels.saving : labels.save}
         busy={saving} disabled={saving} onPress={onSave} />
     </View>
   </View>;

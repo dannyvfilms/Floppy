@@ -38,7 +38,7 @@ function TagsBody({ tab, palette, labels, onTagToggle, onTagCreate }) {
         onChangeText={value => { setDraft(value); setError(''); }} />
     </RowGroup>
     <View style={styles.actions}>
-      <Button label={labels.addTag} busy={busy} disabled={busy || !draft.trim()} palette={palette} onPress={async () => {
+      <Button label={labels.addTag} busy={busy} disabled={busy || !draft.trim()} onPress={async () => {
         setBusy(true);
         setError('');
         try {
@@ -70,7 +70,7 @@ function MetadataBody({ tab, palette, labels, onArtworkSave }) {
     </RowGroup>
     {!tab.canEditArtwork ? <Text style={[styles.detail, { color: palette.textMuted }]}>{labels.artworkUnavailable}</Text> : null}
     <View style={styles.actions}>
-      <Button label={labels.saveArtwork} busy={busy} disabled={busy || !tab.canEditArtwork} palette={palette}
+      <Button label={labels.saveArtwork} busy={busy} disabled={busy || !tab.canEditArtwork}
         onPress={async () => {
           setBusy(true);
           setError('');
@@ -123,7 +123,7 @@ function DiscoverBody({ tab, palette, labels, onDiscoverToggle, renderSelectPick
     </RowGroup>
     {labels.discoverHelp ? <Text style={[styles.detail, { color: palette.textMuted }]}>{labels.discoverHelp}</Text> : null}
     <View style={styles.actions}>
-      <Button label={labels.save || 'Save'} tone={changed ? 'primary' : 'surface'} busy={busy} palette={palette}
+      <Button label={labels.save || 'Save'} tone={changed ? 'primary' : 'surface'} busy={busy}
         disabled={busy || !tab.canToggle || !changed} onPress={async () => {
           setBusy(true);
           setError('');

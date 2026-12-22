@@ -32,7 +32,7 @@ function useCardStatus() {
 }
 
 function AccessForm({ transport, data, page, onOpenApplications }) {
-  const { settingsPalette, buttonPalette } = useSettingsPalettes();
+  const { settingsPalette } = useSettingsPalettes();
   const [token, setToken] = useState(data.account.token || '');
   const [tokenStatus, runToken, setTokenStatus] = useCardStatus();
   const [appTokens, setAppTokens] = useState(() => tokensFromPayload(data.tokens));
@@ -118,7 +118,7 @@ function AccessForm({ transport, data, page, onOpenApplications }) {
     }}
     applications={{ applications, ...applicationStatus, onRevoke: revokeApplication, separateHeader: page === 'applications',
       labels: { oauthTitle: 'Connected Applications', oauthDescription: "Review applications authorised through Floppy's OAuth device flow and revoke access when it is no longer needed.", noApplications: 'No applications currently have OAuth access to your Floppy account.' } }}
-    palette={page === 'applications' ? { ...settingsPalette, pageCards: true } : { ...settingsPalette, pageCards: 'access', background: settingsPalette.surfaceStrong }} buttonPalette={buttonPalette} />;
+    palette={page === 'applications' ? { ...settingsPalette, pageCards: true } : { ...settingsPalette, pageCards: 'access', background: settingsPalette.surfaceStrong }} />;
 }
 
 export default function AccessSettingsSlot({ page = 'access', onOpenApplications }) {

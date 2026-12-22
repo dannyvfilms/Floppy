@@ -142,7 +142,7 @@ function TagsBody({ tab, palette, labels, onTagToggle, onTagCreate }) {
           setError(failure.message || labels.tagFailed);
         }
         setBusy(false);
-      }} palette={palette} />
+      }} />
     </View>
     {error ? <FormError message={error} palette={palette} /> : null}
   </View>;
@@ -173,7 +173,7 @@ function MetadataBody({ tab, palette, labels, onArtworkSave }) {
             setError(failure.message || labels.artworkFailed);
           }
           setBusy(false);
-        }} palette={palette} />
+        }} />
     </View>
     {!tab.canEditArtwork ? <Text style={[styles.help, { color: palette.textMuted }]}>{labels.artworkUnavailable}</Text> : null}
     {error ? <FormError message={error} palette={palette} /> : null}
@@ -269,7 +269,7 @@ function DiscoverBody({ tab, palette, labels, onDiscoverToggle }) {
             setError(failure.message || labels.discoverFailed);
           }
           setBusy(false);
-        }} palette={palette} />
+        }} />
     </View>
     {error ? <FormError message={error} palette={palette} /> : null}
   </View>;
@@ -289,7 +289,7 @@ function TabContent({ tab, palette, labels, handlers }) {
   if (tab.status === 'error') {
     return <View style={styles.stack}>
       <FormError message={tab.error || labels.loadFailed} palette={palette} />
-      <Button label={labels.retry} tone="surface" onPress={() => handlers.onRetry?.(tab.id)} palette={palette} />
+      <Button label={labels.retry} tone="surface" onPress={() => handlers.onRetry?.(tab.id)} />
     </View>;
   }
   const grouped = handlers.grouped && GroupedTabBody({ tab, palette, labels, handlers });

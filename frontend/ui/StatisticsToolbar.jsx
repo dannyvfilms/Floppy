@@ -25,26 +25,6 @@ const toolbarLabels = {
   updated: 'Updated',
 };
 
-export function statisticsButtonPalette(palette) {
-  return {
-    primary: {
-      background: palette.accentStrong,
-      pressed: palette.accentStrong,
-      hovered: palette.accent,
-      text: palette.accentContrast,
-      border: 'transparent',
-    },
-    surface: {
-      background: palette.surfaceStrong,
-      pressed: palette.surfaceMuted,
-      hovered: palette.surfaceMuted,
-      text: palette.text,
-      border: palette.border,
-    },
-    focusStyle: {},
-  };
-}
-
 function dateTimePalette(palette) {
   return {
     text: palette.text,
@@ -225,8 +205,8 @@ export function StatisticsToolbar({
               labels={{ field: labels.endDate, picker: labels.endDate }}
               palette={dateTimePalette(palette)} />
             <View style={styles.actions}>
-              <Button label={labels.cancel} tone='surface' onPress={closeCustom} palette={statisticsButtonPalette(palette)} />
-              <Button label={labels.apply} disabled={!startDate || !endDate} onPress={apply} palette={statisticsButtonPalette(palette)} />
+              <Button label={labels.cancel} tone='surface' onPress={closeCustom} />
+              <Button label={labels.apply} disabled={!startDate || !endDate} onPress={apply} />
             </View>
           </ScrollView>
         </View>

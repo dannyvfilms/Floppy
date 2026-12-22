@@ -29,19 +29,14 @@ function resolvePalette(palette) {
 
 // Editors own validation and effects. Tracking, nested editors and confirmation
 // steps share the same placement and scale, including when only Add is shown.
-export function EditorActions({ label, cancelLabel, onCancel, onSubmit, busy = false, disabled = false, destructive = false, palette: suppliedPalette }) {
-  const palette = resolvePalette(suppliedPalette);
+export function EditorActions({ label, cancelLabel, onCancel, onSubmit, busy = false, disabled = false, destructive = false }) {
   return <View style={styles.editorActions}>
     {onCancel ? <View style={styles.actionSlot}>
       <Button label={cancelLabel} tone="ghost" size="lg" width="full" disabled={busy}
-        onPress={onCancel} palette={{ ...palette, ghost: {
-          background: 'transparent', pressed: palette.surfaceStrong, hovered: palette.surfaceStrong,
-          text: palette.textSecondary, border: palette.border,
-        } }} />
+        onPress={onCancel} />
     </View> : null}
     <View style={styles.actionSlot}>
-      <Button label={label} tone={destructive ? 'danger-solid' : 'primary'} size="lg" width="full"
-        palette={palette} busy={busy} disabled={busy || disabled} onPress={onSubmit} />
+      <Button label={label} tone={destructive ? 'danger-solid' : 'primary'} size="lg" width="full" busy={busy} disabled={busy || disabled} onPress={onSubmit} />
     </View>
   </View>;
 }

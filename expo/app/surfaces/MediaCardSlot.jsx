@@ -448,7 +448,7 @@ function DiscoverAction({ action, onClose }) {
   if (failed) {
     return <View style={styles.hostStack}>
       <Text accessibilityRole="alert" style={styles.hostError}>{failed}</Text>
-      <Button label="Try again" tone="surface" palette={formPalette}
+      <Button label="Try again" tone="surface"
         onPress={() => setAttempt(current => current + 1)} />
     </View>;
   }
@@ -585,7 +585,6 @@ const SlotCard = React.memo(function SlotCard({
     </View> : null}
   </View>;
 });
-
 
 export default function MediaCardSlot({
   items = [],

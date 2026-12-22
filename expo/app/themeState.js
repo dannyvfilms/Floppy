@@ -24,7 +24,7 @@ export const DARK = {
   accent: '#4a9eff',
   accentContrast: '#111827',
   link: '#a5b4fc',
-  dangerText: '#f87171',
+  dangerText: '#fca5a5',
 };
 
 export const LIGHT = {
@@ -190,6 +190,29 @@ function hexToRgb(hex) {
   const value = parseInt(match[1], 16);
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
 }
+// `amount` of `over` mixed into `base`, as an opaque colour. Either may be #rrggbb or rgb()/rgba().
+export function mixColors(base, over, amount) {
+  const read = value => hexToRgb(value) || (String(value).match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+  const top = read(over);
+  return `#${read(base).map((channel, index) => Math.round(channel * (1 - amount) + top[index] * amount)
+    .toString(16).padStart(2, '0')).join('')}`;
+}
+
+// What a theme changes about the shared Button beyond its own tokens. Same mixes as frontend/ui/controls.css.
+// Nord's and Gruvbox's link colours are too dim for a label, so they move towards the text colour. A custom palette
+// sets only a few colours, so its buttons are mixed from those, never from the dark theme's leftover greys.
+export function buttonThemeFor({ theme, tokens }) {
+  const { surface, text, accent, accentContrast, link } = tokens;
+  if (theme === 'nord' || theme === 'gruvbox') return { link: mixColors(link, text, 0.35) };
+  if (theme !== 'custom') return null;
+  const border = mixColors(surface, text, 0.25);
+  return {
+    action: accent, actionPressed: mixColors(accent, '#000000', 0.15), onAction: accentContrast,
+    surfaceStrong: mixColors(surface, text, 0.12), surfaceMuted: mixColors(surface, text, 0.23),
+    surfaceBorder: border, border, textSecondary: text, link: accent,
+  };
+}
+
 export function surfaceMutedSoft(resolved, alpha = 0.4) {
   const basic = ['light', 'dark', 'system'].includes(resolved.theme);
   const builtIn = basic ? WEB_SURFACE_MUTED[resolved.scheme === 'light' ? 'light' : 'dark'] : null;

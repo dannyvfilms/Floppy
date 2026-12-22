@@ -29,14 +29,6 @@ const defaultPalette = {
   focusStyle: {},
 };
 
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-  'ghost-danger': { background: 'transparent', pressed: 'rgba(220, 38, 38, 0.18)', hovered: 'rgba(220, 38, 38, 0.18)', text: '#f87171', border: 'transparent' },
-  focusStyle: {},
-};
-
 const defaultCacheCopy = {
   search: {
     title: 'Clear Search Cache?',
@@ -212,12 +204,10 @@ export function LogsCard({
   onDownloadDiagnostics,
   onOpenUrl,
   palette = {},
-  buttonPalette = {},
   labels = {},
   icons = {},
 }) {
   const colors = useColors(palette);
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const copy = mergeLabels(defaultLabels.logs, labels);
   return <RowGroup title={copy.title} headingLevel={3} palette={colors} note={copy.intro}>
     <GroupBody>
@@ -229,12 +219,12 @@ export function LogsCard({
     </Text> : null}
     <View style={styles.actions}>
       {isSuperuser ? <Button label={copy.download} busy={busy} icon={icons.download}
-        onPress={onDownloadLogs} palette={buttons} width="auto" /> : null}
+        onPress={onDownloadLogs} width="auto" /> : null}
       {onDownloadDiagnostics ? <Button label={copy.downloadDiagnostics} busy={busy}
         icon={icons.download} tone={isSuperuser ? 'surface' : undefined}
-        onPress={onDownloadDiagnostics} palette={buttons} width="auto" /> : null}
+        onPress={onDownloadDiagnostics} width="auto" /> : null}
       <Button label={copy.bugReport} tone="surface" disabled={!onOpenUrl}
-        onPress={() => onOpenUrl?.(bugReportUrl)} palette={buttons} width="auto" />
+        onPress={() => onOpenUrl?.(bugReportUrl)} width="auto" />
     </View>
     <StatusLine busy={busy} error={error} success={success} colors={colors}
       working={defaultLabels.working} />
@@ -261,12 +251,10 @@ export function ImageCacheCard({
   onSave,
   onClear,
   palette = {},
-  buttonPalette = {},
   labels = {},
   icons = {},
 }) {
   const colors = useColors(palette);
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const copy = mergeLabels(defaultLabels.imageCache, labels);
   const saved = configured === undefined ? Boolean(enabled) : Boolean(configured);
   const [draft, setDraft] = useState(saved);
@@ -298,8 +286,8 @@ export function ImageCacheCard({
     {isSuperuser ? <>
       <FormSaveBar dirty={draft !== saved} saving={busy} disabled={draft === saved}
         error={error} onSave={() => onSave?.(draft)} saveLabel={copy.save}
-        palette={colors} buttonPalette={buttons} />
-      <Button label={copy.clear} tone="ghost-danger" palette={buttons}
+        palette={colors} />
+      <Button label={copy.clear} tone="ghost-danger"
         onPress={() => { setConfirmError(''); setConfirming(true); }} />
     </> : null}
     {!isSuperuser ? <GroupNote palette={colors}>{copy.superuserOnly}</GroupNote> : null}
@@ -315,7 +303,7 @@ export function ImageCacheCard({
       <GroupedRow label={format(copy.archiveLastScan, { when: archive.last_scan_at || copy.archiveNever })} palette={colors} />
       {isSuperuser && onReconcile ? <GroupBody>
         <Button label={copy.archiveReconcile} busy={archiveBusy} onPress={onReconcile}
-          tone="surface" palette={buttons} />
+          tone="surface" />
       </GroupBody> : null}
     </RowGroup> : null}
     {archiveEnabled ? <GroupNote palette={colors}>{copy.archiveForced}</GroupNote> : null}
@@ -328,7 +316,7 @@ export function ImageCacheCard({
         message={copy.confirmMessage}
         warning={copy.confirmWarning}
         confirmLabel={copy.confirmLabel} busy={busy} error={confirmError}
-        palette={colors} buttonPalette={buttons}
+        palette={colors}
         onCancel={() => setConfirming(false)} onConfirm={clear} />
     </> : null}
     <StatusLine success={success} colors={colors}
@@ -342,12 +330,10 @@ export function CacheManagementCard({
   success,
   onClear,
   palette = {},
-  buttonPalette = {},
   labels = {},
   icons = {},
 }) {
   const colors = useColors(palette);
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const copy = mergeLabels(defaultLabels.cache, labels);
   const [pending, setPending] = useState('');
   const [confirmError, setConfirmError] = useState('');
@@ -370,7 +356,7 @@ export function CacheManagementCard({
       label={row.title} detail={row.description} palette={colors}
       onPress={() => { setConfirmError(''); setPending(row.key); }} />)}
     <GroupBody>
-      <Button label={copy.clearAll} tone="ghost-danger" palette={buttons}
+      <Button label={copy.clearAll} tone="ghost-danger"
         onPress={() => { setConfirmError(''); setPending('all'); }} />
     </GroupBody>
   </RowGroup>
@@ -378,7 +364,7 @@ export function CacheManagementCard({
       error={error} success={success} colors={colors} working={defaultLabels.working} /> : null}
     <ConfirmDialog visible={Boolean(pending)} title={confirmCopy.title} message={confirmCopy.message}
       warning={confirmCopy.warning} confirmLabel={confirmCopy.confirmLabel}
-      busy={Boolean(busyKind)} error={confirmError} palette={colors} buttonPalette={buttons}
+      busy={Boolean(busyKind)} error={confirmError} palette={colors}
       onCancel={() => setPending('')} onConfirm={confirm} />
   </>;
 }
@@ -403,12 +389,10 @@ export function ServerPortCard({
   onSave,
   onReset,
   palette = {},
-  buttonPalette = {},
   labels = {},
   icons = {},
 }) {
   const colors = useColors(palette);
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const copy = mergeLabels(defaultLabels.serverPort, labels);
   const [port, setPort] = useState(String(savedPort ?? configuredPort ?? defaultPort));
   const [formError, setFormError] = useState('');
@@ -467,11 +451,9 @@ export function ServerPortCard({
       <GroupedTextRow label={copy.portLabel} keyboardType="number-pad" editable={!environmentOverride && !busy}
         onChangeText={setPort} value={port} error={formError} palette={colors}
         help={format(copy.portHelp, { name: environmentName, port: defaultPort })} />
-      <Button label={copy.save} busy={busy} disabled={environmentOverride} onPress={save}
-        palette={buttons} />
+      <Button label={copy.save} busy={busy} disabled={environmentOverride} onPress={save} />
       {showReset ? <View style={styles.reset}>
-        <Button label={copy.reset} tone="surface" disabled={busy} onPress={onReset}
-          palette={buttons} width="auto" />
+        <Button label={copy.reset} tone="surface" disabled={busy} onPress={onReset} width="auto" />
       </View> : null}
     </GroupBody> : <GroupBody>
       <Text style={[styles.copy, { color: colors.textMuted }]}>{copy.readOnlyNote}</Text>

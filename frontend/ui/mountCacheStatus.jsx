@@ -22,24 +22,6 @@ const palette = {
   focusStyle: {},
 };
 
-const buttonPalette = {
-  primary: {
-    background: 'var(--color-accent)',
-    pressed: 'var(--color-accent-strong)',
-    hovered: 'var(--color-accent-strong)',
-    text: '#ffffff',
-    border: 'transparent',
-  },
-  surface: {
-    background: 'var(--color-surface-strong)',
-    pressed: 'var(--color-surface-muted)',
-    hovered: 'var(--color-surface-muted)',
-    text: 'var(--color-text)',
-    border: 'var(--color-surface-border)',
-  },
-  focusStyle: {},
-};
-
 function CacheStatusAdapter({ props }) {
   const [status, setStatus] = useState({ loading: true, supported: true });
 
@@ -58,8 +40,7 @@ function CacheStatusAdapter({ props }) {
   }, []);
 
   return <CacheStatusCard status={status} onRefresh={refresh} busy={status.loading}
-    copy={props.labels} palette={{ ...palette, link: 'var(--color-link)' }}
-    buttonPalette={buttonPalette} section icons={props.icons} />;
+    copy={props.labels} palette={{ ...palette, link: 'var(--color-link)' }} section icons={props.icons} />;
 }
 
 export function mountCacheStatus(host, props) {

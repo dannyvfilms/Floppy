@@ -5,18 +5,13 @@ import { Button } from './Button';
 
 // The leading action of a sheet that has been navigated into (C-SHEET-NAV): a quiet text button
 // with a chevron, named after the screen it returns to. Presenters render it in the header's
-// leading slot, never a sheet body, so Back and Close can never share a row or a meaning. Its
-// palette's ghost tokens make it borderless and link-coloured on every platform, and the wrapper
+// leading slot, never a sheet body, so Back and Close can never share a row or a meaning. The
+// `text` tone makes it borderless and link-coloured on every platform, and the wrapper
 // gives the small button the 44 pt row a header action needs (HIG: Toolbars, Layout).
-export function SheetBackButton({ label, onPress, palette }) {
-  const tint = palette.link || palette.text;
+export function SheetBackButton({ label, onPress }) {
   return <View style={styles.slot}>
     <Button label={label} icon={actionIcons.chevronLeft} accessibilityLabel={`Back to ${label}`}
-      size="sm" tone="ghost" onPress={onPress}
-      palette={{ ...palette, ghost: {
-        background: 'transparent', pressed: palette.surfaceStrong, hovered: palette.surfaceStrong,
-        text: tint, border: 'transparent',
-      } }} />
+      size="sm" tone="text" onPress={onPress} />
   </View>;
 }
 

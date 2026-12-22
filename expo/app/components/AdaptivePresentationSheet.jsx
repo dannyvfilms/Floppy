@@ -24,11 +24,6 @@ function SheetDismissal({ onDismissed }) {
 const TOOLBAR_LINE = 44;
 const toolbarSlot = { height: TOOLBAR_LINE, justifyContent: 'center' };
 
-const ghostToolbarPalette = palette => ({ ...palette, ghost: {
-  background: 'transparent', pressed: palette.surfaceStrong, hovered: palette.surfaceStrong,
-  text: palette.textSecondary || palette.text, border: 'transparent',
-} });
-
 // Android's native sheet offers half and full states rather than arbitrary detents.
 // children may be a function of { rail }: true when railItems sit in the system rail, so the
 // body can drop its own control for them.
@@ -91,11 +86,11 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
         {subtitle ? <Text numberOfLines={2} style={{ color: subtitleColor, fontSize: 13, lineHeight: 18 }}>{subtitle}</Text> : null}
       </View> : toolbar ? <View style={{ minHeight: 80, paddingTop: nativeClose ? 0 : 20, paddingBottom: 8, flexDirection: 'row', alignItems: nativeClose ? 'center' : 'flex-start', gap: 8, paddingLeft: nativeClose ? 16 : 16 + insets.left, paddingRight: nativeClose ? 16 : 16 + insets.right }}>
         {back ? <SheetBackButton label={back.label} onPress={back.onPress} palette={palette} /> : null}
-        {!nativeClose && cancelLabel ? <View style={toolbarSlot}><Button label={cancelLabel} tone="ghost"
-          disabled={Boolean(primaryAction?.busy)} onPress={requestClose} palette={ghostToolbarPalette(palette)} /></View> : null}
+        {!nativeClose && cancelLabel ? <View style={toolbarSlot}><Button label={cancelLabel} tone="text"
+          disabled={Boolean(primaryAction?.busy)} onPress={requestClose} /></View> : null}
         {headerTitle}
         {!nativeClose && primaryAction ? <View style={toolbarSlot}><Button label={primaryAction.label} pendingLabel={primaryAction.pendingLabel}
-          busy={primaryAction.busy} disabled={primaryAction.disabled} onPress={primaryAction.onPress} palette={palette} /></View>
+          busy={primaryAction.busy} disabled={primaryAction.disabled} onPress={primaryAction.onPress} /></View>
           : !nativeClose && !cancelLabel && onClose ? <View style={toolbarSlot}><SheetCloseButton onPress={requestClose} color={titleColor} /></View> : null}
       </View> : <View style={{ minHeight: 80, paddingBottom: 8, paddingLeft: 16 + (nativeClose ? 0 : insets.left), paddingRight: 16, justifyContent: subtitle ? 'flex-start' : 'center', paddingTop: subtitle && !nativeClose ? 16 : 0, alignItems: 'flex-start' }}>
         {/* The title line sits on the close button's centre line whether or not a subtitle follows it;
@@ -113,11 +108,10 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
         marginLeft: nativeClose && railEdge === 'left' ? -16 : 0,
         marginRight: nativeClose && railEdge === 'right' ? -16 : 0 }}>{body}</View>
       {androidEditor ? <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 }}>
-        {cancelLabel ? <Button label={cancelLabel} tone="ghost" disabled={Boolean(primaryAction?.busy)}
-          onPress={requestClose} palette={ghostToolbarPalette(palette)} /> : null}
-        {primaryAction ? <Button label={primaryAction.label} pendingLabel={primaryAction.pendingLabel} tone="ghost"
-          busy={primaryAction.busy} disabled={primaryAction.disabled} onPress={primaryAction.onPress}
-          palette={{ ...ghostToolbarPalette(palette), ghost: { ...ghostToolbarPalette(palette).ghost, text: palette.accent || palette.text } }} /> : null}
+        {cancelLabel ? <Button label={cancelLabel} tone="text" disabled={Boolean(primaryAction?.busy)}
+          onPress={requestClose} /> : null}
+        {primaryAction ? <Button label={primaryAction.label} pendingLabel={primaryAction.pendingLabel} tone="text"
+          busy={primaryAction.busy} disabled={primaryAction.disabled} onPress={primaryAction.onPress} /> : null}
       </View> : null}
       {/* Nested selectors must appear above the sheet, not behind its native controller. */}
       <RailModalHost />

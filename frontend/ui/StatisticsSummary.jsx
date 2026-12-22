@@ -22,7 +22,7 @@ import { Tooltip } from './controls/Tooltip';
 import { StatisticsActivity } from './StatisticsActivity';
 import { CARD_GAP, HighlightCard, StatisticsMediaStory, statisticsCardWidth } from './StatisticsMediaStory';
 import { StatisticsRankings, StatisticsSectionHeading } from './StatisticsRankings';
-import { statisticsButtonPalette, StatisticsToolbar, ToolbarMenu } from './StatisticsToolbar';
+import { StatisticsToolbar, ToolbarMenu } from './StatisticsToolbar';
 
 const DEFAULT_PALETTE = {
   background: '#18181b',
@@ -401,7 +401,7 @@ export function StatisticsState({ kind = 'loading', labels, palette, onRetry }) 
       {isError ? copy.loadErrorCopy : isEmpty ? copy.emptyCopy : copy.loadingCopy}
     </Text>
     {isError && onRetry ? <Button label={copy.retry} width="auto"
-      onPress={onRetry} palette={statisticsButtonPalette(colors)} /> : null}
+      onPress={onRetry} /> : null}
   </View>;
 }
 

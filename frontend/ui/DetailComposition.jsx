@@ -272,41 +272,17 @@ export function DetailSynopsis({ model, labels, palette, hideWhenEmpty = false }
   </View>;
 }
 
-export function DetailActions({ model, labels, palette }) {
-  const colors = resolvePalette(palette);
+export function DetailActions({ model, labels }) {
   const actions = model?.actions;
   if (!actions || model?.readOnly) return null;
   const primary = actions.primary;
   const items = actions.items || [];
   if (!primary && !items.length) return null;
-  const buttonPalette = {
-    primary: {
-      background: colors.accentStrong,
-      pressed: colors.accent,
-      hovered: colors.accent,
-      text: colors.accentContrast,
-      border: colors.accentStrong,
-    },
-    surface: {
-      background: colors.surface,
-      pressed: colors.surfaceStrong,
-      hovered: colors.surfaceStrong,
-      text: colors.text,
-      border: colors.border,
-    },
-    danger: {
-      background: colors.danger,
-      pressed: colors.danger,
-      hovered: colors.danger,
-      text: colors.accentContrast,
-      border: colors.danger,
-    },
-  };
   return <View style={styles.actions}>
     {primary ? <Button label={primary.label} tone={primary.tone || 'primary'} width="full"
-      onPress={primary.onPress} palette={buttonPalette} /> : null}
+      onPress={primary.onPress} /> : null}
     {items.map((item, index) => <Button key={`${item.label}-${index}`} label={item.label}
-      tone={item.tone || 'surface'} width="full" onPress={item.onPress} palette={buttonPalette} />)}
+      tone={item.tone || 'surface'} width="full" onPress={item.onPress} />)}
   </View>;
 }
 

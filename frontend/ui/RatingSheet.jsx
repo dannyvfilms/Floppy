@@ -48,12 +48,10 @@ export function RatingSheet({
   if (onPrimary) return <Dialog open={open} title={title} closeLabel={closeLabel} onClose={requestClose} palette={palette}
     actions={footer || <View style={styles.dialogFooter}>
       <View style={styles.footerButton}>
-        <Button label={cancelLabel} tone="ghost" size="lg" width="full" disabled={primaryBusy} onPress={requestClose}
-          palette={{ ...palette, ghost: { background: 'transparent', pressed: palette.surfaceStrong,
-            hovered: palette.surfaceStrong, text: palette.textSecondary, border: palette.border } }} />
+        <Button label={cancelLabel} tone="ghost" size="lg" width="full" disabled={primaryBusy} onPress={requestClose} />
       </View>
       <View style={styles.footerButton}>
-        <Button label={primaryLabel} pendingLabel={primaryPendingLabel} size="lg" width="full" palette={palette} busy={primaryBusy}
+        <Button label={primaryLabel} pendingLabel={primaryPendingLabel} size="lg" width="full" busy={primaryBusy}
           disabled={primaryBusy || primaryDisabled} onPress={onPrimary} />
       </View>
     </View>}>

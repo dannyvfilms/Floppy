@@ -176,7 +176,7 @@ export function SelectField({
       {/* Unanchored (the web form), it keeps the title and Close the field's plain dialog has. */}
       {popover ? null : <View style={styles.dialogHeader}>
         <Title size="compact" color={colors.text} style={styles.dialogTitle}>{label}</Title>
-        <Button tone="ghost" palette={colors} label={defaultLabels.closeAction}
+        <Button tone="ghost" label={defaultLabels.closeAction}
           accessibilityLabel={`${defaultLabels.closeAction}: ${label}`} onPress={() => setOpen(false)} />
       </View>}
       {hasCustom && level === 'custom' ? customLevel : <ScrollView keyboardShouldPersistTaps="handled">{choices}{customRow}</ScrollView>}
