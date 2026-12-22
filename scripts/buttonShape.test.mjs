@@ -13,19 +13,19 @@ import { shapedButtons } from './templateButtons.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 
-async function render(file, os) {
+async function render(file, os, name = 'Button') {
   const directory = await mkdtemp(join(tmpdir(), 'button-shape-'));
   const outfile = join(directory, 'bundle.mjs');
   await build({
     stdin: {
       contents: `import { createElement } from 'react';
         import { renderToStaticMarkup } from 'react-dom/server.browser';
-        import { Button } from ${JSON.stringify(join(root, file))};
-        export default props => renderToStaticMarkup(createElement(Button, props));`,
+        import { ${name} as Control } from ${JSON.stringify(join(root, file))};
+        export default props => renderToStaticMarkup(createElement(Control, props));`,
       resolveDir: root,
     },
     bundle: true, outfile, format: 'esm', platform: 'browser', jsx: 'automatic',
-    resolveExtensions: ['.web.jsx', '.web.js', '.jsx', '.js'],
+    resolveExtensions: os === 'web' ? ['.web.jsx', '.web.js', '.jsx', '.js'] : ['.jsx', '.js', '.web.js'],
     define: { 'process.env.NODE_ENV': '"production"', global: 'globalThis' },
     plugins: [{
       name: 'react-native',
@@ -53,6 +53,11 @@ test('web Button ignores a screen radius, except to make an icon-only control a 
   const web = await render('frontend/ui/Button.web.jsx', 'web');
   assert.equal(radius(web(pill)), 'var(--button-radius, 6px)');
   assert.equal(radius(web(circle)), '9999px');
+});
+
+test('the native file picker takes the button corner, not the screen card radius', async () => {
+  const picker = await render('frontend/ui/controls/FilePicker.jsx', 'ios', 'FilePicker');
+  assert.equal(radius(picker({ label: 'Select File', pickFiles() {}, palette: { radius: 10, radiusSmall: 6 } })), '6px');
 });
 
 // Metro and the web build pick Button.web.jsx on web; this file is the native one.

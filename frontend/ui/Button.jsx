@@ -22,10 +22,12 @@ export function Button({
   pendingLabel,
   onPress,
   accessibilityLabel,
+  accessibilityHint,
   palette = {},
   icon,
   expanded,
   iconOnly = false,
+  diameter,
 }) {
   // Busy is a pending command, even when the caller has no other validation.
   const disabled = unavailable || busy;
@@ -53,6 +55,7 @@ export function Button({
   return <Pressable
     accessibilityRole="button"
     accessibilityLabel={accessibilityLabel || text || undefined}
+    accessibilityHint={accessibilityHint}
     accessibilityState={{ disabled, busy, ...(expanded === undefined ? null : { expanded }) }}
     aria-busy={busy || undefined}
     disabled={disabled}
@@ -74,6 +77,8 @@ export function Button({
       },
       // A 40pt square for a control that is only an icon, such as a menu trigger.
       iconOnly && styles.iconOnly,
+      // A sheet's round header controls are wider than the 40pt square.
+      iconOnly && diameter && { width: diameter, height: diameter },
       focused && palette.focusStyle,
     ]}>
     <View style={styles.content}>

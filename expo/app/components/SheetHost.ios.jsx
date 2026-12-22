@@ -25,8 +25,12 @@ export function SheetContainer({ modifiers = [], dismissGuarded = false, prevent
 export function SheetBodyScrollView({ children, contentContainerStyle, testID, navigation, back }) {
   // Navigable Statistics sheets restore the parent offset on Back. SwiftUI's
   // scroll host does not expose that offset to the React presentation.
-  if (navigation) return <NavigableSheetScrollView back={back} testID={testID} style={{ flex: 1 }}
-    contentContainerStyle={contentContainerStyle} nestedScrollEnabled>{children}</NavigableSheetScrollView>;
+  // Out of flow: in flow, a tall body is measured as the sheet's own height and
+  // the SwiftUI host grows to it, leaving nothing to scroll.
+  if (navigation) return <View style={{ flex: 1 }}>
+    <NavigableSheetScrollView back={back} testID={testID} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
+      contentContainerStyle={contentContainerStyle} nestedScrollEnabled>{children}</NavigableSheetScrollView>
+  </View>;
   return <Host style={{ flex: 1 }}>
     <ScrollView testID={testID}>
       <RNHostView matchContents={{ vertical: true }}>
