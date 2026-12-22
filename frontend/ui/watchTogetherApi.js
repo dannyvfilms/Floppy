@@ -19,23 +19,6 @@ export function createWatchTogether(request) {
   };
 }
 
-/** Invitations grouped by who sent them, so one person is one card. */
-export function groupInvitations(waiting) {
-  const groups = new Map();
-  for (const entry of waiting) {
-    if (!groups.has(entry.from)) groups.set(entry.from, []);
-    groups.get(entry.from).push(entry);
-  }
-  return [...groups].map(([from, entries]) => ({ from, entries }));
-}
-
-export function invitationDetail(entry, locale) {
-  if (!entry.date) return entry.status;
-  const day = new Date(entry.date);
-  if (Number.isNaN(day.getTime())) return entry.status;
-  return `${entry.status}, ${new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', year: 'numeric' }).format(day)}`;
-}
-
 // The names are already in the row, so the note stays one line however many people are picked (C-ROW.9).
 export const SHARED_NOTES = {
   asked: 'Asked first. Never gets your score or notes.',

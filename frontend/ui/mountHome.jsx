@@ -179,7 +179,9 @@ function Adapter({ host, props }) {
   }
 
   return <HomeView
-    notice={props.readOnly ? null : <WatchInvitations api={together} palette={palette}
+    notice={props.readOnly ? null : <WatchInvitations api={together} palette={palette} itemWidth={itemWidth}
+      renderCard={(card, onAction) => <MediaCard model={card} labels={props.labels} host={host} standalone onAction={onAction}
+        variant={card.shape === 'square' ? 'grid-square' : 'grid'} />}
       onAdded={() => setRefreshSignal(n => n + 1)} />}
     groups={props.groups || []}
     deferredGroups={props.deferredGroups || []}

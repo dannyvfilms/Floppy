@@ -3,6 +3,7 @@
 from datetime import timedelta
 from unittest.mock import patch
 
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
@@ -132,6 +133,38 @@ class WatchTogetherTests(TestCase):
         share = self.share()
         self.client.force_login(self.alex)
         self.assertEqual(self.answer(share, accept=True).status_code, 404)
+
+    def test_an_invitation_is_a_media_card(self):
+        """Home shows the title's card with who watched it and when, and no other actions."""
+        self.share()
+        self.client.force_login(self.sam)
+        card = self.client.get(reverse("api_watch_together")).json()["results"][0]["card"]
+        self.assertEqual(card["title"], "Heat")
+        self.assertTrue(card["href"])
+        who, when = (line["parts"][0]["text"] for line in card["lines"])
+        self.assertEqual(who, "alex")
+        self.assertIn(str(timezone.localtime(self.end).year), when)
+        self.assertIsNone(card["actions"])
+        self.assertFalse(card["ratingEditable"])
+
+    def test_finished_titles_of_other_types_can_be_accepted(self):
+        """A finished book, game, manga, comic or board game is copied like a movie is."""
+        kinds = ("book", "game", "manga", "comic", "boardgame", "anime")
+        for number, kind in enumerate(kinds, start=500):
+            with self.subTest(kind=kind):
+                item = Item.objects.create(
+                    media_id=str(number), source=Sources.MANUAL.value, media_type=kind, title=kind, image="none.jpg"
+                )
+                share = SharedWatch.objects.create(
+                    sender=self.alex, recipient=self.sam, item=item, entry_type=kind, entry_id=number,
+                    status=Status.COMPLETED.value, end_date=self.end,
+                )
+                with patch(
+                    "app.providers.services.get_media_metadata", return_value={"max_progress": 1, "details": {}}
+                ):
+                    self.assertEqual(self.answer(share, accept=True).status_code, 204)
+                copy = apps.get_model("app", kind).objects.get(user=self.sam, item=item)
+                self.assertEqual((copy.status, copy.end_date), (Status.COMPLETED.value, self.end))
 
     def test_entries_of_other_people_cannot_be_shared(self):
         """Sam cannot invite people to Alex's entry."""

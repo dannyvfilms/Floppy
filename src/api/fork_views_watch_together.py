@@ -9,9 +9,12 @@ from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from app.card_surfaces import card_context
+from app.media_card_model import card_model
 from app.models import TrustedWatcher
 from app.providers import services
 from app.services import watch_together
+from users.templatetags.user_tags import user_date_format
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +79,24 @@ class WatchEntryView(APIView):
         return Response(watch_together.form_people(request.user, entry_type, entry) or {"selected": []})
 
 
+def _invitation_card(request, share, title, date):
+    """Return the title's media card, saying who watched it and when."""
+    context = card_context(
+        {"user": request.user, "request": request},
+        "invitation",
+        {"item": share.library_item or share.item, "title": title},
+    )
+    # A line each, so a phone card never cuts the date short. Always visible: they
+    # are why the title is here.
+    lines = [share.sender.username]
+    if date:
+        lines.append(user_date_format(date, request.user))
+    return {
+        **card_model(context),
+        "lines": [{"clamp": True, "dormant": True, "parts": [{"text": text}]} for text in lines],
+    }
+
+
 class WatchInvitationsView(APIView):
     """Invitations waiting for an answer, and the people accepted without asking."""
 
@@ -92,6 +113,7 @@ class WatchInvitationsView(APIView):
                         "media_type": serializers.CharField(),
                         "status": serializers.CharField(),
                         "date": serializers.DateTimeField(allow_null=True),
+                        "card": serializers.DictField(),
                     },
                     many=True,
                 ),
@@ -109,6 +131,7 @@ class WatchInvitationsView(APIView):
                 title += f" S{share.item.season_number}"
                 if share.item.episode_number is not None:
                     title += f"E{share.item.episode_number}"
+            date = share.end_date or share.start_date
             results.append(
                 {
                     "id": share.pk,
@@ -116,7 +139,8 @@ class WatchInvitationsView(APIView):
                     "title": title,
                     "media_type": share.item.media_type,
                     "status": share.status,
-                    "date": share.end_date or share.start_date,
+                    "date": date,
+                    "card": _invitation_card(request, share, title, date),
                 }
             )
         trusted = TrustedWatcher.objects.filter(user=request.user).select_related("person")

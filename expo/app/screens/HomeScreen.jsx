@@ -157,7 +157,9 @@ export default function HomeScreen({ navigate }) {
   // Web retains its existing in-place controls; the approved native shelf opens Detail.
   return <Screen chrome={false} onScroll={rowWatcher.check} onContentSizeChange={rowWatcher.check}>
     <HomeView
-      notice={serverMode ? <WatchInvitations api={together} variant="inset" palette={palette}
+      notice={serverMode ? <WatchInvitations api={together} palette={palette} itemWidth={itemWidth} RailComponent={WindowedRail}
+        renderCard={(card, onAction) => <MediaCard model={card} palette={palette} width={itemWidth} onAction={onAction}
+          onOpen={() => openCard(card)} onOpenLink={() => openCard(card)} />}
         onAdded={() => setRefreshSignal(n => n + 1)} /> : <View style={[styles.signedOut, { borderColor: palette.border }]}>
         <Text style={[styles.signedOutText, { color: palette.textSecondary }]}>Sign in to your Floppy server to see Home.</Text>
         <Button label="Connect server" tone="surface" palette={palette}

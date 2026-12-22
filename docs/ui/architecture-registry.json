@@ -4887,7 +4887,7 @@
         },
         "android": {
           "status": "unverified",
-          "evidence": "Compiled through Expo export; no runtime pass."
+          "evidence": "Expo Go on an Android 15 emulator: the row rendered in the Tracking form; its search menu was not opened."
         }
       }
     },
@@ -4903,20 +4903,20 @@
           "action"
         ],
         "kind": "extension",
-        "reuse": "RowGroup and GroupedRow with Button for the Home prompt, GroupedSwitchRow for Always add, and RowGroup for the Access settings list"
+        "reuse": "Rail and MediaCard with its shared action list for the Home row, and RowGroup with Button for the Access settings list"
       },
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium 1280 and 390 wide on local throwaway accounts: accepted an invitation with Always add from Home and removed the person in Access settings."
+          "evidence": "Chromium 1280 and 390 wide on local throwaway accounts: added, removed and always added from the Home card row at 1280, revealed the same buttons by tapping at 390, and removed the person in Access settings."
         },
         "ios": {
           "status": "verified",
-          "evidence": "Expo Go on iPhone 16, iOS 18.0: the Home prompt rendered; its buttons and the Access settings list were not exercised."
+          "evidence": "Expo Go on the iPhone 16 simulator, iOS 18: the card row rendered, tapping revealed its buttons, and Remove from the press-and-hold menu answered the invitation. TrustedPeople was not opened."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Compiled through Expo export; no runtime pass."
+          "status": "verified",
+          "evidence": "Expo Go on an Android 15 emulator: the card row rendered and Always add from the press-and-hold menu answered every title from that person. TrustedPeople was not opened."
         }
       }
     }
@@ -5841,7 +5841,8 @@
       "components": [
         "rowProximity",
         "rowsToStart",
-        "rowPriority"
+        "rowPriority",
+        "isUpNextRow"
       ],
       "register": "HOME",
       "verification": {
@@ -6114,16 +6115,15 @@
           "evidence": "Expo Go on iPhone 16, iOS 18.0: Just finished on a movie and a typed game session saved the dates shown."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Compiled through Expo export; no runtime pass."
+          "status": "verified",
+          "evidence": "Expo Go on an Android 15 emulator: Finished the game set the status and kept both dates in step, and saving stored them."
         }
       }
     },
     "frontend/ui/watchTogetherApi.js": {
       "components": [
         "createWatchTogether",
-        "groupInvitations",
-        "invitationDetail"
+        "sharedNote"
       ],
       "register": "TRACKING",
       "verification": {

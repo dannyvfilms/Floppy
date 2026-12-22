@@ -1,15 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button } from './Button';
-import { IconButton } from './IconButton';
+import { Rail } from './Rail';
 import { actionIcons } from './actionIcons';
-import { GroupNote, GroupedRow, GroupedSwitchRow, RowGroup, groupPalette } from './GroupedRows';
-import { groupInvitations, invitationDetail } from './watchTogetherApi';
+import { GroupNote, GroupedRow, RowGroup } from './GroupedRows';
 
 const LABELS = {
-  title: '%s watched with you',
+  title: 'Watched with you',
   add: 'Add',
-  decline: 'Decline',
   always: 'Always add from %s',
   failed: "Couldn't save your answer.",
   trusted: 'Watching together',
@@ -30,45 +28,46 @@ function useInvitations(api) {
   return [data, setData];
 }
 
-/** Home's prompt: what others logged with the viewer, waiting for a yes. Nothing waiting draws nothing. */
-export function WatchInvitations({ api, palette, variant, onAdded, labels: supplied }) {
+/** Home's row of titles others logged with the viewer, waiting for a yes. Nothing waiting draws nothing.
+ * The platform draws the card, so hover buttons, tap-to-reveal and press-and-hold are the ones every card has. */
+export function WatchInvitations({ api, palette, itemWidth, RailComponent = Rail, renderCard, onAdded, labels: supplied }) {
   const labels = { ...LABELS, ...supplied };
   const [data, setData] = useInvitations(api);
-  const [always, setAlways] = useState({});
-  const [busy, setBusy] = useState(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  async function answer(entry, accept) {
-    setBusy(entry.id);
+  async function answer(entries, accept, always) {
+    if (busy) return;
+    setBusy(true);
     setError('');
     try {
-      await api.answer(entry.id, accept, accept && Boolean(always[entry.from]));
-      setData(current => ({ ...current, waiting: current.waiting.filter(row => row.id !== entry.id) }));
-      if (accept) onAdded?.(entry);
+      // One at a time: each copy may have to load its title's details.
+      for (const entry of entries) {
+        await api.answer(entry.id, accept, always);
+        setData(current => ({ ...current, waiting: current.waiting.filter(row => row.id !== entry.id) }));
+      }
     } catch (cause) {
       setError(cause?.detail || labels.failed);
     } finally {
-      setBusy(null);
+      setBusy(false);
+      if (accept) onAdded?.();
     }
   }
 
-  const colors = groupPalette(palette);
-  const quiet = { ...colors, surface: 'transparent', surfaceHover: colors.surfaceStrong, text: colors.textMuted };
-  const groups = groupInvitations(data.waiting);
-  if (!groups.length) return null;
-  return <View style={styles.stack}>
-    {groups.map(group => <RowGroup key={group.from} title={named(labels.title, group.from)} variant={variant} palette={palette}>
-      {group.entries.map(entry => <GroupedRow key={entry.id} label={entry.title} detail={invitationDetail(entry)} wrap palette={palette}>
-        <View style={styles.actions}>
-          <IconButton icon={actionIcons.x} label={`${labels.decline}: ${entry.title}`}
-            disabled={busy !== null} palette={quiet} onPress={() => answer(entry, false)} />
-          <Button label={labels.add} accessibilityLabel={`${labels.add}: ${entry.title}`} size="sm" busy={busy === entry.id}
-            disabled={busy !== null} palette={palette} onPress={() => answer(entry, true)} />
-        </View>
-      </GroupedRow>)}
-      <GroupedSwitchRow key="always" label={named(labels.always, group.from)} value={Boolean(always[group.from])}
-        disabled={busy !== null} palette={palette} onValueChange={next => setAlways(current => ({ ...current, [group.from]: next }))} />
-    </RowGroup>)}
+  if (!data.waiting.length) return null;
+  const items = data.waiting.map(entry => ({ id: entry.id, entry, card: { ...entry.card, actions: {
+    href: entry.card.href,
+    items: [
+      { kind: 'button', tone: 'emerald', icon: actionIcons.check, title: labels.add, disabled: busy, run: () => answer([entry], true, false) },
+      // Said once, it covers what is already waiting from this person too. Settings turns it off.
+      { kind: 'button', tone: 'indigo', icon: actionIcons.users, title: named(labels.always, entry.from), disabled: busy,
+        run: () => answer(data.waiting.filter(row => row.from === entry.from), true, true) },
+      { kind: 'button', tone: 'rose', icon: actionIcons.x, title: labels.remove, disabled: busy, run: () => answer([entry], false, false) },
+    ],
+  } } }));
+  return <View style={styles.row}>
+    <RailComponent title={labels.title} accessibilityLabel={labels.title} items={items} itemWidth={itemWidth} palette={palette}
+      renderItem={item => renderCard(item.card, action => action.run?.())} />
     {error ? <GroupNote tone="danger" palette={palette}>{error}</GroupNote> : null}
   </View>;
 }
@@ -98,5 +97,5 @@ export function TrustedPeople({ api, palette, variant, labels: supplied }) {
 
 const styles = StyleSheet.create({
   stack: { gap: 16, marginBottom: 16 },
-  actions: { flexDirection: 'row', gap: 8, marginLeft: 'auto', alignItems: 'center' },
+  row: { gap: 8 },
 });

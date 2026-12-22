@@ -148,6 +148,7 @@ untracked items keep the plain read-only rating. The score and save responses se
 | `search` | No release-year placeholder | Provider results are not saved items |
 | `search_modal` | Click previews, no hover actions, darker surface | Picking an item inside a modal |
 | `discover` | No status chip, Discover hover actions | Candidates are untracked by definition |
+| `invitation` | No status chip or rating; who watched it and when, always visible | A title someone else logged with the viewer. Home adds its Add, Always add and Remove buttons, which answer the invitation |
 | `discover_hidden` | No status chip | The subtitle is the date it was hidden |
 
 The library alone shows a "No Status" chip on untracked entries. That comes from its

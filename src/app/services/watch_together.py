@@ -257,9 +257,10 @@ def _copy_entry(share):
     entries = model.objects.filter(user=share.recipient, item=share.item)
     finished = entries.filter(status=Status.COMPLETED.value)
     if share.status == Status.COMPLETED.value:
-        plays = MoviePlay.objects.filter(movie__in=entries)
-        if _same_watch(finished, share) or (
-            share.end_date and share.item.media_type == MediaTypes.MOVIE.value and _same_watch(plays, share)
+        if _same_watch(finished, share):
+            return
+        if share.end_date and share.item.media_type == MediaTypes.MOVIE.value and _same_watch(
+            MoviePlay.objects.filter(movie__in=entries), share
         ):
             return
         open_entry = entries.exclude(
