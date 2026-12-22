@@ -385,8 +385,6 @@ class HomeTests(FloppyApiTestCase):
             self.assertEqual(card["statusChip"]["label"], label)
             self.assertTrue(card["lines"][0]["parts"][0]["text"].startswith(f"{label} • "))
 
-        # Rolled-back ids are reused, so an earlier test's shelf can be cached under them.
-        cache.delete(build_home_row_cache_key(self.user1.pk, row.pk, 1))
         cold_card = row_card()
         cache.delete(build_home_row_cache_key(self.user1.pk, row.pk, 1))
         with patch.object(
