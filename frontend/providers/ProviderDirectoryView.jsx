@@ -10,8 +10,8 @@ import { themePalette } from '../ui/themePalette';
 
 const DEFAULT_PALETTE = themePalette([
   'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
-  'accent', 'accentStrong', 'accentText', 'danger', 'success', 'warning', 'card', 'cardHovered',
-  'cardPressed', 'focus', 'statusNeutral', 'statusSuccess', 'statusWarning', 'pin', 'pinActive',
+  'accent', 'accentStrong', 'accentText', 'danger', 'success', 'warning', 'card', 'cardPressed',
+  'focus', 'link', 'statusNeutral', 'statusSuccess', 'statusWarning',
 ], {
   attention: '#fbbf24',
   radius: 6,
@@ -203,8 +203,8 @@ export function ProviderDirectoryView({
       accessory={canPin ? <IconButton glyph={item.pinned ? '★' : '☆'} toggled={Boolean(item.pinned)}
         label={item.pinned ? (item.unpinLabel || copy.unpin) : (item.pinLabel || copy.pin)}
         disabled={Boolean(pinPending)} dimmed={Boolean(pinPending)} onPress={() => togglePin(item)}
-        palette={{ surface: 'transparent', surfaceHover: colors.cardHovered,
-          text: item.pinned ? colors.pinActive : colors.pin }} /> : null}>
+        palette={{ surface: 'transparent', surfaceHover: colors.surfaceStrong,
+          text: item.pinned ? colors.link : colors.textMuted }} /> : null}>
       {/* A child, not `after`: status marks line up at the row's end. */}
       {item.attention || item.status ? <StatusMark status={item.status} attention={item.attention} palette={colors} /> : null}
     </GroupedRow>;
