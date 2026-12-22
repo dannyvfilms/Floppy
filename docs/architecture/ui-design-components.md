@@ -920,13 +920,17 @@ third archetype.
 
 - Use: a media item in a grid or rail. Validate the existing card; do not redesign it.
 - Must: the same item uses the same card on every surface (docs/architecture/media-card.md).
-- Default: title cardTitle up to 2 lines, meta 1 line; press feedback per platform.
+- Default: title cardTitle up to 2 lines, one subtitle, meta 1 line; press feedback per platform.
 - Review: per-card filled buttons instead of quick actions or overflow (C-ACTION.6).
 
 The card's visual language stands (see [media-card.md](media-card.md)). Only these
 foundation alignments apply:
 
 - Title `cardTitle` (2 lines), meta `meta` (1 line). On Android use weight 500.
+- A card shows one subtitle, on one line. Join related facts into a short phrase
+  ("sam, Dec 21") instead of adding a second subtitle, leave out what the row heading
+  already says, and put first what must survive on a narrow card. More lines appear only when the viewer adds them to their card
+  metadata, or the maintainer approves them for that surface.
 - Press feedback per platform (ripple on Android, bounded to the card radius).
 - Quick actions use C-ACTION.6.
 - Rail spacing per F-SPACE; rail heading per C-HEADING.

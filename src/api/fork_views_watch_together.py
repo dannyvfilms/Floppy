@@ -4,6 +4,7 @@ import logging
 from http import HTTPStatus as HTTP  # noqa: N814
 
 from django.shortcuts import get_object_or_404
+from django.utils import formats, timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import serializers
 from rest_framework.response import Response
@@ -14,6 +15,7 @@ from app.media_card_model import card_model
 from app.models import TrustedWatcher
 from app.providers import services
 from app.services import watch_together
+from users.models import DateFormatChoices
 from users.templatetags.user_tags import user_date_format
 
 logger = logging.getLogger(__name__)
@@ -79,6 +81,22 @@ class WatchEntryView(APIView):
         return Response(watch_together.form_people(request.user, entry_type, entry) or {"selected": []})
 
 
+def _invitation_subtitle(share, date, user):
+    """Say who and when in one short line, under the row's "Watched with you" heading."""
+    who = share.sender.username
+    if not date:
+        return who
+    local = timezone.localtime(date)
+    if local.year == timezone.localtime().year:
+        day_first = user.date_format == DateFormatChoices.D_MON_YYYY
+        when = formats.date_format(local, "j M" if day_first else "M j")
+    else:
+        when = user_date_format(date, user)
+    # Kept together, so a narrow card drops the date whole and never shows "Dec 2" for Dec 22.
+    when = when.replace(" ", "\N{NO-BREAK SPACE}")
+    return f"{who}, {when}"
+
+
 def _invitation_card(request, share, title, date):
     """Return the title's media card, saying who watched it and when."""
     context = card_context(
@@ -86,15 +104,9 @@ def _invitation_card(request, share, title, date):
         "invitation",
         {"item": share.library_item or share.item, "title": title},
     )
-    # A line each, so a phone card never cuts the date short. Always visible: they
-    # are why the title is here.
-    lines = [share.sender.username]
-    if date:
-        lines.append(user_date_format(date, request.user))
-    return {
-        **card_model(context),
-        "lines": [{"clamp": True, "dormant": True, "parts": [{"text": text}]} for text in lines],
-    }
+    text = _invitation_subtitle(share, date, request.user)
+    # Always visible: it is why the title is here.
+    return {**card_model(context), "lines": [{"clamp": True, "dormant": True, "parts": [{"text": text}]}]}
 
 
 class WatchInvitationsView(APIView):

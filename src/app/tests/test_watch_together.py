@@ -141,11 +141,29 @@ class WatchTogetherTests(TestCase):
         card = self.client.get(reverse("api_watch_together")).json()["results"][0]["card"]
         self.assertEqual(card["title"], "Heat")
         self.assertTrue(card["href"])
-        who, when = (line["parts"][0]["text"] for line in card["lines"])
-        self.assertEqual(who, "alex")
-        self.assertIn(str(timezone.localtime(self.end).year), when)
+        # One subtitle line (C-MEDIA-CARD).
+        self.assertEqual(len(card["lines"]), 1)
+        text = card["lines"][0]["parts"][0]["text"]
+        self.assertTrue(text.startswith("alex, "))
+        self.assertIn(str(timezone.localtime(self.end).day), text)
         self.assertIsNone(card["actions"])
         self.assertFalse(card["ratingEditable"])
+
+    def test_the_card_names_the_year_only_when_it_is_not_this_one(self):
+        """The subtitle stays short, and an entry without a date still says who."""
+        share = self.share()
+        self.client.force_login(self.sam)
+        now = timezone.localtime()
+        old = now.replace(year=now.year - 2, month=3, day=5)
+        for date, expected in (
+            (now.replace(month=1, day=1), "alex, Jan\N{NO-BREAK SPACE}1"),
+            (old, str(old.year)),
+            (None, "alex"),
+        ):
+            with self.subTest(expected=expected):
+                SharedWatch.objects.filter(pk=share.pk).update(start_date=date, end_date=date)
+                card = self.client.get(reverse("api_watch_together")).json()["results"][0]["card"]
+                self.assertIn(expected, card["lines"][0]["parts"][0]["text"])
 
     def test_finished_titles_of_other_types_can_be_accepted(self):
         """A finished book, game, manga, comic or board game is copied like a movie is."""
