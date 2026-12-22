@@ -204,8 +204,8 @@ def _status_row(values: FilterValues, source: TrackerSource, ctx: TypeContext):
         # status; their episode history can only confirm it (see
         # ``season_effective_status``), which is how Home has always read it.
         condition = Q(**{f"{source.status_field}__in": statuses})
-        if values.skip_live_visits and ctx.media_type == MediaTypes.VIDEO.value:
-            condition &= ~_live_visit_q()
+        if values.skip_unresumable_videos and ctx.media_type == MediaTypes.VIDEO.value:
+            condition &= ~(_live_visit_q() | Q(item__video_format=video_format.SHORT))
         return condition
     return None
 

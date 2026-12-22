@@ -769,15 +769,15 @@ function ScoreStars({ entry, copy, colors, onSelect }) {
 
 export function HistoryActivityCalendar({ sessions, activityIntensity, selectedDay, onSelectDay, palette }) {
   const dates = sessions.map(session => session.date).filter(Boolean);
-  return <View>
-    <Text style={{ color: palette.text }}>Select a day to view its activity.</Text>
+  return <View style={{ gap: 12 }}>
     <DateTimePicker inline value={selectedDay} initialViewDate={sessions[0]?.date}
       markerDays={dates} selectableDays={dates} activityIntensity={activityIntensity}
       palette={palette} onChange={onSelectDay} />
-    {selectedDay ? sessions.filter(session => session.date === selectedDay).map((session, index) =>
-      <Text key={session.key || index} style={{ color: palette.text }}>
-        {[session.when, session.label, session.runtime].filter(Boolean).join(' · ')}
-      </Text>) : null}
+    {selectedDay ? <RowGroup palette={palette}>
+      {sessions.filter(session => session.date === selectedDay).map((session, index) =>
+        <GroupedRow key={session.key || index} label={session.label || session.when}
+          detail={session.label ? session.when : undefined} value={session.runtime || undefined} palette={palette} />)}
+    </RowGroup> : null}
   </View>;
 }
 

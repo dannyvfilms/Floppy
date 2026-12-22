@@ -98,9 +98,9 @@ class LibraryQueryTestCase(TestCase):
 
 
 class LiveVisitShelfTests(LibraryQueryTestCase):
-    """Home's In Progress shelf leaves out livestreams with nothing to resume."""
+    """Home's In Progress shelf leaves out videos with nothing to resume."""
 
-    def test_in_progress_shelf_skips_only_unresumable_livestreams(self):
+    def test_in_progress_shelf_skips_shorts_and_live_visits(self):
         """Every row stays in the library; Home hides just the brief visits."""
         rows = (
             ("live start", "live", 0, 0, "youtube"),
@@ -108,6 +108,7 @@ class LiveVisitShelfTests(LibraryQueryTestCase):
             ("replay partway", "archive", 4000, 1200, "youtube"),
             ("ordinary", "", 600, 0, "youtube"),
             ("added by hand", "live", 0, 0, ""),
+            ("synced short", "short", 30, 0, "youtube"),
         )
         for name, kind, length, progress, source in rows:
             item = Item.objects.create(
@@ -127,7 +128,7 @@ class LiveVisitShelfTests(LibraryQueryTestCase):
             titles({"status": [Status.IN_PROGRESS.value]}),
             {"replay partway", "ordinary", "added by hand"},
         )
-        self.assertEqual(len(titles({"status": []})), 5)
+        self.assertEqual(len(titles({"status": []})), 6)
 
 
 class SqlAndScanAgreeTests(LibraryQueryTestCase):

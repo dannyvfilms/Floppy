@@ -25,6 +25,13 @@ DAY_SECONDS = VIDEO_DAY_SECONDS
 MAX_SESSION_GAP = 30 * 60
 MAX_SHORT_GAP = 3 * 60
 MAX_SYNC_WINDOW = VIDEO_MAX_SYNC_WINDOW
+# YouTube draws no resume bar below a tenth, so 10% only says "opened". Measured
+# visits left there lasted well under a minute or two, whatever the length.
+LOWEST_BAR_PERCENT = 10
+GLANCE_SECONDS = 45
+# YouTube reports no position for a Short. Most are played out, but the long ones
+# are left early about half the time, so one nothing timed counts up to this.
+MAX_UNTIMED_SHORT = 90
 MIN_SAMPLES = 8
 CHANNEL_PRIOR_SAMPLES = 16
 PROFILE_SAMPLE = 4096
@@ -163,10 +170,6 @@ def build_profile(user_id):
         samples["time_of_day", kind].append(timezone.localtime(a).hour)
         if 0 < gap <= MAX_SESSION_GAP:
             samples["transition", kind, next_kind].append(gap)
-            runtime = _runtime(by_id[pk])
-            if kind == next_kind == "short" and gap <= MAX_SHORT_GAP and runtime:
-                # Leaving late is not watching longer than the Short lasts.
-                samples["share", ("short",)].append(min(gap, runtime) / runtime)
             if kind != "short" or (next_kind == "short" and gap <= MAX_SHORT_GAP):
                 for key in _content_keys(by_id[pk], formats, contexts.get(pk)):
                     if key:
@@ -320,8 +323,15 @@ def _opening_credit(play, position):
     return 0 if position == resumed and position < finished else position
 
 
+def _only_opened(play, position, runtime):
+    """Whether the bar sits at YouTube's lowest mark, which is not a position."""
+    samples = [s.percent for s in getattr(play, "_position_samples", ()) if s.percent]
+    percent = max(samples) if samples else position * 100 / runtime
+    return percent <= LOWEST_BAR_PERCENT
+
+
 def _short_estimate(play, profile, formats, context, runtime):
-    """Estimate a Short nothing timed, from how much of a Short is usual."""
+    """Estimate a Short nothing timed. The sync lists it but never how far it got."""
     if not runtime:
         if getattr(play.video.item, "video_game_tag", None) is None:
             # Its length is still being looked up. A guess now would only be
@@ -331,10 +341,9 @@ def _short_estimate(play, profile, formats, context, runtime):
         return seconds, [reason or "unknown"]
     seconds, reason = _typical(profile, play, formats, context, runtime, allow_gap=False)
     if seconds is None:
-        share = profile.get(("share", ("short",)))
-        seconds, reason = (
-            (int(runtime * share["median"]), "profile_completion") if share else (runtime, "runtime")
-        )
+        seconds, reason = min(runtime, MAX_UNTIMED_SHORT), "runtime"
+        if runtime > seconds:
+            reason = "short_cap"
     evidence = [reason]
     seconds = min(seconds, runtime)
     if play.progress and play.progress < seconds:
@@ -352,10 +361,10 @@ def _live_visit_estimate(play, profile, formats, context, companions):
     """
     shorts = [p for p in companions if formats[p.pk] == "short"]
     if context == ("short", "short") or len(shorts) * 2 > len(companions):
-        usual = profile.get(("gap", ("format", "short"))) or profile.get(("duration", ("format", "short")))
-        runtimes = [r for p in shorts if (r := _runtime(p))]
-        if usual or runtimes:
-            return int(usual["median"] if usual else median(runtimes)), ["nearby_shorts"]
+        runtimes = [min(r, MAX_UNTIMED_SHORT) for p in shorts if (r := _runtime(p))]
+        usual = profile.get(("duration", ("format", "short"))) or profile.get(("gap", ("format", "short")))
+        if runtimes or usual:
+            return int(median(runtimes) if runtimes else usual["median"]), ["nearby_shorts"]
     seconds, reason = _typical(profile, play, formats, context, None, allow_gap=True)
     return seconds, [reason or "unknown"]
 
@@ -402,7 +411,13 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
             continue
         if seen_live:
             kind = "live"
-        if gap is None and start is None and kind == "live":
+        # A long replay's bar fills at once, so on its own it is a visit too.
+        unplayed_replay = kind == "archive" and (runtime or 0) > MAX_SESSION_GAP
+        if unplayed_replay and gap is None and p.progress and _only_opened(p, p.progress, runtime):
+            results[p.pk] = (GLANCE_SECONDS, ["lowest_bar"])
+            positions.add(p.pk)
+            continue
+        if gap is None and start is None and (kind == "live" or unplayed_replay):
             companions = [other for other in windowed.get((p.window_start, p.window_end), ()) if other.pk != p.pk]
             results[p.pk] = _live_visit_estimate(p, profile, formats, contexts.get(p.pk), companions)
             uncertain.add(p.pk)
@@ -424,6 +439,10 @@ def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
             )
         ):
             position = min(p.progress, runtime)
+            if (gap is None or gap >= runtime) and _only_opened(p, position, runtime):
+                results[p.pk] = (min(position, GLANCE_SECONDS), ["lowest_bar"])
+                positions.add(p.pk)
+                continue
             if gap is None:
                 position = _opening_credit(p, position)
                 if not position:
@@ -610,7 +629,7 @@ def _attach_earlier_positions(user_id, plays):
 
 def profile_key(user_id):
     """Cache key of the viewing habits estimates are made from."""
-    return f"youtube-duration-profile:v3:{user_id}"
+    return f"youtube-duration-profile:v4:{user_id}"
 
 
 def reconcile_days(user_id, days, *, metrics=None):

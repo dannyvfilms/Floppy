@@ -8,6 +8,10 @@ from app.models import MediaTypes, Status
 from app.services import video_format
 from app.templatetags import app_tags
 
+# What only a viewer writes about a video, and the statuses a sync sets by itself.
+_VIEWER_FIELDS = frozenset({"score", "notes"})
+_SYNC_STATUSES = frozenset({Status.IN_PROGRESS.value, Status.COMPLETED.value})
+
 
 def _video_evidence_labels(evidence):
     """Describe the evidence used for a YouTube duration estimate."""
@@ -26,69 +30,87 @@ def _video_evidence_labels(evidence):
         "daily_profile": gettext("your usual daily watch time"),
         "other_video": gettext("when something else started playing"),
         "runtime": gettext("the video's length"),
+        "short_cap": gettext("how long Shorts are usually watched"),
     }
     # Two kinds of evidence can read the same; say it once.
     return ", ".join(dict.fromkeys(labels[reason] for reason in evidence if reason in labels))
 
 
-def _video_watch_line(play):
-    """Say what a play counts for and why."""
+def _watch_duration(seconds):
+    """Format a watch time to the second, such as "1h 9m 5s"."""
+    minutes, seconds = divmod(max(0, int(seconds)), 60)
+    hours, minutes = divmod(minutes, 60)
+    parts = [f"{hours}h" if hours else "", f"{minutes}m" if minutes else ""]
+    if seconds or not (hours or minutes):
+        parts.append(f"{seconds}s")
+    return " ".join(filter(None, parts))
+
+
+def _video_watch_reason(play):
+    """Say where a play's watch time comes from."""
+    if play.observed_seconds is not None:
+        return gettext("Measured during playback")
+    if play.duration_evidence[:1] == ["lowest_bar"]:
+        return gettext("Opened briefly")
+    reason = _video_evidence_labels(play.duration_evidence)
+    return gettext("Based on %(reason)s") % {"reason": reason} if reason else ""
+
+
+def _video_positions(play, user):
+    """List each position a sync saw change, oldest first."""
+    rows = []
+    for sample in play.position_observations.all():
+        if sample.video_format == video_format.LIVE:
+            value = gettext("Live")
+        elif sample.percent is None:
+            continue
+        else:
+            value = f"{sample.percent}%"
+            length = sample.runtime_seconds or play.video.length_seconds
+            if length:
+                value = f"{seconds_to_clock(length * sample.percent // 100)} ({value})"
+        rows.append({"time": app_tags.time_format(sample.observed_at, user), "value": value})
+    return rows
+
+
+def video_watches(plays, user):
+    """Describe plays of videos: how long each counts for, why, and what YouTube showed."""
     from app.play_duration import tracked_video_play_seconds
 
-    seconds = tracked_video_play_seconds(play)
-    if seconds is None:
-        return gettext("Watch time unknown")
-    values = {"time": seconds_to_clock(seconds)}
-    if play.observed_seconds is not None:
-        return gettext("Watched %(time)s, measured during playback") % values
-    values["reason"] = _video_evidence_labels(play.duration_evidence)
-    if not values["reason"]:
-        return gettext("Watched about %(time)s") % values
-    return gettext("Watched about %(time)s, based on %(reason)s") % values
+    watches = []
+    for play in (
+        plays.prefetch_related("position_observations")
+        .select_related("video__item__video_game_tag").order_by("-end_date", "-pk")
+    ):
+        seconds = tracked_video_play_seconds(play)
+        watches.append({
+            "id": play.pk,
+            "when": play.end_date,
+            "seconds": seconds,
+            "estimate": seconds is not None and play.observed_seconds is None,
+            "runtime": play.video.length_seconds or None,
+            "reason": _video_watch_reason(play) if seconds is not None else "",
+            "positions": _video_positions(play, user),
+        })
+    return watches
 
 
-def _video_position_lines(play, user, clock=app_tags.datetime_format):
-    """Yield ``(when, text)`` for each position a sync saw change."""
-    for sample in play.position_observations.all():
-        values = {"time": clock(sample.observed_at, user)}
-        if sample.video_format == video_format.LIVE:
-            yield sample.observed_at, gettext("%(time)s: live on YouTube") % values
-        elif sample.percent is not None:
-            length = sample.runtime_seconds or play.video.length_seconds
-            values["percent"] = sample.percent
-            if length:
-                values["position"] = seconds_to_clock(length * sample.percent // 100)
-                text = gettext("%(time)s: YouTube showed %(position)s (%(percent)s%%)")
-            else:
-                text = gettext("%(time)s: YouTube showed %(percent)s%%")
-            yield sample.observed_at, text % values
+def viewer_changes(entries):
+    """Leave out what a sync writes on a video for itself; its plays say it better.
 
-
-def _synced_plays(plays):
-    return (
-        plays.filter(from_history_sync=True)
-        .prefetch_related("position_observations")
-        .select_related("video__item__video_game_tag")
-        .order_by("end_date")
-    )
-
-
-def annotate_video_history(entries, video, user):
-    """Explain synced YouTube watch times within the existing activity entries."""
-    if not entries:
-        return entries
-
-    def add(when, description):
-        entry = min(entries, key=lambda row: abs((row["date"] - when).total_seconds()))
-        entry["changes"].append({"description": description})
-
-    for play in _synced_plays(video.plays):
-        last = play.end_date
-        for when, text in _video_position_lines(play, user):
-            add(when, text)
-            last = max(last, when)
-        add(last, _video_watch_line(play))
-    return entries
+    History credits a sync's records to the viewer, so the change decides: a
+    rating, a note or a status no sync sets stays.
+    """
+    kept = []
+    for entry in entries:
+        changes = [
+            change for change in entry["changes"]
+            if change["field"] in _VIEWER_FIELDS
+            or (change["field"] == "status" and change["new"] not in _SYNC_STATUSES)
+        ]
+        if changes:
+            kept.append({**entry, "changes": changes})
+    return kept
 
 
 def attach_video_evidence(history_days, user):
@@ -104,12 +126,22 @@ def attach_video_evidence(history_days, user):
         if entry.get("media_type") == MediaTypes.VIDEO.value and entry.get("instance_id")
     }
     if shown:
-        for play in _synced_plays(VideoPlay.objects.filter(pk__in=shown, video__user=user)):
-            shown[play.pk]["watch_evidence"] = [
-                _video_watch_line(play),
-                # The sheet already groups plays under their day.
-                *(text for _when, text in _video_position_lines(play, user, app_tags.time_format)),
-            ]
+        for day in history_days:
+            seconds = [(entry.get("video_history") or {}).get("watch_seconds") for entry in day["entries"]]
+            if day["entries"] and all(value is not None for value in seconds):
+                day["total_runtime_display"] = _watch_duration(sum(seconds))
+        plays = VideoPlay.objects.filter(pk__in=shown, video__user=user, from_history_sync=True)
+        for watch in video_watches(plays, user):
+            entry = shown[watch["id"]]
+            if watch["seconds"] is not None:
+                # Whole minutes would call a short look "0min".
+                mark = "~" if watch["estimate"] else ""
+                entry["runtime_display"] = mark + _watch_duration(watch["seconds"])
+            entry["watch_evidence"] = {
+                "reason": watch["reason"],
+                "positions": watch["positions"],
+                "summary": gettext("%(count)s positions from YouTube") % {"count": len(watch["positions"])},
+            }
 
 
 def process_history_entries(history_records, media_type, media_entry_number, user):

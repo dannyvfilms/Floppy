@@ -92,9 +92,10 @@ also reported that play.
 ### Shorts
 
 Shorts are synced and given the tag **Shorts**. In the Videos library or a smart
-list, filter by that tag, or exclude it. They carry no length, channel or
-progress, so they add no watch time and show as In progress. Removing the tag
-from a Short keeps it off.
+list, filter by that tag, or exclude it. YouTube lists them without a length,
+channel or position, so they show as In progress. Home's In Progress shelf leaves
+Shorts out, because there is nothing to resume; the library still lists them.
+Removing the tag from a Short keeps it off.
 
 The history's Shorts evidence also classifies the shared video item (see
 `app.services.video_format`), so the library's Format filter can keep Shorts
@@ -241,11 +242,16 @@ applies:
 - **A livestream with no timing** counts as one swipe when it arrived in the same
   sync as mostly Shorts. YouTube lists a day's Shorts apart from its other
   videos, so list order cannot show that a stream came up between two of them.
-- **A Short with no timing** counts for the share of a Short the viewer usually
-  watches, or its length until there are enough samples. The usual number of
-  seconds is not used: it would cut a long Short to the length of a short one.
-  While the length is still being looked up the time is unknown.
+- **A bar at 10%** counts for at most 45 seconds. That is the lowest position
+  YouTube reports, so it says the video was opened, not that a tenth was played.
+- **A Short with no timing** counts for its length, up to 90 seconds. YouTube
+  never reports how far a Short got, so one swiped away early still counts in
+  full. While the length is still being looked up the time is unknown.
+- **A long replay with no timing** counts as a visit, not as the whole recording.
 - **The published runtime** of an ordinary video with no position or later start.
+
+None of this needs a Takeout import. The estimates come from the sync alone;
+Takeout's start times sharpen them when a viewer has imported some.
 
 A livestream watched for an hour and one passed in a second can look identical in
 the history. When nothing around it helps, its time stays unknown.

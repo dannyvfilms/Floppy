@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from '../../../frontend/ui/Button';
+import { ActivityTimeline } from '../../../frontend/ui/ActivityTimeline';
 import { HistoryActivityCalendar } from '../../../frontend/ui/HistoryFeed';
 import { MediaCard } from '../../../frontend/ui/MediaCard';
 import WindowedRail from './WindowedRail';
@@ -15,6 +16,7 @@ import { renderMonthYearWheels, renderNumberWheel, renderTimeWheels } from './Tr
 import { ListsForm } from '../../../frontend/ui/ListsFormView';
 import { getActiveAuthSession } from '../data/authSession';
 import { subscribePlaybackChanges } from '../data/playbackTransport';
+import { SheetBodyScrollView } from '../components/SheetHost';
 import { AdaptivePresentationSheet, renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { TrackPresentation } from './TrackPresentation';
 import { withIdentityFooter } from './TrackIdentityFooter';
@@ -266,6 +268,7 @@ function PlaysDialog({ open, identity, entries, onRemove, onClose }) {
   const [timeline, setTimeline] = useState({ status: 'idle', days: [], multiple: false });
   const [activity, setActivity] = useState(null);
   const [selectedDay, setSelectedDay] = useState('');
+  const [removing, setRemoving] = useState(null);
   useEffect(() => {
     if (!open || !identity) return undefined;
     let cancelled = false;
@@ -278,31 +281,27 @@ function PlaysDialog({ open, identity, entries, onRemove, onClose }) {
       .catch(() => { if (!cancelled) setTimeline({ status: 'error', days: [], multiple: false }); });
     return () => { cancelled = true; };
   }, [open, identity, entries.length]);
-  return <MediaCardActionHost open={open} action={{ title: 'Activity History' }} palette={palette} onClose={onClose}>
-    <ScrollView style={styles.dialogScroll}>
-      {activity?.sessions?.length ? <HistoryActivityCalendar sessions={activity.sessions}
-        activityIntensity={activity.activityIntensity} selectedDay={selectedDay}
-        onSelectDay={setSelectedDay} palette={palette} /> : null}
+  const sessions = activity?.sessions || [];
+  const calendar = new Set(sessions.map(session => session.date).filter(Boolean)).size > 1;
+  const empty = timeline.status === 'ready' && !timeline.days.length && !entries.length;
+  return <AdaptivePresentationSheet isPresented={!!open} onDismiss={onClose} onClose={onClose}
+    title="Activity History" titleColor={formPalette.text} containerColor={themePalette.sidebar}>
+    <SheetBodyScrollView contentContainerStyle={styles.historySheet}>
       {timeline.status === 'loading' ? <ActivityIndicator color={palette.accent} /> : null}
-      {timeline.days.map(day => <View key={day.day} style={styles.dayGroup}>
-        <Text accessibilityRole="header" style={[styles.dialogText, styles.dayHeading, { color: palette.text }]}>{day.label}</Text>
-        {day.entries.map(entry => <View key={entry.id} style={[styles.dayEntry, { backgroundColor: palette.surfaceStrong }]}>
-          <Text style={styles.playMeta}>{[entry.instance && timeline.multiple ? `Instance #${entry.instance}` : '', entry.date].filter(Boolean).join(' · ')}</Text>
-          {entry.changes.map((change, index) => <Text key={index} style={[styles.dialogText, { color: palette.text }]}>{change}</Text>)}
-        </View>)}
-      </View>)}
-      {timeline.status === 'ready' && !timeline.days.length ? <Text style={styles.dialogText}>{"You haven't started tracking it yet."}</Text> : null}
-      {timeline.status === 'error' ? <Text style={styles.dialogText}>Activity history could not be loaded.</Text> : null}
-      {entries.length ? <Text accessibilityRole="header" style={[styles.dialogText, styles.dayHeading, { color: palette.text }]}>Plays</Text> : null}
-      {entries.map(entry => <View key={entry.id} style={styles.playRow}>
-        <View style={styles.playBody}>
-          <Text style={[styles.dialogText, { color: palette.text }]}>{entry.title}</Text>
-          <Text style={styles.playMeta}>{[entry.date, entry.detail].filter(Boolean).join(' · ')}</Text>
-        </View>
-        {entry.editable !== false ? <Button label="Remove" tone="ghost-danger" palette={palette.button} onPress={() => onRemove(entry)} /> : null}
-      </View>)}
-    </ScrollView>
-  </MediaCardActionHost>;
+      {timeline.status === 'error' ? <Text accessibilityRole="alert" style={styles.dialogText}>Activity history could not be loaded.</Text> : null}
+      {empty ? <Text style={styles.dialogText}>{"You haven't started tracking it yet."}</Text> : null}
+      <ActivityTimeline days={timeline.days} multiple={timeline.multiple} entries={entries}
+        palette={formPalette} onRemove={setRemoving} />
+      {/* After the days: a month grid would fill the half-height sheet by itself. */}
+      {calendar ? <HistoryActivityCalendar sessions={sessions}
+        activityIntensity={activity.activityIntensity} selectedDay={selectedDay}
+        onSelectDay={setSelectedDay} palette={formPalette} /> : null}
+    </SheetBodyScrollView>
+    <ConfirmDialog systemAlert visible={Boolean(removing)} title="Remove this entry?"
+      message="Its dates, rating and notes are deleted. This cannot be undone."
+      confirmLabel="Remove" cancelLabel="Cancel" palette={formPalette} onCancel={() => setRemoving(null)}
+      onConfirm={() => { onRemove(removing); setRemoving(null); }} />
+  </AdaptivePresentationSheet>;
 }
 
 function CoverDialog({ open, itemId, onSaved, onClose }) {
@@ -1522,12 +1521,7 @@ const styles = StyleSheet.create({
   errorRow: { gap: spacing.sm },
   dialogText: { color: palette.textSecondary, fontSize: 14, lineHeight: 20 },
   dialogActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm },
-  dialogScroll: { maxHeight: 360 },
-  dayGroup: { gap: spacing.sm, marginBottom: spacing.md },
-  dayHeading: { fontWeight: '700', fontSize: 16 },
-  dayEntry: { borderRadius: 8, padding: spacing.sm, gap: 2 },
-  playRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
-  playBody: { flex: 1, minWidth: 0 },
+  historySheet: { paddingHorizontal: 16, paddingBottom: 32, gap: 24 },
   playMeta: { color: palette.textMuted, fontSize: 12 },
   notice: { color: palette.textMuted, fontSize: 13 },
 });

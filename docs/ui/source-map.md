@@ -1,9 +1,10 @@
 # UI source ownership map
 
 YouTube watch-time reasons come from `src/app/history_processor.py`. The web detail
-sheet renders them in `src/templates/app/components/session_history_row.html`
-(through `activity_sessions_modal`), the older web dialog in `fill_history.html`,
-and Expo `DetailFeatures` through `MediaActivityTimelineView`. Position observations
+sheet mounts `WatchEvidence` (`frontend/ui/ActivityTimeline.jsx`, through
+`frontend/ui/mountWatchEvidence.js`) in
+`src/templates/app/components/session_history_row.html`, and Expo `DetailFeatures`
+renders `ActivityTimeline` from `MediaActivityTimelineView`. Position observations
 belong to the play and are shown as context, never as extra plays.
 
 For interaction ownership run `npm run ui:find`. The [registry](architecture-registry.json)

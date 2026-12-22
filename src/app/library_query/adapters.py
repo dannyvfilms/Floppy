@@ -250,7 +250,7 @@ def from_home_row_filters(
                 season_effective_status=True,
             ),
             progress_needs_released=mixed,
-            skip_live_visits=normalized_filters.get("status") == [Status.IN_PROGRESS.value],
+            skip_unresumable_videos=normalized_filters.get("status") == [Status.IN_PROGRESS.value],
         ),
         sort=SortSpec(
             key=last_watched_sort_key(sort_key) or "title",

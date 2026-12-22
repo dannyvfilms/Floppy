@@ -14,9 +14,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from app.history_processor import (
-    annotate_video_history,
     attach_video_evidence,
-    process_history_entries,
 )
 from app.models import (
     BackfillReconcileState,
@@ -78,7 +76,8 @@ class YouTubeDurationTests(TestCase):
             sample.video_format = "live"
         self.assertIsNone(_progress_estimate(samples, 3600))
 
-    def test_activity_history_explains_observed_positions_and_estimate(self):
+    def test_activity_history_sums_up_a_synced_video(self):
+        """One line per play. The records each sync wrote are not repeated beside it."""
         play = self.play("history-samples", 300, kind="regular", from_history_sync=True,
                          estimated_seconds=195, duration_evidence=["position_change"])
         for minutes, percent in ((0, 15), (15, 40), (30, 65)):
@@ -86,11 +85,21 @@ class YouTubeDurationTests(TestCase):
                 play=play, observed_at=self.start + timedelta(minutes=minutes),
                 percent=percent, runtime_seconds=300, video_format="regular",
             )
-        entries = process_history_entries(play.video.history.all(), MediaTypes.VIDEO, 1, self.user)
-        entries = annotate_video_history(entries, play.video, self.user)
-        descriptions = [change["description"] for entry in entries for change in entry["changes"]]
-        self.assertEqual(sum("YouTube showed" in text for text in descriptions), 3)
-        self.assertIn("Watched about 3:15, based on how far it moved between syncs", descriptions)
+        for progress in (45, 120, 195):
+            play.video.progress = progress
+            play.video.save()
+        rated = play.video
+        rated.score = 8
+        rated.save()
+        self.client.force_login(self.user)
+        days = self.client.get("/api/v1/media/video/youtube/history-samples/activity-timeline/").json()["days"]
+        watches = [watch for day in days for watch in day["watches"]]
+        self.assertEqual([(w["seconds"], w["estimate"], w["reason"]) for w in watches],
+                         [(195, True, "Based on how far it moved between syncs")])
+        self.assertEqual([p["value"] for p in watches[0]["positions"]], ["0:45 (15%)", "2:00 (40%)", "3:15 (65%)"])
+        changes = [change for day in days for entry in day["entries"] for change in entry["changes"]]
+        self.assertEqual(len(changes), 1)
+        self.assertIn("8", changes[0])
 
     def test_detail_sheet_gives_the_reason_for_each_watch_time(self):
         """The web detail page opens this sheet, not the older dialog."""
@@ -102,8 +111,11 @@ class YouTubeDurationTests(TestCase):
             reverse("activity_sessions_modal"),
             {"media_type": "video", "media_id": "sheet", "source": "youtube"},
         )
-        self.assertContains(response, "Watched about 30:00, based on how far it moved between syncs")
-        self.assertContains(response, "YouTube showed 12:00 (20%)")
+        self.assertContains(response, "Based on how far it moved between syncs")
+        self.assertContains(response, "12:00 (20%)")
+        self.assertContains(response, "~30m")
+        # It has no rating, so it shows no star either.
+        self.assertNotContains(response, "text-yellow-400")
 
     def test_detail_sheet_keeps_another_viewers_plays_out(self):
         play = self.play("private", 60, kind="short", **self.sync_window())
@@ -142,25 +154,32 @@ class YouTubeDurationTests(TestCase):
         for i in range(count):
             self.play(f"run-{runtime}-{gap}-{i}", runtime, i * gap - 2 * 86400, kind="short", takeout=True)
 
-    def test_short_without_habits_uses_its_length(self):
-        play = self.play("short", 98, kind="short", from_history_sync=True)
-        self.reconcile(play)
-        self.assertEqual(self.duration(play), 98)
-        self.assertEqual(play.duration_evidence, ["runtime"])
+    def test_short_nothing_timed_uses_its_length_up_to_a_cap(self):
+        """YouTube never says how far a Short got, and long ones are often left early."""
+        short = self.play("short", 58, kind="short", from_history_sync=True)
+        long = self.play("long", 170, 60, kind="short", from_history_sync=True)
+        self.reconcile(short, long)
+        self.assertEqual([self.duration(short), self.duration(long)], [58, 90])
+        self.assertEqual([short.duration_evidence, long.duration_evidence], [["runtime"], ["short_cap"]])
 
-    def test_long_short_is_not_cut_to_the_usual_seconds_between_shorts(self):
-        """Watching 30 second Shorts to the end says nothing against a 98 second one."""
-        self.shorts_run(runtime=30, gap=32)
-        play = self.play("long-short", 98, kind="short", from_history_sync=True)
-        self.reconcile(play)
-        self.assertEqual(self.duration(play), 98)
-        self.assertEqual(play.duration_evidence, ["profile_completion"])
-
-    def test_viewer_who_swipes_gets_part_of_a_short(self):
+    def test_takeout_does_not_change_what_a_sync_counts(self):
+        """Few viewers import Takeout, so an estimate may not lean on it."""
+        before = self.play("before", 60, kind="short", from_history_sync=True)
+        self.reconcile(before)
+        without = self.duration(before)
         self.shorts_run(runtime=60, gap=15)
-        play = self.play("swiped", 60, kind="short", from_history_sync=True)
-        self.reconcile(play)
-        self.assertEqual(self.duration(play), 15)
+        cache.clear()
+        self.reconcile(before)
+        self.assertEqual(self.duration(before), without)
+
+    def test_lowest_bar_is_a_glance_not_a_tenth_of_the_video(self):
+        """YouTube shows no bar below 10%, however long the video is."""
+        opened = self.play("opened", 4541, progress=454, from_history_sync=True)
+        started = self.play("started", 4541, 7200, progress=1000, from_history_sync=True)
+        replay = self.play("replay", 9000, 14400, kind="archive", progress=900, from_history_sync=True)
+        self.reconcile(opened, started, replay)
+        self.assertEqual([self.duration(p) for p in (opened, started, replay)], [45, 1000, 45])
+        self.assertEqual(opened.duration_evidence, ["lowest_bar"])
 
     def test_short_waits_for_its_length_instead_of_guessing(self):
         self.shorts_run(runtime=30, gap=32)
@@ -315,7 +334,7 @@ class YouTubeDurationTests(TestCase):
         marathon = self.play("replay-marathon", 59566, 7200, kind="archive",
                              progress=59566, from_history_sync=True)
         self.reconcile(partial, full, marathon)
-        self.assertEqual([self.duration(p) for p in (partial, full)], [153, 1531])
+        self.assertEqual([self.duration(p) for p in (partial, full)], [45, 1531])
         self.assertEqual(full.duration_evidence, ["resume_position"])
         # Never credited as watched; with no viewing profile it is unknown.
         self.assertLess(self.duration(marathon) or 0, 600)

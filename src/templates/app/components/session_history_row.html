@@ -55,10 +55,6 @@
         {% endif %}
       </span>
 
-      {% for line in entry.watch_evidence %}
-        <span class="mt-1 block text-xs text-[var(--color-text-secondary)]">{{ line }}</span>
-      {% endfor %}
-
       {% if entry.notes %}
         {% with plain_note=entry.notes|striptags %}
           <span x-show="!noteExpanded"
@@ -86,6 +82,20 @@
       {% endif %}
     </span>
   </button>
+
+  {% if entry.watch_evidence.reason or entry.watch_evidence.positions %}
+    {# Beside the row's button, not in it: the positions open on their own. #}
+    {% with props_id="watch-evidence-"|add:entry.entry_key %}
+      <div class="flex gap-3 px-3 pb-3">
+        {# As wide as the artwork, so the lines start under the title. #}
+        <span class="w-10 shrink-0" aria-hidden="true"></span>
+        {{ entry.watch_evidence|json_script:props_id }}
+        <div class="min-w-0 flex-1" data-watch-evidence-root data-props-id="{{ props_id }}">
+          <p class="text-xs text-[var(--color-text-muted)]">{{ entry.watch_evidence.reason }}</p>
+        </div>
+      </div>
+    {% endwith %}
+  {% endif %}
 
   <div x-show="trackOpen"
        x-cloak

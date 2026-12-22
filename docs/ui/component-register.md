@@ -6,18 +6,26 @@ Activity history says what a synced YouTube play counts for, why, and which
 positions the syncs saw. The words come from `src/app/history_processor.py`, so
 every surface reads the same.
 
-- Web detail pages: the Activity history sheet, `session_history_row.html`
-  (legacy template, `Partial / coexisting` as recorded below). The added lines
-  are plain text beside the audiobook "stopped at" and book "at page" lines.
-- Web dialog on other pages: legacy `fill_history.html`, unchanged layout.
-- iOS and Android: `PlaysDialog` in `DetailFeatures`, unchanged layout.
+- `ActivityTimeline` (`frontend/ui/ActivityTimeline.jsx`): days of grouped rows,
+  newest first, then the tracked entries. A watch is one row with its time and
+  reason; the positions are one row that opens in place. Built from `RowGroup`,
+  `GroupedRow`, `ExpandableRow` and `BreakdownRow` (C-ROW, S-ROWS). Consumers: the
+  iOS and Android `PlaysDialog` in `DetailFeatures`, for every media type.
+- `WatchEvidence` (same file): the reason and positions of one play. Consumer: the
+  web Activity history sheet, mounted by `mountWatchEvidence.js` under each video
+  row of `session_history_row.html`.
+- `HistoryActivityCalendar` lists the chosen day's sessions as grouped rows. The
+  phone sheets show the calendar only when there is more than one day, after the
+  days, because a month grid fills a half-height sheet.
+- Removing an entry asks first, on iOS and Android.
 
-Retirement: the lines move with the row when the web sheet adopts the shared
-`HistoryRow`. Home's In Progress shelf also leaves out livestream visits with
-nothing to resume, on every platform; that is a server rule with no component change.
+Status: `Partial / coexisting`. Fully React-owned on iOS and Android. On web the
+sheet, its calendar and its rows are still the server template around the shared
+evidence. Retire `session_history_row.html` when the web sheet takes its rows from
+the activity-timeline API and mounts `ActivityTimeline` directly.
 
-Verified at runtime on web and in Expo Go on an iOS simulator with sample data.
-Android was checked in Expo Go with a synthetic response before the wording changed.
+Home's In Progress shelf leaves out Shorts and livestream visits on every
+platform; that is a server rule with no component change.
 
 Select the canonical interaction with `npm run ui:find` before using the rollout
 entries below. The [interaction contract](../architecture/ui-modernization.md#interaction-contract-required-before-ui-edits)
