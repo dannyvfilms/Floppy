@@ -5541,12 +5541,12 @@
           "evidence": "Web uses theme.web.js."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "PENDING"
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "PENDING"
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
         }
       }
     },
@@ -5558,16 +5558,16 @@
       "register": "TOKENS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "PENDING"
+          "status": "verified",
+          "evidence": "Chromium at 1280 (2026-12-22): 33 pages in dark, light, Nord and a custom palette; only pin stars, statistics and history fills and one switch changed."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "PENDING"
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "PENDING"
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
         }
       }
     },
@@ -5578,16 +5578,16 @@
       "register": "TOKENS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "PENDING"
+          "status": "verified",
+          "evidence": "Chromium at 1280 (2026-12-22): 33 pages in dark, light, Nord and a custom palette; only pin stars, statistics and history fills and one switch changed."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "PENDING"
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "PENDING"
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
         }
       }
     },
@@ -7624,8 +7624,8 @@
       "purpose": "Read the shared components' colours from the page theme's CSS variables.",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "PENDING"
+          "status": "verified",
+          "evidence": "Chromium at 1280 (2026-12-22): 33 pages in dark, light, Nord and a custom palette; only pin stars, statistics and history fills and one switch changed."
         },
         "ios": {
           "status": "unverified",
@@ -7651,12 +7651,12 @@
           "evidence": "Web uses theme.web.js."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "PENDING"
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "PENDING"
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
         }
       }
     },
