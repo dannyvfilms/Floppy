@@ -1643,7 +1643,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/pages/AuthView.jsx`
 - `frontend/pages/CalendarView.jsx`
 - `frontend/pages/CollectionView.jsx`
-- `frontend/pages/DiscoverView.jsx`
+- `frontend/pages/DiscoverView.jsx` (its heading text is the Expo copy; the web island gets the translated text from `discover_header_react` in `src/app/templatetags/app_tags.py`)
 - `frontend/pages/ErrorsView.jsx`
 - `frontend/pages/HistoryView.jsx`
 - `frontend/pages/HomeView.jsx`
@@ -1798,6 +1798,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `expo/app/data/useMobileGridLayout.js`
 - `frontend/ui/SearchResults.web.jsx`
 - `frontend/ui/searchRows.js`
+- `frontend/ui/alpineScope.web.js` (mirrors the page's Alpine scope for `mountDiscover`, `mountFilterChips`, `mountFilterBar`, `mountMediaCard` and `MediaCard.web`; waits for Alpine when an island draws first)
 - `frontend/ui/shelfWidth.web.js`
 - `frontend/ui/keyboardOverlap.web.js`
 - `expo/app/data/useKeyboardOverlap.js`

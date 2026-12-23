@@ -2,6 +2,7 @@ import { useMobileGridLayout, useShelfCardWidth } from '../ui/shelfWidth.web';
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { mountRoot } from '../settings/root';
+import { watchAlpine } from '../ui/alpineScope.web';
 import { Icon } from '../ui/Icon';
 import { RatingStarIcon } from '../ui/RatingStarIcon.web';
 import { RatingStars } from '../ui/RatingStars';
@@ -148,12 +149,7 @@ export function mountDiscoverState(host, props) {
 // The page's Alpine scope owns the refresh flow; the islands mirror it.
 function useAlpine(host, read) {
   const [state, setState] = useState(() => read(window.Alpine?.$data(host)));
-  useEffect(() => {
-    const Alpine = window.Alpine;
-    if (!Alpine) return undefined;
-    const runner = Alpine.effect(() => setState(read(Alpine.$data(host))));
-    return () => Alpine.release(runner);
-  }, [host, read]);
+  useEffect(() => watchAlpine(host, scope => setState(read(scope))), [host, read]);
   return state;
 }
 

@@ -11,7 +11,7 @@ import { RefreshNotice } from '../ui/RefreshNotice';
 
 export const discoverLabels = {
   title: 'Discover',
-  subtitle: '[UNDER CONSTRUCTION] Recommendations powered by global trends and your local activity.',
+  subtitle: "What to try next, based on what you track and what's popular",
   retry: 'Try again',
   error: 'Discover could not be loaded',
 };

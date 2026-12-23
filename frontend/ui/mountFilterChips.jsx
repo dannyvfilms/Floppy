@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { mountRoot } from '../settings/root';
+import { watchAlpine } from './alpineScope.web';
 import { DiscoverTabs } from '../discover/DiscoverScreen';
 
 const palette = {
@@ -16,12 +17,7 @@ const palette = {
 // `ui-scroll-row`, whose stylesheet fades the sides marked as holding more.
 function Chips({ host, props }) {
   const [selected, setSelected] = useState(null);
-  useEffect(() => {
-    const Alpine = window.Alpine;
-    if (!Alpine) return undefined;
-    const runner = Alpine.effect(() => setSelected(Alpine.$data(host).selectedMedia));
-    return () => Alpine.release(runner);
-  }, [host]);
+  useEffect(() => watchAlpine(host, scope => setSelected(scope.selectedMedia)), [host]);
   const markEdges = useCallback(({ start, end }) => {
     host.toggleAttribute('data-more-start', start);
     host.toggleAttribute('data-more-end', end);

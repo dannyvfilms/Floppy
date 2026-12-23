@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { FilterBar } from './FilterBar';
+import { watchAlpine } from './alpineScope.web';
 
 const rangeFields = {
   rating: { from: 'rating_min', to: 'rating_max' },
@@ -201,33 +202,10 @@ function Adapter({ host, props }) {
   // the Sort menu keeps telling the truth without a page reload (#1761).
   const [sortDefault, setSortDefault] = useState(() => props.options?.sortDefault || null);
 
-  useEffect(() => {
-    let runner = null;
-    const bind = () => {
-      if (!window.Alpine || runner) {
-        return;
-      }
-      runner = window.Alpine.effect(() => {
-        setFilters(readFilters(host, props));
-        setReorder(readReorder(host, props));
-      });
-    };
-    if (!window.Alpine) {
-      document.addEventListener('alpine:initialized', bind);
-      return () => {
-        document.removeEventListener('alpine:initialized', bind);
-        if (runner) {
-          window.Alpine?.release(runner);
-        }
-      };
-    }
-    bind();
-    return () => {
-      if (runner) {
-        window.Alpine?.release(runner);
-      }
-    };
-  }, [host, props]);
+  useEffect(() => watchAlpine(host, () => {
+    setFilters(readFilters(host, props));
+    setReorder(readReorder(host, props));
+  }), [host, props]);
 
   function commit(intent) {
     // Saving a default sort is not a filter change: persist it and update

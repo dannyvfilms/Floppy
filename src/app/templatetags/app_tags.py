@@ -3082,9 +3082,7 @@ def discover_header_react():
         "props": {
             "title": str(_("Discover")),
             "subtitle": str(
-                _(
-                    "[UNDER CONSTRUCTION] Recommendations powered by global trends and your local activity.",
-                ),
+                _("What to try next, based on what you track and what's popular"),
             ),
             "labels": surface_labels(),
         },

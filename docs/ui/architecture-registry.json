@@ -8806,6 +8806,10 @@
       "register": "STATISTICS",
       "purpose": "Browser adapter that reads the parts of the Statistics model the page leaves out of its first response (daily hours, other interest modes, per-type stories) from /statistics/detail, once each, scoped to the page's range and snapshot. Expo receives the whole model from the API and needs no loader."
     },
+    "frontend/ui/alpineScope.web.js": {
+      "register": "DISCOVER",
+      "purpose": "Browser adapter that mirrors the page's Alpine scope into a React island and waits for Alpine when the island draws first. Used by the Discover heading, chips and messages, the filter bar and media cards. Expo has no Alpine scope."
+    },
     "frontend/ui/shelfWidth.web.js": {
       "register": "HOME",
       "purpose": "Browser adapter that sizes shelf cards from the viewport and the Mobile Grid preference the page carries, so Home and Search results use one width. Exposes the observed preference to Collection and Discover."
