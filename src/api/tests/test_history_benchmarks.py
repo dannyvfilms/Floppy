@@ -42,7 +42,9 @@ from app.models import (
     Status,
 )
 
-RUNS = max(int(os.environ.get("HISTORY_BENCHMARK_RUNS", "7")), 7)
+# Every pull request runs this only to prove it still works. Set 7 or more for
+# timings worth comparing.
+RUNS = max(int(os.environ.get("HISTORY_BENCHMARK_RUNS", "2")), 1)
 
 
 def _percentile(values, percentile):
