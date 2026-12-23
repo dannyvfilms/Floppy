@@ -67,7 +67,7 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
   const railActions = nativeClose ? [...(actions || [])].reverse().map(action => ({ ...action, placement: 'bottomBar' })) : [];
   const actionBar = !nativeClose && actions?.length ? <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8,
     padding: 12, paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, borderTopWidth: 1, borderColor: palette.border }}>
-    {actions.map(action => <Button key={action.key} label={action.label} disabled={action.disabled} onPress={action.onPress} palette={palette} />)}
+    {actions.map(action => <Button key={action.key} label={action.label} disabled={action.disabled} onPress={action.onPress} />)}
   </View> : null;
   const body = typeof children === 'function' ? children({ rail }) : children;
   // Toolbar header (Apple HIG sheet toolbar): Cancel, title and the primary action share one 44pt line set
