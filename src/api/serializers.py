@@ -904,6 +904,7 @@ class HistorySerializer(serializers.Serializer):
             # as other media.
             return {
                 "consumption_id": instance.id,
+                "entry_type": instance._meta.model_name,
                 "created": instance.created_at
                 if hasattr(instance, "created_at")
                 else None,
@@ -933,6 +934,7 @@ class HistorySerializer(serializers.Serializer):
             tracker = instance.podcast
             return {
                 "consumption_id": instance.id,
+                "entry_type": instance._meta.model_name,
                 "created": instance.created_at,
                 "score": float(tracker.score) if tracker.score is not None else None,
                 "scored_at": getattr(tracker, "scored_at", None),
@@ -956,6 +958,7 @@ class HistorySerializer(serializers.Serializer):
 
         return {
             "consumption_id": instance.id,
+                "entry_type": instance._meta.model_name,
             "created": instance.created_at
             if hasattr(instance, "created_at") and instance.created_at is not None
             else None,

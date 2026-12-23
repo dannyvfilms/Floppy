@@ -57,7 +57,7 @@ class CustomDurationField(forms.CharField):
     """Custom form field for duration input that accepts multiple time formats."""
 
     _UNIT_DURATION_PATTERN = re.compile(
-        r"(?P<value>\d+(?:\.\d+)?)\s*(?P<unit>hours?|hrs?|hr|h|minutes?|mins?|min)"
+        r"(?P<value>\d+(?:\.\d+)?)\s*(?P<unit>hours?|hrs?|hr|h|minutes?|mins?|min|m)"
     )
 
     def _parse_hours_minutes(self, value):
@@ -69,7 +69,7 @@ class CustomDurationField(forms.CharField):
         - HH:MM: "5:30"
         - Nh Nmin: "5h 30min"
         - NhNmin: "5h30min"
-        - Nmin: "30min"
+        - Nmin or Nm: "30min", "1h 30m"
         - Nh: "5h"
         - N minutes: "111 minutes"
         - Decimal hours: "4.3 hours"
@@ -778,6 +778,7 @@ class MangaForm(ReadingForm):
             "entry_source",
         ]
         labels = {
+            **MediaForm.Meta.labels,
             "progress": _("Progress (Chapters)"),
             "progress_volumes": _("Progress (Volumes)"),
         }
@@ -878,6 +879,7 @@ class BoardgameForm(MediaForm):
 
         model = BoardGame
         labels = {
+            **MediaForm.Meta.labels,
             "progress": _("Progress (Plays)"),
         }
 
@@ -890,6 +892,7 @@ class BookForm(ReadingForm):
 
         model = Book
         labels = {
+            **MediaForm.Meta.labels,
             "progress": _("Progress (Pages)"),
         }
 
@@ -914,6 +917,7 @@ class ComicForm(ReadingForm):
 
         model = Comic
         labels = {
+            **MediaForm.Meta.labels,
             "progress": _("Progress (Issues)"),
         }
 
@@ -1369,6 +1373,7 @@ class MusicForm(MediaForm):
 
         model = Music
         labels = {
+            **MediaForm.Meta.labels,
             "progress": _("Progress (Plays)"),
         }
 
@@ -1381,6 +1386,7 @@ class PodcastForm(MediaForm):
 
         model = Podcast
         labels = {
+            **MediaForm.Meta.labels,
             "progress": _("Progress (Minutes)"),
         }
 
@@ -1393,6 +1399,7 @@ class VideoForm(MediaForm):
 
         model = Video
         labels = {
+            **MediaForm.Meta.labels,
             "progress": _("Progress (Seconds)"),
         }
 
