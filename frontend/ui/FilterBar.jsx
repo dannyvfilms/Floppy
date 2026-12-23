@@ -209,6 +209,8 @@ function availableValues(options) {
 }
 
 function filterSummary(filters, options, copy = defaultLabels) {
+  // A page whose sections read as one thing, such as a release date, words the button itself.
+  if (options.summary) return options.summary;
   const parts = [];
   if ((filters.mediaTypes || []).length) {
     parts.push(typeSummary(filters, options, copy));

@@ -12362,3 +12362,7 @@ msgstr "Erschienen: %(period)s. Von MyAnimeList."
 #, python-format
 msgid "Released in %(period)s or still airing. From MyAnimeList."
 msgstr "Erschienen %(period)s oder noch laufend. Von MyAnimeList."
+
+#, python-format
+msgid "Released: %(period)s"
+msgstr "Erschienen: %(period)s"

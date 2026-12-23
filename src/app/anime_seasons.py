@@ -398,7 +398,11 @@ def anime_seasons_page_model(query, entries, total, error):
             "sort": query["sort"],
             "direction": query["direction"],
         },
-        "options": _options(current_year),
+        "options": {
+            **_options(current_year),
+            # The button says what the three release filters add up to.
+            "summary": _("Released: %(period)s") % {"period": period},
+        },
         "state": state,
         "count": len(entries),
         "empty": {

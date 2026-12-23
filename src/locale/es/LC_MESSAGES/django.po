@@ -20685,3 +20685,7 @@ msgstr "Estrenados en %(period)s. De MyAnimeList."
 #, python-format
 msgid "Released in %(period)s or still airing. From MyAnimeList."
 msgstr "Estrenados en %(period)s o aún en emisión. De MyAnimeList."
+
+#, python-format
+msgid "Released: %(period)s"
+msgstr "Estreno: %(period)s"

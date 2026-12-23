@@ -104,6 +104,7 @@ class AnimeSeasonsPageTests(AnimeSeasonsTestCase):
         self.assertEqual(props["state"], "ready")
         self.assertEqual(props["count"], 1)
         self.assertEqual(props["season"]["label"], "Winter 2026")
+        self.assertEqual(props["options"]["summary"], "Released: Winter 2026")
         self.assertEqual(
             props["filters"]["fields"],
             {
