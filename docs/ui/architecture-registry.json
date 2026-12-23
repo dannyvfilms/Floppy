@@ -4714,6 +4714,33 @@
         "reuse": "MediaCard for both titles and the result, Button for every answer, PageState when there is nothing to compare; no new control"
       }
     },
+    "frontend/ui/RatingSpread.jsx": {
+      "components": [
+        "RatingSpread"
+      ],
+      "register": "RATING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1360 and 390 wide, light and dark: 10 and 5 point scales, audiences and critics, hover readout, and the row scrolling on a phone."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 simulator: the charts, the row and picking a bar."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      },
+      "design": {
+        "families": [
+          "group"
+        ],
+        "kind": "composition",
+        "reuse": "RowGroup titles and frames the shared Statistics TrendBars chart; no new control"
+      }
+    },
     "frontend/ui/RatingSession.jsx": {
       "components": [
         "RatingSession"
