@@ -292,6 +292,7 @@ class FloppyWatchRequest(serializers.Serializer):
     entry = FloppyWatchEntry(required=False)
     edition = serializers.UUIDField(required=False)
     played_at = serializers.CharField(required=False)
+    undated = serializers.BooleanField(required=False, help_text="Episodes only: record the watch without a date.")
     operation_id = serializers.UUIDField(required=False)
 
 
@@ -331,6 +332,7 @@ class FloppyWatchView(APIView):
                 identity,
                 edition,
                 played_at=at,
+                undated=data.get("undated", False),
                 operation_id=data.get("operation_id"),
                 entry=data.get("entry"),
             )

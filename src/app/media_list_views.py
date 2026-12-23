@@ -69,7 +69,7 @@ from app.models.manager import title_filter_q
 from app.providers import tmdb
 from app.release_years import prefill_display_release_years
 from app.search_views import _mark_grouped_anime_route
-from app.services import metadata_resolution
+from app.services import metadata_resolution, watch_together
 from app.stats_music import _country_name_from_code
 from app.table_browser import build_table_browser_props, table_json_url
 from app.templatetags import app_tags
@@ -1240,7 +1240,7 @@ def _build_media_list_tag_data(user, media_items):
         ),
     )
     return {
-        "tags": [tag["name"] for tag in tags],
+        "tags": [tag["name"] for tag in tags] + watch_together.people_tags(user),
         "tag_counts": {tag["name"]: tag_counts.get(tag["id"], 0) for tag in tags},
     }
 
