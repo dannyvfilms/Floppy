@@ -23,7 +23,8 @@ component or old screenshot alone is insufficient precedent.
    `UI_ARCH_BASE=origin/latest npm run check:ui-architecture` (use the parent branch
    for a stack), then run the existing parity, asset and test gates.
 
-### Visual and layout contracts
+See the component live, with its rule and the screens that still override it, in the
+[Components tab](../ui/expo-dashboard.md#components) before editing.
 
 This contract says which interaction and which owner. Two companions say how it
 looks and how it is arranged: [component contracts](ui-design-components.md)
