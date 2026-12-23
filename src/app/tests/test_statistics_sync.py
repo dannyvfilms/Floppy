@@ -1151,8 +1151,9 @@ class ReconcilerTests(StatisticsSyncTestCase):
         self.assertEqual(statistics_sync.users_needing_sync(), [self.user.id])
 
     def test_midnight_rollover_is_found_without_any_change(self):
-        # Midday, so a run that crosses the real midnight cannot go stale by itself.
-        today = timezone.localtime().replace(hour=12)
+        # Tomorrow's midday: later than the fixture's real-clock marks, and a run
+        # that crosses the real midnight cannot go stale by itself.
+        today = (timezone.localtime() + timedelta(days=1)).replace(hour=12)
         with patch("django.utils.timezone.now", return_value=today):
             self.full_sync()
             self.assertEqual(statistics_sync.users_needing_sync(), [])
