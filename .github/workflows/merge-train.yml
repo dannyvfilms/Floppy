@@ -83,7 +83,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           DRY_RUN: ${{ inputs.dry_run }}
           CI_HEAD: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.name != 'PR Signal' && github.event.workflow_run.head_sha || '' }}
-          MERGE_TRAIN_DEPTH: ${{ vars.MERGE_TRAIN_DEPTH || '3' }}
+          MERGE_TRAIN_DEPTH: ${{ vars.MERGE_TRAIN_DEPTH || '2' }}
           MERGE_TRAIN_REBUILD_UI: ${{ vars.MERGE_TRAIN_REBUILD_UI }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
