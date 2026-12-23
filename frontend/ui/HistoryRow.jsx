@@ -130,7 +130,7 @@ export function HistoryRow({ entry, actions, palette, onOpen, onAction, dateLabe
         <Text numberOfLines={2} style={[styles.date, { color: palette.textSecondary }]}>{watchLabel}</Text>
       </> : <>
         {detail ? <Text numberOfLines={2} style={[styles.detail, { color: palette.textMuted }]}>{detail}</Text> : null}
-        {dateLabel ? <Text numberOfLines={entry.mediaType === 'music' ? 2 : 1}
+        {dateLabel ? <Text numberOfLines={entry.mediaType === 'music' || entry.mediaType === 'podcast' ? 2 : 1}
           style={[styles.date, { color: palette.textSecondary }]}>{dateLabel}</Text> : null}
       </>}
     </View>

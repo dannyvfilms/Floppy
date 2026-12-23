@@ -1529,7 +1529,7 @@
             {% endif %}
           </div>
           {% if pocketcasts_account %}
-            <p class="text-sm text-[var(--color-text-muted)]">{% translate "Import podcasts every 2 hours (to estimate completion time)" %}</p>
+            <p class="text-sm text-[var(--color-text-muted)]">{% translate "See what you listened to, checked every 15 minutes" %}</p>
 
             <div class="flex items-center gap-2 text-sm">
               {% if pocketcasts_account.is_connected %}
@@ -1561,7 +1561,7 @@
 
           {% else %}
             <p class="text-sm text-[var(--color-text-muted)] mb-3">
-              {% translate "Import podcasts every 2 hours (to estimate completion time)" %}
+              {% translate "See what you listened to, checked every 15 minutes" %}
             </p>
 
             <form method="post" action="{% url 'pocketcasts_connect' %}" class="space-y-3">

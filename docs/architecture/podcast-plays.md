@@ -33,6 +33,25 @@ completed play is, and with none the tracker returns to Planning.
   without an `end_date` ends it now; reopening it clears the end date.
 - `delete_play` removes only that play.
 
+## Sittings
+
+A provider that says when an episode was last playing lets each stretch of a
+listen be kept: `PodcastListenSession` rows belong to a play (`play.sittings`)
+and hold `started_at`, `ended_at` and the seconds heard. Only
+`app/services/podcast_listening.py` writes them; `record_sitting` extends the
+last one when the next starts within 20 minutes, ignores less than 30 seconds,
+and caps the amount at three times the clock time since the last (a skip is not
+listening). `started_at` is `ended_at` less the audio heard, so at 1.5x speed it
+is earlier than the real start.
+
+A play with sittings shows each sitting instead of itself. History and
+Statistics read `listen_rows()`, never `PodcastPlay` directly; Statistics counts
+the sitting's minutes at its hour and counts the play once, on the latest
+sitting of a completed play. Deleting a play deletes its sittings.
+
+A play with a guessed `end_date` (`is_end_date_inferred`) is left out of the
+time-of-day charts (#2519).
+
 ## Direct tracker saves
 
 Importers, webhooks and the track form write the `Podcast` row. A `post_save`
@@ -50,8 +69,9 @@ the generic history API stay consistent.
 
 ## Readers
 
-History (`history_cache*`), Statistics (`statistics_*`), the
-show page, the track modal and the activity timeline read `PodcastPlay`. The
+History (`history_cache*`) and Statistics (`statistics_*`) read
+`listen_rows()`; the show page, the track modal and the activity timeline read
+`PodcastPlay`. The
 History entry key is the play id, which the History delete route takes.
 
 ## API
