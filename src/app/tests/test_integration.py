@@ -1171,7 +1171,10 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
 
         self.page.get_by_role("button", name="More tracking actions").click()
         self.page.get_by_role("button", name="Add new entry").click()
-        expect(self.page.locator("[data-track-modal-root]:visible")).to_be_visible(timeout=15000)
+        # The server's copy of the dialog shows only until the shared form takes over and hides it.
+        dialog = self.page.get_by_role("dialog", name="Test Movie")
+        expect(dialog).to_be_visible()
+        expect(dialog).to_be_in_viewport()
 
         self._assert_visible_overlay_fills_viewport()
 

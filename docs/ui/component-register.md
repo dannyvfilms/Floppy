@@ -212,6 +212,7 @@ Native screen adapters omit empty headers and read heading/section colors at ren
 
 ### FORM-CONTROLS — Fields, popovers, dialogs and feedback
 
+- `InteractionGallery` shows each shared family live in the Expo development route and in the dashboard's Components tab (mounted by `mountInteractionGallery`). It passes values and the theme only. Beside it the tab lists the family's design contract and the uses that still set their own look (`scripts/ui_library.mjs`). Extend it when a registered family has no live example.
 
 - `DropdownItem` exposes its checked state to accessibility for checkbox rows, including Calendar and existing multi-select consumers. Browser Calendar filter inspected; iOS and Android runtime verification pending.
 
