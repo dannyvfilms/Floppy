@@ -117,6 +117,11 @@ urlpatterns = [
         name="music_track_details",
     ),
     path(
+        "details/music/artist/<int:artist_id>/<slug:artist_slug>/track/<int:track_id>/<slug:track_slug>/",
+        views.music_track_details_no_album,
+        name="music_track_details_no_album",
+    ),
+    path(
         "details/music/album/<int:album_id>/releases",
         views.list_music_releases,
         name="list_music_releases",
@@ -313,6 +318,7 @@ urlpatterns = [
         name="search_parent_season",
     ),
     path("statistics", views.statistics, name="statistics"),
+    path("statistics/export", views.statistics_export_view, name="statistics_export"),
     path("statistics/refresh", views.refresh_statistics, name="refresh_statistics"),
     path("statistics/detail", views.statistics_detail, name="statistics_detail"),
     path(
@@ -446,6 +452,11 @@ urlpatterns = [
     ),
     path("music/album/<int:album_id>/", views.album_detail, name="album_detail"),
     path("music/track/<int:track_id>/", views.track_detail, name="track_detail"),
+    path(
+        "music/track/<int:track_id>/play/",
+        views.music_track_play,
+        name="music_track_play",
+    ),
     path(
         "music/album/<int:album_id>/update-score/",
         views.update_album_score,

@@ -39,8 +39,9 @@ import {
   reorderListItems,
   runDiscoverAction,
   saveArtwork,
+  saveItemMetadata,
   saveScore,
-  saveTrack,
+  saveTrack, searchPeople,
   setDiscoverHidden,
   setTags,
   toggleList,
@@ -359,6 +360,15 @@ function TrackAction({ action, onClose, railTabs = false, activeTab, onTabChange
     setTabs(current => updateTab(current, 'metadata', tab => ({ ...tab, imageUrl })));
   }
 
+  async function saveMetadataValues(values) {
+    const metadataTab = tabs.find(tab => tab.id === 'metadata');
+    const itemId = metadataTab?.itemId;
+    if (!itemId) throw new Error('This title cannot be edited yet.');
+    await saveItemMetadata(itemId, values);
+    await retryTabs();
+    emitMediaCardChange({ identity, source: 'metadata', tracked: true });
+  }
+
   async function toggleDiscover(hidden, itemId) {
     await setDiscoverHidden(itemId, hidden);
     setTabs(current => updateTab(current, 'discover', tab => ({ ...tab, hidden })));
@@ -376,6 +386,7 @@ function TrackAction({ action, onClose, railTabs = false, activeTab, onTabChange
 
   return <TrackDialog
     onShareLink={url => shareLink(url).catch(() => {})}
+    onSearchPeople={searchPeople}
     open
     embedded
     grouped
@@ -409,6 +420,7 @@ function TrackAction({ action, onClose, railTabs = false, activeTab, onTabChange
     onTagToggle={toggleTag}
     onTagCreate={addTag}
     onArtworkSave={saveArtworkUrl}
+    onMetadataSave={saveMetadataValues}
     onDiscoverToggle={toggleDiscover} />;
 }
 

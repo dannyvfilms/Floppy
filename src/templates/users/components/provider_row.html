@@ -11,7 +11,7 @@
       {% if outbound_entry %}{% include "users/components/outbound_service_status.html" %}{% else %}{% include "users/components/provider_credential_status.html" %}{% endif %}
       <button type="button"
               {% if outbound_entry %}@click="activeModal = 'send-{{ provider.slug }}'"{% else %}@click="openModal('{{ provider.slug }}')"{% endif %}
-              class="px-3 py-1.5 text-sm rounded-md bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer">{% translate "Configure" %}</button>
+              class="px-3 py-1.5 text-sm ui-corner bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer">{% translate "Configure" %}</button>
     </div>
   </div>
 </div>

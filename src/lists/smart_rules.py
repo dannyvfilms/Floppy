@@ -1412,12 +1412,14 @@ def build_filter_data_for_items(
         filter_data["tags"] = precomputed_tags
     else:
         from app.models import Tag
+        from app.services.watch_together import people_tags
 
         filter_data["tags"] = list(
             Tag.objects.filter(user=owner)
             .values_list("name", flat=True)
             .order_by("name")
         )
+        filter_data["tags"] += people_tags(owner)
 
     filter_data["lists"] = []
     if include_list_options:

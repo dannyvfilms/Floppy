@@ -1165,7 +1165,7 @@ def progress_changer_model(media, csrf_token="", library_card=False):
     )
     max_progress = getattr(media, "max_progress", None)
     unit = ""
-    if show_units and getattr(media, "progress_unit", None) != "minutes":
+    if show_units and getattr(media, "progress_unit", None) not in {"minutes", "seconds"}:
         count = max_progress or (getattr(media, "progress", 0) or 0)
         if media_type == MediaTypes.TV.value:
             unit = ngettext("Episode", "Episodes", count)

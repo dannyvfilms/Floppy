@@ -49,7 +49,7 @@
           <form method="post" action="{% url 'regenerate_token' %}">
             {% csrf_token %}
             <button type="submit"
-                    class="flex items-center px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
+                    class="flex items-center px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
               {% include "app/icons/circle-spinning-counter-clockwise.svg" with classes="w-4 h-4 mr-2" %}
               {% translate "Regenerate" %}
             </button>

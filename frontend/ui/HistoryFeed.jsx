@@ -13,6 +13,7 @@ import { Title } from './Title';
 import { Icon } from './Icon';
 import { MediaCard } from './MediaCard.jsx';
 import { HistoryRow } from './HistoryRow';
+import { blockCollapsed, blockSignature, itemsPerRow, recycledBlocks } from './historyRecycling';
 import { libraryGridLayout } from './mediaCardSizing';
 import { RatingStars } from './RatingStars';
 import { RefreshNotice } from './RefreshNotice';
@@ -175,7 +176,6 @@ function mergePalette(palette) {
 
 function buttonPalette(palette) {
   return {
-    radius: palette.radiusSmall,
     primary: {
       background: palette.accentStrong,
       pressed: palette.accentStrong,
@@ -340,22 +340,64 @@ export function HistoryEntryCard({
       ? <Icon spec={action.icon} color={colors.accentContrast} size={16} /> : null)} />;
 }
 
+// Keeps only the entries near the screen mounted. Each History entry carries its
+// own system menu and artwork, so a long day that keeps every one it has shown
+// makes scrolling uneven. `watchDay` is the screen's proximity watcher.
+function RecycledRows({ entries, watchKey, watchDay, itemWidth, gap = 0, style, children }) {
+  const [width, setWidth] = useState(0);
+  const perRow = itemsPerRow(width, itemWidth, gap);
+  return <View style={gap ? { gap } : null} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+    {recycledBlocks(entries, perRow).map((block, index) => <RecycledBlock key={`${perRow}:${index}`}
+      watchKey={`${watchKey}:${index}`} watchDay={watchDay} signature={blockSignature(block)} style={style}>
+      {() => children(block)}
+    </RecycledBlock>)}
+  </View>;
+}
+
+function RecycledBlock({ watchKey, watchDay, signature, style, children }) {
+  const [level, setLevel] = useState(null);
+  // State, not a ref: the screen can report "far" before the height is known.
+  const [measured, setMeasured] = useState(null);
+  const stop = useRef(null);
+  // React calls this with null on unmount, which also stops the watch.
+  const ref = useCallback(node => {
+    stop.current?.();
+    stop.current = node ? watchDay(watchKey, node, setLevel) || null : null;
+  }, [watchDay, watchKey]);
+  const collapsed = blockCollapsed(level, measured, signature);
+  return <View ref={ref} collapsable={false}
+    style={collapsed ? { height: measured.height } : style}
+    onLayout={event => {
+      const { width, height } = event.nativeEvent.layout;
+      // A new width (folding a Duo) makes the blank space the wrong size, so draw it again.
+      if (collapsed) {
+        if (width !== measured.width) setMeasured(null);
+      } else setMeasured({ signature, width, height });
+    }}>
+    {collapsed ? null : children()}
+  </View>;
+}
+
 // The list layout: one row per entry, each carrying its own date.
 // The last measured list width: later lists start at the right size.
 let knownListWidth = 0;
 
-function DayList({ entries, labels, palette, onOpen, onOpenActivity, onEdit, onDelete, onAddToList, webActions }) {
+function DayList({ entries, labels, palette, onOpen, onOpenActivity, onEdit, onDelete, onAddToList, webActions, recycle, footer }) {
   // The press-and-hold menu sizes its child to the content, so each row is told the list's width.
   const [width, setWidth] = useState(knownListWidth);
+  const rows = block => block.map(entry => <HistoryRow key={entry.key} entry={entry} dateLabel={entry.dateLine} width={width}
+    palette={palette}
+    actions={cardModel(entry, labels, webActions).actions} onOpen={onOpen}
+    onAction={action => runEntryAction(action, entry, { onOpenActivity, onEdit, onDelete, onAddToList })} />);
   return <View onLayout={event => {
     knownListWidth = event.nativeEvent.layout.width;
     setWidth(knownListWidth);
   }}>
     {/* No rows before the width is known, so none draws once and then reflows. */}
-    {width ? entries.map(entry => <HistoryRow key={entry.key} entry={entry} dateLabel={entry.dateLine} width={width}
-      palette={palette}
-      actions={cardModel(entry, labels, webActions).actions} onOpen={onOpen}
-      onAction={action => runEntryAction(action, entry, { onOpenActivity, onEdit, onDelete, onAddToList })} />) : null}
+    {!width ? null : recycle ? <RecycledRows entries={entries} {...recycle}>{rows}</RecycledRows> : rows(entries)}
+    {/* "Load more" starts watching only once the rows are above it. Before that it sits
+        at the top of an empty list and would fetch the whole day at once. */}
+    {width ? footer : null}
   </View>;
 }
 
@@ -366,11 +408,13 @@ function runEntryAction(action, entry, { onOpenActivity, onEdit, onDelete, onAdd
   else if (action.key === 'delete') onDelete?.(entry);
 }
 
-function DayGrid({ entries, layout, ...cardProps }) {
+function DayGrid({ entries, layout, recycle, ...cardProps }) {
   if (!entries.length) return null;
-  return <View style={[styles.grid, { gap: layout.gap }]}>
-    {entries.map(entry => <HistoryEntryCard key={entry.key} entry={entry} width={layout.width} {...cardProps} />)}
-  </View>;
+  const style = [styles.grid, { gap: layout.gap }];
+  const cards = block => block.map(entry => <HistoryEntryCard key={entry.key} entry={entry} width={layout.width} {...cardProps} />);
+  return recycle ? <RecycledRows entries={entries} {...recycle} itemWidth={layout.width} gap={layout.gap} style={style}>
+    {cards}
+  </RecycledRows> : <View style={style}>{cards(entries)}</View>;
 }
 
 // A waiting day loads itself once the platform reports it on or near the
@@ -442,6 +486,9 @@ function MoreOfDay({ day, copy, colors, watchDay, onLoadMore }) {
   </View>;
 }
 
+// The last measured day width: later days size their cards right at once.
+let knownDayWidth = 0;
+
 export function HistoryDayGroup({
   day,
   mode = 'activity',
@@ -457,6 +504,7 @@ export function HistoryDayGroup({
   onLoadDay,
   onRetryDay,
   watchDay,
+  recycleRows = false,
   display = 'grid',
 }) {
   const copy = mergeLabels(labels);
@@ -465,13 +513,24 @@ export function HistoryDayGroup({
   const asList = display === 'list';
   const waitingRef = useWaitingDayRef(day, watchDay, onLoadDay);
   const { width: viewportWidth } = useWindowDimensions();
-  const layout = libraryGridLayout(viewportWidth);
+  // Cards are sized to the day's own width: a side rail or sidebar takes part
+  // of the screen, and cards sized to the whole screen wrap one short.
+  const [dayWidth, setDayWidth] = useState(knownDayWidth);
+  const onDayLayout = event => {
+    knownDayWidth = event.nativeEvent.layout.width;
+    setDayWidth(knownDayWidth);
+  };
+  const available = dayWidth || viewportWidth - 32;
+  const layout = libraryGridLayout(viewportWidth, 'compact', available);
   const gridProps = {
     labels: copy, palette: colors, layout, onOpen: onOpenEntry, onOpenActivity,
     onEdit: onEditEntry, onDelete: onDeleteEntry, onAddToList, webActions,
   };
+  const recycle = section => (recycleRows && watchDay ? { watchDay, watchKey: `${day.key}:${section}` } : undefined);
+  const more = day.hasMore ? <MoreOfDay day={day} copy={copy} colors={colors} watchDay={watchDay}
+    onLoadMore={onLoadMore} /> : null;
   // The list reads as one run of rows, so it has no day headings.
-  return <View style={asList ? styles.listDay : styles.dayGroup}>
+  return <View style={asList ? styles.listDay : styles.dayGroup} onLayout={onDayLayout}>
     {asList ? null : <View style={[styles.dayHeader, { borderBottomColor: colors.border }]}>
       <View style={styles.dayDate}>
         {day.weekday ? <Text style={[styles.weekday, { color: colors.text }]}>{day.weekday}</Text> : null}
@@ -492,15 +551,15 @@ export function HistoryDayGroup({
           disabled={day.loading} busy={day.loading} onPress={() => onLoadDay?.(day)} />
       </>}
     </View> : <>
-      {asList ? <DayList entries={entries} {...gridProps} /> : <>
+      {asList ? <DayList entries={entries} {...gridProps} recycle={recycle('list')} footer={more} /> : <>
         <DayGrid entries={entries.filter(entry => !SQUARE_TYPES.has(entry.mediaType) && entry.mediaType !== 'video')}
-          {...gridProps} />
-        <DayGrid entries={entries.filter(entry => SQUARE_TYPES.has(entry.mediaType))} {...gridProps} />
+          {...gridProps} recycle={recycle('posters')} />
+        <DayGrid entries={entries.filter(entry => SQUARE_TYPES.has(entry.mediaType))} {...gridProps}
+          recycle={recycle('squares')} />
         <DayGrid entries={entries.filter(entry => entry.mediaType === 'video')} {...gridProps}
-          layout={libraryGridLayout(viewportWidth, 'comfortable')} />
+          layout={libraryGridLayout(viewportWidth, 'comfortable', available)} recycle={recycle('videos')} />
       </>}
-      {day.hasMore ? <MoreOfDay day={day} copy={copy} colors={colors} watchDay={watchDay}
-        onLoadMore={onLoadMore} /> : null}
+      {asList ? null : more}
     </>}
   </View>;
 }
@@ -984,6 +1043,7 @@ export function HistoryFeed({
   webActions = false,
   onAddToList,
   watchDay,
+  recycleRows = false,
   display = 'grid',
   layoutChoice = false,
   // The platform draws the filters itself (a presentation sheet), so the feed does not.
@@ -1069,7 +1129,7 @@ export function HistoryFeed({
       display={display} palette={colors} onOpenEntry={onOpenEntry} onOpenActivity={onOpenActivity}
       webActions={webActions} onAddToList={onAddToList}
       onEditEntry={onEditEntry} onDeleteEntry={onDeleteEntry} onLoadMore={onLoadMore}
-      onLoadDay={onLoadDay} onRetryDay={onRetryDay} watchDay={watchDay} />)}</View>) : null}
+      onLoadDay={onLoadDay} onRetryDay={onRetryDay} watchDay={watchDay} recycleRows={recycleRows} />)}</View>) : null}
 
     {chrome && model.pagination && model.pagination.pageCount > 1 ? <View style={styles.pagination}>
       <Button label={copy.previousPage} size="sm" tone="surface" palette={buttonPalette(colors)}
