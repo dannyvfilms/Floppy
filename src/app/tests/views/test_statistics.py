@@ -250,6 +250,7 @@ class StatisticsViewTests(TestCase):
         self.assertIn("dailyHours", activity)
         self.assertEqual(activity["selected"], {"trend": "month", "view": "heatmap"})
 
+    @override_settings(TEST_RUN_HISTORY_REFRESH=True)
     def test_statistics_react_props_include_play_highlights(self):
         """Highlights and summary values are built from tracked play data."""
         played_on = timezone.localdate() - timedelta(days=2)
