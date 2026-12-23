@@ -10,7 +10,7 @@
           <button type="button" x-ref="setupInfoTrigger"
                   @click="setupInfoOpen = true; $nextTick(() => $refs.setupInfoClose.focus())"
                   aria-haspopup="dialog" :aria-expanded="setupInfoOpen"
-                  class="inline-flex items-center px-2.5 py-1 text-xs rounded border border-indigo-500/30 bg-indigo-500/10 text-[var(--color-info-text)] hover:bg-indigo-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] cursor-pointer">
+                  class="inline-flex items-center px-2.5 py-1 text-xs ui-corner border border-indigo-500/30 bg-indigo-500/10 text-[var(--color-info-text)] hover:bg-indigo-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] cursor-pointer">
             {% blocktranslate with name=provider.label %}Get a key from {{ name }}{% endblocktranslate %}
           </button>
         {% else %}

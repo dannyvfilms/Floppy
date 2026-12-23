@@ -43,7 +43,7 @@
         <input type="hidden" name="switch_revision" value="{{ tv_provider_switch_props.model.switchRevision }}">
         <button type="submit"
                 {% if switch.missing %}disabled{% endif %}
-                class="rounded-lg border px-4 py-2 font-semibold disabled:cursor-not-allowed disabled:opacity-50">
+                class="ui-corner border px-4 py-2 font-semibold disabled:cursor-not-allowed disabled:opacity-50">
           {% blocktranslate with target=switch.target_label %}Move to {{ target }}{% endblocktranslate %}
         </button>
         <a href="{{ item|media_url }}" class="px-4 py-2">{% translate "Cancel" %}</a>

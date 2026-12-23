@@ -152,6 +152,12 @@ def _enrich_comic_issues(issues, user, source):
         media_id = str(entry["media_id"])
         entry["history"] = history_by_media_id.get(media_id, [])
         entry["item"] = item_by_media_id.get(media_id)
+        if entry["item"] is not None:
+            # An issue title edited on top of the provider display wins over
+            # the provider's missing placeholder name in this list.
+            edited = custom_metadata.edited_title(entry["item"])
+            if edited:
+                entry["title"] = edited
         enriched.append(entry)
     return enriched
 
@@ -1535,6 +1541,15 @@ def media_details(
     ):
         media_metadata["image"] = detail_item.image
 
+    # Locked fields show on every render, including the first one that
+    # never resolves providers. A viewer's private values still win below.
+    if detail_item and isinstance(media_metadata, dict) and (
+        custom_metadata.locked_fields(detail_item)
+        and not custom_metadata.uses_custom_display(detail_item, request.user)
+    ):
+        media_metadata = custom_metadata.build_provider_overlay_metadata(
+            media_metadata, detail_item
+        )
     media_metadata = apply_detail_selection(request, media_metadata, field_selection)
 
     # For TV shows and grouped anime, enrich season cards from season-detail metadata.
