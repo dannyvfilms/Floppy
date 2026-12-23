@@ -8,6 +8,7 @@ are not touched.
 
 import logging
 from datetime import date
+from http import HTTPStatus
 
 from django.urls import reverse
 from django.utils import timezone
@@ -191,7 +192,7 @@ def _opened_season(year, season):
     try:
         return mal.seasonal_anime(year, season)
     except services.ProviderAPIError as exc:
-        if exc.status_code != 404:
+        if exc.status_code != HTTPStatus.NOT_FOUND:
             raise
         return []
 
