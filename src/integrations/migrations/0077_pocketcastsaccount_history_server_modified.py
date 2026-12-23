@@ -2,6 +2,8 @@
 
 from django.db import migrations, models
 
+from app.migration_operations import AddFieldIfNotExists
+
 
 class Migration(migrations.Migration):
     dependencies = [
@@ -9,7 +11,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AddField(
+        AddFieldIfNotExists(
             model_name="pocketcastsaccount",
             name="history_server_modified",
             field=models.BigIntegerField(
