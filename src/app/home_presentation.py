@@ -9,6 +9,7 @@ from django.middleware.csrf import get_token
 from django.urls import reverse
 from django.utils.translation import gettext as _
 
+from app import local_covers
 from app.card_surfaces import card_context
 from app.media_card_model import progress_changer_model
 from users.models import QuickSeasonUpdateChoices
@@ -61,6 +62,10 @@ def _entry_model(entry, row, user, request):
     card = (ctx.get("react_props") or {}).get("model")
     if card is None:
         return None
+    # The native app has no page to resolve a local cover's path against.
+    image = card.get("image")
+    if request is not None and image and local_covers.is_local(image.get("src")):
+        card = {**card, "image": {**image, "src": request.build_absolute_uri(image["src"])}}
     progress = None
     # "Next Episode button only" keeps Home cards free of the +/- buttons and counts.
     if (
