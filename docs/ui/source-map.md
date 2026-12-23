@@ -156,6 +156,7 @@ The shared React Native `TextField` keeps its large fixed-height input verticall
 
 PR #1878: `Modal.web.jsx` closes open dialogs on Escape while the native implementation remains platform-owned. Universal tooltips provide the tooltip role, and provider credential dialogs expose their accessible name. Shared catalog pin state uses `aria-pressed`; `FeatureList` distinguishes its text body for stable geometry checks.
 Issue #2477: `Modal.web.jsx` renders the react-native-web Modal only once it has been opened, so body portals stack in open order; covered by `scripts/modalPortalOrder.test.mjs`.
+Early input: `Modal.web.jsx` (a closing layer leaves focus where it was moved), `frontend/ui/mountDetailTrackSplit.jsx` (takes over an actions menu already opened on the server's button) and `src/static/js/mediaStatusDateHandler.js` (drops the previous Track form when a new one is requested); covered by `src/app/tests/test_track_form_timing_browser.py`.
 
 - `frontend/ui/controls`
 - `frontend/ui/controls.css`
