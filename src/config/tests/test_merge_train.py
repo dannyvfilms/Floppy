@@ -505,12 +505,14 @@ class MainTests(TestCase):
             pr(3, checks=passed()),
             pr(4, checks=passed()),
         ]
-        code, fake = self.run_train(prs, {1: 0, 2: 2, 3: 2, 4: 2})
+        code, fake = self.run_train(
+            prs, {1: 0, 2: 2, 3: 2, 4: 2}, env={"MERGE_TRAIN_DEPTH": "3"}
+        )
         self.assertEqual((code, sorted(fake.updated)), (0, [2, 3]))
 
     def test_depth_comes_from_the_environment(self):
         prs = [pr(n, checks=passed()) for n in (1, 2, 3)]
-        for depth, count in (("1", 1), ("2", 2), ("junk", 3), ("", 3)):
+        for depth, count in (("1", 1), ("3", 3), ("junk", 2), ("", 2)):
             with self.subTest(depth=depth):
                 _, fake = self.run_train(
                     prs, dict.fromkeys((1, 2, 3), 2), env={"MERGE_TRAIN_DEPTH": depth}
