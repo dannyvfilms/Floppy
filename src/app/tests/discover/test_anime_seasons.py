@@ -106,7 +106,12 @@ class AnimeSeasonsPageTests(AnimeSeasonsTestCase):
         self.assertEqual(props["season"]["label"], "Winter 2026")
         self.assertEqual(
             props["filters"]["fields"],
-            {"cour": "2026-winter", "format": "movie"},
+            {
+                "releaseYear": "2026",
+                "releaseSeason": "winter",
+                "releaseMonth": "all",
+                "format": "movie",
+            },
         )
         self.assertEqual(props["filters"]["sort"], "score")
         self.assertEqual(props["filters"]["direction"], "desc")
@@ -243,6 +248,7 @@ class AnimeSeasonsPageTests(AnimeSeasonsTestCase):
             {
                 "year": 2026,
                 "season": "summer",
+                "month": "all",
                 "format": "all",
                 "sort": "popularity",
                 "direction": "desc",
@@ -253,35 +259,75 @@ class AnimeSeasonsPageTests(AnimeSeasonsTestCase):
     @patch(CONFIGURED, return_value=True)
     @patch(SEASONAL, return_value=[])
     @patch(LOCALDATE)
-    def test_season_filter_offers_the_presets_first_then_every_season(
+    def test_release_filters_follow_todays_date(
         self,
         mock_localdate,
         _mock_seasonal_anime,
         _mock_is_configured,
     ):
-        mock_localdate.return_value = date(2026, 1, 10)
+        mock_localdate.return_value = date(2030, 1, 10)
 
         props = self._props(self.client.get(reverse("anime_seasons")))
 
-        (season,) = [
-            section
+        sections = {
+            section["key"]: section["options"]
             for section in props["options"]["sections"]
-            if section["key"] == "cour"
+        }
+        self.assertEqual(sections["releaseYear"][0]["value"], "2031")
+        self.assertEqual(
+            sections["releaseYear"][-1]["value"], str(ANIME_SEASON_MIN_YEAR)
+        )
+        self.assertEqual(
+            [option["value"] for option in sections["releaseSeason"]],
+            ["all", "winter", "spring", "summer", "fall"],
+        )
+        self.assertEqual(len(sections["releaseMonth"]), 13)
+
+    @patch(CONFIGURED, return_value=True)
+    @patch(SEASONAL)
+    def test_a_whole_year_lists_each_title_once(
+        self,
+        mock_seasonal_anime,
+        _mock_is_configured,
+    ):
+        mock_seasonal_anime.side_effect = lambda _year, season: [
+            anime(1, "Long Runner"),
+            anime(len(season), season.title()),
         ]
-        self.assertEqual(
-            season["options"][:3],
-            [
-                {"value": "2026-spring", "label": "Next season · Spring 2026"},
-                {"value": "2026-winter", "label": "This season · Winter 2026"},
-                {"value": "2025-fall", "label": "Last season · Fall 2025"},
-            ],
+
+        response = self.client.get(
+            reverse("anime_seasons"),
+            {"year": 2026, "season": "all", "sort": "title"},
         )
-        self.assertEqual(season["options"][3]["value"], "2027-winter")
-        self.assertEqual(
-            season["options"][-1]["value"], f"{ANIME_SEASON_MIN_YEAR}-winter"
-        )
-        values = [option["value"] for option in season["options"]]
-        self.assertEqual(len(values), len(set(values)))
+
+        titles = [entry["title"] for entry in response.context["entries"]]
+        self.assertEqual(titles.count("Long Runner"), 1)
+        self.assertEqual(mock_seasonal_anime.call_count, 4)
+        self.assertEqual(self._props(response)["season"]["label"], "2026")
+
+    @patch(CONFIGURED, return_value=True)
+    @patch(SEASONAL)
+    def test_season_keeps_still_airing_and_month_shows_premieres(
+        self,
+        mock_seasonal_anime,
+        _mock_is_configured,
+    ):
+        mock_seasonal_anime.return_value = [
+            {**anime(1, "Long Runner"), "release_date": "1999-10-20"},
+            {**anime(2, "October Show"), "release_date": "2026-10-03"},
+            {**anime(3, "November Show"), "release_date": "2026-11-01"},
+        ]
+
+        def titles(**params):
+            response = self.client.get(
+                reverse("anime_seasons"), {"year": 2026, "sort": "title", **params}
+            )
+            return [entry["title"] for entry in response.context["entries"]]
+
+        self.assertIn("Long Runner", titles(season="fall"))
+        # The month picks its season even when another is named.
+        self.assertEqual(titles(season="spring", month=10), ["October Show"])
+        mock_seasonal_anime.assert_called_with(2026, "fall")
 
     @patch(CONFIGURED, return_value=True)
     @patch(SEASONAL, return_value=[])

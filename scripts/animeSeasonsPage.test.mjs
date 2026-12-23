@@ -6,12 +6,16 @@ import { animeSeasonsParams, applyAnimeSeasonsIntent } from '../frontend/pages/u
 
 const query = { year: 2026, season: 'fall', format: 'all', sort: 'score', direction: 'desc', statuses: [] };
 
-test('the one Season field sets year and season, and Format stays separate', () => {
-  const next = applyAnimeSeasonsIntent(query, { type: 'field', key: 'cour', value: '2001-spring' });
-  assert.deepEqual([next.year, next.season], [2001, 'spring']);
+test('release year, season and month set their own parts of the query', () => {
+  const year = applyAnimeSeasonsIntent(query, { type: 'field', key: 'releaseYear', value: '2001' });
+  assert.deepEqual([year.year, year.season], ['2001', 'fall']);
+  const month = applyAnimeSeasonsIntent(query, { type: 'field', key: 'releaseMonth', value: '11' });
+  assert.equal(month.month, '11');
+  const season = applyAnimeSeasonsIntent(month, { type: 'field', key: 'releaseSeason', value: 'spring' });
+  assert.equal(season.season, 'spring');
+  assert.equal('month' in season, false);
+  assert.equal('month' in applyAnimeSeasonsIntent(month, { type: 'clearField', key: 'releaseMonth' }), false);
   assert.equal(applyAnimeSeasonsIntent(query, { type: 'field', key: 'format', value: 'movie' }).format, 'movie');
-  const cleared = applyAnimeSeasonsIntent(query, { type: 'clearField', key: 'cour' });
-  assert.equal('year' in cleared || 'season' in cleared, false);
 });
 
 test('clearing a section or all filters hands the default back to the server', () => {

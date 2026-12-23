@@ -12254,9 +12254,6 @@ msgstr "Anime-Saisons - Floppy"
 msgid "Anime Seasons"
 msgstr "Anime-Saisons"
 
-msgid "This season"
-msgstr "Diese Staffel"
-
 msgid "Select the title to see the whole season."
 msgstr "Wähle den Titel, um die ganze Staffel zu sehen."
 
@@ -12304,9 +12301,6 @@ msgstr "Füge in den Anbieter-Einstellungen eine MyAnimeList-Client-ID hinzu, um
 msgid "Open MyAnimeList settings"
 msgstr "MyAnimeList-Einstellungen öffnen"
 
-msgid "Seasonal anime from MyAnimeList."
-msgstr "Anime nach Saison von MyAnimeList."
-
 msgid "MyAnimeList is not set up"
 msgstr "MyAnimeList ist nicht eingerichtet"
 
@@ -12345,3 +12339,26 @@ msgstr "absteigend"
 
 msgid "Try again"
 msgstr "Erneut versuchen"
+
+msgid "Release year"
+msgstr "Erscheinungsjahr"
+
+msgid "Release season"
+msgstr "Erscheinungssaison"
+
+msgid "Release month"
+msgstr "Erscheinungsmonat"
+
+msgid "Any season"
+msgstr "Jede Saison"
+
+msgid "Any month"
+msgstr "Jeder Monat"
+
+#, python-format
+msgid "Released in %(period)s. From MyAnimeList."
+msgstr "Erschienen: %(period)s. Von MyAnimeList."
+
+#, python-format
+msgid "Released in %(period)s or still airing. From MyAnimeList."
+msgstr "Erschienen %(period)s oder noch laufend. Von MyAnimeList."

@@ -13,7 +13,9 @@ from rest_framework.response import Response
 
 from api.authentication import APIKeyAuthentication, BearerAuthentication
 from app.anime_seasons import (
+    ANIME_SEASON_ALL,
     ANIME_SEASON_FORMATS,
+    ANIME_SEASON_PRESETS,
     ANIME_SEASON_SORTS,
     ANIME_SEASON_STATUSES,
     ANIME_SEASONS,
@@ -240,8 +242,17 @@ class AnimeSeasonsView(DiscoverEnabledMixin, drf_views.APIView):
     @extend_schema(
         operation_id="getDiscoverAnimeSeason",
         parameters=[
-            OpenApiParameter("season", str, enum=list(ANIME_SEASONS)),
+            OpenApiParameter(
+                "season",
+                str,
+                enum=[*ANIME_SEASONS, ANIME_SEASON_ALL, *ANIME_SEASON_PRESETS],
+            ),
             OpenApiParameter("year", int),
+            OpenApiParameter(
+                "month",
+                int,
+                description="1 to 12: only premieres in that month.",
+            ),
             OpenApiParameter("format", str, enum=list(ANIME_SEASON_FORMATS)),
             OpenApiParameter("sort", str, enum=list(ANIME_SEASON_SORTS)),
             OpenApiParameter("direction", str, enum=["asc", "desc"]),

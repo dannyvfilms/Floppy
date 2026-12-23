@@ -11,6 +11,7 @@ from datetime import date
 
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.dates import MONTHS
 from django.utils.translation import gettext as _
 from django.utils.translation import pgettext
 
@@ -26,8 +27,8 @@ ANIME_SEASONS = ("winter", "spring", "summer", "fall")
 ANIME_SEASON_MIN_YEAR = 1917
 # Seasons are announced about a year ahead; allow a margin beyond that.
 ANIME_SEASON_FUTURE_YEARS = 2
-# Seasons past today that the Season menu lists; a URL can still reach the rest.
-ANIME_SEASON_LISTED_AHEAD = 4
+# The season and month value meaning "do not narrow by this".
+ANIME_SEASON_ALL = "all"
 ANIME_SEASON_FORMATS = ("all", "tv", "movie", "ova", "ona", "special", "music")
 # Each sort's natural first direction: most popular, highest score, A to Z.
 ANIME_SEASON_SORTS = {"popularity": "desc", "score": "desc", "title": "asc"}
@@ -69,7 +70,10 @@ def season_label(year, season):
 
 
 def normalize_query(params):
-    """Read a query mapping, replacing any unknown value with its default."""
+    """Read a query mapping, replacing any unknown value with its default.
+
+    A month decides its own season, so the two can never disagree.
+    """
     current_year, current_season = anime_cour_for_date(timezone.localdate())
     season = str(params.get("season") or current_season).lower()
     year_value = params.get("year", current_year)
@@ -79,7 +83,7 @@ def normalize_query(params):
             current_season,
             ANIME_SEASON_PRESETS[season],
         )
-    if season not in ANIME_SEASONS:
+    if season not in (*ANIME_SEASONS, ANIME_SEASON_ALL):
         season = current_season
     try:
         year = int(year_value)
@@ -87,6 +91,14 @@ def normalize_query(params):
         year = current_year
     if not ANIME_SEASON_MIN_YEAR <= year <= _max_year():
         year = current_year
+    try:
+        month = int(params.get("month"))
+    except (TypeError, ValueError):
+        month = 0
+    if 1 <= month <= len(MONTHS):
+        season = ANIME_SEASONS[(month - 1) // 3]
+    else:
+        month = ANIME_SEASON_ALL
     anime_format = str(params.get("format") or "all").lower()
     if anime_format not in ANIME_SEASON_FORMATS:
         anime_format = "all"
@@ -104,6 +116,7 @@ def normalize_query(params):
     return {
         "year": year,
         "season": season,
+        "month": month,
         "format": anime_format,
         "sort": sort,
         "direction": direction,
@@ -173,6 +186,28 @@ def _settings_url():
     return reverse("provider_detail", kwargs={"slug": Sources.MAL.value})
 
 
+def _opened_season(year, season):
+    """Return a season's listing; one MyAnimeList has not opened yet is empty."""
+    try:
+        return mal.seasonal_anime(year, season)
+    except services.ProviderAPIError as exc:
+        if exc.status_code != 404:
+            raise
+        return []
+
+
+def _listing(year, season):
+    """Return one season's listing, or a whole year's with each title once."""
+    if season != ANIME_SEASON_ALL:
+        return mal.seasonal_anime(year, season)
+    entries = {}
+    for cour in ANIME_SEASONS:
+        # A title still airing is listed in several seasons.
+        for entry in _opened_season(year, cour):
+            entries.setdefault(entry["media_id"], entry)
+    return list(entries.values())
+
+
 def load_anime_season(user, query):
     """Return the season's filtered and sorted entries, the listing size and any error.
 
@@ -193,7 +228,7 @@ def load_anime_season(user, query):
             },
         )
     try:
-        anime = mal.seasonal_anime(year, season)
+        anime = _listing(year, season)
     except services.ProviderAPIError as exc:
         logger.warning(
             "MAL seasonal anime failed year=%s season=%s status=%s",
@@ -213,6 +248,14 @@ def load_anime_season(user, query):
         )
 
     total = len(anime)
+    if query["month"] != ANIME_SEASON_ALL:
+        # A month means premieres; season and year also keep what is still airing.
+        premiered = f"{year}-{query['month']:02d}"
+        anime = [
+            entry
+            for entry in anime
+            if str(entry["release_date"] or "").startswith(premiered)
+        ]
     if query["format"] != "all":
         anime = [entry for entry in anime if entry["format"] == query["format"]]
     entries = _with_tracking(user, anime)
@@ -226,58 +269,63 @@ def load_anime_season(user, query):
     return _sorted(entries, query["sort"], query["direction"]), total, None
 
 
-def _season_options(current_year, current_season):
-    """Return the three presets first, then the other seasons, newest first.
+def _release_sections(current_year):
+    """Return the release year, season and month filters.
 
-    The list starts a year ahead: later seasons are almost always empty.
+    Years and names come from today's date and the locale, so nothing here
+    needs updating as time passes.
     """
-    presets = (
-        (_("Next season"), 1),
-        (_("This season"), 0),
-        (_("Last season"), -1),
-    )
-    options = []
-    for name, offset in presets:
-        year, season = adjacent_anime_cour(current_year, current_season, offset)
-        options.append(
-            {
-                "value": f"{year}-{season}",
-                "label": f"{name} · {season_label(year, season)}",
-            },
-        )
-    listed = {option["value"] for option in options}
-    options.extend(
-        {"value": f"{year}-{season}", "label": season_label(year, season)}
-        for year, season in (
-            adjacent_anime_cour(current_year, current_season, offset)
-            for offset in range(
-                ANIME_SEASON_LISTED_AHEAD,
-                -4 * (current_year - ANIME_SEASON_MIN_YEAR + 1),
-                -1,
-            )
-        )
-        if year >= ANIME_SEASON_MIN_YEAR and f"{year}-{season}" not in listed
-    )
-    return options
+    return [
+        {
+            "key": "releaseYear",
+            "label": _("Release year"),
+            "type": "single",
+            "searchable": True,
+            # A year is always chosen, so the menu offers no "Any".
+            "required": True,
+            "options": [
+                {"value": str(year), "label": str(year)}
+                for year in range(current_year + 1, ANIME_SEASON_MIN_YEAR - 1, -1)
+            ],
+        },
+        {
+            "key": "releaseSeason",
+            "label": _("Release season"),
+            "type": "single",
+            "clearValue": ANIME_SEASON_ALL,
+            "options": [
+                {"value": ANIME_SEASON_ALL, "label": str(_("Any season"))},
+                *(
+                    {"value": season, "label": str(name)}
+                    for season, name in _season_names().items()
+                ),
+            ],
+        },
+        {
+            "key": "releaseMonth",
+            "label": _("Release month"),
+            "type": "single",
+            "clearValue": ANIME_SEASON_ALL,
+            "options": [
+                {"value": ANIME_SEASON_ALL, "label": str(_("Any month"))},
+                *(
+                    {"value": str(number), "label": str(name)}
+                    for number, name in MONTHS.items()
+                ),
+            ],
+        },
+    ]
 
 
-def _options(current_year, current_season):
-    """Return the FilterBar options: Season, Year and Format, the statuses and sorts."""
+def _options(current_year):
+    """Return the FilterBar options: release date and Format, statuses and sorts."""
 
     def choices(pairs):
         return [{"value": value, "label": str(label)} for value, label in pairs]
 
     return {
         "sections": [
-            {
-                "key": "cour",
-                "label": pgettext("anime season", "Season"),
-                "type": "single",
-                "searchable": True,
-                # A season is always chosen, so the menu offers no "Any".
-                "required": True,
-                "options": _season_options(current_year, current_season),
-            },
+            *_release_sections(current_year),
             {
                 "key": "format",
                 "label": _("Format"),
@@ -317,7 +365,14 @@ def _options(current_year, current_season):
 def anime_seasons_page_model(query, entries, total, error):
     """Return the shared page model for one season (without the cards)."""
     year, season = query["year"], query["season"]
-    current_year, current_season = anime_cour_for_date(timezone.localdate())
+    current_year, _current_season = anime_cour_for_date(timezone.localdate())
+    month = query["month"]
+    if month != ANIME_SEASON_ALL:
+        period = f"{MONTHS[month]} {year}"
+        subtitle = _("Released in %(period)s. From MyAnimeList.")
+    else:
+        period = str(year) if season == ANIME_SEASON_ALL else season_label(year, season)
+        subtitle = _("Released in %(period)s or still airing. From MyAnimeList.")
     if error:
         state = "error"
     elif entries:
@@ -329,18 +384,20 @@ def anime_seasons_page_model(query, entries, total, error):
         "season": {
             "year": year,
             "season": season,
-            "label": season_label(year, season),
+            "label": period,
         },
         "filters": {
             "fields": {
-                "cour": f"{year}-{season}",
+                "releaseYear": str(year),
+                "releaseSeason": season,
+                "releaseMonth": str(month),
                 "format": query["format"],
             },
             "statuses": query["statuses"],
             "sort": query["sort"],
             "direction": query["direction"],
         },
-        "options": _options(current_year, current_season),
+        "options": _options(current_year),
         "state": state,
         "count": len(entries),
         "empty": {
@@ -352,7 +409,7 @@ def anime_seasons_page_model(query, entries, total, error):
         "error": error,
         "labels": {
             "title": _("Anime Seasons"),
-            "subtitle": _("Seasonal anime from MyAnimeList."),
+            "subtitle": subtitle % {"period": period},
             "countLabel": _("anime"),
             "rowTitle": _("Next season"),
             "rowInfo": _("Select the title to see the whole season."),

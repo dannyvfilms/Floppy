@@ -4,24 +4,22 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 // The server builds the page model (app.anime_seasons), so the client only
 // turns FilterBar intents and season steps into the next query.
 
-const FIELD_KEYS = { format: 'format' };
+// Filter section key to query key.
+const FIELD_KEYS = {
+  format: 'format',
+  releaseYear: 'year',
+  releaseSeason: 'season',
+  releaseMonth: 'month',
+};
 
-// Apply one intent to a query ({ year, season, format, sort, direction, statuses }).
+// Apply one intent to a query ({ year, season, month, format, sort, direction, statuses }).
 // A removed key falls back to the server default (current season, all formats,
 // the sort's natural direction), so "clear" never has to know those defaults.
 export function applyAnimeSeasonsIntent(query = {}, intent = {}) {
   const next = { ...query };
   if (intent.type === 'clear') return {};
-  // The one Season field carries "year-season"; clearing it returns to today.
-  if (intent.key === 'cour' && intent.type === 'field') {
-    const [year, season] = String(intent.value).split('-');
-    return { ...next, year: Number(year), season };
-  }
-  if (intent.key === 'cour' && intent.type === 'clearField') {
-    delete next.year;
-    delete next.season;
-    return next;
-  }
+  // A month belongs to one season, so choosing a season drops it.
+  if (intent.key === 'releaseSeason') delete next.month;
   if (intent.type === 'field' && FIELD_KEYS[intent.key]) {
     next[FIELD_KEYS[intent.key]] = intent.value;
   } else if (intent.type === 'clearField' && FIELD_KEYS[intent.key]) {
@@ -45,7 +43,7 @@ export function applyAnimeSeasonsIntent(query = {}, intent = {}) {
 // The query as URL parameters; empty values are left out.
 export function animeSeasonsParams(query = {}) {
   const params = {};
-  for (const key of ['season', 'year', 'format', 'sort', 'direction']) {
+  for (const key of ['season', 'year', 'month', 'format', 'sort', 'direction']) {
     if (query[key] !== undefined && query[key] !== null && query[key] !== '') params[key] = String(query[key]);
   }
   if ((query.statuses || []).length) params.statuses = query.statuses.join(',');
