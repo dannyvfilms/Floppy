@@ -368,6 +368,7 @@ Status: `Partial / coexisting`
 
 Status: `Partial / coexisting`
 - Native windowing: `expo/app/surfaces/LibraryGrid.jsx` and `MediaCardSlot.jsx` render the grid as a `FlatList` with the page as header/footer from `frontend/pages/LibraryPageView.jsx` (`renderScroll`); web paging unchanged.
+- Video progress text: `src/app/models/video.py` (server) and `expo/app/data/clockText.js` (native Library and List rows).
 - Quick progress (#1601): with Preferences → Library Buttons on, TV and Season library cards carry the shared `ProgressChanger` under the card on web (`media_grid_items.html`, hidden while bulk-selecting) and native (`LibraryGrid` items through `MediaCardSlot` and `HomeProgress`, hidden while selecting; grouped rows keep the plain card). Web writes go through `progress_edit`, whose `floppyCardUpdate` refreshes the card's status chip, progress bar and lines in place and drops the card when its new status leaves the active status filter; native writes go through `/progress/`, and `LibraryScreen` folds the returned row back into the loaded rows (removing it past the filter) without resetting paging. The preference is separate from Home Buttons and defaults off on every surface.
 
 - `expo/app/screens/LibraryScreen.jsx`, `expo/app/data/libraryFilterQuery.js`; its three toolbar filter dropdowns are the `FilterBar` toolbar variant on `DropdownMenu`/`DropdownItem`)
@@ -1802,6 +1803,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/TrackFormTabs.jsx`
 - `frontend/ui/TrackTabsGrouped.jsx`
 - `frontend/ui/TrackDateRow.jsx`
+- `frontend/ui/dateRowLayout.js`
 - `frontend/ui/TrackCalendar.jsx`
 - `frontend/ui/trackDatePanels.jsx`
 - `frontend/ui/groupedVariant.android.js`
@@ -1815,6 +1817,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/separatorColor.js`
 - `frontend/ui/separatorColor.web.js`
 - `frontend/ui/separatorColor.native.js`
+- `frontend/ui/fieldLocks.js`
 - `frontend/ui/trackDuration.js`
 - `frontend/ui/barcodeEntry.native.js`
 - `frontend/ui/barcodeEntry.web.js`
@@ -1994,7 +1997,8 @@ List order editing (issue #2280, 2026-12-07): `src/templates/lists/list_detail.h
 draws the actions. Sortable and the reorder endpoints stay in the list templates and `src/lists/views_add_reorder.py`.
 
 - Record identity placement (2026-12-06): `floppy_identity_controls.html` and `media_metadata_panel.html` (web), `expo/app/surfaces/TrackIdentityFooter.jsx` (consumers `DetailFeatures.jsx` and `MediaCardSlot.jsx`), `floppyModel` in `expo/app/data/detailTransportCore.js` (consumers `DetailSlot.jsx` and `mediaCardTransport.js`), and the tab `footer` in `frontend/ui/TrackFormTabs.jsx` put `FloppyIdentityControls` in the Track dialog's Metadata tab. `DetailScreen.jsx` renders them on the page only for archived records.
-- `frontend/ui/MetadataPanel.jsx` (Metadata tab cards, 2026-12-06; web adapter `mountMetadataSection` in `frontend/ui/mountMetadataReview.jsx`, props from `src/app/metadata_panel.py`, fallback `media_metadata_panel.html`). `DisclosureRow` in `GroupedRows.jsx` is used by `FloppyIdentityControls` and `providers/MetadataFields.jsx`.
+- `frontend/ui/MetadataPanel.jsx` (Metadata tab cards, 2026-12-06; web adapter `mountMetadataSection` in `frontend/ui/mountMetadataReview.jsx`, props from `src/app/metadata_panel.py`, fallback `media_metadata_panel.html`). `DisclosureRow` and `GroupedTextRow` in `GroupedRows.jsx` are used by `FloppyIdentityControls` (`MetadataReview.jsx`) and `providers/MetadataFields.jsx`.
+- Metadata editing in place (issue #1798): `src/app/custom_metadata.py` owns the editable specs (`editor_payload`), the changed-only routing in `save_metadata_form_for_viewer` (private overrides for video display fields, locked shared fields listed under `_locked_fields` in `manual_metadata`) and `build_provider_overlay_metadata`; `src/app/services/metadata_resolution.py` and `src/api/fork_views_detail.py` apply that overlay on provider displays (the API also prefers an issue's edited title in comic lists, as `src/app/media_details_views._enrich_comic_issues` does on web). Web surface: `src/app/track_modal_views.py` renders the form for owned titles on any provider into `media_metadata_panel.html`; `frontend/ui/MetadataPanel.jsx` draws the shared cards with `GroupNote` and `Explanation`. Expo surfaces: `expo/app/surfaces/mediaCardTransport.js` (`loadMetadataTab` editor fields, `saveItemMetadata`), `frontend/ui/TrackTabsGrouped.jsx` (grouped Metadata body, `useMetadataEditor`) and `frontend/ui/TrackFormTabs.jsx` (labels), forwarded by `TrackDialog.jsx`/`TrackForm.jsx`, hosted by `expo/app/surfaces/MediaCardSlot.jsx` and `expo/app/surfaces/DetailFeatures.jsx`. Status: partial/coexisting with the web server form; see the component register. Field locks: `FieldLock` in `frontend/ui/GroupedRows.jsx` and drafts in `frontend/ui/fieldLocks.js`, used only by `MetadataSection` (web) and `TrackTabsGrouped` (Expo); storage and refresh protection are `locked_fields`/`locked_columns` in `src/app/custom_metadata.py` and `Item._hold_locked_fields`. Where the Expo editor is shown, read-only rows and the artwork URL group that repeat an editable field are hidden.
 
 ## GROUPED-ROWS
 

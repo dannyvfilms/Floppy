@@ -345,11 +345,26 @@ async function loadMetadataTab(identity) {
     request(`${mediaPath(identity)}/`),
     request(identityDetailPath(identity)).catch(() => null),
   ]);
+  const itemId = detail.id || null;
+  let editorFields = [];
+  let lockable = false;
+  if (itemId) {
+    try {
+      const projection = await request(`/api/v1/metadata/items/${encodeURIComponent(itemId)}/`);
+      editorFields = (projection && projection.editor && projection.editor.fields) || [];
+      lockable = Boolean(projection && projection.editor && projection.editor.lockable);
+    } catch {
+      editorFields = [];
+    }
+  }
   return {
     fields: metadataFields(detail),
     imageUrl: detail.image || '',
-    itemId: detail.id || null,
+    itemId,
     canEditArtwork: Boolean(detail.tracked && detail.id),
+    canEditMetadata: Boolean(itemId && editorFields.length),
+    editorFields,
+    lockable,
     floppy: full ? floppyModel(full, getActiveAuthSession()?.serverUrl) : null,
   };
 }
@@ -727,6 +742,12 @@ export async function createTag(name) {
 
 export async function saveArtwork(identity, imageUrl) {
   await request(`${mediaPath(identity)}/`, { method: 'PATCH', body: { image_url: imageUrl } });
+}
+
+export async function saveItemMetadata(itemId, values) {
+  await request(`/api/v1/metadata/items/${encodeURIComponent(itemId)}/`, {
+    method: 'PATCH', body: values,
+  });
 }
 
 /** Saves a custom rating scale's criterion values (and manual override) onto an entry. */

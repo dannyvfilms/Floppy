@@ -5,6 +5,7 @@ from django.db import models, transaction
 from django.utils import timezone
 from model_utils import FieldTracker
 
+from app import helpers
 from app.models.choices import Status
 from app.models.media import Media
 
@@ -29,6 +30,32 @@ class Video(Media):
 
         ordering = []
         unique_together = ("item", "user")
+
+    @property
+    def progress_unit(self):
+        """Return the unit `progress` is measured in."""
+        return "seconds"
+
+    @property
+    def formatted_progress(self):
+        """Return the position reached as clock text, such as "1:09:05".
+
+        YouTube often reports no position, stored as 0. That is unknown, not
+        "watched nothing", so it reads as a dash.
+        """
+        return helpers.seconds_to_clock(self.progress) if self.progress else "-"
+
+    @property
+    def formatted_aggregated_progress(self):
+        """Return the position across entries as clock text."""
+        total = getattr(self, "aggregated_progress", None)
+        return helpers.seconds_to_clock(total) if total else self.formatted_progress
+
+    @property
+    def formatted_max_progress(self):
+        """Return the total length as clock text, or "" when it is not known."""
+        total = getattr(self, "max_progress", None)
+        return "" if total is None else helpers.seconds_to_clock(total)
 
     def upsert_play(
         self, external_id, progress_seconds, end_date=None, *,
