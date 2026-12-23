@@ -6,6 +6,7 @@ import { BreakdownCard, BreakdownRow, GroupColumns, GroupedRow, RowGroup } from 
 import { MediaCard } from '../ui/MediaCard';
 import { Rail as SharedRail } from '../ui/Rail';
 import { RatingSession } from '../ui/RatingSession';
+import { RatingSpread } from '../ui/RatingSpread';
 import { SelectField } from '../ui/SelectField';
 import { StatisticsToolbar, statisticsButtonPalette } from '../ui/StatisticsToolbar';
 import { TextField } from '../ui/TextField';
@@ -86,6 +87,27 @@ function Titles({ page, palette, text, mobileGridLayout }) {
   </>;
 }
 
+// Fewer titles than this make no curve.
+const SPREAD_MINIMUM = 3;
+
+/** One chart for everything, then one for each media type, in a row that swipes when it does not fit. */
+function Spreads({ data, others, scale, palette, Rail }) {
+  const [available, setAvailable] = useState(0);
+  const types = data.types.length > 1 ? data.types.filter(type => type.count >= SPREAD_MINIMUM) : [];
+  const charts = [{ key: 'all', label: data.types.length === 1 ? data.types[0].label : 'All titles', ...data.summary },
+    ...[...types].sort((a, b) => b.count - a.count).map(type => ({ key: type.media_type, ...type }))];
+  const across = Math.max(1, Math.min(charts.length, Math.floor((available + 16) / (SPREAD_WIDTH + 16))));
+  const fits = across === charts.length;
+  // Never wider than a group of rows (L-WIDTH).
+  const width = Math.min(720, fits ? (available - 16 * (across - 1)) / across : SPREAD_WIDTH);
+  return <View onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
+    {available ? <Rail title={`Your ratings and ${others.toLowerCase()}`} items={charts} itemWidth={width} itemGap={16} endPadding={0} palette={palette}
+      renderItem={chart => <View style={{ width }}><RatingSpread title={chart.label} yours={chart.yours} theirs={chart.theirs}
+        others={others} scale={scale} palette={palette} /></View>} /> : null}
+  </View>;
+}
+const SPREAD_WIDTH = 288;
+
 function Agreement({ page, palette, text, Rail }) {
   const { status, data } = page.agreement;
   const { scale } = page;
@@ -108,6 +130,7 @@ function Agreement({ page, palette, text, Rail }) {
     </View>
     {summary.count ? <>
       <PageSection title={lead} palette={palette} copy={page.against === 'critics' ? 'Only games have critic scores in Floppy.' : undefined}>
+        <Spreads data={data} others={page.against === 'critics' ? 'Critics' : 'Audiences'} scale={scale} palette={palette} Rail={Rail} />
         <GroupColumns>
           <RowGroup title={byType ? 'Overall' : undefined} variant="inset" palette={palette} headingLevel={3}>
             <GroupedRow label="Average difference" value={signed(gap)} palette={palette} />

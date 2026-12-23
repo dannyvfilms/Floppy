@@ -714,17 +714,33 @@ def _consensus(row, against):
     return None
 
 
+def _spread(scores):
+    """Count scores around each whole point from 0 to 10."""
+    counts = [0] * 11
+    for score in scores:
+        counts[int(float(score) + 0.5)] += 1
+    return counts
+
+
 def _agreement_summary(pairs):
     differences = [entry.score - other for entry, other in pairs]
     count = len(differences)
     if not count:
-        return {"count": 0, "difference": None, "close_percent": None}
+        return {
+            "count": 0,
+            "difference": None,
+            "close_percent": None,
+            "yours": [],
+            "theirs": [],
+        }
     return {
         "count": count,
         "difference": round(sum(differences) / count, 1),
         "close_percent": round(
             sum(abs(value) <= CLOSE for value in differences) * 100 / count
         ),
+        "yours": _spread(entry.score for entry, _other in pairs),
+        "theirs": _spread(other for _entry, other in pairs),
     }
 
 

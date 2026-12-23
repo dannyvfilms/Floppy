@@ -63,13 +63,15 @@ function Scale({ color, palette, unit }) {
 // selection and the text alternative; bars retain the activity chart geometry.
 // A bar may name its own color and the lines written under its label; `solid`
 // keeps every colored bar at full strength when the colors carry the meaning.
-export function TrendBars({ bars, leader, active, onPick, color, palette, paired, keepLeader = false, minSlotWidth = 0, labelEvery = 1, hoverOnMove = false, solid = false, labelWidth = 48, testID = 'stats-activity-bar' }) {
+// A bar's `behind` value draws a second distribution as one faded silhouette behind narrower bars.
+export function TrendBars({ bars, leader, active, onPick, color, behindColor, palette, paired, keepLeader = false, minSlotWidth = 0, labelEvery = 1, hoverOnMove = false, solid = false, labelWidth = 48, testID = 'stats-activity-bar' }) {
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   const [containerWidth, setContainerWidth] = useState(0);
   const scroll = useRef(null);
   const plotWidth = Math.max(minSlotWidth ? containerWidth : width, bars.length * minSlotWidth);
   const slot = bars.length ? plotWidth / bars.length : 0;
-  const peak = Math.max(0, ...bars.map(bar => bar.value)) || 1;
+  const peak = Math.max(0, ...bars.map(bar => Math.max(bar.value, bar.behind || 0))) || 1;
+  const layered = bars.some(bar => bar.behind != null);
   const labelsEvery = typeof labelEvery === 'function' ? labelEvery(slot) : labelEvery;
   const lines = Math.max(0, ...bars.map(bar => bar.lines?.length || 0));
   // A newly opened sheet can appear underneath a stationary web pointer.
@@ -89,7 +91,9 @@ export function TrendBars({ bars, leader, active, onPick, color, palette, paired
           onHoverIn={hoverOnMove ? undefined : () => onPick(index)}
           onPointerMove={hoverOnMove ? event => { if (event.nativeEvent.pointerType === 'mouse') onPick(index); } : undefined}
           onHoverOut={() => onPick(null)} style={styles.trendSlot}>
-          <View testID={`${testID}-fill`} style={[styles.trendBar, {
+          {bar.behind > 0 ? <View testID={`${testID}-behind`} style={[styles.trendBehind, {
+            height: Math.max(3, Math.round((bar.behind / peak) * height)), backgroundColor: behindColor }]} /> : null}
+          <View testID={`${testID}-fill`} style={[styles.trendBar, layered && styles.trendBarLayered, {
             height: bar.value > 0 ? Math.max(3, Math.round((bar.value / peak) * height)) : 3,
             backgroundColor: bar.value > 0 ? bar.color || color : palette.surfaceStrong,
             opacity: (solid && active == null) || index === (active ?? leader) || (keepLeader && index === leader)
@@ -362,6 +366,9 @@ const styles = StyleSheet.create({
   trendBars: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, flexDirection: 'row', alignItems: 'stretch' },
   trendSlot: { flex: 1, minWidth: 0, justifyContent: 'flex-end', paddingHorizontal: 1.5 },
   trendBar: { width: '100%', borderRadius: 5 },
+  trendBarLayered: { width: '56%', alignSelf: 'center', borderRadius: 4 },
+  // Edge to edge, so neighbours join into one shape.
+  trendBehind: { position: 'absolute', left: 0, right: 0, bottom: 0, opacity: 0.35, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
   trendLabels: { height: 20, marginTop: 4 },
   trendLabel: { position: 'absolute', width: 48, textAlign: 'center', fontSize: 11, lineHeight: 14 },
   trendColumn: { position: 'absolute' },
