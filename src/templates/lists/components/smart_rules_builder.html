@@ -29,7 +29,7 @@
     <div class="relative filter-control hidden md:block"
          :class="searchMode ? 'grow min-w-0' : 'shrink-0'"
          @click.outside="if (searchMode) { searchMode = false; }">
-      <button class="flex items-center px-2 py-2 rounded-md text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+      <button class="flex items-center px-2 py-2 ui-corner text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
               x-cloak
               x-show="!searchMode"
               @click="searchMode = true; $nextTick(() => $refs.smartSearchInput?.focus())"
@@ -67,7 +67,7 @@
       {% include "app/components/filter_menu.html" with filter_suppress_data_script=True filter_show_completed_date=True filter_hx_endpoint=list_filter_endpoint filter_hx_target="#items-view" filter_form_id="smart-filter-form" filter_data_id="smart-filter-data" filter_on_change="onRuleChange(0);" filter_show_ranges=True filter_show_media_types=True filter_data=smart_filter_data %}
 
     <div class="relative filter-control" x-data="{ open: false }">
-      <button class="flex items-center px-2 py-2 rounded-md text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+      <button class="flex items-center px-2 py-2 ui-corner text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
               @click="open = !open"
               type="button">
         {% translate "Status" as media_i18n_74 %}{% translate " Statuses" as media_i18n_75 %}<span x-text="statuses.length === 0 ? '{{ media_i18n_74|escapejs }}' : (statuses.length === 1 ? (statusLabels[statuses[0]] || statuses[0]) : statuses.length + '{{ media_i18n_75|escapejs }}')"></span>
@@ -118,7 +118,7 @@
     </div>
 
     <div class="relative filter-control" x-data="{ sortOpen: false, sortDefaultOpen: false }" @click.outside="sortOpen = false; sortDefaultOpen = false">
-      <button class="h-10 flex items-center gap-2 px-4 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors cursor-pointer"
+      <button class="h-10 flex items-center gap-2 px-4 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors cursor-pointer"
               x-cloak
               x-show="sort === 'custom' && canEdit && isOrderEditing"
               @click="isOrderEditing = false; sortOpen = false"
@@ -130,7 +130,7 @@
       <div class="inline-flex"
            x-cloak
            x-show="!(sort === 'custom' && canEdit && isOrderEditing)">
-        <button class="flex items-center gap-2 px-2 py-2 rounded-md text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+        <button class="flex items-center gap-2 px-2 py-2 ui-corner text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
                 @click="sortOpen = !sortOpen"
                 type="button">
           <span class="text-sm" x-text="sortLabels[sort] || sort"></span>

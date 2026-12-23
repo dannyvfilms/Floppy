@@ -37,7 +37,6 @@ const buttonPalette = {
     text: 'var(--color-text)',
     border: 'var(--color-surface-border)',
   },
-  radius: 6,
   focusStyle: {},
 };
 

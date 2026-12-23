@@ -22,6 +22,7 @@ export function Button({
   pendingLabel,
   onPress,
   accessibilityLabel,
+  accessibilityHint,
   palette = {},
   icon,
   expanded,
@@ -55,6 +56,7 @@ export function Button({
   return <Pressable
     accessibilityRole="button"
     accessibilityLabel={accessibilityLabel || text || undefined}
+    accessibilityHint={accessibilityHint}
     accessibilityState={{ disabled, busy, ...(expanded === undefined ? null : { expanded }) }}
     aria-busy={busy || undefined}
     disabled={disabled}
