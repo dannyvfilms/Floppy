@@ -179,6 +179,7 @@ export function TrackForm({
   onShareLink,
   onTagCreate,
   onArtworkSave,
+  onMetadataSave,
   onDiscoverToggle,
   secondaryActions = [],
   embedded = false,
@@ -441,6 +442,11 @@ export function TrackForm({
     label={busy ? labels.saving : (model?.submitLabel || labels.save)} busy={busy}
     cancelLabel={labels.cancel || 'Cancel'} onCancel={onClose} onSubmit={submit} /> : null;
 
+  // One Save per editor (A-EDITOR): where the Metadata section edits, its own Cancel / Save replaces
+  // the entry footer rather than adding a second button above it.
+  const metadataSaves = groupedRows && Boolean(onMetadataSave
+    && tabs.find(tab => tab.id === selectedTab)?.canEditMetadata);
+
   // The custom rating scale's criteria sheet; the score row above is only its button.
   const ratingField = (model?.fields || []).find(field => field.name === 'score' && field.ratingScale);
   const ratingSheet = ratingField ? <RatingCriteriaSheet open={ratingOpen} scale={ratingField.ratingScale}
@@ -483,7 +489,7 @@ export function TrackForm({
         <TrackTabs sidebar grouped={contentGrouped} tabs={tabs} activeId={selectedTab} onChange={selectTab}
           labels={labels} palette={palette} generalContent={generalBody}
           onRetry={onRetryTabs} onTagToggle={onTagToggle} onTagCreate={onTagCreate}
-          onArtworkSave={onArtworkSave} onDiscoverToggle={onDiscoverToggle} />
+          onArtworkSave={onArtworkSave} onMetadataSave={onMetadataSave} onDiscoverToggle={onDiscoverToggle} />
       </> : null}
     </View>;
   }
@@ -503,7 +509,7 @@ export function TrackForm({
       {model.subtitle ? <View style={styles.subtitleWrap}>
         <FormStatus message={model.subtitle} palette={palette} />
       </View> : null}
-      {serverError && !groupedFooter ? <FormError message={serverError} palette={palette} /> : null}
+      {serverError && (!groupedFooter || metadataSaves) ? <FormError message={serverError} palette={palette} /> : null}
       {grouped && tabs.length && !railTabs ? <View style={styles.sectionPicker}>
         <RowGroup variant="inset" palette={palette}>
           <GroupedSelectRow label={labels.section || 'Section'} icon={actionIcons.list} palette={palette}
@@ -515,10 +521,11 @@ export function TrackForm({
         grouped={groupedRows} hideNav={grouped} renderSelectPicker={renderSelectPicker}
         labels={labels} palette={palette} generalContent={generalBody}
         onRetry={onRetryTabs} onTagToggle={onTagToggle} onTagCreate={onTagCreate}
-        onArtworkSave={onArtworkSave} onDiscoverToggle={onDiscoverToggle} /> : generalBody}
+        onArtworkSave={onArtworkSave} onMetadataSave={onMetadataSave} onCancel={groupedRows ? onClose : undefined}
+        onDiscoverToggle={onDiscoverToggle} /> : generalBody}
       {/* Beside the button that was pressed: the top of a long sheet is out of sight. */}
-      {serverError && groupedFooter ? <FormError message={serverError} palette={palette} /> : null}
-      {groupedFooter}
+      {serverError && groupedFooter && !metadataSaves ? <FormError message={serverError} palette={palette} /> : null}
+      {metadataSaves ? null : groupedFooter}
     </ScrollView> : null}
   </View>;
 }

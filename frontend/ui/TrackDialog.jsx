@@ -67,6 +67,7 @@ export function TrackDialog({
   onTagToggle,
   onTagCreate,
   onArtworkSave,
+  onMetadataSave,
   onDiscoverToggle,
   onShareLink,
   onSaveAsNew,
@@ -164,6 +165,7 @@ export function TrackDialog({
     onTagToggle={onTagToggle}
     onTagCreate={onTagCreate}
     onArtworkSave={onArtworkSave}
+    onMetadataSave={onMetadataSave}
     onDiscoverToggle={onDiscoverToggle}
     onShareLink={onShareLink}
     secondaryActions={repeatActions}

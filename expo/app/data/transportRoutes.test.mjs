@@ -44,7 +44,9 @@ import {
   hasMediaCardTransport,
   loadLists,
   loadTrack,
+  loadTrackTabs,
   loadEpisodeRuntime,
+  saveItemMetadata,
   saveTrack,
   deleteTrack,
   resetMediaCardTransport,
@@ -121,6 +123,26 @@ test('media-card transport routes reads and writes through the session', async (
     resetMediaCardTransport();
   }
   assert.equal(hasMediaCardTransport(), false);
+});
+
+test('metadata tab loads the edit-in-place editor and saves through the item route', async () => {
+  const { calls, session } = authFixture(path => {
+    if (path === '/api/v1/media/comic/comicvine/99/') return { id: 55, tracked: true, title: 'Fabulas', image: 'https://example.com/c.jpg' };
+    if (path === '/api/v1/metadata/items/55/') return { editor: { fields: [{ name: 'title', label: 'Title', widget: 'text', value: 'Fabulas' }] } };
+    return { results: [] };
+  });
+  configureMediaCardTransport({ auth: session });
+  try {
+    const tabs = await loadTrackTabs({ mediaType: 'comic', source: 'comicvine', mediaId: '99' });
+    const metadata = tabs.find(tab => tab.id === 'metadata');
+    assert.equal(metadata.status, 'ready');
+    assert.equal(metadata.canEditMetadata, true);
+    assert.equal(metadata.editorFields[0].value, 'Fabulas');
+    await saveItemMetadata(55, { title: 'Fables: Deluxe' });
+    const saved = calls.find(call => call.path === '/api/v1/metadata/items/55/' && call.options.method === 'PATCH');
+    assert.ok(saved);
+    assert.deepEqual(saved.options.body, { title: 'Fables: Deluxe' });
+  } finally { resetMediaCardTransport(); }
 });
 
 test('every type that accepts a source offers the Source field', async () => {

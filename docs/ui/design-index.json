@@ -145,6 +145,19 @@
         "frontend/ui/ScrollEdgeBlur.jsx": ["ScrollEdgeBlur"],
         "frontend/ui/GroupedRows.jsx": ["GroupSurface"]
       }
+    },
+    "grouped-form": {
+      "use": "Grouped form fields, inline metadata editing and field help: RowGroup, GroupedTextRow and GroupedSelectRow rows with GroupNote or Explanation below a group.",
+      "contracts": ["C-ROW", "C-ACTION"],
+      "foundations": ["F-PLAT", "F-TYPE", "F-SURFACE", "F-SPACE", "F-SHAPE"],
+      "terms": ["form", "field", "input", "textarea", "select", "inline editor", "edit in place", "metadata editor", "metadata", "help", "explanation", "note", "grouped rows", "group note", "row help", "draft"],
+      "owners": {
+        "frontend/ui/GroupedRows.jsx": ["RowGroup", "GroupedRow", "GroupedTextRow", "GroupedSelectRow", "GroupNote", "Explanation"],
+        "frontend/ui/MetadataPanel.jsx": ["MetadataSection"],
+        "frontend/ui/TrackTabsGrouped.jsx": ["GroupedTabBody", "useMetadataEditor"],
+        "frontend/ui/TrackFormTabs.jsx": ["TrackTabs"],
+        "frontend/ui/MediaCardFormControls.jsx": ["FormTextField", "FormError", "FormStatus"]
+      }
     }
   },
   "layouts": {

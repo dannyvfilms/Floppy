@@ -83,7 +83,7 @@
                           {% blocktranslate trimmed with value_1=user_media.completed_episode_count %}Progress: {{ value_1 }}{% endblocktranslate %}{% if media.max_progress %} / {{ media.max_progress }}{% endif %}
                         {% else %}
                           {% blocktranslate trimmed with value_1=user_media.formatted_progress %}Progress: {{ value_1 }}{% endblocktranslate %}
-                          {% if media.media_type != MediaTypes.GAME.value and not user_media.progress_is_percentage and user_media.progress_unit != 'minutes' %}
+                          {% if media.media_type != MediaTypes.GAME.value and not user_media.progress_is_percentage and user_media.progress_unit != 'minutes' and user_media.progress_unit != 'seconds' %}
                             {% with progress_unit=media_type|long_unit|lower %}{% if user_media.progress == 1 %}{% translate progress_unit context "progress unit" %}{% else %}{% with progress_unit_plural=progress_unit|add:"s" %}{% translate progress_unit_plural context "progress unit" %}{% endwith %}{% endif %}{% endwith %}
                           {% endif %}
                         {% endif %}
