@@ -28,7 +28,7 @@ from app.models import (
     PodcastShowTracker,
     Season,
 )
-from app.models.discovery import ItemTag
+from app.services import watch_together
 from users import home_screen as home
 from users.models import DirectionChoices, HomeSortChoices, MediaSortChoices
 
@@ -126,11 +126,9 @@ def _filter_projection_batch(user, entries, filters):
     tags = filters.get("tag") or []
     tagged = {
         tag: set(
-            ItemTag.objects.filter(
-                tag__user=user,
-                tag__name__iexact=tag,
-                item_id__in=item_ids,
-            ).values_list("item_id", flat=True)
+            Item.objects.filter(
+                watch_together.tagged_q(user, tag), pk__in=item_ids
+            ).values_list("pk", flat=True)
         )
         for tag in tags
     }
