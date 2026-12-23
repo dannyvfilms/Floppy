@@ -156,7 +156,6 @@ function buttonPalette(palette) {
       text: palette.danger,
       border: 'transparent',
     },
-    radius: palette.radius,
     focusStyle: palette.focusStyle,
   };
 }

@@ -52,12 +52,12 @@
       </div>
       <div class="flex flex-col sm:flex-row gap-4 justify-center">
         <a href="{{ request.path }}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}"
-           class="flex items-center justify-center gap-2 px-6 py-3 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors">
+           class="flex items-center justify-center gap-2 px-6 py-3 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors">
           {% include "app/icons/circle-spinning-counter-clockwise.svg" with classes="w-5 h-5" %}
           <span>{% translate "Try Again" %}</span>
         </a>
         <a href="{% url 'home' %}"
-           class="flex items-center justify-center gap-2 px-6 py-3 bg-[var(--color-surface-strong)] text-[var(--color-text)] rounded-md hover:bg-[var(--color-surface-hover)] transition-colors">
+           class="flex items-center justify-center gap-2 px-6 py-3 bg-[var(--color-surface-strong)] text-[var(--color-text)] ui-corner hover:bg-[var(--color-surface-hover)] transition-colors">
           {% include "app/icons/house.svg" with classes="w-5 h-5" %}
           <span>{% translate "Back to Home" %}</span></a>
       </div>
