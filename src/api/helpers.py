@@ -10,6 +10,7 @@ from django.utils.dateparse import parse_date
 from django.utils.timezone import localdate
 from rest_framework.response import Response
 
+from app import custom_metadata
 from app.helpers import parse_completion_datetime, progress_activity
 from app.models import (
     TV,
@@ -945,7 +946,12 @@ def apply_image_url(item, image_url):
     """Set an item's image from a client-supplied URL, if it changed."""
     if image_url and item.image != image_url:
         item.image = image_url
-        item.save(update_fields=["image"])
+        item.save(
+            update_fields=[
+                "image",
+                *custom_metadata.follow_chosen_image(item, image_url),
+            ]
+        )
 
 
 def validate_body(body, media_type):

@@ -58,7 +58,6 @@ function buttonPalette(colors) {
       text: colors.text,
       border: colors.border,
     },
-    radius: colors.radius,
     focusStyle: colors.focusStyle,
   };
 }

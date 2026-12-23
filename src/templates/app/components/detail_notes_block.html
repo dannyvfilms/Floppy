@@ -43,7 +43,7 @@
          x-transition.opacity.duration.150ms
          style="display: none;">
       <button type="button"
-              class="inline-flex items-center justify-center rounded-md p-1.5 text-[var(--color-text-secondary)] transition-colors duration-200 hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] cursor-pointer"
+              class="inline-flex items-center justify-center ui-corner p-1.5 text-[var(--color-text-secondary)] transition-colors duration-200 hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] cursor-pointer"
               title="{% translate "Edit notes" %}"
               aria-label="{% translate "Edit notes" %}"
               hx-get="{% if detail_notes_modal_url %}{{ detail_notes_modal_url }}{% else %}{% media_view_url 'track_modal' media entry %}{% endif %}?instance_id={{ entry.id }}&return_url={{ detail_return_url|urlencode }}"

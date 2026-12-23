@@ -1247,10 +1247,25 @@ def music_track_url(track):
 
     track_id = getattr(track, "id", None)
     album = getattr(track, "album", None)
-    if track_id is None or album is None or getattr(album, "id", None) is None:
+    artist = getattr(track, "artist", None) or getattr(album, "artist", None)
+    if track_id is None:
         return ""
+    if album is None or getattr(album, "id", None) is None:
+        artist_id = getattr(artist, "id", None)
+        artist_name = getattr(artist, "name", None)
+        return reverse(
+            "music_track_details_no_album",
+            kwargs={
+                "artist_id": artist_id or 0,
+                "artist_slug": _music_slug(
+                    artist_name or "Unknown Artist",
+                    artist_id or "artist",
+                ),
+                "track_id": track_id,
+                "track_slug": _music_slug(getattr(track, "title", ""), track_id),
+            },
+        )
 
-    artist = getattr(album, "artist", None)
     artist_id = getattr(artist, "id", None)
     artist_name = getattr(artist, "name", None)
     return reverse(
@@ -2908,6 +2923,7 @@ def parent_picker_react(context, kind):
             "kind": kind,
             "url": picker["url"],
             "hiddenInputId": f"parent-{kind}-id",
+            "filterInputId": "parent-artist-id" if kind == "album" else "",
             "placeholder": str(picker["placeholder"]),
             "labels": {
                 "empty": str(picker["empty"]),

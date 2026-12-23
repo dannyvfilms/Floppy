@@ -76,6 +76,54 @@ class VideoPlayApiTests(FloppyApiTestCase):
         payload.update(overrides)
         return self.client.post(url, payload, format="json", **self.auth_headers)
 
+    def test_progress_reads_as_time_everywhere(self):
+        """A 69-minute video says 1:09:05, never a bare 4145 or a wrong unit."""
+        self._post(lengthSeconds=4145, progressSeconds=4145)
+        row = self.client.get(
+            "/api/v1/media/video/", **self.auth_headers,
+        ).data["results"][0]
+        self.assertEqual((row["progress"], row["progress_unit"]), (4145, "seconds"))
+
+        self.client.force_login(self.user1)
+        page = self.client.get(reverse("medialist", args=[MediaTypes.VIDEO.value]))
+        self.assertContains(page, "1:09:05")
+        detail = self.client.get(
+            reverse(
+                "media_details",
+                kwargs={
+                    "source": "youtube",
+                    "media_type": MediaTypes.VIDEO.value,
+                    "media_id": "vid1",
+                    "title": "a-video",
+                },
+            ),
+        )
+        self.assertNotContains(detail, "4145 Second")
+        self.assertNotContains(detail, "1:09:05 Second")
+
+    def test_an_unknown_position_is_a_dash_not_zero(self):
+        """A Short with no reported position was still watched."""
+        self._post(progressSeconds=0)
+        self.assertEqual(Video.objects.get().formatted_progress, "-")
+
+    def test_activity_timeline_leaves_out_facts_about_the_video(self):
+        """The timeline says how far it was watched, not which fields were stored."""
+        self._post(
+            channel="A Channel", url="https://www.youtube.com/watch?v=vid1",
+            lengthSeconds=4145, progressSeconds=600,
+        )
+        self._post(lengthSeconds=4145, progressSeconds=4145)
+        timeline = str(
+            self.client.get(
+                "/api/v1/media/video/youtube/vid1/activity-timeline/",
+                **self.auth_headers,
+            ).data,
+        )
+        self.assertIn("Watched up to 10:00", timeline)
+        self.assertIn("Watched up to 1:09:05", timeline)
+        for technical in ("length seconds", "watch url", "A Channel", "up to second", "seconds"):
+            self.assertNotIn(technical, timeline)
+
     def test_a_completed_video_stays_completed_on_a_later_low_report(self):
         """A rewatch that starts at 10% must not undo the completion."""
         self._post(progressSeconds=900)
