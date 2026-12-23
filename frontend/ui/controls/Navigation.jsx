@@ -90,6 +90,7 @@ export function ScrollRow({
   const localRef = useRef(null);
   const layoutRef = useRef({});
   const metricsRef = useRef({ x: 0, width: 0, content: 0 });
+  const centredRef = useRef(null);
   const [layoutVersion, setLayoutVersion] = useState(0);
   const [metrics, setMetrics] = useState(metricsRef.current);
 
@@ -150,10 +151,14 @@ export function ScrollRow({
     if (!target || metrics.width <= 0) return;
     const max = Math.max(0, metrics.content - metrics.width);
     const desired = Math.max(0, Math.min(max, target.x + target.width / 2 - metrics.width / 2));
+    // A row appears already showing its selected item, and stays there while it is
+    // still being laid out. Only choosing another item slides to it.
+    const animated = centredRef.current !== null && centredRef.current !== targetKey;
+    centredRef.current = targetKey;
     if (Math.abs(desired - metricsRef.current.x) < 1) return;
     const node = localRef.current;
-    if (node?.scrollTo) node.scrollTo({ x: desired, y: 0, animated: true });
-    else if (node?.scrollToOffset) node.scrollToOffset({ offset: desired, animated: true });
+    if (node?.scrollTo) node.scrollTo({ x: desired, y: 0, animated });
+    else if (node?.scrollToOffset) node.scrollToOffset({ offset: desired, animated });
     // metrics.x is left out on purpose: re-centring on scroll would pull the row
     // back while someone is swiping it.
   }, [centerSelected, horizontal, layoutVersion, metrics.content, metrics.width, selectedIndex, selectedKey]);
