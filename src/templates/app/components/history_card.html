@@ -213,6 +213,9 @@
         {% elif entry.media_type == MediaTypes.MUSIC.value %}
           <span class="text-[var(--color-link)] font-medium">{% blocktranslate trimmed with value_1=entry.play_count|default:1 count count=entry.play_count|default:1 %}{{ value_1 }} play{% plural %}{{ value_1 }} plays{% endblocktranslate %}</span>
           <span class="ml-1">{{ entry.time_range_display }}</span>
+        {% elif entry.media_type == MediaTypes.PODCAST.value and entry.time_range_display %}
+          <span class="text-[var(--color-link)] font-medium">{% blocktranslate trimmed with value_1=entry.session_count|default:1 count count=entry.session_count|default:1 %}{{ value_1 }} session{% plural %}{{ value_1 }} sessions{% endblocktranslate %}</span>
+          <span class="ml-1">{{ entry.time_range_display }}</span>
         {% elif entry.media_type == MediaTypes.PODCAST.value %}
           <span class="text-[var(--color-link)] font-medium">{% blocktranslate trimmed with value_1=entry.play_count|default:1 count count=entry.play_count|default:1 %}{{ value_1 }} play{% plural %}{{ value_1 }} plays{% endblocktranslate %}</span>
           <span class="ml-1">{{ entry.played_at_local|user_datetime_format:user }}</span>

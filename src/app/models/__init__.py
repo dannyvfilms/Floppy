@@ -99,6 +99,7 @@ from app.models.playback_surface import PlaybackSurfaceDevice
 from app.models.podcast import (
     Podcast,
     PodcastEpisode,
+    PodcastListenSession,
     PodcastPlay,
     PodcastShow,
     PodcastShowTracker,
@@ -221,6 +222,7 @@ __all__ = [
     "PlaybackSurfaceDevice",
     "Podcast",
     "PodcastEpisode",
+    "PodcastListenSession",
     "PodcastPlay",
     "PodcastShow",
     "PodcastShowTracker",
