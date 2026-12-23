@@ -235,6 +235,7 @@ class SidebarTests(FloppyApiTestCase):
                 "History",
                 "Lists",
                 "Progress",
+                "Ratings",
                 "Statistics",
                 "Tags",
             ],
