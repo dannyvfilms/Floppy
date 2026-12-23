@@ -117,6 +117,10 @@ export function normalizeTrackForm(payload) {
       spoilers: Boolean(source.review.spoilers),
       url: source.review.url || '',
     } : null,
+    // Who else watched it: { selected: [{ id, name, always }] }, or null where nobody else has an account.
+    people: source.people || null,
+    // The entry being edited, { type, id }; the native save shares it with those people.
+    entry: source.entry || null,
     hidden: source.hidden || {},
     submitLabel: source.submitLabel || 'Save',
     secondaryActions: (source.secondaryActions || []).map(action => ({
@@ -140,6 +144,7 @@ export function normalizeTrackForm(payload) {
 export function initialTrackValues(model) {
   const values = Object.fromEntries((model?.fields || []).map(field => [field.name, field.value ?? '']));
   const scored = (model?.fields || []).find(field => field.ratingScale);
+  if (model?.people) values.watched_with = model.people.selected || [];
   if (model?.review) {
     values.review_visibility = model.review.visibility;
     values.review_contains_spoilers = model.review.spoilers;

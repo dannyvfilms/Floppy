@@ -13,6 +13,9 @@ import { SettingsAccessView } from '../pages/SettingsAccessView';
 import { SettingsAdvancedView } from '../pages/SettingsAdvancedView';
 import { SettingsAboutView } from '../pages/SettingsAboutView';
 import { SettingsUsersView } from '../pages/SettingsUsersView';
+import { TrustedPeople } from '../ui/WatchTogether';
+import { createWatchTogether } from '../ui/watchTogetherApi';
+import { createWebRequest } from '../ui/webRequest.web';
 import { ProvidersView, ProviderActivityPage } from '../pages/ProvidersView';
 
 // Browser adapter for the shared settings page composition. The navigation model
@@ -64,7 +67,10 @@ const webStickyNav = { position: 'sticky', top: 80, maxHeight: 'calc(100vh - 7re
 export function mountSettingsView(host, props) {
   const content = host.querySelector('[data-settings-page-content]');
   const Page = PAGES[props.page];
-  const contentSlot = content ? <ServerContent node={content} /> : null;
+  // The page body is server HTML; the people who may add watches without asking follow it, once there are any.
+  const trusted = props.page === 'settingsAccess' ? <TrustedPeople palette={pagePalette}
+    api={createWatchTogether(createWebRequest({ csrfToken: content?.querySelector('[name=csrfmiddlewaretoken]')?.value || '' }))} /> : null;
+  const contentSlot = content ? <><ServerContent node={content} />{trusted}</> : null;
   // Web only: keep the long menu in view and scroll it on its own (#1525).
   const dispose = mountRoot(host, <SettingsView navColumnStyle={webStickyNav}
     active={props.active}

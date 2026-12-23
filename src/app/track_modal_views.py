@@ -42,7 +42,12 @@ from app.models import (
     Status,
 )
 from app.providers import hardcover, services, tmdb
-from app.services import bulk_episode_tracking, library_migration, metadata_resolution
+from app.services import (
+    bulk_episode_tracking,
+    library_migration,
+    metadata_resolution,
+    watch_together,
+)
 from app.services import reviews as review_service
 from app.services.floppy_identity import record_key, source_identities
 from app.services.metadata_fallback import stored_metadata_fallback
@@ -488,6 +493,26 @@ def _track_form_labels():
         "dateOrder": str(gettext("End date must be on or after the start date.")),
         "general": str(gettext("General")),
         "notesPlaceholder": str(gettext("Add any notes or comments...")),
+        "when": {
+            "when": str(gettext("When")),
+            "done": str(gettext("Just finished")),
+            "finishedGame": str(gettext("Finished the game")),
+            "played": str(gettext("Just played")),
+            "stopped": str(gettext("Just stopped")),
+            "now": str(gettext("Starting now")),
+            "release": str(gettext("Release date")),
+            "forgot": str(gettext("Don't remember")),
+            "dates": str(gettext("Chosen dates")),
+            "planned": str(gettext("Not yet")),
+            "none": str(gettext("Not set")),
+        },
+        "about": {
+            "session": str(gettext("This session")),
+            "play": str(gettext("This play")),
+            "listen": str(gettext("This listen")),
+            "read": str(gettext("This read")),
+            "watch": str(gettext("This watch")),
+        },
         "since": str(gettext("Since")),
         "sinceHint": str(gettext("Leave empty to start the rewatch today")),
         "dateTime": {},
@@ -774,6 +799,7 @@ def track_form_presentation(
             "csrfToken": get_token(request),
             "fields": fields,
             "hidden": hidden,
+            "people": watch_together.form_people(request.user, media_type, media),
             "notes": (
                 {
                     "value": _track_form_field_value(notes_field, track_time),

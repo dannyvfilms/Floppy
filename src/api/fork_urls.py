@@ -39,6 +39,7 @@ from . import (
     fork_views_tracking,
     fork_views_users,
     fork_views_video,
+    fork_views_watch_together,
     fork_views_watched_state,
 )
 
@@ -91,6 +92,11 @@ urlpatterns = [
     path("floppy/<str:kind>/<uuid:public_id>/unlink/", fork_views_identity.FloppyRelationshipView.as_view(),
          {"operation":"unlink"}, name="api_floppy_unlink"),
     path("floppy/<str:kind>/<uuid:public_id>/watch/<str:play_type>/<int:play_id>/", fork_views_identity.FloppyPlayView.as_view(), name="api_floppy_play"),
+    path("watch-together/", fork_views_watch_together.WatchInvitationsView.as_view(), name="api_watch_together"),
+    path("watch-together/people/", fork_views_watch_together.WatchPeopleView.as_view(), name="api_watch_people"),
+    path("watch-together/entries/<str:entry_type>/<int:entry_id>/", fork_views_watch_together.WatchEntryView.as_view(), name="api_watch_entry"),
+    path("watch-together/people/<int:person_id>/always/", fork_views_watch_together.TrustedWatcherView.as_view(), name="api_watch_trusted"),
+    path("watch-together/<int:share_id>/", fork_views_watch_together.WatchInvitationView.as_view(), name="api_watch_invitation"),
     path("floppy/<str:kind>/<uuid:public_id>/watch/", fork_views_identity.FloppyWatchView.as_view(), name="api_floppy_watch"),
 
     re_path(

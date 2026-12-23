@@ -3,6 +3,9 @@ import { Text } from 'react-native';
 import { Icon } from '../../../frontend/ui/Icon';
 import { settingsNavIcons } from '../settingsNavIcons';
 import { SettingsAccessView } from '../../../frontend/pages/SettingsAccessView';
+import { TrustedPeople } from '../../../frontend/ui/WatchTogether';
+import { createWatchTogether } from '../../../frontend/ui/watchTogetherApi';
+import { getActiveAuthSession } from '../data/authSession';
 import { copyText } from '../data/fileFlows';
 import {
   applicationsFromPayload,
@@ -37,6 +40,7 @@ function AccessForm({ transport, data, page, onOpenApplications }) {
   const [tokenStatus, runToken, setTokenStatus] = useCardStatus();
   const [appTokens, setAppTokens] = useState(() => tokensFromPayload(data.tokens));
   const [appStatus, runApp, setAppStatus] = useCardStatus();
+  const [together] = useState(() => { const session = getActiveAuthSession(); return session?.request ? createWatchTogether(session.request) : null; });
   const secretRef = useRef(null);
   const [oneTimeSecret, setOneTimeSecret] = useState(null);
   const [applications, setApplications] = useState(() => applicationsFromPayload(data.applications));
@@ -99,7 +103,7 @@ function AccessForm({ transport, data, page, onOpenApplications }) {
     setApplications(current => current.filter(entry => entry.id !== application.id));
   }
 
-  return <SettingsAccessView
+  return <><SettingsAccessView
     showCatalogGrants={false}
     applicationsOnly={page === 'applications'} onOpenApplications={onOpenApplications}
     accountToken={{
@@ -118,7 +122,9 @@ function AccessForm({ transport, data, page, onOpenApplications }) {
     }}
     applications={{ applications, ...applicationStatus, onRevoke: revokeApplication, separateHeader: page === 'applications',
       labels: { oauthTitle: 'Connected Applications', oauthDescription: "Review applications authorised through Floppy's OAuth device flow and revoke access when it is no longer needed.", noApplications: 'No applications currently have OAuth access to your Floppy account.' } }}
-    palette={page === 'applications' ? { ...settingsPalette, pageCards: true } : { ...settingsPalette, pageCards: 'access', background: settingsPalette.surfaceStrong }} buttonPalette={buttonPalette} />;
+    palette={page === 'applications' ? { ...settingsPalette, pageCards: true } : { ...settingsPalette, pageCards: 'access', background: settingsPalette.surfaceStrong }} buttonPalette={buttonPalette} />
+    {together && page !== 'applications' ? <TrustedPeople api={together} variant="inset" palette={settingsPalette} /> : null}
+  </>;
 }
 
 export default function AccessSettingsSlot({ page = 'access', onOpenApplications }) {
