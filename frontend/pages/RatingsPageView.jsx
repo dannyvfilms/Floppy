@@ -7,14 +7,14 @@ import { MediaCard } from '../ui/MediaCard';
 import { Rail as SharedRail } from '../ui/Rail';
 import { RatingSession } from '../ui/RatingSession';
 import { RatingSpread } from '../ui/RatingSpread';
-import { SelectField } from '../ui/SelectField';
-import { StatisticsToolbar, statisticsButtonPalette } from '../ui/StatisticsToolbar';
+import { StatisticsSectionHeading } from '../ui/StatisticsRankings';
+import { StatisticsToolbar, ToolbarMenu, statisticsButtonPalette } from '../ui/StatisticsToolbar';
 import { TextField } from '../ui/TextField';
 import { ratingCardModel } from '../ui/cardModels';
 import { Tabs } from '../ui/controls/Navigation';
 import { libraryGridLayout } from '../ui/mediaCardSizing';
 import { scoreLabel, toDisplay } from '../ui/ratingSessionModel';
-import { PageHeading, PageSection, PageState } from './PageChrome';
+import { PageHeading, PageState } from './PageChrome';
 import { agreementSides, ratingTabs } from './useRatingsPage';
 
 export const ratingsPageLabels = {
@@ -33,7 +33,6 @@ const filterLabels = { filters: 'Filters', status: 'Status', allStatuses: 'Statu
 const toolbarLabels = { refresh: 'Refresh ratings', refreshing: 'Refreshing ratings' };
 
 const count = value => Number(value || 0).toLocaleString('en-US');
-const signed = value => `${value > 0 ? '+' : ''}${value.toFixed(1)}`;
 
 function Coverage({ coverage, palette, onChooseType }) {
   if (!coverage) return null;
@@ -87,72 +86,95 @@ function Titles({ page, palette, text, mobileGridLayout }) {
   </>;
 }
 
-// Fewer titles than this make no curve.
-const SPREAD_MINIMUM = 3;
+const CARD_WIDTH = 288;
+const CARD_GAP = 16;
+const people = { audience: 'audiences', critics: 'critics' };
 
-/** One chart for everything, then one for each media type, in a row that swipes when it does not fit. */
-function Spreads({ data, others, scale, palette, Rail }) {
+function difference(side, name) {
+  return side.difference ? `${Math.abs(side.difference)}% ${side.difference > 0 ? 'higher' : 'lower'} than ${name}` : `the same as ${name}`;
+}
+
+/** The three rating curves: your own, then beside critics, then beside audiences. The chip in the heading picks a media type. */
+function Curves({ data, scale, palette, Rail, Menu }) {
   const [available, setAvailable] = useState(0);
-  const types = data.types.length > 1 ? data.types.filter(type => type.count >= SPREAD_MINIMUM) : [];
-  const charts = [{ key: 'all', label: data.types.length === 1 ? data.types[0].label : 'All titles', ...data.summary },
-    ...[...types].sort((a, b) => b.count - a.count).map(type => ({ key: type.media_type, ...type }))];
-  const across = Math.max(1, Math.min(charts.length, Math.floor((available + 16) / (SPREAD_WIDTH + 16))));
-  const fits = across === charts.length;
+  const [type, setType] = useState('all');
+  const [all, ...types] = data.charts;
+  const chart = types.find(item => item.key === type) || all;
+  const narrowed = chart !== all;
+  const versus = (key, title) => {
+    const side = chart[key];
+    const name = people[key];
+    if (!side.count) return { key, title, empty: key === 'critics' && narrowed && chart.key !== 'game'
+      ? 'Only games have critic scores in Floppy.' : `None of these titles have a rating from ${name}.` };
+    return { key, title, bright: { label: 'You', counts: side.yours }, faded: { label: agreementSides.find(item => item.key === key).label, counts: side.theirs },
+      headline: side.difference ? `${Math.abs(side.difference)}% ${side.difference > 0 ? 'higher' : 'lower'}` : 'Even',
+      sentence: side.difference ? `You average ${side.yours_percent}%, ${name} ${side.theirs_percent}%.`
+        : `You and ${name} both average ${side.yours_percent}%.` };
+  };
+  const cards = [
+    { key: 'own', title: narrowed ? `${chart.label} against all media` : 'Your ratings',
+      bright: { label: narrowed ? chart.label : 'You', counts: chart.spread }, faded: narrowed ? { label: all.label, counts: all.spread } : null },
+    versus('critics', 'Against critics'), versus('audience', 'Against audiences'),
+  ];
+  const fits = available >= cards.length * CARD_WIDTH + (cards.length - 1) * CARD_GAP;
   // Never wider than a group of rows (L-WIDTH).
-  const width = Math.min(720, fits ? (available - 16 * (across - 1)) / across : SPREAD_WIDTH);
-  return <View onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
-    {available ? <Rail title={`Your ratings and ${others.toLowerCase()}`} items={charts} itemWidth={width} itemGap={16} endPadding={0} palette={palette}
-      renderItem={chart => <View style={{ width }}><RatingSpread title={chart.label} yours={chart.yours} theirs={chart.theirs}
-        others={others} scale={scale} palette={palette} /></View>} /> : null}
+  const width = fits ? Math.min(720, (available - CARD_GAP * (cards.length - 1)) / cards.length) : CARD_WIDTH;
+  const lead = ['audience', 'critics'].filter(key => chart[key].count).map(key => difference(chart[key], people[key]));
+  return <View style={styles.section} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
+    <StatisticsSectionHeading title="Rating Comparison" icon="star" tint={palette.ratingStar || '#facc15'} palette={palette}
+      subtitle={lead.length ? `You rate ${lead.join(' and ')}.` : 'How your ratings spread.'}
+      menu={types.length > 1 ? <Menu id="agreement-type" label={chart.label} accessibilityLabel={`Media type: ${chart.label}`} compact align="end"
+        closeLabel="Close" palette={palette} items={data.charts.map(item => ({ value: item.key, label: item.label, checked: item === chart,
+          onPress: () => setType(item.key) }))} /> : null} />
+    {available ? <Rail key={fits ? 'fits' : 'swipes'} accessibilityLabel="Rating comparison" items={cards} itemWidth={width} itemGap={CARD_GAP} endPadding={0} palette={palette}
+      renderItem={({ key, ...card }) => <View style={{ width }}><RatingSpread key={`${key}-${chart.key}`} {...card} scale={scale} palette={palette} /></View>} /> : null}
   </View>;
 }
-const SPREAD_WIDTH = 288;
 
-function Agreement({ page, palette, text, Rail }) {
+function Agreement({ page, palette, text, Rail, Menu = ToolbarMenu }) {
   const { status, data } = page.agreement;
   const { scale } = page;
   if (!data) return <PageState state={status} labels={text} palette={palette} onRetry={page.refresh}
     error={{ title: 'Agreement could not load', body: 'Please try again.' }} />;
-  const people = page.against === 'critics' ? 'critics' : 'audiences';
+  if (!data.rated) return <PageState state="empty" palette={palette} onEmptyAction={page.allTime} empty={{
+    title: 'Nothing to compare yet', body: 'Rate some titles to see how you compare.',
+    actionLabel: page.toolbar.range.selected === 'All Time' ? undefined : text.allTime,
+  }} />;
+  const name = people[page.against];
   const { summary } = data;
   const byType = data.types.length > 1;
-  const gap = toDisplay(summary.difference ?? 0, scale);
-  const lead = Math.abs(gap) < 0.05 ? `You rate about the same as ${people}.`
-    : `You rate ${Math.abs(gap).toFixed(1)} points ${gap > 0 ? 'higher' : 'lower'} than ${people} on average.`;
+  const side = agreementSides.find(item => item.key === page.against).label;
+  const versus = item => `${item.yours_percent}% vs ${item.theirs_percent}%`;
   const shelf = (title, rows) => rows.length ? <Rail key={title} title={title} items={rows} itemWidth={144} itemGap={12} palette={palette}
     renderItem={row => <MediaCard variant="grid" readOnly width={144} palette={palette} onOpen={() => page.rateOne(row)}
       model={ratingCardModel(row, { scoreText: scoreLabel(row.score, scale),
-        consensus: `${page.against === 'critics' ? 'Critics' : 'Audiences'} ${toDisplay(row.consensus, scale).toFixed(1)}` })} />} /> : null;
+        consensus: `${side} ${toDisplay(row.consensus, scale).toFixed(1)}` })} />} /> : null;
   return <>
-    <View style={styles.side}>
-      <SelectField label="Compare with" value={page.against} onChange={event => page.setAgainst(event.target.value)} palette={palette}
-        options={agreementSides.map(side => ({ value: side.key, label: side.label }))} />
+    <Curves data={data} scale={scale} palette={palette} Rail={Rail} Menu={Menu} />
+    <View style={styles.section}>
+      <StatisticsSectionHeading title="Where You Differ" icon="pulse" tint={palette.link} palette={palette}
+        subtitle={`Your average beside ${name}, and the titles behind it.`}
+        menu={<Menu id="agreement-side" label={side} accessibilityLabel={`Compare with: ${side}`} compact align="end" closeLabel="Close" palette={palette}
+          items={agreementSides.map(item => ({ value: item.key, label: item.label, checked: item.key === page.against,
+            onPress: () => page.setAgainst(item.key) }))} />} />
+      {summary.count ? <GroupColumns>
+        <RowGroup title={byType ? 'Overall' : undefined} variant="inset" palette={palette} headingLevel={3}>
+          <GroupedRow label={`You vs ${name}`} value={versus(summary)} palette={palette} />
+          <GroupedRow label="Within 10% of each other" value={`${count(summary.close)} of ${count(summary.count)}`} palette={palette} />
+          <GroupedRow label="Titles compared" value={`${count(summary.count)} of ${count(data.rated)} rated`} palette={palette} />
+        </RowGroup>
+        {byType ? <RowGroup title="By media type" variant="inset" palette={palette} headingLevel={3}>
+          {data.types.map(type => <GroupedRow key={type.media_type} label={type.label} palette={palette}
+            detail={`${count(type.count)} ${type.count === 1 ? 'title' : 'titles'}`} value={versus(type)} />)}
+        </RowGroup> : null}
+      </GroupColumns> : <PageState state="empty" palette={palette} empty={{ title: `Nothing to compare with ${name}`,
+        body: page.against === 'critics' ? 'Only games have critic scores in Floppy.' : 'None of these titles have a rating from audiences.' }} />}
     </View>
     {summary.count ? <>
-      <PageSection title={lead} palette={palette} copy={page.against === 'critics' ? 'Only games have critic scores in Floppy.' : undefined}>
-        <Spreads data={data} others={page.against === 'critics' ? 'Critics' : 'Audiences'} scale={scale} palette={palette} Rail={Rail} />
-        <GroupColumns>
-          <RowGroup title={byType ? 'Overall' : undefined} variant="inset" palette={palette} headingLevel={3}>
-            <GroupedRow label="Average difference" value={signed(gap)} palette={palette} />
-            <GroupedRow label={toDisplay(1, scale) === 1 ? 'Within 1 point' : `Within ${toDisplay(1, scale)} points`}
-              value={`${summary.close_percent}%`} palette={palette} />
-            <GroupedRow label="Titles compared" value={`${count(summary.count)} of ${count(data.rated)} rated`} palette={palette} />
-          </RowGroup>
-          {byType ? <RowGroup title="By media type" variant="inset" palette={palette} headingLevel={3}>
-            {data.types.map(type => <GroupedRow key={type.media_type} label={type.label} palette={palette}
-              detail={`${count(type.count)} ${type.count === 1 ? 'title' : 'titles'}`} value={signed(toDisplay(type.difference, scale))} />)}
-          </RowGroup> : null}
-        </GroupColumns>
-      </PageSection>
-      {shelf(`You rated higher than ${people}`, data.higher)}
-      {shelf(`You rated lower than ${people}`, data.lower)}
+      {shelf(`You rated higher than ${name}`, data.higher)}
+      {shelf(`You rated lower than ${name}`, data.lower)}
       {shelf('Common ground', data.aligned)}
-    </> : <PageState state="empty" palette={palette} onEmptyAction={page.allTime} empty={{
-      title: 'Nothing to compare yet',
-      body: page.against === 'critics' ? 'Rate some games with critic scores to see how you compare.'
-        : 'Rate some titles that other people have rated to see how you compare.',
-      actionLabel: page.toolbar.range.selected === 'All Time' ? undefined : text.allTime,
-    }} />}
+    </> : null}
   </>;
 }
 
@@ -190,7 +212,7 @@ export function RatingsPageView({
     <Tabs label={text.title} items={ratingTabs} selected={tab} onSelect={page.setTab} palette={palette} />
     {page.coverageFailed ? <PageState state="error" palette={palette} onRetry={page.refresh}
       error={{ title: 'Your rating coverage could not load', body: 'Please try again.' }} /> : null}
-    {tab === 'agreement' ? <Agreement page={page} palette={palette} text={text} Rail={Rail} />
+    {tab === 'agreement' ? <Agreement page={page} palette={palette} text={text} Rail={Rail} Menu={Menu} />
       : <Titles page={page} palette={palette} text={text} mobileGridLayout={mobileGridLayout} />}
   </View>;
 }
@@ -199,5 +221,5 @@ const styles = StyleSheet.create({
   root: { gap: 20, minWidth: 0 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   more: { alignItems: 'center', gap: 8 },
-  side: { maxWidth: 280 },
+  section: { gap: 14, minWidth: 0 },
 });

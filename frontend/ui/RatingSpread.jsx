@@ -4,31 +4,37 @@ import { RowGroup } from './GroupedRows';
 import { scoreLabel } from './ratingSessionModel';
 import { BAR_FADED, Insight, TrendBars } from './StatisticsActivity';
 
-const titles = value => `${value} ${value === 1 ? 'title' : 'titles'}`;
-
-/** Your rating distribution, with the other side's as faded bars behind it. Both count the same titles. */
-export function RatingSpread({ title, yours, theirs, others, scale, palette }) {
+/** One rating distribution, with another as faded bars behind it when there is one to compare.
+    `headline` and `sentence` say what it shows; they default to the most common rating. */
+export function RatingSpread({ title, bright, faded, headline, sentence, empty, scale, palette }) {
   const [active, setActive] = useState(null);
+  if (empty) {
+    return <RowGroup title={title} palette={palette} variant="inset">
+      <View style={styles.empty}><Text style={[styles.emptyText, { color: palette.textMuted }]}>{empty}</Text></View>
+    </RowGroup>;
+  }
   const color = palette.ratingStar || '#facc15';
-  const bars = yours.map((value, index) => {
+  const say = index => [bright, faded].filter(Boolean).map(side => `${side.label.toLowerCase()} ${side.counts[index]}`).join(', ');
+  const bars = bright.counts.map((value, index) => {
     const name = scoreLabel(index, scale).replace(/\.0$/, '');
-    return { name, short: name, value, behind: theirs[index] || 0,
-      accessibilityLabel: `Around ${name}: you ${value}, ${others.toLowerCase()} ${theirs[index] || 0}` };
+    return { name, short: name, value, ...(faded ? { behind: faded.counts[index] } : {}), accessibilityLabel: `Around ${name}: ${say(index)}` };
   });
   const leader = bars.reduce((best, bar, index) => (bar.value > bars[best].value ? index : best), 0);
-  const picked = bars[active];
+  const total = bright.counts.reduce((sum, value) => sum + value, 0);
   const key = (label, opacity) => <View style={styles.key}>
     <View style={[styles.swatch, { backgroundColor: color, opacity }]} />
     <Text style={[styles.keyText, { color: palette.textSecondary }]}>{label}</Text>
   </View>;
   return <RowGroup title={title} palette={palette} variant="inset">
     <View style={styles.body}>
-      <Insight large headline={`${bars[leader].name} / ${scale.max}`} color={palette.light ? '#805600' : color} palette={palette}
-        sentence={picked ? `Around ${picked.name}: you ${picked.value}, ${others.toLowerCase()} ${picked.behind}.`
-          : `Your most common rating, with ${titles(bars[leader].value)}.`} />
+      <Insight large headline={headline || `${bars[leader].name} / ${scale.max}`} color={palette.light ? '#805600' : color} palette={palette}
+        sentence={active != null ? `Around ${bars[active].name}: ${say(active)}.`
+          : sentence || 'Your most common rating.'} />
       <TrendBars bars={bars} leader={leader} active={active} onPick={setActive} color={color}
-        palette={palette} labelWidth={28} labelEvery={slot => (slot < 24 ? 2 : 1)} testID="rating-spread-bar" />
-      <View style={styles.legend}>{key('You', 1)}{key(others, BAR_FADED)}</View>
+        solid palette={palette} labelWidth={28} labelEvery={slot => (slot < 24 ? 2 : 1)} testID="rating-spread-bar" />
+      <View style={styles.legend}>{key(bright.label, 1)}{faded ? key(faded.label, BAR_FADED) : null}
+        <Text style={[styles.keyText, styles.total, { color: palette.textMuted }]}>{`${total} ${total === 1 ? 'title' : 'titles'}`}</Text>
+      </View>
     </View>
   </RowGroup>;
 }
@@ -36,8 +42,12 @@ export function RatingSpread({ title, yours, theirs, others, scale, palette }) {
 const styles = StyleSheet.create({
   // RowGroup pads the sides.
   body: { paddingVertical: 14, gap: 14 },
+  // As tall as a card with a chart, so a row of cards keeps one height.
+  empty: { minHeight: 288, alignItems: 'center', justifyContent: 'center', padding: 16 },
+  emptyText: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 6 },
   key: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   swatch: { width: 11, height: 11, borderRadius: 3 },
   keyText: { fontSize: 12, lineHeight: 16 },
+  total: { marginLeft: 'auto' },
 });

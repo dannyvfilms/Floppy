@@ -7,7 +7,7 @@ import { GroupedRow, RowGroup } from './GroupedRows';
 import { MediaCard } from './MediaCard';
 import { NumberPickerRow, NumberStepper } from './NumberPickerRow';
 import { Rail as SharedRail } from './Rail';
-import { RatingComparison } from './RatingComparison';
+import { ForgetAnswer, RatingComparison } from './RatingComparison';
 import { RatingStars } from './RatingStars';
 import { actionIcons } from './actionIcons';
 import { ratingCardModel } from './cardModels';
@@ -30,7 +30,8 @@ export const ratingSessionLabels = {
   overall: 'Set it yourself',
   calculated: 'Use calculated',
   question: 'Which did you like more?',
-  pick: 'This one',
+  more: 'This one',
+  less: 'That one',
   same: 'About the same',
   adjust: 'Adjust',
   forget: "Don't remember",
@@ -38,6 +39,10 @@ export const ratingSessionLabels = {
 
 const REFERENCE_WIDTH = 110;
 const SIDE_BY_SIDE = 760;
+const WIDE_BODY = 900;
+const STAR = 28;
+// Room for the facts and the overall score beside the parts.
+const SUMMARY_WIDTH = 170;
 
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 
@@ -72,23 +77,33 @@ function ScoreEditor({ state, palette, text, renderStar, compact }) {
   </View>;
 }
 
-/** The custom scale beside the artwork: the result first, as for a single score, then a plain line for each part. */
-function CriteriaColumns({ state, palette, text, renderStar, showActive }) {
+/** How wide the lines of a custom scale are: name, control, number. */
+function partsWidth(criteria) {
+  const control = Math.max(...criteria.map(item => (usesStars(item) ? Number(item.max) * STAR + 44 : 170)));
+  return 24 + 110 + 16 + control;
+}
+
+/** The custom scale beside the artwork: the facts and the result in one column, a plain line for each part in the next.
+    One part, or too little room, stacks them. */
+function CriteriaColumns({ state, palette, text, renderStar, showActive, facts: known, columns }) {
   const { scale, draft, score } = state;
   const manual = Boolean(draft.score_is_manual);
   const [setting, setSetting] = useState(false);
   const own = setting || manual;
-  return <View style={styles.columns}>
-    <View style={styles.result}>
-      {own ? <NumberStepper label={text.rating} min={0} max={10} step={0.5} value={score ?? ''} palette={palette}
-        onChange={next => state.change(setOverall(draft, next === '' ? null : next, scale))} />
-        : <Text accessibilityLiveRegion="polite" style={[styles.score, { color: score == null ? palette.textMuted : palette.text }]}>
-          {score == null ? text.notRated : `${formatResult(score)} / 10`}
-        </Text>}
-      <Button label={own ? text.calculated : text.overall} tone="surface" palette={palette} onPress={() => {
-        if (manual) state.change(setOverall(draft, null, scale));
-        setSetting(!own);
-      }} />
+  return <View style={columns ? styles.columnsWide : styles.columns}>
+    <View style={columns ? styles.summary : styles.summaryStacked}>
+      {known}
+      <View style={styles.result}>
+        {own ? <NumberStepper label={text.rating} min={0} max={10} step={0.5} value={score ?? ''} palette={palette}
+          onChange={next => state.change(setOverall(draft, next === '' ? null : next, scale))} />
+          : <Text accessibilityLiveRegion="polite" style={[styles.score, { color: score == null ? palette.textMuted : palette.text }]}>
+            {score == null ? text.notRated : `${formatResult(score)} / 10`}
+          </Text>}
+        <Button label={own ? text.calculated : text.overall} tone="surface" palette={palette} onPress={() => {
+          if (manual) state.change(setOverall(draft, null, scale));
+          setSetting(!own);
+        }} />
+      </View>
     </View>
     <View style={styles.parts}>
       {scale.custom.criteria.map((criterion, index) => {
@@ -99,9 +114,9 @@ function CriteriaColumns({ state, palette, text, renderStar, showActive }) {
         return <View key={criterion.id} style={[styles.part, active && { backgroundColor: palette.surfaceMuted }]}>
           <Text numberOfLines={2} style={[styles.partName, { color: palette.text }]}>{criterion.name}</Text>
           {usesStars(criterion) ? <>
-            <View style={{ width: Number(criterion.max) * 34 }}>
+            <View style={{ width: Number(criterion.max) * STAR }}>
               <Stars renderStar={renderStar} criterion={criterion} label={criterion.name} value={value === '' ? null : Number(value)}
-                size={26} palette={active ? { ...palette, surfaceMuted: palette.border } : palette} onSelect={set} />
+                size={22} palette={active ? { ...palette, surfaceMuted: palette.border } : palette} onSelect={set} />
             </View>
             <Text style={[styles.partValue, { color: palette.textSecondary }]}>{value === '' ? '' : formatScore(Number(value))}</Text>
           </> : <NumberStepper label={criterion.name} min={criterion.min} max={criterion.max} step={criterionStep(criterion)}
@@ -204,18 +219,26 @@ export function RatingSession({
 
   const detail = [facts(row), row.consumed_at && `Finished ${dayLabel(row.consumed_at)}`,
     row.score != null && `Rated ${scoreLabel(row.score, scale)}${row.rated_at ? ` on ${dayLabel(row.rated_at)}` : ''}`].filter(Boolean);
+  const beside = wide && Boolean(scale.custom);
+  const room = Math.min((available || viewport) - artWidth - 28, WIDE_BODY);
+  const columns = beside && scale.custom.criteria.length > 1 && room >= partsWidth(scale.custom.criteria) + SUMMARY_WIDTH + 28;
+  // Beside the artwork every line counts, so stacked facts share one.
+  const lines = beside && !columns ? [detail.join(' · ')] : detail;
+  const details = <View>{lines.map(line => <Text key={line} style={[styles.copy, { color: palette.textMuted }]}>{line}</Text>)}</View>;
   const heading = <View style={styles.heading}>
     <PageHeading title={row.title} palette={palette} titleStyle={wide ? undefined : styles.compactTitle} />
     {row.subtitle ? <Text style={[styles.subtitle, { color: palette.textSecondary }]}>{row.subtitle}</Text> : null}
-    {detail.map(line => <Text key={line} style={[styles.copy, { color: palette.textMuted }]}>{line}</Text>)}
+    {beside ? null : details}
   </View>;
   const comparing = state.mode === 'compare';
+  const size = comparisonSize({ width: available || viewport - 32, height });
   const settled = !comparing || state.compare.status === 'done';
   const actions = <>
     <View style={[styles.actions, comparing && styles.centered]}>
       {settled ? <Button label={state.unchanged ? text.keep : text.confirm} size="lg" palette={palette}
         disabled={state.score == null} onPress={state.confirm} /> : null}
       {comparing && settled ? <Button label={text.adjust} tone="surface" size="lg" palette={palette} onPress={state.adjust} /> : null}
+      {comparing && !settled && !size.wide && state.compare.status !== 'none' ? <ForgetAnswer state={state} text={text} palette={palette} /> : null}
       <Button label={text.skip} tone="surface" size="lg" palette={palette} onPress={state.skip} />
       {undo}
     </View>
@@ -223,7 +246,8 @@ export function RatingSession({
   </>;
   const editor = <View style={styles.editor}>
     {!scale.custom ? <ScoreEditor renderStar={renderStar} state={state} palette={palette} text={text} compact={!wide} />
-      : wide ? <CriteriaColumns key={row.id} state={state} palette={palette} text={text} renderStar={renderStar} showActive={Boolean(keyboardHint)} />
+      : wide ? <CriteriaColumns key={row.id} state={state} palette={palette} text={text} renderStar={renderStar} showActive={Boolean(keyboardHint)}
+        facts={details} columns={columns} />
         : <CriteriaRows key={row.id} state={state} palette={palette} text={text} renderWheel={renderWheel} renderStar={renderStar} />}
     {actions}
   </View>;
@@ -242,10 +266,9 @@ export function RatingSession({
     <Tabs label={text.mode} selected={state.mode} onSelect={state.chooseMode} palette={palette}
       items={[{ key: 'direct', label: text.direct }, { key: 'compare', label: text.compare }]} />
     {comparing ? <>
-      <RatingComparison state={state} text={text} palette={palette} facts={facts}
-        size={comparisonSize({ width: available || viewport - 32, height })} />
+      <RatingComparison state={state} text={text} palette={palette} facts={facts} size={size} />
       {actions}
-    </> : wide ? <View style={styles.wide}>{art}<View style={styles.wideBody}>{heading}{editor}</View></View>
+    </> : wide ? <View style={styles.wide}>{art}<View style={[styles.wideBody, beside ? styles.wideBeside : { maxWidth: 640 }]}>{heading}{editor}</View></View>
       : <><View style={styles.narrow}>{art}<View style={styles.narrowHeading}>{heading}</View></View>{editor}</>}
     {!comparing ? <References state={state} palette={palette} Rail={Rail} newTab={newTab} onOpen={onOpen} /> : null}
   </View>;
@@ -255,7 +278,8 @@ const styles = StyleSheet.create({
   root: { gap: 20, minWidth: 0 },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   wide: { flexDirection: 'row', gap: 28, alignItems: 'flex-start' },
-  wideBody: { flex: 1, minWidth: 0, gap: 20, maxWidth: 640 },
+  wideBody: { flex: 1, minWidth: 0, gap: 20 },
+  wideBeside: { maxWidth: WIDE_BODY, gap: 10 },
   narrow: { flexDirection: 'row', gap: 14, alignItems: 'flex-start' },
   narrowHeading: { flex: 1, minWidth: 0 },
   heading: { gap: 4, minWidth: 0 },
@@ -269,11 +293,14 @@ const styles = StyleSheet.create({
   criteria: { gap: 12 },
   criterionStars: { width: '100%', paddingBottom: 8 },
   columns: { gap: 14 },
+  columnsWide: { flexDirection: 'row', alignItems: 'flex-start', gap: 28 },
+  summary: { flex: 1, minWidth: 0, maxWidth: 260, gap: 14 },
+  summaryStacked: { gap: 10 },
   result: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 16, minHeight: 40 },
   // Out by its own padding, so the names line up with the score above.
   parts: { gap: 2, marginLeft: -12, alignSelf: 'flex-start' },
-  part: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 48, paddingHorizontal: 12, borderRadius: 8 },
-  partName: { width: 130, fontSize: 16, lineHeight: 21, fontWeight: '600' },
+  part: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 44, paddingHorizontal: 12, borderRadius: 8 },
+  partName: { width: 110, fontSize: 16, lineHeight: 21, fontWeight: '600' },
   partValue: { minWidth: 28, fontSize: 16, lineHeight: 21, fontVariant: ['tabular-nums'] },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   centered: { justifyContent: 'center' },

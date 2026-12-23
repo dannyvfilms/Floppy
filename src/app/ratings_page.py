@@ -722,25 +722,43 @@ def _spread(scores):
     return counts
 
 
+def _share(scores):
+    """Return the average of 0-10 scores as a whole percentage of the scale."""
+    return round(float(sum(scores)) * 10 / len(scores))
+
+
 def _agreement_summary(pairs):
-    differences = [entry.score - other for entry, other in pairs]
-    count = len(differences)
-    if not count:
-        return {
-            "count": 0,
-            "difference": None,
-            "close_percent": None,
-            "yours": [],
-            "theirs": [],
-        }
+    """Compare two sets of scores for the same titles.
+
+    Averages are whole percentages, and the difference is taken from them, so
+    the numbers on screen always add up.
+    """
+    if not pairs:
+        return {"count": 0}
+    yours = _share([entry.score for entry, _other in pairs])
+    theirs = _share([other for _entry, other in pairs])
     return {
-        "count": count,
-        "difference": round(sum(differences) / count, 1),
-        "close_percent": round(
-            sum(abs(value) <= CLOSE for value in differences) * 100 / count
-        ),
-        "yours": _spread(entry.score for entry, _other in pairs),
-        "theirs": _spread(other for _entry, other in pairs),
+        "count": len(pairs),
+        "yours_percent": yours,
+        "theirs_percent": theirs,
+        "difference": yours - theirs,
+        "close": sum(abs(entry.score - other) <= CLOSE for entry, other in pairs),
+    }
+
+
+def _agreement_chart(entries, pairs):
+    """Return the viewer's own spread, and theirs beside each other side's."""
+    return {
+        "count": len(entries),
+        "spread": _spread(entry.score for entry in entries),
+        **{
+            name: {
+                **_agreement_summary(found),
+                "yours": _spread(entry.score for entry, _other in found),
+                "theirs": _spread(other for _entry, other in found),
+            }
+            for name, found in pairs.items()
+        },
     }
 
 
@@ -778,12 +796,31 @@ def build_agreement(user, scope, *, against="audience"):
         return [{**row, "consensus": round(by_id[row["id"]], 1)} for row in shown]
 
     types = []
+    charts = [{"key": "all", "label": "All Media", **_agreement_chart(rated, pairs)}]
     for media_type in scope.media_types:
+        mine = [entry for entry in rated if entry.media_type == media_type]
+        if not mine:
+            continue
+        label = str(media_type_readable_plural(media_type))
+        charts.append(
+            {
+                "key": media_type,
+                "label": label,
+                **_agreement_chart(
+                    mine,
+                    {
+                        name: [
+                            pair for pair in found if pair[0].media_type == media_type
+                        ]
+                        for name, found in pairs.items()
+                    },
+                ),
+            }
+        )
         summary = _agreement_summary(
             [pair for pair in chosen if pair[0].media_type == media_type]
         )
         if summary["count"]:
-            label = str(media_type_readable_plural(media_type))
             types.append({"media_type": media_type, "label": label, **summary})
     return {
         "against": against,
@@ -791,6 +828,7 @@ def build_agreement(user, scope, *, against="audience"):
         "available": {name: len(found) for name, found in pairs.items()},
         "summary": _agreement_summary(chosen),
         "types": types,
+        "charts": charts,
         "higher": rows([entry for entry in reversed(ranked) if gap[id(entry)] > CLOSE]),
         "lower": rows([entry for entry in ranked if gap[id(entry)] < -CLOSE]),
         "aligned": rows(

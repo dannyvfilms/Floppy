@@ -30,6 +30,12 @@ function Range({ low, high, scale, palette }) {
   </View>;
 }
 
+/** Passes on the title being compared with, not on the one being rated. The session places it on a phone. */
+export function ForgetAnswer({ state, text, palette, width }) {
+  return <Button label={text.forget} tone="ghost" size="lg" width={width} palette={quiet(palette)}
+    disabled={state.compare.status !== 'asking'} onPress={() => state.answer('skip')} />;
+}
+
 /** Two titles, and a tap on the better one. `size` is the space and shape the session measured. */
 export function RatingComparison({ state, text, palette, facts, size }) {
   const { compare, row, scale } = state;
@@ -73,27 +79,40 @@ export function RatingComparison({ state, text, palette, facts, size }) {
 
   const { anchor } = compare;
   const ready = compare.status === 'asking';
+  // Three answers share one line on a phone.
+  const answerPadding = wide ? undefined : 8;
+  const pick = (item, value) => <Button label={text[value]} accessibilityLabel={`${text[value]}: ${item.title}`} tone="surface" size="lg"
+    width="full" paddingX={answerPadding} palette={palette} disabled={!ready} onPress={() => state.answer(value)} />;
   const side = (item, value, note) => <View style={{ width: size.poster, gap: 10, opacity: ready ? 1 : 0.6 }}>
     {card(item, size.poster, { onPress: ready ? () => state.answer(value) : undefined,
       scoreText: item === row ? '' : scoreLabel(item.score, scale) })}
     <Text numberOfLines={1} style={[styles.copy, styles.centered, { color: palette.textMuted }]}>{note}</Text>
-    <Button label={text.pick} accessibilityLabel={`${text.pick}: ${item.title}`} tone="surface" size="lg" width="full"
-      palette={palette} disabled={!ready} onPress={() => state.answer(value)} />
+    {wide ? pick(item, value) : null}
   </View>;
-  const between = <View style={wide ? styles.middle : styles.below}>
-    {[['same', text.same, 'surface', palette], ['skip', text.forget, 'ghost', quiet(palette)]].map(([value, label, tone, colors]) =>
-      <Button key={value} label={label} tone={tone} size="lg" width="full" palette={colors} disabled={!ready} onPress={() => state.answer(value)} />)}
-    <Range low={compare.low} high={compare.high} scale={scale} palette={palette} />
-  </View>;
+  const same = <Button label={text.same} tone="surface" size="lg" width="full" paddingX={answerPadding} palette={palette}
+    disabled={!ready} onPress={() => state.answer('same')} />;
+  const range = <Range low={compare.low} high={compare.high} scale={scale} palette={palette} />;
   return <View style={styles.stage}>
     {heading(text.question, palette)}
     <View style={[styles.pair, { gap: wide ? GAP : 12 }]}>
       {side(row, 'more', facts(row) || ' ')}
-      {wide ? between : null}
+      {wide ? <View style={styles.middle}>
+        {same}
+        <ForgetAnswer state={state} text={text} palette={palette} width="full" />
+        {range}
+      </View> : null}
       {anchor ? side(anchor, 'less', facts(anchor) || ' ')
         : <View style={{ width: size.poster, aspectRatio: 2 / 3, borderRadius: 8, backgroundColor: palette.surfaceMuted }} />}
     </View>
-    {wide ? null : between}
+    {wide ? null : <View style={styles.below}>
+      {/* The three answers in the order they sit on screen, on one line. */}
+      <View style={styles.answers}>
+        <View style={styles.answer}>{pick(row, 'more')}</View>
+        <View style={styles.answerSame}>{same}</View>
+        <View style={styles.answer}>{anchor ? pick(anchor, 'less') : null}</View>
+      </View>
+      {range}
+    </View>}
   </View>;
 }
 
@@ -105,6 +124,9 @@ const styles = StyleSheet.create({
   pair: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center' },
   middle: { width: MIDDLE, alignSelf: 'center', gap: 6 },
   below: { width: '100%', maxWidth: 420, gap: 4 },
+  answers: { flexDirection: 'row', gap: 8 },
+  answer: { flex: 1, minWidth: 0 },
+  answerSame: { flexShrink: 0 },
   result: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   range: { alignSelf: 'stretch', alignItems: 'center', gap: 8, marginTop: 8 },
   track: { width: '100%', maxWidth: 420, height: 6, borderRadius: 3, overflow: 'hidden' },
