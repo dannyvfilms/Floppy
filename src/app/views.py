@@ -319,6 +319,7 @@ from app.providers import (
     services,
     tmdb,
 )
+from app.quick_dates import quick_progress_time
 from app.save_views import (
     episode_bulk_save,
     episode_drop,
@@ -907,6 +908,10 @@ def progress_edit(request, media_type, instance_id):
                 increase_kwargs["watch_operation_id"] = request.POST.get(
                     "watch_operation_id"
                 )
+            media.quick_time = quick_progress_time(
+                request.headers.get("X-Timezone"),
+                keep_instant=False,
+            )
             media.increase_progress(**increase_kwargs)
         except ValidationError:
             return HttpResponseBadRequest("Invalid watch operation")

@@ -95,6 +95,8 @@
             // token, so htmx-driven POSTs don't depend on a native form's
             // hidden input surviving DOM insertion/serialization.
             event.detail.headers["X-CSRFToken"] = getCookie("csrftoken");
+            // Lets quick progress buttons date entries by this device's day.
+            event.detail.headers["X-Timezone"] = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
             const path = event.detail && event.detail.path ? event.detail.path : "";
             const needsModalCacheBust = (
