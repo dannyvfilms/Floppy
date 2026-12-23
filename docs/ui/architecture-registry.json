@@ -34,6 +34,7 @@
       "avoid": "Window-sized grids, handwritten status bar padding"
     },
     "group": {
+      "gallery": "group",
       "choose": "Use RowGroup once per related set. Lead with an identifying label. Put a value, disclosure or a single editing control at the trailing edge. Use GroupedSwitchRow only for a reversible binary value.",
       "check": "Try an unusually long value and larger type. A switch and its row must change state exactly once.",
       "search": ["manage episodes", "management", "form", "list", "section", "preferences"],
@@ -52,6 +53,7 @@
       "avoid": "Local row borders, raw TextInput or Switch, hand drawn checkmarks"
     },
     "selection": {
+      "gallery": "selection",
       "choose": "Choose one value with SelectField or GroupedSelectRow. Show the current value before opening. Use DropdownMenu with DropdownItem for commands. Separate destructive commands last. Follow the menu and selection layout contract in docs/architecture/ui-modernization.md for indicator, icon and trailing slots.",
       "check": "Open from the bottom row. Check current and disabled options, keyboard selection, nested Back and returning focus to the same trigger. Change and clear the value and confirm no label, icon or menu moves; search to no results and back.",
       "search": ["context menu", "radio", "checkbox", "more", "ellipsis", "sort", "filter"],
@@ -71,6 +73,7 @@
       "avoid": "Fixed anchors, radio Pressables, raw select"
     },
     "action": {
+      "gallery": "action",
       "choose": "Choose the committing verb first. Give one commit emphasis. Keep Cancel quiet. FormSaveBar is for persistent preferences. Pass theme tokens through, never sample colors.",
       "check": "Activate twice during a slow save. Verify one request, a spinner beside the retained or pending label (never a bare ellipsis), the original accessible name with busy state, and retry after completion.",
       "search": ["save", "add episode", "editor footer", "buttons", "actions"],
@@ -88,6 +91,7 @@
       "avoid": "Local styled footer, custom colors, small primary submit"
     },
     "confirmation": {
+      "gallery": "confirmation",
       "choose": "Prefer undo for reversible actions. For irreversible loss, name the object and consequence and offer a safe Cancel. ConfirmDialog uses destructive emphasis. Do not use it for routine success.",
       "check": "Cancel, Escape or Back must write nothing. During failure the object and draft must remain recoverable.",
       "search": ["delete", "remove", "removal", "confirmation dialog"],
@@ -122,6 +126,7 @@
       "avoid": "Separate media-specific tracking form"
     },
     "date": {
+      "gallery": "date",
       "choose": "Keep one active TrackDateRow panel in a grouped editor. Preserve local calendar days separately from timestamps. Use DateTimePicker only for standalone input.",
       "check": "Test clear versus untouched, locale order, midnight, daylight saving, seconds and reopening without mutation.",
       "search": ["add listen", "play", "calendar", "date picker", "time picker"],
@@ -139,6 +144,7 @@
       "avoid": "Raw date inputs, custom calendars, ISO text field"
     },
     "rating": {
+      "gallery": "rating",
       "choose": "Use RatingStars for direct scoring and a criteria sheet only when the scale requires detail. Show units. Keep display scale separate from persisted score.",
       "check": "Check half steps, repeat to clear, zero, required criteria and cancellation with the original score intact.",
       "owners": {
@@ -158,6 +164,7 @@
       "avoid": "Local stars or numeric keyboard as a picker"
     },
     "markdown": {
+      "gallery": "markdown",
       "choose": "Compose MarkdownNotes with the platform Preview renderer. Keep Write, Preview and formatting together. Retain selection and draft on mode changes.",
       "check": "Edit a range with the keyboard open. Check the last formatting action, empty preview, long notes and return to Write.",
       "search": ["private notes", "formatting", "editor"],
@@ -205,6 +212,7 @@
       "avoid": "Cloned card, full-window width"
     },
     "feedback": {
+      "gallery": "feedback",
       "choose": "Use FormError near the correction and FormStatus for progress or completion. Show an empty explanation only after success. Keep existing content during refresh.",
       "check": "Hear the error once, retry after a failure and verify the same draft. Check loading, zero results and denied access separately.",
       "owners": {
@@ -223,6 +231,41 @@
     }
   },
   "universal": {
+    "frontend/ui/InteractionGallery.jsx": {
+      "components": [
+        "InteractionGallery"
+      ],
+      "register": "FORM-CONTROLS",
+      "design": {
+        "kind": "composition",
+        "families": [
+          "group",
+          "selection",
+          "rating",
+          "markdown",
+          "date",
+          "action",
+          "confirmation",
+          "feedback",
+          "navigation"
+        ],
+        "reuse": "Button, GroupedRow, SelectField, RatingStars, MarkdownNotes, TrackDateRow, ConfirmDialog and FormStatus shown with local values and no styling of their own."
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280 and 390 px in the dashboard's Components tab (2026-12-21): menu, confirmation, validation, dark and light."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo cover screen (2026-12-21): family picker, buttons, grouped rows and confirmation."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Reworked 2026-12-21, not yet run in Expo Go."
+        }
+      }
+    },
     "frontend/ui/ReviewShareFields.jsx": {
       "components": [
         "ReviewShareFields"
@@ -7981,6 +8024,10 @@
     }
   },
   "web_adapters": {
+    "frontend/ui/mountInteractionGallery.web.js": {
+      "register": "FORM-CONTROLS",
+      "purpose": "Mount one family's live examples in the Expo dashboard with browser theme tokens, icons and Markdown preview."
+    },
     "frontend/ui/mountCreateEntryScore.jsx": {
       "register": "RATING",
       "purpose": "Mount the shared numeric stepper for the manual entry form and retain native number validation and form submission.",
