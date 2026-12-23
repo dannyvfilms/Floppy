@@ -51,8 +51,9 @@ PLAYING_STATUS_COMPLETED = 3
 # Minimum play position (seconds) considered meaningful listening progress.
 MIN_SIGNIFICANT_PLAY_SECONDS = 60
 
-# History entries within this many seconds of each other are treated as duplicates.
-DUPLICATE_HISTORY_WINDOW_SECONDS = 300
+# A listening time older than this is not turned into a sitting: it is history
+# from before anyone was watching, not progress just made.
+SITTING_MAX_AGE = timedelta(hours=48)
 
 # Timestamps larger than this are assumed to be milliseconds, not seconds, since epoch.
 EPOCH_MS_THRESHOLD = 1_000_000_000_000
@@ -248,16 +249,22 @@ def importer(identifier, user, mode):
 class PocketCastsImporter:
     """Class to handle importing user podcast data from Pocket Casts."""
 
-    def __init__(self, user, mode):
+    def __init__(self, user, mode, *, preload=True):
         """Initialize the importer with user details and mode.
 
         Args:
             user: Django user object to import data for
             mode (str): Import mode ("new" or "overwrite")
+            preload: Read the whole library now. The listening check passes
+                False and reads only the episodes it was told were heard.
         """
         self.user = user
         self.mode = mode
         self.warnings = []
+        # Episode UUID -> when it was last playing, from the listening history.
+        self.listened_at = {}
+        # (episode UUID, position before, position now) for the sittings.
+        self.positions = []
 
         try:
             self.account = user.pocketcasts_account
@@ -323,7 +330,11 @@ class PocketCastsImporter:
 
         # Allow import even if connection_broken - we'll attempt refresh/login in _ensure_valid_token
 
-        self.existing_media = helpers.get_existing_media(user)
+        self.existing_media = (
+            helpers.get_existing_media(user)
+            if preload
+            else defaultdict(lambda: defaultdict(dict))
+        )
         # Capture last sync so we can anchor inferred completion times to this window
         self.previous_sync_at = self.account.last_sync_at
         self.to_delete = defaultdict(lambda: defaultdict(set))
@@ -343,24 +354,25 @@ class PocketCastsImporter:
         self._last_completion_anchor_used = False
 
         # Track existing podcasts to calculate deltas
-        # Use Sources.POCKETCASTS.value for consistency with lookup keys
         self.existing_podcasts = {}
-        for podcast in (
-            Podcast.objects.filter(user=user)
-            .select_related("item", "episode", "show")
-            .order_by("-created_at")
-        ):
-            if podcast.item.source != Sources.POCKETCASTS.value:
-                continue
-            key = (podcast.item.media_id, Sources.POCKETCASTS.value)
-            if key not in self.existing_podcasts:
-                self.existing_podcasts[key] = podcast
+        if preload:
+            self._index_existing_podcasts(Podcast.objects.filter(user=user))
 
         logger.info(
             "Initialized Pocket Casts importer for user %s with mode %s",
             user.username,
             mode,
         )
+
+    def _index_existing_podcasts(self, podcasts):
+        """Key the newest Pocket Casts tracker of each episode by its UUID."""
+        for podcast in podcasts.select_related("item", "episode", "show").order_by(
+            "-created_at"
+        ):
+            if podcast.item.source != Sources.POCKETCASTS.value:
+                continue
+            key = (podcast.item.media_id, Sources.POCKETCASTS.value)
+            self.existing_podcasts.setdefault(key, podcast)
 
     def import_data(self):
         """Import user's Pocket Casts history."""
@@ -384,6 +396,8 @@ class PocketCastsImporter:
             for podcast in podcast_list_data.get("podcasts", [])
             if podcast.get("uuid")
         }
+
+        self._load_listening_history()
 
         sync_window_end = timezone.now()
         sync_window_start = self.account.last_sync_at or (
@@ -553,7 +567,11 @@ class PocketCastsImporter:
                         and significant_progress
                     ) or (duration > 0 and played_up_to >= duration - epsilon)
 
-                    if is_completed and published:
+                    if (
+                        is_completed
+                        and published
+                        and episode_uuid not in self.listened_at
+                    ):
                         new_completed_podcasts.append(
                             (episode_data, duration, published)
                         )
@@ -632,23 +650,6 @@ class PocketCastsImporter:
                             published_date,
                             duration_seconds,
                         )
-                        # Update pending history timestamp to inferred date for this episode
-                        if hasattr(self, "_pending_history"):
-                            updated_history = []
-                            for (
-                                ep_uuid,
-                                delta_seconds,
-                                history_timestamp,
-                            ) in self._pending_history:
-                                if ep_uuid == episode_uuid:
-                                    updated_history.append(
-                                        (ep_uuid, delta_seconds, inferred_date)
-                                    )
-                                else:
-                                    updated_history.append(
-                                        (ep_uuid, delta_seconds, history_timestamp)
-                                    )
-                            self._pending_history = updated_history
                         break
 
         # The ratio here is the evidence a Docker session needs: on a settled
@@ -686,38 +687,8 @@ class PocketCastsImporter:
             msg = "Pocket Casts import could not sync any subscribed shows."
             raise MediaImportError(msg)
 
-        # Cleanup and bulk create
-        helpers.cleanup_existing_media(self.to_delete, self.user)
-        helpers.bulk_create_media(self.bulk_media, self.user)
-
-        # Record history for newly created podcasts
-        if hasattr(self, "_pending_history"):
-            # Deduplicate by episode_uuid; keep first entry for each uuid
-            seen_uuids = set()
-            deduped_history = []
-            for entry in self._pending_history:
-                if entry[0] not in seen_uuids:
-                    seen_uuids.add(entry[0])
-                    deduped_history.append(entry)
-            for episode_uuid, delta_seconds, history_timestamp in deduped_history:
-                # Reload podcast from DB after bulk create
-                podcasts = Podcast.objects.filter(
-                    user=self.user,
-                    item__media_id=episode_uuid,
-                    item__source=Sources.POCKETCASTS.value,
-                )
-                if not podcasts.exists():
-                    logger.warning(
-                        "Could not find podcast after bulk create for history recording: %s",
-                        episode_uuid,
-                    )
-                    continue
-                if podcasts.count() > 1:
-                    logger.warning(
-                        "Multiple Podcast records for episode %s; using first",
-                        episode_uuid,
-                    )
-                self._record_history(podcasts.first(), delta_seconds, history_timestamp)
+        self._apply_listening_times()
+        self._save_processed()
 
         # Update last sync time
         self.account.last_sync_at = timezone.now()
@@ -744,6 +715,196 @@ class PocketCastsImporter:
         )
 
         return imported_counts, "\n".join(self.warnings) if self.warnings else ""
+
+    def _load_listening_history(self, since=0):
+        """Read when episodes were last playing into ``self.listened_at``.
+
+        Returns the marker to send next time, or None when there was nothing to
+        read or it could not be read. Listening times are an extra: without
+        them the import still works, on estimated dates.
+        """
+        from integrations import pocketcasts_api
+
+        try:
+            reply = pocketcasts_api.get_listening_history(
+                self._get_access_token(), since=since
+            )
+        except pocketcasts_api.PocketCastsClientError as error:
+            logger.warning(
+                "Pocket Casts listening history unavailable for %s: %s",
+                self.user.username,
+                exception_summary(error),
+            )
+            return None
+        if reply is None:
+            return None
+        entries, server_modified = reply
+        for entry in entries:
+            self.listened_at[entry["episode"]] = entry["listened_at"]
+        self._history_entries = entries
+        return server_modified
+
+    def _apply_listening_times(self):
+        """Replace guessed finish dates with the real time, where it is known."""
+        if not self.listened_at:
+            return
+        guessed = Podcast.objects.filter(
+            user=self.user,
+            item__source=Sources.POCKETCASTS.value,
+            item__media_id__in=list(self.listened_at),
+            status=Status.COMPLETED.value,
+            is_end_date_inferred=True,
+        ).select_related("item")
+        for podcast in guessed:
+            listened = self.listened_at[podcast.item.media_id]
+            # Something published later than it was heard is a bad clock.
+            if podcast.item.release_datetime and listened < (
+                podcast.item.release_datetime
+            ):
+                continue
+            podcast.end_date = listened
+            podcast.is_end_date_inferred = False
+            podcast.save()
+
+    def _save_processed(self):
+        """Write what ``_process_episode`` collected, then the sittings."""
+        helpers.cleanup_existing_media(self.to_delete, self.user)
+        helpers.bulk_create_media(self.bulk_media, self.user)
+        self._record_sittings()
+
+    def _record_sittings(self):
+        """Keep each stretch of listening heard since the last look."""
+        from app.services import podcast_listening
+
+        oldest = timezone.now() - SITTING_MAX_AGE
+        for episode_uuid, incoming_uuid, before, position in self.positions:
+            listened = self.listened_at.get(incoming_uuid)
+            if not listened or listened < oldest or position <= before:
+                continue
+            podcast = (
+                Podcast.objects.filter(
+                    user=self.user,
+                    item__media_id=episode_uuid,
+                    item__source=Sources.POCKETCASTS.value,
+                )
+                .order_by("-created_at")
+                .first()
+            )
+            if not podcast:
+                continue
+            play = (
+                podcast.plays.filter(end_date__isnull=True).first()
+                or podcast.plays.order_by("-end_date").first()
+            )
+            if play:
+                podcast_listening.record_sitting(play, listened, position - before)
+        self.positions = []
+
+    def check_listening(self):
+        """Pick up recent listening without walking the whole library.
+
+        One request when nothing was heard. Otherwise one more for each show
+        that was, plus its public episode list only for an episode not yet
+        known here.
+        """
+        self._ensure_valid_token()
+        since = self.account.history_server_modified
+        self._history_entries = []
+        marker = self._load_listening_history(since=since)
+        if marker is None:
+            return 0
+
+        recent = timezone.now() - SITTING_MAX_AGE
+        by_show = defaultdict(list)
+        for entry in self._history_entries:
+            if entry["podcast"] and entry["listened_at"] >= recent:
+                by_show[entry["podcast"]].append(entry["episode"])
+
+        self._index_existing_podcasts(
+            Podcast.objects.filter(
+                user=self.user,
+                item__media_id__in=[uuid for ids in by_show.values() for uuid in ids],
+            )
+        )
+        for media_id, source in self.existing_podcasts:
+            self.existing_media[MediaTypes.PODCAST.value][source][media_id] = True
+
+        heard = 0
+        complete = True
+        for podcast_uuid, episode_uuids in by_show.items():
+            count = self._check_show(podcast_uuid, episode_uuids)
+            if count is None:
+                complete = False
+            else:
+                heard += count
+        self._apply_listening_times()
+        self._save_processed()
+
+        # A show that could not be read is asked about again next time.
+        if complete:
+            self.account.history_server_modified = marker
+            self.account.save(update_fields=["history_server_modified"])
+        return heard
+
+    def _check_show(self, podcast_uuid, episode_uuids):
+        """Process one show's recently heard episodes; None if unreadable."""
+        play_states = self._fetch_show_play_states(podcast_uuid)
+        if play_states is None:
+            return None
+        show = PodcastShow.objects.filter(podcast_uuid=podcast_uuid).first()
+        # A show not imported yet is left to the next full import, which has
+        # its title and artwork.
+        if show is None:
+            return 0
+        show_meta = {
+            "title": show.title,
+            "author": show.author,
+            "slug": show.slug,
+            "description": show.description,
+        }
+        known = {
+            episode.episode_uuid: episode
+            for episode in PodcastEpisode.objects.filter(
+                show=show, episode_uuid__in=episode_uuids
+            )
+        }
+        full_metadata = None
+        count = 0
+        for episode_uuid in episode_uuids:
+            play_state = play_states.get(episode_uuid)
+            if not play_state:
+                continue
+            episode = known.get(episode_uuid)
+            if episode:
+                metadata = {
+                    "uuid": episode_uuid,
+                    "title": episode.title,
+                    "slug": episode.slug,
+                    "published": episode.published.isoformat()
+                    if episode.published
+                    else "",
+                    "url": episode.audio_url,
+                    "file_type": episode.file_type,
+                    "duration": episode.duration,
+                    "type": episode.episode_type or "full",
+                    "season": episode.season_number,
+                    "number": episode.episode_number,
+                }
+            else:
+                if full_metadata is None:
+                    full_metadata = self._fetch_show_full_metadata(podcast_uuid)
+                if full_metadata is None:
+                    return None
+                metadata = full_metadata.get(episode_uuid)
+                if not metadata:
+                    continue
+            episode_data = self._build_episode_data(
+                play_state, metadata, podcast_uuid, show_meta
+            )
+            if self._has_listening_activity(episode_data):
+                self._process_episode(episode_data)
+                count += 1
+        return count
 
     def _disconnect_account(
         self, reason="Refresh token failed", clear_credentials=False
@@ -2576,6 +2737,8 @@ class PocketCastsImporter:
                     )
                 return
 
+            listened = self.listened_at.get(incoming_uuid)
+
             # Calculate progress delta and determine status
             if existing_podcast:
                 old_played_up_to = existing_podcast.played_up_to_seconds
@@ -2607,6 +2770,13 @@ class PocketCastsImporter:
                 )
             )
 
+            raw_position = episode_data.get("playedUpTo", 0) or 0
+            if duration_seconds:
+                raw_position = min(raw_position, duration_seconds)
+            self.positions.append(
+                (episode_uuid, incoming_uuid, old_played_up_to, raw_position)
+            )
+
             # If we already marked this episode completed, avoid re-counting plays
             already_completed = (
                 existing_podcast and existing_podcast.status == Status.COMPLETED.value
@@ -2632,6 +2802,9 @@ class PocketCastsImporter:
                 completion_date_is_inferred = True
 
             should_set_completion_date = new_status == Status.COMPLETED.value
+            # A real listening time beats every estimate below.
+            if should_set_completion_date and listened and completion_date is None:
+                completion_date = listened
 
             if should_set_completion_date and existing_podcast:
                 # Existing podcast just completed or missing completion data
@@ -2666,7 +2839,7 @@ class PocketCastsImporter:
                         debug_context=debug_context,
                     )
                     completion_date_is_inferred = not self._last_completion_anchor_used
-            elif should_set_completion_date and published:
+            elif should_set_completion_date and published and not listened:
                 if defer_completion_date:
                     # Will be inferred later in import_data()
                     completion_date = None
@@ -2767,13 +2940,6 @@ class PocketCastsImporter:
                 if fields_changed:
                     existing_podcast.save()
 
-                # Record history for delta time (create history entry manually)
-                # Use completion_date for history timestamp if available, otherwise use published date
-                history_timestamp = completion_date or published or timezone.now()
-                if delta_seconds > 0:
-                    self._record_history(
-                        existing_podcast, delta_seconds, history_timestamp
-                    )
             else:
                 # Final safety check: if no entry found via dictionary/fallback,
                 # check if ANY completed entry exists for this Item
@@ -2807,9 +2973,9 @@ class PocketCastsImporter:
                     played_up_to_seconds=played_up_to,
                     last_seen_status=playing_status,
                     position_updated_at=timezone.now() if played_up_to else None,
-                    start_date=published
-                    if progress_minutes > 0
-                    else None,  # Use published date as start
+                    # When listening began is not known; the release date is
+                    # not it.
+                    start_date=None,
                     end_date=completion_date
                     if new_status == Status.COMPLETED.value
                     else None,
@@ -2820,18 +2986,6 @@ class PocketCastsImporter:
                 )
 
                 self.bulk_media[MediaTypes.PODCAST.value].append(podcast)
-
-                # Store delta for history recording after bulk create
-                # We'll record history after the podcast is saved
-                if delta_seconds > 0:
-                    if not hasattr(self, "_pending_history"):
-                        self._pending_history = []
-                    # Store episode_uuid, delta, and timestamp for lookup after bulk create
-                    history_timestamp = completion_date or published or timezone.now()
-                    self._pending_history.append(
-                        (episode_uuid, delta_seconds, history_timestamp)
-                    )
-
         except (ValueError, KeyError, TypeError) as e:
             logger.warning(
                 "Failed to process Pocket Casts episode %s: %s",
@@ -2931,53 +3085,6 @@ class PocketCastsImporter:
                 return True
 
         return False
-
-    def _record_history(self, podcast, delta_seconds, import_time):
-        """Record play history entry for delta time.
-
-        Creates a historical record entry for the time listened.
-        """
-        if delta_seconds <= 0:
-            return
-
-        # Check for duplicate history entry by comparing end_date (actual play completion time)
-        # instead of history_date (when the history record was created)
-        latest_history = (
-            podcast.plays.filter(end_date__isnull=False).order_by("-end_date").first()
-        )
-        if latest_history and latest_history.end_date and import_time:
-            # Check if we're trying to record history with the same or very similar end_date
-            time_diff = abs((import_time - latest_history.end_date).total_seconds())
-            if time_diff < DUPLICATE_HISTORY_WINDOW_SECONDS:  # Within 5 minutes
-                logger.debug(
-                    "Skipping duplicate history entry for podcast %s (end_date difference: %d seconds)",
-                    podcast.id,
-                    time_diff,
-                )
-                return
-
-        # Convert to minutes for history
-        delta_minutes = delta_seconds // 60
-        if delta_minutes == 0 and delta_seconds > 0:
-            delta_minutes = 1  # At least 1 minute if any time was spent
-
-        # Create history entry by updating progress
-        # HistoricalRecords will automatically create a history entry
-        old_progress = podcast.progress
-        new_progress = min(
-            podcast.progress + delta_minutes, podcast.item.runtime_minutes or 999999
-        )
-
-        if new_progress > old_progress:
-            podcast.progress = new_progress
-            podcast.save()
-
-            # Reset progress if we just wanted to record history
-            # (This is a bit of a hack, but ensures history is recorded)
-            if new_progress > old_progress + delta_minutes:
-                # We went over, adjust back
-                podcast.progress = old_progress + delta_minutes
-                podcast.save()
 
     def _sync_episodes_from_rss(self, show, rss_feed_url):
         """Sync episodes from RSS feed and merge with existing episodes.
