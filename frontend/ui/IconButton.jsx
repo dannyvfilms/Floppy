@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { Icon } from './Icon';
 import { Spinner } from './Spinner';
+import { TOUCH_TARGET } from './buttonSize';
 
 /**
  * An icon-only button for small controls. Round by default, with a square
@@ -17,7 +18,7 @@ export function IconButton({ icon, label, tone = 'default', busy = false, disabl
   const color = tone === 'danger' ? palette.danger : palette.text;
   return <Pressable accessibilityRole="button" accessibilityLabel={label}
     accessibilityState={{ busy, disabled }} aria-busy={busy || undefined} aria-pressed={toggled}
-    hitSlop={hitSlop ?? (size < 44 ? (44 - size) / 2 : undefined)} disabled={disabled} onPress={onPress}
+    hitSlop={hitSlop ?? (size < TOUCH_TARGET ? (TOUCH_TARGET - size) / 2 : undefined)} disabled={disabled} onPress={onPress}
     style={({ pressed, hovered, focused }) => [
       styles.button,
       { width: size, height: size, borderRadius: shape === 'square' ? 0 : size / 2,

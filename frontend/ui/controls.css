@@ -17,7 +17,7 @@
   border-radius: .5rem; background: var(--color-surface-strong); color: var(--color-text); font-size: .75rem;
   line-height: 1.3; box-shadow: 0 10px 15px -3px rgb(0 0 0 / .2); pointer-events: none; }
 .ui-tooltip-input { min-width: 0; padding-right: 2.5rem !important; text-overflow: ellipsis; }
-.ui-field, .ui-button { font-size: .875rem; line-height: 1.25rem; }
+.ui-field { font-size: .875rem; line-height: 1.25rem; }
 .ui-field label { display: block; color: var(--color-text-muted); margin-bottom: .5rem; }
 .ui-field input, .ui-field select {
   box-sizing: border-box; width: 100%; min-width: 0; padding: .5rem .75rem;
@@ -60,10 +60,21 @@
 .ui-select-filter .ui-select-options > button[aria-selected="true"] { background: var(--ui-action); color: white; font-weight: 500; }
 .ui-select-chevron { position: absolute; right: .75rem; top: 50%; transform: translateY(-50%);
   width: 1rem; height: 1rem; color: var(--color-text-muted); pointer-events: none; }
+/* Button sizes (C-ACTION.2), mirrored in buttonSize.js: 36 unless the button names a size. Nothing else sets a
+   button's height. A wrapped label may still make it taller. */
 .ui-button {
-  width: 100%; padding: .5rem 1rem; border-radius: var(--button-radius, .375rem); border: 1px solid transparent;
-  background: var(--ui-action); color: white; cursor: pointer; font: inherit;
+  --button-height: 2.25rem; --button-line: 1.25rem; --button-border: 1px;
+  box-sizing: border-box; min-height: var(--button-height);
+  width: 100%; padding: calc((var(--button-height) - var(--button-line)) / 2 - var(--button-border)) 1rem; border-radius: var(--button-radius, .375rem); border: 1px solid transparent;
+  background: var(--ui-action); color: white; cursor: pointer; font: inherit; font-size: .875rem; line-height: var(--button-line);
   transition-property: background-color, border-color, color, box-shadow;
+}
+.ui-button-sm { --button-height: 2rem; font-size: .8125rem; }
+.ui-button-lg { --button-height: 2.75rem; --button-line: 1.5rem; font-size: 1rem; }
+/* On touch screens the area that takes a tap is at least 44px high, whatever the button looks like. */
+@media (pointer: coarse) {
+  :where(.ui-button) { position: relative; }
+  .ui-button::after { content: ''; position: absolute; inset: min(0px, (100% - 2.75rem) / 2) 0; }
 }
 /* Buttons keep one corner in every built-in theme (F-SHAPE); only a custom theme's radius changes it. */
 html.custom { --button-radius: var(--theme-radius); }
@@ -245,7 +256,7 @@ a.ui-card-link:focus-visible { outline: 2px solid var(--color-accent); outline-o
 .ui-dock-card { padding: .85rem 1rem; border: 1px solid var(--color-surface-border); border-radius: .5rem;
   background: var(--color-surface-strong); color: var(--color-text); box-shadow: 0 8px 24px rgb(0 0 0 / .35); }
 .ui-dock-card > * + * { margin-top: .5rem; }
-.ui-dock-head .ui-button { width: auto; padding: .1rem .55rem; flex-shrink: 0; }
+.ui-dock-head .ui-button { width: auto; flex-shrink: 0; }
 .ui-dock-card h4 { font-size: .9375rem; font-weight: 600; }
 .ui-dock-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .ui-dock-card details { font-size: .8125rem; color: var(--color-text-secondary); }
@@ -304,7 +315,7 @@ a.ui-badge[data-tone="genre"]:hover { background-color: var(--color-genre-badge-
 /* BUTTON: modifiers that reproduce the buttons templates used to write by hand (no border, fit-to-label, text-sm,
    solid red, surface and ghost-red tones). The host adds no box. A modifier-free .ui-button is unchanged. */
 .ui-button-host { display: contents; }
-.ui-button.ui-button-flat { border-width: 0; }
+.ui-button.ui-button-flat { --button-border: 0px; border-width: 0; }
 .ui-button.ui-button-flat:focus-visible { outline: revert; outline-offset: revert; }
 .ui-button.ui-button-auto { width: auto; }
 .ui-button.ui-button-small { font-size: 0.875rem; line-height: calc(1.25 / 0.875); }
@@ -315,7 +326,7 @@ a.ui-badge[data-tone="genre"]:hover { background-color: var(--color-genre-badge-
 .ui-button.ui-button-tone-surface { background: var(--color-surface); color: var(--color-text); transition-property: transform, box-shadow, border-color, background-color; }
 .ui-button.ui-button-tone-surface:hover:not(:disabled) { background: var(--color-surface-strong); }
 /* A square icon trigger (menu buttons) sits on the stronger surface, as the native button does. */
-.ui-button.ui-button-icon-only { display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; padding: 0; }
+.ui-button.ui-button-icon-only { display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; min-height: 0; padding: 0; }
 .ui-button.ui-button-tone-surface.ui-button-icon-only { background: var(--color-surface-strong); border-color: var(--color-surface-muted); }
 .ui-button.ui-button-tone-surface.ui-button-icon-only:hover:not(:disabled) { background: var(--color-surface-muted); }
 /* The hand-written surface button was translucent in Glass and custom themes through its class name. */
@@ -331,7 +342,7 @@ html:is(.glass, .custom) .ui-button.ui-button-tone-surface:not(:hover) { backgro
 .ui-button.ui-button-tone-gray:hover:not(:disabled) { background: var(--color-gray-500, oklch(55.1% 0.027 264.364)); }
 .ui-button.ui-button-tone-ghost { background: transparent; color: var(--color-text-secondary); border-color: var(--color-border); }
 .ui-button.ui-button-tone-ghost:hover:not(:disabled) { background: var(--color-surface-strong); }
-.ui-button.ui-button-tone-ghost-danger { background: transparent; color: var(--color-red-400, oklch(70.4% 0.191 22.216)); padding: 0.25rem 0.5rem; }
+.ui-button.ui-button-tone-ghost-danger { background: transparent; color: var(--color-red-400, oklch(70.4% 0.191 22.216)); padding-inline: 0.5rem; }
 .ui-button.ui-button-tone-ghost-danger:hover:not(:disabled) { color: var(--color-red-300, oklch(80.8% 0.114 19.571)); background: color-mix(in oklab, var(--color-red-600, oklch(57.7% 0.245 27.325)) 20%, transparent); }
 
 /* Focus indication is for keyboard users only. React Native Web's `focused`
