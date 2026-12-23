@@ -181,14 +181,9 @@ test('the next page starts after the titles the server still lists', () => {
   assert.deepEqual(mergeRows(rows, [{ id: 'c' }, { id: 'd' }]).map(row => row.id), ['a', 'b', 'c', 'd']);
 });
 
-test('posters use the height the Back row leaves free on a device rail', () => {
-  const duo = { width: 363, height: 685 };
-  const plain = comparisonSize(duo);
-  const rail = comparisonSize({ ...duo, rail: true });
-  assert.equal(plain.poster, 130);
-  assert.equal(rail.poster, 160);
-  assert.equal(plain.result, 130);
-  assert.equal(rail.result, 176);
-  // Everything else on the result, about 380 points, still fits above the fold.
-  assert.ok(rail.result * 1.5 + 380 <= duo.height);
+test('a comparison fits a small phone screen without scrolling', () => {
+  const duo = comparisonSize({ width: 363, height: 685 });
+  assert.ok(duo.poster >= 160 && duo.poster * 1.5 + 430 <= 685);
+  assert.ok(duo.poster * 2 + 12 <= 363);
+  assert.equal(comparisonSize({ width: 1300, height: 900 }).wide, true);
 });

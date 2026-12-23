@@ -4756,8 +4756,7 @@
     },
     "frontend/ui/RatingComparison.jsx": {
       "components": [
-        "RatingComparison",
-        "ForgetAnswer"
+        "RatingComparison"
       ],
       "register": "RATING",
       "verification": {

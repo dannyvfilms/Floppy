@@ -193,6 +193,7 @@ time, a wizard step) uses `PageBack`, which knows the device:
 | Web | `PageBack` in the page; the adapter handles browser Back | the same |
 
 `Screen` applies the same rule to its header Back. Sheets follow C-SHEET-NAV.
+Beside tabs, `PageBack compact` is the chevron alone at the start of their row.
 Do not leave a row behind when Back is hidden: a counter or status that shared the
 row belongs beside the tabs or the control it describes.
 

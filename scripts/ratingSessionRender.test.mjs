@@ -81,7 +81,9 @@ test('comparing shows both titles, an answer for each, and no rating to use yet'
   assert.match(html, /Which did you like more\?/);
   assert.match(html, /This one: Arrival/);
   assert.match(html, /That one: Dune/);
-  assert.match(html, /Use rating/);
+  // Each poster is one button, with none inside it, and nothing to use before the first answer.
+  assert.doesNotMatch(html, /<button aria-label="Arrival"/);
+  assert.doesNotMatch(html, />Use /);
   assert.doesNotMatch(html, /Low confidence|Confirm/);
 });
 
@@ -139,9 +141,9 @@ test('a chart of everything finished counts each side and draws shares of them',
 test('Back is drawn once: hidden where the device rail shows it', () => {
   const inShell = shown => ui.renderToStaticMarkup(ui.createElement(ui.ShellBackContext.Provider, { value: { shown, claim: () => () => {} } },
     ui.createElement(ui.RatingSession, { state: base, palette, renderStar: ui.RatingStarIcon })));
-  assert.match(render({}), />Back</);
-  assert.match(inShell(false), />Back</);
-  assert.doesNotMatch(inShell(true), />Back</);
+  assert.match(render({}), /"Back"/);
+  assert.match(inShell(false), /"Back"/);
+  assert.doesNotMatch(inShell(true), /"Back"/);
   assert.match(inShell(true), /1 of 3/);
 });
 

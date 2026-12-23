@@ -1,4 +1,4 @@
-import React, { useContext, useState } from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { PageHeading, PageState } from '../pages/PageChrome';
 import { ArtworkImage } from './ArtworkImage';
@@ -7,14 +7,14 @@ import { GroupedRow, RowGroup } from './GroupedRows';
 import { MediaCard } from './MediaCard';
 import { NumberPickerRow, NumberStepper } from './NumberPickerRow';
 import { Rail as SharedRail } from './Rail';
-import { ForgetAnswer, RatingComparison } from './RatingComparison';
+import { RatingComparison } from './RatingComparison';
 import { RatingStars } from './RatingStars';
 import { ratingCardModel } from './cardModels';
 import { Tabs } from './controls/Navigation';
-import { PageBack, ShellBackContext } from './PageBack';
+import { PageBack } from './PageBack';
 import { useInlineNumbers } from './inlineNumbers';
 import { CRITERION_PREFIX, criterionStep, formatResult, formatScore } from './ratingScaleModel';
-import { comparisonSize, draftScore, fromDisplay, scoreLabel, setCriterion, setOverall, toDisplay, usesStars } from './ratingSessionModel';
+import { COMPARE_GAP, COMPARE_MIDDLE, compareSuggestion, comparisonSize, draftScore, fromDisplay, scoreLabel, setCriterion, setOverall, toDisplay, usesStars } from './ratingSessionModel';
 
 export const ratingSessionLabels = {
   back: 'Back',
@@ -35,7 +35,6 @@ export const ratingSessionLabels = {
   same: 'About the same',
   adjust: 'Adjust',
   forget: "Don't remember",
-  useRating: 'Use rating',
   useScore: score => `Use ${score}`,
 };
 
@@ -194,10 +193,9 @@ export function RatingSession({
   const [available, setAvailable] = useState(0);
   const wide = (available || viewport) >= SIDE_BY_SIDE;
   const { row, scale } = state;
-  const rail = Boolean(useContext(ShellBackContext)?.shown);
   const artWidth = wide ? 220 : 72;
   // Draws nothing on the Duo, whose rail shows Back; there the rail ends the session.
-  const back = <PageBack label={text.back} palette={palette} onPress={state.end} />;
+  const back = <PageBack label={text.back} compact palette={palette} onPress={state.end} />;
   const failed = state.failures.length ? <View accessibilityRole="alert" style={[styles.failure, { borderColor: palette.danger }]}>
     <Text style={[styles.copy, styles.failureText, { color: palette.text }]}>
       {state.failures.length === 1 ? `Your rating for ${[state.failures[0].row.title, state.failures[0].row.subtitle].filter(Boolean).join(', ')} was not saved.`
@@ -205,7 +203,11 @@ export function RatingSession({
     </Text>
     <Button label="Try again" tone="surface" palette={palette} onPress={state.retry} />
   </View> : null;
-  const undo = <Button label={text.undo} tone="surface" size="lg" palette={palette} disabled={!state.canUndo} onPress={state.undo} />;
+  // Alternatives stay quiet so the one commit of the step stands alone at the trailing edge (C-ACTION.2).
+  const quiet = { ...palette, ghost: { background: 'transparent', pressed: palette.surfaceStrong,
+    hovered: palette.surfaceStrong, text: palette.textSecondary, border: 'transparent' } };
+  const aside = (label, onPress, disabled) => <Button label={label} tone="ghost" size="lg" paddingX={12} palette={quiet} disabled={disabled} onPress={onPress} />;
+  const undo = aside(text.undo, state.undo, !state.canUndo);
 
   if (!row) {
     const finished = [state.rated && `rated ${plural(state.rated, 'title', 'titles')}`,
@@ -235,19 +237,26 @@ export function RatingSession({
     {beside ? null : details}
   </View>;
   const comparing = state.mode === 'compare';
-  const size = comparisonSize({ width: available || viewport - 32, height, rail });
+  const size = comparisonSize({ width: available || viewport - 32, height });
   const settled = !comparing || state.compare.status === 'done';
-  const actions = <>
-    <View style={[styles.actions, comparing && styles.centered]}>
-      {settled ? <Button label={state.unchanged ? text.keep : text.confirm} size="lg" palette={palette}
-        disabled={state.score == null} onPress={state.confirm} /> : null}
-      {comparing && settled ? <Button label={text.adjust} tone="surface" size="lg" palette={palette} onPress={state.adjust} /> : null}
-      {comparing && !settled && !size.wide && state.compare.status !== 'none' ? <ForgetAnswer state={state} text={text} palette={palette} /> : null}
-      <Button label={text.skip} tone="surface" size="lg" palette={palette} onPress={state.skip} />
-      {undo}
+  const commit = settled ? <Button label={state.unchanged ? text.keep : text.confirm} size="lg" palette={palette}
+    disabled={state.score == null} onPress={state.confirm} />
+    : state.compare.asked > 0 && state.compare.status !== 'none' ? <Button tone="surface" size="lg" palette={palette}
+      label={text.useScore(scoreLabel(compareSuggestion(state.compare, scale), scale))}
+      disabled={state.compare.status !== 'asking'} onPress={state.settleNow} /> : null;
+  const actions = <View style={[styles.footer, comparing && size.wide && { width: size.poster * 2 + COMPARE_MIDDLE + COMPARE_GAP * 2, alignSelf: 'center' },
+    // The row ends where the stars do.
+    !comparing && wide && !scale.custom && styles.footerStars]}>
+    <View style={styles.actions}>
+      <View style={styles.asides}>
+        {undo}
+        {aside(text.skip, state.skip)}
+        {comparing && settled ? aside(text.adjust, state.adjust) : null}
+      </View>
+      {commit}
     </View>
     {keyboardHint ? <Text style={[styles.hint, comparing && styles.hintCentered, { color: palette.textMuted }]}>{keyboardHint}</Text> : null}
-  </>;
+  </View>;
   const editor = <View style={styles.editor}>
     {!scale.custom ? <ScoreEditor renderStar={renderStar} state={state} palette={palette} text={text} compact={!wide} />
       : wide ? <CriteriaColumns key={row.id} state={state} palette={palette} text={text} renderStar={renderStar} showActive={Boolean(keyboardHint)}
@@ -260,9 +269,9 @@ export function RatingSession({
   </View>;
 
   return <View style={styles.root} testID="rating-session" onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
-    {back}
     {failed}
     <View style={styles.modeRow}>
+      {back ? <View style={[styles.lead, { borderBottomColor: palette.border }]}>{back}</View> : null}
       <View style={styles.modes}>
         <Tabs label={text.mode} selected={state.mode} onSelect={state.chooseMode} palette={palette}
           items={[{ key: 'direct', label: text.direct }, { key: 'compare', label: text.compare }]} />
@@ -287,6 +296,7 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   modeRow: { flexDirection: 'row', alignItems: 'stretch' },
   modes: { flex: 1, minWidth: 0 },
+  lead: { justifyContent: 'center', borderBottomWidth: 1 },
   // Carries the line under the tabs on to the edge.
   place: { justifyContent: 'center', paddingLeft: 12, borderBottomWidth: 1 },
   wide: { flexDirection: 'row', gap: 28, alignItems: 'flex-start' },
@@ -314,8 +324,11 @@ const styles = StyleSheet.create({
   part: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 44, paddingHorizontal: 12, borderRadius: 8 },
   partName: { width: 110, fontSize: 16, lineHeight: 21, fontWeight: '600' },
   partValue: { minWidth: 28, fontSize: 16, lineHeight: 21, fontVariant: ['tabular-nums'] },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  centered: { justifyContent: 'center' },
+  footer: { gap: 12 },
+  footerStars: { maxWidth: 420 },
+  actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 44 },
+  // Out by the buttons' own padding, so the first label lines up with the content above.
+  asides: { flexDirection: 'row', alignItems: 'center', marginLeft: -12 },
   hintCentered: { textAlign: 'center' },
   references: { minHeight: 250 },
   failure: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 8, padding: 12 },

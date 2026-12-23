@@ -1,39 +1,28 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { PageState } from '../pages/PageChrome';
 import { Button } from './Button';
 import { MediaCard } from './MediaCard';
 import { ProgressBar } from './ProgressBar';
 import { ratingCardModel } from './cardModels';
 import {
-  COMPARE_GAP as GAP, COMPARE_MIDDLE as MIDDLE, compareConfidence, compareNeighbours, compareSuggestion, confidenceLabel, scoreLabel,
+  COMPARE_GAP as GAP, COMPARE_MIDDLE as MIDDLE, compareConfidence, compareNeighbours, confidenceLabel, scoreLabel,
 } from './ratingSessionModel';
 
 const heading = (value, palette) => <Text role="heading" aria-level={1} accessibilityLiveRegion="polite"
   style={[styles.question, { color: palette.text }]}>{value}</Text>;
 
-const quiet = palette => ({ ...palette, ghost: { background: 'transparent', pressed: palette.surfaceStrong,
-  hovered: palette.surfaceStrong, text: palette.textSecondary, border: 'transparent' } });
-
-/** How settled the rating is. It fills a step at a time, and the rating so far can be used at any point. */
-function Confidence({ state, text, palette, wide }) {
-  const { compare, scale } = state;
-  const started = compare.asked > 0;
+/** How settled the rating is. It fills a step at a time. */
+function Confidence({ state, palette, wide }) {
+  const { compare } = state;
   const confidence = compareConfidence(compare);
-  const label = started ? `${confidenceLabel(confidence)} confidence` : 'Confidence';
-  const said = <Text accessibilityLiveRegion="polite" style={[styles.copy, wide && styles.centered, { color: palette.textMuted }]}>{label}</Text>;
-  const bar = <ProgressBar percent={Math.round(confidence * 100)} height={6} label={label} palette={{ ...palette, fill: palette.accent }} />;
-  const use = <Button label={started ? text.useScore(scoreLabel(compareSuggestion(compare, scale), scale)) : text.useRating} tone="surface"
-    width={wide ? 'full' : undefined} palette={palette} disabled={!started || compare.status !== 'asking'} onPress={state.settleNow} />;
-  return <View style={styles.confidence}>
-    {wide ? <>{said}{bar}{use}</> : <>{bar}<View style={styles.confidenceRow}>{said}{use}</View></>}
+  const label = compare.asked > 0 ? `${confidenceLabel(confidence)} confidence` : 'Confidence';
+  return <View style={wide ? styles.confidenceWide : styles.confidence}>
+    <Text accessibilityLiveRegion="polite" style={[styles.copy, wide ? styles.centered : styles.confidenceLabel, { color: palette.textMuted }]}>{label}</Text>
+    <View style={wide ? undefined : styles.bar}>
+      <ProgressBar percent={Math.round(confidence * 100)} height={6} label={label} palette={{ ...palette, fill: palette.accent }} />
+    </View>
   </View>;
-}
-
-/** Passes on the title being compared with, not on the one being rated. The session places it on a phone. */
-export function ForgetAnswer({ state, text, palette, width }) {
-  return <Button label={text.forget} tone="ghost" size="lg" width={width} palette={quiet(palette)}
-    disabled={state.compare.status !== 'asking'} onPress={() => state.answer('skip')} />;
 }
 
 /** Two titles, and a tap on the better one. `size` is the space and shape the session measured. */
@@ -82,40 +71,29 @@ export function RatingComparison({ state, text, palette, facts, size }) {
 
   const { anchor } = compare;
   const ready = compare.status === 'asking';
-  // Three answers share one line on a phone.
-  const answerPadding = wide ? undefined : 8;
-  const pick = (item, value) => <Button label={text[value]} accessibilityLabel={`${text[value]}: ${item.title}`} tone="surface" size="lg"
-    width="full" paddingX={answerPadding} palette={palette} disabled={!ready} onPress={() => state.answer(value)} />;
-  const side = (item, value, note) => <View style={{ width: size.poster, gap: 10, opacity: ready ? 1 : 0.6 }}>
-    {card(item, size.poster, { onPress: ready ? () => state.answer(value) : undefined,
-      scoreText: item === row ? '' : scoreLabel(item.score, scale) })}
-    <Text numberOfLines={1} style={[styles.copy, styles.centered, { color: palette.textMuted }]}>{note}</Text>
-    {wide ? pick(item, value) : null}
+  // The poster is the answer, so a title has one target and no button repeating it.
+  const side = (item, value) => <Pressable accessibilityRole="button" accessibilityLabel={`${text[value]}: ${item.title}`}
+    disabled={!ready} onPress={() => state.answer(value)}
+    style={({ pressed, hovered }) => [styles.side, { width: size.poster, opacity: !ready ? 0.6 : pressed ? 0.75 : hovered ? 0.9 : 1 }]}>
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {card(item, size.poster, { scoreText: item === row ? '' : scoreLabel(item.score, scale) })}
+    </View>
+    <Text numberOfLines={1} style={[styles.copy, styles.centered, { color: palette.textMuted }]}>{facts(item) || ' '}</Text>
+  </Pressable>;
+  const other = (label, value) => <View style={wide ? undefined : styles.half}>
+    <Button label={label} tone="surface" size="lg" width="full" paddingX={8} palette={palette} disabled={!ready} onPress={() => state.answer(value)} />
   </View>;
-  const same = <Button label={text.same} tone="surface" size="lg" width="full" paddingX={answerPadding} palette={palette}
-    disabled={!ready} onPress={() => state.answer('same')} />;
-  const confidence = <Confidence state={state} text={text} palette={palette} wide={wide} />;
+  const others = <View style={wide ? styles.column : styles.halves}>{other(text.same, 'same')}{other(text.forget, 'skip')}</View>;
+  const confidence = <Confidence state={state} palette={palette} wide={wide} />;
   return <View style={styles.stage}>
     {heading(text.question, palette)}
     <View style={[styles.pair, { gap: wide ? GAP : 12 }]}>
-      {side(row, 'more', facts(row) || ' ')}
-      {wide ? <View style={styles.middle}>
-        {same}
-        <ForgetAnswer state={state} text={text} palette={palette} width="full" />
-        {confidence}
-      </View> : null}
-      {anchor ? side(anchor, 'less', facts(anchor) || ' ')
+      {side(row, 'more')}
+      {wide ? <View style={styles.middle}>{others}{confidence}</View> : null}
+      {anchor ? side(anchor, 'less')
         : <View style={{ width: size.poster, aspectRatio: 2 / 3, borderRadius: 8, backgroundColor: palette.surfaceMuted }} />}
     </View>
-    {wide ? null : <View style={styles.below}>
-      {/* The three answers in the order they sit on screen, on one line. */}
-      <View style={styles.answers}>
-        <View style={styles.answer}>{pick(row, 'more')}</View>
-        <View style={styles.answerSame}>{same}</View>
-        <View style={styles.answer}>{anchor ? pick(anchor, 'less') : null}</View>
-      </View>
-      {confidence}
-    </View>}
+    {wide ? null : <>{others}{confidence}</>}
   </View>;
 }
 
@@ -125,12 +103,14 @@ const styles = StyleSheet.create({
   copy: { fontSize: 14, lineHeight: 20 },
   centered: { textAlign: 'center' },
   pair: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center' },
-  middle: { width: MIDDLE, alignSelf: 'center', gap: 6 },
-  below: { width: '100%', maxWidth: 420, gap: 4 },
-  answers: { flexDirection: 'row', gap: 8 },
-  answer: { flex: 1, minWidth: 0 },
-  answerSame: { flexShrink: 0 },
+  side: { gap: 10 },
+  middle: { width: MIDDLE, alignSelf: 'center', gap: 28 },
+  column: { gap: 12 },
+  halves: { flexDirection: 'row', gap: 12, alignSelf: 'stretch' },
+  half: { flex: 1, minWidth: 0 },
   result: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-  confidence: { alignSelf: 'stretch', gap: 8, marginTop: 8 },
-  confidenceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  confidence: { flexDirection: 'row', alignItems: 'center', gap: 12, alignSelf: 'stretch' },
+  confidenceLabel: { minWidth: 128 },
+  confidenceWide: { gap: 8 },
+  bar: { flex: 1, minWidth: 0 },
 });
