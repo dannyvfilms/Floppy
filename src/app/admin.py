@@ -184,6 +184,8 @@ SpecialModels = [
     "ArchiveEntry",
     "ArchiveAsset",
     "ArchiveAssetUrl",
+    "SharedWatch",
+    "TrustedWatcher",
 ]
 for model in app_models:
     if (
@@ -573,6 +575,8 @@ class WatchStateSequenceAdmin(SyncProjectionAdmin):
 
 
 from app.models import (  # noqa: E402
+    SharedWatch,
+    TrustedWatcher,
     WatchState,
     WatchStateChange,
     WatchStateSequence,
@@ -581,3 +585,21 @@ from app.models import (  # noqa: E402
 admin.site.register(WatchState, WatchStateAdmin)
 admin.site.register(WatchStateChange, WatchStateChangeAdmin)
 admin.site.register(WatchStateSequence, WatchStateSequenceAdmin)
+
+
+@admin.register(SharedWatch)
+class SharedWatchAdmin(admin.ModelAdmin):
+    """Admin for entries logged with someone else."""
+
+    list_display = ["sender", "recipient", "item", "status", "state", "created_at"]
+    list_filter = ["state"]
+    search_fields = ["sender__username", "recipient__username", "item__title"]
+    raw_id_fields = ["sender", "recipient", "item", "library_item"]
+
+
+@admin.register(TrustedWatcher)
+class TrustedWatcherAdmin(admin.ModelAdmin):
+    """Admin for people who may add watches without asking."""
+
+    list_display = ["user", "person"]
+    raw_id_fields = ["user", "person"]

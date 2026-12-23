@@ -464,6 +464,7 @@ class OpenAPIArtifactTests(SimpleTestCase):
             set(schemas["ConsumptionResponse"]["properties"]),
             {
                 "consumption_id",
+                "entry_type",
                 "created",
                 "score",
                 "scored_at",

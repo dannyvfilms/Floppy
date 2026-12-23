@@ -2309,6 +2309,7 @@ class MediaCoreTests(FloppyApiTestCase):
             set(payload),
             {
                 "consumption_id",
+                "entry_type",
                 "created",
                 "score",
                 "scored_at",

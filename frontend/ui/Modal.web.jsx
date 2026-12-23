@@ -34,6 +34,11 @@ export function useRailModal() {
   return rail ? { ...rail, active } : null;
 }
 
+// Open modals, last on top. Only the top one answers Escape, so closing a menu never closes the form behind it.
+const openModals = [];
+// The Escape press in progress: the modal that was on top when it began, and whether it was used.
+let press = null;
+
 export function Modal({ visible, onRequestClose, singleEscape = false, children, onShow, ...props }) {
   const rail = useContext(RailModalContext);
   const id = useId();
@@ -45,31 +50,50 @@ export function Modal({ visible, onRequestClose, singleEscape = false, children,
   const everVisible = useRef(false);
   if (visible) everVisible.current = true;
   const stableClose = useCallback(() => closeRef.current?.(), []);
+  const closable = typeof onRequestClose === 'function';
   useEffect(() => {
-    if (!visible || typeof onRequestClose !== 'function') return undefined;
+    if (!visible) return undefined;
+    openModals.push(id);
+    const onTop = event => event.key === 'Escape' && closable && openModals[openModals.length - 1] === id;
+    const begin = event => { if (onTop(event)) press = { id, event, used: false }; };
     const handler = event => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (!onTop(event) || event.defaultPrevented) return;
       event.preventDefault();
       event.stopPropagation();
-      onRequestClose();
+      if (press) press.used = true;
+      stableClose();
     };
+    // React Native Web text fields keep Escape's keydown to themselves, so its release closes the modal they
+    // are in. A caller whose field uses Escape itself (a submenu's search) asks for keydown only.
+    const release = event => {
+      if (!onTop(event) || singleEscape || press?.id !== id || press.used || press.event.defaultPrevented) return;
+      press = null;
+      stableClose();
+    };
+    document.addEventListener('keydown', begin, true);
     document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [visible, onRequestClose]);
+    document.addEventListener('keyup', release);
+    return () => {
+      document.removeEventListener('keydown', begin, true);
+      document.removeEventListener('keydown', handler);
+      document.removeEventListener('keyup', release);
+      openModals.splice(openModals.indexOf(id), 1);
+    };
+  }, [visible, closable, singleEscape, id, stableClose]);
   useLayoutEffect(() => {
     if (!enabled || !visible) return undefined;
     register(id, { children, onRequestClose: stableClose });
   }, [enabled, visible, children, stableClose, id, register]);
   useLayoutEffect(() => () => { if (enabled && visible) unregister(id); }, [enabled, visible, id, unregister]);
   useEffect(() => { if (enabled && visible) onShow?.(); }, [enabled, visible, onShow]);
-  // React Native Web also closes on Escape's keyup. A caller that steps back one
-  // level per press asks for the keydown handler above to be the only one.
+  // React Native Web closes every modal on Escape's keyup, the one below included. The handlers above decide
+  // instead, so onRequestClose is not passed on.
   if (enabled) return null;
   // React Native Web appends a fixed, z-index 9999 portal to document.body when a Modal first renders, even
   // hidden, so sibling modals stack by mount order. Create the portal on first open so a modal opened from
   // inside another (a select in the Track dialog) is always appended after, and paints over, its opener.
   if (!visible && !everVisible.current) return null;
-  return <NativeModal visible={visible} onRequestClose={singleEscape ? undefined : onRequestClose} onShow={onShow} {...props}>{children}</NativeModal>;
+  return <NativeModal visible={visible} onShow={onShow} {...props}>{children}</NativeModal>;
 }
 export function ModalCloseButton(props) {
   const rail = useContext(RailModalContext);
