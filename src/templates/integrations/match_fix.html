@@ -63,7 +63,7 @@
                   {% endif %}
                 </span>
                 <button type="submit"
-                        class="shrink-0 inline-flex items-center rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 py-2 text-sm text-[var(--color-text)] shadow-sm transition-colors hover:bg-[var(--color-surface-muted)] cursor-pointer">
+                        class="shrink-0 inline-flex items-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 py-2 text-sm text-[var(--color-text)] shadow-sm transition-colors hover:bg-[var(--color-surface-muted)] cursor-pointer">
                   {% translate "Review changes" %}
                 </button>
               </form>
@@ -146,7 +146,7 @@
                          @click.outside="openPicker === '{{ r.id }}' && (openPicker = null)">
                       <button type="button"
                               @click="togglePicker('{{ r.id }}')"
-                              class="inline-flex max-w-full items-center rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-3 py-1 text-sm text-[var(--color-text)] hover:bg-[var(--color-surface-muted)] cursor-pointer">
+                              class="inline-flex max-w-full items-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-3 py-1 text-sm text-[var(--color-text)] hover:bg-[var(--color-surface-muted)] cursor-pointer">
                         <span class="truncate"
                               x-text="row('{{ r.id }}').selected ? episodeLabel(row('{{ r.id }}').selected) : '{% translate "Choose episode" %}'"></span>
                       </button>
@@ -222,11 +222,11 @@
         <div class="flex flex-wrap items-center gap-3">
           <button type="submit"
                   {% if review %}:disabled="needsCount > 0"{% endif %}
-                  class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                  class="px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
             {% translate "Apply correction" %}
           </button>
           <a href="{% url 'match_fix' source_item.pk %}"
-             class="inline-flex items-center rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 py-2 text-sm text-[var(--color-text)] shadow-sm transition-colors hover:bg-[var(--color-surface-muted)]">
+             class="inline-flex items-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 py-2 text-sm text-[var(--color-text)] shadow-sm transition-colors hover:bg-[var(--color-surface-muted)]">
             {% translate "Cancel" %}
           </a>
           {% if review %}

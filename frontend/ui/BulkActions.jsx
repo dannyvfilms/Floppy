@@ -88,7 +88,6 @@ function buttonPalette(colors) {
       text: '#ffffff',
       border: 'transparent',
     },
-    radius: colors.radius,
     focusStyle: colors.focusStyle,
   };
 }

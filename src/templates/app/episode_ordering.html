@@ -58,7 +58,7 @@
                 {% csrf_token %}
                 <input type="hidden" name="action" value="revert">
                 <button type="submit"
-                        class="inline-flex items-center rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 py-2 text-sm text-[var(--color-text)] shadow-sm transition-colors hover:bg-[var(--color-surface-muted)] cursor-pointer">
+                        class="inline-flex items-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 py-2 text-sm text-[var(--color-text)] shadow-sm transition-colors hover:bg-[var(--color-surface-muted)] cursor-pointer">
                   {% translate "Undo ordering change" %}
                 </button>
               </form>
@@ -82,7 +82,7 @@
                   {% endif %}
                 </div>
                 <button type="submit"
-                        class="shrink-0 inline-flex items-center rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 py-2 text-sm text-[var(--color-text)] shadow-sm transition-colors hover:bg-[var(--color-surface-muted)] cursor-pointer">
+                        class="shrink-0 inline-flex items-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 py-2 text-sm text-[var(--color-text)] shadow-sm transition-colors hover:bg-[var(--color-surface-muted)] cursor-pointer">
                   {% translate "Review changes" %}
                 </button>
               </form>
@@ -120,7 +120,7 @@
                     x-show="pendingCount > 0"
                     x-cloak
                     @click="acceptAllSuggestions()"
-                    class="inline-flex items-center rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-3 py-1.5 text-sm text-[var(--color-text)] hover:bg-[var(--color-surface-muted)] cursor-pointer">
+                    class="inline-flex items-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-3 py-1.5 text-sm text-[var(--color-text)] hover:bg-[var(--color-surface-muted)] cursor-pointer">
               {% translate "Accept all suggestions" %} (<span x-text="pendingCount"></span>)
             </button>
           </div>
@@ -183,7 +183,7 @@
                         </template>
                         <button type="button"
                                 @click="togglePicker({{ w.id }})"
-                                class="inline-flex items-center rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-3 py-1 text-sm text-[var(--color-text)] hover:bg-[var(--color-surface-muted)] cursor-pointer">
+                                class="inline-flex items-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-3 py-1 text-sm text-[var(--color-text)] hover:bg-[var(--color-surface-muted)] cursor-pointer">
                           <span x-show="row({{ w.id }}).selected.length === 0">{% translate "Choose episode" %}</span>
                           <span x-show="row({{ w.id }}).selected.length > 0" x-cloak>{% translate "Add or change" %}</span>
                         </button>
@@ -264,11 +264,11 @@
           <div class="flex flex-wrap items-center gap-3">
             <button type="submit"
                     :disabled="needsCount > 0"
-                    class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                    class="px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
               {% translate "Apply episode ordering" %}
             </button>
             <a href="{% url 'episode_ordering_settings' tv.pk %}"
-               class="inline-flex items-center rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 py-2 text-sm text-[var(--color-text)] shadow-sm transition-colors hover:bg-[var(--color-surface-muted)]">
+               class="inline-flex items-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 py-2 text-sm text-[var(--color-text)] shadow-sm transition-colors hover:bg-[var(--color-surface-muted)]">
               {% translate "Cancel" %}
             </a>
             <p x-show="needsCount > 0" x-cloak class="text-sm text-[var(--color-text-secondary)]">

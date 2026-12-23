@@ -145,7 +145,7 @@
         {% if carousel.overview %}
           <button type="button"
                   x-ref="thumb_0"
-                  class="relative shrink-0 aspect-video rounded-md overflow-hidden border-2 cursor-pointer"
+                  class="relative shrink-0 aspect-video ui-corner overflow-hidden border-2 cursor-pointer"
                   :class="selected === 0 ? 'border-indigo-500' : 'border-transparent'"
                   @click="select(0)"
                   aria-label="{% translate 'Overview' %}">
@@ -159,7 +159,7 @@
         {% if carousel.video %}
           <button type="button"
                   x-ref="thumb_{% if carousel.overview %}1{% else %}0{% endif %}"
-                  class="relative shrink-0 aspect-video rounded-md overflow-hidden border-2 cursor-pointer"
+                  class="relative shrink-0 aspect-video ui-corner overflow-hidden border-2 cursor-pointer"
                   :class="selected === {% if carousel.overview %}1{% else %}0{% endif %} ? 'border-indigo-500' : 'border-transparent'"
                   @click="select({% if carousel.overview %}1{% else %}0{% endif %})">
             <img class="w-full h-full object-contain"
@@ -175,7 +175,7 @@
             {% with index=forloop.counter %}
               <button type="button"
                       x-ref="thumb_{% if carousel.overview %}{{ index|add:1 }}{% else %}{{ index }}{% endif %}"
-                      class="shrink-0 rounded-md overflow-hidden border-2 cursor-pointer"
+                      class="shrink-0 ui-corner overflow-hidden border-2 cursor-pointer"
                       style="aspect-ratio: {% if photo.width and photo.height %}{{ photo.width }}/{{ photo.height }}{% else %}16/9{% endif %}"
                       :class="selected === {{ index }} + {% if carousel.overview %}1{% else %}0{% endif %} ? 'border-indigo-500' : 'border-transparent'"
                       @click="select({{ index }} + {% if carousel.overview %}1{% else %}0{% endif %})">
@@ -188,7 +188,7 @@
             {% with index=forloop.counter0 %}
               <button type="button"
                       x-ref="thumb_{% if carousel.overview %}{{ index|add:1 }}{% else %}{{ index }}{% endif %}"
-                      class="shrink-0 rounded-md overflow-hidden border-2 cursor-pointer"
+                      class="shrink-0 ui-corner overflow-hidden border-2 cursor-pointer"
                       style="aspect-ratio: {% if photo.width and photo.height %}{{ photo.width }}/{{ photo.height }}{% else %}16/9{% endif %}"
                       :class="selected === {{ index }} + {% if carousel.overview %}1{% else %}0{% endif %} ? 'border-indigo-500' : 'border-transparent'"
                       @click="select({{ index }} + {% if carousel.overview %}1{% else %}0{% endif %})">
@@ -201,7 +201,7 @@
         {% endfor %}
         {% if carousel.photos %}
           <button type="button"
-                  class="shrink-0 aspect-video rounded-md flex items-center justify-center bg-[var(--color-surface)] px-1 text-center text-[10px] leading-tight text-[var(--color-text-muted)] cursor-pointer hover:bg-[var(--color-surface-muted)] transition-colors"
+                  class="shrink-0 aspect-video ui-corner flex items-center justify-center bg-[var(--color-surface)] px-1 text-center text-[10px] leading-tight text-[var(--color-text-muted)] cursor-pointer hover:bg-[var(--color-surface-muted)] transition-colors"
                   @click="lightboxOpen = true">
             {% blocktranslate trimmed with value_1=carousel.photos|length count count=carousel.photos|length %}
               View all {{ value_1 }} photo
