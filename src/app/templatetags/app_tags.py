@@ -2994,7 +2994,7 @@ def sidebar_react(context, media_type):
 
 
 @register.simple_tag
-def filter_chips_react(options, label, link=None):
+def filter_chips_react(options, label):
     """Return the props the shared React chip row needs for ``options``."""
     from uuid import uuid4
 
@@ -3005,9 +3005,7 @@ def filter_chips_react(options, label, link=None):
             "items": [
                 {"value": str(option["value"]), "label": str(_(option["label"]))}
                 for option in options
-            ]
-            # A chip that opens its own page; it has no server fallback button.
-            + ([{**link, "label": str(_(link["label"]))}] if link else []),
+            ],
         },
     }
 
@@ -3068,6 +3066,27 @@ def discover_preview_react(context, row, selected_media_type):
             if row
             else None,
             "labels": {**surface_labels(), **card_labels()},
+        },
+    }
+
+
+@register.simple_tag
+def discover_header_react():
+    """Return the shared React props for the Discover page heading."""
+    from uuid import uuid4
+
+    from app.discover_presentation import surface_labels
+
+    return {
+        "id": f"discover-header-{uuid4().hex[:8]}",
+        "props": {
+            "title": str(_("Discover")),
+            "subtitle": str(
+                _(
+                    "[UNDER CONSTRUCTION] Recommendations powered by global trends and your local activity.",
+                ),
+            ),
+            "labels": surface_labels(),
         },
     }
 

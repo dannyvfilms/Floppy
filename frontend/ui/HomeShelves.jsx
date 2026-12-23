@@ -213,7 +213,9 @@ export function rowHeightKey(mediaType, itemWidth) {
   return `${mediaType || ''}:${Math.round(itemWidth)}`;
 }
 
-function DeferredRow({ labels, palette, itemWidth = 176, rowRef, height }) {
+// Also the loading state of other shelf pages (Discover).
+export function ShelfSkeleton({ labels = {}, palette: suppliedPalette, itemWidth = 176, rowRef, height }) {
+  const palette = mergePalette(suppliedPalette);
   return <View ref={rowRef} style={[styles.skeleton, height ? { height } : null]}
     accessibilityRole="progressbar" accessibilityLabel={labels.loadingRow || 'Loading row'}>
     <View style={styles.skeletonHeader}>
@@ -661,7 +663,7 @@ export function HomeShelves({
         </Pressable>
       </View>;
     }
-    return <DeferredRow key={`pending-${key}`} group={group} rowId={id} labels={labels}
+    return <ShelfSkeleton key={`pending-${key}`} group={group} rowId={id} labels={labels}
       palette={palette} itemWidth={itemWidth} rowRef={lazy ? rowRefFor(key) : undefined}
       height={placeholderHeight(group.mediaType)} />;
   }

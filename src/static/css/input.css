@@ -4892,6 +4892,20 @@ button.tier-label:focus-visible .tier-label-edit {
 .home-row-card.home-row-card-video {
   width: 17rem;
 }
+/* Discover's server-drawn shelf cards: shelfCardWidth() in frontend/ui/HomeShelves.jsx,
+   so they line up with the React shelves on the same page. */
+.discover-shelf-card {
+  flex-shrink: 0;
+  width: 11rem;
+}
+@media (max-width: 600px) {
+  .discover-shelf-card {
+    width: 110px;
+  }
+  [data-mobile-grid="comfortable"] .discover-shelf-card {
+    width: min(calc((100vw - 44px) / 2), 10.5rem);
+  }
+}
 /* Mixed shelves share the poster height while retaining native artwork shapes. */
 .home-row-card.home-row-card-mixed-square {
   width: 16.5rem;

@@ -1,12 +1,13 @@
 import { useMobileGridLayout } from '../data/useMobileGridLayout';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useWindowDimensions } from 'react-native';
+import { Platform, useWindowDimensions } from 'react-native';
 import { actionIcons } from '../../../frontend/ui/actionIcons';
 import { Icon } from '../../../frontend/ui/Icon';
 import { useAccountDisplay } from '../data/accountDisplay';
-import { DiscoverView } from '../../../frontend/pages/DiscoverView';
 import { createListTransport } from '../data/listTransport';
+import { shelfCardWidth } from '../../../frontend/ui/HomeShelves';
 import { DiscoverListPicker } from './DiscoverListPicker';
+import WindowedRail from './WindowedRail';
 import AnimeSeasonRow from './AnimeSeasonRow';
 import { defaultLabels } from '../../../frontend/discover/DiscoverScreen';
 import { mediaCardPalette, palette } from '../theme';
@@ -28,33 +29,10 @@ export const surface = {
   title: 'Discover rows, tabs and feedback',
   where: 'Discover',
   status: 'in_progress',
-  note: 'The shared DiscoverView owns the page heading/toolbar order, tabs, recommendation rails, hidden grid, feedback and empty/loading/error states. Rows, the media-type chips and the rebuilding flag come from /api/v1/discover/; the hidden grid (with artwork) from /api/v1/discover/hidden/. Refresh queues /api/v1/discover/refresh/ and polls /api/v1/discover/status/ until the rebuild finishes, then reloads. Planning posts the candidate to /api/v1/media/{type}/ and its undo deletes that entry. Hide sends the candidate identity to /api/v1/discover/hidden/ and undo unhides the returned item id; unhide undo hides it again. The screen follows sign-in changes. Browser interaction and iOS/Android runtime passes were not run.',
+  note: 'The shared DiscoverView owns the page heading and its actions, media-type chips, recommendation shelves, hidden grid and empty/loading/error states; the screen floats the shared result toast. Rows, the media-type chips and the rebuilding flag come from /api/v1/discover/; the hidden grid (with artwork) from /api/v1/discover/hidden/. Refresh queues /api/v1/discover/refresh/ and polls /api/v1/discover/status/ until the rebuild finishes, then reloads. Planning posts the candidate to /api/v1/media/{type}/ and its undo deletes that entry. Hide sends the candidate identity to /api/v1/discover/hidden/ and undo unhides the returned item id; unhide undo hides it again. The screen follows sign-in changes. Browser interaction and iOS/Android runtime passes were not run.',
 };
 
-const labels = {
-  ...defaultLabels,
-  mediaType: 'Media type',
-  showMore: 'Show More Rows',
-  showFewer: 'Show Fewer Rows',
-  hiddenTitle: 'Hidden From Discover',
-  hiddenBody: 'Most recently changed first, so forgotten hides are easy to find again.',
-  hiddenEmptyTitle: 'Nothing hidden right now',
-  hiddenEmptyBody: 'Items you hide from Discover will show up here.',
-  emptyTitle: 'No Discover rows available',
-  emptyBody: 'Try another media type or start tracking more items.',
-  loadingTitle: 'Building Discover rows',
-  loadingBody: 'Recommendations are refreshing in the background and will appear automatically.',
-  refreshBackground: 'Refreshing recommendations in background...',
-  refreshDone: 'Recommendations refreshed.',
-  undo: 'Undo',
-  dismiss: 'Dismiss',
-  rate: 'Rate',
-  close: 'Close',
-  open: 'Open',
-  altTitle: 'Show alternative title',
-  nextEpisode: 'Jump to next episode',
-  noStatus: 'No Status',
-};
+const labels = defaultLabels;
 
 export function useDiscoverSurface({ navigate, transport: injectedTransport } = {}) {
   const [session, setSession] = useState(() => getActiveAuthSession());
@@ -313,8 +291,7 @@ export function useDiscoverSurface({ navigate, transport: injectedTransport } = 
     showMore,
     onToggleShowMore: () => setShowMore(current => !current),
     onRefresh: refresh,
-    refreshing,
-    cacheRefreshing: building && rows.length > 0,
+    refreshing: refreshing || building,
     refreshStatus,
     toast,
     rows,
@@ -324,6 +301,10 @@ export function useDiscoverSurface({ navigate, transport: injectedTransport } = 
       countLabel: `${hidden.length} ${hidden.length === 1 ? 'item' : 'items'}`,
     },
     mobileGridLayout,
+    itemWidth: shelfCardWidth(width, mobileGridLayout),
+    railComponent: WindowedRail,
+    // Material filter chips are outlined at rest; iOS and web fill them.
+    outlineChips: Platform.OS === 'android',
     loading: loading || (building && !rows.length),
     labels,
     error,
@@ -343,13 +324,4 @@ export function useDiscoverSurface({ navigate, transport: injectedTransport } = 
     children: <DiscoverListPicker picker={listPicker} onChoose={chooseList}
       onRetry={() => openListPicker(listPicker.card)} onClose={() => setListPicker(null)} />,
   };
-}
-
-export default function DiscoverSlot({ navigate }) {
-  const props = useDiscoverSurface({ navigate });
-  return <DiscoverView
-    {...props}
-    error={props.error}
-    onRetry={props.onRetry}
-    palette={props.palette} />;
 }

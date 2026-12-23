@@ -422,6 +422,16 @@ class AnimeSeasonsPageTests(AnimeSeasonsTestCase):
         response = self.client.get(reverse("discover"), {"media_type": "anime"})
 
         self.assertContains(response, reverse("anime_season_row"))
+        self.assertContains(response, "data-discover-header-root", count=1)
+
+        other = self.client.get(reverse("discover"), {"media_type": "movie"})
+        self.assertNotContains(other, reverse("anime_season_row"))
+
+    @patch(CONFIGURED, return_value=False)
+    def test_no_place_is_held_for_a_season_row_that_cannot_load(self, _configured):
+        response = self.client.get(reverse("discover_rows"), {"media_type": "anime"})
+
+        self.assertNotContains(response, reverse("anime_season_row"))
 
     @patch(CONFIGURED, return_value=True)
     @patch(SEASONAL)

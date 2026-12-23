@@ -423,7 +423,7 @@ def anime_seasons_page_model(query, entries, total, error):
             "loading": _("Loading the season…"),
             "filters": _("Filters"),
             "status": _("Status"),
-            "allStatuses": _("All statuses"),
+            "allStatuses": _("Status"),
             "sort": _("Sort"),
             "clear": _("Clear"),
             "clearAll": _("Clear all filters"),

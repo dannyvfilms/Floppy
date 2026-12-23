@@ -2848,7 +2848,8 @@
       "components": [
         "DiscoverScreen",
         "DiscoverTabs",
-        "DiscoverFeedback",
+        "DiscoverHeader",
+        "DiscoverToast",
         "DiscoverState",
         "DiscoverRow",
         "DiscoverRows",

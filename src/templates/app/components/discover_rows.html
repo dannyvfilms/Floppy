@@ -8,7 +8,7 @@
     {% if not discover_debug %}{{ discover_hidden.props|json_script:discover_hidden.id }}{% endif %}
     <div class="flex items-start justify-between gap-4">
       <div>
-        <h2 class="text-2xl font-semibold text-[var(--color-text)]">{% translate "Hidden From Discover" %}</h2>
+        <h2 class="text-lg font-semibold text-[var(--color-text)]">{% translate "Hidden From Discover" %}</h2>
         <p class="mt-1 text-sm text-[var(--color-text-muted)]">{% translate "Most recently changed first, so forgotten hides are easy to find again." %}</p>
       </div>
       <span class="shrink-0 text-sm text-[var(--color-text-muted)]">{% blocktranslate trimmed with value_1=hidden_discover_count count count=hidden_discover_count %}{{ value_1 }} item{% plural %}{{ value_1 }} items{% endblocktranslate %}</span>
@@ -21,37 +21,52 @@
         {% endfor %}
       </div>
     {% else %}
-      <div class="rounded-lg border border-gray-700 bg-[var(--color-surface)] p-6 text-center">
+      <div class="rounded-lg bg-[var(--color-surface)] p-6 text-center">
         <h2 class="text-lg font-semibold text-[var(--color-text)]">{% translate "Nothing hidden right now" %}</h2>
         <p class="mt-1 text-sm text-[var(--color-text-muted)]">{% translate "Items you hide from Discover will show up here." %}</p>
       </div>
     {% endif %}
   </div>
-{% elif selected_media_type == "anime" and not discover_debug %}
-  <div hx-get="{% url 'anime_season_row' %}"
+{% elif show_anime_season_row %}
+  {# Holds the shelf's place while it loads, so the rows below do not move. #}
+  <div class="mb-4 space-y-2 animate-pulse sm:mb-8"
+       aria-busy="true"
+       hx-get="{% url 'anime_season_row' %}"
        hx-trigger="load"
        hx-target="this"
-       hx-swap="outerHTML"></div>
+       hx-swap="outerHTML"
+       hx-on::after-request="if (!event.detail.successful) this.remove()">
+    <div class="h-6 w-40 rounded bg-[var(--color-surface-strong)]"></div>
+    <div class="flex gap-4 overflow-hidden pb-2">
+      {% for _card in "123456" %}
+        <div class="discover-shelf-card aspect-[2/3] self-start rounded-lg bg-[var(--color-surface)]"></div>
+      {% endfor %}
+    </div>
+  </div>
 {% endif %}
 {% if selected_media_type == "hidden" %}
 {% elif rows %}
-  <div class="space-y-8">
+  <div class="space-y-4 sm:space-y-8">
     {% for row in rows %}
       {% include "app/components/discover_row.html" with row=row discover_debug=discover_debug selected_media_type=selected_media_type show_more=show_more %}
     {% endfor %}
   </div>
 {% elif discover_loading %}
   {% discover_state_react "loading" as discover_loading_state %}
-  <div class="rounded-lg border border-amber-500/30 bg-amber-500/10 p-6 text-center" data-discover-state-root data-props-id="{{ discover_loading_state.id }}">
+  <div data-discover-state-root data-props-id="{{ discover_loading_state.id }}">
     {{ discover_loading_state.props|json_script:discover_loading_state.id }}
+    <div class="rounded-lg bg-[var(--color-surface)] p-6 text-center">
     <h2 class="text-lg font-semibold text-[var(--color-text)]">{% translate "Building Discover rows" %}</h2>
-    <p class="mt-1 text-sm text-[var(--color-warning-text)]">{% translate "Recommendations are refreshing in the background and will appear automatically." %}</p>
+    <p class="mt-1 text-sm text-[var(--color-text-muted)]">{% translate "Recommendations are refreshing in the background and will appear automatically." %}</p>
+    </div>
   </div>
 {% else %}
   {% discover_state_react "empty" as discover_empty_state %}
-  <div class="rounded-lg border border-gray-700 bg-[var(--color-surface)] p-6 text-center" data-discover-state-root data-props-id="{{ discover_empty_state.id }}">
+  <div data-discover-state-root data-props-id="{{ discover_empty_state.id }}">
     {{ discover_empty_state.props|json_script:discover_empty_state.id }}
+    <div class="rounded-lg bg-[var(--color-surface)] p-6 text-center">
     <h2 class="text-lg font-semibold text-[var(--color-text)]">{% translate "No Discover rows available" %}</h2>
     <p class="mt-1 text-sm text-[var(--color-text-muted)]">{% translate "Try another media type or start tracking more items." %}</p>
+    </div>
   </div>
 {% endif %}

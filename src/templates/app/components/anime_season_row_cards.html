@@ -1,6 +1,6 @@
 {% load app_tags %}
 {% for entry in media_list.items %}
-  <div class="home-row-card w-44 shrink-0">
+  <div class="discover-shelf-card">
     {% media_card "search" item=entry.item media=entry.media title=entry.title card_media_type="anime" subtitle_override=entry.release_date %}
   </div>
 {% endfor %}

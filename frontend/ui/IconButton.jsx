@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { Icon } from './Icon';
+import { Spinner } from './Spinner';
 
 /**
  * An icon-only button for small controls. Round by default, with a square
@@ -15,7 +16,7 @@ import { Icon } from './Icon';
 export function IconButton({ icon, label, tone = 'default', busy = false, disabled = false, dimmed = false, size = 32, palette = {}, glyph, toggled, onPress, shape = 'round', iconSize = 16, style, hitSlop }) {
   const color = tone === 'danger' ? palette.danger : palette.text;
   return <Pressable accessibilityRole="button" accessibilityLabel={label}
-    accessibilityState={{ busy, disabled }} aria-pressed={toggled}
+    accessibilityState={{ busy, disabled }} aria-busy={busy || undefined} aria-pressed={toggled}
     hitSlop={hitSlop ?? (size < 44 ? (44 - size) / 2 : undefined)} disabled={disabled} onPress={onPress}
     style={({ pressed, hovered, focused }) => [
       styles.button,
@@ -26,7 +27,7 @@ export function IconButton({ icon, label, tone = 'default', busy = false, disabl
       style,
     ]}>
     {busy
-      ? <Text accessible={false} style={[styles.busy, { color }]}>…</Text>
+      ? <Spinner size={iconSize} color={color} />
       : glyph ? <Text accessible={false} style={[styles.textGlyph, { color }]}>{glyph}</Text>
         : <Icon spec={icon} color={color} size={iconSize} style={[styles.glyph, { color }]} />}
   </Pressable>;
@@ -34,7 +35,6 @@ export function IconButton({ icon, label, tone = 'default', busy = false, disabl
 
 const styles = StyleSheet.create({
   button: { alignItems: 'center', justifyContent: 'center' },
-  busy: { fontSize: 14, fontWeight: '700' },
   glyph: { fontSize: 14, fontWeight: '700' },
   textGlyph: { fontSize: 18, lineHeight: 22 },
 });
