@@ -1026,6 +1026,9 @@ Status: `Partial / coexisting` — Expo uses shared related cards; browser secti
 
 ## HISTORY
 
+- History cards are sized to each day's measured width. The Expo feed turns on
+  recycling in `frontend/ui/HistoryFeed.jsx`, using
+  `frontend/ui/historyRecycling.js`, to unmount entries far from the screen.
 - Music History uses `frontend/ui/HistoryFeed.jsx` and `HistoryRow.jsx` through `mountHistoryFeed.jsx` on web and `HistoryScreen.jsx` on native. The cache stores distinct listens. Grid projects album and day cards before pagination, with a play count and one line for the time range. List reads individual plays with timestamps. Web opens `session_history_modal.html` through `ModalHost.web.jsx` for the album or track. Native uses `HistoryActivityDialog` with the same scope. `history_cache_serialization.py` owns the grid projection, and `historyTransportCore.js` maps the native response.
 
 - `expo/app/routes/history-preview.jsx` renders the shared History row with
@@ -1055,6 +1058,7 @@ Status: `Legacy`
 - `src/templates/app/progress.html`, `src/app/progress_page.py`, `src/api/fork_views_progress_page.py` (Progress page heading and mount root; the list read for web and native), `expo/app/screens/ProgressScreen.jsx`
 - `expo/app/screens/HistoryScreen.jsx`, `expo/app/data/historyTransportCore.js` (+ `historyTransportCore.test.mjs`) (native History screen and transport; release-date mode pages by day through `limit`/`offset` on `/api/v1/history/release/`, like the activity feed)
 - `frontend/ui/historyScrollAnchor.web.js` (browser adapter: Back or reload returns History to the day the reader left; loads the waiting days down to it first).
+- `frontend/ui/historyRecycling.js` (which History entries stay mounted on Expo)
 - `frontend/ui/historyFirstView.js` (shared first-view rule: about two screens of entries, whole days; `scripts/historyFirstView.test.mjs`). The server mirrors it in `src/app/history_views.py` (`HISTORY_FIRST_VIEW_ENTRIES`, `_first_view_day_count`). Waiting days load as they come near the screen through `HistoryFeed.web.jsx`'s own observer (1.5-screen look-ahead from `homeRowLoading.js`) on web and the Home watcher `expo/app/data/homeRowWatcherCore.js` in `HistoryScreen.jsx` on Expo. `frontend/ui/historyScrollAnchor.web.js` (browser only) returns Back to the day the reader left.
 - `frontend/ui/HistoryRow.jsx` (History's list layout row, used by `frontend/ui/HistoryFeed.jsx`). Wide artwork comes from `src/app/history_artwork.py`.
 - Missing artwork: native draws it in `frontend/ui/ArtworkImage.jsx` (used by `MediaCard.jsx`, `HistoryRow.jsx`, `People.jsx`, `ListPeople.jsx`, `ProgressShowCard.jsx`); the browser draws the same picture in `ArtworkImage.web.jsx` (both read `frontend/ui/missingArtwork.js`), and swaps `IMG_NONE` into server-drawn and `MediaCard.web` images through `src/static/js/image-fallback.js`.
