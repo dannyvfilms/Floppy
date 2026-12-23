@@ -19,6 +19,11 @@ def process_history_entries(history_records, media_type, media_entry_number, use
     return timeline_entries
 
 
+# Facts about a video that a sync fills in. They describe the video, not what
+# someone did, so the timeline leaves them out.
+VIDEO_METADATA_FIELDS = frozenset({"channel", "watch_url", "length_seconds"})
+
+
 def process_podcast_plays(plays, media_entry_number, user):
     """Build the activity timeline of a podcast tracker from its plays.
 
@@ -114,6 +119,8 @@ def organize_changes(changes, media_type, user):
     for change in changes:
         if change.field == "progress" and media_type == MediaTypes.MOVIE.value:
             continue
+        if media_type == MediaTypes.VIDEO.value and change.field in VIDEO_METADATA_FIELDS:
+            continue
         # An episode's `dropped` flag mirrors its status, which is shown.
         if change.field == "dropped" and media_type == MediaTypes.EPISODE.value:
             continue
@@ -169,6 +176,7 @@ def collect_creation_changes(new_record, history_model, media_type, user):
             or field.name == "id"
             or not hasattr(new_record, field.attname)
             or (field.name == "progress" and media_type == MediaTypes.MOVIE.value)
+            or (media_type == MediaTypes.VIDEO.value and field.name in VIDEO_METADATA_FIELDS)
             # An episode's `dropped` flag mirrors its status.
             or (is_episode and field.name == "dropped")
             or (episode_finished and field.name == "status")
@@ -289,6 +297,8 @@ def format_description(field_name, old_value, new_value, media_type=None, user=N
             verb = config.get_verb(media_type, past_tense=True).title()
             if media_type == MediaTypes.GAME.value:
                 return f"{verb} for {helpers.minutes_to_hhmm(new_value)}"
+            if media_type == MediaTypes.VIDEO.value:
+                return f"{verb} up to {helpers.seconds_to_clock(new_value)}"
             unit = config.get_unit(media_type, short=False).lower()
             return f"{verb} up to {unit} {new_value}"
 
@@ -345,6 +355,10 @@ def format_description(field_name, old_value, new_value, media_type=None, user=N
         return f"Changed rating from {display_old} to {display_new}"
 
     if field_name == "progress":
+        if media_type == MediaTypes.VIDEO.value:
+            verb = config.get_verb(media_type, past_tense=True).title()
+            return f"{verb} up to {helpers.seconds_to_clock(new_value)}"
+
         diff = new_value - old_value
         diff_abs = abs(diff)
 

@@ -27,6 +27,7 @@ export function Button({
   icon,
   expanded,
   iconOnly = false,
+  paddingX,
   diameter,
 }) {
   // Busy is a pending command, even when the caller has no other validation.
@@ -71,7 +72,8 @@ export function Button({
         borderRadius: iconOnly ? palette.radius ?? 6 : palette.radiusSmall ?? 6,
         opacity: disabled ? 0.5 : 1,
         paddingVertical: large ? 12 : size === 'sm' ? 6 : 8,
-        paddingHorizontal: large ? 16 : width === 'full' ? 12 : 10,
+        // A caller that fits a value into a measured space (a date on a narrow row) may tighten the sides.
+        paddingHorizontal: paddingX ?? (large ? 16 : width === 'full' ? 12 : 10),
         width: width === 'full' ? '100%' : undefined,
         alignSelf: width === 'full' ? 'stretch' : 'flex-start',
       },
