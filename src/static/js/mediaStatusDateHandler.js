@@ -646,13 +646,10 @@ document.addEventListener("alpine:init", () => {
       const isDateTime =
         field.type === "datetime-local" || field.dataset.trackTime === "true";
 
-      if (isDateTime) {
-        return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-          .toISOString()
-          .slice(0, 16);
-      }
-
-      return date.toISOString().slice(0, 10);
+      // toISOString is UTC, so shift first to keep this device's day and time.
+      return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, isDateTime ? 16 : 10);
     },
   }));
 });
