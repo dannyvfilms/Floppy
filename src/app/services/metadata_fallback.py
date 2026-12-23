@@ -14,6 +14,28 @@ def stored_detail_children(item):
     return rows.filter(media_type="season").order_by("season_number", "pk")
 
 
+# Detail pages save this placeholder on the item, so it does not count as a synopsis.
+NO_SYNOPSIS = "No synopsis available."
+
+
+def has_synopsis(value):
+    """Return whether ``value`` is real synopsis text."""
+    return value not in (None, "", NO_SYNOPSIS)
+
+
+def with_stored_book_details(metadata, item):
+    """Fill a book's missing synopsis and series from what an import stored."""
+    if not item or item.media_type != "book" or not isinstance(metadata, dict):
+        return metadata
+    filled = dict(metadata)
+    if has_synopsis(item.synopsis) and not has_synopsis(filled.get("synopsis")):
+        filled["synopsis"] = item.synopsis
+    if item.series_name and not filled.get("series_name"):
+        filled["series_name"] = item.series_name
+        filled["series_position"] = item.series_position
+    return filled
+
+
 def stored_metadata_fallback(item, *, include_children=False):
     """Build minimal metadata from a stored Item when the provider is unavailable."""
     metadata = {
