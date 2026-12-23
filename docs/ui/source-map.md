@@ -953,6 +953,8 @@ The artist relation and album grids are React islands over server-rendered fallb
 - `frontend/ui/MusicRelationCard.jsx`
 - `frontend/ui/mountMusicAlbums.jsx`
 - `frontend/ui/mountListActionsMenu.jsx`
+- `frontend/ui/mountListItemPreview.jsx`
+- `frontend/ui/webTokens.web.js`
 - `frontend/ui/mountMusicRelations.jsx`
 
 ## PODCAST-EPISODES
