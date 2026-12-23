@@ -349,7 +349,15 @@ class RatingsPageApiTests(TestCase):
         self.assertEqual(data["available"], {"audience": 3, "critics": 1})
         # +3, -4 and +0.2 over three matched titles.
         self.assertEqual(
-            data["summary"], {"count": 3, "difference": -0.3, "close_percent": 33}
+            data["summary"],
+            {
+                "count": 3,
+                "difference": -0.3,
+                "close_percent": 33,
+                # Both curves cover the same titles: 9, 4, 8 against 6, 8, 7.8.
+                "yours": [0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0],
+                "theirs": [0, 0, 0, 0, 0, 0, 1, 0, 2, 0, 0],
+            },
         )
         self.assertEqual([row["title"] for row in data["higher"]], ["Loved"])
         self.assertEqual([row["title"] for row in data["lower"]], ["Hated"])

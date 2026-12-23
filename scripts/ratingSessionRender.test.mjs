@@ -20,6 +20,7 @@ async function load() {
     export { createElement } from 'react';
     export { renderToStaticMarkup } from 'react-dom/server';
     export { RatingSession } from ${from('frontend/ui/RatingSession.jsx')};
+    export { RatingSpread } from ${from('frontend/ui/RatingSpread.jsx')};
     export { RatingStarIcon } from ${from('frontend/ui/RatingStarIcon.native.jsx')};
   `);
   const outfile = join(dir, 'out.mjs');
@@ -31,6 +32,7 @@ async function load() {
       'react-native': join(support, 'reactNativeStub.mjs'),
       'react-native-svg': join(support, 'reactNativeSvgStub.mjs'),
       'expo-image': join(support, 'expoImageStub.mjs'),
+      '@react-native-masked-view/masked-view': join(support, 'maskedViewStub.mjs'),
     },
     banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
     define: { 'process.env.NODE_ENV': '"test"' }, logLevel: 'silent',
@@ -96,4 +98,14 @@ test('the end of the queue says what was done, and an unsaved rating is named', 
   const html = render({ row: null, status: 'done', rated: 2, skipped: 1, failures: [{ row }] });
   assert.match(html, /You rated 2 titles, skipped 1\./);
   assert.match(html, /Your rating for Arrival was not saved\./);
+});
+
+test('an agreement chart names both sides at your most common rating', () => {
+  const spread = (...entries) => Array.from({ length: 11 }, (_, index) => entries.find(([at]) => at === index)?.[1] || 0);
+  const html = ui.renderToStaticMarkup(ui.createElement(ui.RatingSpread, {
+    title: 'Movies', others: 'Audiences', palette, scale: { max: 5 }, yours: spread([8, 5], [6, 1]), theirs: spread([8, 2], [7, 4]),
+  }));
+  assert.match(html, /Around 4</);
+  assert.match(html, /You 5/);
+  assert.match(html, /Audiences 2/);
 });
