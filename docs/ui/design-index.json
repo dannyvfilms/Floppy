@@ -256,7 +256,7 @@
       ]
     }
   },
-  "composition": ["L-HIER", "L-GROUP", "L-SURFACE", "L-NAV", "L-SPACE", "L-WIDTH", "L-DENSITY"],
+  "composition": ["L-HIER", "L-GROUP", "L-SURFACE", "L-NAV", "L-SPACE", "L-WIDTH", "L-COLUMNS", "L-DENSITY"],
   "sections": {
     "S-HEAD": ["C-HEADING"],
     "S-HEAD-SELECT": ["C-HEADING", "C-SELECT", "C-TOOLBAR"],
