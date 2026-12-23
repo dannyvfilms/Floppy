@@ -88,6 +88,8 @@ Status: `Partial / coexisting`
 
 - `src/static/js/libraries/alpinejs-3.14.9.min.js`
 - `src/static/js/libraries/htmx-2.0.4.min.js`
+- `src/static/js/fold-text.js`
+- `frontend/ui/useSidebarEdge.web.js`
 - `src/static/js/safari-rail.js`
 - `src/templates/app/components/sidebar_navigation_items.html`
 - `src/templates/app/components/sidebar_pin_menu.html`
@@ -946,6 +948,7 @@ The artist relation and album grids are React islands over server-rendered fallb
 - `frontend/ui/MusicParts.jsx` (shared ArtistPage, AlbumPage, TrackPage and ShowPage imported by MusicScreen. Expo MusicParts supplies row and editor adapters only.)
 - `frontend/ui/MusicRelationCard.jsx`
 - `frontend/ui/mountMusicAlbums.jsx`
+- `frontend/ui/mountListActionsMenu.jsx`
 - `frontend/ui/mountMusicRelations.jsx`
 
 ## PODCAST-EPISODES
@@ -1158,6 +1161,7 @@ Native ListsPageView/ListCard hide metadata through an opt-in prop, and ListDeta
 - `src/templates/lists/components/list_toggle_refresh_handler.html`
 - `src/templates/lists/components/list_visibility_chips.html`
 - `src/templates/lists/components/list_actions.html`
+- `src/templates/lists/components/search_results_pager.html`
 - `src/templates/lists/components/list_actions_menu.html`
 - `src/templates/lists/components/list_information.html`
 - `src/templates/lists/components/list_information_trigger.html`
