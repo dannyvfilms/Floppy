@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  COMPARE_START, compareAnswer, compareConfidence, compareDone, compareNeighbours, compareQuery, compareSuggestion,
+  comparisonSize, COMPARE_START, compareAnswer, compareConfidence, compareDone, compareNeighbours, compareQuery, compareSuggestion,
   confidenceLabel, draftBody, draftFor, draftScore, fromDisplay, mergeRows, nextOffset, previousBody, sameRating, scoreLabel, setCriterion, setOverall, toDisplay,
   toggleHalf, typeDigit,
 } from '../frontend/ui/ratingSessionModel.js';
@@ -179,4 +179,16 @@ test('the next page starts after the titles the server still lists', () => {
   assert.equal(nextOffset(rows, { a: 8 }, { state: 'rated' }), 3);
   assert.equal(nextOffset(rows, { a: 8 }, { state: 'rated', score_min: 7, score_below: 8 }), 2);
   assert.deepEqual(mergeRows(rows, [{ id: 'c' }, { id: 'd' }]).map(row => row.id), ['a', 'b', 'c', 'd']);
+});
+
+test('posters use the height the Back row leaves free on a device rail', () => {
+  const duo = { width: 363, height: 685 };
+  const plain = comparisonSize(duo);
+  const rail = comparisonSize({ ...duo, rail: true });
+  assert.equal(plain.poster, 130);
+  assert.equal(rail.poster, 160);
+  assert.equal(plain.result, 130);
+  assert.equal(rail.result, 176);
+  // Everything else on the result, about 380 points, still fits above the fold.
+  assert.ok(rail.result * 1.5 + 380 <= duo.height);
 });

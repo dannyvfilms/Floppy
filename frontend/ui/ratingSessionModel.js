@@ -237,10 +237,15 @@ export const COMPARE_GAP = 28;
 export const COMPARE_MIDDLE = 200;
 const BETWEEN = 640;
 
-/** How wide each poster can be so the whole question fits on screen. */
-export function comparisonSize({ width, height }) {
+/**
+ * How wide each poster can be so the whole question fits on screen, and the poster of the result.
+ * `rail`: the device's side rail holds Back, so the posters take the height that row would use.
+ */
+export function comparisonSize({ width, height, rail = false }) {
   const wide = width >= BETWEEN;
   const across = wide ? (width - COMPARE_MIDDLE - COMPARE_GAP * 2) / 2 : (width - 12) / 2;
-  const tall = (height - (wide ? 480 : 530)) * 2 / 3;
-  return { width, wide, poster: Math.round(Math.min(across, wide ? 340 : 260, Math.max(tall, wide ? 200 : 130))) };
+  const fit = (used, most) => Math.round(Math.min(across, most, Math.max((height - used) * 2 / 3, wide ? 200 : 130)));
+  const poster = fit(wide ? 480 : rail ? 445 : 530, wide ? 340 : 260);
+  // The result has no answer buttons or bar under it.
+  return { width, wide, poster, result: !wide && rail ? fit(405, 180) : Math.min(wide ? 240 : 170, poster) };
 }

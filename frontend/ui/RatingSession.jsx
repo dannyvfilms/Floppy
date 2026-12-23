@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useContext, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { PageHeading, PageState } from '../pages/PageChrome';
 import { ArtworkImage } from './ArtworkImage';
@@ -11,7 +11,7 @@ import { ForgetAnswer, RatingComparison } from './RatingComparison';
 import { RatingStars } from './RatingStars';
 import { ratingCardModel } from './cardModels';
 import { Tabs } from './controls/Navigation';
-import { PageBack } from './PageBack';
+import { PageBack, ShellBackContext } from './PageBack';
 import { useInlineNumbers } from './inlineNumbers';
 import { CRITERION_PREFIX, criterionStep, formatResult, formatScore } from './ratingScaleModel';
 import { comparisonSize, draftScore, fromDisplay, scoreLabel, setCriterion, setOverall, toDisplay, usesStars } from './ratingSessionModel';
@@ -194,6 +194,7 @@ export function RatingSession({
   const [available, setAvailable] = useState(0);
   const wide = (available || viewport) >= SIDE_BY_SIDE;
   const { row, scale } = state;
+  const rail = Boolean(useContext(ShellBackContext)?.shown);
   const artWidth = wide ? 220 : 72;
   // Draws nothing on the Duo, whose rail shows Back; there the rail ends the session.
   const back = <PageBack label={text.back} palette={palette} onPress={state.end} />;
@@ -234,7 +235,7 @@ export function RatingSession({
     {beside ? null : details}
   </View>;
   const comparing = state.mode === 'compare';
-  const size = comparisonSize({ width: available || viewport - 32, height });
+  const size = comparisonSize({ width: available || viewport - 32, height, rail });
   const settled = !comparing || state.compare.status === 'done';
   const actions = <>
     <View style={[styles.actions, comparing && styles.centered]}>

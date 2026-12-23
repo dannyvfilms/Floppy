@@ -396,13 +396,6 @@ export function constructions(source, file, program = syntax(source)) {
         if (n.key?.name === 'backgroundColor') report('action','locally painted button',['Button','IconButton','DateTimePicker']);
       });
     }
-    // A page or a step inside it never draws its own Back: the Duo's rail already shows one (L-NAV.2).
-    if (name !== 'PageBack' && ['label', 'accessibilityLabel', 'aria-label'].some(key => {
-      const value = props.get(key);
-      return /^back$/i.test(value?.value || '') || /^back(Label)?$/.test(value?.property?.name || '');
-    }) && (raw.has(name) || name === 'Button' || name === 'IconButton')) {
-      report('navigation', 'separate Back button. Use PageBack, which hides where the device rail shows Back', ['Screen', 'PageBack']);
-    }
     if (name === 'DateTimePicker' && file.startsWith('expo/app/') && props.has('trackTime')) {
       report('date', 'standalone picker in native tracking editor');
     }

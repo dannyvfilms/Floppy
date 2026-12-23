@@ -61,7 +61,7 @@ export function RatingComparison({ state, text, palette, facts, size }) {
     const around = [below || match, above || (below ? match : null)];
     const said = [below && `more than ${below.title}`, match && `about as much as ${match.title}`, above && `less than ${above.title}`].filter(Boolean);
     const reasons = said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}` : said[0];
-    const main = Math.min(wide ? 240 : 170, size.poster);
+    const main = size.result;
     const side = Math.min(wide ? 160 : 96, (size.width - main) / 2 - (wide ? GAP : 10));
     const beside = item => (item ? <View key={item.item_id} style={{ width: side }}>{card(item, side, { scoreText: scoreLabel(item.score, scale) })}</View> : null);
     return <View style={styles.stage}>
