@@ -2086,6 +2086,7 @@ CELERY_TASK_ROUTES = {
     "Import from Komga (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Hardcover Account": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Pocket Casts (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
+    "Check Pocket Casts listening": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from GPodder (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from YouTube History (Recurring)": {
         "priority": CELERY_TASK_PRIORITY_FOLLOWUP,
@@ -2203,6 +2204,11 @@ def _scaled(value: int) -> int:
 
 
 CELERY_BEAT_SCHEDULE = {
+    # One light request per connected account; the full import stays two-hourly.
+    "check_pocketcasts_listening": {
+        "task": "Check Pocket Casts listening",
+        "schedule": crontab(minute="7-59/15"),
+    },
     "reconcile_playback_surfaces": {
         "task": "Reconcile playback surfaces",
         "schedule": 60,

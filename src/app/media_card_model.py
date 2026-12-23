@@ -574,7 +574,11 @@ def _history_info_parts(entry, media_type, history_mode, user):
     if media_type in {MediaTypes.MOVIE.value, MediaTypes.PODCAST.value}:
         return [
             {"text": _plays_text(plays), "link": True},
-            {"text": when(played, user), "muted": True},
+            # A podcast sitting says from when to when it was heard.
+            {
+                "text": _safe(entry, "time_range_display") or when(played, user),
+                "muted": True,
+            },
         ]
     if media_type == MediaTypes.MUSIC.value:
         if _safe(entry, "music_grouped"):

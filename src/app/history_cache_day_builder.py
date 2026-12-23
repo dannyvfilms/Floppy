@@ -65,6 +65,7 @@ from app.models import (
     VideoPlay,
 )
 from app.play_duration import boardgame_recorded_minutes, elapsed_minutes, play_minutes
+from app.services import podcast_listening
 from app.services.identity_watches import include_episode_addresses
 
 logger = logging.getLogger(__name__)
@@ -165,6 +166,12 @@ def history_media_types_by_day(user, day_keys, logging_style):
         end_date__gte=win_start,
         end_date__lt=win_end,
     ).values_list("end_date", flat=True):
+        mark(MediaTypes.PODCAST.value, row)
+    for row in (
+        podcast_listening.sittings_for(user)
+        .filter(ended_at__gte=win_start, ended_at__lt=win_end)
+        .values_list("ended_at", flat=True)
+    ):
         mark(MediaTypes.PODCAST.value, row)
     for row in VideoPlay.objects.filter(
         video__user=user, end_date__gte=win_start, end_date__lt=win_end
@@ -614,14 +621,8 @@ def build_history_day(
     if include_podcast and prefetch:
         podcast_history_records = prefetch.podcasts(day_date)
     elif include_podcast:
-        podcast_history_records = list(
-            PodcastPlay.objects.filter(
-                podcast__user=user,
-                end_date__gte=day_start,
-                end_date__lt=day_end,
-            )
-            .values_list("podcast_id", "start_date", "end_date", "id", named=True)
-            .iterator(chunk_size=500)
+        podcast_history_records = podcast_listening.listen_rows(
+            user, day_start, day_end
         )
     if podcast_history_records:
         podcast_ids = list({record.podcast_id for record in podcast_history_records})
@@ -688,7 +689,9 @@ def build_history_day(
             elif podcast.item.image:
                 poster = podcast.item.image
 
-            minutes_listened = podcast.progress or 0
+            minutes_listened, time_range = podcast_listening.heard(
+                history_record, podcast, user
+            )
             runtime_minutes = podcast.item.runtime_minutes or minutes_listened
             key = (podcast.item.media_id, podcast.item.source)
             play_count = podcast_play_counts.get(key, 1)
@@ -708,6 +711,7 @@ def build_history_day(
                     "display_title": podcast.item.title,
                     "progress_display": f"{minutes_listened}m",
                     "date_range_display": None,
+                    "time_range_display": time_range,
                     "episode_label": None,
                     "episode_code": None,
                     "played_at_local": played_at_local,
@@ -718,7 +722,7 @@ def build_history_day(
                     else None,
                     "play_count": play_count,
                     "instance_id": podcast.id,
-                    "entry_key": str(history_record.id),
+                    "entry_key": history_record.id,
                 },
             )
 
