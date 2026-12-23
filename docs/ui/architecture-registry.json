@@ -12,7 +12,7 @@
         ]
       },
       "example": "expo/app/surfaces/TrackPresentation.jsx",
-      "use": "One task, title, editor toolbar or close, dirty/pending guard through onRequestClose, bounded scroll. Inject the host into shared content.",
+      "use": "One task, title, editor toolbar or close, dirty/pending guard through onRequestClose, bounded scroll. Inject the host into shared content. Shared panels, editor or read-only, are presented with RatingSheet and a platform renderSheet (ModalSheet on web, AdaptivePresentationSheet on Expo): for a read-only panel such as the Statistics insight and ranking sheets, reuse the page's existing renderSheet path (Statistics: renderRankingSheet), with actions passed as `actions` (Duo rail group, bottom bar, or web footer; see C-SHEET-NAV). Dialog is the browser fallback and a small confirmation, not the pick for a panel.",
       "platforms": "Expo uses SheetHost through AdaptivePresentationSheet: system rail owns close and primary action on Duo, Android gates swipe/Back/backdrop while guarded, iOS disables interactive dismissal for the whole editor presentation (toggling modifiers mid-presentation breaks touch), web gates drag/backdrop/Escape. Nested modals register with RailModalHost. Browser Dialog handles focus and escape.",
       "avoid": "Raw Modal, competing backdrops, stacked sheet for each step, scroll-end-only primary actions in editors, toggling iOS sheet modifiers mid-presentation"
     },
@@ -5313,6 +5313,30 @@
         }
       }
     },
+    "frontend/ui/statisticsExportOptions.js": {
+      "components": [
+        "exportLabels",
+        "exportOptionsFor",
+        "exportActionsFor",
+        "exportDoneLabel"
+      ],
+      "purpose": "Menu entries and result lines shared by the web and native Statistics export.",
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Shared labels and menu rows: exercised through the web and iOS runs of the Statistics export (2026-12-21); logic covered by scripts/statisticsExportOptions.test.mjs."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Shared labels and menu rows: exercised through the web and iOS runs of the Statistics export (2026-12-21); logic covered by scripts/statisticsExportOptions.test.mjs."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run in a browser or on a simulator yet."
+        }
+      }
+    },
     "frontend/ui/statisticsActivityData.js": {
       "components": [
         "selectActivityCharts",
@@ -6326,6 +6350,54 @@
         "android": {
           "status": "unverified",
           "evidence": "Not run on an emulator or device."
+        }
+      }
+    },
+    "frontend/ui/statisticsExport.web.js": {
+      "kind": "adapter",
+      "register": "STATISTICS",
+      "components": [
+        "exportOptions",
+        "exportActions",
+        "deliverExport"
+      ],
+      "purpose": "Deliver a Statistics export in the browser: clipboard, browser share sheet where present, file download.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280x900, dark theme, local seeded data (2020-2026): Share as Text opens the full preview, Copy puts the text on the clipboard and shows Copied to clipboard (2026-12-21). Phone-width layout and the Download and browser-share buttons not checked."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on iOS."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on Android."
+        }
+      }
+    },
+    "frontend/ui/statisticsExport.native.js": {
+      "kind": "adapter",
+      "register": "STATISTICS",
+      "components": [
+        "exportOptions",
+        "exportActions",
+        "deliverExport"
+      ],
+      "purpose": "Deliver a Statistics export on iOS and Android: clipboard and the system share sheet (CSV shares as text).",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Expo Go on the iPhone Duo simulator: Share as Text shows the full preview, Share opens the system share sheet with the report as text and Copy / Save to Files (2026-12-21). Copy button and CSV not exercised."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run in a browser or on a simulator yet."
         }
       }
     },

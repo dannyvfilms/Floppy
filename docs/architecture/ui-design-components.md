@@ -863,6 +863,33 @@ left-aligned, iOS per system nav bar, web left in content.
 - Build it with the shared sheet presenters (`RatingSheet`, `AdaptivePresentationSheet`)
   and `SheetBackButton`; a feature passes `title` and `back` and draws no chrome.
 
+#### Read-only sheet header and actions
+
+Applies to every read-only sheet, drill-down or not (Statistics insight, ranking and export
+preview sheets). Added after the export preview shipped with the wrong header and placement.
+
+- Must: the subtitle is one short line a person would say, such as the range and media
+  filter ("All Time · All media"). Never a file name, id or path; it must not wrap, because a
+  two-line subtitle pushes the header into the sheet's top edge.
+- Must: actions that act on the sheet's content (Copy, Share, Download) are passed to the
+  presenter as `actions` (`{ key, label, systemImage, onPress, disabled }`). The feature never
+  draws its own button row or puts actions above the content.
+- Must: actions sit where the platform keeps them, as in A-EDITOR: at the bottom of the sheet,
+  never at the top of the body.
+  - iPhone Duo and any iOS sheet with the system rail: the rail owns them, as a group at the
+    bottom of the rail with Close alone at the top. Order reads top to bottom as the
+    least committing action first and the hand-off last: Copy above Share.
+  - Other phones and tablets: a bottom bar under the scrolling body, right-aligned, with the
+    hand-off (Share, Download) rightmost.
+  - Web: the sheet footer, right-aligned, with the hand-off rightmost (Copy, then Download).
+- Must: a sheet that has actions opens in a layout where they are visible without scrolling
+  (the rail or a bar outside the scroll view); a footer rendered inside the scroll body is not.
+- Default: Copy before Share and Download in every placement; the same labels and icons
+  on every platform (`doc.on.doc`, `square.and.arrow.up`, `arrow.down.circle`).
+- Review: a file name as the subtitle, a subtitle that wraps, Copy or Share above the content,
+  actions in the rail's upper group, a hand-built Dialog where `RatingSheet` and the page's
+  `renderSheet` already exist.
+
 ## C-TOOLBAR — Filter, contextual, bulk and statistics toolbars
 
 #### Card
