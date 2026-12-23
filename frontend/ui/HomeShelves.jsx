@@ -3,7 +3,7 @@ import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'r
 import { MediaCard } from './MediaCard.jsx';
 import { Rail } from './Rail';
 import { createFetchGate } from './fetchGate.js';
-import { ROW_WATCH_FALLBACK_MS, rowPriority, rowsToStart } from './homeRowLoading.js';
+import { isUpNextRow, ROW_WATCH_FALLBACK_MS, rowPriority, rowsToStart } from './homeRowLoading.js';
 import { sectionSpacing } from './sectionSpacing.js';
 import { themePalette } from './themePalette';
 
@@ -510,10 +510,7 @@ export function HomeShelves({
   const refreshRowsRef = useRef(null);
   refreshRowsRef.current = () => {
     allRows.map(effectiveRow).forEach(row => {
-      const upNext = (row?.items || []).some(item => (item?.card?.actions || []).some(
-        action => action?.media?.mediaType === 'episode',
-      ));
-      if (upNext) reloadRow(row);
+      if (isUpNextRow(row)) reloadRow(row);
     });
   };
   const seenSignal = useRef(refreshSignal);

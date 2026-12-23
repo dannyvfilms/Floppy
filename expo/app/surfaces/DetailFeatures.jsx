@@ -113,7 +113,7 @@ import {
   saveCriteria,
   saveFavorite,
   saveScore,
-  saveTrack,
+  saveTrack, searchPeople,
   setDiscoverHidden,
   setTags,
   toggleList,
@@ -1327,6 +1327,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       {({ railTabs }) => <View style={{ flex: 1 }}>
     <TrackDialog
       onShareLink={url => shareLink(url).catch(() => {})}
+    onSearchPeople={searchPeople}
       grouped
       renderSelectPicker={renderSelectRowPicker}
       renderMonthYearWheels={renderMonthYearWheels}

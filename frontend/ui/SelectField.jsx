@@ -55,6 +55,8 @@ export function SelectField({
   triggerTextStyle,
   labelStyle,
   popover = false,
+  // Which edge of the field the menu lines up with; a value in a label column uses 'start'.
+  menuAlign,
   multiple = false,
   // Opt-in searchable expansion: a row at the foot of the first level (`customLabel`, e.g. "Other Platforms…")
   // opens a second level listing these choices (strings or {value,label})
@@ -156,13 +158,13 @@ export function SelectField({
     </Pressable>
     {error ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
     {/* A long list needs the menu's second level and search field, so such a field always uses the menu. */}
-    {popover || hasCustom ? <DropdownMenu open={open} anchor={anchor} closeLabel={defaultLabels.close}
+    {popover || hasCustom ? <DropdownMenu open={open} anchor={anchor} align={menuAlign} closeLabel={defaultLabels.close}
       // Unanchored, the menu is a dialog: give it the same surface as the other fields' dialogs.
       palette={popover ? colors : { ...colors, surfaceStrong: colors.surface }}
       estimatedHeight={Math.min(420, options.length * 40 + 8)} onClose={() => setOpen(false)}
-      // Passed on both levels so one Escape does one thing: without it, the key's release closes the menu that
-      // the same press had just stepped back.
-      onRequestClose={hasCustom ? () => (level === 'custom' ? setLevel('root') : setOpen(false)) : undefined}>
+      // Always passed so one Escape does one thing: without it, the key's release also closes the dialog behind
+      // the menu, or the menu that the same press had just stepped back.
+      onRequestClose={() => (hasCustom && level === 'custom' ? setLevel('root') : setOpen(false))}>
       {/* Unanchored (the web form), it keeps the title and Close the field's plain dialog has. */}
       {popover ? null : <View style={styles.dialogHeader}>
         <Title size="compact" color={colors.text} style={styles.dialogTitle}>{label}</Title>
