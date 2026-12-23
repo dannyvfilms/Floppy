@@ -141,7 +141,7 @@ class QueuedRouteTests(TestCase):
         route = settings.CELERY_TASK_ROUTES["Process Stremio tracker event"]
 
         self.assertEqual(route["queue"], "interactive")
-        self.assertEqual(route["priority"], settings.CELERY_TASK_PRIORITY_INTERACTIVE)
+        self.assertEqual(route["priority"], settings.CELERY_TASK_PRIORITY_WEBHOOK)
 
     def test_a_dispatch_failure_is_accepted(self):
         with patch.object(
