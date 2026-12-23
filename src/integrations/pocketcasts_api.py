@@ -282,6 +282,65 @@ def get_podcast_list(access_token: str) -> dict[str, Any]:
     return data
 
 
+def get_listening_history(access_token: str, since: int = 0):
+    """Return what the account's listening history has changed since ``since``.
+
+    This is the call the official apps make. Each entry carries ``modifiedAt``,
+    the last time that episode was playing, which no other endpoint reports.
+
+    Args:
+        access_token: The JWT access token
+        since: The ``serverModified`` marker of the last reply, or 0 for all
+
+    Returns:
+        ``(entries, server_modified)``, entries being at most the 100 most
+        recent episodes as ``{"episode", "podcast", "listened_at"}``; or None
+        when nothing changed (the server answers 304 with no body).
+    """
+    url = f"{POCKETCASTS_API_BASE_URL}/history/sync"
+    headers = {
+        "Authorization": f"Bearer {access_token}",
+        "Content-Type": "application/json",
+        "Accept": "*/*",
+    }
+    # An empty change list only reads; nothing is added to the history.
+    payload = {
+        "changes": [],
+        "deviceTime": int(timezone.now().timestamp() * 1000),
+        "serverModified": since,
+        "version": 1,
+    }
+    try:
+        response = requests.post(url, json=payload, headers=headers, timeout=20)
+        if response.status_code == HTTPStatus.NOT_MODIFIED:
+            return None
+        response.raise_for_status()
+        data = response.json()
+        entries = [
+            {
+                "episode": change["episode"],
+                "podcast": change.get("podcast"),
+                "listened_at": datetime.fromtimestamp(
+                    int(change["modifiedAt"]) / 1000, tz=UTC
+                ),
+            }
+            for change in data.get("changes") or []
+            # 1 adds an episode to the history; 2 and 3 remove.
+            if change.get("action") == 1 and change.get("episode")
+        ]
+        server_modified = int(data.get("serverModified") or since)
+    except requests.HTTPError as e:
+        if e.response is not None and e.response.status_code == HTTPStatus.UNAUTHORIZED:
+            msg = "Pocket Casts token is invalid or expired"
+            raise PocketCastsAuthError(msg) from e
+        msg = "Pocket Casts listening history request failed"
+        raise PocketCastsClientError(msg) from e
+    except (requests.RequestException, ValueError, KeyError, TypeError) as e:
+        msg = "Could not read the Pocket Casts listening history"
+        raise PocketCastsClientError(msg) from e
+    return entries, server_modified
+
+
 def get_podcast_image_url(podcast_uuid: str, size: int = 130) -> str:
     """Get the image URL for a podcast show.
 

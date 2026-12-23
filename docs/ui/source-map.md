@@ -228,9 +228,12 @@ Shared React Button owns disabled and busy semantics in the universal implementa
 
 2026-12-21: `Button` owns its corner on every platform (`Button.jsx`, `Button.web.jsx`, `frontend/ui/controls.css`); screen palettes declare no button `radius`, checked by `scripts/buttonShape.test.mjs`. Hand-written template buttons use `ui-corner` (`src/static/css/input.css`), found by `scripts/templateButtons.mjs` in the same test.
 
+2026-12-22: `Button` owns its height and touch target (`Button.jsx`, `Button.web.jsx`, `IconButton.jsx`, `buttonSize.web.js`, `buttonSize.native.js`, `controls.css`), checked by `scripts/buttonSize.test.mjs`.
+
 Portable Button presentation also supports opt-in palette sizing for native provider/setup consumers; explicit size wins and the web small default stays unchanged. Browser size/radius fixes await final comparison; current iOS/Android interaction verification is open. Existing adapter/legacy consumers retire with their owning forms.
 
 - `frontend/ui/Button.jsx`
+- `frontend/ui/buttonSize.js`, `frontend/ui/buttonSize.web.js`, `frontend/ui/buttonSize.native.js` (button heights and touch targets)
 - `frontend/ui/Button.native.jsx`
 - `frontend/ui/Button.web.jsx`
 
@@ -369,6 +372,7 @@ Status: `Partial / coexisting`
 Status: `Partial / coexisting`
 - Native windowing: `expo/app/surfaces/LibraryGrid.jsx` and `MediaCardSlot.jsx` render the grid as a `FlatList` with the page as header/footer from `frontend/pages/LibraryPageView.jsx` (`renderScroll`); web paging unchanged.
 - Video progress text: `src/app/models/video.py` (server) and `expo/app/data/clockText.js` (native Library and List rows).
+- Quick progress dates (#2510): `expo/app/data/homeProgressCore.js` (request body `timezone`), `src/templates/base.html` (`X-Timezone` on every htmx request), `src/app/quick_dates.py` (server rule), `src/static/js/mediaStatusDateHandler.js` (date-only "now" uses the local day).
 - Quick progress (#1601): with Preferences → Library Buttons on, TV and Season library cards carry the shared `ProgressChanger` under the card on web (`media_grid_items.html`, hidden while bulk-selecting) and native (`LibraryGrid` items through `MediaCardSlot` and `HomeProgress`, hidden while selecting; grouped rows keep the plain card). Web writes go through `progress_edit`, whose `floppyCardUpdate` refreshes the card's status chip, progress bar and lines in place and drops the card when its new status leaves the active status filter; native writes go through `/progress/`, and `LibraryScreen` folds the returned row back into the loaded rows (removing it past the filter) without resetting paging. The preference is separate from Home Buttons and defaults off on every surface.
 
 - `expo/app/screens/LibraryScreen.jsx`, `expo/app/data/libraryFilterQuery.js`; its three toolbar filter dropdowns are the `FilterBar` toolbar variant on `DropdownMenu`/`DropdownItem`)
@@ -589,6 +593,7 @@ Status: `Partial / coexisting`
 
 - `frontend/ui/IconButton.jsx`, `frontend/ui/RailTitle.jsx` (new shared round icon button and Home row heading; consumers: `PlaybackCard`, and `Rail` for `RailTitle`; universal react-native, web and native).
 - `frontend/ui/PlaybackCard.jsx`, `frontend/ui/PlaybackTheme.web.jsx`, `frontend/ui/mountPlaybackCard.jsx` (shared presentation, browser adapter and server-fragment fallback; Now Playing renders a 16:9 MediaCard with its section heading and controls above it, using the standard MediaCard indigo for both playing and paused/stale progress fills)
+- Now Playing "saving" state (#1869): `PlaybackCard.jsx`, `playbackTransport.js`, `PlaybackSlot.jsx`; web Home fragment and native Home card both show it. Still partial / coexisting, same retirement condition.
 - `expo/app/surfaces/PlaybackSlot.jsx`, `expo/app/data/playbackTransport.js`, `expo/app/data/settingsTransport.js`, `frontend/ui/mediaCardSizing.js` (native Now Playing follows the server's web detail destination; cards span up to three 110 pt cards plus two 16 pt gaps on compact mobile, two 168 pt cards plus a 12 pt gap on comfortable mobile, and two on desktop; narrow layouts shrink to fit)
 - `src/api/fork_views_playback.py` (`/api/v1/playback/home-cards/`, session-only cards and server-resolved Pause/Stop or Stop/Cancel actions)
 - `expo/modules/now-playing/widget/NowPlayingWidget.swift`, `expo/modules/now-playing/ios/PlaybackSurfaceIntent.swift` (iOS Lock Screen artwork, system-background Dynamic Island and direct actions)
@@ -1055,6 +1060,7 @@ Status: `Legacy`
 - `src/templates/app/components/session_history_row.html` (also the audiobook "stopped at" and book "at page" fragments)
 - `src/templates/app/history.html`
 - `src/templates/app/progress.html`, `src/app/progress_page.py`, `src/api/fork_views_progress_page.py` (Progress page heading and mount root; the list read for web and native), `expo/app/screens/ProgressScreen.jsx`
+- `src/templates/app/ratings.html`, `src/app/ratings_views.py`, `src/app/ratings_page.py`, `src/api/fork_views_ratings.py` (Ratings page mount root; its reads and the rating write for web and native), `expo/app/screens/RatingsScreen.jsx`
 - `expo/app/screens/HistoryScreen.jsx`, `expo/app/data/historyTransportCore.js` (+ `historyTransportCore.test.mjs`) (native History screen and transport; release-date mode pages by day through `limit`/`offset` on `/api/v1/history/release/`, like the activity feed)
 - `frontend/ui/historyScrollAnchor.web.js` (browser adapter: Back or reload returns History to the day the reader left; loads the waiting days down to it first).
 - `frontend/ui/historyRecycling.js` (which History entries stay mounted on Expo)
@@ -1646,6 +1652,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/pages/PageChrome.jsx`
 - `frontend/pages/PeopleView.jsx`
 - `frontend/pages/ProgressPageView.jsx`, `frontend/pages/useProgressPage.js` (the Progress page composition and its loading state)
+- `frontend/pages/RatingsPageView.jsx`, `frontend/pages/useRatingsPage.js`, `frontend/pages/useRatingSession.js`, `frontend/pages/mountRatingsPage.jsx` (the Ratings page composition, its loading and filter state, the Rapid Rating queue and the web mount)
 - `frontend/pages/ProvidersView.jsx`
 - `frontend/pages/SearchPageView.jsx`
 - `frontend/pages/SettingsAboutView.jsx`
@@ -1766,10 +1773,14 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/inlineNumbers.js`
 - `frontend/ui/inlineNumbers.native.js`
 - `frontend/ui/inlineNumbers.web.js`
+- `frontend/ui/RatingComparison.jsx`
 - `frontend/ui/RatingCriteriaSheet.jsx`
 - `frontend/ui/RatingScaleEditor.jsx`
 - `frontend/ui/RatingSheet.jsx` provides the shared React sheet frame for Rating Scale and Rating Criteria. Statistics Preferences uses its content-fitting mode on the PWA.
 - `frontend/ui/ratingScaleModel.js`
+- `frontend/ui/ratingSessionModel.js`
+- `frontend/ui/RatingSession.jsx`
+- `frontend/ui/RatingSpread.jsx`: one Agreement chart. It uses Statistics' `TrendBars`, whose bars take an optional `behind` value drawn as a faded bar of the same size behind it.
 - `frontend/ui/RatingStarIcon.native.jsx`
 - `frontend/ui/RatingStarIcon.web.jsx`
 - `frontend/ui/RefreshNotice.jsx`
@@ -2091,3 +2102,4 @@ Statistics streak rankings: `frontend/ui/StatisticsInsights.jsx` (`Streak`, `Str
 - `expo/app/components/AdaptivePresentationSheet.jsx`: editor toolbar line geometry fixed (44 pt line, 20 pt top inset, regular `Button` primary).
 - `expo/app/components/AdaptivePresentationSheet.jsx`: Android editor layout (left title, footer text buttons).
 - 2026-12-22 `frontend/ui/controls/Navigation.jsx` (`ScrollRow`, `Tabs`): a row appears already at its selected item; only choosing another item animates. `frontend/settings/mountSettingsView.jsx` keeps the scroll positions of the page content it moves into the settings frame.
+- 2026-12-23, Pocket Casts listening sittings (#2519): no component changed. History rows use the existing time-range line, and the provider copy now says listening is checked every 15 minutes (`users/provider_ui.py` view model for the shared provider page; `users/components/provider_import.html` server fallback, text only). Web and Expo read the same data; no carve-out. Follow-up: the History grid merges an episode's sittings for a day into one card (server projection), and History List rows (web `_history_feed_entry`, Expo `HistoryScreen` and `historyTransportCore`) show each sitting's time range and minutes (`HistoryRow` lets a podcast date line wrap to two lines, on web and Expo). Grid cards for sittings count "N sessions" (web card model and `history_card.html`, Expo captions); "plays" stays for completions. Web checked in Chromium; iOS and Android not yet run.

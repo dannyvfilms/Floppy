@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from './Icon';
 import { Spinner } from './Spinner';
+import { TOUCH_TARGET, buttonSize } from './buttonSize';
 
 const defaultTones = {
   primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
@@ -53,6 +54,11 @@ export function Button({
   // buttons in a flex row, where the spinner slot cannot shift neighbours.
   const shown = busy && typeof pendingLabel === 'string' ? pendingLabel : text;
   const large = size === 'lg';
+  const { height, label: fontSize, lineHeight } = buttonSize(size);
+  // The button may look smaller than a finger needs, so its touch area grows to the platform's minimum.
+  // Sideways it stops at half the usual 8 gap, so neighbours never overlap.
+  const reach = Math.max(0, (TOUCH_TARGET - (iconOnly ? styles.iconOnly.height : height)) / 2);
+  const side = iconOnly ? reach : Math.min(4, reach);
   return <Pressable
     accessibilityRole="button"
     accessibilityLabel={accessibilityLabel || text || undefined}
@@ -60,6 +66,7 @@ export function Button({
     accessibilityState={{ disabled, busy, ...(expanded === undefined ? null : { expanded }) }}
     aria-busy={busy || undefined}
     disabled={disabled}
+    hitSlop={{ top: reach, bottom: reach, left: side, right: side }}
     onPress={disabled ? undefined : onPress}
     style={({ pressed, hovered, focused }) => [
       styles.button,
@@ -71,7 +78,9 @@ export function Button({
         // default. Only an icon-only control takes the caller's radius, to be a circle.
         borderRadius: iconOnly ? palette.radius ?? 6 : palette.radiusSmall ?? 6,
         opacity: disabled ? 0.5 : 1,
-        paddingVertical: large ? 12 : size === 'sm' ? 6 : 8,
+        // The button owns its height (C-ACTION); a wrapped label may still make it taller.
+        minHeight: height,
+        paddingVertical: 4,
         // A caller that fits a value into a measured space (a date on a narrow row) may tighten the sides.
         paddingHorizontal: paddingX ?? (large ? 16 : width === 'full' ? 12 : 10),
         width: width === 'full' ? '100%' : undefined,
@@ -88,7 +97,7 @@ export function Button({
         : icon ? <View style={[styles.icon, { color: colors.text, fontSize: size === 'sm' ? 14 : 16 }]}>
           <Icon spec={icon} color={colors.text} />
         </View> : null}
-      {text === null ? content : <Text style={[styles.label, { color: colors.text, fontSize: large ? 16 : size === 'sm' ? 13 : 14, lineHeight: large ? 24 : undefined }]}>{shown}</Text>}
+      {text === null ? content : <Text style={[styles.label, { color: colors.text, fontSize, lineHeight }]}>{shown}</Text>}
     </View>
   </Pressable>;
 }

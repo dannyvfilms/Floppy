@@ -546,6 +546,10 @@ current 24-radius native grouped container is the iOS 26 large-inset look; keep 
 Sizes: `sm` (32 web / 36 native min height, label 13), `md` (36 / 44), `lg` (44 / 50,
 label 16 web, 17 iOS, 14 Android). On touch platforms the visual may be smaller than
 the target; extend the hit area (`hitSlop`) to 44 pt / 48 dp.
+The shared `Button` sets all of this: `buttonSize.native.js` and `buttonSize.js` hold the
+numbers, `controls.css` draws the web ones, and `scripts/buttonSize.test.mjs` fails if they
+drift or another rule resizes a button. A button that names no size is 36 high everywhere.
+Screens choose a `size`, never a height or padding.
 
 **C-ACTION.3 Anatomy.** `[icon 16–20] 8 [label]`, centred; padding 10–16 horizontal.
 Pending: keep width (measure or `minWidth`), replace the icon with a spinner of the
@@ -644,6 +648,7 @@ between every item. Width: max(trigger width, 200), max 320.
 - Must: a trailing placeholder is one to three words that fit on one line beside the label at 390 pt ("Optional", "Enter a name"); it never repeats or explains the label. Longer help is a footer under the group.
 - Must: a wide control (a date field, a picker with search) is a labelled field under the group, not a trailing value; the group holds only values that fit on the row.
 - Must: a sheet that chooses between items uses one-word select rows (Remove, Keep) and shows the outcome as value rows in a second group (C-ROW.6).
+- Must: a group is at most 720 wide; on a wider page related groups sit side by side (L-WIDTH, L-COLUMNS).
 - Default: groups that sit side by side have the same structure and footers of the same length, so their rows and buttons line up.
 - Must: a row that sets other rows comes first in its group, always names its current choice, and the rows it changed are pointed out (C-ROW.9).
 - Default: Android shows values as supporting text and no chevrons; web editors put labels in a fixed column with the value beside it (C-ROW.8), and labels sit above inputs only for long text; iOS keeps inset grouped rows.
@@ -1013,6 +1018,11 @@ uses one hue (accent) from 15 % to 100 %, with "Less/More" legend. Gridlines and
 in `border` / `textMuted`; axis labels `caption`; no chart backgrounds other than the
 card. A donut's centre total uses `metric`. Every chart has a text alternative
 (the summary sentence or a table on web).
+
+A chart that compares two distributions draws both with the same hue and the same bar
+size: the viewer's at full strength, the comparison faded behind it. The viewer's bars
+never fade on hover, and a text legend names both. With nothing to compare, the chart
+shows one distribution and no comparison legend.
 
 **C-STATS.3 Platform.** The grammar is brand layer and identical everywhere; only
 layout (tile grid columns, legend placement) and press feedback differ.
