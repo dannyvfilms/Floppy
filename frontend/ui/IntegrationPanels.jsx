@@ -80,7 +80,6 @@ function buttonPalette(colors) {
   return {
     primary: { background: colors.accentStrong, pressed: colors.accentStrong, hovered: colors.accentStrong, text: '#ffffff', border: 'transparent' },
     surface: { background: colors.surfaceStrong, pressed: colors.surfaceMuted, hovered: colors.surfaceMuted, text: colors.text, border: colors.border },
-    radius: colors.radius,
     focusStyle: colors.focusStyle,
   };
 }

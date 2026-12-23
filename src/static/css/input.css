@@ -576,6 +576,12 @@ html :where(.rounded,
   border-radius: var(--theme-radius);
 }
 
+/* F-SHAPE: a hand-written button takes the shared Button's corner, never the card
+   radius above. Only a custom theme changes it. */
+.ui-corner {
+  border-radius: var(--button-radius, 0.375rem);
+}
+
 @keyframes theme-reveal {
   from {
     opacity: 0;
