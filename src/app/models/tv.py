@@ -654,6 +654,7 @@ class TV(Media):
         if season is None:
             logger.info("No season available to increase progress for %s", self)
             return None
+        season.quick_time = getattr(self, "quick_time", None)
         return season.increase_progress(watch_operation_id=watch_operation_id)
 
     def decrease_progress(self):
@@ -2003,7 +2004,7 @@ class Season(Media):
 
         next_episode_number = providers.tmdb.find_next_episode(self.progress, episodes)
 
-        now = timezone.now()
+        now = self.progress_time()
 
         if next_episode_number:
             return self.watch(
