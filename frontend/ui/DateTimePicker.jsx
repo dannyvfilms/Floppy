@@ -169,6 +169,9 @@ function CloseIcon({ color }) {
 export function DateTimePicker({
   value = '',
   onChange,
+  // A row that names the date and shows its own icon drops the field's calendar and chevron, so
+  // the value fits on the label's line.
+  compact = false,
   trackTime = false,
   use12Hour = false,
   weekStart = 'monday',
@@ -352,7 +355,7 @@ export function DateTimePicker({
         {sheet && labels.mobileLabel ? (
           <Text style={[styles.fieldLabel, { color: palette.textMuted }]}>{labels.mobileLabel}</Text>
         ) : null}
-        {labels.mobileLabel ? null : <View style={styles.fieldIcon}>
+        {labels.mobileLabel || compact ? null : <View style={styles.fieldIcon}>
           <Icon spec={CALENDAR_ICON} color={palette.textMuted} size={16} />
         </View>}
         {hasValue ? (
@@ -389,17 +392,19 @@ export function DateTimePicker({
             ))}
           </View>
         )}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={labels.openPicker}
-          onPress={() => setOpen(true)}
-          style={({ pressed }) => [
-            styles.iconButton,
-            { backgroundColor: pressed ? palette.surfaceMuted : 'transparent' },
-          ]}
-        >
-          <ChevronIcon color={palette.textMuted} />
-        </Pressable>
+        {compact && hasValue ? null : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={labels.openPicker}
+            onPress={() => setOpen(true)}
+            style={({ pressed }) => [
+              styles.iconButton,
+              { backgroundColor: pressed ? palette.surfaceMuted : 'transparent' },
+            ]}
+          >
+            <ChevronIcon color={palette.textMuted} />
+          </Pressable>
+        )}
         {hasValue ? (
           <Pressable
             accessibilityRole="button"

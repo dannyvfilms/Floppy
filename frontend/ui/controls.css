@@ -351,6 +351,7 @@ html:is(.glass, .custom) .ui-button:is(.ui-button-tone-surface, .ui-button-secon
 .ui-button.ui-button-tone-amber:hover:not(:disabled) { background: var(--color-amber-700, oklch(55.5% 0.163 48.4)); }
 .ui-button.ui-button-tone-gray { color: #fff; background: var(--color-gray-600, oklch(44.6% 0.03 256.802)); }
 .ui-button.ui-button-tone-gray:hover:not(:disabled) { background: var(--color-gray-500, oklch(55.1% 0.027 264.364)); }
+.ui-button.ui-button-chip { border-color: transparent; }
 .ui-button.ui-button-tone-ghost { background: transparent; color: var(--button-quiet); border-color: var(--button-quiet-border); }
 .ui-button.ui-button-tone-text { background: transparent; color: var(--button-link); border-color: transparent; }
 .ui-button.ui-button-tone-text-quiet { background: transparent; color: var(--button-quiet); border-color: transparent; }

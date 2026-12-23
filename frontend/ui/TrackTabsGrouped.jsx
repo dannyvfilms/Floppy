@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
-import { RowGroup, GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow } from './GroupedRows';
-import { FormError } from './MediaCardFormControls';
+import { RowGroup, GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, GroupedListRow, GroupNote } from './GroupedRows';
+import { EditorActions, FormError } from './MediaCardFormControls';
+import { actionIcons } from './actionIcons';
+import { lockedInput, useFieldLocks } from './fieldLocks';
 
 // The Tracking tabs in the iOS grouped-list layout the Collection modal and the Media Details
 // sidebar use. Native only: web keeps the compact form bodies in TrackFormTabs (see the
@@ -54,35 +56,97 @@ function TagsBody({ tab, palette, labels, onTagToggle, onTagCreate }) {
   </View>;
 }
 
-function MetadataBody({ tab, palette, labels, onArtworkSave }) {
+// The draft, locks and retry behavior of the Metadata tab's editor.
+export function useMetadataEditor(tab, onMetadataSave, labels) {
+  const editorFields = tab.canEditMetadata && onMetadataSave ? (tab.editorFields || []) : [];
+  const { values: drafts, locked, change, toggle } = useFieldLocks(editorFields);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const clear = () => { setError(''); setNotice(''); };
+  const update = (name, value) => { change(name, value); clear(); };
+  const toggleLock = name => { toggle(name); clear(); };
+  const lockable = Boolean(tab.lockable);
+  const save = async () => {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await onMetadataSave?.({ ...drafts, ...(lockable ? { locked_fields: lockedInput(locked) } : {}) });
+      setNotice(labels.metadataSaved || 'Metadata saved.');
+    } catch (cause) {
+      setError(cause.message || labels.metadataFailed || "Couldn't save metadata.");
+    }
+    setBusy(false);
+  };
+  return { editorFields, drafts, update, save, busy, error, notice, lockable, locked, toggleLock };
+}
+
+function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave, onCancel }) {
   const [imageUrl, setImageUrl] = useState(tab.imageUrl || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => { setImageUrl(tab.imageUrl || ''); }, [tab.imageUrl]);
+  const editor = useMetadataEditor(tab, onMetadataSave, labels);
+  const editing = editor.editorFields.length > 0;
+  const editsImage = editor.editorFields.some(field => field.name === 'image_url');
+  // A field the editor below already shows is not listed twice (C-ROW: one heading per group).
+  const edited = new Set(editor.editorFields.map(field => field.label));
+  const shown = (tab.fields || []).filter(field => !edited.has(field.label));
   return <View style={styles.stack}>
-    {(tab.fields || []).length ? <RowGroup variant="inset" title={labels.metadata} palette={palette}>
-      {tab.fields.map(field => <GroupedRow key={field.label} label={field.label} value={field.value}
-        multiline palette={palette} />)}
+    {shown.length ? <RowGroup variant="inset" title={labels.metadata} palette={palette}>
+      {shown.map(field => <GroupedRow key={field.label} label={field.label} value={field.value}
+        multiline={field.value.length <= 30} wrap={field.value.length > 30} palette={palette} />)}
     </RowGroup> : null}
-    <RowGroup variant="inset" palette={palette}>
-      <GroupedTextRow label={labels.artwork} value={imageUrl} editable={Boolean(tab.canEditArtwork)}
-        placeholder="https://" palette={palette} onChangeText={value => { setImageUrl(value); setError(''); }} />
-    </RowGroup>
-    {!tab.canEditArtwork ? <Text style={[styles.detail, { color: palette.textMuted }]}>{labels.artworkUnavailable}</Text> : null}
-    <View style={styles.actions}>
-      <Button label={labels.saveArtwork} busy={busy} disabled={busy || !tab.canEditArtwork}
-        onPress={async () => {
-          setBusy(true);
-          setError('');
-          try {
-            await onArtworkSave?.(imageUrl.trim());
-          } catch (failure) {
-            setError(failure.message || labels.artworkFailed);
-          }
-          setBusy(false);
-        }} />
-    </View>
-    {error ? <FormError message={error} palette={palette} /> : null}
+    {/* The editor's Image URL row replaces this one, so there is one place to save. */}
+    {editsImage ? null : <>
+      <RowGroup variant="inset" palette={palette}
+        note={!tab.canEditArtwork ? labels.artworkUnavailable : undefined}>
+        <GroupedTextRow label={labels.artwork} value={imageUrl} editable={Boolean(tab.canEditArtwork)}
+          placeholder="https://" palette={palette} onChangeText={value => { setImageUrl(value); setError(''); }} />
+      </RowGroup>
+      <View style={styles.actions}>
+        <Button label={labels.saveArtwork} busy={busy}
+          disabled={busy || !tab.canEditArtwork}
+          onPress={async () => {
+            setBusy(true);
+            setError('');
+            try {
+              await onArtworkSave?.(imageUrl.trim());
+            } catch (failure) {
+              setError(failure.message || labels.artworkFailed);
+            }
+            setBusy(false);
+          }} />
+      </View>
+      {error ? <FormError message={error} palette={palette} /> : null}
+    </>}
+    {editing ? <View style={styles.stack}>
+      <RowGroup variant="inset" title={labels.editMetadata || 'Edit metadata'} palette={palette}
+        intro={labels.editMetadataHelp || 'Tap a field icon to lock it.'}>
+        {editor.editorFields.map(field => {
+          const shared = {
+            label: field.label, value: editor.drafts[field.name] ?? '', icon: actionIcons[field.icon], palette,
+            lock: editor.lockable ? { label: field.label, locked: editor.locked.has(field.name),
+              onPress: () => editor.toggleLock(field.name) } : undefined,
+            onChangeText: value => editor.update(field.name, value),
+          };
+          return field.list ? <GroupedListRow key={field.name} {...shared} />
+            : <GroupedTextRow key={field.name} {...shared} placeholder={field.placeholder || undefined}
+              multiline={field.widget === 'textarea'}
+              keyboardType={field.widget === 'number' ? 'decimal-pad' : undefined}
+              help={field.help || undefined} />;
+        })}
+      </RowGroup>
+      {editor.error ? <FormError message={editor.error} palette={palette} /> : null}
+      {editor.notice ? <GroupNote tone="success" palette={palette}>{editor.notice}</GroupNote> : null}
+      {onCancel ? <EditorActions label={labels.save || 'Save'} busy={editor.busy}
+        cancelLabel={labels.cancel || 'Cancel'} onCancel={onCancel} onSubmit={editor.save} />
+        : <View style={styles.actions}>
+          <Button label={labels.saveMetadata || 'Save metadata'} busy={editor.busy} disabled={editor.busy}
+            onPress={editor.save} />
+        </View>}
+    </View> : null}
   </View>;
 }
 
@@ -121,7 +185,7 @@ function DiscoverBody({ tab, palette, labels, onDiscoverToggle, renderSelectPick
           { value: 'hidden', label: labels.discoverHiddenOption || 'Hidden' }]}
         onChange={event => setValue(event.target.value)} />
     </RowGroup>
-    {labels.discoverHelp ? <Text style={[styles.detail, { color: palette.textMuted }]}>{labels.discoverHelp}</Text> : null}
+    {labels.discoverHelp ? <GroupNote palette={palette}>{labels.discoverHelp}</GroupNote> : null}
     <View style={styles.actions}>
       <Button label={labels.save || 'Save'} tone={changed ? 'primary' : 'surface'} busy={busy}
         disabled={busy || !tab.canToggle || !changed} onPress={async () => {
@@ -144,7 +208,7 @@ export function GroupedTabBody({ tab, palette, labels, handlers }) {
   if (tab.kind === 'tags') return <TagsBody tab={tab} palette={palette} labels={labels}
     onTagToggle={handlers.onTagToggle} onTagCreate={handlers.onTagCreate} />;
   if (tab.kind === 'metadata') return <MetadataBody tab={tab} palette={palette} labels={labels}
-    onArtworkSave={handlers.onArtworkSave} />;
+    onArtworkSave={handlers.onArtworkSave} onMetadataSave={handlers.onMetadataSave} onCancel={handlers.onCancel} />;
   if (tab.kind === 'collection') return <EntriesBody tab={tab} palette={palette} title={labels.collection}
     emptyText={labels.noCollection} />;
   if (tab.kind === 'plays') return <EntriesBody tab={tab} palette={palette} title={tab.label || labels.plays}

@@ -36,3 +36,9 @@ export const BUTTON_TONES = Object.keys(tones);
 export function buttonTone(tone) {
   return (tones[tone] || tones.primary)(readTheme());
 }
+
+// A chosen value that opens its editor, such as a date in a row: the platform's chip grey, or the theme's own, no edge.
+export function buttonChip(fill) {
+  const theme = readTheme();
+  return { background: fill || theme.surfaceStrong, pressed: theme.surfaceStrong, text: theme.text, border: clear };
+}

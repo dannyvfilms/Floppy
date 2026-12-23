@@ -90,7 +90,7 @@ export function RowGroup({ title, accessory, intro, note, headingLevel = 4, test
   const rows = React.Children.toArray(children).filter(Boolean);
   // Dividers line up with the labels, so they only indent when the rows carry icons.
   // Android's run the full width of the card (C-ROW).
-  const inset = ANDROID ? -16 : rows.some(row => row.props?.icon) ? 28 : 0;
+  const inset = ANDROID ? -16 : rows.some(row => row.props?.icon || row.props?.lock) ? 28 : 0;
   return <View style={styles.groupSection} testID={testID}>
     {title || accessory ? <View style={styles.headingLine}>
       <View style={styles.headingText}>
@@ -159,10 +159,11 @@ export function separatorStyle(palette) {
   return { height, backgroundColor: dark ? 'rgba(84, 84, 88, 0.65)' : 'rgba(60, 60, 67, 0.29)' };
 }
 
-function RowLabel({ icon, iconHint, image, label, detail, palette, tone, after, link }) {
+function RowLabel({ icon, iconHint, image, label, detail, palette, tone, after, link, lock }) {
   const color = tone === 'accent' ? palette.accent : tone === 'danger' ? palette.danger : palette.text;
   const content = hovered => <>
-    {image ? <ProviderLogo source={image} style={styles.rowImage} />
+    {lock ? <FieldLock {...lock} icon={icon} palette={palette} />
+      : image ? <ProviderLogo source={image} style={styles.rowImage} />
       : icon ? <Icon spec={icon} description={iconHint} color={tone === 'accent' ? palette.accent : tone === 'danger' ? palette.danger : palette.textMuted} size={20} /> : null}
     {detail ? <View style={styles.rowTitles}>
       <Text style={[styles.rowLabelText, { color }, hovered && styles.rowLabelHovered]}>{label}</Text>
@@ -180,13 +181,13 @@ function RowLabel({ icon, iconHint, image, label, detail, palette, tone, after, 
 
 // Label on the left, any control or value on the right; a value + onPress makes the row a
 // button, and chevron marks a row that opens something. `multiline` lets long values wrap.
-export function GroupedRow({ icon, iconHint, image, link, tone, after, label, detail, accessory, value, onPress, linkProps, expanded, disabled, chevron = false, multiline = false, wrap = false, singleLineValue = false, palette: suppliedPalette, children, accessibilityLabel }) {
+export function GroupedRow({ lock, icon, iconHint, image, link, tone, after, label, detail, accessory, value, onPress, linkProps, expanded, disabled, chevron = false, multiline = false, wrap = false, singleLineValue = false, palette: suppliedPalette, children, accessibilityLabel }) {
   const palette = groupPalette(suppliedPalette);
   const valueText = value !== undefined
     ? <Text numberOfLines={singleLineValue ? 1 : undefined} style={[styles.rowValue, { color: palette.textSecondary }]}>{value}</Text>
     : null;
   const content = <>
-    <RowLabel icon={icon} iconHint={iconHint} image={image} link={link} tone={tone} after={after} label={label} detail={detail} palette={palette} />
+    <RowLabel lock={lock} icon={icon} iconHint={iconHint} image={image} link={link} tone={tone} after={after} label={label} detail={detail} palette={palette} />
     {/* Material rows show no disclosure chevron; the row itself is pressable. */}
     {chevron && !ANDROID ? <View style={styles.expandEnd}>
       {valueText}
@@ -276,6 +277,45 @@ export function ExpandableRow({ icon, image, link, action, label, summary, items
   </View>;
 }
 
+// A field holding several names (genres, creators): one row that sums them up and opens a line per
+// name beneath it, so a long list costs one row until it is wanted. The last line is always empty;
+// typing there adds a name. `value` and `onChangeText` are newline-separated text.
+export function GroupedListRow({ icon, lock, label, value, onChangeText, palette: suppliedPalette }) {
+  const [open, setOpen] = useState(false);
+  const palette = groupPalette(suppliedPalette);
+  const names = value ? String(value).split('\n') : [];
+  const filled = names.filter(name => name.trim());
+  // The count stays whole when the first name has to be cut short.
+  const more = filled.length > 1 ? `+${filled.length - 1}` : '';
+  const summary = [filled[0] || 'None', more].filter(Boolean).join(' ');
+  const emit = next => {
+    while (next.length && !next[next.length - 1]) next.pop();
+    onChangeText(next.join('\n'));
+  };
+  return <View>
+    <GroupedRow icon={icon} lock={lock} label={label} palette={palette}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${summary}, ${open ? 'collapse' : 'expand'}`}
+        accessibilityState={{ expanded: open }} aria-expanded={open} onPress={() => setOpen(current => !current)}
+        hitSlop={10} style={styles.listSummary}>
+        <Text numberOfLines={1} style={[styles.rowValue, styles.listSummaryText, { color: palette.textSecondary }]}>{filled[0] || 'None'}</Text>
+        {more ? <Text style={[styles.rowValue, { color: palette.textSecondary }]}>{more}</Text> : null}
+        <View style={open ? { transform: [{ rotate: '180deg' }] } : undefined}>
+          <Icon spec={actionIcons.chevronDown} size={16} color={palette.textMuted} />
+        </View>
+      </Pressable>
+    </GroupedRow>
+    {open ? [...names, ''].map((name, index) => <View key={index} style={styles.listLine}>
+      <TextInput accessibilityLabel={index < names.length ? `${label} ${index + 1}` : `Add to ${label}`}
+        value={name} placeholder="Add" placeholderTextColor={palette.textMuted} selectionColor={palette.accent}
+        onChangeText={text => { const next = [...names]; next[index] = text; emit(next); }}
+        style={[styles.listInput, { color: palette.textSecondary }]} />
+      {index < names.length ? <IconButton icon={actionIcons.x} label={`Remove ${name}`} size={28}
+        onPress={() => emit(names.filter((_, other) => other !== index))}
+        palette={{ ...palette, surface: 'transparent', surfaceHover: palette.surfaceStrong, text: palette.textMuted }} /> : null}
+    </View>) : null}
+  </View>;
+}
+
 // A row that opens its own controls beneath itself, inside the same card.
 export function DisclosureRow({ icon, label, open, onPress, palette: suppliedPalette, children }) {
   const palette = groupPalette(suppliedPalette);
@@ -327,21 +367,31 @@ export function GroupedSelectRow({ icon, label, after, help, error, required = f
   </View>;
 }
 
+// An editable field's leading icon is its lock: tapping it swaps the field's icon for a closed
+// lock, and locked values survive provider refreshes. It takes no width of its own.
+function FieldLock({ icon, label, locked, onPress, palette: suppliedPalette }) {
+  const palette = groupPalette(suppliedPalette);
+  return <IconButton icon={locked ? actionIcons.lock : icon || actionIcons.unlock} toggled={locked} onPress={onPress}
+    size={20} iconSize={20} label={locked ? `Unlock ${label}` : `Lock ${label}`}
+    palette={{ ...palette, surface: 'transparent', surfaceHover: palette.surfaceStrong, text: locked ? palette.accent : palette.textMuted }} />;
+}
+
 // `multiline` stacks a growing text box under the label, for synopses and name lists.
 // `secure` hides the typed value; `masked` marks a stored one that is never sent here.
-export function GroupedTextRow({ icon, label, value, onChangeText, onFocus, placeholder, keyboardType, maxLength, editable = true, required = false, multiline = false, error, help, masked, secure = false, id, autoComplete, autoCapitalize, palette: suppliedPalette }) {
+export function GroupedTextRow({ icon, label, value, onChangeText, onFocus, placeholder, keyboardType, maxLength, editable = true, required = false, multiline = false, error, help, masked, secure = false, id, autoComplete, autoCapitalize, lock, palette: suppliedPalette }) {
   const palette = groupPalette(suppliedPalette);
   if (multiline) return <View style={styles.rowStacked}>
-    <RowLabel icon={icon} label={required ? `${label} *` : label} palette={palette} />
+    <RowLabel lock={lock} icon={icon} label={required ? `${label} *` : label} palette={palette} />
     <TextInput accessibilityLabel={label} editable={editable} multiline numberOfLines={3} maxLength={maxLength}
       onChangeText={onChangeText} onFocus={onFocus} placeholder={placeholder}
       placeholderTextColor={palette.textMuted} selectionColor={palette.accent}
       value={value == null ? '' : String(value)}
       style={[styles.rowArea, { color: palette.textSecondary, opacity: editable ? 1 : 0.6 }]} />
+    {help ? <Text style={[styles.switchHelp, { color: palette.textMuted }]}>{help}</Text> : null}
     {error ? <Text accessibilityLiveRegion="polite" style={[styles.rowError, { color: palette.danger }]}>{error}</Text> : null}
   </View>;
   return <View>
-    <GroupedRow icon={icon} label={required ? `${label} *` : label} palette={palette}>
+    <GroupedRow lock={lock} icon={icon} label={required ? `${label} *` : label} palette={palette}>
       {masked ? <Text style={[styles.rowValue, { color: palette.textMuted }]}>{masked}</Text> : null}
       <TextInput accessibilityLabel={label} aria-invalid={error ? true : undefined} editable={editable}
         nativeID={id} secureTextEntry={secure} autoComplete={autoComplete} autoCapitalize={autoCapitalize}
@@ -398,6 +448,10 @@ const styles = StyleSheet.create({
   groupBody: { paddingVertical: 14, gap: 12, minWidth: 0 },
   rowTitles: { flexShrink: 1, minWidth: 0, gap: 2, paddingVertical: 8 },
   rowDetail: { fontSize: 13, lineHeight: 18 },
+  listSummary: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6 },
+  listSummaryText: { flexShrink: 1 },
+  listLine: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingLeft: 44, paddingRight: 12 },
+  listInput: { flex: 1, minWidth: 0, fontSize: 16, paddingVertical: 8 },
   rowBeside: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   rowMain: { flex: 1, minWidth: 0 },
   groupRows: { paddingHorizontal: 16 },

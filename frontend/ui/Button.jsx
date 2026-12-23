@@ -3,7 +3,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from './Icon';
 import { Spinner } from './Spinner';
 import { TOUCH_TARGET, buttonSize } from './buttonSize';
-import { buttonRadius, buttonTone } from './buttonTones';
+import { buttonChip, buttonRadius, buttonTone } from './buttonTones';
+import { systemFillColor } from './separatorColor';
 
 export function Button({
   label,
@@ -20,12 +21,14 @@ export function Button({
   icon,
   expanded,
   iconOnly = false,
+  chip = false,
+  paddingX,
   diameter,
 }) {
   // Busy is a pending command, even when the caller has no other validation.
   const disabled = unavailable || busy;
   const content = children ?? label;
-  const colors = buttonTone(tone);
+  const colors = chip ? buttonChip(systemFillColor()) : buttonTone(tone);
   const text = typeof content === 'string' ? content : null;
   // Pending keeps the resting label (or an explicit pending label such as
   // "Saving…") beside a spinner instead of replacing it with an ellipsis.
@@ -60,7 +63,8 @@ export function Button({
         // The button owns its height (C-ACTION); a wrapped label may still make it taller.
         minHeight: height,
         paddingVertical: 4,
-        paddingHorizontal: large ? 16 : width === 'full' ? 12 : 10,
+        // A caller that fits a value into a measured space (a date on a narrow row) may tighten the sides.
+        paddingHorizontal: paddingX ?? (large ? 16 : width === 'full' ? 12 : 10),
         width: width === 'full' ? '100%' : undefined,
         alignSelf: width === 'full' ? 'stretch' : 'flex-start',
       },

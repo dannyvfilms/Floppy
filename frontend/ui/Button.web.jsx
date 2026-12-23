@@ -43,6 +43,8 @@ export function Button({
   icon,
   expanded,
   iconOnly = false,
+  chip = false,
+  paddingX,
   ...props
 }) {
   const shared = width !== undefined || size !== undefined || onPress !== undefined || busy;
@@ -56,7 +58,7 @@ export function Button({
     secondary,
   });
   const content = children ?? label;
-  const classes = iconOnly ? `${className} ui-button-icon-only` : className;
+  const classes = `${className}${iconOnly ? ' ui-button-icon-only' : ''}${chip ? ' ui-button-chip' : ''}`;
   // Pending keeps the resting label (or an explicit pending label) beside a
   // spinner; the accessible name below stays the resting label.
   const shown = busy && typeof pendingLabel === 'string' ? pendingLabel : content;
@@ -71,6 +73,7 @@ export function Button({
   const { onClick: _legacyClick, ...rest } = props;
   const common = {
     className: classes,
+    style: paddingX === undefined ? undefined : { paddingInline: paddingX },
     'aria-label': accessibilityLabel || (busy && typeof content === 'string' ? content : undefined),
     'aria-busy': busy || undefined,
     'aria-expanded': expanded,
