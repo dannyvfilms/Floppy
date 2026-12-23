@@ -361,6 +361,7 @@ Status: `Partial / coexisting`
 
 Status: `Partial / coexisting`
 - Native windowing: `expo/app/surfaces/LibraryGrid.jsx` and `MediaCardSlot.jsx` render the grid as a `FlatList` with the page as header/footer from `frontend/pages/LibraryPageView.jsx` (`renderScroll`); web paging unchanged.
+- Video progress text: `src/app/models/video.py` (server) and `expo/app/data/clockText.js` (native Library and List rows).
 - Quick progress (#1601): with Preferences → Library Buttons on, TV and Season library cards carry the shared `ProgressChanger` under the card on web (`media_grid_items.html`, hidden while bulk-selecting) and native (`LibraryGrid` items through `MediaCardSlot` and `HomeProgress`, hidden while selecting; grouped rows keep the plain card). Web writes go through `progress_edit`, whose `floppyCardUpdate` refreshes the card's status chip, progress bar and lines in place and drops the card when its new status leaves the active status filter; native writes go through `/progress/`, and `LibraryScreen` folds the returned row back into the loaded rows (removing it past the filter) without resetting paging. The preference is separate from Home Buttons and defaults off on every surface.
 
 - `expo/app/screens/LibraryScreen.jsx`, `expo/app/data/libraryFilterQuery.js`; its three toolbar filter dropdowns are the `FilterBar` toolbar variant on `DropdownMenu`/`DropdownItem`)
