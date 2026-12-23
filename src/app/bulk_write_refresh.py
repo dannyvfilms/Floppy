@@ -179,6 +179,21 @@ SUPPRESS = "<suppress_media_change_side_effects>"
 UNKNOWN = "?"
 
 BULK_WRITE_SITES = {
+    # --- Developer sample library (DEBUG only) ----------------------------
+    ("users/local_library.py", "_upsert_row", UNKNOWN): Refresh(
+        changes="The sample accounts' tracking rows, written by "
+        "seed_local_library.",
+        view_caches="seed_local_library calls clear_library_view_caches per account.",
+        statistics="seed_local_library calls publish_everything per account.",
+        history="Same publish_everything call.",
+        watch_state=_WS_SCOPED,
+    ),
+    ("users/local_library.py", "_seed_music", UNKNOWN): _not_tracking(
+        "the sample artist, album and track"
+    ),
+    ("users/local_library.py", "_seed_cast", UNKNOWN): _not_tracking(
+        "the sample person and credits"
+    ),
     # --- Check-in ---------------------------------------------------------
     ("app/checkin.py", "_restore_parents", SEASON): Refresh(
         changes="Puts back the season and show status a cancelled check-in changed.",
