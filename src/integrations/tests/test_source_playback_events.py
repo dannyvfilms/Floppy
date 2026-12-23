@@ -48,7 +48,7 @@ class PlaybackEventTests(TransactionTestCase):
             item=item, user=self.user, status="In progress"
         )
         self.library = self.enterContext(
-            patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+            patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
         )
         self.library.return_value = []
         for path in (
@@ -259,6 +259,12 @@ class PlaybackEventTests(TransactionTestCase):
         self.assertFalse(MoviePlay.objects.exists())
 
     def test_unidentified_backfill_respects_detach_and_deletion(self):
+        self.enterContext(
+            patch(
+                "integrations.jellyfin_client.JellyfinClient.iter_library_items",
+                side_effect=lambda **_: self.library.return_value,
+            )
+        )
         importer = JellyfinPlaybackReportingImporter(self.user, self.account)
         self.library.return_value = [
             {
