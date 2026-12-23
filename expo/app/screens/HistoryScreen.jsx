@@ -70,8 +70,12 @@ function decorate(days, mode, captions) {
     ...day,
     dateLabel: formatUserDate(day.date) || day.dateLabel,
     entries: day.entries.map(item => {
+      // A podcast sitting's row says from when to when, and for how long.
+      const heard = item.timeRange
+        ? [`${formatUserDate(item.whenValue || item.date)} ${item.timeRange}`, item.runtime].filter(Boolean).join(' · ')
+        : '';
       const entry = { ...item, dateLine: mode === 'release'
-        ? formatUserDate(item.date) : formatUserDateTime(item.whenValue || item.date) };
+        ? formatUserDate(item.date) : heard || formatUserDateTime(item.whenValue || item.date) };
       const base = mode === 'release'
         ? { ...entry, verb: 'Released', when: formatUserDate(entry.date), canViewActivity: false, canEdit: false, canDelete: false }
         : entry.musicGrouped ? { ...entry, verb: '', when: '' }

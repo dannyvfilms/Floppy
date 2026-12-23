@@ -4,10 +4,15 @@ from datetime import datetime, timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.utils import timezone
 
-from app import history_cache, statistics_day_builder
+from app import (
+    history_cache,
+    history_cache_serialization,
+    history_views,
+    statistics_day_builder,
+)
 from app.models import (
     Podcast,
     PodcastEpisode,
@@ -141,6 +146,25 @@ class PocketCastsListeningTests(TestCase):
             self.user, history_cache.history_day_key(self.morning)
         )
         self.assertEqual(day["total_minutes"], 34)
+
+        cached = history_cache_serialization._serialize_history_day(day)
+        grid = history_cache_serialization._deserialize_history_day(
+            cached, group_music=True
+        )["entries"]
+        self.assertEqual([e["runtime_minutes"] for e in grid], [34])
+        sittings = history_cache_serialization._deserialize_history_day(cached)
+        request = RequestFactory().get("/history", {"layout": "list"})
+        request.user = self.user
+        lines = [
+            history_views._history_feed_entry(entry, "activity", self.user, request)[
+                "dateLine"
+            ]
+            for entry in sittings["entries"]
+        ]
+        self.assertEqual(
+            sorted(line.rsplit(" · ", 1)[1] for line in lines),
+            ["11min", "23min"],
+        )
 
     def test_statistics_count_time_heard_at_the_hour_it_was_heard(self):
         """Two sittings are one play, at two hours, for the minutes heard."""
