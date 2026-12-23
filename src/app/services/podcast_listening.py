@@ -8,7 +8,7 @@ contributes itself at its end date.
 from datetime import timedelta
 from typing import NamedTuple
 
-from django.db.models import OuterRef, Subquery
+from django.db.models import F, OuterRef, Subquery, Value
 
 from app.models import PodcastListenSession, PodcastPlay, Status
 from users.templatetags.user_tags import user_time_format
@@ -100,36 +100,59 @@ def listen_rows(user, start=None, end=None):
         plays = plays.filter(end_date__lt=end)
         sittings = sittings.filter(ended_at__lt=end)
 
-    rows = [
-        ListenRow(podcast_id, start_date, end_date, str(pk), None, inferred, True)
-        for podcast_id, start_date, end_date, pk, inferred in plays.values_list(
-            "podcast_id",
-            "start_date",
-            "end_date",
-            "id",
-            "is_end_date_inferred",
-        ).iterator(chunk_size=1000)
-    ]
-    rows.extend(
-        ListenRow(
-            podcast_id,
-            started_at,
-            ended_at,
-            f"sitting-{pk}",
-            max(1, round(seconds / 60)),
-            False,
-            status == Status.COMPLETED.value and pk == latest_id,
-        )
-        for pk, podcast_id, status, started_at, ended_at, seconds, latest_id in (
-            sittings.values_list(
-                "id",
-                "play__podcast_id",
-                "play__status",
-                "started_at",
-                "ended_at",
-                "seconds",
-                "latest_id",
-            ).iterator(chunk_size=1000)
-        )
+    # One UNION query: Statistics calls this once per chunk of days and its
+    # request has a query budget. Both sides list their columns in one order.
+    plays = plays.annotate(
+        seconds=Value(-1),
+        play_status=F("status"),
+        latest_id=Value(0),
+    ).values_list(
+        "podcast_id",
+        "start_date",
+        "end_date",
+        "id",
+        "is_end_date_inferred",
+        "seconds",
+        "play_status",
+        "latest_id",
     )
+    sittings = sittings.annotate(inferred=Value(False)).values_list(
+        "play__podcast_id",
+        "started_at",
+        "ended_at",
+        "id",
+        "inferred",
+        "seconds",
+        "play__status",
+        "latest_id",
+    )
+    rows = []
+    for row in (
+        plays.order_by().union(sittings.order_by(), all=True).iterator(chunk_size=1000)
+    ):
+        podcast_id, start_date, end_date, pk, inferred, seconds, status, last = row
+        if seconds < 0:  # a whole play
+            rows.append(
+                ListenRow(
+                    podcast_id,
+                    start_date,
+                    end_date,
+                    str(pk),
+                    None,
+                    bool(inferred),
+                    True,
+                ),
+            )
+            continue
+        rows.append(
+            ListenRow(
+                podcast_id,
+                start_date,
+                end_date,
+                f"sitting-{pk}",
+                max(1, round(seconds / 60)),
+                False,
+                status == Status.COMPLETED.value and pk == last,
+            ),
+        )
     return rows
