@@ -102,7 +102,7 @@
                    hx-boost="true"
                    aria-label="{% translate "Previous episode" %}"
                    title="{% translate "Previous episode" %}"
-                   class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer">
+                   class="inline-flex h-11 w-11 shrink-0 items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer">
                   {% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}
                 </a>
               {% else %}
@@ -118,7 +118,7 @@
                  @click.away="open = false"
                  @keydown.escape.window="open = false">
               <button @click="open = !open"
-                      class="flex h-11 w-full min-w-0 items-center justify-center gap-2 px-4 border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm hover:bg-[var(--color-surface-muted)] rounded-xl transition-colors duration-200 cursor-pointer md:justify-start">
+                      class="flex h-11 w-full min-w-0 items-center justify-center gap-2 px-4 border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm hover:bg-[var(--color-surface-muted)] ui-corner transition-colors duration-200 cursor-pointer md:justify-start">
                 <span class="block min-w-0 flex-1 truncate text-sm font-medium">{{ episode.display_episode_number|default:episode_number }}. {{ episode_title }}</span>
                 <div class="h-4 w-4 shrink-0" :class="{ 'rotate-180': open }">{% include "app/icons/chevron-down.svg" with classes="w-full h-full" %}</div>
               </button>
@@ -155,7 +155,7 @@
                    hx-boost="true"
                    aria-label="{% translate "Next episode" %}"
                    title="{% translate "Next episode" %}"
-                   class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer">
+                   class="inline-flex h-11 w-11 shrink-0 items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer">
                   {% include "app/icons/chevron-right.svg" with classes="w-4 h-4" %}
                 </a>
               {% else %}
@@ -271,7 +271,7 @@
               {# Notes shortcut: edits the latest watch (or starts a new one) with the notes field open. #}
               <div x-data="{ trackOpen: false }" class="flex-1 sm:flex-none">
                 <button type="button"
-                        class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer sm:size-11 sm:w-11"
+                        class="inline-flex h-11 w-full items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer sm:size-11 sm:w-11"
                         title="{% translate "Add or edit notes" %}"
                         aria-label="{% translate "Add or edit notes" %}"
                         hx-get="{% url 'track_modal' source=source media_type='episode' media_id=media_id season_number=season_number %}"
@@ -296,7 +296,7 @@
 
               {% if episode.item or season_metadata %}
                 <div class="flex-1 sm:flex-none">
-                  <button class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer sm:size-11 sm:w-11"
+                  <button class="inline-flex h-11 w-full items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer sm:size-11 sm:w-11"
                           title="{% translate "Add to custom lists" %}"
                           {% if episode.item %}{% lists_modal_click episode.item detail_return_url %}{% else %}{% lists_modal_click episode detail_return_url %}{% endif %}>
                     {% include "app/icons/list-add.svg" with classes="w-4 h-4" %}
@@ -306,7 +306,7 @@
 
               {% if episode.item %}
                 <div x-data="{ historyOpen: false }" class="flex-1 sm:flex-none">
-                  <button class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer sm:size-11 sm:w-11"
+                  <button class="inline-flex h-11 w-full items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer sm:size-11 sm:w-11"
                           title="{% translate "View your activity history" %}"
                           hx-get="{% media_view_url 'history_modal' episode.item %}"
                           hx-vals='{"return_url": "{{ detail_return_url|urlencode }}"}'

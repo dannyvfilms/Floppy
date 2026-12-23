@@ -27,7 +27,6 @@ const toolbarLabels = {
 
 export function statisticsButtonPalette(palette) {
   return {
-    radius: palette.radiusSmall,
     primary: {
       background: palette.accentStrong,
       pressed: palette.accentStrong,
