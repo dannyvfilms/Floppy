@@ -347,23 +347,36 @@ class RatingsPageApiTests(TestCase):
         data = self._get("api_ratings_agreement")
         self.assertEqual(data["rated"], 5)
         self.assertEqual(data["available"], {"audience": 3, "critics": 1})
-        # +3, -4 and +0.2 over three matched titles.
+        # 9, 4, 8 against 6, 8, 7.8, as shares of the whole scale.
         self.assertEqual(
             data["summary"],
             {
                 "count": 3,
-                "difference": -0.3,
-                "close_percent": 33,
-                # Both curves cover the same titles: 9, 4, 8 against 6, 8, 7.8.
-                "yours": [0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0],
-                "theirs": [0, 0, 0, 0, 0, 0, 1, 0, 2, 0, 0],
+                "yours_percent": 70,
+                "theirs_percent": 73,
+                "difference": -3,
+                "close": 1,
             },
         )
+        everything, movies, games = data["charts"]
+        self.assertEqual(
+            [chart["key"] for chart in data["charts"]], ["all", "movie", "game"]
+        )
+        # The viewer's own curve has every rating; a comparison only matched titles.
+        self.assertEqual(everything["spread"], [0, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0])
+        self.assertEqual(
+            everything["audience"]["yours"], [0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0]
+        )
+        self.assertEqual(
+            everything["audience"]["theirs"], [0, 0, 0, 0, 0, 0, 1, 0, 2, 0, 0]
+        )
+        self.assertEqual(games["critics"]["difference"], -11)
+        self.assertEqual(movies["critics"]["count"], 0)
         self.assertEqual([row["title"] for row in data["higher"]], ["Loved"])
         self.assertEqual([row["title"] for row in data["lower"]], ["Hated"])
         self.assertEqual([row["title"] for row in data["aligned"]], ["Game"])
         critics = self._get("api_ratings_agreement", against="critics")
-        self.assertEqual(critics["summary"]["difference"], -1.1)
+        self.assertEqual(critics["summary"]["difference"], -11)
 
     def test_a_page_costs_the_same_whatever_its_length(self):
         """Hydrating a longer page adds no queries."""

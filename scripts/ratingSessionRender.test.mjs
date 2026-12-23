@@ -76,7 +76,7 @@ test('comparing shows both titles, an answer for each, and how far the rating ha
   const html = render({ mode: 'compare', compare: { status: 'asking', seen: [], anchor: dune, low: 6, high: 8 } });
   assert.match(html, /Which did you like more\?/);
   assert.match(html, /This one: Arrival/);
-  assert.match(html, /This one: Dune/);
+  assert.match(html, /That one: Dune/);
   assert.match(html, /Between 6(\.0)? and 8(\.0)? so far/);
   assert.doesNotMatch(html, /Confirm/);
 });
@@ -103,10 +103,12 @@ test('the end of the queue says what was done, and an unsaved rating is named', 
 test('an agreement chart names both sides at your most common rating', () => {
   const spread = (...entries) => Array.from({ length: 11 }, (_, index) => entries.find(([at]) => at === index)?.[1] || 0);
   const html = ui.renderToStaticMarkup(ui.createElement(ui.RatingSpread, {
-    title: 'Movies', others: 'Audiences', palette, scale: { max: 5 }, yours: spread([8, 5], [6, 1]), theirs: spread([8, 2], [7, 4]),
+    title: 'Movies', palette, scale: { max: 5 },
+    bright: { label: 'You', counts: spread([8, 5], [6, 1]) }, faded: { label: 'Audiences', counts: spread([8, 2], [7, 4]) },
   }));
   assert.match(html, /4 \/ 5</);
-  assert.match(html, /Your most common rating, with 5 titles\./);
+  assert.match(html, /Your most common rating\./);
   assert.match(html, />You</);
   assert.match(html, />Audiences</);
+  assert.match(html, /6 titles/);
 });
