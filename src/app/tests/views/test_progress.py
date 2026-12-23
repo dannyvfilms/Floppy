@@ -625,6 +625,12 @@ class ProgressEditBook(TestCase):
 
     def setUp(self):
         """Prepare the database with a 200-page book in progress."""
+        self.enterContext(
+            patch(
+                "app.models.providers.services.get_media_metadata",
+                return_value={"max_progress": 200},
+            ),
+        )
         self.credentials = {"username": "test", "password": "12345"}
         self.user = get_user_model().objects.create_user(**self.credentials)
         self.client.login(**self.credentials)
@@ -661,10 +667,30 @@ class ProgressEditBook(TestCase):
         self._post("increase")
         self.assertEqual(Book.objects.get(id=self.book.id).progress, 51)
 
+    def test_quick_increase_preserves_existing_start(self):
+        """Later progress must not reset a manually entered start."""
+        start = datetime.datetime(2025, 6, 1, tzinfo=datetime.UTC)
+        self.book.start_date = start
+        self.book.save()
+        self._post("increase")
+        self.book.refresh_from_db()
+        self.assertEqual(self.book.start_date, start)
+
+    def test_increase_does_not_start_after_an_existing_end(self):
+        """An earlier end date must not acquire a later start."""
+        self.book.end_date = datetime.datetime(2025, 6, 1, tzinfo=datetime.UTC)
+        self.book.save()
+        self._post("increase")
+        self.book.refresh_from_db()
+        self.assertEqual(self.book.progress, 51)
+        self.assertIsNone(self.book.start_date)
+
     def test_progress_decrease_by_page(self):
         """Without the percentage preference, decrease steps by 1 page."""
         self._post("decrease")
-        self.assertEqual(Book.objects.get(id=self.book.id).progress, 49)
+        self.book.refresh_from_db()
+        self.assertEqual(self.book.progress, 49)
+        self.assertIsNone(self.book.start_date)
 
     def test_progress_increase_by_percentage(self):
         """With the percentage preference, increase steps by 1% of the page count."""
@@ -675,6 +701,7 @@ class ProgressEditBook(TestCase):
 
         updated_book = Book.objects.get(id=self.book.id)
         self.assertEqual(updated_book.progress, 52)
+        self.assertIsNotNone(updated_book.start_date)
         self.assertIn("26%", response.content.decode())
 
     def test_progress_decrease_by_percentage(self):
