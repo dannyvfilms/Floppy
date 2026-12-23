@@ -412,7 +412,7 @@ def web_sidebar_payload(context, kind, title=""):
         for genre in media.get("genres") or []
     ]
     stats = context.get("collection_stats") or {}
-    collection_rows = []
+    collection_rows = list(context.get("album_collection_rows") or [])
     for key, label in (
         ("seasons", gettext("Collected seasons")),
         ("episodes", gettext("Collected episodes")),

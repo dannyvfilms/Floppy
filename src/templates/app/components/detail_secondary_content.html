@@ -5,7 +5,7 @@
 {% load user_tags %}
 {% load humanize %}
 {% load static %}
-{% detail_layout_family media_type as detail_family %}
+{% detail_layout_family media_type music_detail_kind as detail_family %}
 {% detail_promoted_facts media_type media.details as detail_promotion %}
 
   <div id="detail-secondary-content" class="detail-secondary-content">
@@ -318,11 +318,14 @@
       {% endif %}
 
       {# Collection #}
-      {% if not public_view and media_type != MediaTypes.PODCAST.value %}
+      {# An album only has a Collection card once a track is collected. #}
+      {% if not public_view and media_type != MediaTypes.PODCAST.value and music_detail_kind != "album" or album_collection_rows %}
         <div {% detail_section_attrs user detail_family "sidebar" "collection" %}>
         <div class="flex items-center justify-between mb-4 mt-6">
           {% translate "Collection" as collection_title %}{% detail_sidebar_props "heading" collection_title as collection_heading %}{{ collection_heading|json_script:"detail-sidebar-collection-heading" }}
           <div data-detail-sidebar-card-root data-props-id="detail-sidebar-collection-heading"><h2 class="text-xl font-bold">{{ collection_title }}</h2></div>
+          {# An album's collection data comes from its tracks. #}
+          {% if music_detail_kind != "album" %}
           <div x-data="{ collectionOpen: false }">
             <button class="p-2 text-white ui-corner bg-indigo-600 hover:bg-indigo-700 transition-colors cursor-pointer"
                     hx-get="{% media_view_url 'collection_modal' media %}"
@@ -341,13 +344,23 @@
               </div>
             </div>
           </div>
+          {% endif %}
         </div>
-        {% detail_sidebar_props "collection" as collection_props %}{{ collection_props|json_script:"detail-sidebar-collection-props" }}
+        {% detail_sidebar_props "collection" as collection_props %}{% if not album_collection_rows %}{{ collection_props|json_script:"detail-sidebar-collection-props" }}{% endif %}
         <div class="space-y-3">
+          {# The card only mounts when its props sit inside the card's parent. #}
+          {% if album_collection_rows %}{{ collection_props|json_script:"detail-sidebar-collection-props" }}{% endif %}
           {% if collection_stats or not collection_entries and not collection_entry %}
           <div data-detail-sidebar-card-root data-props-id="detail-sidebar-collection-props">
           <div class="bg-[var(--color-surface)] p-4 rounded-lg text-center md:text-start">
-          {% if collection_stats %}
+          {% if album_collection_rows %}
+            {% for row in album_collection_rows %}
+              <div class="mb-4 last:mb-0">
+                <h3 class="text-sm font-semibold text-[var(--color-text-muted)] uppercase">{{ row.label }}</h3>
+                <p class="text-sm text-[var(--color-text-secondary)]">{{ row.value }}</p>
+              </div>
+            {% endfor %}
+          {% elif collection_stats %}
             {% if media_type == MediaTypes.SEASON.value %}
               {# For seasons, only show episode stats #}
               <div class="{% if has_collection_data %}mb-4{% endif %}">
@@ -391,7 +404,7 @@
             {% endif %}
           {% endif %}
           
-          {% if not collection_stats %}<p class="text-[var(--color-text-muted)] text-sm">{% translate "No collection data available" %}</p>{% endif %}
+          {% if not collection_stats and not album_collection_rows %}<p class="text-[var(--color-text-muted)] text-sm">{% translate "No collection data available" %}</p>{% endif %}
           </div>
           </div>
           {% endif %}
@@ -422,7 +435,7 @@
 
     {# Related Media #}
     {% if media_type != MediaTypes.PODCAST.value %}
-      {% if show_notes|default:False or media.related or media.cast or media.crew or media_type == MediaTypes.GAME.value or media.episodes %}
+      {% if music_detail_kind == "album" or show_notes|default:False or media.related or media.cast or media.crew or media_type == MediaTypes.GAME.value or media.episodes %}
         <div class="w-full md:w-3/4"
              style="display: flex; flex-direction: column;">
          {# Rendered even with no notes yet: the empty section is the anchor the #}
@@ -431,6 +444,9 @@
           <div {% detail_section_attrs user detail_family "content" "notes" %}>
             {% include "app/components/detail_notes_section.html" %}
           </div>
+        {% endif %}
+        {% if music_detail_kind == "album" %}
+          {% include "app/components/detail_music_album_tracks.html" %}
         {% endif %}
         {% if media.related or media.steam_dlcs %}
           <div {% detail_section_attrs user detail_family "content" "related" %}>

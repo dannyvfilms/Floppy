@@ -124,6 +124,18 @@
     </div>
   </div>
 {% else %}
+  {% if music_detail_kind == "album" %}
+    <h2 class="text-xl font-semibold mb-2 text-[var(--color-text-muted)] text-center md:text-start">
+      {% for credit in album.artist_credits.all %}
+        <a href="{{ credit.artist|music_artist_url }}"
+           class="hover:text-[var(--color-link)] transition-colors duration-200">{{ credit.artist.name }}</a>{{ credit.join_phrase|music_artist_join_phrase }}
+      {% empty %}
+        {% if artist %}<a href="{{ artist|music_artist_url }}"
+           class="hover:text-[var(--color-link)] transition-colors duration-200">{{ artist.name }}</a>{% else %}{% translate "Unknown Artist" %}{% endif %}
+      {% endfor %}
+    </h2>
+  {% endif %}
+
   {# Music track navigation - show artist and album links #}
   {% if media_type == MediaTypes.MUSIC.value and music_artist %}
     <h2 class="text-xl font-semibold cursor-pointer hover:text-[var(--color-link)] transition-colors duration-200 mb-2 text-[var(--color-text-muted)] text-center md:text-start">
@@ -166,7 +178,11 @@
     </div>
   {% endwith %}
   {% endif %}
-  {% include "app/components/detail_activity_subtitle_slot.html" with media=media media_type=media_type activity_subtitle=activity_subtitle podcast_show=podcast_show user=user only %}
+  {% if music_detail_kind == "album" %}
+    {% include "app/components/detail_music_album_activity_subtitle.html" with album=album music_album_activity_subtitle=music_album_activity_subtitle user=user only %}
+  {% else %}
+    {% include "app/components/detail_activity_subtitle_slot.html" with media=media media_type=media_type activity_subtitle=activity_subtitle podcast_show=podcast_show user=user only %}
+  {% endif %}
   {% if media.media_type == MediaTypes.BOOK.value and media.series_name %}
     <p class="text-[var(--color-link)] font-medium mb-4 text-center md:text-start">
       {{ media.series_name }}

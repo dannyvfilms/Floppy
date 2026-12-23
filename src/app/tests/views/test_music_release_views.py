@@ -370,6 +370,28 @@ class MusicReleaseViewTests(TestCase):
         self.assertEqual(self.album.musicbrainz_release_id, "representative-release")
         self.assertFalse(MusicReleasePreference.objects.exists())
 
+    def test_album_page_uses_the_shared_details_layout(self):
+        response = self.client.get(
+            reverse(
+                "music_album_details",
+                args=[self.artist.id, "test-artist", self.album.id, "test-album"],
+            ),
+        )
+
+        self.assertTemplateUsed(response, "app/components/detail_secondary_content.html")
+        self.assertContains(response, 'id="detail-sidebar-details-props"')
+        self.assertContains(response, 'data-detail-section="tracks"')
+        # Album-only actions survive on the shared action row.
+        self.assertContains(
+            response,
+            reverse("sync_album_metadata", args=[self.album.id]),
+        )
+        self.assertContains(
+            response,
+            reverse("delete_all_album_plays", args=[self.album.id]),
+        )
+        # Nothing is collected, so there is no empty Collection card.
+        self.assertNotContains(response, 'data-detail-section="collection"')
 
 class MusicAlbumSyncViewTests(TestCase):
     """Coverage for resync re-deriving a previously wrong release pick."""
