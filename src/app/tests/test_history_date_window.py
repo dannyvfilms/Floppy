@@ -13,7 +13,7 @@ from unittest import mock
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
@@ -331,6 +331,7 @@ class HistoryAnniversaryTests(HistoryWindowFixture):
         self.assertEqual(len(queries), 0)
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class HistoryLazyMonthTests(HistoryWindowFixture):
     """Days below the fold of a month view are placeholders, not cards."""
 

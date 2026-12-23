@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from app import history_cache_index, history_cache_reader
@@ -34,6 +34,7 @@ def _utc(month, day, hour=12, minute=0):
     return datetime(2026, month, day, hour, minute, tzinfo=UTC)
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class HistoryMonthWindowTests(TestCase):
     """The month window lists exactly the days a full index lists there."""
 

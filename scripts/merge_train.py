@@ -12,7 +12,7 @@ created, merged or pushed.
 
 PRs with auto-merge switched on (the owner's approval) run in two lanes:
 
-- normal: up to MERGE_TRAIN_DEPTH (default 3) PRs are refreshed and tested at the
+- normal: up to MERGE_TRAIN_DEPTH (default 2) PRs are refreshed and tested at the
   same time. A PR already running or green on the current latest never holds the
   others back. Free slots go to PRs that are already green on an older latest,
   earliest green first, then to the rest in approval order; a PR waiting longer
@@ -67,7 +67,7 @@ UNKNOWN_WAIT_SECONDS = 10
 ATTEMPT_MARKER = re.compile(r"<!-- merge-train-base:([0-9a-f]{40})(?::(refused))? -->")
 MIGRATION_PATH = re.compile(r"^src/[^/]+/migrations/")
 COMPARE_FILE_LIMIT = 300  # GitHub's compare API lists at most this many files
-DEFAULT_DEPTH = 3
+DEFAULT_DEPTH = 2
 NORMAL, MIGRATION = "normal", "migration"
 UI = "ui"
 UI_INPUTS = ("frontend/", "src/static/ui/", "package.json", "package-lock.json", "scripts/build_ui.mjs", ".npmrc")
