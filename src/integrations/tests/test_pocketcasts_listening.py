@@ -112,6 +112,36 @@ class PocketCastsListeningTests(TestCase):
             PocketCastsAccount.objects.get().history_server_modified, 3
         )
 
+    def test_history_shows_each_sitting_at_its_own_length(self):
+        """Heard to 15, then 23, then 34 later: 23 minutes and 11 minutes."""
+        first = self.morning
+        second = first + timedelta(minutes=8)
+        later = first + timedelta(hours=5)
+        self.check(first, 15 * MINUTE, marker=1)
+        self.check(second, 23 * MINUTE, marker=2)
+        self.check(later, 34 * MINUTE, marker=3)
+
+        entries = self.day()
+        self.assertEqual([e["runtime_minutes"] for e in entries], [23, 11])
+        self.assertEqual(
+            [
+                (row.start_date, row.end_date)
+                for row in sorted(
+                    podcast_listening.listen_rows(self.user),
+                    key=lambda row: row.end_date,
+                )
+            ],
+            [
+                (first - timedelta(minutes=15), second),
+                (later - timedelta(minutes=11), later),
+            ],
+        )
+        self.assertEqual(Podcast.objects.get().progress, 34)
+        day = history_cache.build_history_day(
+            self.user, history_cache.history_day_key(self.morning)
+        )
+        self.assertEqual(day["total_minutes"], 34)
+
     def test_statistics_count_time_heard_at_the_hour_it_was_heard(self):
         """Two sittings are one play, at two hours, for the minutes heard."""
         self.check(self.morning, 12 * MINUTE)

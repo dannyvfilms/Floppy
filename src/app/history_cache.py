@@ -781,7 +781,10 @@ def _build_podcast_entries(user, podcast_history_records, podcasts_lookup):
             minutes_listened, time_range = podcast_listening.heard(
                 history_record, podcast, user
             )
-            runtime_minutes = podcast.item.runtime_minutes or minutes_listened
+            # A sitting is as long as what was heard, not the whole episode.
+            runtime_minutes = minutes_listened if time_range else (
+                podcast.item.runtime_minutes or minutes_listened
+            )
             play_count = podcast_play_counts.get(
                 (podcast.item.media_id, podcast.item.source), 1
             )
