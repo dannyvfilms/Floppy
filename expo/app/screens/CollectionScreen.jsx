@@ -1,6 +1,9 @@
+import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
+import { useMobileGridLayout } from '../data/useMobileGridLayout';
 import React, { useEffect, useMemo, useState } from 'react';
 import { CollectionView } from '../../../frontend/pages/CollectionView';
 import { CollectionCopyDialog } from '../../../frontend/ui/CollectionCopies';
+import { renderSelectRowPicker } from '../surfaces/SelectRowPicker';
 import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../../../frontend/ui/Button';
 import { CollectionFieldManager, CollectionFieldValueInputs } from '../../../frontend/ui/CollectionCustomFields';
@@ -15,6 +18,7 @@ import {
   customFieldGroupsFromPayload,
   customFilterFromGroups,
   emptyCopyValues,
+  gamePlatformOptionsFromPayload,
   hasMoreFromPayload,
   mediaTypeColorsFromPayload,
 } from '../data/collectionTransport';
@@ -27,7 +31,7 @@ export const surface = {
   status: 'ported',
   title: 'Collection and copies',
   where: 'Collection browser and detail ownership',
-  note: 'The collection browser renders server-owned items in grid, grouped rows and table views with the shared search, filter bar, sort and per-view reveal controls. Signed-in loads page through GET /api/v1/collection/ (limit/offset until exhausted), which now carries purchase price and location, rating, TV completeness and custom field values, so the Location, Rating and Completeness filters work. Custom field values are edited with the shared value inputs and saved through PATCH /api/v1/collection/{id}/ (custom_field_values); the field schema loads from GET /api/v1/collection/fields/ and the filter menu offers the first dropdown or checkbox field. Removals map to DELETE; adding a copy goes through the provider-addressed PUT, so show seasons, comic issues, music, podcast and video items decline the add with a clear message. Custom fields are also sort choices (field_<id>), ordered like the web. iOS/Android runtime interaction has not been exercised.',
+  note: 'The collection browser renders server-owned items in grid, grouped rows and table views with the shared search, filter bar, sort and per-view reveal controls. Signed-in loads page through GET /api/v1/collection/ (limit/offset until exhausted), which now carries purchase price and location, rating, TV completeness and custom field values, so the Location, Rating and Completeness filters work. Cards, grouped rows and table rows open the shared copy dialog as the primary action, with the copy tapped on the Collection page (or the copy being edited) highlighted and media details as a secondary button inside the dialog. Custom field values are edited with the shared value inputs and saved through PATCH /api/v1/collection/{id}/ (custom_field_values); the field schema loads from GET /api/v1/collection/fields/ and the filter menu offers the first dropdown or checkbox field. Removals map to DELETE; adding a copy goes through the provider-addressed PUT, so show seasons, comic issues, music, podcast and video items decline the add with a clear message. Custom fields are also sort choices (field_<id>), ordered like the web. iOS/Android runtime interaction has not been exercised.',
 };
 
 const MEDIA_LABELS = {
@@ -222,6 +226,7 @@ function buildGroups(items, limits, colors) {
 }
 
 export default function CollectionScreen({ navigate }) {
+  const mobileGridLayout = useMobileGridLayout();
   const [transport] = useState(() => createCollectionTransport());
   const signedOut = transport.mode !== 'server';
   const [entries, setEntries] = useState([]);
@@ -242,6 +247,7 @@ export default function CollectionScreen({ navigate }) {
   const [rowLimits, setRowLimits] = useState({});
   const [typeColors, setTypeColors] = useState({});
   const [fieldGroups, setFieldGroups] = useState([]);
+  const [gamePlatforms, setGamePlatforms] = useState([]);
   const [customValues, setCustomValues] = useState({});
   const [initialCustomValues, setInitialCustomValues] = useState({});
   const [manager, setManager] = useState(null);
@@ -290,7 +296,11 @@ export default function CollectionScreen({ navigate }) {
     if (signedOut) return undefined;
     let active = true;
     transport.loadFields()
-      .then(payload => { if (active) setFieldGroups(customFieldGroupsFromPayload(payload)); })
+      .then(payload => {
+        if (!active) return;
+        setFieldGroups(customFieldGroupsFromPayload(payload));
+        setGamePlatforms(gamePlatformOptionsFromPayload(payload));
+      })
       .catch(() => { if (active) setFieldGroups([]); });
     return () => { active = false; };
   }, [transport, signedOut, reloadToken]);
@@ -358,9 +368,22 @@ export default function CollectionScreen({ navigate }) {
     [fieldGroups, selectedItem],
   );
   const selectedFields = useMemo(
-    () => copyFieldsFor(selectedItem?.mediaType),
-    [selectedItem?.mediaType],
+    () => copyFieldsFor(selectedItem?.mediaType, gamePlatforms),
+    [selectedItem?.mediaType, gamePlatforms],
   );
+  const customFieldLabels = useMemo(
+    () => Object.fromEntries(fieldGroups.flatMap(group => group.fields.map(field => [String(field.id), field.label]))),
+    [fieldGroups],
+  );
+
+  function customSummaryFor(copy) {
+    return Object.entries(copy.customValues || {})
+      .map(([key, value]) => (value === '' || value == null || value === false
+        ? null
+        : `${customFieldLabels[key] || 'Custom field'}: ${value === true ? 'Yes' : value}`))
+      .filter(Boolean)
+      .join(' · ');
+  }
 
   useEffect(() => {
     setPage(1);
@@ -493,6 +516,7 @@ export default function CollectionScreen({ navigate }) {
 
   return <Screen>
     <CollectionView
+      mobileGridLayout={mobileGridLayout}
       subtitle=""
       items={visibleItems}
       groups={groups}
@@ -511,12 +535,16 @@ export default function CollectionScreen({ navigate }) {
       onFilterChange={changeFilters}
       onLoadMore={loadMore}
       onLoadMoreGroup={loadMoreGroup}
-      onOpenItem={item => navigate?.('Detail', { item: { identity: item.identity, title: item.title, mediaType: item.mediaType } })}
       onOpenCopy={item => openCopy(items.find(entry => entry.id === item.id) || item)}>
-      <CollectionCopyDialog
+      <CollectionCopyDialog renderSheet={renderBrowseSheet}
+        renderSelectPicker={renderSelectRowPicker}
         visible={!!selectedItem}
         item={selectedItem}
-        copies={(selectedItem?.copies || []).map(copy => ({ ...copy, collectedAtLabel: formatUserDate(copy.collectedAt) }))}
+        copies={(selectedItem?.copies || []).map(copy => ({
+          ...copy,
+          collectedAtLabel: formatUserDate(copy.collectedAt),
+          customSummary: customSummaryFor(copy),
+        }))}
         fields={selectedFields}
         values={formValues}
         errors={formErrors}
@@ -529,7 +557,13 @@ export default function CollectionScreen({ navigate }) {
         onChange={changeForm}
         onSave={saveCopy}
         onEdit={copy => openCopy(selectedItem, copy)}
-        onRemove={removeCopy}>
+        onRemove={removeCopy}
+        focusedCopyId={editingId || selectedItem?.id}
+        onOpenDetails={() => {
+          const item = selectedItem;
+          closeCopy();
+          navigate?.('Detail', { item: { identity: item.identity, title: item.title, mediaType: item.mediaType } });
+        }}>
         {editingId && selectedItemFieldGroups.length ? <CollectionFieldValueInputs
           groups={selectedItemFieldGroups}
           values={customValues}

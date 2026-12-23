@@ -12,6 +12,7 @@ import logging
 import re
 from http import HTTPStatus
 
+from billiard.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
 from django.utils import timezone
 
@@ -23,6 +24,8 @@ from app.services import metadata_resolution
 from app.services.item_merge import merge_item
 from integrations import import_progress
 from integrations.imports.helpers import (
+    SELF_HOSTED_CHECK_TIMEOUT,
+    SELF_HOSTED_SYNC_TIMEOUT,
     ConnectionAuthError,
     find_item_across_buckets,
 )
@@ -73,7 +76,7 @@ class KavitaClient:
             **kwargs,
         )
 
-    def _authenticate(self):
+    def _authenticate(self, timeout=SELF_HOSTED_SYNC_TIMEOUT):
         """Exchange the API key for a short-lived token, once per run."""
         if self._token is None:
             payload = request_json(
@@ -81,6 +84,7 @@ class KavitaClient:
                 "post",
                 f"{self.base_url}/api/Plugin/authenticate",
                 params={"apiKey": self.api_key, "pluginName": PLUGIN_NAME},
+                timeout=timeout,
             )
             self._token = (payload or {}).get("token")
             if not self._token:
@@ -90,7 +94,7 @@ class KavitaClient:
 
     def healthcheck(self):
         """Verify the server is reachable and the key is accepted."""
-        self._authenticate()
+        self._authenticate(timeout=SELF_HOSTED_CHECK_TIMEOUT)
 
     def series_with_progress(self):
         """Yield every series the user has started reading."""
@@ -420,7 +424,20 @@ class KavitaImporter(ReadingServerImporter):
             read_at = parse_datetime(series.get("latestReadDate"))
             if cutoff and read_at and read_at < cutoff:
                 continue
-            self._import_series(series, read_at, cutoff, links, counts)
+            try:
+                self._import_series(series, read_at, cutoff, links, counts)
+            except SoftTimeLimitExceeded:
+                logger.warning(
+                    "Kavita import for %s hit the time limit at entry %s/%s",
+                    self.user.username,
+                    index,
+                    total,
+                )
+                self.warnings.append(
+                    "Import stopped partway through because it was taking too "
+                    "long. Run the import again to pick up the remaining entries.",
+                )
+                break
 
     def _import_series(self, series, read_at, cutoff, links, counts):
         """Write one series' progress as a manga, book or comic issues."""

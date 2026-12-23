@@ -19,11 +19,12 @@ const defaultLabels = {
 // and copy cannot drift.
 export function TagsPageView({
   title = 'Tags',
-  subtitle = "All tags you've created, with how many items use each one",
+  subtitle = "All tags you've created, with how many items and people use each one",
   tags = [],
   sort = 'name',
   labels = {},
   palette = {},
+  variant = 'native',
   onSortChange,
   onDelete,
   onOpenType,
@@ -71,6 +72,7 @@ export function TagsPageView({
       tags={tags}
       sort={sort}
       palette={palette}
+      variant={variant}
       showControls={false}
       emptyText={copy.empty}
       onSortChange={onSortChange}

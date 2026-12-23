@@ -3,11 +3,14 @@ import time
 from collections import defaultdict
 
 import requests
+from billiard.exceptions import SoftTimeLimitExceeded
+from django.db import transaction
 
 import app
+from app import cache_utils
 from app.models import MediaTypes, Sources, Status
 from app.providers import credentials, services
-from app.providers.igdb import ExternalGameSource, describe_credentials, external_game
+from app.providers.igdb import ExternalGameSource, describe_credentials, external_games
 from integrations import import_progress
 from integrations.imports import helpers
 from integrations.imports.helpers import MediaImportError, MediaImportUnexpectedError
@@ -16,6 +19,8 @@ logger = logging.getLogger(__name__)
 
 STEAM_API_BASE_URL = "https://api.steampowered.com"
 IMPORT_NOTE = "Imported from Steam"
+# App IDs per IGDB request, and games per database commit.
+BATCH_SIZE = 100
 
 
 def importer(steam_id, user, mode):
@@ -45,13 +50,6 @@ class SteamImporter:
             msg = "Steam API key not configured in environment variables"
             raise MediaImportError(msg)
 
-        self.existing_media = helpers.get_existing_media(user)
-
-        self.to_update = []
-        self.to_update_meta = []
-
-        self.bulk_media = defaultdict(list)
-
         logger.info(
             "Initialized Steam importer for Steam ID %s with mode %s "
             "(steam_key_from=%s; igdb %s)",
@@ -69,46 +67,29 @@ class SteamImporter:
             logger.info("No games found for Steam user %s", self.steam_id)
             return {}, ""
 
-        total = len(owned_games)
-        for index, game_data in enumerate(owned_games, start=1):
-            import_progress.report(index, total, "Steam")
-            self._process_game(game_data)
-
-        helpers.bulk_create_media(self.bulk_media, self.user)
-
-        # Update existing games
-        if self.to_update:
-            app.models.Game.objects.bulk_update(
-                self.to_update, fields=["progress", "status"]
-            )
-            # bulk_update sends no save signal; publish these rows' days.
-            helpers.note_bulk_rows(self.to_update)
-            logger.info(
-                "Updated %d existing games for user %s",
-                len(self.to_update),
+        self.created = 0
+        self.updated = 0
+        try:
+            self._save_games(self._match_games(owned_games))
+        except SoftTimeLimitExceeded:
+            logger.warning(
+                "Steam import for %s hit the time limit with %s games saved",
                 self.user.username,
+                self.created + self.updated,
+            )
+            self.warnings.append(
+                "Import stopped partway through because it was taking too "
+                "long. Run the import again to pick up the remaining games.",
             )
 
-        # Update item metadata
-        if self.to_update_meta:
-            app.models.Item.objects.bulk_update(
-                self.to_update_meta, fields=["title", "image"]
-            )
-            logger.info(
-                "Updated metadata for %d items for user %s",
-                len(self.to_update_meta),
-                self.user.username,
-            )
-
-        imported_counts = {
-            media_type: len(media_list)
-            for media_type, media_list in self.bulk_media.items()
-        }
         # Updates are reported too: a sync that only raised hours otherwise
         # reads as "No media was imported" and skips the cache refresh that
         # makes the new hours show up in History and Statistics.
-        imported_counts["created"] = len(self.bulk_media[MediaTypes.GAME.value])
-        imported_counts["updated"] = len(self.to_update)
+        imported_counts = {
+            MediaTypes.GAME.value: self.created,
+            "created": self.created,
+            "updated": self.updated,
+        }
 
         logger.info(
             "Steam import completed for user %s: %s",
@@ -186,96 +167,156 @@ class SteamImporter:
         msg = "Steam API request failed after all retries"
         raise MediaImportUnexpectedError(msg)
 
-    def _process_game(self, game_data):
-        """Process a single game from Steam API response."""
-        appid = str(game_data["appid"])
-        name = game_data.get("name", f"Unknown Game {appid}")
-        playtime_forever = game_data.get("playtime_forever", 0)  # in minutes
-        playtime_2weeks = game_data.get("playtime_2weeks", 0)  # in minutes
+    def _match_games(self, owned_games):
+        """Match the library to IGDB, one entry per IGDB game."""
+        app_ids = [str(game_data["appid"]) for game_data in owned_games]
+        total = len(app_ids)
+        matches = {}
+        for start in range(0, total, BATCH_SIZE):
+            batch = app_ids[start : start + BATCH_SIZE]
+            matches.update(external_games(batch, ExternalGameSource.STEAM))
+            import_progress.report(start + len(batch), total, "Matching Steam games")
 
-        try:
-            # Try to match with IGDB
-            igdb_game = self._match_with_igdb(name, appid)
-
-            if not igdb_game:
-                # Skip games that can't be matched to IGDB
-                logger.debug(
-                    "Skipping Steam game %s (appid: %s) - no IGDB match found",
-                    name,
-                    appid,
-                )
+        tracked = set(
+            self._user_games().values_list("item__media_id", flat=True),
+        )
+        games = {}
+        for app_id, game_data in zip(app_ids, owned_games, strict=True):
+            candidates = matches.get(app_id)
+            if not candidates:
+                name = game_data.get("name", f"Unknown Game {app_id}")
                 self.warnings.append(
-                    f"{name} ({appid}): Couldn't find a match in {Sources.IGDB.label}",
+                    f"{name} ({app_id}): Couldn't find a match in {Sources.IGDB.label}",
                 )
-                return
+                continue
 
-            media_id = str(igdb_game["media_id"])
-            existing = self.existing_media[MediaTypes.GAME.value][
-                Sources.IGDB.value
-            ].get(media_id)
-            if existing:
+            # IGDB can list one App ID under several games: keep the one the
+            # user already tracks, otherwise the oldest record.
+            match = min(
+                candidates,
+                key=lambda c: (c["media_id"] not in tracked, int(c["media_id"])),
+            )
+            game = games.setdefault(
+                match["media_id"],
+                {**match, "playtime_forever": 0, "playtime_2weeks": 0},
+            )
+            # Several App IDs can be one IGDB game; its hours are their sum.
+            game["playtime_forever"] += game_data.get("playtime_forever", 0)
+            game["playtime_2weeks"] += game_data.get("playtime_2weeks", 0)
+
+        return list(games.values())
+
+    def _user_games(self):
+        """Return the user's IGDB game entries."""
+        return app.models.Game.objects.filter(
+            user=self.user,
+            item__source=Sources.IGDB.value,
+        )
+
+    def _save_games(self, games):
+        """Commit the matched games in batches, so a cut-off run keeps them."""
+        total = len(games)
+        try:
+            for start in range(0, total, BATCH_SIZE):
+                batch = games[start : start + BATCH_SIZE]
+                created, updated = helpers.retry_on_lock(
+                    lambda batch=batch: self._save_batch(batch),
+                )
+                self.created += created
+                self.updated += updated
+                import_progress.report(start + len(batch), total, "Saving Steam games")
+        except SoftTimeLimitExceeded:
+            raise
+        except Exception:
+            # The import task refreshes pages only for a run that returns, so
+            # announce the batches already committed before failing.
+            if self.created or self.updated:
+                helpers.publish_everything(self.user.id)
+                cache_utils.clear_library_view_caches(self.user.id)
+            raise
+
+    @transaction.atomic
+    def _save_batch(self, games):
+        """Create or update one batch of games."""
+        # Read here, not at the start of the run, so edits made meanwhile hold.
+        entries = defaultdict(list)
+        for entry in (
+            self._user_games()
+            .filter(item__media_id__in=[game["media_id"] for game in games])
+            .select_related("item")
+        ):
+            entries[entry.item.media_id].append(entry)
+
+        bulk_media = defaultdict(list)
+        to_update = []
+        to_update_meta = []
+        for game in games:
+            playtime_forever = game["playtime_forever"]
+            status = self._determine_game_status(
+                playtime_forever,
+                game["playtime_2weeks"],
+            )
+            if existing_entries := entries.get(game["media_id"]):
+                existing = existing_entries[-1]
+                # In "new" mode, existing games keep their hours and status.
                 if self.mode == "overwrite":
-                    existing.progress = playtime_forever
+                    # Hours held by other Steam-imported entries of this game
+                    # are part of the total, so don't count them twice.
+                    held_elsewhere = sum(
+                        entry.progress
+                        for entry in existing_entries[:-1]
+                        if entry.entry_source == "steam"
+                    )
+                    existing.progress = max(playtime_forever - held_elsewhere, 0)
                     # Conscious choice: User manually set status to Completed/Dropped, we should not change it
                     if existing.status not in {
                         Status.COMPLETED.value,
                         Status.DROPPED.value,
                     }:
-                        existing.status = self._determine_game_status(
-                            playtime_forever, playtime_2weeks
-                        )
-                    self.to_update.append(existing)
+                        existing.status = status
+                    to_update.append(existing)
 
                 item = existing.item
-                item.title = igdb_game["title"]
-                item.image = igdb_game["image"]
-                self.to_update_meta.append(item)
-                # In "new" mode, skip existing games
-            else:
-                item, _ = app.models.Item.objects.get_or_create(
-                    media_id=media_id,
-                    source=Sources.IGDB.value,
-                    media_type=MediaTypes.GAME.value,
-                    defaults={
-                        "title": igdb_game["title"],
-                        "image": igdb_game["image"],
-                    },
-                )
-                game = app.models.Game(
+                item.title = game["title"]
+                item.image = game["image"]
+                to_update_meta.append(item)
+                continue
+
+            item, _ = app.models.Item.objects.get_or_create(
+                media_id=game["media_id"],
+                source=Sources.IGDB.value,
+                media_type=MediaTypes.GAME.value,
+                defaults={"title": game["title"], "image": game["image"]},
+            )
+            bulk_media[MediaTypes.GAME.value].append(
+                app.models.Game(
                     item=item,
                     user=self.user,
-                    status=self._determine_game_status(
-                        playtime_forever, playtime_2weeks
-                    ),
+                    status=status,
                     score=None,
                     progress=playtime_forever,
                     notes=IMPORT_NOTE,
                     start_date=None,
                     end_date=None,
-                )
-
-                self.bulk_media[MediaTypes.GAME.value].append(game)
-
-        except services.ProviderAPIError as e:
-            msg = str(e).lower()
-            is_not_found = "game with id" in msg and "not found" in msg
-            if not is_not_found:
-                # still raise all other errors
-                raise
-
-            logger.debug(
-                "Skipping Steam game %s (appid: %s) - IGDB not found: %s",
-                name,
-                appid,
-                e,
-            )
-            self.warnings.append(
-                f"{name} ({appid}): Couldn't find a match in {Sources.IGDB.label}"
+                ),
             )
 
-        except (ValueError, KeyError, TypeError) as e:
-            logger.warning("Failed to process Steam game %s (%s): %s", name, appid, e)
-            self.warnings.append(f"{name} ({appid}): {e!s}")
+        helpers.bulk_create_media(bulk_media, self.user)
+
+        if to_update:
+            app.models.Game.objects.bulk_update(
+                to_update,
+                fields=["progress", "status"],
+            )
+            # bulk_update sends no save signal; publish these rows' days.
+            helpers.note_bulk_rows(to_update)
+        if to_update_meta:
+            app.models.Item.objects.bulk_update(
+                to_update_meta,
+                fields=["title", "image"],
+            )
+
+        return len(bulk_media[MediaTypes.GAME.value]), len(to_update)
 
     def _determine_game_status(self, playtime_forever, playtime_2weeks):
         """Determine game status based on Steam playtime data.
@@ -297,33 +338,3 @@ class SteamImporter:
 
         # Games with total playtime but no recent activity are "On Hold"
         return Status.PAUSED.value
-
-    def _match_with_igdb(self, game_name, steam_appid):
-        """Try to match Steam game with IGDB using External Game endpoint."""
-        # Try to find IGDB game by Steam App ID using external_game endpoint
-
-        igdb_game_id = external_game(steam_appid, ExternalGameSource.STEAM)
-
-        if not igdb_game_id:
-            return None
-
-        # Get the game details using the IGDB ID
-        game_details = services.get_media_metadata(
-            MediaTypes.GAME.value,
-            str(igdb_game_id),
-            Sources.IGDB.value,
-        )
-
-        logger.debug(
-            "Matched Steam game %s (appid: %s) with IGDB ID %s via external_game",
-            game_name,
-            steam_appid,
-            igdb_game_id,
-        )
-        return {
-            "media_id": igdb_game_id,
-            "source": Sources.IGDB.value,
-            "media_type": MediaTypes.GAME.value,
-            "title": game_details.get("title", game_name),
-            "image": game_details["image"],
-        }

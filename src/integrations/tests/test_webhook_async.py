@@ -521,7 +521,7 @@ class ProcessWebhookTaskTests(TestCase):
     @patch("integrations.webhooks.jellyfin.JellyfinWebhookProcessor.process_payload")
     def test_jellyfin_instant_push_when_enabled(self, _mock_process, mock_push_delay):
         """A Jellyfin webhook should queue a push-back when instant push is enabled."""
-        JellyfinAccount.objects.create(
+        account = JellyfinAccount.objects.create(
             user=self.user,
             base_url="https://jellyfin.local:8096",
             api_key="encrypted",
@@ -535,7 +535,7 @@ class ProcessWebhookTaskTests(TestCase):
         mock_push_delay.assert_called_once()
         self.assertEqual(
             mock_push_delay.call_args.kwargs["kwargs"],
-            {"user_id": self.user.id},
+            {"user_id": self.user.id, "account_id": account.id},
         )
 
     @patch("integrations.tasks.push_jellyfin_watched.apply_async")
@@ -580,7 +580,7 @@ class WebhookTaskRoutingTests(SimpleTestCase):
         self.assertEqual(route["queue"], "interactive")
         self.assertEqual(
             route["priority"],
-            settings.CELERY_TASK_PRIORITY_INTERACTIVE,
+            settings.CELERY_TASK_PRIORITY_WEBHOOK,
         )
 
     def test_stremio_task_has_bounded_limits_and_interactive_route(self):
@@ -589,7 +589,7 @@ class WebhookTaskRoutingTests(SimpleTestCase):
         self.assertEqual(route["queue"], "interactive")
         self.assertEqual(
             route["priority"],
-            settings.CELERY_TASK_PRIORITY_INTERACTIVE,
+            settings.CELERY_TASK_PRIORITY_WEBHOOK,
         )
         self.assertEqual(tasks.process_stremio_webhook.soft_time_limit, 90)
         self.assertEqual(tasks.process_stremio_webhook.time_limit, 120)

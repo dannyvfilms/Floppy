@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createAuthTransport } from './authTransportCore.js';
 import {
   LIST_SORT_OPTIONS,
   activityFromPayload,
@@ -9,6 +10,7 @@ import {
   memberUsernames,
   smartOptionsFromPayload,
   smartRulesFromPayload,
+  sortPreferenceFromPayload,
   tiersFromPayload,
   createLocalListActions,
   createRemoteListActions,
@@ -96,6 +98,8 @@ test('maps a list payload into the hub card summary', () => {
   assert.deepEqual(summary.mediaTypeBreakdown, []);
   assert.deepEqual(listSummaryFromPayload({ id: 8, name: 'x', owner: { id: 1, username: 'a' }, media_type_breakdown: [{ value: 'movie', label: 'Movie', count: 2, percent: 100, color: '#fff' }] }, 'a').mediaTypeBreakdown, [{ value: 'movie', label: 'Movie', count: 2, percent: 100, color: '#fff' }]);
   assert.equal(listSummaryFromPayload({ id: 8, name: 'x', owner: { id: 1, username: 'a' }, completion_percent: 50 }, 'a').completionPercent, 50);
+  assert.equal(listSummaryFromPayload({ id: 8, name: 'x', owner: { id: 1, username: 'a' }, completed_count: 3, completion_percent: 50 }, 'a').completedCount, 3);
+  assert.equal(summary.completedCount, null);
   assert.deepEqual(summary.members, [
     { id: '1', name: 'dana', handle: '@dana', role: 'owner' },
     { id: '4', name: 'lee', handle: '@lee', role: 'collaborator' },
@@ -233,7 +237,8 @@ test('activity entries carry the server description wording', () => {
         item_id: 42,
         item_title: 'Fight Club',
         details: '',
-        timestamp: '2026-11-08T14:30:00Z',
+        // Relative to now: a fixed date ages out of the units asserted below.
+        timestamp: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
       },
       {
         id: 10,
@@ -258,7 +263,7 @@ test('activity entries carry the server description wording', () => {
   assert.equal(entries[0].description, 'lee added Fight Club');
   assert.equal(entries[1].description, 'dana edited the list: Renamed from Drafts');
   assert.equal(entries[2].description, 'Unknown activity');
-  assert.match(entries[0].agoLabel, /minute|hour|day|moments/);
+  assert.match(entries[0].agoLabel, /minute|hour|day|month|moments/);
   assert.equal(entries[0].itemTitle, 'Fight Club');
   assert.deepEqual(activityFromPayload({}), []);
 });
@@ -418,6 +423,41 @@ test('members are written by username through their own endpoints', async () => 
   assert.deepEqual(calls[1].options.json, { usernames: ['kai'] });
 });
 
+test('sort defaults load and save in the web sort vocabulary', async () => {
+  const { calls, request } = recordingRequest();
+  const transport = createRemoteListActions(request);
+  await transport.loadSortDefault({ listId: 7 });
+  await transport.saveSortDefault({ listId: 7, scope: 'list', sort: 'score', direction: 'asc' });
+  await transport.saveSortDefault({ listId: 7, scope: 'global', sort: 'title', direction: 'desc' });
+  await transport.saveSortDefault({ listId: 7, scope: 'clear' });
+  assert.deepEqual(calls.map(call => call.path), [
+    '/api/v1/lists/7/sort-default/',
+    '/api/v1/lists/7/sort-default/',
+    '/api/v1/lists/7/sort-default/',
+    '/api/v1/lists/7/sort-default/',
+  ]);
+  assert.equal(calls[1].options.method, 'PUT');
+  // The screen sorts by `score`; the server saves it as `rating`.
+  assert.deepEqual(calls[1].options.json, { scope: 'list', sort: 'rating', direction: 'asc' });
+  assert.deepEqual(calls[2].options.json, { scope: 'global', sort: 'title', direction: 'desc' });
+  assert.equal(calls[3].options.method, 'DELETE');
+
+  const preference = sortPreferenceFromPayload({
+    sort: 'rating',
+    direction: 'asc',
+    source: 'list',
+    effective: { sort: 'rating', direction: 'asc' },
+    global: { sort: 'release_date', direction: 'desc' },
+    override: { sort: 'rating', direction: 'asc' },
+    smart_rule: null,
+  });
+  assert.deepEqual(preference.saved, { sort: 'score', direction: 'asc' });
+  assert.deepEqual(preference.global, { sort: 'release_date', direction: 'desc' });
+  assert.deepEqual(preference.override, { sort: 'score', direction: 'asc' });
+  assert.equal(preference.smartRule, null);
+  assert.equal(sortPreferenceFromPayload(null), null);
+});
+
 test('every page of a hub or list is fetched', async () => {
   const pages = [
     { pagination: { total: 450 }, results: new Array(200).fill({ id: 1 }) },
@@ -547,6 +587,52 @@ test('ratings and recommendations target the media and list routes', async () =>
   assert.equal(calls[2].path, '/api/v1/lists/7/recommendations/3/approve/');
   await transport.decideRecommendation({ listId: 7, recommendationId: 3, decision: 'deny' });
   assert.equal(calls[3].path, '/api/v1/lists/7/recommendations/3/deny/');
+});
+
+test('rating a linked list card uses the tracker address and removal keeps the listed address', async () => {
+  const address = '/api/v1/media/movie/tmdb/550/history/31?library_media_type=movie&tracker_item_id=52';
+  const [item] = listItemsFromPayload({ items: { results: [{
+    id: 7,
+    tracking_address: address,
+    item: { media_type: 'anime', source: 'mal', media_id: '9001' },
+  }] } });
+  const { calls, request } = recordingRequest();
+  const transport = createRemoteListActions(request);
+
+  await transport.rateItem({ item, score: 9 });
+  await transport.removeItem({ listId: 11, item });
+  assert.equal(calls[0].path, address);
+  assert.deepEqual(calls[0].options.json, { score: 9 });
+  assert.equal(calls[1].path, '/api/v1/media/anime/mal/9001/lists/11/');
+  for (const invalid of [`//other.example${address}`, `/settings/?next=${address}`]) {
+    assert.throws(
+      () => transport.rateItem({ item: { ...item, trackingAddress: invalid }, score: 9 }),
+      /invalid rating address/,
+    );
+  }
+  assert.equal(calls.length, 2);
+});
+
+test('linked rating reaches a subpath server with a single deployment prefix', async () => {
+  const serverUrl = 'https://floppy.example/apps/floppy';
+  const address = '/api/v1/media/movie/tmdb/550/history/31?library_media_type=movie&tracker_item_id=52';
+  const patches = [];
+  const auth = createAuthTransport({
+    storage: { getItem: async () => null, setItem: async () => {} },
+    fetchImpl: async (url, options) => {
+      if (options.method === 'PATCH') {
+        patches.push([url, JSON.parse(options.body)]);
+      }
+      return new Response(JSON.stringify({ ok: true }));
+    },
+  });
+  await auth.signInWithToken({ serverUrl, token: 'test-token' });
+  const transport = createRemoteListActions(auth.request);
+  const result = await transport.rateItem({
+    item: { trackingAddress: `/apps/floppy${address}` }, score: 8,
+  });
+  assert.deepEqual(result, { ok: true });
+  assert.deepEqual(patches, [[`${serverUrl}${address}`, { score: 8 }]]);
 });
 
 test('reorder posts the numeric item id with the action word', async () => {

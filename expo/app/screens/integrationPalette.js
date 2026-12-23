@@ -7,6 +7,8 @@ export function integrationPalette() {
   return {
     ...palette,
     background: palette.surface,
+    // The colour behind the sections, for edge fades drawn on the page.
+    page: palette.background,
     radius: radius.md,
     focusStyle: {},
     card: palette.surface,
@@ -48,7 +50,6 @@ export function integrationButtonPalette() {
       text: palette.onDanger,
       border: 'transparent',
     },
-    radius: radius.sm,
     size: 'md',
     focusStyle: {},
   };

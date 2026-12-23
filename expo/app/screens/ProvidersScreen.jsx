@@ -27,32 +27,27 @@ export default function ProvidersScreen({ onBack, navigate }) {
     let active = true;
     setState('loading');
     transport.directory({})
-      .then(payload => { if (active) { setModel(directoryFromPayload(payload)); setState('ready'); } })
+      .then(payload => { if (active) { setModel(directoryFromPayload(payload, transport.serverUrl)); setState('ready'); } })
       .catch(cause => { if (active) { setError(cause?.message || 'Providers could not be loaded.'); setState('error'); } });
     return () => { active = false; };
   }, [transport, reload]);
 
-  const fetchItems = useCallback(async ({ filters }) => directoryFromPayload(await transport.directory(filters)).items, [transport]);
+  const fetchItems = useCallback(async ({ filters }) => directoryFromPayload(await transport.directory(filters), transport.serverUrl).items, [transport]);
   const colors = integrationPalette();
   const buttons = integrationButtonPalette();
 
   let body = null;
   if (state === 'ready') {
-    body = <View style={{ gap: 12 }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        <Button label="Connections" tone="surface" palette={buttons} onPress={() => navigate?.('Connections')} />
-        <Button label="Matching review" tone="surface" palette={buttons} onPress={() => navigate?.('MetadataReview')} />
-      </View>
-      <ProvidersView heading={false} palette={colors} buttonPalette={buttons}
-      directory={{
-        model: { ...model, setupUrl: '/setup/restart/' },
-        onNavigate: url => { if (url === '/setup/restart/') navigate?.('Onboarding', { restart: true }); },
-        skipInitialLoad: true,
-        onFetch: fetchItems,
-        onPin: async (item, { pinned }) => transport.pin(item.slug, pinned),
-        onOpenProvider: item => navigate?.('ProviderDetail', { slug: item.slug, label: item.title }),
-      }} />
-    </View>;
+    // Connections and Matching review open from Settings > Activity, not from this list.
+    body = <ProvidersView heading={false} palette={colors} buttonPalette={buttons}
+    directory={{
+      model: { ...model, setupUrl: '/setup/restart/' },
+      onNavigate: url => { if (url === '/setup/restart/') navigate?.('Onboarding', { restart: true }); },
+      skipInitialLoad: true,
+      onFetch: fetchItems,
+      onPin: async (item, { pinned }) => transport.pin(item.slug, pinned),
+      onOpenProvider: item => navigate?.('ProviderDetail', { slug: item.slug, label: item.title }),
+    }} />;
   } else if (state === 'loading') {
     body = <Text style={{ color: palette.textMuted }}>Loading providers…</Text>;
   } else {

@@ -4,7 +4,6 @@ const defaultPalette = {
   background: '#3f3f46',
   text: '#fafafa',
   border: '#52525b',
-  radius: 8,
 };
 
 /** Browser slot. Keeps a real hidden file input so form submission, browser
@@ -41,7 +40,6 @@ export function FilePicker({
       backgroundColor: colors.background,
       color: colors.text,
       borderColor: colors.border,
-      borderRadius: colors.radius ?? 8,
       opacity: disabled ? 0.5 : 1,
     } : undefined}>
     <input

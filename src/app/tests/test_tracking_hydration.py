@@ -23,6 +23,29 @@ from app.tasks_backfill_state import WATCH_PROVIDERS_BACKFILL_VERSION
 class TrackingHydrationTests(TestCase):
     @patch("app.services.tracking_hydration.credits.sync_item_credits_from_metadata")
     @patch("app.services.tracking_hydration.upsert_provider_links")
+    def test_hydration_selects_the_requested_library_when_identities_coexist(
+        self, _links, _credits,
+    ):
+        items = {}
+        for bucket in (MediaTypes.TV.value, MediaTypes.ANIME.value):
+            items[bucket] = Item.objects.create(
+                media_id="232230", source=Sources.TMDB.value,
+                media_type=MediaTypes.TV.value, library_media_type=bucket,
+                title="Lord of Mysteries",
+            )
+        metadata = {"title": "Lord of Mysteries", "details": {}, "related": {}}
+        for bucket, item in items.items():
+            with self.subTest(bucket=bucket):
+                result = tracking_hydration.ensure_item_metadata(
+                    None, bucket, "232230", Sources.TMDB.value,
+                    identity_media_type=MediaTypes.TV.value,
+                    library_media_type=bucket, prefetched_metadata=metadata,
+                )
+                self.assertEqual(result.item.pk, item.pk)
+                self.assertFalse(result.created)
+
+    @patch("app.services.tracking_hydration.credits.sync_item_credits_from_metadata")
+    @patch("app.services.tracking_hydration.upsert_provider_links")
     @patch("app.services.tracking_hydration.services.get_media_metadata")
     def test_tracking_refresh_preserves_spanish_titles_and_library_search(
         self,

@@ -125,7 +125,6 @@
   <form method="post"
         x-data="cardsEditor()"
         x-init="init()"
-        @floppy-credit-age-setting.window="saved.person.options.show_credit_age = $event.detail.enabled; refreshPreview()"
         @submit="writePayload()">
     {% csrf_token %}
     <input type="hidden" name="card_metadata" x-ref="payload">
@@ -311,11 +310,11 @@
                        @drop.prevent="dropOnLine(lineIndex, $event)">
                     <div class="flex items-start gap-2">
                       <div class="flex flex-col gap-1 shrink-0">
-                        <button type="button" class="p-1 rounded text-[var(--color-text-muted)] hover:bg-[var(--color-surface-strong)] disabled:opacity-50"
+                        <button type="button" class="p-1 ui-corner text-[var(--color-text-muted)] hover:bg-[var(--color-surface-strong)] disabled:opacity-50"
                                 aria-label="{% translate 'Move line up' %}" :disabled="lineIndex === 0" @click="reorderLine(lineIndex, lineIndex - 1); refreshPreview()">
                           {% include "app/icons/chevron-up.svg" with classes="w-4 h-4" %}
                         </button>
-                        <button type="button" class="p-1 rounded text-[var(--color-text-muted)] hover:bg-[var(--color-surface-strong)] disabled:opacity-50"
+                        <button type="button" class="p-1 ui-corner text-[var(--color-text-muted)] hover:bg-[var(--color-surface-strong)] disabled:opacity-50"
                                 aria-label="{% translate 'Move line down' %}" :disabled="lineIndex === saved[active].lines.length - 1" @click="reorderLine(lineIndex, lineIndex + 1); refreshPreview()">
                           {% include "app/icons/chevron-down.svg" with classes="w-4 h-4" %}
                         </button>

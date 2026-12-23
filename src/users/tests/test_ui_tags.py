@@ -90,10 +90,6 @@ class SettingsCardBoundaryTests(SimpleTestCase):
             props["items"][0]["cardLines"],
             [{"text": "Rae", "dormant": True}],
         )
-        self.assertEqual(
-            props["titleOptions"],
-            {"overflow": "wrap", "lines": 2, "hover": "stay", "hover_lines": 3},
-        )
         self.assertIn("event_date=2020-01-01", props["items"][0]["ageUrl"])
         self.assertIn("event_label=release", props["items"][0]["ageUrl"])
         self.assertIn("media_type=movie", props["items"][0]["ageUrl"])

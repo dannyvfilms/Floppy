@@ -46,6 +46,7 @@ export function rootStyle() {
   };
   cached = {
     getPropertyValue: name => read(name, () => live.getPropertyValue(name)),
+    get colorScheme() { return read(' colorScheme', () => live.colorScheme); },
     get fontSize() { return read(' fontSize', () => live.fontSize); },
     get fontFamily() { return read(' fontFamily', () => live.fontFamily); },
   };
@@ -56,4 +57,13 @@ export function rootStyle() {
     if (cached === snapshot) cached = null;
   }, 0);
   return cached;
+}
+
+// The web's status rail (the iPhone Duo's), in pixels. input.css decides what counts
+// as one (docs/architecture/device-poses.md); 0 on every side of every other screen.
+export function readRail() {
+  // Script tests render without a browser's style engine.
+  const style = typeof globalThis.getComputedStyle === 'function' ? rootStyle() : null;
+  const read = side => parseFloat(style?.getPropertyValue(`--rail-${side}`)) || 0;
+  return { top: read('top'), right: read('right'), left: read('left') };
 }

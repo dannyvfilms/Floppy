@@ -22,7 +22,7 @@
       <p class="hidden text-xs text-[var(--color-text-muted)] md:block">{% translate "Select a day to jump to its activity." %}</p>
     </div>
     <div class="flex shrink-0 items-center gap-1 md:gap-2">
-      <a class="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-sm md:px-3 md:py-2 font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]"
+      <a class="inline-flex items-center gap-2 whitespace-nowrap ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-sm md:px-3 md:py-2 font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]"
          href="{% url 'history' %}{% if history_querystring %}?{{ history_querystring }}{% endif %}">
         <span class="md:hidden">{% translate "History" %}</span><span class="hidden md:inline">{% translate "View History" %}</span>
       </a>

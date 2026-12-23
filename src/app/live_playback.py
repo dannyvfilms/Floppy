@@ -31,6 +31,7 @@ PLAYBACK_CACHE_PREFIX = "active_playback_v2"
 PLAYBACK_CACHE_TIMEOUT_SECONDS = 6 * 60 * 60
 PLAYBACK_HARD_STALE_SECONDS = 4 * 60 * 60
 PLAYBACK_PAUSE_STALE_SECONDS = 45 * 60
+PLAYBACK_END_BUFFER_SECONDS = 30
 PLAYBACK_SCROBBLE_BUFFER_SECONDS = 30  # small buffer after calculated end time
 # Watched threshold the media servers scrobble at, used as the floor for a
 # scrobbled title's progress when the event carries no view offset.
@@ -41,6 +42,10 @@ PLAYBACK_STOP_GRACE_SECONDS = 60
 PLAYBACK_STATUS_PLAYING = "playing"
 PLAYBACK_STATUS_PAUSED = "paused"
 PLAYBACK_STATUS_STOPPED = "stopped"
+# A stop the receiver has accepted but the worker has not applied yet. Only the
+# Home cards show it; the public now-playing API keeps its three statuses.
+PLAYBACK_STATUS_SAVING = "saving"
+PLAYBACK_SAVING_TIMEOUT_SECONDS = 60 * 60
 
 PLAYBACK_PROGRESS_EVENTS = (
     "media.pause",
@@ -217,6 +222,14 @@ def set_user_playback_state(
         timeout=PLAYBACK_CACHE_TIMEOUT_SECONDS,
     )
     _queue_playback_webhook(user_id)
+    _queue_system_surfaces(user_id)
+
+
+def _queue_system_surfaces(user_id):
+    """Notify registered system surfaces after a playback state change."""
+    from app.services.playback_surface import queue_refresh
+
+    queue_refresh(user_id)
 
 
 def _queue_playback_webhook(user_id: int) -> None:
@@ -254,7 +267,53 @@ def peek_user_playback_state(user_id: int, slot: str | None = None) -> dict | No
 
 def clear_user_playback_state(user_id: int, slot: str | None = None) -> None:
     """Remove playback state from cache."""
-    cache.delete(_cache_key(user_id, slot))
+    if cache.delete(_cache_key(user_id, slot)):
+        _queue_system_surfaces(user_id)
+
+
+def _saving_key(user_id: int) -> str:
+    return f"{_cache_key(user_id)}:saving"
+
+
+def mark_playback_saving(
+    user_id: int,
+    *,
+    event_id: str,
+    rating_key: str | None,
+    received_ts: float,
+) -> None:
+    """Note a stop that is queued, so the card does not just disappear.
+
+    Called by the webhook receiver, so it is one cache write and never touches
+    the card state the worker orders events against.
+    """
+    cache.set(
+        _saving_key(user_id),
+        {"event_id": event_id, "rating_key": rating_key, "at": received_ts},
+        timeout=PLAYBACK_SAVING_TIMEOUT_SECONDS,
+    )
+
+
+def finish_playback_saving(user_id: int, event_id: str | None) -> None:
+    """Drop the note once the worker is done with that event."""
+    pending = cache.get(_saving_key(user_id))
+    if pending and pending.get("event_id") == event_id:
+        cache.delete(_saving_key(user_id))
+
+
+def _is_saving(user_id: int, state: dict) -> bool:
+    """Whether a queued stop applies to this card."""
+    pending = cache.get(_saving_key(user_id))
+    if not pending or state.get("checkin_token"):
+        return False
+    rating_key = str(pending.get("rating_key") or "").strip()
+    if rating_key and rating_key != str(state.get("rating_key") or "").strip():
+        return False
+    # A later play of the same title is playing again, not saving.
+    state_ts = _coerce_float(
+        state.get("event_ts"), _coerce_int(state.get("updated_at_ts"), 0)
+    )
+    return state_ts <= pending["at"]
 
 
 def get_session_start(
@@ -506,6 +565,7 @@ def apply_playback_event(
     store_progress: bool = False,
     provider_completed: bool | None = None,
     image: str | None = None,
+    mapped_item: Item | None = None,
     checkin_token: str | None = None,
     ends_at_ts: int | None = None,
     event_ts: float | None = None,
@@ -641,6 +701,7 @@ def apply_playback_event(
                 episode_number=stop_episode,
                 view_offset_seconds=view_offset_seconds,
                 duration_seconds=duration_seconds,
+                item=mapped_item,
                 provider_completed=provider_completed,
                 event_at=event_ts,
             )
@@ -668,6 +729,7 @@ def apply_playback_event(
                 episode_number=store_episode,
                 view_offset_seconds=view_offset_seconds,
                 duration_seconds=duration_seconds,
+                item=mapped_item,
                 provider_completed=provider_completed,
                 event_at=event_ts,
             )
@@ -771,6 +833,8 @@ def apply_playback_event(
         "pause_expires_at_ts": None,
         "scrobble_expires_at_ts": None,
     }
+    if mapped_item is not None:
+        state["mapped_item_id"] = mapped_item.pk
 
     if checkin_token:
         state["checkin_token"] = checkin_token
@@ -804,7 +868,16 @@ def apply_playback_event(
         rating_key=rating_key,
         media_id=media_id,
         playback_media_type=playback_media_type,
-    ) and existing_state.get("image"):
+    ) and (
+        existing_state.get("image")
+        and existing_state.get("mapped_item_id") == state.get("mapped_item_id")
+        and not (
+            mapped_item
+            and state["source"] == Sources.TMDB.value
+            and existing_state["image"] == mapped_item.image
+            and existing_state.get("image_source") != "fallback"
+        )
+    ):
         state["image"] = existing_state["image"]
         state["image_source"] = existing_state.get("image_source")
         state["image_resolved_at_ts"] = existing_state.get(
@@ -819,7 +892,10 @@ def apply_playback_event(
     else:
         # Runs in the webhook Celery worker, so provider calls are
         # allowed here; the request path only ever reads the result.
-        _attach_resolved_image(state)
+        from app.providers.services import cached_provider_reads
+
+        with cached_provider_reads(enabled=mapped_item is not None):
+            _attach_resolved_image(state)
 
     set_user_playback_state(user_id, state, slot)
 
@@ -844,6 +920,7 @@ def apply_playback_event(
             episode_number=store_episode,
             view_offset_seconds=view_offset_seconds,
             duration_seconds=duration_seconds,
+            item=mapped_item,
             provider_completed=provider_completed,
             event_at=event_ts,
         )
@@ -856,6 +933,7 @@ def apply_plex_event(
     playback_media_type: str | None,
     media_id: str | None = None,
     source: str = Sources.TMDB.value,
+    mapped_item: Item | None = None,
     season_number: int | None = None,
     episode_number: int | None = None,
     store_progress: bool = True,
@@ -878,6 +956,7 @@ def apply_plex_event(
         playback_media_type=playback_media_type,
         media_id=media_id,
         source=source,
+        mapped_item=mapped_item,
         rating_key=str(raw_rk).strip() or None,
         title=metadata.get("title"),
         series_title=metadata.get("grandparentTitle"),
@@ -917,6 +996,8 @@ def get_user_playback_state(
     user_id: int,
     now=None,
     slot: str | None = None,
+    *,
+    include_saving: bool = False,
 ) -> dict | None:
     """Return active playback state if it is still valid."""
     state = cache.get(_cache_key(user_id, slot))
@@ -924,6 +1005,14 @@ def get_user_playback_state(
         return None
 
     now_ts = _now_ts(now)
+    # Ahead of every expiry: a finished film is past its estimated end exactly
+    # when its stop is waiting in the queue.
+    if include_saving and slot is None and _is_saving(user_id, state):
+        saving = {**state, "status": PLAYBACK_STATUS_SAVING}
+        saving["estimated_progress_seconds"] = _estimate_progress_seconds(
+            state, now_ts
+        )
+        return saving
     expires_at_ts = _coerce_int(state.get("expires_at_ts"), 0)
     if expires_at_ts and now_ts >= expires_at_ts:
         clear_user_playback_state(user_id, slot)
@@ -945,6 +1034,20 @@ def get_user_playback_state(
     if scrobble_expires_at_ts and now_ts >= scrobble_expires_at_ts:
         clear_user_playback_state(user_id, slot)
         return None
+
+    if (
+        state.get("status") == PLAYBACK_STATUS_PLAYING
+        and state.get("event_type") == "media.play"
+        and not state.get("checkin_token")
+    ):
+        duration = _coerce_int(state.get("duration_seconds"), 0)
+        offset = max(0, _coerce_int(state.get("view_offset_seconds"), 0))
+        updated_at = _coerce_int(state.get("updated_at_ts"), 0)
+        if duration > 0 and updated_at > 0:
+            estimated_end = updated_at + max(0, duration - offset)
+            if now_ts >= estimated_end + PLAYBACK_END_BUFFER_SECONDS:
+                # Keep the last event available for ordering and a late stop.
+                return None
 
     state_copy = dict(state)
     state_copy["estimated_progress_seconds"] = _estimate_progress_seconds(
@@ -984,15 +1087,19 @@ def _learn_runtime(state: dict, duration_seconds: int | None) -> None:
 
 def _resolve_state_item(state: dict):
     """Look up a DB Item matching the playback state."""
-    media_id = str(state.get("media_id") or "").strip()
-    source = state.get("source") or Sources.TMDB.value
-    playback_media_type = state.get("media_type")
+    items = Item.objects.select_related("floppy_identity")
+    if mapped_item_id := state.get("mapped_item_id"):
+        return items.filter(pk=mapped_item_id).first()
 
+    media_id = str(state.get("media_id") or "").strip()
     if not media_id:
         return None
 
+    source = state.get("source") or Sources.TMDB.value
+    playback_media_type = state.get("media_type")
+
     if playback_media_type == MediaTypes.MOVIE.value:
-        return Item.objects.filter(
+        return items.filter(
             media_id=media_id,
             source=source,
             media_type=MediaTypes.MOVIE.value,
@@ -1005,7 +1112,7 @@ def _resolve_state_item(state: dict):
         if season_number is None or episode_number is None:
             return None
 
-        return Item.objects.filter(
+        return items.filter(
             media_id=media_id,
             source=source,
             media_type=MediaTypes.EPISODE.value,
@@ -1014,7 +1121,7 @@ def _resolve_state_item(state: dict):
         ).first()
 
     if playback_media_type in SESSION_MEDIA_TYPES:
-        return Item.objects.filter(
+        return items.filter(
             media_id=media_id,
             source=source,
             media_type=playback_media_type,
@@ -1048,7 +1155,7 @@ def _app_path(path: str = "") -> str:
     imports allauth, which workers leave out of INSTALLED_APPS — the same
     constraint ``audiobookshelf_cover.build_cover_proxy_url`` works around.
     Callers pass the route from ``app/urls.py`` (``home``, ``media_details``,
-    ``season_details``); ``LiveDetailsUrlTests`` holds them to it.
+    ``season_details``, ``floppy_identity_detail``); tests hold them to it.
 
     A worker also never handles a request, so the script prefix stays at its
     "/" default and never picks up a BASE_URL subpath. Apply it by hand only
@@ -1202,14 +1309,16 @@ def _fetch_episode_still(show_id, season_number, episode_number):
     if cached is not None:
         return cached
 
+    from app.providers import services, tmdb
+
     result = (None, "none")
     try:
-        from app.providers import tmdb
-
         ep_data = tmdb.episode(show_id, season_number, episode_number)
         image = ep_data.get("image")
         if helpers.has_real_image(image):
             result = (image, ep_data.get("image_source") or "primary")
+    except services.ProviderCacheMissError:
+        return result
     except Exception:  # noqa: S110
         pass
 
@@ -1241,7 +1350,10 @@ def resolve_state_image(user_id: int, slot: str | None = None) -> None:
     state = cache.get(_cache_key(user_id, slot))
     if not state or state.get("image"):
         return
-    _attach_resolved_image(state)
+    from app.providers.services import cached_provider_reads
+
+    with cached_provider_reads(enabled=bool(state.get("mapped_item_id"))):
+        _attach_resolved_image(state)
     if state.get("image"):
         set_user_playback_state(user_id, state, slot)
 
@@ -1314,7 +1426,8 @@ def _resolve_landscape_image(state, state_item):
         backdrop = helpers.get_tmdb_backdrop_image(MediaTypes.TV.value, show_id)
         if backdrop:
             return backdrop, "fallback"
-
+        if state.get("mapped_item_id") and state_item and helpers.has_real_image(state_item.image):
+            return state_item.image, "fallback"
         return settings.IMG_NONE, "none"
 
     # ── Movie / other: use backdrop ────────────────────────────
@@ -1332,18 +1445,20 @@ def _resolve_landscape_image(state, state_item):
             return backdrop, "primary"
 
     if state_item and helpers.has_real_image(getattr(state_item, "image", None)):
-        return state_item.image, "primary"
+        return state_item.image, "fallback" if state.get("mapped_item_id") else "primary"
 
     return settings.IMG_NONE, "none"
 
 
-def active_slots(user_id: int) -> list[str | None]:
+def active_slots(
+    user_id: int, *, include_saving: bool = False
+) -> list[str | None]:
     """Return the cards showing now: the real playback first (``None``), then check-ins.
 
     Check-ins are ordered by when they started, oldest first.
     """
     slots: list[str | None] = []
-    if get_user_playback_state(user_id):
+    if get_user_playback_state(user_id, include_saving=include_saving):
         slots.append(None)
     running = []
     for slot in CHECKIN_SLOTS:
@@ -1359,20 +1474,25 @@ def active_slots(user_id: int) -> list[str | None]:
 def build_home_playback_cards(user) -> list[dict]:
     """Build the template context for every live playback card on Home."""
     cards = []
-    for slot in active_slots(user.id):
-        card = build_home_playback_card(user, slot=slot)
+    for slot in active_slots(user.id, include_saving=True):
+        card = build_home_playback_card(user, slot=slot, include_saving=True)
         if card:
             cards.append(card)
     return cards
 
 
-def build_home_playback_card(user, slot: str | None = None) -> dict | None:
+def build_home_playback_card(
+    user, slot: str | None = None, *, include_saving: bool = False
+) -> dict | None:
     """Build template context for one home-page live playback card."""
-    state = get_user_playback_state(user.id, slot=slot)
+    state = get_user_playback_state(
+        user.id, slot=slot, include_saving=include_saving
+    )
     if not state:
         return None
 
     from app import checkin
+    from app.services.floppy_identity import identity_for_item
 
     control = checkin.card_control(user.id, state)
     state_item = _resolve_state_item(state)
@@ -1431,7 +1551,11 @@ def build_home_playback_card(user, slot: str | None = None) -> dict | None:
             ):
                 library_media_type = MediaTypes.ANIME.value
 
+    identity = identity_for_item(state_item)
     return {
+        "floppy_reference": (
+            {"floppy_id": str(identity.pk), "floppy_kind": identity.kind} if identity else {}
+        ),
         "checkin_control": control,
         "title": title,
         "subtitle": subtitle,
@@ -1445,7 +1569,11 @@ def build_home_playback_card(user, slot: str | None = None) -> dict | None:
             if status in (PLAYBACK_STATUS_PAUSED, PLAYBACK_STATUS_STOPPED)
             else "Playing"
         ),
-        "details_url": _build_details_url(state, library_media_type=library_media_type),
+        "details_url": (
+            _app_path(f"floppy/{identity.kind}/{identity.pk}/")
+            if identity
+            else _build_details_url(state, library_media_type=library_media_type)
+        ),
         "progress_display": progress_display,
         "progress_percent": progress_percent,
         "offset_seconds": max(0, _coerce_int(state.get("view_offset_seconds"), 0)),

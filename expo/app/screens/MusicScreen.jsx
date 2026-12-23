@@ -3,6 +3,7 @@ import { Linking, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../../../frontend/ui/Button';
 import { DetailHistoryDialog } from '../../../frontend/ui/DetailChildren';
 import { MarkdownPreview } from '../../../frontend/ui/MarkdownPreview.native';
+import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { Screen } from '../components/Screen';
 import { setShellPageType } from '../surfaces/shellContext';
 import {
@@ -12,7 +13,7 @@ import {
   NotesModal,
   ReleasePickerModal,
   SectionHeading,
-  SheetModal,
+  MusicConfirmation,
   ScoreChip,
   MusicBrainzScore,
   TrackRow,
@@ -21,7 +22,8 @@ import {
   listenDate,
   TrackingModal,
 } from '../components/MusicParts';
-import { AlbumPage, ArtistPage, ShowPage, TrackPage } from '../../../frontend/ui/MusicParts';
+import { RatingSheet } from '../../../frontend/ui/RatingSheet';
+import { AlbumMergePicker, AlbumPage, ArtistPage, ShowPage, TrackPage } from '../../../frontend/ui/MusicParts';
 import { MusicView } from '../../../frontend/pages/MusicView';
 import { createMusicTransport } from '../data/musicTransport';
 import { formatUserDate } from '../data/userDate';
@@ -30,6 +32,8 @@ import {
   endDateStamp,
   flattenAlbums,
   loadArtistWithRelations,
+  mapAlbumMergeCandidates,
+  mapAlbumMergePlan,
   mapAlbumPayload,
   mapArtistPayload,
   mapBrowseList,
@@ -166,10 +170,12 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
   const pendingTrack = useRef(entry.trackId);
   const [browse, setBrowse] = useState({});
   const [releases, setReleases] = useState({ open: false, loading: false, error: '', releases: [], selectedId: '' });
-  const [manage, setManage] = useState({ open: false, loading: false, saving: false, episodes: [], errors: {} });
+  const [manage, setManage] = useState({ open: false, episodes: [] });
+  const manageRequest = useRef(0);
   const [artistId, setArtistId] = useState(entry.artistId);
   const [albumId, setAlbumId] = useState(entry.albumId);
   const [selectedTrackId, setSelectedTrackId] = useState(null);
+  const [standaloneTrack, setStandaloneTrack] = useState(null);
   const [reloadToken, setReloadToken] = useState(0);
 
   const [artist, setArtist] = useState(null);
@@ -192,6 +198,8 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
   const [confirm, setConfirm] = useState(null);
   const [dateValue, setDateValue] = useState(nowDateTimeStr);
   const [history, setHistory] = useState({ rows: [], loading: false });
+  // Manual duplicate-album merge (superuser-only on the server).
+  const [albumMerge, setAlbumMerge] = useState(null);
   // Set while the server is still filling in this artist or album.
   const [artistRepairing, setArtistRepairing] = useState(false);
   const [albumRepairing, setAlbumRepairing] = useState(false);
@@ -426,6 +434,8 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
     ]).then(([albumPayload, trackPayload]) => {
       setAlbum(mapAlbumPayload(albumPayload));
       setTracks(mapTracksPayload(trackPayload));
+      // The tracks payload carries no listens, so an open track page must fetch them again.
+      return loadListens(selectedTrackKey);
     }).catch(error => setTransportError(error?.message || 'The album could not be reloaded.'));
   }
 
@@ -546,6 +556,7 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
       title: 'Mark all episodes played?',
       message: 'Every unplayed episode is recorded as played, and the show refreshes its feed first.',
       confirmLabel: 'Mark all played',
+      destructive: false,
       async onConfirm() {
         const result = await run('markAllPlayed', { showId: showRemoteId }, 'The episodes could not be marked played.');
         if (result === REQUEST_FAILED) return;
@@ -553,6 +564,95 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
         await loadEpisodePage(false);
       },
     });
+  }
+
+  async function openAlbumMerge() {
+    setAlbumMerge({ groups: [], sourceId: null, survivorId: null, plan: null, busy: true, error: '' });
+    const payload = await run(
+      'loadAlbumMergeCandidates',
+      { artistId: artistRemoteId },
+      'Duplicate albums could not be loaded.',
+    );
+    if (payload === REQUEST_FAILED) {
+      setAlbumMerge(current => (current ? { ...current, busy: false, error: 'Duplicate albums could not be loaded.' } : current));
+      return;
+    }
+    const groups = mapAlbumMergeCandidates(payload);
+    // The first two same-title albums are the likeliest pair, so Preview works on open (same as web).
+    setAlbumMerge({
+      groups,
+      sourceId: groups[0]?.albums[1]?.id ?? null,
+      survivorId: groups[0]?.albums[0]?.id ?? null,
+      plan: null,
+      busy: false,
+      error: '',
+    });
+  }
+
+  function pickAlbumMerge(side, id) {
+    setAlbumMerge(current => {
+      if (!current) return current;
+      // busy is cleared too: a preview still in flight for the old pair is ignored below, so it must not hold the sheet busy.
+      const next = { ...current, plan: null, error: '', busy: false };
+      if (side === 'source') {
+        next.sourceId = id;
+        if (next.survivorId === id) next.survivorId = null;
+      } else {
+        next.survivorId = id;
+        if (next.sourceId === id) next.sourceId = null;
+      }
+      return next;
+    });
+  }
+
+  async function previewAlbumMerge() {
+    if (!albumMerge?.sourceId || !albumMerge?.survivorId) return;
+    setAlbumMerge(current => (current ? { ...current, busy: true, error: '' } : current));
+    const { sourceId, survivorId } = albumMerge;
+    const payload = await run('previewAlbumMerge', {
+      artistId: artistRemoteId,
+      sourceAlbumId: sourceId,
+      survivorAlbumId: survivorId,
+    }, 'The merge preview could not be loaded.');
+    // A preview answers only the pair it was asked about; the person may have chosen another while it ran.
+    const current = pair => pair && pair.sourceId === sourceId && pair.survivorId === survivorId;
+    if (payload === REQUEST_FAILED) {
+      setAlbumMerge(now => (current(now) ? { ...now, busy: false, error: 'The merge preview could not be loaded.' } : now));
+      return;
+    }
+    setAlbumMerge(now => (current(now) ? { ...now, busy: false, plan: mapAlbumMergePlan(payload) } : now));
+  }
+
+  // The commit lives in the sheet toolbar (C-ACTION.5); a filled danger button only appears inside this confirmation.
+  function askAlbumMerge() {
+    const plan = albumMerge?.plan;
+    if (!plan?.eligible) return;
+    setConfirm({
+      title: 'Merge albums?',
+      message: `“${plan.source?.title || 'This album'}” will be removed and its plays moved to the album you keep. This cannot be undone.`,
+      confirmLabel: 'Merge',
+      onConfirm: confirmAlbumMerge,
+    });
+  }
+
+  async function confirmAlbumMerge() {
+    if (!albumMerge?.sourceId || !albumMerge?.survivorId) return;
+    setAlbumMerge(current => (current ? { ...current, busy: true, error: '' } : current));
+    const result = await run('mergeAlbums', {
+      artistId: artistRemoteId,
+      sourceAlbumId: albumMerge.sourceId,
+      survivorAlbumId: albumMerge.survivorId,
+    }, 'The albums could not be merged.');
+    if (result === REQUEST_FAILED) {
+      // A blocked plan (409) or a stale pick: reload the preview so the
+      // current reasons show instead of guessing.
+      setAlbumMerge(current => (current ? { ...current, busy: false, plan: null, error: 'This merge is blocked now; preview it again.' } : current));
+      return;
+    }
+    const survivorTitle = result?.survivor?.title || 'the kept album';
+    setAlbumMerge(null);
+    setNotice(`Albums merged into “${survivorTitle}”.`);
+    await reloadArtist();
   }
 
   async function syncArtistDiscography() {
@@ -653,6 +753,18 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
     const endDate = endDateStamp(dateValue);
     if (dialog.target === 'track') {
       const track = dialog.item;
+      // The open track decides the endpoint. A previously opened album stays in state and must not claim it.
+      if (standaloneTrack || !albumRemoteId) {
+        const result = await run('addTrackListen', {
+          trackId: track.trackId,
+          endDate,
+        }, 'The listen could not be recorded.');
+        setDialog(EMPTY_DIALOG);
+        if (result === REQUEST_FAILED) return;
+        setNotice('Listen recorded.');
+        await openStandaloneTrack(track);
+        return;
+      }
       const result = await run('addListen', {
         albumId: albumRemoteId,
         trackId: track.trackId,
@@ -690,12 +802,20 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
   }
 
   async function saveTrackNotes(trackKey, value) {
-    const track = tracks.find(candidate => candidate.id === trackKey);
+    const track = tracks.find(candidate => candidate.id === trackKey)
+      || (standaloneTrack?.id === trackKey ? standaloneTrack : null);
     if (!track?.trackId) return;
-    updateTrackRow(trackKey, current => ({ ...current, notes: value }));
+    const update = updater => {
+      if (standaloneTrack?.id === trackKey) {
+        setStandaloneTrack(updater);
+      } else {
+        updateTrackRow(trackKey, updater);
+      }
+    };
+    update(current => ({ ...current, notes: value }));
     const result = await run('saveTrackNotes', { trackId: track.trackId, notes: value }, 'The notes could not be saved.');
     if (result === REQUEST_FAILED) {
-      updateTrackRow(trackKey, current => ({ ...current, notes: '' }));
+      update(current => ({ ...current, notes: '' }));
       return;
     }
     setNotice('Notes saved.');
@@ -724,10 +844,17 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
       setNotice('Record a listen before rating this track.');
       return;
     }
-    updateTrackRow(track.id, current => ({ ...current, score }));
+    const update = updater => {
+      if (standaloneTrack?.id === track.id) {
+        setStandaloneTrack(updater);
+      } else {
+        updateTrackRow(track.id, updater);
+      }
+    };
+    update(current => ({ ...current, score }));
     const result = await run('rateTrack', { musicId: track.musicId, score }, 'The score could not be saved.');
     if (result === REQUEST_FAILED) {
-      updateTrackRow(track.id, current => ({ ...current, score: null }));
+      update(current => ({ ...current, score: null }));
       return;
     }
     setNotice('Score saved.');
@@ -747,11 +874,13 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
 
   async function openHistory(target, item) {
     setDialog({ type: 'history', target, title: item.title || item.name });
+    const request = { rows: [], loading: true };
+    setHistory(request);
+    const finish = result => setHistory(current => current === request ? result : current);
     if (target === 'track') {
-      setHistory({ rows: [], loading: true });
       try {
         const listens = mapTrackListens(await transport.loadTrackPlays({ trackId: item.trackId }));
-        setHistory({
+        finish({
           rows: listens.map(listen => ({
             key: String(listen.id),
             date: listen.date,
@@ -764,7 +893,7 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
         });
       } catch (error) {
         setTransportError(error?.message || 'The activity history could not be loaded.');
-        setHistory({ rows: [], loading: false });
+        finish({ rows: [], loading: false });
       }
       return;
     }
@@ -774,10 +903,9 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
       episode: { mediaType: 'podcast', showId: showRemoteId },
       show: { mediaType: 'podcast', showId: showRemoteId },
     };
-    setHistory({ rows: [], loading: true });
     const payload = await run('loadHistory', { ...filters[target], limit: 50 }, 'The activity history could not be loaded.');
     if (payload === REQUEST_FAILED) {
-      setHistory({ rows: [], loading: false });
+      finish({ rows: [], loading: false });
       return;
     }
     let rows = mapHistoryEntries(payload);
@@ -786,7 +914,7 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
       // are matched by entry title.
       rows = rows.filter(row => row.title === item.title);
     }
-    setHistory({
+    finish({
       rows: sortDescending(rows.map(row => ({
         key: row.key,
         date: row.date,
@@ -828,73 +956,71 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
         const result = await run('deleteTrackPlay', { trackId: track.trackId, historyId }, 'The listen could not be deleted.');
         if (result === REQUEST_FAILED) return;
         setNotice('Listen deleted.');
-        await loadListens(track.trackId);
-        await reloadAlbum();
+        if (standaloneTrack?.id === track.id) {
+          await openStandaloneTrack(track);
+        } else {
+          await loadListens(track.trackId);
+          await reloadAlbum();
+        }
       },
     });
   }
 
   async function openReleases() {
-    setReleases({ open: true, loading: true, error: '', releases: [], selectedId: '' });
+    const request = { open: true, loading: true, error: '', releases: [], selectedId: '' };
+    setReleases(request);
+    // Ignore a late response after closing or opening a different album.
     try {
       const mapped = mapReleases(await transport.loadReleases({ albumId: albumRemoteId }));
-      setReleases({ open: true, loading: false, error: '', ...mapped });
+      setReleases(current => current === request ? { ...request, loading: false, ...mapped } : current);
     } catch (error) {
-      setReleases({ open: true, loading: false, error: error?.message || 'Releases could not be loaded.', releases: [], selectedId: '' });
+      setReleases(current => current === request ? { ...request, loading: false,
+        error: error?.message || 'Releases could not be loaded.' } : current);
     }
   }
 
   async function chooseRelease(release) {
-    const result = await run('selectRelease', { albumId: albumRemoteId, releaseId: release.id }, 'The release could not be saved.');
-    if (result === REQUEST_FAILED) return;
-    setReleases(current => ({ ...current, open: false }));
+    if (releases.saving) return;
+    const pending = { ...releases, saving: true, error: '' };
+    setReleases(pending);
+    let result;
+    try {
+      result = await transport.selectRelease({ albumId: albumRemoteId, releaseId: release.id });
+    } catch (error) {
+      setReleases(current => current === pending ? { ...releases,
+        error: error?.message || 'The release could not be saved.' } : current);
+      return;
+    }
+    setReleases(current => current === pending ? { ...releases, open: false } : current);
     setNotice(result?.synced === false
       ? 'Saved your release choice, but the tracklist could not be refreshed from MusicBrainz.'
       : `Release updated${result?.track_count ? ` - synced ${result.track_count} tracks` : ''}.`);
     await reloadAlbum();
   }
 
-  async function reloadManaged() {
+  async function openManage() {
+    const request = ++manageRequest.current;
+    setManage({ open: true, loading: true, episodes: [] });
     try {
       const episodes = mapManagedEpisodes(await transport.loadManagedEpisodes({ showId: showRemoteId }));
-      setManage(current => ({ ...current, loading: false, episodes }));
+      if (request === manageRequest.current) setManage({ open: true, episodes });
     } catch (error) {
-      setManage(current => ({ ...current, loading: false, errors: { form: error?.message || 'Episodes could not be loaded.' } }));
+      if (request === manageRequest.current) setManage({ open: true, episodes: [],
+        error: error?.message || 'Episodes could not be loaded.' });
     }
   }
 
-  function openManage() {
-    setManage({ open: true, loading: true, saving: false, episodes: [], errors: {} });
-    reloadManaged();
-  }
-
-  async function saveManagedEpisode(editingId, values) {
-    setManage(current => ({ ...current, saving: true, errors: {} }));
+  async function mutateEpisode(action, payload) {
+    const request = manageRequest.current;
     try {
-      if (editingId) await transport.editManagedEpisode({ episodeId: editingId, values });
-      else await transport.addManagedEpisode({ showId: showRemoteId, values });
-      setManage(current => ({ ...current, saving: false }));
-      await reloadManaged();
-      await loadEpisodePage(false);
-      return true;
+      await transport[action](payload);
     } catch (error) {
-      setManage(current => ({ ...current, saving: false, errors: { form: error?.message || 'The episode could not be saved.' } }));
-      return false;
+      return { ok: false, errors: error?.errors, error: error?.message };
     }
-  }
-
-  function deleteManagedEpisode(episode) {
-    askConfirm({
-      title: 'Delete this episode?',
-      message: `"${episode.title}" and its plays are removed.`,
-      confirmLabel: 'Delete episode',
-      async onConfirm() {
-        const result = await run('deleteManagedEpisode', { episodeId: episode.id }, 'The episode could not be deleted.');
-        if (result === REQUEST_FAILED) return;
-        await reloadManaged();
-        await loadEpisodePage(false);
-      },
-    });
+    // Refresh both lists, but never reopen a dismissed manager.
+    if (request === manageRequest.current) await openManage();
+    await loadEpisodePage(false);
+    return { ok: true };
   }
 
   async function rateEpisode(episode, score) {
@@ -905,6 +1031,28 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
       return;
     }
     setNotice('Score saved.');
+  }
+
+  async function openStandaloneTrack(track) {
+    const trackId = track.trackId || track.id;
+    if (!trackId) return;
+    try {
+      const [payload, played] = await Promise.all([
+        transport.loadTrack({ trackId }),
+        transport.loadTrackPlays({ trackId }),
+      ]);
+      const identity = mapTrackIdentity(payload) || {};
+      setStandaloneTrack({
+        ...mapTracksPayload([{ ...payload, id: identity.trackId }])[0],
+        notes: payload.notes || '',
+        score: payload.score == null || payload.score === '' ? null : Number(payload.score),
+        listens: mapTrackListens(played),
+      });
+      setSelectedTrackId(null);
+      setTab('album');
+    } catch (error) {
+      setTransportError(error?.message || 'The track could not be loaded.');
+    }
   }
 
   const selectedTrack = selectedTrackId
@@ -947,12 +1095,14 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
           <ArtistPage {...detailPresentation} artist={artist} albums={albums}
             onOpenAlbum={openAlbum}
             onOpenArtist={relation => openBrowseRow({ kind: 'artist', id: relation.id })}
+            onOpenTrack={openStandaloneTrack}
             onTrack={() => openTracking('artist', artist)}
             onHistory={() => openHistory('artist', { title: artist.name })}
             onRate={rateArtist}
             onOpenNotes={() => openTracking('artist', artist)}
             onSyncMembers={artistRemoteId ? syncArtistMembers : null}
-            onMoreAlbums={artistRemoteId ? loadMoreAlbums : null} />
+            onMoreAlbums={artistRemoteId ? loadMoreAlbums : null}
+            onMergeAlbums={artist.canMergeAlbums && artistRemoteId ? openAlbumMerge : null} />
           {artist.relations.members.length || artist.relations.alsoIn.length
             ? null
             : <EmptyPanel title="No band relations yet"
@@ -1025,6 +1175,17 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
           onAction={() => setReloadToken(current => current + 1)} />)
       : null}
 
+    {standaloneTrack
+      ? <TrackPage {...detailPresentation} key={`standalone-${standaloneTrack.id}`} album={null} track={standaloneTrack}
+        onBack={() => { setStandaloneTrack(null); setTab('artist'); }}
+        onRate={score => rateTrack(standaloneTrack, score)}
+        onAddListen={() => openDateDialog('track', standaloneTrack)}
+        onOpenNotes={() => openNotes('track', standaloneTrack)}
+        onSaveNotes={value => saveTrackNotes(standaloneTrack.id, value)}
+        onDeleteListen={historyId => confirmDeleteListen(standaloneTrack, historyId)}
+        onOpenHistory={() => openHistory('track', standaloneTrack)} />
+      : null}
+
     {tab === 'album' && selectedTrack
       ? <TrackPage {...detailPresentation} key={selectedTrack.id} album={album} track={selectedTrack}
         onBack={() => setSelectedTrackId(null)}
@@ -1075,24 +1236,39 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
       : null}
     </MusicView>
 
-    <SheetModal open={Boolean(confirm)}
-      title={confirm?.title || 'Confirm'}
-      subtitle={confirm?.message}
-      onClose={() => setConfirm(null)}>
-      <View style={styles.modalActions}>
-        <Button label="Cancel" tone="surface" onPress={() => setConfirm(null)} />
-        <Button label={confirm?.confirmLabel || 'Confirm'} tone="danger-solid" onPress={runConfirm} />
-      </View>
-    </SheetModal>
+    <MusicConfirmation open={Boolean(confirm)} title={confirm?.title || 'Confirm'}
+      message={confirm?.message} onClose={() => setConfirm(null)}
+      destructive={confirm?.destructive !== false} label={confirm?.confirmLabel || 'Confirm'} onConfirm={runConfirm} />
+
+    <RatingSheet renderSheet={renderBrowseSheet} open={Boolean(albumMerge)} title="Merge albums" subtitle={artist?.name || ''}
+      palette={palette} onClose={() => setAlbumMerge(null)} primaryLabel="Merge" primaryBusy={Boolean(albumMerge?.busy)}
+      primaryDisabled={!albumMerge?.plan?.eligible || Boolean(albumMerge?.busy)} onPrimary={askAlbumMerge}>
+      <AlbumMergePicker palette={palette}
+        groups={albumMerge?.groups || []}
+        sourceId={albumMerge?.sourceId}
+        survivorId={albumMerge?.survivorId}
+        plan={albumMerge?.plan}
+        busy={Boolean(albumMerge?.busy)}
+        error={albumMerge?.error || ''}
+        onPickSource={id => pickAlbumMerge('source', id)}
+        onPickSurvivor={id => pickAlbumMerge('survivor', id)}
+        onPreview={previewAlbumMerge} />
+    </RatingSheet>
 
     <ReleasePickerModal open={releases.open} title={album?.title || 'Releases'} state={releases}
       onSelect={chooseRelease}
       onClose={() => setReleases(current => ({ ...current, open: false }))} />
 
-    <ManageEpisodesModal open={manage.open} showTitle={show?.title || ''} state={manage}
-      onSave={saveManagedEpisode}
-      onDelete={deleteManagedEpisode}
-      onClose={() => setManage(current => ({ ...current, open: false }))} />
+    <ManageEpisodesModal key={manage.open ? 'open' : 'closed'} open={manage.open} showTitle={show?.title || ''} state={manage}
+      onRetry={openManage}
+      onSave={(values, episode) => episode
+        ? mutateEpisode('editManagedEpisode', { episodeId: episode.id, values })
+        : mutateEpisode('addManagedEpisode', { showId: showRemoteId, values })}
+      onDelete={episode => mutateEpisode('deleteManagedEpisode', { episodeId: episode.id })}
+      onClose={() => {
+        manageRequest.current += 1;
+        setManage(current => ({ ...current, open: false }));
+      }} />
 
     <DateEntryModal open={dialog?.type === 'date'}
       title={dialog?.target === 'track' ? 'Add listen' : 'Add play'}
@@ -1120,7 +1296,7 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
       onClose={() => setDialog(EMPTY_DIALOG)}
       onSave={saveNotes} />
 
-    <DetailHistoryDialog open={dialog?.type === 'history'}
+    <DetailHistoryDialog renderSheet={renderBrowseSheet} open={dialog?.type === 'history'}
       title={dialog ? dialog.title : 'Activity history'}
       rows={history.rows}
       labels={{ history: 'Activity history', close: 'Close', noHistory: history.loading ? 'Loading history…' : 'No activity recorded yet.' }}
@@ -1143,5 +1319,4 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { color: palette.text, fontSize: 14, fontWeight: '600', textAlign: 'center' },
   emptyCopy: { color: palette.textMuted, fontSize: 12, lineHeight: 18, textAlign: 'center' },
-  modalActions: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: spacing.sm },
 });

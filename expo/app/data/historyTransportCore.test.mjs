@@ -31,6 +31,28 @@ const episode = {
 };
 const book = { entry_key: 'book-3', instance_id: 3, media_type: 'book', title: 'Dune', played_at_local: '2026-11-09T10:00:00-06:00' };
 
+test('music history keeps the daily play count and time range', () => {
+  const [day] = historyDaysFromPayload({ results: [{ date: '2026-11-09', entries: [{
+    entry_key: 'album-1', media_type: 'music', title: 'Album', music_grouped: true, play_count: 3,
+    time_range_display: '10:00 AM - 11:00 AM', played_at_local: '2026-11-09T11:00:00-06:00',
+  }] }] });
+  assert.equal(day.entries[0].musicGrouped, true);
+  assert.equal(day.entries[0].playCount, 3);
+  assert.equal(day.entries[0].subtitle, '10:00 AM - 11:00 AM');
+});
+
+test('individual music plays retain their separate timestamps and track identity', () => {
+  const track = { media_id: 'track-1', source: 'musicbrainz', title: 'Track' };
+  const [day] = historyDaysFromPayload({ results: [{ date: '2026-11-09', entries: [
+    { entry_key: 'play-2', media_type: 'music', item: track, played_at_local: '2026-11-09T11:00:00Z' },
+    { entry_key: 'play-1', media_type: 'music', item: track, played_at_local: '2026-11-09T10:00:00Z' },
+  ] }] });
+  assert.deepEqual(day.entries.map(entry => [entry.key, entry.whenValue, entry.musicGrouped, entry.item.media_id]), [
+    ['play-2', '2026-11-09T11:00:00Z', false, 'track-1'],
+    ['play-1', '2026-11-09T10:00:00Z', false, 'track-1'],
+  ]);
+});
+
 test('days keep the server labels, runtime and overflow counts', () => {
   const [day] = historyDaysFromPayload({
     results: [{
@@ -71,6 +93,22 @@ test('entries expose delete and edit rights per media type', () => {
   assert.equal(m.instanceId, 7);
 });
 
+test('movie watches and legacy tracking rows keep distinct signed edit addresses', async () => {
+  const [day] = historyDaysFromPayload({ results: [{ entries: [
+    { ...movie, record_type: 'movie_tracker' },
+    { ...movie, instance_id: -movie.instance_id, record_type: 'movie_play', tracking_item: movie.item, item: null },
+  ] }] });
+  const calls = [];
+  const actions = createRemoteHistoryActions(async (path, options) => { calls.push([path, options]); });
+  await actions.updateEntry({ ...day.entries[0], score: 6 });
+  await actions.deleteEntry(day.entries[1]);
+  assert.equal(calls[0][0], '/api/v1/history/entries/movie/7/?record_type=movie_tracker');
+  assert.equal(calls[1][0], '/api/v1/history/entries/movie/-7/?record_type=movie_play');
+  assert.equal(day.entries[1].unlinked, true);
+  assert.equal(day.entries[1].canViewActivity, false);
+  assert.equal(day.entries[1].canDelete, true);
+});
+
 test('entry notes lose their tags, nested ones included', () => {
   const notes = ['<p>Great <b>film</b></p>', '<scr<script>ipt>alert(1)</scr</script>ipt>', 'a <<b>i>b</<b>i> c', 'plain note'];
   const [day] = historyDaysFromPayload({ results: [{ date: '2026-11-09', entries: notes.map(note => ({ ...movie, notes: note })) }] });
@@ -85,12 +123,16 @@ test('an entry without an instance id cannot be edited or deleted', () => {
 });
 
 test('session filters match the web activity dialog', () => {
+  assert.deepEqual(sessionQuery({ mediaType: 'episode', item: { ...episode.item, floppy_kind: 'episode', floppy_id: 'known' } }),
+    { floppy_kind: 'episode', floppy_id: 'known' });
   assert.deepEqual(sessionQuery({ mediaType: 'movie', item: movie.item }), { media_type: 'movie', media_id: '603', source: 'tmdb' });
   assert.deepEqual(
     sessionQuery({ mediaType: 'episode', item: episode.item }),
     { media_type: 'tv', media_id: '1', source: 'tmdb', season_number: 1 },
   );
   assert.deepEqual(sessionQuery({ mediaType: 'music', album: { id: 5 }, item: {} }), { album: 5 });
+  assert.deepEqual(sessionQuery({ mediaType: 'music', album: { id: 5 }, item: { media_id: 'song', source: 'manual' } }),
+    { media_type: 'music', media_id: 'song', source: 'manual' });
   assert.deepEqual(sessionQuery({ mediaType: 'podcast', show: { id: 2 }, item: {} }), { media_type: 'podcast', podcast_show: 2 });
   assert.equal(sessionQuery({ mediaType: 'game', item: { media_id: '1', source: 'igdb' } }).logging_style, 'sessions');
 });

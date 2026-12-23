@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useContext } from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
 import { GlobalSearch } from '../../../frontend/ui/GlobalSearch.jsx';
 import { useKeyboardOverlap } from '../data/useKeyboardOverlap';
@@ -6,6 +6,9 @@ import { BarcodeScannerModal } from '../components/BarcodeScannerModal';
 import { createSearchTransport, suggestionsFromPayload } from '../data/searchTransport';
 import { getActiveAuthSession, subscribeAuthSession } from '../data/authSession';
 import { palette, radius } from '../theme';
+import { useFloatingBarColor } from '../data/useEdgeColor';
+import { FloatingSearchContext } from './shellContext';
+import { FrostedSurface } from '../../../frontend/ui/FrostedSurface';
 
 export const surface = {
   id: 'SEARCH',
@@ -95,6 +98,8 @@ export default function SearchSlot({
   dismissSignal = 0,
 }) {
   const { width } = useWindowDimensions();
+  const floating = useContext(FloatingSearchContext);
+  const barColor = useFloatingBarColor();
   const [session, setSession] = useState(() => getActiveAuthSession());
   useEffect(() => subscribeAuthSession(setSession), []);
   const transport = useMemo(
@@ -155,7 +160,8 @@ export default function SearchSlot({
       mediaTypes={mediaTypes}
       barcodeTypes={['all', 'book', 'manga', 'comic', 'comicissue']}
       labels={labels}
-      palette={searchPalette}
+      palette={floating ? { ...searchPalette, panel: barColor } : searchPalette}
+      backdrop={floating ? <FrostedSurface style={{ flex: 1 }} /> : null}
       onLoadSuggestions={loadSuggestions}
       onSubmit={onSubmit || onOpenSearch}
       onSelectSuggestion={openSuggestion}

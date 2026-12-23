@@ -19,7 +19,7 @@ from rest_framework.response import Response
 
 from app.log_safety import redact_secrets
 from app.redis_diagnosis import queue_failure_message
-from integrations import exports, tasks
+from integrations import exports, portable_export, tasks
 from integrations.imports import helpers as import_helpers
 from integrations.upload_staging import (
     enqueue_staged_task,
@@ -53,6 +53,7 @@ _FILE_IMPORTS = {
     "yamtrack": ("import_yamtrack", "Floppy backup or Yamtrack CSV"),
     "trakt-collection": ("import_trakt_collection_csv", "Trakt collection CSV"),
     "trakt-export": ("import_trakt_export", "Trakt data export zip"),
+    "letterboxd": ("import_letterboxd", "Letterboxd data export zip"),
     "hltb": ("import_hltb", "HowLongToBeat CSV"),
     "playnite": ("import_playnite", "Playnite CSV"),
     "grouvee": ("import_grouvee", "Grouvee export (JSON or zip)"),
@@ -60,6 +61,7 @@ _FILE_IMPORTS = {
     "goodreads": ("import_goodreads", "Goodreads CSV"),
     "hardcover": ("import_hardcover", "Hardcover CSV"),
     "storygraph": ("import_storygraph", "StoryGraph CSV"),
+    "listenbrainz": ("import_listenbrainz", "ListenBrainz export (zip, jsonl or json)"),
     "youtube-takeout": (
         "import_youtube_takeout",
         "YouTube Takeout watch history (JSON, HTML, zip or tgz)",
@@ -93,7 +95,7 @@ class ImportDispatchView(drf_views.APIView):
     Username services (mal, anilist, kitsu, steam) take {"username", "mode"}.
     Token services (mangabaka) take {"token", "mode"} and never a username.
     File services (yamtrack, trakt-collection, trakt-export, hltb, grouvee,
-    imdb, goodreads, hardcover, storygraph, youtube-takeout) take a multipart upload in the
+    imdb, goodreads, hardcover, storygraph, youtube-takeout, listenbrainz) take a multipart upload in the
     "file" field plus an optional "mode". Returns 202 with a task_id pollable at
     /api/v1/tasks/{task_id}. Recurring schedules stay web-only.
     """
@@ -117,6 +119,15 @@ class ImportDispatchView(drf_views.APIView):
                 {
                     "detail": import_helpers.TRAKT_EXPORT_UNSUPPORTED_MODE_MESSAGE,
                     "choices": list(import_helpers.TRAKT_EXPORT_MODES),
+                },
+                status=HTTP.BAD_REQUEST,
+            )
+
+        if service == "letterboxd" and mode not in import_helpers.LETTERBOXD_IMPORT_MODES:
+            return Response(
+                {
+                    "detail": import_helpers.LETTERBOXD_IMPORT_UNSUPPORTED_MODE_MESSAGE,
+                    "choices": list(import_helpers.LETTERBOXD_IMPORT_MODES),
                 },
                 status=HTTP.BAD_REQUEST,
             )
@@ -249,7 +260,7 @@ class ImportActivityView(drf_views.APIView):
                 ] for key in ("results", "mapping_issues")}}
             services = []
             for service in context["outbound_services"]:
-                state = context["tmdb_rating_sync" if service["slug"] == "tmdb" else "wetrakr_sync"]
+                state = context["tmdb_rating_sync" if service["slug"] == "tmdb" else f"{service['slug']}_sync"]
                 services.append({
                     "slug": service["slug"], "state": service["state"], "counts": state["counts"],
                     "last_flushed_at": getattr(state.get("binding"), "last_flushed_at", None),
@@ -286,7 +297,8 @@ class ImportActivityView(drf_views.APIView):
         except Resolver404:
             return Response({"detail": "Choose a valid activity action."}, status=HTTP.BAD_REQUEST)
         if match.url_name not in {
-            "delete_import_schedule", "cancel_pending_import", "cancel_import_run", "rollback_import_run",
+            "delete_import_schedule", "edit_import_schedule",
+            "cancel_pending_import", "cancel_import_run", "rollback_import_run",
             "bulk_delete_by_import_source", "mal_mapping_ignore", "mal_episode_mapping_save",
             "mal_episode_mapping_revert", "mal_full_sync_retry_failed",
             "mal_mapping_search", "mal_mapping_episodes", "mal_full_sync_preview",
@@ -347,6 +359,26 @@ class ExportCsvView(drf_views.APIView):
             },
         )
         logger.info("User %s started CSV export via API", request.user.username)
+        return response
+
+
+# /api/v1/export/portable/
+class ExportPortableView(drf_views.APIView):
+    """Download the read-only portable ZIP export."""
+
+    def get(self, request):
+        """Stream a ZIP of concept-specific CSV files."""
+        now = timezone.localtime()
+        response = StreamingHttpResponse(
+            streaming_content=portable_export.export_archive(request.user),
+            content_type="application/zip",
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="floppy_portable_{now:%Y-%m-%d_%H%M%S}.zip"'
+                ),
+            },
+        )
+        logger.info("User %s started portable export via API", request.user.username)
         return response
 
 

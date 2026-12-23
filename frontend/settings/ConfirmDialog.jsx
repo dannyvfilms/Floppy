@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+// The platform Modal (not React Native's directly) so a confirmation over a
+// presentation sheet registers with the sheet host and paints inside its
+// canvas on every platform, instead of presenting behind the sheet.
+import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
+import { hasSystemConfirm, systemConfirm } from '../ui/systemConfirm';
 
 const defaultPalette = {
   text: '#fafafa',
@@ -21,7 +26,6 @@ const defaultButtonPalette = {
   primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
   surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
   'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-  radius: 6,
   focusStyle: {},
 };
 
@@ -41,6 +45,7 @@ export function ConfirmDialog({
   buttonPalette = {},
   onCancel,
   onConfirm,
+  systemAlert = false,
   children,
 }) {
   const colors = { ...defaultPalette, ...palette };
@@ -52,6 +57,13 @@ export function ConfirmDialog({
   }, [visible]);
 
   const ready = !requirePhrase || phrase === requirePhrase;
+  // A sheet paints its own dialogs inside itself, so they cannot dim the sheet's system buttons.
+  // A yes/no prompt that answers at once uses the system alert on a phone. Web has no system alert.
+  const system = systemAlert && hasSystemConfirm;
+  useEffect(() => {
+    if (system && visible) systemConfirm({ title, message, cancelLabel, confirmLabel, onCancel, onConfirm });
+  }, [system, visible]);
+  if (system) return null;
 
   return <Modal transparent visible={visible} animationType="fade" accessibilityViewIsModal onRequestClose={() => { if (!busy) onCancel?.(); }}>
     <View style={[styles.overlay, { backgroundColor: colors.overlay }]}>

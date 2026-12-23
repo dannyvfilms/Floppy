@@ -1405,6 +1405,54 @@ class CollectionSourceSyncTests(TestCase):
         self.assertEqual(entry.media_type, "digital")
         self.assertEqual(entry.resolution, "1080p")
 
+    def test_removing_the_last_source_keeps_a_copy_with_purchase_or_custom_data(
+        self,
+    ):
+        """A price, a store or a custom value is the user's data, not a placeholder."""
+        for field, value in (
+            ("purchase_price", "0.00"),
+            ("purchase_location", "Local shop"),
+            ("custom_field_values", {"7": "Steelbook"}),
+            ("custom_field_values", {"7": 0}),
+        ):
+            with self.subTest(field=field, value=value):
+                CollectionEntry.objects.filter(user=self.user).delete()
+                upsert_collection_source_state(
+                    user=self.user, item=self.item, source="jellyfin"
+                )
+                CollectionEntry.objects.filter(user=self.user, item=self.item).update(
+                    **{field: value}
+                )
+
+                remove_collection_source_state(
+                    user=self.user, item=self.item, source="jellyfin"
+                )
+
+                self.assertTrue(
+                    CollectionEntry.objects.filter(
+                        user=self.user, item=self.item
+                    ).exists()
+                )
+
+    def test_removing_the_last_source_deletes_a_copy_with_only_unticked_boxes(
+        self,
+    ):
+        """Saving the edit form stores False for an unticked box: nothing to keep."""
+        upsert_collection_source_state(
+            user=self.user, item=self.item, source="jellyfin"
+        )
+        CollectionEntry.objects.filter(user=self.user, item=self.item).update(
+            custom_field_values={"7": False}
+        )
+
+        remove_collection_source_state(
+            user=self.user, item=self.item, source="jellyfin"
+        )
+
+        self.assertFalse(
+            CollectionEntry.objects.filter(user=self.user, item=self.item).exists()
+        )
+
 
 class SonarrSeriesTypeIsNotAnimeRoutingTests(TestCase):
     """Sonarr's `seriesType` must not decide Floppy's anime routing.

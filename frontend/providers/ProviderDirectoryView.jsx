@@ -2,7 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Button } from '../ui/Button';
 import { Icon, SearchIcon } from '../ui/Icon';
-import { CatalogCard, CatalogGrid } from '../ui/controls/Catalog';
+import { GroupedRow, GroupSurface, RowGroup } from '../ui/GroupedRows';
+import { StatusMark } from '../ui/controls/Catalog';
+import { IconButton } from '../ui/IconButton';
 import { FilterDropdown } from '../ui/controls/Menu';
 
 const DEFAULT_PALETTE = {
@@ -37,13 +39,12 @@ const DEFAULT_BUTTON_PALETTE = {
   primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
   surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
   'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-  radius: 6,
 };
 
 const DEFAULT_LABELS = {
-  providers: 'Providers',
   setup: 'Run guided setup',
-  description: 'Find services and their available settings.',
+  capabilities: 'Capabilities',
+  mediaTypes: 'Media types',
   searchLabel: 'Search providers',
   searchPlaceholder: 'Search providers...',
   capabilityLabel: 'Filter by capability',
@@ -81,6 +82,10 @@ function resolveLabels(defaults, model, labels, t) {
   return { ...translated, ...(model?.labels || {}), ...(labels || {}) };
 }
 
+// Short rows read as one stretched phone list on a desktop, so a wide list is a grid (L-WIDTH).
+const GRID_WIDTH = 600;
+const GRID_GAP = 12;
+
 /**
  * Universal provider directory. Filtering stays server-authoritative through
  * the adapter's onFetch, which receives the resolved filter object and an abort
@@ -112,8 +117,12 @@ export function ProviderDirectoryView({
   const colors = { ...DEFAULT_PALETTE, ...palette };
   const buttons = { ...DEFAULT_BUTTON_PALETTE, ...buttonPalette };
   const copy = resolveLabels(DEFAULT_LABELS, model, labels, t);
+  // A filter sits beside the search box and takes the same outline.
+  const filterColors = { ...colors, fieldBorder: colors.border };
   const { width } = useWindowDimensions();
   const narrow = width < 768;
+  // Estimate until the list is measured, so a desktop page does not start as one column.
+  const [listWidth, setListWidth] = useState(width >= 1024 ? GRID_WIDTH : 0);
   const [localFilters, setLocalFilters] = useState(() => ({
     ...DEFAULT_FILTERS,
     ...(model.filters || {}),
@@ -211,23 +220,28 @@ export function ProviderDirectoryView({
     if (item.url) onNavigate?.(item.url, item);
   }
 
-  return <View testID="provider-directory" style={[styles.container, { backgroundColor: colors.surface, borderRadius: colors.radius }]}>
-    <View style={styles.header}>
-      <View style={styles.titleRow}>
-        <View style={styles.titleGroup}>
-          <View style={[styles.titleIcon, { fontSize: 24, color: colors.link || colors.accent }]}>
-            {model.icon ? <Icon spec={model.icon} />
-              : <Text accessible={false} style={[styles.titleGlyph, { color: colors.link || colors.accent }]}>⛁</Text>}
-          </View>
-          <Text role="heading" aria-level={2} style={[styles.title, { color: colors.text }]}>{copy.providers}</Text>
-        </View>
-        {model.setupUrl && typeof onNavigate === 'function' ? <Pressable accessibilityRole="link"
-          onPress={() => onNavigate(model.setupUrl)}>
-          <Text style={[styles.setupLink, { color: colors.link || colors.accent }]}>{copy.setup}</Text>
-        </Pressable> : null}
-      </View>
-      <Text style={[styles.description, { color: colors.textMuted }]}>{copy.description}</Text>
-    </View>
+  function renderRow(item) {
+    const open = typeof onOpenProvider === 'function' || typeof onNavigate === 'function'
+      ? () => openItem(item) : undefined;
+    return <GroupedRow key={item.slug} image={item.logo} label={item.title} detail={item.description}
+      multiline palette={colors} accessibilityLabel={item.openLabel || item.title}
+      onPress={open}
+      accessory={canPin ? <IconButton glyph={item.pinned ? '★' : '☆'} toggled={Boolean(item.pinned)}
+        label={item.pinned ? (item.unpinLabel || copy.unpin) : (item.pinLabel || copy.pin)}
+        disabled={Boolean(pinPending)} dimmed={Boolean(pinPending)} onPress={() => togglePin(item)}
+        palette={{ surface: 'transparent', surfaceHover: colors.cardHovered,
+          text: item.pinned ? colors.pinActive : colors.pin }} /> : null}>
+      {/* A child, not `after`: status marks line up at the row's end. */}
+      {item.attention || item.status ? <StatusMark status={item.status} attention={item.attention} palette={colors} /> : null}
+    </GroupedRow>;
+  }
+
+  // No surface here (L-SURFACE): the list paints its own.
+  return <View testID="provider-directory" style={styles.container}>
+    {/* No page heading: the settings menu already names this page (C-HEADING). */}
+    {model.setupUrl && typeof onNavigate === 'function' ? <RowGroup palette={colors}>
+      <GroupedRow label={copy.setup} chevron palette={colors} onPress={() => onNavigate(model.setupUrl)} />
+    </RowGroup> : null}
 
     <View style={[styles.toolbar, narrow && styles.toolbarNarrow]}>
       <View style={styles.searchField}>
@@ -250,14 +264,16 @@ export function ProviderDirectoryView({
       <View style={[styles.filterField, narrow && styles.filterFieldNarrow]}>
         <FilterDropdown label={copy.capabilityLabel} id="provider-capability" name="capability"
           options={normalizeOptions(model.capabilities)} value={filters.capability || ''}
-          palette={colors}
+          palette={filterColors}
+          displayValue={filters.capability ? undefined : copy.capabilities}
           leadingIcon={model.filterIcon ? <View style={{ fontSize: 16, color: colors.textMuted }}><Icon spec={model.filterIcon} /></View> : undefined}
           onChange={event => update('capability', event.target.value)} />
       </View>
       <View style={[styles.filterField, narrow && styles.filterFieldNarrow]}>
         <FilterDropdown label={copy.mediaLabel} id="provider-media" name="media"
           options={normalizeOptions(model.media)} value={filters.media || ''}
-          palette={colors}
+          palette={filterColors}
+          displayValue={filters.media ? undefined : copy.mediaTypes}
           leadingIcon={model.filterIcon ? <View style={{ fontSize: 16, color: colors.textMuted }}><Icon spec={model.filterIcon} /></View> : undefined}
           onChange={event => update('media', event.target.value)} />
       </View>
@@ -276,33 +292,21 @@ export function ProviderDirectoryView({
     </Text> : null}
 
     <View accessibilityState={{ busy: loading }}>
-      <CatalogGrid>
-        {items.map(item => <CatalogCard key={item.slug} title={item.title} description={item.description}
-          logo={item.logo} label={item.openLabel} attention={item.attention} status={item.status}
-          pinned={Boolean(item.pinned)}
-          pinLabel={item.pinned ? (item.unpinLabel || copy.unpin) : (item.pinLabel || copy.pin)}
-          pinDisabled={Boolean(pinPending)}
-          onPin={canPin ? () => togglePin(item) : undefined}
-          onPress={typeof onOpenProvider === 'function' || typeof onNavigate === 'function'
-            ? () => openItem(item) : undefined}
-          palette={colors} />)}
-        {!items.length ? <Text accessibilityLiveRegion="polite"
-          style={[styles.empty, { color: colors.textMuted }]}>{copy.empty}</Text> : null}
-      </CatalogGrid>
+      {items.length ? <View onLayout={event => setListWidth(event.nativeEvent.layout.width)}>
+        {listWidth >= GRID_WIDTH ? <View testID="provider-grid" style={styles.grid}>
+          {items.map(item => <View key={item.slug} style={{ width: Math.floor((listWidth - GRID_GAP) / 2) }}>
+            <GroupSurface palette={colors} flushY fill>{renderRow(item)}</GroupSurface>
+          </View>)}
+        </View> : <RowGroup palette={colors}>{items.map(renderRow)}</RowGroup>}
+      </View> : <Text accessibilityLiveRegion="polite"
+        style={[styles.empty, { color: colors.textMuted }]}>{copy.empty}</Text>}
     </View>
   </View>;
 }
 
 const styles = StyleSheet.create({
-  container: { gap: 24, padding: 24, minWidth: 0 },
-  titleGroup: { flexDirection: 'row', alignItems: 'center', gap: 12, minWidth: 0, flexShrink: 1 },
-  titleIcon: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
-  titleGlyph: { fontSize: 24, lineHeight: 24 },
-  setupLink: { fontSize: 12, lineHeight: 18, textDecorationLine: 'underline' },
-  header: { gap: 16 },
-  titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  title: { flexShrink: 1, fontSize: 20, lineHeight: 30, fontWeight: '600' },
-  description: { fontSize: 14, lineHeight: 21 },
+  container: { gap: 16, minWidth: 0 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GRID_GAP },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   toolbarNarrow: { flexDirection: 'column', alignItems: 'stretch' },
   filterGroup: { flexDirection: 'row', alignItems: 'center', gap: 16 },
@@ -311,7 +315,6 @@ const styles = StyleSheet.create({
   searchField: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
   searchInput: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, height: 38 },
   searchIcon: { position: 'absolute', left: 12, width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
-  searchGlyph: { fontSize: 20, lineHeight: 20 },
   searchText: { flex: 1, minWidth: 0, paddingLeft: 40, paddingRight: 12, paddingVertical: 8, fontSize: 14, lineHeight: 20 },
   filterField: { flexGrow: 0, flexShrink: 0 },
   alert: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 8, padding: 12 },

@@ -2,11 +2,11 @@
 {% load i18n %}
 {% if not inline %}
   <div id="detail-carousel-logo-slot" hx-swap-oob="innerHTML">
-    {% if carousel.overview.logo_url %}
+    {% if carousel.hero.logo_url or carousel.overview.logo_url %}
       {% if carousel_logo_url %}<a href="{{ carousel_logo_url }}" class="detail-carousel-overview-logo-link">{% endif %}
       <img data-media-artwork
            class="detail-carousel-overview-logo"
-           src="{{ carousel.overview.logo_url }}"
+           src="{% firstof carousel.hero.logo_url carousel.overview.logo_url %}"
            alt="{% translate 'Media title logo' %}">
       {% if carousel_logo_url %}</a>{% endif %}
     {% endif %}
@@ -16,7 +16,7 @@
   {% if carousel.hero %}
     {# Phone-only hero (see .detail-mobile-hero in input.css): the backdrop, blurred below the logo line. Hidden from md up, where the carousel below takes over. #}
     <div class="detail-mobile-hero md:hidden" aria-hidden="true">
-      <div class="detail-mobile-hero__backdrop">
+      {% if carousel.hero.url %}<div class="detail-mobile-hero__backdrop">
         {{ carousel.hero.url|json_script:"detail-mobile-backdrop-props" }}
         <div data-detail-backdrop-root data-props-id="detail-mobile-backdrop-props"></div>
         <img data-media-artwork
@@ -28,7 +28,7 @@
              fetchpriority="high"
              src="{{ carousel.hero.url }}"
              alt="">
-      </div>
+      </div>{% endif %}
       {% if carousel.hero.logo_url %}
         <img data-media-artwork
              class="detail-mobile-hero__logo"
@@ -38,6 +38,7 @@
       {% endif %}
     </div>
   {% endif %}
+  {% if carousel.overview or carousel.video or carousel.photos %}
   <div class="detail-carousel-content w-full h-full flex flex-col gap-2" x-data="{ selected: 0, mode: 'image', videoPlaying: false, autoplayVideo: false, items: [], blurUrl: '', previousBlurUrl: '', blurTransitioning: true, lightboxOpen: false, fit: localStorage.getItem('gallery-fit') || 'contain', stripHasOverflow: false, stripAtStart: true, stripAtEnd: true, updateStripScroll() { const strip = this.$refs.thumbnailStrip; if (!strip) return; this.stripHasOverflow = strip.scrollWidth > strip.clientWidth + 2; this.stripAtStart = strip.scrollLeft < 2; this.stripAtEnd = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 2 }, blurSrc(item) { return item.kind === 'video' ? 'https://img.youtube.com/vi/' + item.key + '/maxresdefault.jpg' : item.url }, select(i) { if (i === this.selected) return; this.previousBlurUrl = this.blurUrl; this.blurUrl = this.blurSrc(this.items[i]); this.blurTransitioning = false; this.selected = i; this.mode = this.items[i].kind; this.videoPlaying = false; this.autoplayVideo = false; this.$nextTick(() => { const el = this.$refs['thumb_' + i]; if (el) el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); requestAnimationFrame(() => requestAnimationFrame(() => { this.blurTransitioning = true })) }) }, next() { this.select((this.selected + 1) % this.items.length) }, prev() { this.select((this.selected - 1 + this.items.length) % this.items.length) }, toggleFit() { this.fit = this.fit === 'cover' ? 'contain' : 'cover'; localStorage.setItem('gallery-fit', this.fit) }, }" x-init="items = [
     {% if carousel.overview %}{ kind: 'overview', url: '{{ carousel.overview.url|escapejs }}' },{% endif %}
     {% if carousel.video %}{ kind: 'video', key: '{{ carousel.video.key|escapejs }}' },{% endif %}
@@ -144,7 +145,7 @@
         {% if carousel.overview %}
           <button type="button"
                   x-ref="thumb_0"
-                  class="relative shrink-0 aspect-video rounded-md overflow-hidden border-2 cursor-pointer"
+                  class="relative shrink-0 aspect-video ui-corner overflow-hidden border-2 cursor-pointer"
                   :class="selected === 0 ? 'border-indigo-500' : 'border-transparent'"
                   @click="select(0)"
                   aria-label="{% translate 'Overview' %}">
@@ -158,7 +159,7 @@
         {% if carousel.video %}
           <button type="button"
                   x-ref="thumb_{% if carousel.overview %}1{% else %}0{% endif %}"
-                  class="relative shrink-0 aspect-video rounded-md overflow-hidden border-2 cursor-pointer"
+                  class="relative shrink-0 aspect-video ui-corner overflow-hidden border-2 cursor-pointer"
                   :class="selected === {% if carousel.overview %}1{% else %}0{% endif %} ? 'border-indigo-500' : 'border-transparent'"
                   @click="select({% if carousel.overview %}1{% else %}0{% endif %})">
             <img class="w-full h-full object-contain"
@@ -174,7 +175,7 @@
             {% with index=forloop.counter %}
               <button type="button"
                       x-ref="thumb_{% if carousel.overview %}{{ index|add:1 }}{% else %}{{ index }}{% endif %}"
-                      class="shrink-0 rounded-md overflow-hidden border-2 cursor-pointer"
+                      class="shrink-0 ui-corner overflow-hidden border-2 cursor-pointer"
                       style="aspect-ratio: {% if photo.width and photo.height %}{{ photo.width }}/{{ photo.height }}{% else %}16/9{% endif %}"
                       :class="selected === {{ index }} + {% if carousel.overview %}1{% else %}0{% endif %} ? 'border-indigo-500' : 'border-transparent'"
                       @click="select({{ index }} + {% if carousel.overview %}1{% else %}0{% endif %})">
@@ -187,7 +188,7 @@
             {% with index=forloop.counter0 %}
               <button type="button"
                       x-ref="thumb_{% if carousel.overview %}{{ index|add:1 }}{% else %}{{ index }}{% endif %}"
-                      class="shrink-0 rounded-md overflow-hidden border-2 cursor-pointer"
+                      class="shrink-0 ui-corner overflow-hidden border-2 cursor-pointer"
                       style="aspect-ratio: {% if photo.width and photo.height %}{{ photo.width }}/{{ photo.height }}{% else %}16/9{% endif %}"
                       :class="selected === {{ index }} + {% if carousel.overview %}1{% else %}0{% endif %} ? 'border-indigo-500' : 'border-transparent'"
                       @click="select({{ index }} + {% if carousel.overview %}1{% else %}0{% endif %})">
@@ -200,7 +201,7 @@
         {% endfor %}
         {% if carousel.photos %}
           <button type="button"
-                  class="shrink-0 aspect-video rounded-md flex items-center justify-center bg-[var(--color-surface)] px-1 text-center text-[10px] leading-tight text-[var(--color-text-muted)] cursor-pointer hover:bg-[var(--color-surface-muted)] transition-colors"
+                  class="shrink-0 aspect-video ui-corner flex items-center justify-center bg-[var(--color-surface)] px-1 text-center text-[10px] leading-tight text-[var(--color-text-muted)] cursor-pointer hover:bg-[var(--color-surface-muted)] transition-colors"
                   @click="lightboxOpen = true">
             {% blocktranslate trimmed with value_1=carousel.photos|length count count=carousel.photos|length %}
               View all {{ value_1 }} photo
@@ -305,4 +306,5 @@
       </div>
     </template>
   </div>
+  {% endif %}
 {% endif %}

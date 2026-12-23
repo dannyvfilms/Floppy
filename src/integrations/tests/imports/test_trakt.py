@@ -25,7 +25,10 @@ from django.test import (
     override_settings,
     tag,
 )
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from requests import Response
+from simple_history.utils import bulk_create_with_history
 
 from app.models import (
     TV,
@@ -35,16 +38,18 @@ from app.models import (
     Item,
     MediaTypes,
     Movie,
+    MoviePlay,
     Season,
     Sources,
     Status,
 )
 from app.providers import credentials, services
+from app.services import episode_evidence
 from app.services.grouped_anime import GroupedAnimeMatch
-from integrations.imports import helpers, trakt
+from integrations.imports import durable, helpers, trakt
 from integrations.imports.helpers import MediaImportError
 from integrations.imports.trakt import TraktImporter, importer
-from integrations.models import ExternalReference, TraktAccount
+from integrations.models import ExternalReference, SourcePlaybackEvent, TraktAccount
 
 mock_path = Path(__file__).resolve().parent.parent / "mock_data"
 app_mock_path = (
@@ -52,11 +57,18 @@ app_mock_path = (
 )
 
 
+def _retry_clock(**monotonic):
+    """Fake the importer's clock only; patching ``time.sleep`` counts every thread."""
+    clock = MagicMock()
+    clock.monotonic = MagicMock(**monotonic) if monotonic else time.monotonic
+    return patch("integrations.imports.trakt.time", clock)
+
+
 class TraktSqliteWriteRetryTests(SimpleTestCase):
     def test_transient_lock_retries_complete_operation(self):
         with (
             patch.object(connection, "in_atomic_block", False),
-            patch("integrations.imports.trakt.time.sleep") as pause,
+            _retry_clock() as clock,
         ):
             operation = SimpleNamespace(calls=0)
 
@@ -69,35 +81,34 @@ class TraktSqliteWriteRetryTests(SimpleTestCase):
 
             self.assertEqual(trakt._retry_sqlite_write(write), "saved")
         self.assertEqual(operation.calls, 3)
-        self.assertEqual(pause.call_count, 2)
+        self.assertEqual(clock.sleep.call_count, 2)
 
     def test_enclosing_transaction_is_never_retried(self):
         with (
             patch.object(connection, "in_atomic_block", True),
-            patch("integrations.imports.trakt.time.sleep") as pause,
+            _retry_clock() as clock,
             self.assertRaises(OperationalError),
         ):
             trakt._retry_sqlite_write(self._raise_lock)
-        pause.assert_not_called()
+        clock.sleep.assert_not_called()
 
     def test_exhausted_locks_are_bounded(self):
         with (
             patch.object(connection, "in_atomic_block", False),
-            patch("integrations.imports.trakt.time.sleep") as pause,
+            _retry_clock() as clock,
             self.assertRaises(OperationalError),
         ):
             trakt._retry_sqlite_write(self._raise_lock)
-        self.assertEqual(pause.call_count, trakt.SQLITE_WRITE_ATTEMPTS - 1)
+        self.assertEqual(clock.sleep.call_count, trakt.SQLITE_WRITE_ATTEMPTS - 1)
 
     def test_long_busy_timeout_is_not_multiplied(self):
         with (
             patch.object(connection, "in_atomic_block", False),
-            patch("integrations.imports.trakt.time.monotonic", side_effect=[0, 2]),
-            patch("integrations.imports.trakt.time.sleep") as pause,
+            _retry_clock(side_effect=[0, 2]) as clock,
             self.assertRaises(OperationalError),
         ):
             trakt._retry_sqlite_write(self._raise_lock)
-        pause.assert_not_called()
+        clock.sleep.assert_not_called()
 
     @staticmethod
     def _raise_lock():
@@ -295,6 +306,214 @@ class ImportTrakt(TestCase):
                         call("season", "123", "Diagnostic show", expected_season),
                     ],
                 )
+
+    def test_durable_history_retains_scoped_event_ids_and_tombstones(self):
+        movie = {"title": "Repeated", "ids": {"tmdb": 222, "trakt": 555}}
+        episode = {"season": 1, "number": 1, "title": "Pilot", "ids": {"trakt": 221, "tmdb": 666}}
+        show = {"title": "Show", "ids": {"tmdb": 994, "trakt": 777}}
+        date = "2023-01-01T01:02:03.123456Z"
+        movie_entry = {"movie": movie, "watched_at": date, "id": 11}
+        episode_entry = {"episode": episode, "show": show, "watched_at": date, "id": 12}
+        season = {"title": "Season 1", "image": "season.jpg", "episodes": [
+            {"id": 666, "provider_episode_id": "666", "episode_number": 1, "name": "Pilot", "still_path": None},
+            {"id": 667, "episode_number": 2, "name": "Next", "still_path": None},
+        ]}
+        metadata = {"movie": {"title": "Repeated", "image": "movie.jpg"},
+                    "tv": {"title": "Show", "image": "show.jpg", "max_progress": 2},
+                    "season": season}
+
+        def run(account, mode, entries):
+            importer = TraktImporter(account, self.user, mode)
+            with patch.object(importer, "_get_metadata", side_effect=lambda kind, *args: metadata[kind]):
+                for row in entries:
+                    if "movie" in row:
+                        importer.process_watched_movie(row)
+                    else:
+                        importer.process_watched_episode(row)
+            durable.run_import(importer, prepare_input=False)
+
+        episode_evidence.record_listing("tmdb", "994", 1, "55", {},
+                                        [("666", 1, True), ("667", 2, True)],
+                                        valid=True, started_at=timezone.now())
+        deliveries = [movie_entry, movie_entry, {**movie_entry, "id": 13},
+                      episode_entry, episode_entry, {**episode_entry, "id": 14}]
+        run("first", "new", deliveries)
+        self.assertEqual(SourcePlaybackEvent.objects.filter(status="played").count(), 4)
+        self.assertEqual(MoviePlay.objects.count(), 2)
+        self.assertEqual(Episode.objects.count(), 2)
+        self.assertEqual({date.microsecond for date in MoviePlay.objects.values_list("end_date", flat=True)}, {123456})
+        run("first", "overwrite", deliveries)
+        run("second", "new", [movie_entry])
+        self.assertEqual(MoviePlay.objects.count(), 3)
+        self.assertEqual(Episode.objects.count(), 2)
+        event = SourcePlaybackEvent.objects.get(account_key="first", event_id="11")
+        event.movie_play.delete()
+        run("first", "new", [movie_entry])
+        event.refresh_from_db()
+        self.assertEqual(event.status, "deleted")
+        self.assertEqual(MoviePlay.objects.count(), 2)
+
+    def test_reused_source_title_id_with_conflicting_native_id_waits_for_review(self):
+        entry = {"movie": {"title": "Same title", "ids": {"trakt": 71, "tmdb": 81}},
+                 "watched_at": "2024-03-04T01:02:03Z", "id": 21}
+        importer = TraktImporter("owner", self.user, "new")
+        with patch.object(importer, "_get_metadata", return_value=None):
+            importer.process_watched_movie(entry)
+        entry["movie"]["ids"]["tmdb"] = 82
+        with patch.object(importer, "_get_metadata", return_value={"title": "Same title", "image": ""}):
+            importer.process_watched_movie(entry)
+        event = SourcePlaybackEvent.objects.get()
+        self.assertEqual(event.reference.review_status, "needs_review")
+        self.assertEqual(event.reference.metadata["tmdb_movie_id"], "81")
+        durable.run_import(importer, prepare_input=False)
+        trakt.retry_retained_playback(self.user.pk, event.reference_id)
+        self.assertFalse(MoviePlay.objects.exists())
+
+    def test_unresolved_trakt_watch_is_durable_before_a_successful_retry(self):
+        entry = {"movie": {"title": "Waiting", "ids": {"trakt": 77, "tmdb": 88}},
+                 "watched_at": "2024-03-04T01:02:03Z", "id": 19}
+        importer = TraktImporter("reviewer", self.user, "new")
+        with patch.object(importer, "_get_metadata", return_value=None):
+            importer.process_watched_movie(entry)
+            importer.process_watched_movie(entry)
+        self.assertEqual(SourcePlaybackEvent.objects.count(), 1)
+        self.assertEqual(SourcePlaybackEvent.objects.get().status, "pending")
+        self.assertFalse(Movie.objects.exists())
+        with patch.object(importer, "_get_metadata", return_value={"title": "Waiting", "image": "p.jpg"}):
+            importer.process_watched_movie(entry)
+        durable.run_import(importer, prepare_input=False)
+        event = SourcePlaybackEvent.objects.get()
+        self.assertEqual(event.status, "played")
+        self.assertEqual(event.movie_play.movie.user_id, self.user.pk)
+        self.assertEqual(event.source_item_id, event.movie_play.movie.item_id)
+
+    def test_unrelated_metadata_updates_preserve_an_episode_reports_original_address(self):
+        importer = TraktImporter("owner", self.user, "new")
+        ep = {"title": "Episode", "season": 1, "number": 2, "ids": {"trakt": 11, "tmdb": 22}}
+        entry = {"episode": ep, "show": {"title": "Show", "ids": {"tmdb": 33}},
+                 "watched_at": "2024-03-04T01:02:03Z", "id": 44}
+        with patch.object(importer, "_get_metadata", return_value=None):
+            importer.process_watched_episode(entry)
+        ref = SourcePlaybackEvent.objects.get().reference
+        item = Item.objects.create(source="tmdb", media_type="episode", media_id="33", season_number=1,
+                                   episode_number=2, title="Episode", provider_episode_id="22")
+        importer._remember_trakt_reference(ep, "episode", item)
+        ref.refresh_from_db()
+        original = {"tmdb_episode_id": "22", "season_number": 1, "episode_number": 2}
+        self.assertEqual({key: ref.metadata[key] for key in original}, original)
+        ep["number"] = 7
+        with patch.object(importer, "_get_metadata", return_value=None):
+            importer.process_watched_episode(entry)
+        ref.refresh_from_db()
+        self.assertEqual(ref.review_status, "needs_review")
+        self.assertEqual({key: ref.metadata[key] for key in original}, original)
+
+    def test_undated_stable_rewatches_preserve_null_time_and_distinct_keys(self):
+        for history_id in (83, 84, 83):
+            importer = TraktImporter("archive", self.user, "new")
+            with patch.object(importer, "_get_metadata", return_value={"title": "Undated", "image": ""}):
+                importer.process_watched_movie({
+                    "movie": {"title": "Undated", "ids": {"tmdb": 81, "trakt": 82}},
+                    "watched_at": trakt.TRAKT_UNKNOWN_DATE, "id": history_id,
+                })
+            durable.run_import(importer, prepare_input=False)
+        self.assertEqual(SourcePlaybackEvent.objects.filter(status="played", occurred_at=None).count(), 2)
+        self.assertEqual(MoviePlay.objects.filter(end_date=None).count(), 2)
+        self.assertEqual(Movie.objects.filter(end_date=None).count(), 2)
+
+    def test_first_episode_waits_for_verified_catalog_and_retries_once(self):
+        entry = {"episode": {"season": 1, "number": 1, "title": "Pilot", "ids": {"trakt": 220, "tmdb": 661}},
+                 "show": {"title": "Later", "ids": {"tmdb": 995}},
+                 "watched_at": "2024-03-04T01:02:03Z", "id": 120}
+        importer = TraktImporter("reviewer", self.user, "new")
+        series = {"title": "Later", "image": "", "max_progress": 2}
+        season = {"title": "Season 1", "image": "", "episodes": [
+            {"provider_episode_id": "661", "episode_number": 1, "name": "Pilot", "still_path": None},
+        ]}
+        with patch.object(importer, "_get_metadata", side_effect=[series, season]):
+            importer.process_watched_episode(entry)
+        receipt = SourcePlaybackEvent.objects.get()
+        self.assertFalse(TV.objects.exists())
+        self.assertFalse(Season.objects.exists())
+        self.assertFalse(Episode.objects.exists())
+        episode_evidence.record_listing("tmdb", "995", 1, "51", {}, [("662", 1, True)],
+                                        valid=True, started_at=timezone.now())
+        trakt.retry_retained_playback(self.user.pk, receipt.reference_id)
+        self.assertFalse(Episode.objects.exists())
+        episode_evidence.record_listing("tmdb", "995", 1, "51", {}, [("661", 1, True)],
+                                        valid=True, started_at=timezone.now())
+        for _ in range(2):
+            trakt.retry_retained_playback(self.user.pk, receipt.reference_id)
+        receipt.refresh_from_db()
+        self.assertEqual(receipt.status, "played")
+        self.assertEqual(Episode.objects.count(), 1)
+        self.assertEqual(receipt.episode_play.item.provider_episode_id, "661")
+        self.assertEqual(receipt.episode_play.related_season.related_tv.user_id, self.user.pk)
+
+    def test_stable_event_does_not_claim_an_earlier_anonymous_source_watch(self):
+        movie = {"movie": {"title": "Uncertain", "ids": {"trakt": 9, "tmdb": 8}},
+                 "watched_at": "2024-03-04T01:02:03Z"}
+        for source in (movie, {**movie, "id": 50}):
+            importer = TraktImporter("viewer", self.user, "new")
+            with patch.object(importer, "_get_metadata", return_value={"title": "Uncertain", "image": ""}):
+                importer.process_watched_movie(source)
+            counts, _ = durable.run_import(importer, prepare_input=False)
+        self.assertEqual(counts["movie"], 0)
+        self.assertEqual(SourcePlaybackEvent.objects.get(event_id="50").status, "uncertain")
+        self.assertEqual(MoviePlay.objects.count(), 1)
+
+    def test_correction_predating_delivery_is_applied_during_normal_import(self):
+        chosen = Item.objects.create(source="tvdb", media_type="movie", media_id="77", title="Selected copy")
+        reference = trakt.external_references.save_observation(self.user, "trakt", "reviewer", "trakt", "70", "movie")
+        reference.corrected_item, reference.review_status = chosen, "corrected"
+        reference.save(update_fields=["corrected_item", "review_status"])
+        importer = TraktImporter("reviewer", self.user, "new")
+        with patch.object(importer, "_get_metadata", return_value=None):
+            importer.process_watched_movie({"movie": {"title": "Waiting", "ids": {"trakt": 70, "tmdb": 81}},
+                                            "watched_at": "2024-03-04T01:02:03Z", "id": 41})
+        counts, _ = durable.run_import(importer, prepare_input=False)
+        self.assertEqual(counts["movie"], 1)
+        event = SourcePlaybackEvent.objects.get()
+        self.assertEqual(event.status, "played")
+        self.assertEqual(event.source_item_id, chosen.pk)
+        self.assertEqual(event.movie_play.movie.user_id, self.user.pk)
+
+    def test_lost_visibility_of_private_correction_keeps_its_event_pending(self):
+        other = get_user_model().objects.create_user(username="private-viewer")
+        chosen = Item.objects.create(source="manual", media_type="movie", media_id="private-77", title="Private entry")
+        Movie.objects.create(user=other, item=chosen, status=Status.PLANNING)
+        reference = trakt.external_references.save_observation(self.user, "trakt", "reviewer", "trakt", "70", "movie")
+        event = trakt.external_references.retain_playback_event(reference, account_key="reviewer", server_key="trakt.tv",
+                                                                event_id="443", occurred_at=timezone.now())
+        reference.corrected_item, reference.review_status = chosen, "corrected"
+        reference.save(update_fields=["corrected_item", "review_status"])
+        trakt.retry_retained_playback(self.user.pk, reference.pk)
+        event.refresh_from_db()
+        self.assertEqual(event.status, "pending")
+        self.assertFalse(MoviePlay.objects.exists())
+        self.assertFalse(Movie.objects.filter(user=self.user).exists())
+
+    def test_private_correction_retries_only_the_exact_pending_owner_once(self):
+        entry = {"movie": {"title": "Missing", "ids": {"trakt": 70, "tmdb": 80}},
+                 "watched_at": "2024-03-04T01:02:03Z", "id": 20}
+        importer = TraktImporter("reviewer", self.user, "new")
+        with patch.object(importer, "_get_metadata", return_value=None):
+            importer.process_watched_movie(entry)
+        event = SourcePlaybackEvent.objects.get()
+        chosen = Item.objects.create(source="tmdb", media_type="movie", media_id="555", title="Chosen")
+        ref = event.reference
+        ref.corrected_item = chosen
+        ref.review_status = "corrected"
+        ref.save(update_fields=["corrected_item", "review_status"])
+        other = get_user_model().objects.create_user(username="not-the-owner")
+        trakt.retry_retained_playback(other.pk, ref.pk)
+        self.assertFalse(MoviePlay.objects.exists())
+        for _ in range(2):
+            trakt.retry_retained_playback(self.user.pk, ref.pk)
+        event.refresh_from_db()
+        self.assertEqual(MoviePlay.objects.count(), 1)
+        self.assertEqual(event.source_item_id, chosen.pk)
+        self.assertEqual(event.movie_play.movie.user_id, self.user.pk)
 
     @patch("integrations.imports.trakt.TraktImporter._get_metadata")
     def test_process_watched_movie(self, mock_get_metadata):
@@ -2503,6 +2722,13 @@ class ImportTrakt(TestCase):
         )
         trakt_importer.process_dropped()
 
+        self.assertEqual(
+            [call.args[0] for call in mock_get_paginated.call_args_list],
+            [
+                "https://api.trakt.tv/users/hidden/progress_watched",
+                "https://api.trakt.tv/users/hidden/progress_watched_reset",
+            ],
+        )
         self.assertIn("11111", trakt_importer.dropped_tmdb_ids)
         self.assertIn("22222", trakt_importer.dropped_tmdb_ids)
         # Movie-type hidden entries should be ignored
@@ -3310,6 +3536,46 @@ class TraktSqliteWriteContentionTests(TransactionTestCase):
                 connection.connection = original_connection
 
 
+class ImportTraktAnimeSeasonBucket(TestCase):
+    """A grouped-anime season never borrows a 'season'-bucket Item (#2476)."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="anime", password="x")
+        self.importer = object.__new__(TraktImporter)
+        self.importer.warnings = []
+        self.importer.user = self.user
+        self.season_bucket = Item.objects.create(
+            media_id="45782",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.SEASON.value,
+            library_media_type=MediaTypes.SEASON.value,
+            season_number=3,
+            title="Sword Art Online",
+            image="",
+        )
+
+    def test_anime_season_gets_its_own_anime_bucket_item(self):
+        item = self.importer._get_or_create_item(
+            MediaTypes.SEASON.value,
+            "45782",
+            {"title": "Sword Art Online", "image": ""},
+            season_number=3,
+            library_media_type=MediaTypes.ANIME.value,
+        )
+        self.assertNotEqual(item.pk, self.season_bucket.pk)
+        self.assertEqual(item.library_media_type, MediaTypes.ANIME.value)
+
+    def test_tv_season_still_reuses_the_season_bucket_item(self):
+        item = self.importer._get_or_create_item(
+            MediaTypes.SEASON.value,
+            "45782",
+            {"title": "Sword Art Online", "image": ""},
+            season_number=3,
+            library_media_type=MediaTypes.TV.value,
+        )
+        self.assertEqual(item.pk, self.season_bucket.pk)
+
+
 class ImportTraktPreferredProviderDedup(TestCase):
     """A TVDB-preferring user's Trakt import must not create a duplicate Item (#620)."""
 
@@ -3973,3 +4239,125 @@ class TraktSecretBelongsToTheClientId(TestCase):
         trakt.poll_device_token("device-code", "own-id", "")
 
         self.assertNotIn("client_secret", mock_request.call_args.kwargs["json"])
+
+
+class ImportTraktEpisodeIdentity(TransactionTestCase):
+    """Newly watched episodes are imported, or say why they were not (#2582)."""
+
+    WATCHED = "2026-12-01T01:00:00.000Z"
+
+    def setUp(self):
+        """Publish both providers' official listings for one show."""
+        self.user = get_user_model().objects.create_user(username="watcher")
+        for provider, series, native in (("tmdb", "1396", "62085"), ("tvdb", "81189", "349232")):
+            episode_evidence.record_listing(
+                provider, series, 1, f"9{series}", {}, [(native, 1, True)],
+                valid=True, started_at=timezone.now(),
+            )
+        self.enterContext(patch("events.tasks.reload_calendar.delay"))
+        self.enterContext(patch("integrations.imports.trakt.tvdb.enabled", return_value=True))
+        self.enterContext(patch(
+            "integrations.imports.trakt.item_merge.find_tvdb_counterpart",
+            side_effect=lambda _show, media_type, **kwargs: Item.objects.filter(
+                source="tvdb", media_type=media_type, season_number=kwargs["season_number"],
+            ).first(),
+        ))
+        self.enterContext(patch(
+            "integrations.imports.trakt.services.get_media_metadata",
+            return_value={"title": "Season 1", "image": "s.jpg", "episodes": [
+                {"episode_number": 1, "name": "Pilot", "provider_episode_id": "349232", "image": "e.jpg"},
+            ]},
+        ))
+
+    def _import(self, tvdb_episode_id=349232):
+        metadata = {
+            "tv": {"title": "Show", "image": "tv.jpg", "max_progress": 1},
+            "season": {"title": "Season 1", "image": "s.jpg", "episodes": [
+                {"episode_number": 1, "name": "Pilot", "still_path": None, "provider_episode_id": "62085"},
+            ]},
+        }
+        entry = {
+            "id": 1, "watched_at": self.WATCHED,
+            "show": {"title": "Show", "ids": {"tmdb": 1396, "trakt": 7}},
+            "episode": {"season": 1, "number": 1, "title": "Pilot",
+                        "ids": {"trakt": 8, "tmdb": 62085, "tvdb": tvdb_episode_id}},
+        }
+        importer = TraktImporter("watcher", self.user, "new")
+        with patch.object(importer, "_get_metadata", side_effect=lambda kind, *_: metadata[kind]):
+            importer.process_watched_episode(entry)
+        return durable.run_import(importer, prepare_input=False)
+
+    def _track_on_tvdb(self):
+        self.user.tv_metadata_source_default = Sources.TVDB.value
+        self.user.save()
+        show = Item.objects.create(source="tvdb", media_id="81189", media_type="tv", title="Show")
+        tv = TV.objects.create(user=self.user, item=show, status=Status.IN_PROGRESS.value)
+        season = Item.objects.create(
+            source="tvdb", media_id="81189", media_type="season", season_number=1, title="Season 1",
+        )
+        return Season.objects.create(
+            user=self.user, related_tv=tv, item=season, status=Status.IN_PROGRESS.value,
+        )
+
+    def test_show_tracked_on_tvdb_gets_the_tvdb_episode(self):
+        """The play lands on TheTVDB's episode instead of being dropped."""
+        season = self._track_on_tvdb()
+
+        _counts, warnings = self._import()
+
+        play = Episode.objects.get()
+        self.assertEqual((play.item.source, play.item.provider_episode_id), ("tvdb", "349232"))
+        self.assertEqual(play.related_season, season)
+        self.assertEqual(warnings, "")
+        self.assertEqual(TV.objects.count(), 1)
+
+    def test_play_saved_by_an_older_import_is_not_repeated(self):
+        """Older imports stored the same watch on a TMDB episode of the TVDB season."""
+        season = self._track_on_tvdb()
+        old = Item.objects.create(
+            source="tmdb", media_id="1396", media_type="episode",
+            season_number=1, episode_number=1, title="Pilot",
+        )
+        bulk_create_with_history(
+            [Episode(related_season=season, item=old, entry_source="trakt",
+                     end_date=parse_datetime(self.WATCHED))],
+            Episode,
+        )
+
+        self._import()
+
+        self.assertEqual(Episode.objects.count(), 1)
+
+    def test_episode_tvdb_does_not_list_is_reported_and_kept(self):
+        """A watch that cannot be matched is named, not silently skipped."""
+        self._track_on_tvdb()
+
+        _counts, warnings = self._import(tvdb_episode_id=555)
+
+        self.assertFalse(Episode.objects.exists())
+        self.assertIn("Show S01E01: not imported", warnings)
+        self.assertEqual(SourcePlaybackEvent.objects.get().status, "pending")
+
+    def test_episode_saved_without_an_id_still_receives_the_play(self):
+        """Episode rows older than provider episode IDs are not a mismatch."""
+        item = Item.objects.create(
+            source="tmdb", media_id="1396", media_type="episode",
+            season_number=1, episode_number=1, title="Pilot",
+        )
+
+        _counts, warnings = self._import()
+
+        self.assertEqual(Episode.objects.get().item, item)
+        self.assertEqual(warnings, "")
+
+    def test_episode_saved_with_another_id_is_still_held(self):
+        """A renumbered episode never receives a play meant for a different one."""
+        Item.objects.create(
+            source="tmdb", media_id="1396", media_type="episode",
+            season_number=1, episode_number=1, title="Earlier", provider_episode_id="999",
+        )
+
+        _counts, warnings = self._import()
+
+        self.assertFalse(Episode.objects.exists())
+        self.assertIn("Show S01E01: not imported", warnings)

@@ -114,21 +114,21 @@ function chunks(items, size) {
   return result;
 }
 
-function Stepper({ label, value, onStep, palette, earlierLabel, laterLabel, style }) {
+function Stepper({ label, value, onStep, palette, earlierLabel, laterLabel, vertical }) {
   return (
-    <View style={[styles.stepper, style]}>
+    <View style={[styles.stepper, vertical && styles.verticalStepper]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={earlierLabel}
         onPress={() => onStep(-1)}
         style={({ pressed }) => [
-          styles.stepperButton,
+          styles.stepperButton, vertical && styles.verticalButton,
           { borderColor: palette.border, backgroundColor: pressed ? palette.surfaceMuted : palette.surface },
         ]}
       >
         <Text style={[styles.stepperGlyph, { color: palette.textSecondary }]}>-</Text>
       </Pressable>
-      <View style={styles.stepperValue}>
+      <View style={vertical ? styles.verticalValue : styles.stepperValue}>
         <Text style={[styles.stepperLabel, { color: palette.textMuted }]}>{label}</Text>
         <Text style={[styles.stepperNumber, { color: palette.text }]}>{value}</Text>
       </View>
@@ -137,7 +137,7 @@ function Stepper({ label, value, onStep, palette, earlierLabel, laterLabel, styl
         accessibilityLabel={laterLabel}
         onPress={() => onStep(1)}
         style={({ pressed }) => [
-          styles.stepperButton,
+          styles.stepperButton, vertical && styles.verticalButton,
           { borderColor: palette.border, backgroundColor: pressed ? palette.surfaceMuted : palette.surface },
         ]}
       >
@@ -176,6 +176,9 @@ function CloseIcon({ color }) {
 export function DateTimePicker({
   value = '',
   onChange,
+  // A row that names the date and shows its own icon drops the field's calendar and chevron, so
+  // the value fits on the label's line.
+  compact = false,
   trackTime = false,
   use12Hour = false,
   weekStart = 'monday',
@@ -193,6 +196,10 @@ export function DateTimePicker({
   markerDays = [],
   activityIntensity = {},
   inline = false,
+  timeOnly = false,
+  presets = false,
+  // Inside a labelled row the row is the field: no border, fill or icon of its own.
+  plain = false,
   initialViewDate = '',
   selectableDays = null,
   onQuickAction,
@@ -352,12 +359,13 @@ export function DateTimePicker({
             backgroundColor: palette.surfaceStrong,
             borderRadius: palette.radius,
           },
+          plain && styles.plainField,
         ]}
       >
         {sheet && labels.mobileLabel ? (
           <Text style={[styles.fieldLabel, { color: palette.textMuted }]}>{labels.mobileLabel}</Text>
         ) : null}
-        {labels.mobileLabel ? null : <View style={styles.fieldIcon}>
+        {labels.mobileLabel || plain || compact ? null : <View style={styles.fieldIcon}>
           <Icon spec={CALENDAR_ICON} color={palette.textMuted} size={16} />
         </View>}
         {hasValue ? (
@@ -366,15 +374,15 @@ export function DateTimePicker({
             accessibilityLabel={`${labels.picker}: ${displayText}`}
             accessibilityHint={labels.openPicker}
             onPress={() => setOpen(true)}
-            style={styles.fieldValue}
+            style={[styles.fieldValue, plain && styles.plainInset]}
           >
             <Text numberOfLines={1} style={[styles.fieldValueText, { color: palette.text }]}>
               {displayText}
             </Text>
           </Pressable>
         ) : (
-          <View style={styles.quickRow}>
-            <Text style={[styles.notSet, { color: palette.textMuted }]}>{labels.notSet}</Text>
+          <View style={[styles.quickRow, plain && styles.plainInset]}>
+            <Text style={[styles.notSet, plain && styles.plainNotSet, { color: palette.textMuted }]}>{labels.notSet}</Text>
             {quickActionButtons.map(action => (
               <Pressable
                 key={action.id}
@@ -394,17 +402,19 @@ export function DateTimePicker({
             ))}
           </View>
         )}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={labels.openPicker}
-          onPress={() => setOpen(true)}
-          style={({ pressed }) => [
-            styles.iconButton,
-            { backgroundColor: pressed ? palette.surfaceMuted : 'transparent' },
-          ]}
-        >
-          <ChevronIcon color={palette.textMuted} />
-        </Pressable>
+        {compact && hasValue ? null : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={labels.openPicker}
+            onPress={() => setOpen(true)}
+            style={({ pressed }) => [
+              styles.iconButton,
+              { backgroundColor: pressed ? palette.surfaceMuted : 'transparent' },
+            ]}
+          >
+            <ChevronIcon color={palette.textMuted} />
+          </Pressable>
+        )}
         {hasValue ? (
           <Pressable
             accessibilityRole="button"
@@ -460,11 +470,12 @@ export function DateTimePicker({
                 </ModalCloseButton>
               </View>
             ) : null}
-            <ScrollView
+            <PanelBody
+              inline={inline}
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={inline ? undefined : styles.panelContent}
             >
-              {view === 'days' ? (
+              {!timeOnly && view === 'days' ? (
                 <View>
                   <View style={styles.navRow}>
                     <Pressable
@@ -582,7 +593,7 @@ export function DateTimePicker({
                 </View>
               ) : null}
 
-              {view === 'months' ? (
+              {!timeOnly && view === 'months' ? (
                 <View>
                   <View style={styles.navRow}>
                     <Pressable
@@ -664,7 +675,7 @@ export function DateTimePicker({
                 </View>
               ) : null}
 
-              {view === 'years' ? (
+              {!timeOnly && view === 'years' ? (
                 <View>
                   <View style={styles.navRow}>
                     <Pressable
@@ -754,12 +765,12 @@ export function DateTimePicker({
               ) : null}
 
               {trackTime ? (
-                <View style={[styles.section, { borderTopColor: palette.border }]}>
+                <View style={timeOnly ? undefined : [styles.section, { borderTopColor: palette.border }]}>
                   <Text style={[styles.sectionLabel, { color: palette.textMuted }]}>
                     {labels.time}
                   </Text>
                   <View style={styles.timeRow}>
-                    <Stepper
+                    <Stepper vertical={timeOnly}
                       label={labels.hour}
                       value={displayHour(baseTime.hour, use12Hour)}
                       earlierLabel={labels.earlierHour}
@@ -770,7 +781,7 @@ export function DateTimePicker({
                       }
                     />
                     <Text style={[styles.timeColon, { color: palette.textMuted }]}>:</Text>
-                    <Stepper
+                    <Stepper vertical={timeOnly}
                       label={labels.minute}
                       value={String(baseTime.minute).padStart(2, '0')}
                       earlierLabel={labels.earlierMinute}
@@ -779,7 +790,7 @@ export function DateTimePicker({
                       onStep={amount => changeTime({ minute: stepMinute(baseTime.minute, amount) })}
                     />
                     <Text style={[styles.timeColon, { color: palette.textMuted }]}>:</Text>
-                    <Stepper
+                    <Stepper vertical={timeOnly}
                       label={labels.second}
                       value={String(baseTime.second).padStart(2, '0')}
                       earlierLabel={labels.earlierSecond}
@@ -811,8 +822,26 @@ export function DateTimePicker({
                 </View>
               ) : null}
 
-              {!inline ? <View style={[styles.section, { borderTopColor: palette.border }]}>
+              {!inline || presets ? <View style={[styles.section, { borderTopColor: palette.border }]}>
                 <View style={styles.commonRow}>
+                  {/* Inline panels have no closed field, so the shortcuts that sit in it (Just finished, Start now) join the presets. */}
+                  {inline ? quickActionButtons.map(action => (
+                    <Pressable
+                      key={action.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={action.label}
+                      onPress={() => onQuickAction?.(action.id)}
+                      style={({ pressed }) => [
+                        styles.commonButton,
+                        {
+                          borderColor: palette.border,
+                          backgroundColor: pressed ? palette.surfaceMuted : 'transparent',
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.commonText, { color: palette.textSecondary }]}>{action.label}</Text>
+                    </Pressable>
+                  )) : null}
                   <Pressable
                     accessibilityRole="button"
                     onPress={applyNow}
@@ -905,12 +934,17 @@ export function DateTimePicker({
                   </Text>
                 ) : null}
               </View> : null}
-            </ScrollView>
+            </PanelBody>
           </View>
         </View>
       </PickerShell>
     </View>
   );
+}
+
+// An inline panel sits inside the host's own scrolling and sizes to its content; a nested ScrollView there can collapse to no height.
+function PanelBody({ inline, children, ...scrollProps }) {
+  return inline ? <View>{children}</View> : <ScrollView {...scrollProps}>{children}</ScrollView>;
 }
 
 function PickerShell({ inline, open, close, children }) {
@@ -920,6 +954,10 @@ function PickerShell({ inline, open, close, children }) {
 
 const styles = StyleSheet.create({
   wrapper: { minWidth: 0 },
+  plainField: { borderWidth: 0, backgroundColor: 'transparent', minHeight: 32, flexGrow: 1 },
+  // The row owns the inset, so the value starts on the same line as its neighbours'.
+  plainInset: { paddingHorizontal: 0 },
+  plainNotSet: { fontSize: 14, paddingHorizontal: 0 },
   field: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1039,6 +1077,9 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     overflow: 'hidden',
   },
+  verticalStepper: { flexDirection: 'column-reverse' },
+  verticalButton: { width: '100%', minHeight: 48 },
+  verticalValue: { alignItems: 'center', paddingVertical: 8 },
   stepperButton: {
     width: 26,
     minHeight: 36,

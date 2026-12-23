@@ -209,6 +209,11 @@ urlpatterns = [
         views.clear_image_cache,
         name="clear_image_cache",
     ),
+    path(
+        "settings/advanced/local-archive/reconcile",
+        views.reconcile_local_archive,
+        name="reconcile_local_archive",
+    ),
     path("settings/advanced/logs", views.export_logs, name="export_logs"),
     path(
         "settings/advanced/diagnostics",
@@ -226,6 +231,11 @@ urlpatterns = [
         "delete_import_schedule",
         views.delete_import_schedule,
         name="delete_import_schedule",
+    ),
+    path(
+        "edit_import_schedule",
+        views.edit_import_schedule,
+        name="edit_import_schedule",
     ),
     path(
         "rollback_import_run/<int:run_id>",

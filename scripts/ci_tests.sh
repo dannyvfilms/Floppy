@@ -15,11 +15,10 @@
 #   unit      Every non-Playwright test of every app, cut by module with
 #             FLOPPY_TEST_SHARD=<i>/<n> (src/config/test_sharding.py).
 #
-# Modes, unchanged from the app-label shards this replaces:
-#   pr       Pull requests. All tests except @tag("network"), the one
-#            flaky_alphabet_rail case, and Playwright in users, lists, events,
-#            api and config; those run in the non-blocking "Browser E2E (other,
-#            diagnostic)" job.
+# Modes:
+#   pr       Pull requests. Every app group and every test except
+#            @tag("network"), the same discovery as full; the browser shard
+#            runs every required Playwright test.
 #   release  The Docker publish gate. Every non-Playwright test.
 #   full     Manual and other calls. Every test except @tag("network").
 #
@@ -33,7 +32,6 @@ role="${1:-}"
 out="${FLOPPY_TEST_ACCOUNTING_DIR:?set FLOPPY_TEST_ACCOUNTING_DIR}"
 
 APPS=(app integrations users lists events api config)
-OTHER=(users lists events api config)
 REPORT=(--timing --durations 30)
 
 list() {
@@ -44,20 +42,14 @@ list() {
 }
 
 case "$mode/$role" in
-  pr/discover)
-    list app app --exclude-tag flaky_alphabet_rail
-    list integrations integrations
-    list other "${OTHER[@]}" --exclude-tag playwright
+  pr/discover | full/discover)
+    list all "${APPS[@]}"
     ;;
   release/discover)
     list all "${APPS[@]}" --exclude-tag playwright
     ;;
-  full/discover)
-    list all "${APPS[@]}"
-    ;;
-  pr/browser)
-    exec scripts/test.sh app integrations --tag playwright \
-      --exclude-tag flaky_alphabet_rail "${REPORT[@]}"
+  pr/browser | full/browser)
+    exec scripts/test.sh "${APPS[@]}" --tag playwright "${REPORT[@]}"
     ;;
   release/browser)
     # The publish gate excludes Playwright. An empty, complete record keeps
@@ -66,9 +58,6 @@ case "$mode/$role" in
     : >"$out/selected.txt"
     : >"$out/reported.txt"
     echo "::notice::Docker release gate excludes Playwright; pull requests still run it."
-    ;;
-  full/browser)
-    exec scripts/test.sh "${APPS[@]}" --tag playwright "${REPORT[@]}"
     ;;
   pr/unit | release/unit | full/unit)
     : "${FLOPPY_TEST_SHARD:?unit shards need FLOPPY_TEST_SHARD=<i>/<n>}"

@@ -38,7 +38,6 @@ const defaultButtons = {
   surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
   'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
   'ghost-danger': { background: 'transparent', pressed: 'rgba(239, 68, 68, 0.18)', hovered: 'rgba(239, 68, 68, 0.18)', text: '#f87171', border: 'transparent' },
-  radius: 6,
   focusStyle: {},
 };
 
@@ -511,7 +510,8 @@ export function OnboardingIntegrationStep({
   const colors = resolveColors(palette);
   const buttons = resolveButtons(buttonPalette);
   return <View style={styles.section}>
-    <View style={[styles.setupPanel, { borderColor: colors.border, backgroundColor: colors.surfaceStrong }]}>
+    {/* The guide paints its own card, so this wrapper paints none (L-SURFACE). */}
+    <View style={styles.setupIntro}>
       <SourceIdentity source={source} colors={colors} />
       <Text style={[styles.body, { color: colors.textSecondary }]}>
         {`You imported ${source?.name || 'this service'}'s history, but that only covers what already happened. Set up a webhook so new plays are tracked as they happen.`}
@@ -625,6 +625,7 @@ const styles = StyleSheet.create({
   sourceName: { fontSize: 14, fontWeight: '600' },
   sourceDescription: { fontSize: 12, lineHeight: 17 },
   setupPanel: { borderWidth: 1, borderRadius: 8, padding: 12, gap: 10 },
+  setupIntro: { gap: 10 },
   devicePanel: { gap: 8, alignItems: 'flex-start' },
   deviceCode: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 6, fontSize: 18, fontWeight: '700', letterSpacing: 2 },
   summaryPanel: { borderWidth: 1, borderRadius: 8, padding: 12, gap: 4 },

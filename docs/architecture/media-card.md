@@ -148,6 +148,7 @@ untracked items keep the plain read-only rating. The score and save responses se
 | `search` | No release-year placeholder | Provider results are not saved items |
 | `search_modal` | Click previews, no hover actions, darker surface | Picking an item inside a modal |
 | `discover` | No status chip, Discover hover actions | Candidates are untracked by definition |
+| `invitation` | No status chip or rating; one always-visible subtitle says who and when | A title someone else logged with the viewer. Home adds its Add, Always add and Remove buttons, which answer the invitation |
 | `discover_hidden` | No status chip | The subtitle is the date it was hidden |
 
 The library alone shows a "No Status" chip on untracked entries. That comes from its
@@ -275,6 +276,9 @@ a windowed `FlatList`; the web keeps server paging and document scroll.
 
 ## Card profiles
 
+A surface shows one subtitle by default (C-MEDIA-CARD). The profiles below are how a viewer
+adds more.
+
 Subtitle lines come from `User.card_metadata`, one profile per media type plus `person`.
 `src/users/card_metadata.py` is the registry. `card_context` resolves the profile for the
 shared card. The picker's properties are generated per type: a card-only field declares
@@ -285,9 +289,10 @@ Hand-rolled cards call `{% card_lines %}`. `display` is `hover` or `always`.
 Rows (episode rows, calendar rows) have no hover state, so their hover lines are always
 visible. Hand-rolled poster cards add the saved title treatment with `{% card_title_classes %}`,
 and only once the user has changed a title option, so unchanged cards keep their own clamps.
-Credit-age lines are separate from profile-driven subtitle lines. A posthumous
-label puts `Died YYYY` on its own line without a dot. Web and native cards allow
-this variant up to two lines; other subtitle clamps are unchanged.
+Person credit cards can also carry age lines ("31 yo at release", "Died 2010"),
+controlled by the Person profile's `show_credit_age` option, independently of the
+role line. They are ordinary subtitle lines.
+
 The poster progress bar follows the `progress` field. A zero score is hidden per type
 via `options.rating.hide_zero`.
 

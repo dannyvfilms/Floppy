@@ -7,7 +7,9 @@ from lists import (
     views_list_actions,
     views_list_browse,
     views_mdblist,
+    views_people,
     views_recommendations,
+    views_sort_defaults,
     views_tiers,
     views_trakt,
 )
@@ -39,6 +41,11 @@ urlpatterns = [
         "list/<int:list_id>/smart-rules",
         views_list_actions.smart_rules_update,
         name="list_smart_rules_update",
+    ),
+    path(
+        "list/<int:list_id>/sort-default",
+        views_sort_defaults.list_sort_default,
+        name="list_sort_default",
     ),
     path("list/create", views_list_actions.create, name="list_create"),
     path("list/share-view", views_list_actions.share_view, name="list_share_view"),
@@ -158,6 +165,16 @@ urlpatterns = [
         "lists/import/mdblist/url",
         views_mdblist.mdblist_import_url,
         name="mdblist_import_url",
+    ),
+    path(
+        "person_lists/<source:source>/<str:person_id>",
+        views_people.person_lists_modal,
+        name="person_lists_modal",
+    ),
+    path(
+        "person_list_toggle",
+        views_people.person_list_toggle,
+        name="person_list_toggle",
     ),
     path(
         "list_item_toggle", views_list_actions.list_item_toggle, name="list_item_toggle"

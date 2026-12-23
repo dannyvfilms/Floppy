@@ -16,6 +16,20 @@ from api.helpers import (
     MEDIA_TYPE_COMPLETE_VALID_LIST,
     MEDIA_TYPE_VALID_LIST,
 )
+from app.services.metadata_fields import CATALOG_PROVIDERS, FIELDS, RATING_PROVIDERS
+from app.stats_utils import MEDIA_TYPE_HOURS_ORDER
+
+FLOPPY_ADDRESS_PROPERTIES = {
+    "floppy_id": {"type": "string", "format": "uuid"},
+    "floppy_kind": {
+        "type": "string",
+        "enum": ["movie", "show", "season", "episode"],
+    },
+}
+FLOPPY_REFERENCE_PROPERTIES = {
+    **FLOPPY_ADDRESS_PROPERTIES,
+    "group_id": {"type": "string", "format": "uuid"},
+}
 
 
 class OpenApiTextYamlRenderer(OpenApiYamlRenderer):
@@ -64,6 +78,81 @@ class LiveSchemaView(SpectacularAPIView):
 
 STATUS_LABELS_BY_CODE = {code: label for label, code in MEDIA_STATUS_MAP.items()}
 
+
+_PROVIDER_ORDER = {
+    "type": "array", "uniqueItems": True,
+    "items": {"type": "string", "enum": list(CATALOG_PROVIDERS)},
+}
+_FIELD_ENTRY = {
+    "type": "object",
+    "required": ["value", "origin", "provider", "language"],
+    "properties": {
+        "value": {"type": "string", "nullable": True},
+        "origin": {"type": "string", "enum": ["provider", "manual", "shared", "unknown", "unavailable"]},
+        "provider": {"type": "string", "nullable": True},
+        "language": {"type": "string", "nullable": True},
+        "source_kind": {"type": "string"},
+        "source_id": {"type": "string", "format": "uuid"},
+        "image_url": {"type": "string", "description": "Renderable artwork URL; value retains the original reference."},
+    },
+}
+_RATING_VISIBILITY = {
+    "type": "object", "additionalProperties": False,
+    "properties": {provider: {"type": "boolean"} for provider in RATING_PROVIDERS},
+}
+METADATA_PREFERENCES_SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "properties": {
+        "default_order": _PROVIDER_ORDER,
+        "field_orders": {
+            "type": "object", "additionalProperties": False,
+            "properties": dict.fromkeys(FIELDS, _PROVIDER_ORDER),
+        },
+        "rating_visibility": _RATING_VISIBILITY,
+    },
+}
+_RATING_ENTRY = {
+    "type": "object", "required": ["score", "scale", "vote_count"],
+    "properties": {
+        "score": {"type": "number"}, "scale": {"type": "number"},
+        "vote_count": {"type": "integer", "nullable": True},
+    },
+}
+METADATA_SELECTION_SCHEMA = {
+    "type": "object", "additionalProperties": True,
+    "properties": {
+        "field_selection": {"type": "object", "additionalProperties": _FIELD_ENTRY, "required": list(FIELDS)},
+        "provider_ratings": {"type": "object", "additionalProperties": _RATING_ENTRY},
+        "metadata_active_fields": {"type": "array", "items": {"type": "string", "enum": list(FIELDS)}},
+        "rating_visibility": _RATING_VISIBILITY,
+        "metadata_field_url_template": {
+            "type": "string", "description": "Private edit URL. Replace {field} with the field name.",
+        },
+        "editor": {
+            "type": "object",
+            "description": "Editable custom-metadata specs and current values for PATCH on the item metadata route.",
+            "additionalProperties": True,
+        },
+    },
+}
+
+DETAIL_PAGE_SCHEMA = {
+    **METADATA_SELECTION_SCHEMA,
+    "properties": {
+        **METADATA_SELECTION_SCHEMA["properties"],
+        "children": {
+            "type": "object",
+            "properties": {
+                "grouped_anime": {
+                    "type": "boolean",
+                    "description": "On anime titles, true for a show organized into seasons and false for a flat title.",
+                },
+            },
+            "additionalProperties": True,
+        },
+    },
+}
+
 MEDIA_TYPE_PARAM = OpenApiParameter(
     name="media_type",
     type=str,
@@ -104,7 +193,31 @@ MEDIA_TYPE_TV_ONLY_PARAM = OpenApiParameter(
     description="Episode-level operations are only supported for `tv` media.",
 )
 
+STATISTICS_MEDIA_TYPE_PARAM = OpenApiParameter(
+    name="media_type",
+    type=str,
+    location=OpenApiParameter.QUERY,
+    required=False,
+    enum=list(MEDIA_TYPE_HOURS_ORDER),
+    description="Limit statistics to one media type. Send a single bucket from "
+    "the statistics list (`tv`, `movie`, `anime`, `manga`, `game`, `boardgame`, "
+    "`podcast`, `video`, `music`, `book`, `comic`). Omitted returns every type "
+    "and ignores the user's saved Statistics filter. A comma-separated or "
+    "unknown value returns 400 with the valid list.",
+)
+
 MEDIA_LIST_FILTER_PARAMS = [
+    OpenApiParameter(
+        name="representation",
+        type=str,
+        location=OpenApiParameter.QUERY,
+        enum=["full", "sync"],
+        description=(
+            "Defaults to full. For movie and tv, sync returns only item identity, "
+            "basic metadata, status, dates, progress, notes and next-episode coordinates. "
+            "The pagination envelope is unchanged."
+        ),
+    ),
     OpenApiParameter(
         name="updated_since",
         type=str,
@@ -293,6 +406,17 @@ MEDIA_LIST_FILTER_PARAMS = [
     ),
     OpenApiParameter(name="origin", type=str, location=OpenApiParameter.QUERY),
     OpenApiParameter(name="format", type=str, location=OpenApiParameter.QUERY),
+    OpenApiParameter(
+        name="video_format",
+        type=str,
+        location=OpenApiParameter.QUERY,
+        enum=["short", "regular", "live", "archive", "unknown"],
+        description=(
+            "Videos only: the item's format class. `unknown` matches videos "
+            "whose format has not been classified. Separate from `format`, "
+            "which matches a collected copy's format."
+        ),
+    ),
     OpenApiParameter(name="author", type=str, location=OpenApiParameter.QUERY),
     OpenApiParameter(name="provider", type=str, location=OpenApiParameter.QUERY),
     OpenApiParameter(
@@ -315,6 +439,11 @@ MEDIA_LIST_FILTER_PARAMS = [
         description="Legacy alias for `tag=<value>&tag_mode=not`.",
     ),
     OpenApiParameter(name="search", type=str, location=OpenApiParameter.QUERY),
+    OpenApiParameter(name="title", type=str, location=OpenApiParameter.QUERY),
+    OpenApiParameter(
+        name="title_mode", type=str, location=OpenApiParameter.QUERY,
+        enum=["contains", "not_contains", "is", "is_not", "starts_with", "ends_with"],
+    ),
     OpenApiParameter(
         name="sort",
         type=str,
@@ -337,6 +466,7 @@ MEDIA_LIST_FILTER_PARAMS = [
             "end_date",
             "last_watched",
             "next_episode_air_date",
+            "activity_or_release",
             "time_left",
             "added",
             "updated",
@@ -388,7 +518,27 @@ MEDIA_LIST_ROOT_PARAMS = [
     *MEDIA_LIST_FILTER_PARAMS,
 ]
 
+MEDIA_LIST_INCLUDE_PARAM = OpenApiParameter(
+    name="include",
+    type=str,
+    location=OpenApiParameter.QUERY,
+    description=(
+        "Optional comma-separated extra item fields. `backdrop` adds "
+        "`results[].item.backdrop`: a 16:9 artwork URL, or null when no usable "
+        "backdrop is cached yet. Omitted means not requested. A null does not "
+        "always mean the artwork does not exist: a background warm may fill it "
+        "for a later request, so clients should use their own fallback and "
+        "avoid polling every null. Applies to the full representation."
+    ),
+)
+
 HISTORY_LIST_PARAMS = [
+    OpenApiParameter(
+        name="artwork",
+        type=str,
+        location=OpenApiParameter.QUERY,
+        description="`list` adds `landscape`, `landscape_pending` and `release_year` to every grouped entry.",
+    ),
     OpenApiParameter(
         name="limit",
         type=int,
@@ -464,6 +614,12 @@ HISTORY_LIST_PARAMS = [
         type=str,
         location=OpenApiParameter.QUERY,
         description="Filter music entries by an implied (derived) genre name.",
+    ),
+    OpenApiParameter(
+        name="genre_any",
+        type=str,
+        location=OpenApiParameter.QUERY,
+        description="Match any comma-separated name across genres and implied genres.",
     ),
     OpenApiParameter(
         name="media_id",
@@ -573,6 +729,22 @@ class ListenBrainzAuthenticationScheme(OpenApiAuthenticationExtension):
             "in": "header",
             "name": "Authorization",
             "description": "ListenBrainz token in the form `Token <token>`.",
+        }
+
+
+class PlaybackSurfaceAuthenticationScheme(OpenApiAuthenticationExtension):
+    """Describe the revocable, device-only playback surface credential."""
+
+    target_class = "api.fork_views_playback_surface.SurfaceDeviceAuthentication"
+    name = "playbackSurface"
+
+    def get_security_definition(self, _auto_schema):
+        """Return the authorization header used by registered devices."""
+        return {
+            "type": "apiKey",
+            "in": "header",
+            "name": "Authorization",
+            "description": "Device credential in the form `PlaybackSurface <credential>`.",
         }
 
 

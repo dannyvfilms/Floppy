@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { FormSaveBar } from '../ui/FormSaveBar';
 import { SelectField } from '../ui/SelectField';
-import { CreditAgeSetting } from './CreditAgeSetting';
 
 const defaultPalette = {
   background: '#18181b',
@@ -23,7 +22,6 @@ const defaultPalette = {
 const defaultButtonPalette = {
   primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
   surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  radius: 6,
 };
 
 const defaultLabels = {
@@ -549,16 +547,14 @@ export function CardsEditor({
 
       <View style={styles.optionGrid}>
         {currentType === 'person' ? <View style={styles.optionCell}>
-          <CreditAgeSetting
-            enabled={profile.options?.show_credit_age !== false}
-            labels={{
-              label: copy.showCreditAge,
-              show: copy.showCreditAgeValue,
-              hide: copy.hideCreditAgeValue,
-            }}
+          <SelectField
+            id="cards-credit-age"
+            label={copy.showCreditAge}
+            options={[{ value: 'show', label: copy.showCreditAgeValue }, { value: 'hide', label: copy.hideCreditAgeValue }]}
+            value={profile.options?.show_credit_age === false ? 'hide' : 'show'}
             disabled={disabled}
             palette={colors}
-            onChange={setCreditAge}
+            onChange={event => setCreditAge(event.target.value === 'show')}
           />
         </View> : null}
         <View style={styles.optionCell}>

@@ -97,12 +97,14 @@ export default function TagsScreen({ onBack, navigate }) {
         : () => setReloadToken(current => current + 1)}
       onSortChange={setSort}
       onDelete={setDeleteTarget}
-      onOpenType={(tag, type) => navigate?.('Library', { mediaType: type.key, tag: tag.name })} />
+      onOpenType={(tag, type) => (type.key === 'people'
+        ? navigate?.('TagPeople', { tagId: tag.id })
+        : navigate?.('Library', { mediaType: type.key, tag: tag.name }))} />
     <ConfirmDialog
       visible={!!deleteTarget}
       title="Delete tag"
-      message={deleteTarget ? `Delete the "${deleteTarget.name}" tag from your library? This removes it from every item.` : ''}
-      warning={deleteTarget ? 'This removes the tag from every item that uses it.' : ''}
+      message={deleteTarget ? `Delete the "${deleteTarget.name}" tag from your library? This removes it from every item and person.` : ''}
+      warning={deleteTarget ? 'This removes the tag from every item and person that uses it.' : ''}
       confirmLabel="Delete tag"
       cancelLabel="Keep tag"
       busy={deleteBusy}

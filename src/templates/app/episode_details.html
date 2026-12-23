@@ -10,6 +10,9 @@
 {% block title %}{{ episode_title }} - {{ show_title }} - Floppy{% endblock title %}
 
 {% block content %}
+{% if not public_view %}
+<span hidden data-episode-runtime-url="{% url 'api_media_episode_runtime' media_type='tv' source=source media_id=media_id season_number=season_number episode_number=episode_number %}" data-episode-runtime-library="{% if parent_media_type == 'anime' %}anime{% endif %}"></span>
+{% endif %}
 {# Top section — mirrors media_details.html layout exactly #}
 <div class="flex flex-col md:flex-row gap-8 md:gap-10 mb-2 md:mb-8">
   <div class="w-full md:w-1/4 max-w-[250px] mx-auto md:mx-0">
@@ -23,7 +26,8 @@
     <div class="mb-1 text-center md:text-start">
       <div class="inline-flex items-center gap-2 md:flex md:gap-2">
         <h1 class="text-3xl font-bold cursor-pointer hover:text-indigo-500 transition-colors duration-200">
-          <a href="{% url 'media_details' source=source media_type=MediaTypes.TV.value media_id=media_id title=show_title|slug %}">{{ show_title }}</a>
+          {% url 'media_details' source=source media_type=parent_media_type media_id=media_id title=show_title|slug as legacy_show_url %}
+          <a href="{{ show_url|default:legacy_show_url }}">{{ show_title }}</a>
         </h1>
       </div>
     </div>
@@ -98,7 +102,7 @@
                    hx-boost="true"
                    aria-label="{% translate "Previous episode" %}"
                    title="{% translate "Previous episode" %}"
-                   class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer">
+                   class="inline-flex h-11 w-11 shrink-0 items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer">
                   {% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}
                 </a>
               {% else %}
@@ -114,7 +118,7 @@
                  @click.away="open = false"
                  @keydown.escape.window="open = false">
               <button @click="open = !open"
-                      class="flex h-11 w-full min-w-0 items-center justify-center gap-2 px-4 border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm hover:bg-[var(--color-surface-muted)] rounded-xl transition-colors duration-200 cursor-pointer md:justify-start">
+                      class="flex h-11 w-full min-w-0 items-center justify-center gap-2 px-4 border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm hover:bg-[var(--color-surface-muted)] ui-corner transition-colors duration-200 cursor-pointer md:justify-start">
                 <span class="block min-w-0 flex-1 truncate text-sm font-medium">{{ episode.display_episode_number|default:episode_number }}. {{ episode_title }}</span>
                 <div class="h-4 w-4 shrink-0" :class="{ 'rotate-180': open }">{% include "app/icons/chevron-down.svg" with classes="w-full h-full" %}</div>
               </button>
@@ -151,7 +155,7 @@
                    hx-boost="true"
                    aria-label="{% translate "Next episode" %}"
                    title="{% translate "Next episode" %}"
-                   class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer">
+                   class="inline-flex h-11 w-11 shrink-0 items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer">
                   {% include "app/icons/chevron-right.svg" with classes="w-4 h-4" %}
                 </a>
               {% else %}
@@ -197,7 +201,7 @@
 
     <div class="flex flex-col sm:contents">
       {# Score chips row — mirrors media_details.html order-2/order-1 chip row. Render whenever a TMDB score exists OR the viewer is logged in with an episode, so the always-present rating-chip slot is in the DOM on first load (before any watch) and episode_save can OOB-swap it in place. #}
-      {% if episode_metadata.score_count or imdb_score or not public_view and episode %}
+      {% if episode_metadata.score_count or imdb_score or observed_rating_chips or not public_view and episode %}
         <div class="order-2 mt-0 mb-5 flex w-full items-center justify-between gap-0.5 sm:order-1 sm:mt-4 sm:flex-wrap sm:justify-start sm:gap-2">
           {# TMDB provider score chip #}
           {% if episode_metadata.score_count %}
@@ -231,6 +235,7 @@
               <span class="text-[12px] text-[var(--color-text-secondary)] sm:text-sm">{% blocktranslate trimmed with value_1=imdb_score.rating_count|intcomma count count=imdb_score.rating_count %}{{ value_1 }} rating{% plural %}{{ value_1 }} ratings{% endblocktranslate %}</span>
             </{% if imdb_episode_url %}a{% else %}div{% endif %}>
           {% endif %}
+          {% include "app/components/detail_observed_rating_chips.html" %}
           {# User episode rating chip — always-present slot so it can be OOB-swapped into place on first watch without a page refresh. #}
           {% if not public_view and episode %}
             {% include "app/components/detail_episode_rating_chip.html" with episode=episode current_instance=current_instance episode_number=episode_number user=user csrf_token=csrf_token source=source media_id=media_id season_number=season_number public_view=public_view %}
@@ -260,10 +265,13 @@
 
             {# Secondary icon buttons — h-11 w-11 rounded-xl, same as season/show page #}
             <div class="flex w-full items-center gap-2 sm:w-auto sm:flex-wrap">
+              {% if detail_link_sections %}
+                {% include "app/components/detail_link_menu.html" %}
+              {% endif %}
               {# Notes shortcut: edits the latest watch (or starts a new one) with the notes field open. #}
               <div x-data="{ trackOpen: false }" class="flex-1 sm:flex-none">
                 <button type="button"
-                        class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer sm:size-11 sm:w-11"
+                        class="inline-flex h-11 w-full items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer sm:size-11 sm:w-11"
                         title="{% translate "Add or edit notes" %}"
                         aria-label="{% translate "Add or edit notes" %}"
                         hx-get="{% url 'track_modal' source=source media_type='episode' media_id=media_id season_number=season_number %}"
@@ -288,7 +296,7 @@
 
               {% if episode.item or season_metadata %}
                 <div class="flex-1 sm:flex-none">
-                  <button class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer sm:size-11 sm:w-11"
+                  <button class="inline-flex h-11 w-full items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer sm:size-11 sm:w-11"
                           title="{% translate "Add to custom lists" %}"
                           {% if episode.item %}{% lists_modal_click episode.item detail_return_url %}{% else %}{% lists_modal_click episode detail_return_url %}{% endif %}>
                     {% include "app/icons/list-add.svg" with classes="w-4 h-4" %}
@@ -298,7 +306,7 @@
 
               {% if episode.item %}
                 <div x-data="{ historyOpen: false }" class="flex-1 sm:flex-none">
-                  <button class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer sm:size-11 sm:w-11"
+                  <button class="inline-flex h-11 w-full items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer sm:size-11 sm:w-11"
                           title="{% translate "View your activity history" %}"
                           hx-get="{% media_view_url 'history_modal' episode.item %}"
                           hx-vals='{"return_url": "{{ detail_return_url|urlencode }}"}'
@@ -360,6 +368,7 @@
   </div>
 </div>
 
+{% include "app/components/floppy_identity_controls.html" %}
 {# Your Notes — same component the movie/season pages use, pointed at the watch that carries the note. #}
 {# Rendered even with no notes yet: the empty section is the anchor episode_save's OOB swap replaces. #}
 <div class="flex flex-col">
@@ -387,14 +396,14 @@
   {% if cast_row.total %}
     <section class="mb-3" {% detail_section_attrs user "episode" "content" "cast" %}>
       {% people_cast row=cast_row source=source collapse_key="detail-cast-open" %}
-        {% include "app/components/_scrollable_row.html" with row=cast_row grid_template="app/components/detail_cast_grid.html" collapse_key="detail-cast-open" %}
+        {% include "app/components/_scrollable_row.html" with row=cast_row grid_template="app/components/detail_cast_grid.html" collapse_key="detail-cast-open" rails_mount=True %}
       {% endpeople_cast %}
     </section>
   {% endif %}
   {% if crew_row.total %}
     <section class="mb-3" {% detail_section_attrs user "episode" "content" "crew" %}>
       {% people_cast row=crew_row source=source collapse_key="detail-crew-open" %}
-        {% include "app/components/_scrollable_row.html" with row=crew_row grid_template="app/components/detail_cast_grid.html" collapse_key="detail-crew-open" %}
+        {% include "app/components/_scrollable_row.html" with row=crew_row grid_template="app/components/detail_cast_grid.html" collapse_key="detail-crew-open" rails_mount=True %}
       {% endpeople_cast %}
     </section>
   {% endif %}

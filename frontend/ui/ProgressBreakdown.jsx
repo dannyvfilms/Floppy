@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ProgressBar, progressFallbackPalette } from './ProgressBar';
 import { Spinner } from './Spinner';
+import { Button } from './Button';
+import { Icon } from './Icon';
+import { actionIcons } from './actionIcons';
 
 const defaultLabels = {
   watched: 'Watched',
@@ -59,6 +62,17 @@ function seasonRewatchText(season, labels) {
  * Presentation only: the caller owns navigation, cancellation, the theme and
  * whether a rewatch is open. Expansion is local interaction state.
  */
+/** The season expand/collapse chevron, shared by the breakdown and the Progress page card. */
+export function DisclosureChevron({ open, label, palette, onPress, size = 16 }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label}
+    accessibilityState={{ expanded: open }} onPress={onPress} hitSlop={12}
+    style={({ focused }) => [styles.chevronButton, focused && palette?.focusStyle]}>
+    <View style={open ? { transform: [{ rotate: '180deg' }] } : undefined}>
+      <Icon spec={actionIcons.chevronDown} color={palette?.textMuted} size={size} />
+    </View>
+  </Pressable>;
+}
+
 export function ProgressBreakdown({ model, palette, status = 'ready', cancelling = false, onOpenSeason, onOpenEpisode, onCancelRewatch }) {
   const colors = { ...progressFallbackPalette, ...palette };
   const labels = { ...defaultLabels, ...(model?.labels || {}) };
@@ -103,27 +117,23 @@ export function ProgressBreakdown({ model, palette, status = 'ready', cancelling
       : null}
 
     {model?.runKey && onCancelRewatch
-      ? <Pressable accessibilityRole="button"
-        accessibilityState={{ busy: cancelling, disabled: cancelling }}
-        disabled={cancelling}
-        onPress={() => onCancelRewatch()}
-        style={({ focused }) => [styles.cancel, focused && colors.focusStyle]}>
-        <Text style={[styles.cancelText, { color: cancelling ? colors.textMuted : colors.textSecondary }]}>
-          {cancelling ? labels.cancelling : labels.cancelRewatch}
-        </Text>
-      </Pressable>
+      ? <View style={styles.cancelRow}>
+        <Button label={labels.cancelRewatch} pendingLabel={labels.cancelling} tone="ghost-danger"
+          busy={cancelling} disabled={cancelling} palette={colors}
+          onPress={() => onCancelRewatch()} />
+      </View>
       : null}
 
     {seasons.length > 1
       ? <View style={styles.controls}>
-        <Pressable accessibilityRole="button" onPress={() => setAll(true)}
-          style={({ focused }) => [styles.control, focused && colors.focusStyle]}>
-          <Text style={[styles.controlText, { color: colors.textMuted }]}>{labels.expandAll}</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => setAll(false)}
-          style={({ focused }) => [styles.control, focused && colors.focusStyle]}>
-          <Text style={[styles.controlText, { color: colors.textMuted }]}>{labels.collapseAll}</Text>
-        </Pressable>
+        <Button label={labels.expandAll} tone="ghost" palette={{ ...colors, ghost: {
+          background: 'transparent', pressed: colors.surface, hovered: colors.surface,
+          text: colors.textMuted, border: 'transparent',
+        } }} onPress={() => setAll(true)} />
+        <Button label={labels.collapseAll} tone="ghost" palette={{ ...colors, ghost: {
+          background: 'transparent', pressed: colors.surface, hovered: colors.surface,
+          text: colors.textMuted, border: 'transparent',
+        } }} onPress={() => setAll(false)} />
       </View>
       : null}
 
@@ -134,13 +144,8 @@ export function ProgressBreakdown({ model, palette, status = 'ready', cancelling
           const rewatchWidth = season.rewatchPercent || 0;
           return <View key={season.number} style={[styles.season, { backgroundColor: colors.surface, borderColor: colors.surfaceBorder }]}>
             <View style={styles.seasonHeader}>
-              <Pressable accessibilityRole="button"
-                accessibilityLabel={`${labels.toggleSeason} ${season.title}`}
-                accessibilityState={{ expanded: isOpen }}
-                onPress={() => toggle(season)}
-                style={({ focused }) => [styles.chevronButton, focused && colors.focusStyle]}>
-                <Text style={[styles.chevron, { color: colors.textMuted }]}>{isOpen ? '▾' : '▸'}</Text>
-              </Pressable>
+              <DisclosureChevron open={isOpen} label={`${labels.toggleSeason} ${season.title}`}
+                palette={colors} onPress={() => toggle(season)} />
               <Pressable accessibilityRole={onOpenSeason ? 'link' : undefined}
                 onPress={() => onOpenSeason?.(season.url)}
                 style={({ focused }) => [styles.seasonTitleButton, focused && colors.focusStyle]}>
@@ -219,16 +224,12 @@ const styles = StyleSheet.create({
   strong: { fontWeight: '700' },
   percent: { fontSize: 18, fontWeight: '700' },
   rewatchText: { fontSize: 12 },
-  cancel: { alignSelf: 'flex-end', paddingVertical: 4 },
-  cancelText: { fontSize: 12, textDecorationLine: 'underline' },
+  cancelRow: { alignItems: 'flex-end' },
   controls: { flexDirection: 'row', justifyContent: 'flex-end', gap: 12 },
-  control: { paddingVertical: 2 },
-  controlText: { fontSize: 12 },
   seasons: { gap: 8 },
   season: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, gap: 4 },
   seasonHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   chevronButton: { paddingVertical: 2 },
-  chevron: { fontSize: 12 },
   seasonTitleButton: { flexShrink: 1 },
   seasonTitle: { fontSize: 13, fontWeight: '500' },
   dropped: { borderRadius: 9999, paddingHorizontal: 8, paddingVertical: 2 },

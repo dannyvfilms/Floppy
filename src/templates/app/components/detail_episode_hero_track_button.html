@@ -12,7 +12,7 @@
           hx-target="#episode-track-modal-{{ source }}-{{ media_id }}-{{ season_number }}-{{ episode_number }}"
           hx-trigger="click"
           @click="trackOpen = true"
-          class="inline-flex w-full items-center justify-center gap-3 rounded-xl px-5 py-3 text-white shadow-sm transition duration-300 cursor-pointer sm:w-auto {% if episode.history %}bg-indigo-600 hover:bg-indigo-700{% else %}bg-gray-600 hover:bg-gray-700{% endif %}">
+          class="inline-flex w-full items-center justify-center gap-3 ui-corner px-5 py-3 text-white shadow-sm transition duration-300 cursor-pointer sm:w-auto {% if episode.history %}bg-indigo-600 hover:bg-indigo-700{% else %}bg-gray-600 hover:bg-gray-700{% endif %}">
     {% if episode.history %}
       {% include "app/icons/eye.svg" with classes="w-5 h-5 shrink-0" %}
       <span class="font-medium">{% translate "Watched" %}</span>

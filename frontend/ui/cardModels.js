@@ -16,19 +16,9 @@ const image = (src, fallback = '') => ({ src: src || null, fallback, source: 'pr
 
 const line = (text, extra = {}) => (text ? { clamp: true, join: 'plain', parts: [{ text }], ...extra } : null);
 
-// A Statistics highlight: a small label above the title, over wide artwork.
-export function highlightCardModel(item = {}, notAvailable = 'N/A') {
-  return {
-    shape: 'landscape',
-    aspectRatio: 3 / 2,
-    subtitleAbove: true,
-    image: image(item.image),
-    title: item.title || notAvailable,
-    lines: [line(item.label, { dormant: true })].filter(Boolean),
-    statusChip: null,
-    cornerChips: [],
-    actions: null,
-  };
+// "31 yo at release" and, for a posthumous one, "Died 2010" on its own line.
+export function creditAgeLines(label) {
+  return String(label || '').split('\n').filter(Boolean).map(text => line(text, { dormant: true, clamp: false }));
 }
 
 // A cast or crew member. The server sends the lines the user's card settings
@@ -48,7 +38,10 @@ export function personCardModel(person = {}) {
     recommend: !person.href,
     image: image(person.imageUrl, person.imageFallback),
     title: person.name || 'Unknown Person',
-    lines: metaLines.map(entry => line(entry.text, { dormant: entry.dormant, clamp: false })).filter(Boolean),
+    lines: [
+      ...metaLines.map(entry => line(entry.text, { dormant: entry.dormant, clamp: false })).filter(Boolean),
+      ...(person.showCreditAge === false ? [] : creditAgeLines(person.ageLabel)),
+    ],
     statusChip: null,
     cornerChips: person.episodeCount
       ? [{ kind: 'text', position: 'top-right', text: `${person.episodeCount} ${person.episodeCount === 1 ? 'ep' : 'eps'}` }]
@@ -61,7 +54,7 @@ export function personCardModel(person = {}) {
 export function creditCardModel(entry = {}) {
   const meta = [entry.year, entry.mediaTypeLabel].filter(Boolean).join(' · ');
   const role = entry.role || entry.roleLine;
-  const ageLabel = entry.ageLabel || '';
+  const age = String(entry.ageLabel || '').split('\n').filter(Boolean);
   const chip = entry.watchedRuntimeLabel
     ? { kind: 'text', position: 'top-right', text: entry.watchedRuntimeLabel }
     : entry.voteAverage
@@ -72,12 +65,8 @@ export function creditCardModel(entry = {}) {
     href: entry.href,
     image: image(entry.imageUrl, entry.imageFallback),
     title: entry.title,
-    accessibilityLabel: [entry.title, role, ageLabel.replace(/\s*\n\s*/g, ', ')].filter(Boolean).join(', '),
-    lines: [
-      line(role, { clamp: false }),
-      ageLabel ? line(ageLabel, { variant: 'credit-age', clamp: false }) : null,
-      line(meta, { dormant: true }),
-    ].filter(Boolean),
+    accessibilityLabel: age.length ? [entry.title, role, ...age].filter(Boolean).join(', ') : undefined,
+    lines: [line(role, { clamp: false }), ...creditAgeLines(entry.ageLabel), line(meta, { dormant: true })].filter(Boolean),
     statusChip: null,
     cornerChips: chip ? [chip] : [],
     actions: null,
@@ -116,25 +105,6 @@ export function relatedCardModel(item = {}, highlighted = false) {
     image: image(item.image),
     title: item.title,
     lines: [],
-    statusChip: null,
-    cornerChips: [],
-    actions: null,
-  };
-}
-
-// A row in a ranked list (Statistics): rank, thumbnail, title and one line, either a rating or text.
-export function rankedRowModel(item = {}, index = 0, { round = false } = {}) {
-  const text = item.value || item.subtitle;
-  return {
-    layout: 'row',
-    rowSize: 'compact',
-    rank: item.rank || index + 1,
-    artworkShape: round ? 'round' : undefined,
-    shape: 'square',
-    href: item.href,
-    image: image(item.image),
-    title: item.title,
-    lines: text ? [{ clamp: true, join: 'plain', parts: [{ text, ...(item.value ? { score: true } : {}) }] }] : [],
     statusChip: null,
     cornerChips: [],
     actions: null,
@@ -336,5 +306,30 @@ export function listCardModel(list = {}, { hideMetadata = false } = {}) {
           title: list.name,
         }
       : null,
+  };
+}
+
+// ---- Ratings page -------------------------------------------------------------------------
+
+/**
+ * A title on the Ratings page. `scoreText` and `consensus` arrive already in the viewer's scale;
+ * `consensus` is the line comparing the two scores. `newTab` keeps a rating session open on the web.
+ */
+export function ratingCardModel(row = {}, { scoreText, consensus, newTab = false } = {}) {
+  const lines = [line(row.subtitle, { tooltip: row.subtitle }), line(consensus)].filter(Boolean);
+  return {
+    mediaType: row.media_type,
+    shape: 'poster',
+    href: row.url || undefined,
+    external: newTab,
+    image: image(row.image),
+    title: row.title,
+    scoreText: scoreText || null,
+    lines,
+    // The episode code or the two scores tell cards apart, so they never wait for a hover.
+    subtitleAlways: lines.length > 0,
+    statusChip: null,
+    cornerChips: [],
+    actions: null,
   };
 }

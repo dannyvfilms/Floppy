@@ -17,7 +17,7 @@
     <!-- Filter by Status -->
     {% if status_choices %}
       <div class="relative filter-control" x-data="{ open: false }">
-        <button class="flex items-center px-2 py-2 rounded-md text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+        <button class="flex items-center px-2 py-2 ui-corner text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
                 @click="open = !open"
                 type="button">
           {% translate "Status" as media_i18n_74 %}{% translate " Statuses" as media_i18n_75 %}<span x-text="statuses.length === 0 ? '{{ media_i18n_74|escapejs }}' : (statuses.length === 1 ? (statusLabels[statuses[0]] || statuses[0]) : statuses.length + '{{ media_i18n_75|escapejs }}')"></span>
@@ -70,7 +70,7 @@
 
     <!-- Sort by -->
     <div class="relative filter-control" x-data="{ open: false }">
-      <button class="flex items-center px-2 py-2 rounded-md text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+      <button class="flex items-center px-2 py-2 ui-corner text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
               @click="open = !open"
               type="button">
         <span x-text="sortLabels[sort] || sort"></span>

@@ -100,19 +100,8 @@ class PersonDetailCreditCardBrowserTests(SerialStaticLiveServerTestCase):
         card.locator("img.media-card-poster").click()
         self.assertEqual(self.page.url, f"{self.live_server_url}{url}")
         expect(card.locator(".media-card-year").filter(has_text="Rae of Light")).to_be_visible()
-        age_line = card.get_by_text("85 yo at release\nDied 2010", exact=True)
-        expect(age_line).to_be_visible()
-        age_layout = age_line.evaluate("""element => {
-          const style = getComputedStyle(element);
-          return {
-            lineClamp: style.webkitLineClamp,
-            height: element.getBoundingClientRect().height,
-            lineHeight: parseFloat(style.lineHeight),
-          };
-        }""")
-        self.assertEqual(age_layout["lineClamp"], "2")
-        self.assertGreaterEqual(age_layout["height"], age_layout["lineHeight"] * 2)
-        self.assertEqual(age_line.evaluate("element => getComputedStyle(element).whiteSpace"), "pre-line")
+        for text in ("85 yo at release", "Died 2010"):
+            expect(card.get_by_text(text, exact=True)).to_be_visible()
         expect(card).to_have_class(re.compile("media-card-revealed"))
 
         screenshot = Path(os.environ["TMPDIR"]) / "person-credit-touch-revealed.png"
@@ -146,16 +135,13 @@ class PersonDetailCreditCardBrowserTests(SerialStaticLiveServerTestCase):
             "title": "Cast",
             "items": [{
                 "id": "tmdb:123",
-                "cardId": "people-card-tmdb-123",
                 "name": "Jane Star",
                 "subtitle": "Rae of Light",
                 "cardLines": [{"text": "Rae of Light", "dormant": False}],
                 "imageUrl": "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=",
                 "href": person_url,
                 "ageUrl": age_url,
-                "agePending": True,
             }],
-            "titleOptions": {"overflow": "ellipsis", "lines": 1, "hover": "bleed", "hover_lines": 3},
             "labels": {},
         }
         self.page.goto(f"{self.live_server_url}{reverse('cards')}")
@@ -177,11 +163,11 @@ class PersonDetailCreditCardBrowserTests(SerialStaticLiveServerTestCase):
         )
         host = self.page.locator('[data-people-cast-root][data-react-mounted="true"]')
         expect(host).to_have_count(1)
-        card = host.locator("#people-card-tmdb-123").locator(".media-card")
+        card = host.locator(".media-card")
         expect(card).to_be_visible()
         card.scroll_into_view_if_needed()
-        age_line = card.get_by_text("29 yo at release\nDied 1993", exact=True)
-        expect(age_line).to_be_visible()
+        for text in ("29 yo at release", "Died 1993"):
+            expect(card.get_by_text(text, exact=True)).to_be_visible()
         persisted_person = Person.objects.get(
             source=Sources.TMDB.value,
             source_person_id="123",

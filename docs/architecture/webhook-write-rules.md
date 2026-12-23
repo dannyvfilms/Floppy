@@ -34,6 +34,12 @@ playing, so a one-sitting watch keeps both dates (#1482). With no cached
 session (restart, expiry, or a scrobble that arrives cold) a new In Progress
 row starts at the stop time and a Completed one has no start date.
 
+The Plex watched-mark poll reads library items, not events. One left with a
+resume point is handed to the Plex processor as a `media.stop`, so everything
+above applies to it. The poll differs in three ways: it leaves Now Playing
+alone, it skips an item that is playing now, and it skips a stop whose resume
+point is already saved.
+
 ## Why
 
 - **Bunny Ears TV** (`82e424f2`): pseudo-live-TV apps in activity-only mode
@@ -69,6 +75,70 @@ watched flags and merge into the same session the verifier reads. They are not
 webhook-processor events, so they get no row here; the tracker's own policy is
 `stremio_tracker.apply_observation`, which appends a history play only when an
 observation carrying watched evidence completes a session.
+
+## Episode identifiers reported by media servers
+
+A saved episode play can include a private record of the provider IDs reported
+by its media server. A report belongs to the Floppy viewer, server and external
+profile. Catalog matching requires separate evidence from the metadata
+providers.
+
+- Emby uses the episode's `Item.ProviderIds`. The webhook's server ID
+  (`Server.Id` or `Item.ServerId`) and `User.Id` must match a registered
+  Emby connection. If both server fields are present, they must agree. A
+  token-only Emby setup can record playback but lacks this connection.
+- Plex uses the episode's explicit `tmdb://`, `tvdb://` and `imdb://` GUIDs.
+  The server UUID must belong to the connected source account and `Account.id`
+  must match the viewer's connected Plex profile. For a shared webhook, the
+  source account belongs to the sender and the playing profile belongs to the
+  opted-in recipient. Legacy GUIDs that identify the series, conflicting GUIDs
+  from one provider and deliveries with only a username cannot establish an
+  episode report.
+
+## Source records and playback deliveries
+
+Jellyfin Playback Reporting assigns a row ID to each viewing. Floppy saves
+each eligible row with its viewer, remote profile, server and server-local
+media ID in the same transaction that advances the connection's cursor.
+A missing catalog entry leaves the row pending. A subsequent pull, a new
+relevant catalog observation or a correction by the viewer can resolve it.
+Two row IDs can represent two rewatches at the same time. Removing a bound
+play keeps a deletion record so that delivery of its row ID cannot restore it.
+
+Emby, Jellyfin and Plex playback webhooks can identify a connected server,
+playing profile and media record. Floppy's delivery ID identifies a retry of
+the **same HTTP receipt**. Two separate requests can describe the same
+watch. When the upstream supplies no reliable play ID, Floppy keeps the
+uncertainty. A TSV row and a library's last-played state also lack a stable
+play ID. A viewer's correction changes the destination of the selected
+server record. Other servers, viewers and manually logged plays keep their
+own addresses. A Jellyfin or Emby webhook that reports a separate playback
+media source ID can distinguish versions of the same server record. Plex
+editions have separate library records, so attribution requires the local
+rating key. A shared provider GUID cannot distinguish those records. See the
+[Jellyfin webhook fields](https://github.com/jellyfin/jellyfin-plugin-webhook/blob/master/README.md),
+[Emby playback fields](https://dev.emby.media/reference/RestAPI/PlaystateService/postSessionsPlayingProgress.html)
+and [Plex multiple editions](https://support.plex.tv/articles/multiple-editions/).
+
+Playback Reporting imports require a corroborated native episode
+ID or an exact correction from the viewer before attaching episode playback.
+A missing or malformed plugin row ID stays a separate uncertain observation.
+A standalone movie played through a media server can also bind a completed
+flat anime entry when MyAnimeList identifies it as a movie. A grouped or
+untyped mapping cannot establish which episodes of a show were watched.
+If the viewer already tracks the title as a movie, the play stays with
+that Movie entry instead of opening a second Anime record (#2284).
+
+Trakt history IDs distinguish individual plays within the connected profile.
+If Trakt supplies its unknown-date marker, Floppy preserves the original
+event ID and leaves the viewing date empty.
+
+The viewer's CSV can carry source receipts, deletion records and private
+corrections. The archive masks server and profile identifiers. Restoring it
+retains the recorded provenance under the importing viewer and attaches it
+to an existing catalog address only when the complete native address agrees.
+Restored observations cannot claim a live delivery, recreate a play, suppress
+a new event or authorize a shared catalog change.
 
 ## Manual marks and echoes
 

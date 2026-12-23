@@ -20,6 +20,10 @@ function grantsFullAccount(scope) {
 }
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+// The server answers 503 with `retryable: true` while SQLite's single writer is
+// busy; a safe request is tried again this many times, waiting `Retry-After`.
+const BUSY_RETRIES = 2;
+const BUSY_RETRY_MAX_WAIT_MS = 5000;
 const SCOPE_DENIAL = /^You do not have permission to perform this action\.?$/;
 export const PASSWORD_SIGN_IN_REQUIRED = 'Sign in with your username and password to manage this. '
   + 'App sign-in through the browser can track and browse, but cannot change account settings, credentials or connections.';
@@ -46,6 +50,8 @@ export class AuthError extends Error {
     this.name = 'AuthError';
     this.code = options.code || AUTH_ERROR_CODES.REQUEST_FAILED;
     this.status = options.status || 0;
+    // A provider that needs credentials: { slug, label }, so a screen can link to its settings.
+    this.provider = options.provider || null;
   }
 }
 
@@ -135,6 +141,38 @@ function queryString(query = {}) {
     .filter(([, value]) => value !== undefined && value !== null && value !== '')
     .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
   return parts.length ? `?${parts.join('&')}` : '';
+}
+
+// Covers the server hands out itself (uploads, the image cache, the
+// Audiobookshelf and Plex proxies) arrive as paths. A browser resolves them
+// against the page; a native app has no page, so it adds the server address as
+// the reply arrives, which covers every screen at once. All four are public.
+const SERVED_IMAGE = /^(?:\/[\w.~-]+)*\/(?:covers\/[\da-f]+\.[a-z]+|(?:image-cache|import\/(?:audiobookshelf|plex)\/cover)\/[^/?#\s]+:[^/?#\s]+)$/;
+
+function mapStrings(value, change) {
+  if (typeof value === 'string') return change(value);
+  if (Array.isArray(value)) return value.map(entry => mapStrings(entry, change));
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, mapStrings(entry, change)]));
+}
+
+function serverImageUrl(serverUrl, value) {
+  if (!SERVED_IMAGE.test(value)) return value;
+  const [, origin = '', prefix = ''] = /^([a-z]+:\/\/[^/]+)(\/.*?)?\/*$/i.exec(serverUrl) || [];
+  if (!origin) return value;
+  // A server mounted under a sub-path may or may not include it in the path.
+  return prefix && value.startsWith(`${prefix}/`) ? `${origin}${value}` : `${origin}${prefix}${value}`;
+}
+
+// The reverse, so a cover sent back (choosing artwork) is stored as the server
+// wrote it and not tied to the address this phone happens to use.
+function serverImagePath(serverUrl, value) {
+  const [, origin = '', prefix = ''] = /^([a-z]+:\/\/[^/]+)(\/.*?)?\/*$/i.exec(serverUrl) || [];
+  if (!origin || !value.startsWith(`${origin}/`)) return value;
+  const path = value.slice(origin.length);
+  if (!SERVED_IMAGE.test(path)) return value;
+  // Uploaded covers are stored without the mount path; proxy paths include it.
+  return prefix && path.startsWith(`${prefix}/covers/`) ? path.slice(prefix.length) : path;
 }
 
 function requestUrl(baseUrl, path, query) {
@@ -302,6 +340,12 @@ function classifyFailure(response, data, session) {
   if (response.status === 429) {
     return fail(AUTH_ERROR_CODES.RATE_LIMITED, 'Too many requests. Wait a moment and try again.', { status: response.status });
   }
+  if (response.status >= 500 && data?.errors?.provider && detail) {
+    return fail(AUTH_ERROR_CODES.SERVER, detail, {
+      status: response.status,
+      provider: { slug: data.errors.provider, label: data.errors.provider_label || data.errors.provider },
+    });
+  }
   if (response.status >= 500) {
     return fail(AUTH_ERROR_CODES.SERVER, 'The Floppy server returned an error. Try again later.', { status: response.status });
   }
@@ -336,16 +380,16 @@ function sessionFacade(session, api) {
     serverUrl: session.serverUrl,
     authType: session.authType,
     user: session.user || null,
-    request: (path, options) => api.request(path, options),
+    request: (path, options) => api.requestForSession(session, path, options),
     getState: () => publicState(api.state),
-    invalidate: () => api.invalidate(AUTH_ERROR_CODES.SIGNED_OUT),
+    invalidate: () => api.isCurrent(session) ? api.invalidate(AUTH_ERROR_CODES.SIGNED_OUT) : publicState(api.state),
   };
 }
 
 // `browser` is the web adapter: `{ serverUrl(), readCsrfToken() }`. The credential
 // is then the same-origin session cookie, which script can neither read nor
 // store, so sessions carry only a marker and the CSRF value is read per request.
-export function createAuthTransport({ storage, fetchImpl, onSessionChange, browser = null, now = () => Date.now() } = {}) {
+export function createAuthTransport({ storage, fetchImpl, onSessionChange, browser = null, now = () => Date.now(), sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
   if (!storage || typeof storage.getItem !== 'function') {
     throw new TypeError('createAuthTransport requires a storage adapter.');
   }
@@ -359,6 +403,20 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
     redirectTo: null,
   };
   let session = null;
+  const pendingRequests = new Map();
+  const refreshes = new Map();
+  let storageWrite = Promise.resolve();
+
+  function writeStorage(operation) {
+    const result = storageWrite.then(operation);
+    storageWrite = result.catch(() => {});
+    return result;
+  }
+
+  function cancelRequests(current) {
+    pendingRequests.get(current)?.forEach(controller => controller.abort());
+    refreshes.get(current)?.controller.abort();
+  }
 
   function publish() {
     if (onSessionChange) {
@@ -372,14 +430,18 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
 
   async function persist(next) {
     if (next && next.browser) return;
-    await storage.setItem(STORAGE_KEY, JSON.stringify(next));
+    const value = JSON.stringify(next);
+    await writeStorage(() => storage.setItem(STORAGE_KEY, value));
   }
 
   async function removeStored() {
-    await storage.removeItem(STORAGE_KEY);
+    await writeStorage(() => storage.removeItem(STORAGE_KEY));
   }
 
   async function invalidate(code) {
+    const previous = session;
+    session = null;
+    cancelRequests(previous);
     await removeStored().catch(() => {});
     setState({
       status: code === AUTH_ERROR_CODES.REVOKED ? 'revoked' : code === AUTH_ERROR_CODES.EXPIRED ? 'expired' : 'signed_out',
@@ -388,7 +450,6 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
       error: code,
       redirectTo: null,
     });
-    session = null;
     publish();
     return publicState(state);
   }
@@ -431,11 +492,12 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
     return headers;
   }
 
-  async function refreshCsrf(current) {
+  async function refreshCsrf(current, signal) {
     const target = current.serverUrl;
     const response = await perform(`${target}/accounts/login/`, {
       method: 'GET',
       headers: { Accept: 'text/html' },
+      ...(signal ? { signal } : {}),
     });
     if (!response.ok) {
       throw fail(AUTH_ERROR_CODES.CSRF, 'Could not refresh the security token. Sign in again.', { status: response.status });
@@ -451,6 +513,25 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
   }
 
   async function send(current, path, options = {}) {
+    // Browser requests retain their existing same-origin behavior.
+    if (browser) return sendRequest(current, path, options);
+    const controller = new AbortController();
+    const requests = pendingRequests.get(current) || new Set();
+    pendingRequests.set(current, requests);
+    requests.add(controller);
+    const abort = () => controller.abort();
+    if (options.signal?.aborted) abort();
+    else options.signal?.addEventListener('abort', abort, { once: true });
+    try {
+      return await sendRequest(current, path, { ...options, signal: controller.signal });
+    } finally {
+      options.signal?.removeEventListener('abort', abort);
+      requests.delete(controller);
+      if (!requests.size && pendingRequests.get(current) === requests) pendingRequests.delete(current);
+    }
+  }
+
+  async function sendRequest(current, path, options = {}) {
     const method = String(options.method || 'GET').toUpperCase();
     const target = current.serverUrl;
     const headers = {
@@ -460,7 +541,8 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
     let body;
     if (options.body !== undefined || options.json !== undefined) {
       headers['Content-Type'] = 'application/json';
-      body = JSON.stringify(options.body !== undefined ? options.body : options.json);
+      const sent = options.body !== undefined ? options.body : options.json;
+      body = JSON.stringify(browser ? sent : mapStrings(sent, value => serverImagePath(target, value)));
     } else if (options.form !== undefined) {
       headers['Content-Type'] = 'application/x-www-form-urlencoded';
       const params = new URLSearchParams();
@@ -480,6 +562,11 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
       credentials: credentialsMode(current),
       ...(options.signal ? { signal: options.signal } : {}),
     });
+    if (options.signal?.aborted) {
+      const error = new Error('Request cancelled.');
+      error.name = 'AbortError';
+      throw error;
+    }
     if (current.authType === 'session' && !current.browser) {
       const cookies = mergeCookies(current.cookies || {}, response);
       if (JSON.stringify(cookies) !== JSON.stringify(current.cookies || {})) {
@@ -490,8 +577,21 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
       }
     }
     const data = response.ok && options.responseType === 'text' ? await response.text() : await readBody(response);
+    if (options.signal?.aborted) {
+      const error = new Error('Request cancelled.');
+      error.name = 'AbortError';
+      throw error;
+    }
+    const busyRetries = options.busyRetries || 0;
+    if (response.status === 503 && data && data.retryable === true && SAFE_METHODS.has(method)
+      && busyRetries < BUSY_RETRIES && !options.signal?.aborted) {
+      const seconds = Number(response.headers?.get?.('Retry-After') ?? data.retry_after);
+      const waitMs = Math.min(BUSY_RETRY_MAX_WAIT_MS, Math.max(250, (Number.isFinite(seconds) ? seconds : 1) * 1000));
+      await sleep(waitMs);
+      return send(current, path, { ...options, busyRetries: busyRetries + 1 });
+    }
     if (response.status === 403 && current.authType === 'session' && !current.browser && isCsrfFailure(data) && !options.csrfRetried) {
-      await refreshCsrf(current);
+      await refreshCsrf(current, options.signal);
       return send(current, path, { ...options, csrfRetried: true });
     }
     if (response.status === 401 && current.authType === 'token' && current.refreshToken && !options.tokenRefreshed) {
@@ -508,16 +608,15 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
       }
       throw error;
     }
-    return data;
+    return browser ? data : mapStrings(data, value => serverImageUrl(target, value));
   }
-
-  let refreshing = null;
 
   // Access tokens from the device flow last an hour; the refresh token rotates,
   // so only one refresh may be in flight and the new pair must be stored.
   function refreshAccessToken(current) {
-    if (!refreshing) {
-      refreshing = (async () => {
+    if (!refreshes.has(current)) {
+      const controller = new AbortController();
+      const promise = (async () => {
         try {
           const response = await perform(`${current.serverUrl}/oauth/token`, {
             method: 'POST',
@@ -528,9 +627,10 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
               refresh_token: current.refreshToken,
             }),
             credentials: 'omit',
+            signal: controller.signal,
           });
           const data = await readBody(response);
-          if (!response.ok || !data || !data.access_token) return false;
+          if (controller.signal.aborted || !response.ok || !data || !data.access_token) return false;
           current.token = data.access_token;
           if (data.refresh_token) current.refreshToken = data.refresh_token;
           if (typeof data.scope === 'string') current.fullAccess = current.clientId === FIRST_PARTY_CLIENT_ID && grantsFullAccount(data.scope);
@@ -539,11 +639,12 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
         } catch {
           return false;
         } finally {
-          refreshing = null;
+          refreshes.delete(current);
         }
       })();
+      refreshes.set(current, { controller, promise });
     }
-    return refreshing;
+    return refreshes.get(current).promise;
   }
 
   async function verifyCredential(current, path = '/api/v1/user/sidebar/') {
@@ -631,6 +732,7 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
     const response = await perform(`${baseUrl}/accounts/auth-config/`, {
       method: 'GET',
       headers: { Accept: 'application/json' },
+      credentials: browser ? 'same-origin' : 'omit',
       ...(signal ? { signal } : {}),
     });
     const data = await readBody(response);
@@ -692,7 +794,9 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
     });
     const response = await perform(`${baseUrl}/accounts/signup/`, {
       method: 'POST',
-      ...formPostOptions(baseUrl, '/accounts/signup/', formToken, { 'X-Floppy-Client': 'native' }),
+      ...formPostOptions(baseUrl, '/accounts/signup/', formToken, {
+        Accept: 'application/json, text/html;q=0.8', 'X-Floppy-Client': 'native',
+      }),
       body: form.toString(),
     });
     const data = await readBody(response);
@@ -1040,6 +1144,31 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
   }
 
   async function signOut() {
+    if (!browser) {
+      const previous = session;
+      const previousState = { ...state };
+      session = null;
+      cancelRequests(previous);
+      setState({ status: 'signed_out', authType: '', user: null, error: null, redirectTo: null });
+      try {
+        await removeStored();
+      } catch {
+        session = previous;
+        setState(previousState);
+        publish();
+        throw fail(AUTH_ERROR_CODES.REQUEST_FAILED, 'Could not remove the saved session. Try signing out again.');
+      }
+      publish();
+      if (previous?.authType === 'session') {
+        // The native credential is already gone. Bound the remote cleanup so
+        // an unreachable server cannot hold the local sign-out screen open.
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 3000);
+        send(previous, '/accounts/logout/', { method: 'POST', body: {}, signal: controller.signal })
+          .catch(() => {}).finally(() => clearTimeout(timeout));
+      }
+      return publicState(state);
+    }
     if (session && session.authType === 'session') {
       try {
         await send(session, '/accounts/logout/', { method: 'POST', body: {} });
@@ -1062,6 +1191,7 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
     const ping = await perform(`${baseUrl}/ping/`, {
       method: 'GET',
       headers: { Accept: 'application/json' },
+      credentials: browser ? 'same-origin' : 'omit',
     });
     const pingData = await readBody(ping);
     if (!ping.ok || (pingData && typeof pingData === 'object' && pingData.status && pingData.status !== 'ok')) {
@@ -1083,10 +1213,13 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
   }
 
   async function verify() {
-    if (!session) return publicState(state);
-    await verifyCredential(session);
-    session.lastVerifiedAt = now();
-    await persist(session).catch(() => {});
+    const current = session;
+    if (!current) return publicState(state);
+    await verifyCredential(current);
+    if (current !== session) return publicState(state);
+    current.lastVerifiedAt = now();
+    await persist(current).catch(() => {});
+    if (current !== session) return publicState(state);
     setState({ status: 'authenticated', error: null });
     publish();
     return publicState(state);
@@ -1099,8 +1232,15 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
     return send(session, path, options);
   }
 
+  async function requestForSession(current, path, options = {}) {
+    if (current !== session) throw fail(AUTH_ERROR_CODES.SIGNED_OUT, 'Sign in to your Floppy server first.');
+    return send(current, path, options);
+  }
+
   const api = {
     request,
+    requestForSession,
+    isCurrent: current => current === session,
     state,
     invalidate,
   };

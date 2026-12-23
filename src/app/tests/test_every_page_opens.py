@@ -91,6 +91,8 @@ DETAIL_READER = (
     / "DetailSlot.jsx"
 )
 DETAIL_READER_FUNCTION = "detailFromProviderPayload"
+FIELD_SELECTION_TYPES = frozenset(("movie", "tv", "anime", "season", "episode"))
+FIELD_SELECTION_KEYS = frozenset(("metadata_active_fields", "rating_visibility"))
 # The sorts the Expo library offers; its JSON rows request each one.
 LIBRARY_SCREEN = DETAIL_READER.parent.parent / "screens" / "LibraryScreen.jsx"
 
@@ -107,13 +109,16 @@ DEFERRED_TRIGGER = re.compile(r'hx-trigger="[^"]*\b(load|revealed|intersect)\b')
 MAIN = "<main"
 
 
-def detail_reader_keys():
+def detail_reader_keys(media_type=None):
     """Top-level keys ``detailFromProviderPayload`` reads from the detail JSON."""
     source = DETAIL_READER.read_text()
     start = source.index(f"function {DETAIL_READER_FUNCTION}(")
     end = source.find("\nfunction ", start + 1)
     body = source[start : end if end != -1 else None]
-    return tuple(sorted(set(re.findall(r"payload\??\.([a-z_]+)", body))))
+    keys = set(re.findall(r"payload\??\.([a-z_]+)", body))
+    if media_type is not None and media_type not in FIELD_SELECTION_TYPES:
+        keys -= FIELD_SELECTION_KEYS
+    return tuple(sorted(keys))
 
 
 def app_library_sorts():
@@ -300,7 +305,7 @@ def api_detail_rows(library, media_type):
             _with_query(path, query),
             landmark="",
             expect=title,
-            keys=detail_reader_keys(),
+            keys=detail_reader_keys(media_type),
         ),
     ]
 
@@ -688,6 +693,7 @@ class EveryPageOpensTests(SampleLibraryTestCase):
 
     def test_the_native_readers_are_found(self):
         self.assertIn("title", detail_reader_keys())
+        self.assertTrue(FIELD_SELECTION_KEYS.issubset(detail_reader_keys("tv")))
         sorts = app_library_sorts()
         self.assertIn("title", sorts)
         unknown = [sort for sort in sorts if sort not in ALL_SORT_KEYS]

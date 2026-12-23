@@ -59,7 +59,7 @@ const DEFAULT_LABELS = {
   previous: 'Previous page',
   next: 'Next page',
   add: 'Add to List',
-  recommend: 'Recommend Item',
+  recommend: 'Add Recommendation',
   alreadyInList: 'Already in this list',
   alreadyRecommended: 'Already recommended for this list',
   details: 'Details',
