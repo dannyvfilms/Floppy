@@ -55,11 +55,18 @@ app_mock_path = (
 )
 
 
+def _retry_clock(**monotonic):
+    """Fake the importer's clock only; patching ``time.sleep`` counts every thread."""
+    clock = MagicMock()
+    clock.monotonic = MagicMock(**monotonic) if monotonic else time.monotonic
+    return patch("integrations.imports.trakt.time", clock)
+
+
 class TraktSqliteWriteRetryTests(SimpleTestCase):
     def test_transient_lock_retries_complete_operation(self):
         with (
             patch.object(connection, "in_atomic_block", False),
-            patch("integrations.imports.trakt.time.sleep") as pause,
+            _retry_clock() as clock,
         ):
             operation = SimpleNamespace(calls=0)
 
@@ -72,35 +79,34 @@ class TraktSqliteWriteRetryTests(SimpleTestCase):
 
             self.assertEqual(trakt._retry_sqlite_write(write), "saved")
         self.assertEqual(operation.calls, 3)
-        self.assertEqual(pause.call_count, 2)
+        self.assertEqual(clock.sleep.call_count, 2)
 
     def test_enclosing_transaction_is_never_retried(self):
         with (
             patch.object(connection, "in_atomic_block", True),
-            patch("integrations.imports.trakt.time.sleep") as pause,
+            _retry_clock() as clock,
             self.assertRaises(OperationalError),
         ):
             trakt._retry_sqlite_write(self._raise_lock)
-        pause.assert_not_called()
+        clock.sleep.assert_not_called()
 
     def test_exhausted_locks_are_bounded(self):
         with (
             patch.object(connection, "in_atomic_block", False),
-            patch("integrations.imports.trakt.time.sleep") as pause,
+            _retry_clock() as clock,
             self.assertRaises(OperationalError),
         ):
             trakt._retry_sqlite_write(self._raise_lock)
-        self.assertEqual(pause.call_count, trakt.SQLITE_WRITE_ATTEMPTS - 1)
+        self.assertEqual(clock.sleep.call_count, trakt.SQLITE_WRITE_ATTEMPTS - 1)
 
     def test_long_busy_timeout_is_not_multiplied(self):
         with (
             patch.object(connection, "in_atomic_block", False),
-            patch("integrations.imports.trakt.time.monotonic", side_effect=[0, 2]),
-            patch("integrations.imports.trakt.time.sleep") as pause,
+            _retry_clock(side_effect=[0, 2]) as clock,
             self.assertRaises(OperationalError),
         ):
             trakt._retry_sqlite_write(self._raise_lock)
-        pause.assert_not_called()
+        clock.sleep.assert_not_called()
 
     @staticmethod
     def _raise_lock():

@@ -40,6 +40,7 @@ export function Button({
   icon,
   expanded,
   iconOnly = false,
+  paddingX,
   ...props
 }) {
   const shared = width !== undefined || size !== undefined || onPress !== undefined || busy;
@@ -71,7 +72,12 @@ export function Button({
       // Mirror the native editor scale while retaining the browser theme and focus ring.
       ...(size === 'lg' ? { minHeight: 48, fontSize: '1rem', lineHeight: 1.5, padding: '0.625rem 1rem' } : {}),
       ...(tone === 'surface' && !iconOnly ? { borderColor: 'var(--color-surface-border)' } : {}),
-      ...(palette?.radius ? { borderRadius: palette.radius } : {}),
+      // The button owns its corner (F-SHAPE); a screen's palette only rounds an icon-only control into a circle.
+      ...(iconOnly ? (palette?.radius ? { borderRadius: palette.radius } : {}) : { borderRadius: 'var(--button-radius, 6px)' }),
+      ...(paddingX === undefined ? {} : { paddingInline: paddingX }),
+      // A surface tone object fills the button with its own colour, as on native.
+      ...(tone === 'surface' && palette?.surface?.background
+        ? { background: palette.surface.background, borderColor: palette.surface.border, color: palette.surface.text } : {}),
       // A palette's own ghost tokens win over the stylesheet's bordered ghost, as they do on native.
       ...(tone === 'ghost' && palette?.ghost?.border ? { borderColor: palette.ghost.border } : {}),
       ...(tone === 'ghost' && palette?.ghost?.text ? { color: palette.ghost.text } : {}),

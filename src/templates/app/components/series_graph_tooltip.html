@@ -20,12 +20,12 @@ Variables:
       <h2 id="series-graph-title-{{ provider_label|slugify }}" class="text-lg font-semibold text-[var(--color-text)]">{% translate "Series Graph" %}</h2>
       <div class="flex items-center gap-2">
         {% if source_url %}
-          <a href="{{ source_url }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 rounded-lg border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]">
+          <a href="{{ source_url }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]">
             {% if provider_label == "IMDb" %}<img src="{% static 'img/imdb-logo.png' %}" alt="" aria-hidden="true" class="h-4 w-4 object-contain">{% elif provider_label == "trakt" or provider_label == "Trakt" %}<img src="{% static 'img/trakt-logo.svg' %}" alt="" aria-hidden="true" class="h-4 w-4 object-contain">{% elif provider_label == "tmdb" or provider_label == "TMDB" %}<img src="{% static 'img/tmdb-logo.png' %}" alt="" aria-hidden="true" class="h-4 w-4 object-contain">{% endif %}
             {{ provider_label|source_readable }}
           </a>
         {% endif %}
-        <button type="button" @click="graphOpen = false" aria-label="{% translate 'Close Series Graph' %}" class="rounded-lg p-2 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]">{% include "app/icons/x.svg" with classes="h-5 w-5" %}</button>
+        <button type="button" @click="graphOpen = false" aria-label="{% translate 'Close Series Graph' %}" class="ui-corner p-2 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]">{% include "app/icons/x.svg" with classes="h-5 w-5" %}</button>
       </div>
     </div>
 

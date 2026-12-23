@@ -109,10 +109,11 @@ import {
   loadEpisodeRuntime,
   loadTrackTabs,
   saveArtwork,
+  saveItemMetadata,
   saveCriteria,
   saveFavorite,
   saveScore,
-  saveTrack,
+  saveTrack, searchPeople,
   setDiscoverHidden,
   setTags,
   toggleList,
@@ -1333,6 +1334,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       {({ railTabs }) => <View style={{ flex: 1 }}>
     <TrackDialog
       onShareLink={url => shareLink(url).catch(() => {})}
+    onSearchPeople={searchPeople}
       grouped
       renderSelectPicker={renderSelectRowPicker}
       renderMonthYearWheels={renderMonthYearWheels}
@@ -1369,6 +1371,14 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       onArtworkSave={async imageUrl => {
         if (!track.identity || !imageUrl) return;
         await saveArtwork(track.identity, imageUrl);
+        reload(RELOAD_SCOPES.all, { artwork: true });
+      }}
+      onMetadataSave={async values => {
+        const metadataTab = (track.tabs || []).find(tab => tab.id === 'metadata');
+        const itemId = metadataTab?.itemId;
+        if (!itemId) throw new Error('This title cannot be edited yet.');
+        await saveItemMetadata(itemId, values);
+        await retryTabs();
         reload(RELOAD_SCOPES.all, { artwork: true });
       }}
       onDiscoverToggle={(itemId, hidden) => setDiscoverHidden(itemId, hidden)} />
