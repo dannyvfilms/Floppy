@@ -297,3 +297,28 @@ export function listCardModel(list = {}, { hideMetadata = false } = {}) {
       : null,
   };
 }
+
+// ---- Ratings page -------------------------------------------------------------------------
+
+/**
+ * A title on the Ratings page. `scoreText` and `consensus` arrive already in the viewer's scale;
+ * `consensus` is the line comparing the two scores. `newTab` keeps a rating session open on the web.
+ */
+export function ratingCardModel(row = {}, { scoreText, consensus, newTab = false } = {}) {
+  const lines = [line(row.subtitle, { tooltip: row.subtitle }), line(consensus)].filter(Boolean);
+  return {
+    mediaType: row.media_type,
+    shape: 'poster',
+    href: row.url || undefined,
+    external: newTab,
+    image: image(row.image),
+    title: row.title,
+    scoreText: scoreText || null,
+    lines,
+    // The episode code or the two scores tell cards apart, so they never wait for a hover.
+    subtitleAlways: lines.length > 0,
+    statusChip: null,
+    cornerChips: [],
+    actions: null,
+  };
+}

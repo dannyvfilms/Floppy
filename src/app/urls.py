@@ -11,6 +11,7 @@ from app import (
     history_views,
     media_details_views,
     progress_views,
+    ratings_views,
     review_views,
     views,
 )
@@ -36,6 +37,7 @@ urlpatterns = [
     ),
     path("user/<str:username>/reviews", review_views.user_reviews, name="user_reviews"),
     path("youtube-player", media_details_views.youtube_player, name="youtube_player"),
+    path("ratings/", ratings_views.ratings_page, name="ratings"),
     path("progress/", progress_views.progress_page, name="progress"),
     path(
         "progress/cancel-rewatch/",
