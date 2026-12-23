@@ -2817,7 +2817,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -2838,7 +2838,7 @@
             <input type="hidden" name="frequency" x-model="importFrequency">
             <input type="hidden" name="time" x-model="importTime">
             <input type="hidden" name="mode" x-model="importMode">
-            <label class="flex items-center justify-center w-full px-4 py-2 text-sm rounded-md transition-colors"
+            <label class="flex items-center justify-center w-full px-4 py-2 text-sm ui-corner transition-colors"
                    :class="!standardImportsDisabled() ? 'bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer' : 'bg-gray-600 text-gray-400 cursor-not-allowed'"
                    :disabled="standardImportsDisabled()">
               <input name="netflix_csv"
