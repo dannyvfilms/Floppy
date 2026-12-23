@@ -4553,7 +4553,10 @@
       }
     },
     "frontend/ui/DetailBackdrop.jsx": {
-      "components": ["DetailBackdrop", "StoryBackdrop"],
+      "components": [
+        "DetailBackdrop",
+        "StoryBackdrop"
+      ],
       "register": "DETAIL",
       "verification": {
         "web": {
@@ -4923,6 +4926,63 @@
           "evidence": "Not run on Android."
         }
       }
+    },
+    "frontend/ui/PeopleRow.jsx": {
+      "components": [
+        "PeopleRow"
+      ],
+      "register": "TRACKING",
+      "design": {
+        "families": [
+          "group",
+          "selection"
+        ],
+        "kind": "extension",
+        "reuse": "GroupedRow with the shared Chip for people already picked and SelectField's menu surface for search results"
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium 1280 and 390 wide on local throwaway accounts: search, pick, remove and save people from the Tracking form."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16, iOS 18.0: picked a person from the search menu, saved, and the invitation was stored."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Expo Go on an Android 15 emulator: the row rendered in the Tracking form; its search menu was not opened."
+        }
+      }
+    },
+    "frontend/ui/WatchTogether.jsx": {
+      "components": [
+        "WatchInvitations",
+        "TrustedPeople"
+      ],
+      "register": "TRACKING",
+      "design": {
+        "families": [
+          "group",
+          "action"
+        ],
+        "kind": "extension",
+        "reuse": "Rail and MediaCard with its shared action list for the Home row, and RowGroup with Button for the Access settings list"
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium 1280 and 390 wide on local throwaway accounts: added, removed and always added from the Home card row at 1280, revealed the same buttons by tapping at 390, and removed the person in Access settings."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone 16 simulator, iOS 18: the card row rendered, tapping revealed its buttons, and Remove from the press-and-hold menu answered the invitation. TrustedPeople was not opened."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on an Android 15 emulator: the card row rendered and Always add from the press-and-hold menu answered every title from that person. TrustedPeople was not opened."
+        }
+      }
     }
   },
   "legacy": {},
@@ -5220,7 +5280,12 @@
       }
     },
     "frontend/ui/statisticsActivityData.js": {
-      "components": ["selectActivityCharts", "trendModel", "bucketDailyHours", "heatmapModel"],
+      "components": [
+        "selectActivityCharts",
+        "trendModel",
+        "bucketDailyHours",
+        "heatmapModel"
+      ],
       "register": "STATISTICS",
       "verification": {
         "web": {
@@ -5258,7 +5323,10 @@
       }
     },
     "frontend/ui/statisticsInterestRows.js": {
-      "components": ["interestRows", "timeOrder"],
+      "components": [
+        "interestRows",
+        "timeOrder"
+      ],
       "register": "STATISTICS",
       "verification": {
         "web": {
@@ -5361,6 +5429,7 @@
     "frontend/ui/trackDuration.js": {
       "components": [
         "parseTrackDurationMinutes",
+        "durationToMinutes",
         "formatTrackDuration"
       ],
       "register": "MEDIA-CARD",
@@ -5880,7 +5949,8 @@
       "components": [
         "rowProximity",
         "rowsToStart",
-        "rowPriority"
+        "rowPriority",
+        "isUpNextRow"
       ],
       "register": "HOME",
       "verification": {
@@ -6150,6 +6220,54 @@
         "android": {
           "status": "unverified",
           "evidence": "Not run on Android."
+        }
+      }
+    },
+    "frontend/ui/trackWhen.js": {
+      "components": [
+        "WHEN_LABELS",
+        "whenKind",
+        "openWhen",
+        "chooseWhen",
+        "changeValue",
+        "lateRuntime",
+        "whenOptions",
+        "whenNote"
+      ],
+      "register": "TRACKING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium 1280 and 390 wide on local throwaway accounts: the When row set status and dates for movies and games. Rules covered by Node tests."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16, iOS 18.0: Just finished on a movie and a typed game session saved the dates shown."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on an Android 15 emulator: Finished the game set the status and kept both dates in step, and saving stored them."
+        }
+      }
+    },
+    "frontend/ui/watchTogetherApi.js": {
+      "components": [
+        "createWatchTogether",
+        "sharedNote"
+      ],
+      "register": "TRACKING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium 1280 and 390 wide on local throwaway accounts: people search, invitations and answers used it."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16, iOS 18.0: people search and the Home prompt used it."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Compiled through Expo export; no runtime pass."
         }
       }
     }
@@ -7764,7 +7882,10 @@
     "frontend/ui/DetailBackdrop.native.jsx": {
       "kind": "presentation",
       "register": "DETAIL",
-      "components": ["DetailBackdrop", "StoryBackdrop"],
+      "components": [
+        "DetailBackdrop",
+        "StoryBackdrop"
+      ],
       "purpose": "Render sharp artwork and a blurred backdrop with the crop anchored to the inner content strip, allowing native search and rail bleed.",
       "verification": {
         "web": {
@@ -7784,7 +7905,10 @@
     "frontend/ui/DetailBackdrop.web.jsx": {
       "kind": "presentation",
       "register": "DETAIL",
-      "components": ["DetailBackdrop", "StoryBackdrop"],
+      "components": [
+        "DetailBackdrop",
+        "StoryBackdrop"
+      ],
       "purpose": "Render sharp artwork and a blurred backdrop with the crop anchored to the inner content strip, allowing native search and rail bleed.",
       "verification": {
         "web": {
