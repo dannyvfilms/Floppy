@@ -106,7 +106,7 @@ class World:
             job_fixture("test (app, 3.12)"),
             job_fixture("test (integrations, 3.12)"),
             job_fixture("test (other, 3.12)"),
-            job_fixture("OAuth (PostgreSQL)"),
+            job_fixture("PostgreSQL (sync and OAuth)"),
             job_fixture("release lint", conclusion="skipped"),
             job_fixture("test (3.12)"),
         ]
