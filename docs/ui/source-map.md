@@ -1863,6 +1863,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/controls/Menu.jsx`
 - `frontend/ui/controls/Navigation.jsx` (shared Tabs explicitly exposes aria-selected; native Activity supplies a named tabpanel. Empty tabs compared on both browser surfaces; semantics recheck pending, iOS/Android unverified)
 - `frontend/ui/controls/Tooltip.jsx` (info icon size from `infoIconSize` in `frontend/ui/infoIconSize.js`; used by `Rail`, `SetupGuide`, `ImportSettings`, `StatisticsSummary` and the Steam import field)
+- `frontend/ui/infoIconSize.js`
 - `frontend/ui/dateTime.js`
 - `frontend/ui/installPrompt.native.js`
 - `frontend/ui/installPrompt.web.js`
