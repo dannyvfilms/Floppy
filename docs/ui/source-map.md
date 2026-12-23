@@ -189,6 +189,7 @@ Status: `Legacy`
 
 - `src/static/js/artwork-loading.js`
 - `src/static/js/image-fallback.js`
+- `frontend/ui/missingArtwork.js`
 - `src/static/js/libraries/lazysizes-5.3.2.min.js`
 
 ## ASYNC-STATE
@@ -1066,7 +1067,7 @@ Status: `Legacy`
 - `frontend/ui/historyRecycling.js` (which History entries stay mounted on Expo)
 - `frontend/ui/historyFirstView.js` (shared first-view rule: about two screens of entries, whole days; `scripts/historyFirstView.test.mjs`). The server mirrors it in `src/app/history_views.py` (`HISTORY_FIRST_VIEW_ENTRIES`, `_first_view_day_count`). Waiting days load as they come near the screen through `HistoryFeed.web.jsx`'s own observer (1.5-screen look-ahead from `homeRowLoading.js`) on web and the Home watcher `expo/app/data/homeRowWatcherCore.js` in `HistoryScreen.jsx` on Expo. `frontend/ui/historyScrollAnchor.web.js` (browser only) returns Back to the day the reader left.
 - `frontend/ui/HistoryRow.jsx` (History's list layout row, used by `frontend/ui/HistoryFeed.jsx`). Wide artwork comes from `src/app/history_artwork.py`.
-- Missing artwork: native draws it in `frontend/ui/ArtworkImage.jsx` (used by `MediaCard.jsx`, `HistoryRow.jsx`, `People.jsx`, `ListPeople.jsx`, `ProgressShowCard.jsx`); the browser swaps in `IMG_NONE` through `src/static/js/image-fallback.js`.
+- Missing artwork: native draws it in `frontend/ui/ArtworkImage.jsx` (used by `MediaCard.jsx`, `HistoryRow.jsx`, `People.jsx`, `ListPeople.jsx`, `ProgressShowCard.jsx`); the browser draws the same picture in `ArtworkImage.web.jsx` (both read `frontend/ui/missingArtwork.js`), and swaps `IMG_NONE` into server-drawn and `MediaCard.web` images through `src/static/js/image-fallback.js`.
 - Expo `HistoryScreen.jsx` supplies the same compact month-bar inset to both layouts. The shared `HistoryFilterPanel` composes `RowGroup`, `GroupedSelectRow`, `GroupedRow`, `GroupedTextRow`, `TrackDateRow` and the shared checked dropdown rows. The iOS `SelectRowPicker.ios.jsx` provides stay-open Liquid Glass toggles and genre submenus anchored by a fixed-width row control. Android presents the shared checked options over the Compose sheet. Expo web hosts the choices in the existing History dialog. `AdaptivePresentationSheet.jsx` lets the native host finish dismissal, then `HistoryScreen.jsx` refreshes while retaining the previous result snapshot. Layout is in the iOS rail menu when present and in the Filter sheet elsewhere. Django mounts shared month, Filter and List presentation through `mountHistoryFeed.jsx` and retains its responsive Grid through `HistoryFeed.web.jsx`. `history_views.py` supplies the same bounded model for initial HTML and in-place JSON requests. The browser uses its opaque sticky search bar. Expo’s floating search layouts own the scroll edge through their shell. `GroupedRow` groups the Genres value and disclosure together, with the same indicator size and gap used by the shared History select rows. The server template remains the fallback for the full page until an equivalent no-script path is approved.
 
 ## STATISTICS
