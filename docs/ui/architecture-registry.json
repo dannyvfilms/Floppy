@@ -5083,6 +5083,31 @@
   },
   "legacy": {},
   "logic": {
+    "frontend/ui/historyRecycling.js": {
+      "components": [
+        "ROWS_PER_BLOCK",
+        "itemsPerRow",
+        "recycledBlocks",
+        "blockSignature",
+        "blockCollapsed"
+      ],
+      "register": "HISTORY",
+      "purpose": "Block sizing and collapse rules for recycled History entries.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Recycling is app only; the web feed does not turn it on."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator, closed: one day of 160 videos, scrolled down and back in List with no gaps."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator or device."
+        }
+      }
+    },
     "frontend/ui/fieldLocks.js": {
       "components": [
         "useFieldLocks",
