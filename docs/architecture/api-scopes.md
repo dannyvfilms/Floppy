@@ -452,6 +452,7 @@ naming the provider and its settings path. Reads never write trackers.
 | `/api/v1/search/sources/` | GET | `catalog:read` |
 | `/api/v1/search/suggestions/` | GET | `catalog:read` |
 | `/api/v1/search/type/` | PUT | `catalog:write` |
+| `/api/v1/statistics/export/` | GET | `statistics:read` |
 | `/api/v1/statistics/featured-person/` | POST | `statistics:write` |
 | `/api/v1/statistics/overview/` | GET | `statistics:read` |
 | `/api/v1/statistics/preferences/` | GET PATCH | GET `statistics:read`; PATCH `statistics:write` |

@@ -57,6 +57,7 @@ function dateRangePicker(options = {}) {
     initialMediaTypeOptions = [],
     initialSelectedMediaTypes = "",
     refreshUrl = "",
+    exportUrl = "",
     cacheStatusUrl = "/api/cache-status/",
     compareModeUpdateUrl = "",
     mediaTypesUpdateUrl = "",
@@ -229,8 +230,23 @@ function dateRangePicker(options = {}) {
       }
     },
 
+    // The export covers the range and media filter on screen, so the toolbar
+    // asks for the address instead of rebuilding it from the page.
+    statisticsExportUrl(format) {
+      const url = new URL(exportUrl, window.location.origin);
+      url.searchParams.set("format", format);
+      url.searchParams.set("start-date", this.startDate);
+      url.searchParams.set("end-date", this.endDate);
+      if (this.isKnownPredefinedRange(this.selectedRange)) {
+        url.searchParams.set("range-name", this.selectedRange);
+      }
+      url.searchParams.set("media-type", StatsMediaMerge.formatMediaTypeParam(this.selectedMediaTypes));
+      return url.pathname + url.search;
+    },
+
     statisticsToolbarModel() {
       return {
+        exportUrl: exportUrl ? format => this.statisticsExportUrl(format) : null,
         model: {
           refreshing: this.refreshing,
           range: {
@@ -267,6 +283,20 @@ function dateRangePicker(options = {}) {
           apply: gettext("Apply Range"),
           refresh: gettext("Refresh statistics"),
           refreshing: gettext("Refreshing statistics"),
+          export: gettext("Share or export statistics"),
+          shareText: gettext("Share as Text"),
+          shareCsv: gettext("Share as CSV"),
+          previewText: gettext("Statistics as text"),
+          previewCsv: gettext("Statistics as CSV"),
+          copy: gettext("Copy"),
+          share: gettext("Share"),
+          download: gettext("Download"),
+          closePreview: gettext("Close"),
+          exporting: gettext("Preparing export…"),
+          copied: gettext("Copied to clipboard"),
+          downloaded: gettext("Download started"),
+          shared: gettext("Shared"),
+          exportFailed: gettext("The export could not be prepared. Try again."),
         },
       };
     },
