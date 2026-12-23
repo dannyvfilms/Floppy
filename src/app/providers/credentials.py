@@ -638,6 +638,30 @@ def current_user_scope(user):
         _current_user.reset(token)
 
 
+def publish_user(user):
+    """Set the request's user once authentication happens after the middleware.
+
+    Only call this inside ``current_user_scope`` (every request has one): its
+    reset is what clears the value again.
+    """
+    _current_user.set(user)
+
+
+@contextlib.contextmanager
+def user_id_scope(user_id):
+    """Open ``current_user_scope`` for a user id carried in a task message."""
+    from django.contrib.auth import get_user_model
+
+    user = get_user_model().objects.filter(pk=user_id).first() if user_id else None
+    with current_user_scope(user):
+        yield
+
+
+def active_user_id():
+    """Return the published user's id, to hand to a background task."""
+    return getattr(_current_user.get(), "pk", None)
+
+
 def _resolve_user(user):
     """Return the explicit user, else whichever the current request belongs to."""
     return user if user is not None else _current_user.get()
