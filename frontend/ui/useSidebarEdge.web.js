@@ -71,5 +71,6 @@ export function useSidebarEdge(host, label) {
 
   return { label, min: SIDEBAR_WIDTH.min, max: SIDEBAR_WIDTH.max, width,
     handlers: { onPointerDown: start, onPointerMove: move, onPointerUp: end, onPointerCancel: cancel,
-      onDoubleClick: () => change(SIDEBAR_WIDTH.standard), onKeyDown: key } };
+      // React Native Web's View drops onDoubleClick, so the second click of a pair resets the width.
+      onClick: event => { if (event.detail === 2) change(SIDEBAR_WIDTH.standard); }, onKeyDown: key } };
 }
