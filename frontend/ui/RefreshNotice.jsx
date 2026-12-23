@@ -37,7 +37,6 @@ const TONES = {
 
 function buttonPalette(colors) {
   return {
-    radius: colors.radiusSmall,
     surface: {
       background: colors.surfaceStrong,
       pressed: colors.surface,

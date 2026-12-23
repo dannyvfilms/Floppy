@@ -49,7 +49,7 @@ Two things this section is careful about:
                 <input type="hidden" name="conflict_id" value="{{ conflict.pk }}">
                 <input type="hidden" name="watched" value="true">
                 <button type="submit"
-                        class="px-3 py-1 text-xs rounded bg-indigo-600 hover:bg-indigo-500 text-white">
+                        class="px-3 py-1 text-xs ui-corner bg-indigo-600 hover:bg-indigo-500 text-white">
                   Watched
                 </button>
               </form>
@@ -58,7 +58,7 @@ Two things this section is careful about:
                 <input type="hidden" name="conflict_id" value="{{ conflict.pk }}">
                 <input type="hidden" name="watched" value="false">
                 <button type="submit"
-                        class="px-3 py-1 text-xs rounded bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text-secondary)]">
+                        class="px-3 py-1 text-xs ui-corner bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text-secondary)]">
                   Unwatched
                 </button>
               </form>
@@ -115,7 +115,7 @@ Two things this section is careful about:
               <input type="hidden" name="binding_id" value="{{ row.id }}">
               <input type="hidden" name="kill_switch" value="{% if row.kill_switch %}off{% else %}on{% endif %}">
               <button type="submit"
-                      class="px-3 py-1 text-xs rounded bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text-secondary)]">
+                      class="px-3 py-1 text-xs ui-corner bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text-secondary)]">
                 {% if row.kill_switch %}Resume{% else %}Pause{% endif %}
               </button>
             </form>

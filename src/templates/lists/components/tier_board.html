@@ -37,7 +37,7 @@
   <div class="mt-2 flex flex-wrap items-center gap-2">
   {% if can_edit %}
     <button type="button"
-            class="inline-flex h-10 items-center gap-2 rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 text-sm text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface-hover)] cursor-pointer"
+            class="inline-flex h-10 items-center gap-2 ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 text-sm text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface-hover)] cursor-pointer"
             x-show="tiers.length < maxTiers"
             @click="addTier()">
       {% include "app/icons/plus.svg" with classes="w-4 h-4" %}
@@ -45,7 +45,7 @@
     </button>
   {% endif %}
   <button type="button"
-          class="inline-flex h-10 items-center gap-2 rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 text-sm text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface-hover)] cursor-pointer"
+          class="inline-flex h-10 items-center gap-2 ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 text-sm text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface-hover)] cursor-pointer"
           x-show="canFill && unrankedCount > 0"
           x-cloak
           @click="fillFromRatings()">
@@ -55,7 +55,7 @@
   {% if user.is_authenticated %}
     <a href="{% url 'list_tier_export' custom_list.id %}"
        download
-       class="inline-flex h-10 items-center gap-2 rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 text-sm text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface-hover)]">
+       class="inline-flex h-10 items-center gap-2 ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 text-sm text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface-hover)]">
       {% include "app/icons/download.svg" with classes="w-4 h-4" %}
       {% translate "Export image" %}
     </a>
@@ -97,14 +97,14 @@
         <div class="flex flex-wrap gap-2">
           <template x-for="tier in tiers" :key="tier.id">
             <button type="button"
-                    class="h-9 min-w-9 rounded-md px-3 text-sm font-semibold cursor-pointer"
+                    class="h-9 min-w-9 ui-corner px-3 text-sm font-semibold cursor-pointer"
                     :class="moving && moving.tierId === tier.id ? 'ring-2 ring-indigo-500' : ''"
                     :style="`background: ${tier.color}; color: ${tier.ink}`"
                     x-text="tier.name"
                     @click="moveTo(tier.id)"></button>
           </template>
           <button type="button"
-                  class="h-9 rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-3 text-sm font-semibold cursor-pointer"
+                  class="h-9 ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-3 text-sm font-semibold cursor-pointer"
                   :class="moving && moving.tierId === '' ? 'ring-2 ring-indigo-500' : ''"
                   @click="moveTo('')">{% translate "Unranked" %}</button>
         </div>
@@ -147,23 +147,23 @@
         </div>
         <div class="flex flex-wrap gap-2" x-show="!editing.isNew">
           <button type="button"
-                  class="h-9 rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-3 text-sm cursor-pointer disabled:opacity-40"
+                  class="h-9 ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-3 text-sm cursor-pointer disabled:opacity-40"
                   :disabled="tiers[0].id === editing.id"
                   @click="shiftEditing(-1)">{% translate "Move up" %}</button>
           <button type="button"
-                  class="h-9 rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-3 text-sm cursor-pointer disabled:opacity-40"
+                  class="h-9 ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-3 text-sm cursor-pointer disabled:opacity-40"
                   :disabled="tiers[tiers.length - 1].id === editing.id"
                   @click="shiftEditing(1)">{% translate "Move down" %}</button>
         </div>
         <p class="text-sm text-[var(--color-error-text)]" x-show="error" x-text="error"></p>
         <div class="flex items-center justify-between gap-2">
           <button type="button"
-                  class="h-9 rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-error-text)] cursor-pointer"
+                  class="h-9 ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-error-text)] cursor-pointer"
                   x-show="!editing.isNew"
                   @click="deleteEditing()">{% translate "Delete tier" %}</button>
           <span x-show="editing.isNew"></span>
           <button type="button"
-                  class="h-9 rounded-md bg-indigo-600 px-4 text-sm text-white hover:bg-indigo-700 cursor-pointer"
+                  class="h-9 ui-corner bg-indigo-600 px-4 text-sm text-white hover:bg-indigo-700 cursor-pointer"
                   @click="saveEditing()">{% translate "Save" %}</button>
         </div>
       </div>

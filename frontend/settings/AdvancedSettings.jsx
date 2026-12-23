@@ -34,7 +34,6 @@ const defaultButtonPalette = {
   surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
   'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
   'ghost-danger': { background: 'transparent', pressed: 'rgba(220, 38, 38, 0.18)', hovered: 'rgba(220, 38, 38, 0.18)', text: '#f87171', border: 'transparent' },
-  radius: 6,
   focusStyle: {},
 };
 
@@ -218,7 +217,7 @@ export function LogsCard({
   icons = {},
 }) {
   const colors = useColors(palette);
-  const buttons = { ...defaultButtonPalette, ...buttonPalette, radius: buttonPalette.radius ?? colors.radius ?? defaultButtonPalette.radius };
+  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const copy = mergeLabels(defaultLabels.logs, labels);
   return <RowGroup title={copy.title} headingLevel={3} palette={colors} note={copy.intro}>
     <GroupBody>
@@ -267,7 +266,7 @@ export function ImageCacheCard({
   icons = {},
 }) {
   const colors = useColors(palette);
-  const buttons = { ...defaultButtonPalette, ...buttonPalette, radius: buttonPalette.radius ?? colors.radius ?? defaultButtonPalette.radius };
+  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const copy = mergeLabels(defaultLabels.imageCache, labels);
   const saved = configured === undefined ? Boolean(enabled) : Boolean(configured);
   const [draft, setDraft] = useState(saved);
@@ -348,7 +347,7 @@ export function CacheManagementCard({
   icons = {},
 }) {
   const colors = useColors(palette);
-  const buttons = { ...defaultButtonPalette, ...buttonPalette, radius: buttonPalette.radius ?? colors.radius ?? defaultButtonPalette.radius };
+  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const copy = mergeLabels(defaultLabels.cache, labels);
   const [pending, setPending] = useState('');
   const [confirmError, setConfirmError] = useState('');
@@ -409,7 +408,7 @@ export function ServerPortCard({
   icons = {},
 }) {
   const colors = useColors(palette);
-  const buttons = { ...defaultButtonPalette, ...buttonPalette, radius: buttonPalette.radius ?? colors.radius ?? defaultButtonPalette.radius };
+  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const copy = mergeLabels(defaultLabels.serverPort, labels);
   const [port, setPort] = useState(String(savedPort ?? configuredPort ?? defaultPort));
   const [formError, setFormError] = useState('');
