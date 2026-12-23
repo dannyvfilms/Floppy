@@ -6,7 +6,7 @@ from itertools import pairwise
 
 from dateutil.relativedelta import relativedelta
 from django.db.utils import OperationalError
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -17,7 +17,7 @@ from django.utils.timesince import timesince
 from django.utils.translation import gettext, gettext_noop
 from django.views.decorators.http import require_GET, require_POST
 
-from app import config, statistics_cache, stats_cast_crew
+from app import config, statistics_cache, statistics_export, stats_cast_crew
 from app import statistics as stats
 from app.log_safety import exception_summary
 from app.models import MediaTypes
@@ -1768,6 +1768,61 @@ def _queue_talent_fragment_refresh(
             user.id,
             exception_summary(error),
         )
+
+
+@require_GET
+def statistics_export_view(request):
+    """Text or CSV export of the selected range and media filter (#2316).
+
+    Takes the same ``range-name``, ``start-date``, ``end-date`` and
+    ``media-type`` values as the page. ``per-year=0`` leaves out the yearly
+    sections of a multi-year range; ``download=1`` sends the file as an
+    attachment instead of plain text for copying.
+    """
+    kind = request.GET.get("format", "text")
+    if kind not in ("text", "csv"):
+        return JsonResponse({"error": "format must be text or csv"}, status=400)
+    timeformat = "%Y-%m-%d"
+    today = timezone.localdate()
+    start_param = request.GET.get("start-date")
+    end_param = request.GET.get("end-date")
+    range_name = request.GET.get("range-name")
+    if not start_param and not end_param:
+        range_name = getattr(request.user, "statistics_default_range", None)
+        if range_name not in statistics_cache.PREDEFINED_RANGES:
+            range_name = "Last 12 Months"
+        start_param, end_param = _get_predefined_range_date_strings(
+            range_name, today, timeformat
+        )
+    if start_param == "all" and end_param == "all":
+        start = end = None
+    else:
+        start = _statistics_day_boundary(parse_date(start_param or ""))
+        end = _statistics_day_boundary(parse_date(end_param or ""), end_of_day=True)
+        if start is None or end is None:
+            return JsonResponse({"error": "Invalid date range"}, status=400)
+    if range_name not in statistics_cache.PREDEFINED_RANGES or (
+        _get_predefined_range_date_strings(range_name, today, timeformat)
+        != (start_param, end_param)
+    ):
+        range_name = _identify_predefined_range(start, end)
+    media_types = _normalize_statistics_media_types(
+        request.GET.get(
+            "media-type", getattr(request.user, "statistics_default_media_types", "")
+        ),
+        allowed=set(request.user.get_enabled_media_types())
+        | {MediaTypes.TV.value, MediaTypes.MOVIE.value,
+           MediaTypes.ANIME.value, MediaTypes.GAME.value},
+    )
+    name, content_type, body = statistics_export.build_document(
+        request.user, start, end, range_name, media_types, kind,
+        per_year=request.GET.get("per-year", "1") != "0",
+    )
+    response = HttpResponse(body, content_type=f"{content_type}; charset=utf-8")
+    if request.GET.get("download"):
+        response["Content-Disposition"] = f'attachment; filename="{name}"'
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 @require_POST

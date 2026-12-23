@@ -807,7 +807,7 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
             page = self.open_statistics(width, height=600)
             toolbar = page.get_by_test_id("stats-toolbar")
             buttons = toolbar.get_by_role("button").all()
-            self.assertEqual(len(buttons), 3)
+            self.assertEqual(len(buttons), 4)  # media, range, share, refresh
             positions = [button.bounding_box() for button in buttons]
             self.assertTrue(
                 all(abs(box["y"] - positions[0]["y"]) <= 1 for box in positions)
@@ -815,7 +815,7 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
             if width >= 768:
                 hero = page.get_by_test_id("stats-hero-count").bounding_box()
                 self.assertLess(positions[0]["y"], hero["y"] + hero["height"])
-            menu_names = ("media", "range")
+            menu_names = ("media", "range", "export")
             for name in menu_names:
                 with self.subTest(width=width, menu=name):
                     page.get_by_test_id(f"stats-{name}-trigger").click()

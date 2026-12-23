@@ -379,6 +379,7 @@
     initialEndDate: '{{ end_date_str|default:""|escapejs }}',
     initialCompareMode: '{{ selected_compare_mode|default:"previous_period"|escapejs }}',
     refreshUrl: '{% url "refresh_statistics" %}',
+    exportUrl: '{% url "statistics_export" %}',
     cacheStatusUrl: '{% url "cache_status" %}',
     compareModeUpdateUrl: '{% url "update_statistics_compare_mode" %}',
     mediaTypesUpdateUrl: '{% url "update_statistics_media_types" %}',
