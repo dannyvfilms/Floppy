@@ -6,6 +6,7 @@ import { useMobileGridLayout } from '../data/useMobileGridLayout';
 import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
 import { SheetBodyScrollView } from '../components/SheetHost';
 import { StatisticsView } from '../../../frontend/pages/StatisticsView';
+import { deliverExport, exportActions, exportOptions } from '../../../frontend/ui/statisticsExport';
 import { Screen } from '../components/Screen';
 import StatisticsMenu, { useStatisticsRail } from '../surfaces/StatisticsMenu';
 import StatisticsPreferencesTrigger from '../surfaces/StatisticsPreferencesTrigger';
@@ -273,6 +274,21 @@ export default function StatisticsScreen({ navigate, onBack }) {
 
   const comparisonModel = remote?.comparison && remote.comparison.rows ? remote.comparison : null;
 
+  // Share or export the range and media filter on screen. The server builds one
+  // document from the same snapshot as this page; the device only delivers it.
+  const exporter = useMemo(() => (server && remote?.range ? {
+    options: exportOptions(),
+    actions: exportActions(),
+    deliver: deliverExport,
+    load: async option => {
+      const info = remote.range;
+      return transport.loadExport({
+        rangeName: info.name || undefined, startDate: info.startDate, endDate: info.endDate,
+        mediaTypes: types, format: option.format,
+      });
+    },
+  } : undefined), [server, remote, transport, types]);
+
   function retry() {
     setReloadKey(value => value + 1);
   }
@@ -400,9 +416,9 @@ export default function StatisticsScreen({ navigate, onBack }) {
       model={model}
       ToolbarMenu={StatisticsMenu}
       renderToolbarControls={RailControls ? controls => <RailControls {...controls} onOpenPreferences={openPreferences} /> : undefined}
-      renderRankingSheet={({ open, title, subtitle, onClose, onDismissed, back, children, preserveScroll, snapPoints }) => <AdaptivePresentationSheet
+      renderRankingSheet={({ open, title, subtitle, onClose, onDismissed, back, children, actions, preserveScroll, snapPoints }) => <AdaptivePresentationSheet
         isPresented={open} onDismiss={onClose} onClose={onClose} onDismissed={onDismissed}
-        title={title} subtitle={subtitle} back={back} snapPoints={snapPoints}
+        title={title} subtitle={subtitle} back={back} actions={actions} snapPoints={snapPoints}
         containerColor={statisticsPalette.background} titleColor={statisticsPalette.text}
         subtitleColor={statisticsPalette.textMuted}>
         <SheetBodyScrollView testID="stats-ranking-scroll" navigation={preserveScroll} back={back}
@@ -424,6 +440,7 @@ export default function StatisticsScreen({ navigate, onBack }) {
       onChangeMediaTypes={changeMediaTypes}
       onCompareMode={changeCompare}
       onRefresh={refresh}
+      exporter={exporter}
       onActivityPreference={saveActivityChoice}
       onSelectHighlight={item => {
         if (item.person) navigate('People', { identity: item.person });
