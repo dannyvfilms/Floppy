@@ -25,6 +25,7 @@ from app.models import (
     Season,
 )
 from app.services.episode_scores import rate_episode
+from app.templatetags.derived_tv_ratings import derived_tv_rating
 from integrations.state.ratings import rating_edit
 from users import rating_scales
 
@@ -187,9 +188,11 @@ def detail_score_poll(request, media_type, instance_id):
 
     Ratings written through the API or a webhook have no open HTTP response
     to attach an OOB swap to, so the detail page polls this endpoint and
-    compares the displayed score with the stored one. An unchanged score
-    returns an empty response; a changed one re-renders the chip slot the
-    same way the detail page does, aggregation included.
+    compares the displayed score with the stored one. For TV and season
+    pages the episode-derived rating is compared as well, since episode
+    score writes only move that value. An unchanged score returns an empty
+    response; a changed one re-renders the chip slot the same way the
+    detail page does, aggregation included.
     """
     try:
         media = BasicMedia.objects.get_media(request.user, media_type, instance_id)
@@ -207,6 +210,10 @@ def detail_score_poll(request, media_type, instance_id):
             # of swapping on every poll.
             return HttpResponse()
 
+    # TV and season chips also show the rating derived from episode scores,
+    # so episode writes through the API are polled through this value too.
+    derived_raw = (request.GET.get("derived") or "").strip()
+
     item = media.item
     user_medias, current_instance = resolve_current_instance(
         request.user,
@@ -216,7 +223,16 @@ def detail_score_poll(request, media_type, instance_id):
         item_id=item.pk,
     )
     stored_score = current_instance.score if current_instance is not None else None
-    if stored_score == displayed_score:
+    stored_derived = ""
+    if media_type in {MediaTypes.TV.value, MediaTypes.SEASON.value}:
+        derived = derived_tv_rating(request.user, media_type, item)
+        if derived:
+            stored_derived = "{}|{}|{}".format(
+                derived["score"] or "",
+                derived["rated"],
+                derived["total"],
+            )
+    if stored_score == displayed_score and stored_derived == derived_raw:
         return HttpResponse()
 
     chip_html = render_to_string(

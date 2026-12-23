@@ -235,7 +235,7 @@
       <div id="detail-score-poll"
            hx-get="{% url 'detail_score_poll' media_type current_instance.id %}"
            hx-trigger="every 15s [!document.hidden], visibilitychange[!document.hidden] from:document"
-           hx-vals='js:{current: document.querySelector("[data-detail-score-slot]")?.dataset.score ?? ""}'
+           hx-vals='js:{current: document.querySelector("[data-detail-score-slot]")?.dataset.score ?? "", derived: document.querySelector("[data-detail-score-slot]")?.dataset.derived ?? ""}'
            hx-swap="none"></div>
     {% endif %}
 

@@ -5,7 +5,7 @@ from django.template.loader import render_to_string
 from django.test import TestCase
 from django.urls import reverse
 
-from app.models import Item, MediaTypes, Movie, Sources, Status
+from app.models import TV, Episode, Item, MediaTypes, Movie, Season, Sources, Status
 
 
 class DetailScorePollTests(TestCase):
@@ -165,3 +165,132 @@ class DetailScoreChipsPollDivTests(TestCase):
         html = self.render_chips(None, [])
 
         self.assertNotIn('id="detail-score-poll"', html)
+
+
+class DetailScorePollSeasonTests(TestCase):
+    """The poll also works for season pages (season rows share the show media_id)."""
+
+    def setUp(self):
+        """Log in and track a season rated 7."""
+        credentials = {"username": "season-poll-user", "password": "12345"}
+        self.user = get_user_model().objects.create_user(**credentials)
+        self.client.login(**credentials)
+        self.show_item = Item.objects.create(
+            media_id="1668",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Poll Show",
+        )
+        self.season_item = Item.objects.create(
+            media_id="1668",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.SEASON.value,
+            season_number=1,
+            title="Poll Show S1",
+        )
+        TV.objects.create(item=self.show_item, user=self.user, status=Status.IN_PROGRESS.value)
+        self.season = Season.objects.create(
+            item=self.season_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+            score=7,
+        )
+        self.url = reverse(
+            "detail_score_poll", args=[MediaTypes.SEASON.value, self.season.id]
+        )
+
+    def test_unchanged_season_score_returns_empty_response(self):
+        response = self.client.get(self.url, {"current": "7.0"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b"")
+
+    def test_changed_season_score_returns_oob_slot(self):
+        """A season rating written through the API swaps the season chip."""
+        self.season.score = 8
+        self.season.save()
+
+        response = self.client.get(self.url, {"current": "7.0"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'hx-swap-oob="outerHTML"')
+        self.assertContains(response, 'data-score="8.0"')
+
+
+class DetailScorePollDerivedRatingTests(TestCase):
+    """Episode score writes move the derived rating the TV/season chip shows."""
+
+    def setUp(self):
+        """Track a show, a season and one completed episode."""
+        credentials = {"username": "derived-poll-user", "password": "12345"}
+        self.user = get_user_model().objects.create_user(**credentials)
+        self.client.login(**credentials)
+        self.show_item = Item.objects.create(
+            media_id="1668",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Derived Show",
+        )
+        self.season_item = Item.objects.create(
+            media_id="1668",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.SEASON.value,
+            season_number=1,
+            title="Derived Show S1",
+        )
+        TV.objects.create(item=self.show_item, user=self.user, status=Status.IN_PROGRESS.value)
+        self.season = Season.objects.create(
+            item=self.season_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+        )
+        self.episode_item = Item.objects.create(
+            media_id="1668",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            season_number=1,
+            episode_number=1,
+            title="Derived Show S1E1",
+        )
+        self.url = reverse(
+            "detail_score_poll", args=[MediaTypes.SEASON.value, self.season.id]
+        )
+
+    def rate_episode(self, score):
+        """Write an episode rating as the API would."""
+        Episode.objects.create(
+            item=self.episode_item,
+            related_season=self.season,
+            status="Completed",
+            score=score,
+        )
+
+    def derived_value(self):
+        """The derived value the page would publish for the slot."""
+        from app.templatetags.derived_tv_ratings import derived_tv_rating
+
+        derived = derived_tv_rating(self.user, MediaTypes.SEASON.value, self.season_item)
+        return "{}|{}|{}".format(
+            derived["score"] or "", derived["rated"], derived["total"]
+        )
+
+    def test_episode_rating_swaps_the_derived_chip(self):
+        """An episode score written through the API reaches the season chip."""
+        self.rate_episode(8)
+
+        response = self.client.get(self.url, {"current": "", "derived": ""})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'hx-swap-oob="outerHTML"')
+        self.assertContains(response, 'data-derived="')
+
+    def test_unchanged_derived_rating_returns_empty_response(self):
+        """A poll whose derived value matches the stored one swaps nothing."""
+        self.rate_episode(8)
+
+        response = self.client.get(
+            self.url, {"current": "", "derived": self.derived_value()}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b"")
