@@ -286,6 +286,8 @@ test('retire the unused MusicView modal API while retaining live album and relat
   assert.deepEqual(controlDebt("export { DateEntryModal as Picker } from './MusicView.jsx'"), ['date']);
   assert.deepEqual(controlDebt("export * from './MusicView'"), ['tracking']);
   assert.deepEqual(controlDebt('const v=<Button tone="ghost" palette={palette}/>'), []);
+  for (const tone of ['ghost', 'text', 'text-quiet']) assert.deepEqual(controlDebt(`const v=<Button tone="${tone}"/>`), []);
+  assert.deepEqual(controlDebt('const v=<Button tone="loud"/>'), ['action']);
   assert.deepEqual(controlDebt('const v=<Button tone="purple" palette={palette}/>'), ['action']);
   const step = 'const v=<Pressable accessibilityRole="button" style={{backgroundColor:color}}/>';
   assert.deepEqual(controlDebt(step,'','frontend/ui/DateTimePicker.jsx'), []);
@@ -529,4 +531,14 @@ test('ui:inventory answers per file with canonical use, debt, replacement and pl
   const catalog = runNode('python3', ['scripts/expo_dashboard.py', '--worktree', '--catalog', '--family', 'action'], { encoding: 'utf8' });
   assert.match(catalog, /canonical\s+frontend\/ui\/Button\.jsx/);
   assert.match(catalog, /platform variant\s+frontend\/ui\/Button\.web\.jsx/);
+});
+
+test('a button that stops choosing its own look does not make its dialog a new one', () => {
+  const dialog = (save, cancel = 'tone="surface"') => `import { Modal } from 'react-native'; import { Button } from './Button';
+    const v = <Modal><Button label="Cancel" ${cancel} /><Button label="Save" ${save} /></Modal>;`;
+  const before = dialog('palette={buttons}', 'tone="surface" palette={buttons}');
+  assert.deepEqual(controlDebt(dialog(''), before), []);
+  assert.deepEqual(controlDebt(dialog('size="base"'), before), []);
+  assert.notDeepEqual(controlDebt(dialog('onPress={other}'), before), []);
+  assert.ok(controlDebt(dialog('tone="danger-solid"'), before).includes('confirmation'));
 });
