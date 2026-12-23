@@ -5778,6 +5778,27 @@
         }
       }
     },
+    "frontend/ui/buttonSize.js": {
+      "components": [
+        "buttonSize",
+        "TOUCH_TARGET"
+      ],
+      "register": "BUTTON",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium 1280 and 390 px touch (2026-12-22): buttons 32, 36 and 44 high; 44 px touch reach."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "iOS uses buttonSize.native.js."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Android uses buttonSize.native.js."
+        }
+      }
+    },
     "frontend/ui/separatorColor.js": {
       "components": [
         "systemSeparatorColor",
@@ -7878,6 +7899,52 @@
         "android": {
           "status": "unverified",
           "evidence": "Not used on Android."
+        }
+      }
+    },
+    "frontend/ui/buttonSize.web.js": {
+      "kind": "adapter",
+      "components": [
+        "buttonSize",
+        "TOUCH_TARGET"
+      ],
+      "register": "BUTTON",
+      "purpose": "Select the base button sizes for browsers.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Unit test only (scripts/buttonSize.test.mjs)."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "iOS uses buttonSize.native.js."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Android uses buttonSize.native.js."
+        }
+      }
+    },
+    "frontend/ui/buttonSize.native.js": {
+      "kind": "adapter",
+      "components": [
+        "buttonSize",
+        "TOUCH_TARGET"
+      ],
+      "register": "BUTTON",
+      "purpose": "Button heights and touch targets for iOS and Android.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): 36, 44 and 50 pt; a tap 3 pt above a 36 pt button activated it."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): 36 dp default; a tap 5 dp above a 36 dp button activated it."
         }
       }
     },

@@ -321,6 +321,7 @@ System theme resolution uses the React Native-supported `auto` override on iOS a
 
 ### BUTTON — Solid action button
 
+- 2026-12-22: `Button` owns its height and touch target on every platform (C-ACTION.2). The numbers are in `buttonSize` (`buttonSize.js`, `buttonSize.native.js`, `buttonSize.web.js`, exporting `buttonSize` and `TOUCH_TARGET`) and `controls.css`; `scripts/buttonSize.test.mjs` keeps them in step. A button that names no size is 36 high everywhere.
 - The shared React Button owns pending activation. After `busy` renders, both native and browser controls block further activation, retain their accessible name for string labels, and respect any independent disabled condition on completion. Browser links lose navigation while blocked. Consumers include ConfirmDialog, onboarding, preferences, history and setup flows. Keep a separate request guard for mutations that can race before the first render.
 - Chromium and Android API 35 repeated-input checks used a local counter. iOS Expo Go showed the pending state on iPhone 16 Pro and Duo cover. Adapter tests exercise disabled and restored handlers. No change to the server fallback retirement criteria or theme scale.
 
