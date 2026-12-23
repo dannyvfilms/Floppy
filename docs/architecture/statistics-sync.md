@@ -130,7 +130,7 @@ request a full sweep (imports, provider migrations, preference changes).
 ## The sync
 
 `statistics_sync_task(user_id)` runs `run_sync` on the background `celery`
-queue at `CELERY_TASK_PRIORITY_STATISTICS_SYNC = 1`: ahead of follow-up imports
+queue at `CELERY_TASK_PRIORITY_STATISTICS_SYNC = 2`: ahead of follow-up imports
 and backfills (3+) on that worker. Ordinary syncs are bulk derived work, so
 they never share the interactive worker's only slot with webhook scrobbles or a
 manual refresh. Urgent requests (a manual Refresh, a range that has never been
@@ -188,7 +188,7 @@ what to start: each finished range records its cost (`stats:sync:range_seconds`)
 and a task starts a further range only if it is expected to fit in what is left.
 The first range a task builds always runs, so a range dearer than a whole budget
 still gets a task of its own. At each slice and range boundary the sync also
-looks at the broker and yields when a webhook-priority (0) task is queued: the
+looks at the broker and yields when a webhook (0) or page refresh (1) is queued: the
 worker cannot be preempted, so this is how a background sync steps aside
 between slices while webhook work is waiting on the same SQLite writer. The
 worst case is therefore the budget plus one range.

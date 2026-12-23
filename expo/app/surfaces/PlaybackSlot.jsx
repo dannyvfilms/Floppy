@@ -19,6 +19,7 @@ const labels = {
   nowPlaying: 'Now Playing',
   playing: 'Playing',
   paused: 'Paused',
+  saving: 'Saving to your library',
   stale: 'Last updated',
   pauseCheckIn: 'Pause check-in',
   stopCheckIn: 'Stop check-in',
