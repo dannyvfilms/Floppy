@@ -10,14 +10,15 @@ import { TOUCH_TARGET } from './buttonSize';
  *
  * `glyph` draws a text mark instead of an icon. `toggled` sets aria-pressed on web; give an on/off
  * button a label that names the action (Pin, Unpin), which is what native screen readers read.
+ * `expanded` says whether the thing the button opens is open.
  *
  * Presentation only. The caller owns the intent, the busy state and the colours
  * (`palette.surface`, `surfaceHover`, `text`, `danger`, `focusStyle`).
  */
-export function IconButton({ icon, label, tone = 'default', busy = false, disabled = false, dimmed = false, size = 32, palette = {}, glyph, toggled, onPress, shape = 'round', iconSize = 16, style, hitSlop }) {
+export function IconButton({ icon, label, tone = 'default', busy = false, disabled = false, dimmed = false, size = 32, palette = {}, glyph, toggled, expanded, onPress, shape = 'round', iconSize = 16, style, hitSlop }) {
   const color = tone === 'danger' ? palette.danger : palette.text;
   return <Pressable accessibilityRole="button" accessibilityLabel={label}
-    accessibilityState={{ busy, disabled }} aria-busy={busy || undefined} aria-pressed={toggled}
+    accessibilityState={{ busy, disabled, expanded }} aria-expanded={expanded} aria-busy={busy || undefined} aria-pressed={toggled}
     hitSlop={hitSlop ?? (size < TOUCH_TARGET ? (TOUCH_TARGET - size) / 2 : undefined)} disabled={disabled} onPress={onPress}
     style={({ pressed, hovered, focused }) => [
       styles.button,

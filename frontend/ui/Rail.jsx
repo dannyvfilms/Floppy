@@ -221,7 +221,7 @@ export function Rail({
           {onTitlePress ? <Pressable accessibilityRole="link" accessibilityLabel={label}
             onPress={onTitlePress} onLayout={onGroupLayout} style={groupStyle}>{titleContent}</Pressable>
             : <View onLayout={onGroupLayout} style={groupStyle}>{titleContent}</View>}
-          {titleInfo ? <Tooltip label={titleInfo} text={titleInfo} placement="bottom"
+          {titleInfo ? <Tooltip label={titleInfo} text={titleInfo} placement="bottom" textSize={compact ? 16 : 18}
             palette={{ textSecondary: palette.textMuted }} /> : null}
           {summaryInline ? (onSort
             ? <Pressable accessibilityRole="button" accessibilityLabel={sortLabel || summaryInline}

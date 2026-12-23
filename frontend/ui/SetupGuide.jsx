@@ -228,7 +228,7 @@ export function SetupGuide({
       <Text style={[styles.body, { color: colors.textSecondary }]}>{guide.warning.text}</Text>
     </View> : null}
     {guide.badge?.summary ? <View style={styles.statusRow}>
-      {guide.badge.tooltip ? <Tooltip label={guide.badge.label} text={guide.badge.tooltip} palette={colors} /> : null}
+      {guide.badge.tooltip ? <Tooltip label={guide.badge.label} text={guide.badge.tooltip} textSize={12} palette={colors} /> : null}
       <Text style={[styles.small, { color: colors.textMuted }]}>{guide.badge.summary}</Text>
     </View> : null}
     {guide.primary ? <CopyValue name={guide.primary.label} value={copy[guide.primary.key] || ''}

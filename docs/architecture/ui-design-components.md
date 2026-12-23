@@ -440,6 +440,7 @@ current 24-radius native grouped container is the iOS 26 large-inset look; keep 
 
 - Use: any glyph, icon button or icon slot.
 - Must: a help or info trigger is clearly visible on light and dark surfaces (circle and letter in `textSecondary`).
+- Must: an info icon beside text is no taller than that text's capitals and centred on them (F-ICON.2). Use `Tooltip` with `textSize`, never a fixed size.
 - Must: platform chrome glyphs (back, share, overflow, close, disclosure) follow F-PLAT.4; content icons are shared.
 - Must: an actionable icon has an accessible label; a status icon is paired with text or a label.
 - Default: icons take the colour of their text; sizes per F-ICON.2.
@@ -461,6 +462,7 @@ current 24-radius native grouped container is the iOS 26 large-inset look; keep 
 | Context | Glyph | Slot / target |
 | --- | --- | --- |
 | Inline with `meta` / `caption` | 14 | none |
+| Info icon beside a heading, label or caption | text size minus 4, at least 12 (`infoIconSize`) | 24 px web, 44 pt iOS, 48 dp Android, without moving the text |
 | In `sm` button, chip, badge | 16 | label height |
 | In `md`/`lg` button, row leading, menu item | 20 | 24 slot |
 | Toolbar / app bar icon button | 24 | 44 pt iOS, 48 dp Android, 36–40 px web |
@@ -472,7 +474,8 @@ current 24-radius native grouped container is the iOS 26 large-inset look; keep 
   colour), provider logos (brand).
 - Optical alignment: centre the glyph on the **cap height** of the adjacent label, not
   the line box. With a 20 icon and a 14/20 label, `alignItems: 'center'` is correct;
-  with multiline labels, align to the first line (top + 2).
+  with multiline labels, align to the first line (top + 2). In a row that aligns its text on the
+  baseline, the icon still centres itself (`alignSelf: 'center'`); it never sits on the baseline.
 - The text-glyph fallback in `Icon.jsx` (first letter) is an error state, not a design;
   a frame showing it fails review.
 

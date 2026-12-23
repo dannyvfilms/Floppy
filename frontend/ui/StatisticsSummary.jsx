@@ -204,9 +204,9 @@ export function StatisticsHero({ model, labels, palette }) {
         {copy.vs} {comparison.periodLabel}
       </Text>
       {comparison.details ? <View>
-        <Tooltip label={copy.showComparisonTotals} text={comparison.details}
-          trigger={<Icon spec={actionIcons.info} size={12} color={colors.textMuted} />}
+        <Tooltip label={copy.showComparisonTotals} text={comparison.details} textSize={12}
           palette={{
+            triggerText: colors.textMuted,
             bubbleBackground: colors.surfaceStrong,
             bubbleBorder: colors.border,
             bubbleText: colors.text,

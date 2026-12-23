@@ -5895,6 +5895,26 @@
         }
       }
     },
+    "frontend/ui/infoIconSize.js": {
+      "components": [
+        "infoIconSize"
+      ],
+      "register": "CONTROL-KIT",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Pure size rule; see Tooltip."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Pure size rule; see Tooltip."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Pure size rule; see Tooltip."
+        }
+      }
+    },
     "frontend/ui/buttonSize.js": {
       "components": [
         "buttonSize",
