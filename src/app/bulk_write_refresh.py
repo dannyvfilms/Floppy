@@ -647,6 +647,16 @@ BULK_WRITE_SITES = {
         "YamtrackImporter._apply_status_overrides",
         TV,
     ): (IMPORTER),
+    (
+        "integrations/imports/yamtrack.py",
+        "YamtrackImporter._restore_backup_dates",
+        UNKNOWN,
+    ): IMPORTER,
+    (
+        "integrations/imports/yamtrack.py",
+        "YamtrackImporter._restore_tracker_date_added",
+        UNKNOWN,
+    ): IMPORTER,
     ("app/services/youtube_duration.py", "reconcile_days", "VideoPlay"): Refresh(
         changes="Persist YouTube play duration estimates and evidence.",
         view_caches="Cleared by the batched media change handler.",

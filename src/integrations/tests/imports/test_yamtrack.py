@@ -1514,3 +1514,89 @@ class ImportYamtrackMediaIdValidation(TestCase):
         mock_search.assert_not_called()
         movie = Movie.objects.get(user=self.user)
         self.assertEqual(movie.item.media_id, "603")
+
+
+class BackupTrackingDatesTests(TestCase):
+    """A restored backup keeps when each title was added and last played."""
+
+    ADDED = datetime(2019, 3, 4, 12, 0, tzinfo=UTC)
+    PLAYED = datetime(2020, 5, 6, 20, 0, tzinfo=UTC)
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="dates")
+
+    def restore(self, mode="new", **values):
+        row = {
+            "media_id": "949", "source": "tmdb", "media_type": "movie",
+            "title": "Heat", "image": "https://example.org/heat.jpg",
+            "season_number": "", "episode_number": "", "score": "",
+            "status": "Completed", "notes": "", "start_date": "",
+            "end_date": "", "progress": "1", **values,
+        }
+        data = StringIO()
+        writer = DictWriter(data, row)
+        writer.writeheader()
+        writer.writerow(row)
+        yamtrack.importer(BytesIO(data.getvalue().encode()), self.user, mode)
+        return Movie.objects.filter(user=self.user).order_by("-pk").first()
+
+    def test_restores_date_added_and_last_played(self):
+        later = datetime(2021, 1, 2, 3, 0, tzinfo=UTC)
+        for mode in ("new", "overwrite"):
+            with self.subTest(mode=mode):
+                movie = self.restore(
+                    mode,
+                    created_at=self.ADDED.isoformat(),
+                    progressed_at=later.isoformat(),
+                    end_date=self.PLAYED.isoformat(),
+                )
+                self.assertEqual(
+                    (movie.created_at, movie.progressed_at), (self.ADDED, later),
+                )
+
+    def test_last_played_falls_back_to_the_watch_date(self):
+        movie = self.restore(end_date=self.PLAYED.isoformat())
+
+        self.assertEqual(movie.progressed_at, self.PLAYED)
+
+    def test_missing_or_impossible_date_added_keeps_the_import_time(self):
+        for value in ("", "2019-13-45T00:00:00+00:00", "yesterday"):
+            with self.subTest(value=value):
+                movie = self.restore("overwrite", created_at=value)
+
+                self.assertGreater(movie.created_at, self.PLAYED)
+
+    def test_existing_show_keeps_its_date_added(self):
+        item = Item.objects.create(
+            media_id="1396", source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value, title="Breaking Bad",
+            image="https://example.org/bb.jpg",
+        )
+        TV.objects.bulk_create(
+            [TV(item=item, user=self.user, status=Status.IN_PROGRESS.value)],
+        )
+        before = TV.objects.get(user=self.user).created_at
+
+        self.restore(
+            media_id="1396", media_type="tv", title="Breaking Bad",
+            created_at=self.ADDED.isoformat(),
+        )
+
+        self.assertEqual(TV.objects.get(user=self.user).created_at, before)
+
+    def test_restores_followed_artist_and_album_date_added(self):
+        artist = Artist.objects.create(name="Artist", musicbrainz_id="artist-1")
+        Album.objects.create(
+            title="Album", artist=artist, musicbrainz_release_group_id="album-1",
+        )
+        for media_id, media_type, model in (
+            ("artist-1", "music_artist", ArtistTracker),
+            ("album-1", "music_album", AlbumTracker),
+        ):
+            with self.subTest(media_type=media_type):
+                self.restore(
+                    media_id=media_id, source="musicbrainz", media_type=media_type,
+                    created_at=self.ADDED.isoformat(),
+                )
+
+                self.assertEqual(model.objects.get(user=self.user).created_at, self.ADDED)
