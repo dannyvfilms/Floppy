@@ -1264,13 +1264,13 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
           menu={canEdit ? [
             ...(!isSmart ? [{ key: 'add', label: 'Add Item', onPress: () => openAddFlow('add') }] : []),
             ...(list.canRecommend ? [{ key: 'addRecommendation', label: 'Add Recommendation', onPress: () => openRecommendations({ submitFlow: true }) }] : []),
+            { key: 'cover', label: 'Change Cover', onPress: () => setCoverOpen(true) },
             { key: 'edit', label: 'Edit List', onPress: openEditForm },
             ...(isSmart && !rulesEditing ? [{ key: 'editSmart', label: 'Edit Smart Rules', onPress: () => {
               setDraftRules(smartRules);
               setRuleState('idle');
               setRulesEditing(true);
             } }] : []),
-            { key: 'cover', label: 'Change Cover', onPress: () => setCoverOpen(true) },
             { key: 'export', label: 'Export CSV', onPress: exportCsv },
             { key: 'activity', label: 'List Activity', onPress: openActivity },
             ...(pinState.scope ? [{ key: 'pin', label: pinState.pins.some(item => String(item.id) === String(list.id)) ? 'Unpin from Sidebar' : 'Pin to Sidebar', onPress: togglePin }] : []),
