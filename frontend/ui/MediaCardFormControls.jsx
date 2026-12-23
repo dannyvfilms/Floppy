@@ -29,18 +29,22 @@ function resolvePalette(palette) {
 
 // Editors own validation and effects. Tracking, nested editors and confirmation
 // steps share the same placement and scale, including when only Add is shown.
-export function EditorActions({ label, cancelLabel, onCancel, onSubmit, busy = false, disabled = false, destructive = false, palette: suppliedPalette }) {
+export function EditorActions({ label, cancelLabel, onCancel, onSubmit, busy = false, disabled = false, destructive = false, align = 'stretch', pendingLabel, palette: suppliedPalette }) {
   const palette = resolvePalette(suppliedPalette);
-  return <View style={styles.editorActions}>
-    {onCancel ? <View style={styles.actionSlot}>
-      <Button label={cancelLabel} tone="ghost" size="lg" width="full" disabled={busy}
+  // `end` is the web dialog footer (A-EDITOR): natural widths, right-aligned, the primary rightmost.
+  const end = align === 'end';
+  const size = end ? undefined : 'lg';
+  const width = end ? 'auto' : 'full';
+  return <View style={[styles.editorActions, end && styles.editorActionsEnd]}>
+    {onCancel ? <View style={end ? undefined : styles.actionSlot}>
+      <Button label={cancelLabel} tone="ghost" size={size} width={width} disabled={busy}
         onPress={onCancel} palette={{ ...palette, ghost: {
           background: 'transparent', pressed: palette.surfaceStrong, hovered: palette.surfaceStrong,
-          text: palette.textSecondary, border: palette.border,
+          text: palette.textSecondary, border: end ? 'transparent' : palette.border,
         } }} />
     </View> : null}
-    <View style={styles.actionSlot}>
-      <Button label={label} tone={destructive ? 'danger-solid' : 'primary'} size="lg" width="full"
+    <View style={end ? undefined : styles.actionSlot}>
+      <Button label={label} pendingLabel={pendingLabel} tone={destructive ? 'danger-solid' : 'primary'} size={size} width={width}
         palette={palette} busy={busy} disabled={busy || disabled} onPress={onSubmit} />
     </View>
   </View>;
@@ -168,6 +172,7 @@ export function FormError({ message, palette }) {
 
 const styles = StyleSheet.create({
   editorActions: { flexDirection: 'row', width: '100%', gap: 8, paddingTop: 12, paddingBottom: 8 },
+  editorActionsEnd: { justifyContent: 'flex-end', alignItems: 'center', gap: 8, width: '100%' },
   actionSlot: { flex: 1, minWidth: 0 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 4 },
   headerTitle: { flexShrink: 1 },
