@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
 from django.core.cache import cache
+from django.test import override_settings
 from django.urls import reverse
 
 from api.tests.base import FloppyApiTestCase
@@ -15,6 +16,7 @@ def when(day):
     return datetime(2026, 5, day, 15, tzinfo=UTC)
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class MovieHistoryTimelineTests(FloppyApiTestCase):
     def setUp(self):
         super().setUp()
