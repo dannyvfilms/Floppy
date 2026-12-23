@@ -183,7 +183,7 @@ function ShellWithRail({ open, onToggle, sidebar, search, children, palette, has
         ? <MenuLayout {...menu} />
         : <MenuLayout {...menu} division={division} />}
       </View>
-      <RailModalHost />
+      <RailModalHost fill />
       {!systemBar && canGoBack ? <EdgeSwipeBack onBack={onBack} /> : null}
     </View>
   </>;
