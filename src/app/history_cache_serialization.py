@@ -126,6 +126,7 @@ def _merge_sittings(sittings):
     start = ordered[0]["time_range_display"].split("–")[0]  # noqa: RUF001
     end = ordered[-1]["time_range_display"].split("–")[-1]  # noqa: RUF001
     card["time_range_display"] = f"{start}–{end}"  # noqa: RUF001 - time range
+    card["session_count"] = len(ordered)
     return card
 
 

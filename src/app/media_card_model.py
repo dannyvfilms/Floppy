@@ -572,8 +572,15 @@ def _history_info_parts(entry, media_type, history_mode, user):
             {"text": _safe(entry, "date_range_display"), "muted": True},
         ]
     if media_type in {MediaTypes.MOVIE.value, MediaTypes.PODCAST.value}:
+        count_text = _plays_text(plays)
+        # A sitting is a listening session; "plays" means completions.
+        if media_type == MediaTypes.PODCAST.value and _safe(entry, "time_range_display"):
+            sessions = _safe(entry, "session_count") or 1
+            count_text = ngettext("%(count)s session", "%(count)s sessions", sessions) % {
+                "count": sessions,
+            }
         return [
-            {"text": _plays_text(plays), "link": True},
+            {"text": count_text, "link": True},
             # A podcast sitting says from when to when it was heard.
             {
                 "text": _safe(entry, "time_range_display") or when(played, user),

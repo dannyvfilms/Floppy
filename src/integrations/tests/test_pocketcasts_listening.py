@@ -11,6 +11,7 @@ from app import (
     history_cache,
     history_cache_serialization,
     history_views,
+    media_card_model,
     statistics_day_builder,
 )
 from app.models import (
@@ -152,6 +153,11 @@ class PocketCastsListeningTests(TestCase):
             cached, group_music=True
         )["entries"]
         self.assertEqual([e["runtime_minutes"] for e in grid], [34])
+        self.assertEqual([e["session_count"] for e in grid], [2])
+        parts = media_card_model._history_info_parts(
+            grid[0], "podcast", "activity", self.user
+        )
+        self.assertEqual(parts[0]["text"], "2 sessions")
         sittings = history_cache_serialization._deserialize_history_day(cached)
         request = RequestFactory().get("/history", {"layout": "list"})
         request.user = self.user

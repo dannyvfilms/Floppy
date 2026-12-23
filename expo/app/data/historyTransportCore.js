@@ -199,6 +199,8 @@ function mapEntries(day, dayIndex) {
       musicGrouped: Boolean(entry.music_grouped),
       // From when to when a podcast sitting was heard.
       timeRange: mediaType === 'podcast' ? entry.time_range_display || '' : '',
+      // Listening sessions on this card; "plays" means completions.
+      sessionCount: mediaType === 'podcast' && entry.time_range_display ? entry.session_count || 1 : 0,
       playCount: entry.play_count || 1,
       subtitle: entry.music_grouped
         ? entry.time_range_display || ''

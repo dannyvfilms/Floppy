@@ -79,6 +79,7 @@ function decorate(days, mode, captions) {
       const base = mode === 'release'
         ? { ...entry, verb: 'Released', when: formatUserDate(entry.date), canViewActivity: false, canEdit: false, canDelete: false }
         : entry.musicGrouped ? { ...entry, verb: '', when: '' }
+        : entry.sessionCount ? { ...entry, verb: `${entry.sessionCount} ${entry.sessionCount === 1 ? 'session' : 'sessions'}`, when: entry.timeRange }
         : { ...entry, when: formatUserDate(entry.whenValue || entry.date) };
       return captions ? base : { ...base, verb: '', when: '' };
     }),
