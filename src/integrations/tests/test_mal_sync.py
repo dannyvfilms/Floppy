@@ -8,7 +8,6 @@ from urllib.parse import parse_qs, urlparse
 import requests
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.core.cache import cache
 from django.db import connection
 from django.test import TestCase, TransactionTestCase, override_settings, tag
@@ -29,6 +28,7 @@ from app.models import (
     Status,
 )
 from app.providers.services import ProviderAPIError
+from app.tests.live_server import SerialStaticLiveServerTestCase
 from integrations import mal_sync, tasks
 from integrations.imports.helpers import decrypt
 from integrations.models import MALAccount
@@ -3774,7 +3774,7 @@ class MALSyncFiltersView(TestCase):
 
 
 @tag("slow", "playwright")
-class MALSyncReportBrowser(StaticLiveServerTestCase):
+class MALSyncReportBrowser(SerialStaticLiveServerTestCase):
     """The saved report remains visible when polling fails, including on reload."""
 
     def test_report_survives_reload_on_desktop_and_mobile(self):
