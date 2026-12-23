@@ -1037,6 +1037,7 @@ class SliceBoundTests(StatisticsSyncTestCase):
         self.assertNotIn("slowest_range=-", line)
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class HighlightHistoryDayTests(StatisticsSyncTestCase):
     def test_a_day_built_for_a_highlight_is_kept_for_the_next_range(self):
         from app import history_cache_day_builder
