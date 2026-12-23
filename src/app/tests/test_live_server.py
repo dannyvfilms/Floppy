@@ -1,4 +1,5 @@
 import http.client
+import socket
 import threading
 from unittest.mock import patch
 
@@ -10,6 +11,19 @@ from app.tests.live_server import (
     SerialStaticLiveServerTestCase,
     SerialWSGIServer,
 )
+
+
+class SerialLiveServerAddressTests(SimpleTestCase):
+    def test_browsers_only_dial_the_address_the_server_listens_on(self):
+        """An address with no listener lets a browser socket connect to itself."""
+        host = SerialStaticLiveServerTestCase.host
+        server = SerialWSGIServer(
+            (host, 0), SerialRequestHandler, allow_reuse_address=False
+        )
+        self.addCleanup(server.server_close)
+        address, port = server.server_address
+        dialled = {info[4][0] for info in socket.getaddrinfo(host, port)}
+        self.assertEqual(dialled, {address})
 
 
 class SerialLiveServerTeardownLockTests(SimpleTestCase):
