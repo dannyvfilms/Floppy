@@ -1,5 +1,5 @@
 import React from 'react';
-import { Platform, Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { MarkdownPreview } from './MarkdownPreview';
 import { ExpandableRow, RowGroup, GroupedRow } from './GroupedRows';
 import { Button } from './Button';
@@ -15,8 +15,8 @@ import { TextField } from './TextField';
 const unbroken = text => String(text).split(/( [–·] )/)
   .map((part, index) => (index % 2 ? `\u00a0${part.trim()} ` : part.length < 20 ? part.replace(/ /g, '\u00a0') : part)).join('');
 
-function Value({ value, palette, onOpenLink, onOpenPerson }) {
-  const text = <Text style={[styles.factValue, styles.endText, { color: palette.textSecondary }]}>{unbroken(value.text)}</Text>;
+function Value({ value, palette, onOpenLink, onOpenPerson, variant }) {
+  const text = <Text style={[styles.factValue, variant === 'web' && styles.factValueWeb, styles.endText, { color: palette.textSecondary }]}>{unbroken(value.text)}</Text>;
   // Native apps open a person in their own screen; the browser follows the href.
   const open = value.identity && onOpenPerson ? () => onOpenPerson(value.identity)
     : value.href && onOpenLink ? () => onOpenLink(value.href, value.identity) : null;
@@ -83,7 +83,7 @@ export function DetailMetadata({ facts = [], title = 'Details', emptyLabel = 'No
         palette={palette} multiline>
         <View style={styles.factValues}>
           {(fact.values || []).map((value, index) => <Value key={`${fact.key}-${index}`} value={value}
-            palette={palette} onOpenLink={onOpenLink} onOpenPerson={onOpenPerson} />)}
+            palette={palette} variant={variant} onOpenLink={onOpenLink} onOpenPerson={onOpenPerson} />)}
         </View>
       </GroupedRow>) : <GroupedRow key="empty" icon={actionIcons.info} label={emptyLabel} palette={palette} />}
     </RowGroup> : null}
@@ -363,8 +363,9 @@ const styles = StyleSheet.create({
   factValues: { flexShrink: 1, alignItems: 'flex-end', gap: 2 },
   endText: { textAlign: 'right' },
   // Matches the grouped rows' trailing value size (GroupedRow).
+  factValue: { fontSize: 16, lineHeight: 22 },
   // The website's sidebar is narrow and uses the web secondary size (F-TYPE); phones keep theirs.
-  factValue: { fontSize: Platform.OS === 'web' ? 14 : 16, lineHeight: 22 },
+  factValueWeb: { fontSize: 14 },
   historyNotes: { paddingVertical: 12 },
   value: { fontSize: 14, lineHeight: 20 },
   providers: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },

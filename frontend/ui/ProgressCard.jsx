@@ -35,7 +35,7 @@ export function ProgressCard({ model, labels, palette, onOpen, variant }) {
         borderColor: detail ? (colors.watchedBorder || colors.surfaceBorder) : colors.surfaceBorder,
         backgroundColor: pressed ? colors.surfaceHover : detail ? (colors.watchedBg || colors.surface) : colors.surface,
       }, focused && colors.focusStyle]}>
-      <Text style={[styles.title, detail ? styles.detailTitle : null, { color: colors.text }]}>{text.yourProgress}
+      <Text style={[styles.title, { color: colors.text }]}>{text.yourProgress}
         {subtitle ? <Text style={[styles.subtitle, { color: colors.textSecondary }]}>  {subtitle}</Text> : null}
       </Text>
       <View style={styles.barRow}>
@@ -65,8 +65,7 @@ const styles = StyleSheet.create({
   card: { gap: 14, width: '100%', borderWidth: 1, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 16 },
   detailCard: { height: 375 / 4, gap: 8 },
   detailValue: { fontSize: 18, fontWeight: '600' },
-  detailTitle: { fontSize: 18, lineHeight: 24 },
-  title: { fontSize: 14, fontWeight: '600' },
+  title: { fontSize: 18, lineHeight: 24, fontWeight: '600' },
   subtitle: { fontSize: 12, fontWeight: '500' },
   value: { fontSize: 20, fontWeight: '700' },
   barRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
