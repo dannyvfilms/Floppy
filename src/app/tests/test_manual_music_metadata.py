@@ -6,6 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from api.tests.base import FloppyApiTestCase
+from app import custom_metadata
 from app.models import (
     Album,
     Artist,
@@ -68,6 +69,30 @@ class ManualMusicMetadataTests(TestCase):
             data,
             follow=True,
         )
+
+    def test_the_editor_shows_the_current_catalog_links(self):
+        self._relink()
+
+        payload = custom_metadata.editor_payload(self.item, self.user)
+
+        values = {field["name"]: field["value"] for field in payload["fields"]}
+        self.assertEqual(values["artist_name"], "Corrected Artist")
+        self.assertEqual(values["album_title"], "Corrected Album")
+        self.assertEqual(values["track_number"], "2")
+
+    def test_a_provider_track_does_not_offer_catalog_links(self):
+        item = Item.objects.create(
+            media_id="provider-track",
+            source=Sources.MUSICBRAINZ.value,
+            media_type=MediaTypes.MUSIC.value,
+            title="Provider Song",
+        )
+
+        payload = custom_metadata.editor_payload(item, self.user)
+
+        names = {field["name"] for field in payload["fields"]}
+        self.assertIn("title", names)
+        self.assertFalse(names & custom_metadata.MUSIC_RELATION_FIELDS)
 
     def test_relink_attaches_artist_album_and_track_in_place(self):
         response = self._relink()
