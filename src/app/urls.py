@@ -176,6 +176,11 @@ urlpatterns = [
         name="update_media_score",
     ),
     path(
+        "score-poll/<media_type:media_type>/<int:instance_id>",
+        views.detail_score_poll,
+        name="detail_score_poll",
+    ),
+    path(
         "update-episode-score/<int:season_id>/<int:episode_number>",
         views.update_episode_score,
         name="update_episode_score",

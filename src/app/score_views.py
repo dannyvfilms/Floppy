@@ -10,10 +10,11 @@ from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonRespo
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
 from django.urls import reverse
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from app import history_cache
 from app.card_events import add_card_update
+from app.media_details_views import resolve_current_instance
 from app.models import (
     Album,
     BasicMedia,
@@ -177,6 +178,64 @@ def update_media_score(request, media_type, instance_id):
         media,
         request.user,
     )
+
+
+@login_required
+@require_GET
+def detail_score_poll(request, media_type, instance_id):
+    """Push an OOB score chip update when the rating changed outside this page.
+
+    Ratings written through the API or a webhook have no open HTTP response
+    to attach an OOB swap to, so the detail page polls this endpoint and
+    compares the displayed score with the stored one. An unchanged score
+    returns an empty response; a changed one re-renders the chip slot the
+    same way the detail page does, aggregation included.
+    """
+    try:
+        media = BasicMedia.objects.get_media(request.user, media_type, instance_id)
+    except ObjectDoesNotExist as error:
+        raise Http404 from error
+
+    current_raw = (request.GET.get("current") or "").strip()
+    if current_raw in {"", "null"}:
+        displayed_score = None
+    else:
+        try:
+            displayed_score = Decimal(current_raw)
+        except InvalidOperation:
+            # An unparseable value can never be compared; stay silent instead
+            # of swapping on every poll.
+            return HttpResponse()
+
+    item = media.item
+    user_medias, current_instance = resolve_current_instance(
+        request.user,
+        item.media_id,
+        media_type,
+        item.source,
+        item_id=item.pk,
+    )
+    stored_score = current_instance.score if current_instance is not None else None
+    if stored_score == displayed_score:
+        return HttpResponse()
+
+    chip_html = render_to_string(
+        "app/components/detail_score_chip_slot.html",
+        {
+            "media": item,
+            "current_instance": current_instance,
+            "media_type": media_type,
+            "user": request.user,
+            "user_medias": user_medias,
+            "public_view": False,
+            "csrf_token": request.META.get("CSRF_COOKIE", ""),
+            "score_chip_slot_oob": True,
+        },
+        request=request,
+    )
+    response = HttpResponse(chip_html)
+    response["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return response
 
 
 @require_POST

@@ -70,6 +70,7 @@ _POLL_URL_NAMES = frozenset(
         "api_playback_home_cards",
         "api_playback_now_playing",
         "bulk_show_plays_status",
+        "detail_score_poll",
         "episode_history_poll",
         "home_rows_artwork_refresh",
         "import_data_activity",

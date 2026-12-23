@@ -1,5 +1,7 @@
-{% load derived_tv_ratings %}
+{% load derived_tv_ratings l10n %}
 <div id="detail-score-chip-slot-{{ media_type }}-{{ media.media_id }}-{{ media.source }}"
+     data-detail-score-slot
+     data-score="{% if current_instance and current_instance.score is not None %}{% localize off %}{{ current_instance.score }}{% endlocalize %}{% endif %}"
      {% if score_chip_slot_oob %}hx-swap-oob="outerHTML"{% endif %}>
   {% if media_type == "tv" or media_type == "season" %}
     {% if not public_view|default:False %}
