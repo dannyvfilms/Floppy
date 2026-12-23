@@ -1002,13 +1002,13 @@ def _album_collection_rows(metadata, track_count):
     values = (
         (
             "tracks",
-            gettext("Collected tracks"),
+            gettext("Tracks"),
             f"{metadata['collected_count']}/{track_count}",
         ),
-        ("audio_codec", gettext("Audio codec"), metadata.get("audio_codec")),
+        ("audio_codec", gettext("Codec"), metadata.get("audio_codec")),
         ("audio_channels", gettext("Channels"), metadata.get("audio_channels")),
         ("bitrate", gettext("Bitrate"), metadata.get("bitrate")),
-        ("media_type", gettext("Media type"), media_type and media_type.title()),
+        ("media_type", gettext("Media"), media_type and media_type.title()),
     )
     return [
         {"key": key, "label": label, "value": str(value)}
