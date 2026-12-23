@@ -105,7 +105,8 @@ test('an agreement chart names both sides at your most common rating', () => {
   const html = ui.renderToStaticMarkup(ui.createElement(ui.RatingSpread, {
     title: 'Movies', others: 'Audiences', palette, scale: { max: 5 }, yours: spread([8, 5], [6, 1]), theirs: spread([8, 2], [7, 4]),
   }));
-  assert.match(html, /Around 4</);
-  assert.match(html, /You 5/);
-  assert.match(html, /Audiences 2/);
+  assert.match(html, /4 \/ 5</);
+  assert.match(html, /Your most common rating, with 5 titles\./);
+  assert.match(html, />You</);
+  assert.match(html, />Audiences</);
 });
