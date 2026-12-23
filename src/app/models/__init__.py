@@ -138,6 +138,7 @@ from app.models.watch_state import (
     WatchStateSequence,
     calculate_state_digest,
 )
+from app.models.watch_together import SharedWatch, TrustedWatcher
 
 __all__ = [
     "CREDITS_BACKFILL_VERSION",
@@ -230,6 +231,7 @@ __all__ = [
     "RewatchAlreadyCompleteError",
     "RewatchCancellation",
     "Season",
+    "SharedWatch",
     "Sources",
     "StatisticsDirtyDay",
     "StatisticsSnapshot",
@@ -238,6 +240,7 @@ __all__ = [
     "Studio",
     "Tag",
     "Track",
+    "TrustedWatcher",
     "UserProviderCredential",
     "Video",
     "VideoGameLink",
