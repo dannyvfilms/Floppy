@@ -40,6 +40,7 @@ export function Button({
   icon,
   expanded,
   iconOnly = false,
+  paddingX,
   ...props
 }) {
   const shared = width !== undefined || size !== undefined || onPress !== undefined || busy;
@@ -72,6 +73,10 @@ export function Button({
       ...(size === 'lg' ? { minHeight: 48, fontSize: '1rem', lineHeight: 1.5, padding: '0.625rem 1rem' } : {}),
       ...(tone === 'surface' && !iconOnly ? { borderColor: 'var(--color-surface-border)' } : {}),
       ...(palette?.radius ? { borderRadius: palette.radius } : {}),
+      ...(paddingX === undefined ? {} : { paddingInline: paddingX }),
+      // A surface tone object fills the button with its own colour, as on native.
+      ...(tone === 'surface' && palette?.surface?.background
+        ? { background: palette.surface.background, borderColor: palette.surface.border, color: palette.surface.text } : {}),
       // A palette's own ghost tokens win over the stylesheet's bordered ghost, as they do on native.
       ...(tone === 'ghost' && palette?.ghost?.border ? { borderColor: palette.ghost.border } : {}),
       ...(tone === 'ghost' && palette?.ghost?.text ? { color: palette.ghost.text } : {}),

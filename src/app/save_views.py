@@ -19,7 +19,13 @@ from django.utils import timezone
 from django.utils.translation import gettext, pgettext
 from django.views.decorators.http import require_GET, require_POST
 
-from app import cache_utils, fork_services_episode, helpers, history_cache
+from app import (
+    cache_utils,
+    custom_metadata,
+    fork_services_episode,
+    helpers,
+    history_cache,
+)
 from app.activity_builders import _build_detail_activity_state
 from app.card_events import card_update_event
 from app.discover import tab_cache as discover_tab_cache
@@ -434,7 +440,12 @@ def media_save(request):
         image_url = form.cleaned_data.get("image_url")
         if image_url and media.item.image != image_url:
             media.item.image = image_url
-            media.item.save(update_fields=["image"])
+            media.item.save(
+                update_fields=[
+                    "image",
+                    *custom_metadata.follow_chosen_image(media.item, image_url),
+                ]
+            )
         logger.info("%s saved successfully.", media)
         display_title = (
             media.item.get_display_title(request.user)
