@@ -2092,3 +2092,4 @@ Statistics streak rankings: `frontend/ui/StatisticsInsights.jsx` (`Streak`, `Str
 - 2026-12-21 `frontend/ui/MusicParts.jsx` `ArtistMoreMenu` (More actions menu holding Merge albums) and the grouped-row `AlbumMergePicker`; `expo/app/components/AdaptivePresentationSheet.jsx` header title alignment (#1714).
 - `expo/app/components/AdaptivePresentationSheet.jsx`: editor toolbar line geometry fixed (44 pt line, 20 pt top inset, regular `Button` primary).
 - `expo/app/components/AdaptivePresentationSheet.jsx`: Android editor layout (left title, footer text buttons).
+- 2026-12-22 `frontend/ui/controls/Navigation.jsx` (`ScrollRow`, `Tabs`): a row appears already at its selected item; only choosing another item animates. `frontend/settings/mountSettingsView.jsx` keeps the scroll positions of the page content it moves into the settings frame.
