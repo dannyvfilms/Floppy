@@ -25,7 +25,7 @@ Run with::
 
 Sizes and the per-row payload are configurable::
 
-    TRAKT_RECONCILE_BENCHMARK_SIZES=500,1000
+    TRAKT_RECONCILE_BENCHMARK_SIZES=500,1000,3000,10000
     TRAKT_RECONCILE_BENCHMARK_PAYLOAD_BYTES=8192
 """
 
@@ -49,7 +49,9 @@ from app.tasks_trakt import reconcile_trakt_popularity
 # far smaller and the report extrapolates instead of pretending otherwise.
 PRODUCTION_ROW_PAYLOAD_BYTES = 146 * 1024
 DEFAULT_PAYLOAD_BYTES = 8 * 1024
-DEFAULT_SIZES = (500, 1000, 3000, 10000)
+# Every pull request runs this. A sixfold growth separates a bounded peak from a
+# linear one; add 10000 through the environment for a fuller report.
+DEFAULT_SIZES = (500, 3000)
 
 
 def _sizes():

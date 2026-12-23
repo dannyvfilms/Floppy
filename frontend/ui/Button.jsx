@@ -28,6 +28,7 @@ export function Button({
   icon,
   expanded,
   iconOnly = false,
+  paddingX,
   diameter,
 }) {
   // Busy is a pending command, even when the caller has no other validation.
@@ -80,7 +81,8 @@ export function Button({
         // The button owns its height (C-ACTION); a wrapped label may still make it taller.
         minHeight: height,
         paddingVertical: 4,
-        paddingHorizontal: large ? 16 : width === 'full' ? 12 : 10,
+        // A caller that fits a value into a measured space (a date on a narrow row) may tighten the sides.
+        paddingHorizontal: paddingX ?? (large ? 16 : width === 'full' ? 12 : 10),
         width: width === 'full' ? '100%' : undefined,
         alignSelf: width === 'full' ? 'stretch' : 'flex-start',
       },

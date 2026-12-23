@@ -66,6 +66,19 @@ test('payload rows retain real tracker identity and map to card shapes', () => {
   assert.equal(card.rating.value, 8);
 });
 
+test('a video card shows time, and only episodic rows say episodes', () => {
+  const label = (mediaType, row) => {
+    const [out] = mediaRowsFromPayload({ results: [{ id: 1, item: { media_type: mediaType, title: 'T' }, ...row }] });
+    return out.cells.progress.text + out.cells.progress.maxText;
+  };
+  assert.equal(label('video', { progress: 4145, progress_unit: 'seconds' }), '1:09:05');
+  assert.equal(label('video', { progress: 38, progress_unit: 'seconds' }), '0:38');
+  assert.doesNotMatch(label('video', { progress: 0, progress_unit: 'seconds' }), /0|episode/);
+  assert.equal(label('book', { progress: 45, progress_unit: 'percentage' }), '45%');
+  assert.equal(label('tv', { progress: 3 }), '3 episodes');
+  assert.equal(label('video', { progress: 12 }), '12');
+});
+
 test('library progress changer reads episode counts from the loaded row', () => {
   const seasonRow = {
     progress: 1, episodes_left: 1, progress_unit: 'episodes',
