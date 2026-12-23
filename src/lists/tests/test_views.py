@@ -2159,6 +2159,10 @@ class ListDetailViewTests(TestCase):
             "List Activity",
             "Pin to Sidebar",
         ]
+        rows = json.loads(
+            menu.split('type="application/json">', 1)[1].split("</script>", 1)[0]
+        )["entries"]
+        self.assertEqual([row["label"] for row in rows], [*labels, "Sync Metadata"])
         positions = [menu.index(label) for label in labels]
         self.assertEqual(positions, sorted(positions))
         self.assertNotContains(response, "Add New Item")

@@ -3054,7 +3054,7 @@ def list_actions_react(context):
     request = context["request"]
     custom_list = context["custom_list"]
     can_edit = context.get("can_edit")
-    recommends = custom_list.can_recommend
+    recommends = custom_list.can_recommend()
     reference = custom_list.public_reference
     detail_url = reverse("list_detail", args=[reference])
     rows = [

@@ -4,11 +4,11 @@
    React (mountListActionsMenu.jsx) draws them. The server rows below are the
 fallback until it loads; new rows go in the tag. {% endcomment %}
 {% list_actions_react as actions %}
-{{ actions.props|json_script:actions.id }}
 {% url 'list_detail' custom_list.public_reference as pin_list_url %}
 <div data-list-pin
      x-data="sidebarListPin('{% url 'sidebar_pins' %}', '{{ custom_list.pk|escapejs }}', '{{ custom_list.name|escapejs }}', '{{ pin_list_url|escapejs }}')"
      @list-menu-close="open = false">
+  {{ actions.props|json_script:actions.id }}
   <div data-list-actions-root data-props-id="{{ actions.id }}">
 {% if can_edit and not custom_list.is_smart %}
   <a href="{% url 'list_add_item' custom_list.id %}"
