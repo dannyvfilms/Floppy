@@ -59,7 +59,7 @@ export function FormSaveBar({
     <Button
       label={saving ? copy.saving : (saveLabel || copy.save)}
       busy={saving}
-      size={appearance ? 'lg' : 'sm'}
+      size={appearance ? 'lg' : undefined}
       disabled={disabled || saving}
       onPress={onSave}
       width="full"
