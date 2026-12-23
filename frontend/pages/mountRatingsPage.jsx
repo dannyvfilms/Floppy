@@ -80,6 +80,7 @@ function usePagePalette() {
     const token = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
     return {
       ...base,
+      light: css.colorScheme === 'light',
       border: base.surfaceBorder,
       accent: token('--color-accent', '#6366f1'),
       accentStrong: token('--color-accent-strong', '#4f46e5'),

@@ -63,8 +63,10 @@ function Scale({ color, palette, unit }) {
 // selection and the text alternative; bars retain the activity chart geometry.
 // A bar may name its own color and the lines written under its label; `solid`
 // keeps every colored bar at full strength when the colors carry the meaning.
-// A bar's `behind` value draws a second distribution as one faded silhouette behind narrower bars.
-export function TrendBars({ bars, leader, active, onPick, color, behindColor, palette, paired, keepLeader = false, minSlotWidth = 0, labelEvery = 1, hoverOnMove = false, solid = false, labelWidth = 48, testID = 'stats-activity-bar' }) {
+// A bar's `behind` value draws a second distribution as faded bars of the same size behind the
+// full-strength ones, which then never fade, so the two cannot be confused.
+export const BAR_FADED = 0.3;
+export function TrendBars({ bars, leader, active, onPick, color, palette, paired, keepLeader = false, minSlotWidth = 0, labelEvery = 1, hoverOnMove = false, solid = false, labelWidth = 48, testID = 'stats-activity-bar' }) {
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   const [containerWidth, setContainerWidth] = useState(0);
   const scroll = useRef(null);
@@ -91,13 +93,13 @@ export function TrendBars({ bars, leader, active, onPick, color, behindColor, pa
           onHoverIn={hoverOnMove ? undefined : () => onPick(index)}
           onPointerMove={hoverOnMove ? event => { if (event.nativeEvent.pointerType === 'mouse') onPick(index); } : undefined}
           onHoverOut={() => onPick(null)} style={styles.trendSlot}>
-          {bar.behind > 0 ? <View testID={`${testID}-behind`} style={[styles.trendBehind, {
-            height: Math.max(3, Math.round((bar.behind / peak) * height)), backgroundColor: behindColor }]} /> : null}
-          <View testID={`${testID}-fill`} style={[styles.trendBar, layered && styles.trendBarLayered, {
+          {bar.behind > 0 ? <View testID={`${testID}-behind`} style={[styles.trendBar, styles.trendBehind, {
+            height: Math.max(3, Math.round((bar.behind / peak) * height)), backgroundColor: color, opacity: BAR_FADED }]} /> : null}
+          <View testID={`${testID}-fill`} style={[styles.trendBar, {
             height: bar.value > 0 ? Math.max(3, Math.round((bar.value / peak) * height)) : 3,
             backgroundColor: bar.value > 0 ? bar.color || color : palette.surfaceStrong,
-            opacity: (solid && active == null) || index === (active ?? leader) || (keepLeader && index === leader)
-              ? 1 : bar.value > 0 ? 0.3 : 0.6,
+            opacity: (layered && bar.value > 0) || (solid && active == null) || index === (active ?? leader) || (keepLeader && index === leader)
+              ? 1 : bar.value > 0 ? BAR_FADED : 0.6,
           }]} />
         </Pressable>)}
         </View>
@@ -366,9 +368,8 @@ const styles = StyleSheet.create({
   trendBars: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, flexDirection: 'row', alignItems: 'stretch' },
   trendSlot: { flex: 1, minWidth: 0, justifyContent: 'flex-end', paddingHorizontal: 1.5 },
   trendBar: { width: '100%', borderRadius: 5 },
-  trendBarLayered: { width: '56%', alignSelf: 'center', borderRadius: 4 },
-  // Edge to edge, so neighbours join into one shape.
-  trendBehind: { position: 'absolute', left: 0, right: 0, bottom: 0, opacity: 0.35, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
+  // The slot's own side padding, so both bars line up exactly.
+  trendBehind: { position: 'absolute', width: 'auto', left: 1.5, right: 1.5, bottom: 0 },
   trendLabels: { height: 20, marginTop: 4 },
   trendLabel: { position: 'absolute', width: 48, textAlign: 'center', fontSize: 11, lineHeight: 14 },
   trendColumn: { position: 'absolute' },
