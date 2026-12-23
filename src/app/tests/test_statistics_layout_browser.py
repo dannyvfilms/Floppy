@@ -320,6 +320,19 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                 secondary = heading.get_by_test_id("stats-streak-ranking-heading-secondary")
                 expect(rank).to_be_visible()
                 expect(group).to_be_visible()
+                # The drill-down slides up on phones; boxes read mid-slide do not compare.
+                heading.evaluate(
+                    """node => new Promise(done => {
+                        let last, still = 0;
+                        const tick = () => {
+                            const top = node.getBoundingClientRect().top;
+                            still = top === last ? still + 1 : 0;
+                            last = top;
+                            still < 10 ? requestAnimationFrame(tick) : done();
+                        };
+                        tick();
+                    })"""
+                )
                 title_box, rank_box = title.bounding_box(), rank.bounding_box()
                 group_box = group.bounding_box()
                 # Primary selector trails the title on the heading line (vertical centres align).
