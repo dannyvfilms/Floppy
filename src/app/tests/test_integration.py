@@ -957,17 +957,20 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         expect(self.page.get_by_role("main")).to_contain_text("Test Movie")
 
         # A completed movie leads with Check-in; Add new entry is in the menu.
-        self.page.get_by_role("button", name="More tracking actions").click()
-        expect(self.page.get_by_role("button", name="Add new entry")).to_be_visible()
-        self.page.get_by_role("button", name="Add new entry").click()
+        # The shared button replaces the server's one once its script arrives, and
+        # a click holds on to the element it first found, so ask for the shared one.
+        split = self.page.locator("[data-track-split-root]")
+        split.get_by_role("button", name="More tracking actions").click()
+        expect(split.get_by_role("button", name="Add new entry")).to_be_visible()
+        split.get_by_role("button", name="Add new entry").click()
 
         create_modal = self.shared_dialog()
         expect(create_modal).to_be_visible()
         create_modal.get_by_role("button", name="Close", exact=True).click()
         expect(self.page.get_by_role("dialog")).to_have_count(0)
 
-        self.page.get_by_role("button", name="More tracking actions").click()
-        self.page.get_by_role("button", name="Add new entry").click()
+        split.get_by_role("button", name="More tracking actions").click()
+        split.get_by_role("button", name="Add new entry").click()
         create_modal = self.shared_dialog()
         expect(create_modal).to_be_visible()
 

@@ -4,8 +4,17 @@ import { mountRoot } from '../settings/root';
 import { DetailTrackSplit } from './DetailTrackSplit';
 import { themePalette } from './themePalette';
 
-function Adapter({ host, actions }) {
-  const [open, setOpen] = useState(false);
+// The server's button works before this one arrives, so its menu may already be open. Take that over: hiding it
+// closed would make the menu vanish just as someone reaches for it.
+function takeOpenMenu(host) {
+  const state = window.Alpine?.$data?.(host);
+  if (!state?.trackMenuOpen) return false;
+  state.trackMenuOpen = false;
+  return true;
+}
+
+function Adapter({ host, actions, startOpen }) {
+  const [open, setOpen] = useState(startOpen);
   const [palette, setPalette] = useState(null);
   const [pending, setPending] = useState(false);
   const { width } = useWindowDimensions();
@@ -71,5 +80,5 @@ function Adapter({ host, actions }) {
 }
 
 export function mountDetailTrackSplit(host, props) {
-  return mountRoot(host, <Adapter host={host} actions={props} />);
+  return mountRoot(host, <Adapter host={host} actions={props} startOpen={takeOpenMenu(host)} />);
 }

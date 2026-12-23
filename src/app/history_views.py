@@ -1655,6 +1655,18 @@ def _history_feed_entry(entry, history_mode, user, request, index=0):
         subtitle = " · ".join(filter(None, (plays, entry.get("time_range_display"))))
     elif media_type == MediaTypes.MUSIC.value and history_mode == "activity":
         subtitle = ""
+    date_line = ""
+    if played_at:
+        date_line = (user_tags.user_date_format(played_at, user) if history_mode == "release"
+                     else user_tags.user_datetime_format(played_at, user))
+    # A podcast sitting's list row says from when to when, and for how long, so
+    # the break between two sittings can be read.
+    heard = entry.get("time_range_display")
+    if media_type == MediaTypes.PODCAST.value and heard and history_mode == "activity":
+        date_line = " · ".join(filter(None, (
+            f"{user_tags.user_date_format(played_at, user)} {heard}",
+            entry.get("runtime_display"),
+        )))
     return {
         "unlinked": detached,
         "key": entry.get("entry_key") or f"history-entry-{index}",
@@ -1673,8 +1685,7 @@ def _history_feed_entry(entry, history_mode, user, request, index=0):
         else getattr(item, "season_number", None),
         "episodeNumber": item.get("episode_number") if isinstance(item, dict)
         else getattr(item, "episode_number", None),
-        "dateLine": (user_tags.user_date_format(played_at, user) if history_mode == "release"
-                     else user_tags.user_datetime_format(played_at, user)) if played_at else "",
+        "dateLine": date_line,
         "landscape": entry.get("landscape"),
         "landscapePending": entry.get("landscape_pending", False),
         "releaseYear": entry.get("release_year"),
