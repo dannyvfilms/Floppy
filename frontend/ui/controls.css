@@ -61,10 +61,12 @@
 .ui-select-chevron { position: absolute; right: .75rem; top: 50%; transform: translateY(-50%);
   width: 1rem; height: 1rem; color: var(--color-text-muted); pointer-events: none; }
 .ui-button {
-  width: 100%; padding: .5rem 1rem; border-radius: .375rem; border: 1px solid transparent;
+  width: 100%; padding: .5rem 1rem; border-radius: var(--button-radius, .375rem); border: 1px solid transparent;
   background: var(--ui-action); color: white; cursor: pointer; font: inherit;
   transition-property: background-color, border-color, color, box-shadow;
 }
+/* Buttons keep one corner in every built-in theme (F-SHAPE); only a custom theme's radius changes it. */
+html.custom { --button-radius: var(--theme-radius); }
 a.ui-button { display: block; box-sizing: border-box; text-align: center; color: white; text-decoration: none; }
 a.ui-button:hover { color: white; text-decoration: none; }
 .ui-file-picker { display: block; box-sizing: border-box; text-align: center; }
@@ -225,7 +227,7 @@ a.ui-card-link:focus-visible { outline: 2px solid var(--color-accent); outline-o
 .ui-bulk-buttons .ui-button { display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; padding: 0; }
 .ui-bulk-buttons .ui-button svg, .ui-bulk-buttons > div > button svg { width: 1rem; height: 1rem; }
 /* Status, list and more are ActionMenu triggers (RN buttons), not .ui-button: match its box. */
-.ui-bulk-buttons > div > button { width: 2.5rem !important; height: 2.5rem !important; border-radius: 6px !important; }
+.ui-bulk-buttons > div > button { width: 2.5rem !important; height: 2.5rem !important; border-radius: var(--button-radius, .375rem) !important; }
 .ui-bulk-deselect { display: inline-flex; align-items: center; gap: .3rem; padding: .35rem .5rem; border: 0;
   border-radius: .375rem; background: transparent; color: var(--color-text-secondary); font: inherit; font-size: .8125rem;
   white-space: nowrap; cursor: pointer; }
@@ -302,7 +304,7 @@ a.ui-badge[data-tone="genre"]:hover { background-color: var(--color-genre-badge-
 /* BUTTON: modifiers that reproduce the buttons templates used to write by hand (no border, fit-to-label, text-sm,
    solid red, surface and ghost-red tones). The host adds no box. A modifier-free .ui-button is unchanged. */
 .ui-button-host { display: contents; }
-.ui-button.ui-button-flat { border-width: 0; border-radius: var(--theme-radius, 0.375rem); }
+.ui-button.ui-button-flat { border-width: 0; }
 .ui-button.ui-button-flat:focus-visible { outline: revert; outline-offset: revert; }
 .ui-button.ui-button-auto { width: auto; }
 .ui-button.ui-button-small { font-size: 0.875rem; line-height: calc(1.25 / 0.875); }

@@ -6,7 +6,7 @@
   <div class="flex items-center justify-between mb-6">
     <h2 class="text-2xl font-bold text-[var(--color-text)] line-clamp-1">{{ album.title }}</h2>
     <button type="button"
-            class="text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]"
+            class="text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer ui-corner focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]"
             aria-label="{% translate "Close" %}"
             title="{% translate "Close" %}"
             @click="trackOpen = false">
@@ -64,7 +64,7 @@
     <div class="flex flex-row-reverse justify-between mt-6">
       <button type="submit"
               formaction="{% url 'album_save' %}?next={{ return_url }}"
-              class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 cursor-pointer">
+              class="px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 cursor-pointer">
         {% if tracker %}
           {% translate "Update" %}
         {% else %}
@@ -73,7 +73,7 @@
       </button>
       <button type="submit"
               formaction="{% url 'album_delete' %}?next={{ return_url }}"
-              class="px-4 py-2 rounded-md transition duration-300 {% if tracker %}bg-red-700 text-white hover:bg-red-800 cursor-pointer{% else %}bg-gray-600 text-gray-300 cursor-not-allowed{% endif %}"
+              class="px-4 py-2 ui-corner transition duration-300 {% if tracker %}bg-red-700 text-white hover:bg-red-800 cursor-pointer{% else %}bg-gray-600 text-gray-300 cursor-not-allowed{% endif %}"
               {% if not tracker %}disabled{% endif %}>{% translate "Delete" %}</button>
     </div>
   </form>
