@@ -31,7 +31,7 @@
     <form method="post" action="{% url 'tmdb_export_ratings' %}" class="space-y-2">
       {% csrf_token %}
       <p class="text-xs text-[var(--color-text-muted)]">{% translate "Export uses your latest rating edit for each item, including clears. It can replace or remove existing TMDb ratings." %}</p>
-      <button type="submit" class="w-full px-4 py-2 rounded-lg text-sm bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] cursor-pointer">{% translate "Export existing ratings" %}</button>
+      <button type="submit" class="w-full px-4 py-2 ui-corner text-sm bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] cursor-pointer">{% translate "Export existing ratings" %}</button>
     </form>
   {% endif %}
   {% endif %}
@@ -48,7 +48,7 @@
 {% if not provider_tab or provider_tab == "connection" %}
 <form method="post" action="{% url 'tmdb_connect' %}">
   {% csrf_token %}
-  <button type="submit" class="w-full {% if tmdb_rating_sync.account %}bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]{% else %}bg-indigo-600 hover:bg-indigo-500 text-white{% endif %} px-4 py-2 rounded-lg text-sm cursor-pointer">
+  <button type="submit" class="w-full {% if tmdb_rating_sync.account %}bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]{% else %}bg-indigo-600 hover:bg-indigo-500 text-white{% endif %} px-4 py-2 ui-corner text-sm cursor-pointer">
     {% if tmdb_rating_sync.account %}{% translate "Reconnect TMDb" %}{% else %}{% translate "Connect TMDb" %}{% endif %}
   </button>
 </form>

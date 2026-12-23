@@ -46,7 +46,6 @@ const fallbackPalette = {
 };
 
 const buttonPalette = {
-  radius: 9999,
   primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
   surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: 'transparent' },
   'ghost-danger': { background: 'transparent', pressed: 'rgba(239, 68, 68, 0.2)', hovered: 'rgba(239, 68, 68, 0.2)', text: '#f87171', border: 'transparent' },

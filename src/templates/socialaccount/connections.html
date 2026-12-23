@@ -61,7 +61,7 @@
           <div class="flex justify-end mb-4 mt-4">
             <button type="submit"
                     :disabled="selectedAccount === null"
-                    class="flex items-center px-3 py-1.5 rounded-md text-sm transition-colors"
+                    class="flex items-center px-3 py-1.5 ui-corner text-sm transition-colors"
                     :class="selectedAccount !== null ? 'bg-red-600 text-white hover:bg-red-700 cursor-pointer' : 'bg-red-600/50 text-white/70 cursor-not-allowed'">
               {% include "app/icons/trashcan.svg" with classes="w-4 h-4 mr-2" %}
               {% translate "Remove Selected" %}
@@ -91,7 +91,7 @@
 
   <div class="flex mt-8">
     <a href="{% url 'home' %}"
-       class="w-full flex items-center justify-center gap-2 px-6 py-3 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors">
+       class="w-full flex items-center justify-center gap-2 px-6 py-3 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors">
       {% include "app/icons/house.svg" with classes="w-5 h-5" %}
       <span>{% translate "Back to Home" %}</span></a>
   </div>

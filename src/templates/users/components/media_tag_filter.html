@@ -8,7 +8,7 @@
 {% if calendar_mode %}
 <div class="flex gap-2 overflow-x-auto scrollbar-hidden pb-1 mt-3" aria-label="{% translate 'Filter calendar by media type' %}">
   <button type="button" @click="selectCalendarType('all')" :aria-pressed="isCalendarTypeSelected('all')"
-          class="shrink-0 flex items-center gap-2 px-3 py-1.5 text-xs rounded-md border transition-colors cursor-pointer"
+          class="shrink-0 flex items-center gap-2 px-3 py-1.5 text-xs ui-corner border transition-colors cursor-pointer"
           :class="isCalendarTypeSelected('all') ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-indigo-500 hover:text-[var(--color-text)]'">
     {% include "app/icons/four-square.svg" with classes="w-4 h-4" %}
     <span>{% translate "All" %}</span><span class="rounded bg-black/20 px-1.5 py-0.5" x-text="calendarTypeCounts.all || 0"></span>
@@ -17,7 +17,7 @@
     {% if tag != 'season' %}
       <button type="button" x-cloak x-show="(calendarTypeCounts['{{ tag }}'] || 0) > 0" @click="selectCalendarType('{{ tag }}')" :aria-pressed="isCalendarTypeSelected('{{ tag }}')"
               :style="'order: ' + Math.max(1, 1000000 - (calendarTypeCounts['{{ tag }}'] || 0))"
-              class="shrink-0 flex items-center gap-2 px-3 py-1.5 text-xs rounded-md border transition-colors cursor-pointer"
+              class="shrink-0 flex items-center gap-2 px-3 py-1.5 text-xs ui-corner border transition-colors cursor-pointer"
               :class="isCalendarTypeSelected('{{ tag }}') ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-indigo-500 hover:text-[var(--color-text)]'">
         {% icon tag is_active=False %}
         <span>{{ tag|media_type_readable }}</span><span class="rounded bg-black/20 px-1.5 py-0.5" x-text="calendarTypeCounts['{{ tag }}'] || 0"></span>
@@ -42,7 +42,7 @@
       <button type="button"
               @click="activeMediaTag = 'all'"
               :aria-pressed="activeMediaTag === 'all'"
-              class="px-3 py-1.5 text-xs rounded-md border transition-colors cursor-pointer"
+              class="px-3 py-1.5 text-xs ui-corner border transition-colors cursor-pointer"
               :class="activeMediaTag === 'all' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-indigo-500 hover:text-[var(--color-text)]'">
         {{ all_label|default:default_all_label }}
       </button>
@@ -50,7 +50,7 @@
         <button type="button"
                 @click="activeMediaTag = '{{ tag.key }}'"
                 :aria-pressed="activeMediaTag === '{{ tag.key }}'"
-                class="px-3 py-1.5 text-xs rounded-md border transition-colors cursor-pointer"
+                class="px-3 py-1.5 text-xs ui-corner border transition-colors cursor-pointer"
                 :class="activeMediaTag === '{{ tag.key }}' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-indigo-500 hover:text-[var(--color-text)]'">
           {{ tag.label }}
         </button>

@@ -19,7 +19,7 @@
     <div class="relative filter-control"
          x-data="mediaFilterMenu('{{ filter_data_id|default:'media-filter-data' }}')"
          @click.outside="open = false; view = 'root'">
-      <button class="flex items-center px-2 py-2 rounded-md text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+      <button class="flex items-center px-2 py-2 ui-corner text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
               @click="open = !open; if (open) { view = 'root'; }"
               type="button">
         <span class="block min-w-0 truncate max-w-[10rem] sm:max-w-[14rem]"
@@ -328,7 +328,7 @@
         {% if filter_data.show_group_by %}
         <div x-show="view === 'groupBy'" x-cloak>
           <div class="flex items-center gap-2 px-4 py-2 border-b border-gray-700">
-            <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+            <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                     @click="view = 'root'"
                     type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
             <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Group By" %}</div>
@@ -348,7 +348,7 @@
 
         <div x-show="view === 'mediaType'" x-cloak>
           <div class="flex items-center gap-2 px-4 py-2 border-b border-gray-700">
-            <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+            <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                     @click="view = 'root'"
                     type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
             <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Media Type" %}</div>
@@ -395,7 +395,7 @@
 
         <div x-show="view === 'genre'" x-cloak class="p-2">
           <div class="flex items-center gap-2 px-2 py-1">
-            <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+            <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                     @click="view = 'root'"
                     type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
             <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Genre" %}</div>
@@ -440,7 +440,7 @@
 
         <div x-show="view === 'impliedGenre'" x-cloak class="p-2">
           <div class="flex items-center gap-2 px-2 py-1">
-            <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+            <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                     @click="view = 'root'"
                     type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
             <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Implied Genre" %}</div>
@@ -485,7 +485,7 @@
 
         <div x-show="view === 'rating'" x-cloak class="p-2">
           <div class="flex items-center gap-2 px-2 py-1">
-            <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+            <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                     @click="view = 'root'"
                     type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
             <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Rating" %}</div>
@@ -543,7 +543,7 @@
         {% if filter_show_ranges %}
           <div x-show="view === 'releaseDate'" x-cloak class="p-2">
             <div class="flex items-center gap-2 px-2 py-1">
-              <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+              <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                       @click="view = 'date'"
                       type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
               <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Release Date Range" %}</div>
@@ -555,7 +555,7 @@
 
           <div x-show="view === 'dateAdded'" x-cloak class="p-2">
             <div class="flex items-center gap-2 px-2 py-1">
-              <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+              <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                       @click="view = 'date'"
                       type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
               <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Date Added" %}</div>
@@ -569,7 +569,7 @@
         {% if filter_show_media_types %}
           <div x-show="view === 'mediaTypes'" x-cloak class="p-2">
             <div class="flex items-center gap-2 px-2 py-1">
-              <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+              <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                       @click="view = 'root'"
                       type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
               <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Media Types" %}</div>
@@ -601,7 +601,7 @@
                 </button>
                 {% if filter_type_statuses %}
                   <button type="button"
-                          class="shrink-0 p-2 mr-2 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+                          class="shrink-0 p-2 mr-2 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                           x-show="hasStatusOptions(type.value)"
                           x-cloak
                           @click="statusType = type.value; view = 'typeStatus'"
@@ -623,7 +623,7 @@
         {% if filter_type_statuses %}
           <div x-show="view === 'typeStatus'" x-cloak class="p-2">
             <div class="flex items-center gap-2 px-2 py-1">
-              <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+              <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                       @click="view = 'mediaTypes'"
                       type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
               <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]"
@@ -652,7 +652,7 @@
         {% if filter_release_types %}
           <div x-show="view === 'releaseTypes'" x-cloak class="p-2">
             <div class="flex items-center gap-2 px-2 py-1">
-              <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+              <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                       @click="view = 'root'"
                       type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
               <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Movie Release Dates" %}</div>
@@ -682,7 +682,7 @@
         {% if filter_data.lists %}
           <div x-show="view === 'list'" x-cloak class="p-2">
             <div class="flex items-center gap-2 px-2 py-1">
-              <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+              <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                       @click="view = 'root'"
                       type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
               <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "List" %}</div>
@@ -728,7 +728,7 @@
 
         <div x-show="view === 'collection'" x-cloak class="p-2">
           <div class="flex items-center gap-2 px-2 py-1">
-            <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+            <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                     @click="view = 'root'"
                     type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
             <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Collection" %}</div>
@@ -779,7 +779,7 @@
           {% if filter_data.show_progress %}
           <div x-show="view === 'progress'" x-cloak class="p-2">
               <div class="flex items-center gap-2 px-2 py-1">
-                <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+                <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                         @click="view = 'root'"
                         type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
                 <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Progress" %}</div>
@@ -830,7 +830,7 @@
 
         <div x-show="view === 'date'" x-cloak class="p-2">
           <div class="flex items-center gap-2 px-2 py-1">
-            <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+            <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                     @click="view = 'root'"
                     type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
             <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Date" %}</div>
@@ -880,7 +880,7 @@
         {% if filter_show_completed_date %}
           <div x-show="view === 'completedDate'" x-cloak class="p-2">
             <div class="flex items-center gap-2 px-2 py-1">
-              <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+              <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                       @click="view = 'date'"
                       type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
               <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Completed Date" %}</div>
@@ -904,7 +904,7 @@
         {% if filter_show_completed_date %}
           <div x-show="view === 'completedYear'" x-cloak class="p-2">
             <div class="flex items-center gap-2 px-2 py-1">
-              <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+              <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                       @click="view = 'completedDate'"
                       type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
               <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Completed Year" %}</div>
@@ -939,7 +939,7 @@
 
         <div x-show="view === 'year'" x-cloak class="p-2">
           <div class="flex items-center gap-2 px-2 py-1">
-            <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+            <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                     @click="view = 'date'"
                     type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
             <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Release Date" %}</div>
@@ -984,7 +984,7 @@
 
         <div x-show="view === 'release'" x-cloak class="p-2">
           <div class="flex items-center gap-2 px-2 py-1">
-            <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+            <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                     @click="view = 'root'"
                     type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
             <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Released" %}</div>
@@ -1034,7 +1034,7 @@
 
         <div x-show="view === 'source'" x-cloak class="p-2">
           <div class="flex items-center gap-2 px-2 py-1">
-            <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+            <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                     @click="view = 'root'"
                     type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
             <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Source" %}</div>
@@ -1080,7 +1080,7 @@
         {% if filter_data.media_statuses %}
           <div x-show="view === 'mediaStatus'" x-cloak class="p-2">
             <div class="flex items-center gap-2 px-2 py-1">
-              <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+              <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                       @click="view = 'root'"
                       type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
               <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Availability" %}</div>
@@ -1126,7 +1126,7 @@
 
         <div x-show="view === 'language'" x-cloak class="p-2">
           <div class="flex items-center gap-2 px-2 py-1">
-            <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+            <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                     @click="view = 'root'"
                     type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
             <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Language" %}</div>
@@ -1171,7 +1171,7 @@
 
         <div x-show="view === 'country'" x-cloak class="p-2">
           <div class="flex items-center gap-2 px-2 py-1">
-            <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+            <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                     @click="view = 'root'"
                     type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
             <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Country" %}</div>
@@ -1217,12 +1217,12 @@
         {% if filter_platform_multi %}
         <div x-show="view === 'platform'" x-cloak class="p-2">
           <div class="flex items-center gap-2 px-2 py-1">
-            <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+            <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                     @click="view = 'root'"
                     type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
             <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Platform" %}</div>
             <button type="button"
-                    class="ml-auto px-2 py-0.5 rounded text-xs font-medium uppercase bg-[var(--color-surface)] border border-gray-600 text-[var(--color-link)] hover:text-[var(--color-text)] hover:border-indigo-500 transition-colors cursor-pointer"
+                    class="ml-auto px-2 py-0.5 ui-corner text-xs font-medium uppercase bg-[var(--color-surface)] border border-gray-600 text-[var(--color-link)] hover:text-[var(--color-text)] hover:border-indigo-500 transition-colors cursor-pointer"
                     @click.stop="cyclePlatformMode()"
                     hx-get="{{ filter_hx_endpoint }}"
                     hx-target="{{ filter_hx_target }}"
@@ -1270,7 +1270,7 @@
         {% else %}
         <div x-show="view === 'platform'" x-cloak class="p-2">
           <div class="flex items-center gap-2 px-2 py-1">
-            <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+            <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                     @click="view = 'root'"
                     type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
             <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Platform" %}</div>
@@ -1316,7 +1316,7 @@
 
         <div x-show="view === 'origin'" x-cloak class="p-2">
           <div class="flex items-center gap-2 px-2 py-1">
-            <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+            <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                     @click="view = 'root'"
                     type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
             <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Origin" %}</div>
@@ -1361,7 +1361,7 @@
 
         <div x-show="view === 'format'" x-cloak class="p-2">
           <div class="flex items-center gap-2 px-2 py-1">
-            <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+            <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                     @click="view = 'root'"
                     type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
             <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Format" %}</div>
@@ -1406,7 +1406,7 @@
 
         <div x-show="view === 'video_format'" x-cloak class="p-2">
           <div class="flex items-center gap-2 px-2 py-1">
-            <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+            <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                     @click="view = 'root'"
                     type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
             <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Format" %}</div>
@@ -1445,7 +1445,7 @@
 
         <div x-show="view === 'author'" x-cloak class="p-2">
           <div class="flex items-center gap-2 px-2 py-1">
-            <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+            <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                     @click="view = 'root'"
                     type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
             <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% if filter_data.author_is_channel %}{% translate "Channel" %}{% else %}{% translate "Author" %}{% endif %}</div>
@@ -1491,7 +1491,7 @@
         {% if filter_data.show_providers %}
           <div x-show="view === 'provider'" x-cloak class="p-2">
             <div class="flex items-center gap-2 px-2 py-1">
-              <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+              <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                       @click="view = 'root'"
                       type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
               <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Streaming Service" %}</div>
@@ -1543,7 +1543,7 @@
         {% if filter_data.show_providers and filter_data.all_providers %}
           <div x-show="view === 'providerMore'" x-cloak class="p-2">
             <div class="flex items-center gap-2 px-2 py-1">
-              <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+              <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                       @click="view = 'provider'"
                       type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
               <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "All Streaming Services" %}</div>
@@ -1567,7 +1567,7 @@
                           type="button">
                     <span class="block min-w-0 truncate max-w-[10rem]" x-text="option.label"></span>
                   </button>
-                  <button class="p-1 ml-auto rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+                  <button class="p-1 ml-auto ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                           :title="isProviderPinned(option.value) ? gettext('Unpin') : gettext('Pin to promote out of More')"
                           @click.stop="togglePinnedProvider(option.value)"
                           type="button">
@@ -1584,7 +1584,7 @@
         {% if filter_data.departments %}
           <div x-show="view === 'department'" x-cloak class="p-2">
             <div class="flex items-center gap-2 px-2 py-1">
-              <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+              <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                       @click="view = 'root'"
                       type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
               <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Department" %}</div>
@@ -1630,12 +1630,12 @@
 
         <div x-show="view === 'tag'" x-cloak class="p-2">
           <div class="flex items-center gap-2 px-2 py-1">
-            <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+            <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                     @click="view = 'root'"
                     type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
             <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Tag" %}</div>
             <button type="button"
-                    class="ml-auto px-2 py-0.5 rounded text-xs font-medium uppercase bg-[var(--color-surface)] border border-gray-600 text-[var(--color-link)] hover:text-[var(--color-text)] hover:border-indigo-500 transition-colors cursor-pointer"
+                    class="ml-auto px-2 py-0.5 ui-corner text-xs font-medium uppercase bg-[var(--color-surface)] border border-gray-600 text-[var(--color-link)] hover:text-[var(--color-text)] hover:border-indigo-500 transition-colors cursor-pointer"
                     @click.stop="cycleTagMode()"
                     hx-get="{{ filter_hx_endpoint }}"
                     hx-target="{{ filter_hx_target }}"
