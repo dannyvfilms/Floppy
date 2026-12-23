@@ -65,7 +65,7 @@ lives in the shared alphabetical dropdown. {% endcomment %}
     {% include "lists/components/bulk_select_button.html" %}
   {% else %}
     <a href="{% url 'list_export_csv' custom_list.public_reference %}"
-       class="h-10 inline-flex items-center gap-2 px-4 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors cursor-pointer whitespace-nowrap">
+       class="h-10 inline-flex items-center gap-2 px-4 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors cursor-pointer whitespace-nowrap">
       {% include "app/icons/export.svg" with classes="w-4 h-4" %}
       <span class="text-sm">{% translate "Export CSV" %}</span>
     </a>

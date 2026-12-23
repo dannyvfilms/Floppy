@@ -37,7 +37,6 @@ export function CopyBlock({
       text: palette.text,
       border: palette.border,
     },
-    radius: 6,
     focusStyle: palette.focusStyle,
   };
 

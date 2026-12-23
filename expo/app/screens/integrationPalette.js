@@ -50,7 +50,6 @@ export function integrationButtonPalette() {
       text: palette.onDanger,
       border: 'transparent',
     },
-    radius: radius.sm,
     size: 'md',
     focusStyle: {},
   };
