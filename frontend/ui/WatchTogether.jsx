@@ -87,7 +87,7 @@ export function TrustedPeople({ api, palette, variant, labels: supplied }) {
     <RowGroup title={labels.trusted} note={labels.trustedNote} variant={variant} palette={palette}>
       {data.always.map(person => <GroupedRow key={person.id} label={person.name} palette={palette}>
         <Button label={labels.remove} accessibilityLabel={`${labels.remove}: ${person.name}`} tone="surface" size="sm"
-          palette={palette} onPress={() => remove(person)} />
+          onPress={() => remove(person)} />
       </GroupedRow>)}
     </RowGroup>
     {error ? <GroupNote tone="danger" palette={palette}>{error}</GroupNote> : null}
