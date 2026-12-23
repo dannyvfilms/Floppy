@@ -53,6 +53,7 @@ export function StatisticsView({
   onSelectPerson,
   onOpenPerson,
   onSelectItem,
+  exporter,
 }) {
   const copy = { ...statisticsLabels, ...(labels || {}) };
   const heading = title === undefined ? copy.title : title;
@@ -78,6 +79,7 @@ export function StatisticsView({
       onCompareMode={onCompareMode}
       onSelectHighlight={onSelectHighlight}
       onActivityPreference={onActivityPreference}
+      exporter={exporter}
       onRetry={onRetry} />) : null}
     {!loading && !error ? <React.Fragment>
       {show('comparison') && comparison ? <StatisticsComparison model={comparison} labels={labels} palette={palette}
