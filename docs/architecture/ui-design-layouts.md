@@ -818,6 +818,7 @@ anatomy (C-ROW web); FormSaveBar only for staged preferences; URLs per destinati
 - Default: short fields are grouped rows, two groups side by side when they fit (L-COLUMNS, C-ROW.8); long text goes under them.
 - Default: a sheet that picks between items is a RowGroup of one-word select rows with a value-row result group; it shows the result when the choice is valid, so it has no Preview button, no intro paragraph and one short footer (C-ROW.6).
 - Review: a sheet that grows its own navigation, Save in two places, a dialog far wider than its fields, a filled button resting in a sheet body, toolbar buttons riding the top edge or off the title's line, a pill or otherwise restyled primary in a sheet toolbar.
+- Read-only sheets (insights, rankings, export previews) follow C-SHEET-NAV "Read-only sheet header and actions": one-line friendly subtitle, actions at the bottom (the Duo rail group, a bottom bar, or the web footer), Copy above Share.
 
 Behaviour and placement stand (ui-modernization interaction contract, sheet and
 tracking families, F-PLAT.4). This adds visual balance.
