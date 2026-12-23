@@ -212,21 +212,19 @@ export function GroupedRow({ lock, icon, iconHint, image, link, tone, after, lab
   const valueText = value !== undefined
     ? <Text numberOfLines={singleLineValue ? 1 : undefined} style={[styles.rowValue, labelWidth && styles.columnText, { color: palette.textSecondary }]}>{value}</Text>
     : null;
-  // C-ROW: a multiline row keeps its title on one line; a value that does not fit moves under it.
+  // C-ROW: a multiline (facts) row keeps its title whole; its value takes the rest of the line.
   const whole = multiline && !labelWidth;
-  const trailing = <>{valueText}{children}</>;
   const content = <>
     <RowLabel whole={whole} lock={lock} icon={icon} iconHint={iconHint} image={image} link={link} tone={tone} after={after} label={label} detail={detail} palette={palette} />
     {/* Material rows show no disclosure chevron; the row itself is pressable. */}
-    {chevron && !ANDROID ? <View style={[styles.expandEnd, whole && styles.wholeEnd]}>
+    {chevron && !ANDROID ? <View style={styles.expandEnd}>
       {valueText}
       {children}
       <Icon spec={actionIcons.chevronRight} color={palette.textMuted} size={16} />
-    </View> : labelWidth ? <View style={styles.columnValue}>{trailing}</View>
-      : whole ? <View style={styles.wholeValue}>{trailing}</View> : trailing}
+    </View> : labelWidth ? <View style={styles.columnValue}>{valueText}{children}</View> : <>{valueText}{children}</>}
   </>;
   // `wrap` lets wide trailing controls drop under the label rather than be cut off on a narrow sheet.
-  const rowStyle = [styles.groupRow, singleLineValue && { gap: 4 }, multiline && styles.groupRowMultiline, whole && [styles.groupRowWrap, styles.wholeRow], wrap && styles.groupRowWrap, labelWidth && styles.columnRow];
+  const rowStyle = [styles.groupRow, singleLineValue && { gap: 4 }, multiline && styles.groupRowMultiline, wrap && styles.groupRowWrap, labelWidth && styles.columnRow];
   // `accessory` is a second target beside the row, so it is never nested inside it.
   const beside = row => accessory ? <View style={styles.rowBeside}>
     <View style={styles.rowMain}>{row}</View>{accessory}
@@ -507,9 +505,6 @@ const styles = StyleSheet.create({
   rowLabel: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
   rowIcon: { width: 20, flexShrink: 0, alignItems: 'center' },
   rowLabelWhole: { flexShrink: 0, maxWidth: '100%' },
-  wholeRow: { alignContent: 'center' },
-  wholeEnd: { flexGrow: 1, justifyContent: 'flex-end' },
-  wholeValue: { flexGrow: 1, flexShrink: 1, alignItems: 'flex-end' },
   rowLabelText: { fontSize: textRoles.cardTitle.fontSize, flexShrink: 1 },
   rowValue: { fontSize: 16, flexShrink: 1, textAlign: 'right' },
   rowDivider: { height: 1, opacity: 0.4 },

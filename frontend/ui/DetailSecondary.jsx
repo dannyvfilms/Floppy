@@ -11,12 +11,8 @@ import { BulkGameDialog } from './BulkActions';
 import { Dialog } from './controls/Dialog';
 import { TextField } from './TextField';
 
-// A range or a pair breaks at its separator, never inside a date or a count.
-const unbroken = text => String(text).split(/( [–·] )/)
-  .map((part, index) => (index % 2 ? `\u00a0${part.trim()} ` : part.length < 20 ? part.replace(/ /g, '\u00a0') : part)).join('');
-
 function Value({ value, palette, onOpenLink, onOpenPerson, variant }) {
-  const text = <Text style={[styles.factValue, variant === 'web' && styles.factValueWeb, styles.endText, { color: palette.textSecondary }]}>{unbroken(value.text)}</Text>;
+  const text = <Text numberOfLines={1} style={[styles.factValue, variant === 'web' && styles.factValueWeb, styles.endText, { color: palette.textSecondary }]}>{value.text}</Text>;
   // Native apps open a person in their own screen; the browser follows the href.
   const open = value.identity && onOpenPerson ? () => onOpenPerson(value.identity)
     : value.href && onOpenLink ? () => onOpenLink(value.href, value.identity) : null;
@@ -127,7 +123,7 @@ export function RelatedMediaRow({ initial, palette, onAction }) {
   }
   const label = row => row.target_item?.title || row.target_person?.name || 'Unknown';
   return <>
-    <GroupedRow icon={actionIcons.link || actionIcons.info} label="Related Media" value={rows.length ? String(rows.length) : 'None'} multiline
+    <GroupedRow icon={actionIcons.link || actionIcons.info} label="Related" value={rows.length ? String(rows.length) : 'None'} multiline
       palette={palette} onPress={() => { setError(''); setOpen(true); }} chevron />
     {open ? <Dialog open title="Related Media" palette={palette} onClose={busy ? undefined : () => setOpen(false)}>
       <RowGroup title="Linked to this media" palette={palette}>
@@ -360,7 +356,7 @@ const styles = StyleSheet.create({
   content: { minWidth: 0, gap: 32 },
   contentWide: { flex: 1 },
   stack: { gap: 24, minWidth: 0 },
-  factValues: { flexShrink: 1, alignItems: 'flex-end', gap: 2 },
+  factValues: { flexShrink: 1, minWidth: 0, alignItems: 'flex-end', gap: 2 },
   endText: { textAlign: 'right' },
   // Matches the grouped rows' trailing value size (GroupedRow).
   factValue: { fontSize: 16, lineHeight: 22 },

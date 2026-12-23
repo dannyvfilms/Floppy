@@ -10180,6 +10180,15 @@ html[data-viewport-inset] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+@media (min-width: 768px) {
+  .detail-flat-top__poster {
+    min-width: 210px;
+  }
+  .detail-secondary-layout > .detail-secondary-sidebar {
+    width: clamp(210px, calc(25% - 10px), 250px);
+    flex: none;
+  }
+}
 @property --tw-translate-x {
   syntax: "*";
   inherits: false;

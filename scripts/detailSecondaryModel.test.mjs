@@ -9,13 +9,10 @@ test('Details preserves structured values, air dates and the combined runtime/co
     first_air_date: '2020-01-01', last_air_date: '2021-03-04', total_runtime: '12h 30min',
     runtime: '30 min', seasons: 2, episodes: 25, languages: ['English', 'French'], themes: ['Drama'], status: null,
   } } }, { formatDate: dates });
-  assert.deepEqual(model.facts.map(row => row.key), ['first_air_date', 'total_runtime', 'languages', 'status']);
-  assert.equal(model.facts[0].label, 'Air Dates');
-  assert.deepEqual(model.facts[0].values, [{ text: 'Jan. 1, 2020 – March 4, 2021' }]);
-  assert.equal(model.facts[1].label, 'Runtime');
-  assert.equal(model.facts[1].values[0].text, '12h 30min · 25 episodes · 2 seasons');
-  assert.deepEqual(model.facts[2].values, [{ text: 'English' }, { text: 'French' }]);
-  assert.equal(model.facts[3].values[0].text, 'Unknown');
+  assert.deepEqual(model.facts.map(row => [row.label, row.values.map(value => value.text).join()]), [
+    ['Start', 'Jan. 1, 2020'], ['End', 'March 4, 2021'], ['Runtime', '12h 30min'], ['Episodes', '25'], ['Seasons', '2'],
+    ['Languages', 'English,French'], ['Status', 'Unknown'],
+  ]);
 });
 
 test('linked authors and book formats replace raw duplicated metadata without losing navigation', () => {
@@ -103,7 +100,7 @@ test('server-formatted detail values are not formatted a second time', () => {
     details: { release_date: '2020-01-01', languages: ['en'], first_air_date: '2020-01-01' },
     display_details: { release_date: 'Jan 01, 2020', languages: 'English', first_air_date: 'Jan 01, 2020 – Ongoing' },
   } }, { formatDate: () => { throw new Error('already formatted'); } });
-  assert.deepEqual(model.facts.map(fact => fact.values[0].text), ['Jan 01, 2020', 'English', 'Jan 01, 2020 – Ongoing']);
+  assert.deepEqual(model.facts.map(fact => fact.values[0].text), ['Jan 01, 2020', 'English', 'Jan 01, 2020', 'Ongoing']);
 });
 
 test('franchise and collection refs keep kind, id and href for the browse link', () => {

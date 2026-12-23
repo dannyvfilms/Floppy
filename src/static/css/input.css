@@ -5264,3 +5264,16 @@ html[data-viewport-inset] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Desktop: the Details column lines up under the poster, which is 25% of the row less its share of the gap. */
+@media (min-width: 768px) {
+  /* Never narrower than a label and a date need, so the rows stay on one line. */
+  .detail-flat-top__poster {
+    min-width: 210px;
+  }
+
+  .detail-secondary-layout > .detail-secondary-sidebar {
+    width: clamp(210px, calc(25% - 10px), 250px);
+    flex: none;
+  }
+}
