@@ -745,7 +745,12 @@ def update_item_image(request, item_id):
 
     if item.image != image_url:
         item.image = image_url
-        item.save(update_fields=["image"])
+        item.save(
+            update_fields=[
+                "image",
+                *custom_metadata.follow_chosen_image(item, image_url),
+            ]
+        )
         messages.success(request, gettext("Image URL updated."))
     else:
         messages.success(request, gettext("Image URL already matches this item."))
@@ -1921,7 +1926,9 @@ def sync_metadata(request, source, media_type, media_id, season_number=None):
             )
         else:
             item_fields["image"] = local_covers.provider_image_update(item_fields["image"])
-            Item.objects.filter(pk=item.pk).update(**item_fields)
+            Item.objects.filter(pk=item.pk).update(
+                **{**item_fields, **custom_metadata.locked_columns(item)}
+            )
             item.refresh_from_db()
 
         # Update number_of_pages if it wasn't set but we have it now
