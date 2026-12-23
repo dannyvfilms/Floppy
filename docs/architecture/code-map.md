@@ -20,7 +20,8 @@ technical lint. The patterns in
 `docs/ui/architecture-registry.json` drive `scripts/ui_patterns.mjs`, called by
 `scripts/check_ui_architecture.mjs`. Django fallback starts are parsed by
 `scripts/ui_template_controls.py`. `scripts/expo_dashboard.py` joins scan results
-to page reach and source-map IDs for `npm run ui:inventory`. See `docs/architecture/ui-modernization.md`.
+to page reach and source-map IDs for `npm run ui:inventory`.
+`scripts/ui_library.mjs` counts the uses that still set a shared component's look, for the dashboard's Components tab; `frontend/ui/InteractionGallery.jsx` is its live examples. See `docs/architecture/ui-modernization.md`.
 Design contracts are defined once in `docs/architecture/ui-design-components.md`
 and `docs/architecture/ui-design-layouts.md`; `docs/ui/design-index.json` maps them
 to families, owners, layouts and proposed capabilities, and
