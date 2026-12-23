@@ -33,7 +33,7 @@
       <form id="add-item-search-form"
             class="mb-6"
             hx-get="{% url 'list_add_item_search' custom_list.id %}"
-            hx-trigger="submit, keyup changed delay:300ms from:#add-item-search-input"
+            hx-trigger="{% if initial_query %}load, {% endif %}submit, keyup changed delay:300ms from:#add-item-search-input"
             hx-target="#search-results"
             hx-include="#add-item-search-form"
             @input="$refs.page.value = 1"
@@ -96,17 +96,6 @@
       </div>
     </div>
   </div>
-
-  {% if initial_query %}
-    <script>
-      document.addEventListener('DOMContentLoaded', () => {
-        const form = document.getElementById('add-item-search-form');
-        if (form) {
-          htmx.trigger(form, 'submit');
-        }
-      });
-    </script>
-  {% endif %}
 
   <div id="add-item-modal-container"></div>
 {% endblock content %}

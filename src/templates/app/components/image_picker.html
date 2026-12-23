@@ -8,12 +8,11 @@
 
   Needs: uid (unique on the page), title, current (the image now in use),
   save_url (POST: cover_file or cover_url), candidates_url (GET: tiles from
-  image_picker_tiles.html), next_url. Optional: removable (offer the automatic
-  cover again; save_url then also takes remove_cover).
+  image_picker_tiles.html), next_url.
   The shared React picker mounts over the server form when its bundle loads;
   the form below remains the no-JavaScript fallback.
 {% endcomment %}
-{% artwork_picker_props uid title current save_url candidates_url next_url removable as picker_props %}
+{% artwork_picker_props uid title current save_url candidates_url next_url as picker_props %}
 {% with props_id=uid|add:"-picker-props" form_id=uid|add:"-form" fallback_id=uid|add:"-fallback" %}
 <section class="space-y-3">
   <h3 class="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">{{ title }}</h3>
@@ -64,7 +63,6 @@
           class="space-y-3">
       {% csrf_token %}
       <input type="hidden" name="next" value="{{ next_url }}">
-      {% if removable %}<input type="hidden" name="remove_cover" value="">{% endif %}
       <input type="hidden" name="cover_url" :value="choice.file ? '' : choice.value">
       <input type="file"
              name="cover_file"

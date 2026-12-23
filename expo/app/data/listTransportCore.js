@@ -647,6 +647,11 @@ export function createRemoteListActions(request) {
     exportList({ listId }) {
       return request(`${listPath(listId)}export/`);
     },
+    loadItem({ item }) {
+      const identity = item.identity || item;
+      return request(`${mediaPath(identity)}/`, item.libraryMediaType
+        ? { query: { library_media_type: item.libraryMediaType } } : undefined);
+    },
     addItem({ listId, item }) {
       const identity = item.identity || item;
       const body = {};
@@ -771,6 +776,7 @@ export function createLocalListActions(reason) {
     importMdblist: local,
     importTrakt: local,
     exportList: local,
+    loadItem: local,
     addItem: local,
     removeItem: local,
     rateItem: local,

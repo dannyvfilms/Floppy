@@ -3045,6 +3045,22 @@ def discover_feedback_react():
 
 
 @register.simple_tag(takes_context=True)
+def list_editor_react(context):
+    """Return the list settings and cover windows' props, for a new or an open list."""
+    from lists.editor import list_editor_props
+
+    props = list_editor_props(
+        context["request"],
+        context.get("custom_list"),
+        url_template=context.get("list_url_template", ""),
+        tags=context.get("available_tags"),
+    )
+    if context.get("editor_open"):
+        props["open"] = True
+    return {"id": f"list-editor-{uuid4().hex[:8]}", "props": props}
+
+
+@register.simple_tag(takes_context=True)
 def list_actions_react(context):
     """Return the list-actions menu: its rows in order, for React and its fallback.
 
@@ -3070,6 +3086,7 @@ def list_actions_react(context):
             _("Add Recommendation"),
             {"href": reverse("recommend_item", args=[custom_list.id])},
         ),
+        (can_edit, "cover", _("Change Cover"), {}),
         (can_edit, "edit", _("Edit List"), {}),
         (
             can_edit and custom_list.is_smart and not context.get("smart_edit_mode"),

@@ -5,7 +5,7 @@ picture a person chose, copied into Floppy's own data folder so it keeps working
 whatever happens to the site it came from.
 
 Code: `src/app/local_covers.py` (storage), `src/app/cover_views.py` (item covers),
-`src/lists/covers.py` and `src/lists/views_cover.py` (list covers).
+`src/lists/covers.py` and the API in `src/api/fork_views_lists.py` (list covers).
 
 ## How it is stored
 

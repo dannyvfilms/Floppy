@@ -24,6 +24,7 @@ from app.media_list_filters import media_list_entries_for_items
 from app.models import Item, MediaTypes
 from app.providers import services
 from integrations.imports.helpers import find_item_across_buckets
+from lists.editor import item_preview_props
 from lists.models import (
     CustomList,
     ListActivity,
@@ -175,6 +176,9 @@ def recommend_search(request, list_id):
             "already_recommended": already_recommended,
             "next_url": next_url,
         }
+        context["preview_props"] = item_preview_props(
+            request, media_metadata, context, recommend=True
+        )
         return render(request, "lists/components/recommend_preview_modal.html", context)
 
     query = request.GET.get("q", "").strip()

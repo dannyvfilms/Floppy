@@ -6,7 +6,7 @@ import { Button } from './Button';
 import { Dialog } from './controls/Dialog';
 import { Chip } from '../settings/Chip';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
-import { FormError } from './MediaCardFormControls';
+import { EditorActions, FormError } from './MediaCardFormControls';
 import { SelectField } from './SelectField';
 
 const DEFAULT_PALETTE = {
@@ -108,6 +108,11 @@ function chipPalette(colors) {
     badgeHover: colors.surfaceMuted,
     focusStyle: colors.focusStyle,
   };
+}
+
+// A switch's help, then why it is off. Translated help may come without its full stop.
+function withReason(help, reason) {
+  return reason ? `${help.replace(/\.$/, '')}. ${reason}.` : help;
 }
 
 function normalizeTag(text) {
@@ -343,20 +348,11 @@ export function ListForm({
   const title = isEdit ? copy.editTitle : copy.createTitle;
   const visibilityHelp = visibility === 'public' ? copy.publicHelp
     : visibility === 'unlisted' ? copy.unlistedHelp : copy.privateHelp;
-  // Fallback Dialog footer: a quiet Cancel beside the one full-width primary
-  // action, pinned by the Dialog's actions slot. The sheet path uses the
+  // Browser dialog footer (A-EDITOR): Cancel, then the one primary action. The sheet path uses the
   // editor toolbar instead (below), so no second action bar is rendered there.
-  const ghostPalette = { ...colors, ghost: {
-    background: 'transparent', pressed: colors.surfaceStrong, hovered: colors.surfaceStrong,
-    text: colors.textSecondary, border: colors.border,
-  } };
   const submitLabel = isEdit ? copy.submitEdit : copy.submitCreate;
-  const footer = <View style={[styles.footer, { borderColor: colors.border }]}>
-    <View style={styles.footerButton}><Button label={copy.cancel} tone="ghost" size="lg" width="full"
-      disabled={Boolean(pendingAction)} onPress={requestClose} palette={ghostPalette} /></View>
-    <View style={styles.footerButton}><Button label={submitLabel} pendingLabel={copy.saving}
-      size="lg" width="full" busy={pendingAction === 'save'} disabled={Boolean(pendingAction)} onPress={submit} palette={colors} /></View>
-  </View>;
+  const footer = <EditorActions align="end" label={submitLabel} pendingLabel={copy.saving} cancelLabel={copy.cancel}
+    onCancel={requestClose} onSubmit={submit} busy={pendingAction === 'save'} disabled={Boolean(pendingAction)} palette={colors} />;
   // One confirmation mechanism for both hosts: ConfirmDialog renders through
   // the platform Modal, which registers with the sheet host when inside a
   // sheet and presents as a modal on the fallback path.
@@ -370,7 +366,7 @@ export function ListForm({
     onConfirm={() => { setDiscardOpen(false); onClose?.(); }} />;
   // The native host owns the close control. Keep one form body for both hosts:
   // the sheet scrolls it above the footer, the fallback Dialog scrolls it too.
-  const body = <View style={styles.body}>
+  const body = <View style={renderSheet ? styles.body : styles.dialogBody}>
     <RowGroup variant="inset" palette={colors}>
       <GroupedTextRow label={copy.name} required value={name} onChangeText={setName}
         error={errors.name} palette={colors} />
@@ -398,10 +394,10 @@ export function ListForm({
 
     <RowGroup variant="inset" palette={colors}>
       <GroupedSwitchRow variant="inset" label={copy.includeNotes} value={includeNotes} disabled={!isLinkVisible}
-        help={[copy.includeNotesHelp, !isLinkVisible && copy.publicOnly].filter(Boolean).join(' ')}
+        help={withReason(copy.includeNotesHelp, !isLinkVisible && copy.publicOnly)}
         onValueChange={setIncludeNotes} palette={colors} />
       <GroupedSwitchRow variant="inset" label={copy.allowRecommendations} value={allowRecommendations} disabled={!isPublic}
-        help={[copy.allowRecommendationsHelp, !isPublic && copy.publicOnly].filter(Boolean).join(' ')}
+        help={withReason(copy.allowRecommendationsHelp, !isPublic && copy.publicOnly)}
         onValueChange={setAllowRecommendations} palette={colors} />
       <GroupedSwitchRow variant="inset" label={copy.smart} value={isSmart} help={copy.smartHelp}
         onValueChange={setIsSmart} palette={colors} />
@@ -501,6 +497,7 @@ const styles = StyleSheet.create({
   usernameInput: { flex: 1, minWidth: 0, minHeight: 40, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, fontSize: 14 },
   sheetScroll: { flex: 1 },
   body: { paddingHorizontal: 20, paddingBottom: 20, gap: 14 },
+  dialogBody: { gap: 14 },
   groupPad: { paddingVertical: 10, gap: 8 },
   field: { gap: 6 },
   groupLabel: { fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
@@ -510,6 +507,4 @@ const styles = StyleSheet.create({
   deleteRow: { alignItems: 'flex-start' },
   roleTrigger: { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 },
   roleTriggerText: { fontSize: 16 },
-  footer: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16, borderTopWidth: 1 },
-  footerButton: { flex: 1 },
 });

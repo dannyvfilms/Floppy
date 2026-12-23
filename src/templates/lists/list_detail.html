@@ -17,7 +17,6 @@
   {% include "app/components/filter_toolbar_scripts.html" %}
   {% url 'list_detail' custom_list.public_reference as list_filter_endpoint %}
   {# Form CSS lives in the content block so boosted navigation keeps it #}
-  {% if form %}{{ form.media.css }}{% endif %}
   {# Editors' bulk selection spans the header too: its Select Items button lives there. #}
   {% if can_edit %}<div x-data="bulkSelection('list-bulk-action-data', 'bulk-action-refresh')">{% endif %}
   <div data-page-slot="list-detail-header">
@@ -68,7 +67,6 @@
       JSON.parse(document.getElementById('list-filter-data')?.textContent || '{}'),
       { available: [{% for entry in media_type_breakdown %}{ value: '{{ entry.value }}', label: '{{ entry.value|media_type_readable|escapejs }}' }{% if not forloop.last %}, {% endif %}{% endfor %}] },
     ),
-    showModal: false,
     listInfoOpen: false,
     isOrderEditing: false,
     canEdit: {% if can_edit %}true{% else %}false{% endif %},
@@ -143,7 +141,6 @@
          });
          $watch('isOrderEditing', v => v ? initListSortable(layout) : destroyListSortable());
        "
-       @open-list-edit-modal.window="showModal = true"
        @open-list-information.window="listInfoOpen = true">
 
     <div data-list-detail-page-root data-props-id="list-detail-page-model">
@@ -563,7 +560,6 @@
 {# djlint:on #}
 
 {% block js %}
-  {% if form %}{{ form.media.js }}{% endif %}
   <script src="{% static 'js/listTiers.js' %}{% get_static_file_mtime 'js/listTiers.js' %}"></script>
 
   <script>

@@ -49,7 +49,7 @@ const ghostToolbarPalette = palette => ({ ...palette, ghost: {
 // handling in the body, which is worse than requiring the explicit Cancel.
 export function AdaptivePresentationSheet({ children, title, subtitle, onClose, onRequestClose, titleColor = '#fff',
   subtitleColor = titleColor, snapPoints = ['half', 'full'],
-  railItems, railValue, onRailChange, onDismissed, hostNestedOverlays = true, fillNestedOverlays = false,
+  railItems, railValue, onRailChange, onDismissed, hostNestedOverlays = true,
   cancelLabel, primaryAction, actions, dismissGuarded = false, back, onDismiss: navigationDismiss, ...props }) {
   const insets = useSheetInsets();
   const railEdge = useNativeSheetClose(insets);
@@ -121,14 +121,14 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
         marginRight: nativeClose && railEdge === 'right' ? -16 : 0 }}>{body}</View>
       {actionBar}
       {androidEditor ? <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 }}>
-        {cancelLabel ? <Button label={cancelLabel} tone="ghost" disabled={Boolean(primaryAction?.busy)}
-          onPress={requestClose} palette={ghostToolbarPalette(palette)} /> : null}
+        {cancelLabel || back ? <Button label={cancelLabel || back.label} tone="ghost" disabled={Boolean(primaryAction?.busy)}
+          onPress={cancelLabel ? requestClose : back.onPress} palette={ghostToolbarPalette(palette)} /> : null}
         {primaryAction ? <Button label={primaryAction.label} pendingLabel={primaryAction.pendingLabel} tone="ghost"
           busy={primaryAction.busy} disabled={primaryAction.disabled} onPress={primaryAction.onPress}
           palette={{ ...ghostToolbarPalette(palette), ghost: { ...ghostToolbarPalette(palette).ghost, text: palette.accent || palette.text } }} /> : null}
       </View> : null}
       {/* Nested selectors must appear above the sheet, not behind its native controller. */}
-      <RailModalHost fill={fillNestedOverlays} />
+      <RailModalHost />
       {onDismissed ? <SheetDismissal onDismissed={onDismissed} /> : null}
     </View></RailModalProvider></SheetHost>
   </SheetContainer>;
@@ -138,11 +138,11 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
 // scroll view and need the full detent when a field takes focus; they pass
 // cancelLabel/primaryAction for the toolbar contract and dismissGuarded
 // while a dirty or pending draft must not be lost to a gesture.
-export function renderBrowseSheet({ open, title, subtitle, subtitleColor, onClose, onRequestClose, cancelLabel, primaryAction, dismissGuarded = false, back, children, editor = false, fillNestedOverlays = false }) {
+export function renderBrowseSheet({ open, title, subtitle, subtitleColor, onClose, onRequestClose, cancelLabel, primaryAction, dismissGuarded = false, back, children, editor = false, preventInteractiveDismiss }) {
   return <AdaptivePresentationSheet isPresented={open} title={title} subtitle={subtitle} subtitleColor={subtitleColor} titleColor={palette.text}
     containerColor={palette.sidebar} onClose={onClose} onRequestClose={onRequestClose}
     cancelLabel={cancelLabel} primaryAction={primaryAction} dismissGuarded={dismissGuarded} back={back}
-    fillNestedOverlays={fillNestedOverlays} snapPoints={editor ? ['full'] : ['half', 'full']}>
+    {...(preventInteractiveDismiss ? { preventInteractiveDismiss } : null)} snapPoints={editor ? ['full'] : ['half', 'full']}>
     {editor ? children : <SheetBodyScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16, gap: 12 }}>
       {children}
     </SheetBodyScrollView>}

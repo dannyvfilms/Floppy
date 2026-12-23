@@ -67,7 +67,7 @@ export function ModalSheet({ open, onClose, ...card }) {
   </Modal>;
 }
 
-export function RailModalHost({ fill = false }) {
+export function RailModalHost() {
   const active = useContext(RailModalActiveContext);
   const { height } = useWindowDimensions();
   // The host overlay is sized from the sheet's top edge. On iOS the sheet
@@ -78,9 +78,8 @@ export function RailModalHost({ fill = false }) {
   // the space its smallest detent always shows (just over half the window) and
   // the dialog centres there at any detent. Anchored menus measure this host
   // themselves, so their window-coordinate placement is unaffected.
-  // `fill` is for a sheet that only opens at full height: the overlay covers all of it.
   return active ? <View key={active.id} accessibilityViewIsModal role="dialog"
-    style={[styles.overlay, fill ? { bottom: 0 } : { height: Math.round(height * 0.55) }]}>
+    style={[styles.overlay, { height: Math.round(height * 0.55) }]}>
     {active.children}
   </View> : null;
 }

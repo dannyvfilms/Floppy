@@ -1,4 +1,4 @@
-"""Choosing a list's cover, on the web and through the API (#2468)."""
+"""Choosing a list's cover, through the API both the web and the apps use (#2468)."""
 
 import io
 import shutil
@@ -46,12 +46,11 @@ class ListCoverTests(TestCase):
                 image=f"https://image.tmdb.org/t/p/w500/{number}.jpg",
             )
             CustomListItem.objects.create(custom_list=self.custom_list, item=item)
-        self.url = reverse("list_cover_update", args=[self.custom_list.id])
         self.api_url = reverse("api_list_cover", args=[self.custom_list.id])
 
     def _upload(self, color="red"):
         return self.client.post(
-            self.url, {"cover_file": SimpleUploadedFile("a.png", _png(color))}
+            self.api_url, {"cover_file": SimpleUploadedFile("a.png", _png(color))}
         )
 
     def _cover(self):
@@ -72,8 +71,7 @@ class ListCoverTests(TestCase):
 
     def test_the_lists_titles_are_offered(self):
         response = self.client.get(
-            reverse("list_cover_candidates", args=[self.custom_list.id]),
-            {"format": "json"},
+            self.api_url,
         )
         self.assertEqual(
             [row["title"] for row in response.json()["candidates"]],
@@ -91,20 +89,20 @@ class ListCoverTests(TestCase):
         with patch(
             "app.local_covers._fetch", return_value=(response, _png())
         ) as fetch:
-            self.client.post(self.url, {"cover_url": offered})
+            self.client.post(self.api_url, {"cover_url": offered})
         self.assertEqual(fetch.call_args.args[0], original)
         self.assertTrue(local_covers.is_local(self._cover()))
 
     def test_a_title_with_its_own_uploaded_cover_can_be_picked(self):
         stored = local_covers.store_bytes(_png("blue"))
         Item.objects.filter(media_id="2").update(image=stored)
-        self.client.post(self.url, {"cover_url": f"http://testserver{stored}"})
+        self.client.post(self.api_url, {"cover_url": f"http://testserver{stored}"})
         self.assertEqual(self._cover(), stored)
 
     def test_removing_the_cover_goes_back_to_the_first_title(self):
         self._upload()
         name = self._cover().removeprefix(local_covers.COVER_URL_PREFIX)
-        self.client.post(self.url, {"remove_cover": "1"})
+        self.client.delete(self.api_url)
         self.assertEqual(self._cover(), "")
         self.assertIsNone(local_covers.path_for(name))
 
@@ -118,13 +116,13 @@ class ListCoverTests(TestCase):
 
     def test_a_bad_file_changes_nothing(self):
         self.client.post(
-            self.url, {"cover_file": SimpleUploadedFile("a.png", b"not a picture")}
+            self.api_url, {"cover_file": SimpleUploadedFile("a.png", b"not a picture")}
         )
         self.assertEqual(self._cover(), "")
 
     def test_only_editors_can_change_it(self):
         self.client.force_login(self.viewer)
-        self.assertEqual(self._upload().status_code, 404)
+        self.assertEqual(self._upload().status_code, 403)
         self.assertEqual(self.client.get(self.api_url).status_code, 403)
         self.assertEqual(self.client.delete(self.api_url).status_code, 403)
 
@@ -139,9 +137,8 @@ class ListCoverTests(TestCase):
         self.assertEqual(self.client.delete(self.api_url).status_code, 204)
         self.assertFalse(self.client.get(self.api_url).json()["custom"])
 
-    def test_edit_form_offers_the_picker(self):
-        response = self.client.get(
-            reverse("list_edit_form", args=[self.custom_list.id])
-        )
-        self.assertContains(response, self.url)
-        self.assertNotContains(response, 'name="remove_cover"')
+    def test_the_menu_offers_the_cover_to_editors_only(self):
+        page = reverse("list_detail", args=[self.custom_list.public_reference])
+        self.assertContains(self.client.get(page), "Change Cover")
+        self.client.force_login(self.viewer)
+        self.assertNotContains(self.client.get(page), "Change Cover")

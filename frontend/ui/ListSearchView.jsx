@@ -9,8 +9,8 @@ import {
 } from 'react-native';
 import { Badge } from './Badge';
 import { Button } from './Button';
-import { MediaCardActionHost } from './MediaCardActionHost';
 import { MediaCard } from './MediaCard';
+import { RatingSheet } from './RatingSheet';
 import { FormError, FormSelect, FormStatus, FormTextField } from './MediaCardFormControls';
 
 const DEFAULT_PALETTE = {
@@ -61,6 +61,7 @@ const DEFAULT_LABELS = {
   details: 'Details',
   synopsis: 'Synopsis',
   noSynopsis: 'No synopsis is available.',
+  loadingDetails: 'Loading…',
   score: 'Score',
   year: 'Year',
   status: 'Status',
@@ -70,11 +71,16 @@ const DEFAULT_LABELS = {
   runtime: 'Runtime',
   pages: 'Pages',
   chapters: 'Chapters',
+  volumes: 'Volumes',
   studios: 'Studio',
   permission: 'You do not have permission to use this flow for this list.',
   smart: 'Smart lists update from their rules and do not support manual additions.',
   back: 'Back',
-  closePreview: 'Close details',
+  confirmAdd: 'Add',
+  confirmRecommend: 'Recommend',
+  adding: 'Adding…',
+  cancel: 'Cancel',
+  close: 'Close',
 };
 
 function mergePalette(palette) {
@@ -89,7 +95,6 @@ function badgePalette(colors) {
   return {
     outline: { color: colors.textSecondary, borderColor: colors.border, borderWidth: 1 },
     indigo: { color: colors.accentText, backgroundColor: colors.accentStrong },
-    violet: { color: '#e9d5ff', backgroundColor: 'rgba(139, 92, 246, 0.25)', borderColor: 'rgba(167, 139, 250, 0.4)', borderWidth: 1 },
     success: { color: colors.success },
     danger: { color: colors.danger },
   };
@@ -107,7 +112,7 @@ export function ListItemSearch({
   loadingMore = false,
   moreError = '',
   renderSheet,
-  children,
+  preview,
   labels: suppliedLabels,
   palette,
   onQueryChange,
@@ -115,6 +120,8 @@ export function ListItemSearch({
   onLoadMore,
   onRetryMore,
   onSelectResult,
+  onConfirmPreview,
+  onClosePreview,
   onClose,
 }) {
   const colors = mergePalette(palette);
@@ -143,12 +150,21 @@ export function ListItemSearch({
     if (status === 'ready' && view && content && offset + view >= content - 200) onLoadMore?.();
   };
 
-  // The platform's sheet draws the title and close button. `children` is a title's preview, which opens above
-  // the results so that closing it returns to the same place.
-  return renderSheet({
-    open: true, editor: true, fillNestedOverlays: true, onClose,
+  // One sheet with two levels (C-SHEET-NAV): the results, and a title's details over them. The results stay
+  // mounted underneath, so Back returns to the same place. The platform's sheet draws the title and buttons.
+  const blocked = preview?.alreadyInList || preview?.alreadyRecommended;
+  const level = preview ? {
+    title: isRecommend ? copy.recommend : copy.add,
+    back: { label: copy.back, onPress: onClosePreview },
+    primaryAction: blocked ? undefined : { label: isRecommend ? copy.confirmRecommend : copy.confirmAdd,
+      pendingLabel: copy.adding, busy: preview.busy, onPress: onConfirmPreview },
+  } : {
     title: isRecommend ? copy.recommendTitle : copy.addTitle,
     subtitle: `${listName}\n${isRecommend ? copy.recommendSubtitle : copy.addSubtitle}`, subtitleColor: colors.textMuted,
+  };
+  return renderSheet({
+    // Held for both levels: iOS breaks touch when a sheet's dismissal changes while it is open.
+    open: true, editor: true, preventInteractiveDismiss: true, onClose, ...level,
     children: <>
         <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll} contentContainerStyle={styles.body}
           scrollEventThrottle={100} onLayout={({ nativeEvent: { layout } }) => { setSheetWidth(layout.width); measure({ view: layout.height }); }}
@@ -195,7 +211,10 @@ export function ListItemSearch({
             <Button label={copy.retry} tone="surface" onPress={onRetryMore} palette={colors} />
           </View> : null}
         </ScrollView>
-      {children}
+        {preview ? <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}
+          style={[StyleSheet.absoluteFill, { backgroundColor: colors.sidebar || colors.background }]}>
+          <ListItemDetails {...preview} palette={palette} labels={suppliedLabels} />
+        </ScrollView> : null}
     </>,
   });
 }
@@ -208,88 +227,80 @@ function DetailRow({ label, value, colors }) {
   </View>;
 }
 
-export function ListItemPreview({
-  open = false,
-  mode = 'add',
-  media = {},
-  status = 'ready',
-  error,
-  alreadyInList = false,
-  alreadyRecommended = false,
-  labels: suppliedLabels,
-  palette,
-  onClose,
-  onConfirm,
-}) {
+const DETAIL_KEYS = ['status', 'format', 'episodes', 'seasons', 'runtime', 'volumes', 'pages', 'chapters', 'studios'];
+
+/** What a title is before it goes on the list: the body of the app's second level and of the browser's dialog. */
+export function ListItemDetails({ media = {}, error, alreadyInList = false, alreadyRecommended = false,
+  labels: suppliedLabels, palette }) {
   const colors = mergePalette(palette);
   const copy = mergeLabels(suppliedLabels);
   const badges = badgePalette(colors);
-  const isRecommend = mode === 'recommend';
   const details = media.details || {};
-  const blocked = alreadyInList || alreadyRecommended;
-  const actionLabel = isRecommend ? copy.recommend : copy.add;
-
-  return <MediaCardActionHost open={open} action={{ title: `${media.mediaTypeLabel || 'Item'} ${copy.details}` }}
-    labels={{ close: copy.closePreview }} palette={colors} onClose={onClose}>
-    <ScrollView style={styles.previewScroll} keyboardShouldPersistTaps="handled"
-      contentContainerStyle={styles.previewBody}>
-      {status === 'loading' ? <FormStatus message={copy.loading} tone="loading" palette={colors} /> : null}
-      {status === 'error' ? <FormError message={error || copy.error} palette={colors} /> : null}
-      {status === 'ready' ? <>
-        <View style={styles.previewHeader}>
-          <View style={[styles.posterFrame, { backgroundColor: colors.placeholder }]}>
-            {media.image?.src ? <Image source={{ uri: media.image.src }} style={StyleSheet.absoluteFill}
-              resizeMode="cover" accessible={false} /> : null}
-          </View>
-          <View style={styles.previewCopy}>
-            <Text style={[styles.previewTitle, { color: colors.text }]}>{media.title}</Text>
-            <Text style={[styles.stateText, { color: colors.textMuted }]}>{media.mediaTypeLabel}</Text>
-            <Text style={[styles.stateText, { color: colors.textMuted }]}>{media.year || ''}</Text>
-            {media.score != null ? <View style={styles.scoreRow}>
-              <Text style={[styles.scoreStar, { color: colors.star }]}>★</Text>
-              <Text style={[styles.previewScore, { color: colors.text }]}>{media.score}</Text>
-              <Text style={[styles.stateText, { color: colors.textMuted }]}>/10</Text>
-              {media.scoreCount != null ? <Text style={[styles.stateText, { color: colors.textMuted }]}>
-                ({media.scoreCount})
-              </Text> : null}
-            </View> : null}
-          </View>
-        </View>
-
-        {media.genres?.length ? <View style={styles.chipRow}>
-          {media.genres.map(genre => <Badge key={genre} label={genre} tone="violet" palette={badges} />)}
+  return <View style={styles.previewBody}>
+    {error ? <FormError message={error} palette={colors} /> : null}
+    <View style={styles.previewHeader}>
+      <View style={[styles.posterFrame, { backgroundColor: colors.placeholder }]}>
+        {media.image?.src ? <Image source={{ uri: media.image.src }} style={StyleSheet.absoluteFill}
+          resizeMode="cover" accessible={false} /> : null}
+      </View>
+      <View style={styles.previewCopy}>
+        <Text style={[styles.previewTitle, { color: colors.text }]}>{media.title}</Text>
+        <Text style={[styles.stateText, { color: colors.textMuted }]}>{media.mediaTypeLabel}</Text>
+        <Text style={[styles.stateText, { color: colors.textMuted }]}>{media.year || ''}</Text>
+        {media.score != null ? <View style={styles.scoreRow}>
+          <Text style={[styles.scoreStar, { color: colors.star }]}>★</Text>
+          <Text style={[styles.previewScore, { color: colors.text }]}>{media.score}</Text>
+          <Text style={[styles.stateText, { color: colors.textMuted }]}>/10</Text>
+          {media.scoreCount != null ? <Text style={[styles.stateText, { color: colors.textMuted }]}>
+            ({media.scoreCount})
+          </Text> : null}
         </View> : null}
+      </View>
+    </View>
 
-        <View style={styles.field}>
-          <Text style={[styles.groupLabel, { color: colors.textMuted }]}>{copy.synopsis}</Text>
-          <Text style={[styles.synopsis, { color: colors.textSecondary }]}>
-            {media.synopsis || copy.noSynopsis}
-          </Text>
-        </View>
+    {media.genres?.length ? <View style={styles.chipRow}>
+      {media.genres.map(genre => <Badge key={genre} label={genre} tone="outline" palette={badges} />)}
+    </View> : null}
 
-        <View style={[styles.details, { borderColor: colors.border }]}>
-          <Text style={[styles.groupLabel, { color: colors.textMuted }]}>{copy.details}</Text>
-          <DetailRow label={copy.status} value={details.status} colors={colors} />
-          <DetailRow label={copy.format} value={details.format} colors={colors} />
-          <DetailRow label={copy.episodes} value={details.episodes} colors={colors} />
-          <DetailRow label={copy.seasons} value={details.seasons} colors={colors} />
-          <DetailRow label={copy.runtime} value={details.runtime} colors={colors} />
-          <DetailRow label={copy.pages} value={details.pages} colors={colors} />
-          <DetailRow label={copy.chapters} value={details.chapters} colors={colors} />
-          <DetailRow label={copy.studios} value={(details.studios || []).join(', ')} colors={colors} />
-        </View>
+    <View style={styles.field}>
+      <Text style={[styles.groupLabel, { color: colors.textMuted }]}>{copy.synopsis}</Text>
+      <Text style={[styles.synopsis, { color: colors.textSecondary }]}>
+        {media.synopsis || (media.loading ? copy.loadingDetails : copy.noSynopsis)}
+      </Text>
+    </View>
 
-        {blocked ? <View style={[styles.notice, { backgroundColor: colors.surfaceStrong }]}>
-          <Text style={[styles.noticeText, { color: colors.textMuted }]}>
-            {alreadyInList ? copy.alreadyInList : copy.alreadyRecommended}
-          </Text>
-        </View> : <View style={styles.previewActions}>
-          <Button label={actionLabel} tone="primary" onPress={onConfirm} palette={colors} />
-          <Button label={copy.back} tone="surface" onPress={onClose} palette={colors} />
-        </View>}
-      </> : null}
-    </ScrollView>
-  </MediaCardActionHost>;
+    {DETAIL_KEYS.some(key => details[key] && details[key].length !== 0) ? <View style={[styles.details, { borderColor: colors.border }]}>
+      <Text style={[styles.groupLabel, { color: colors.textMuted }]}>{copy.details}</Text>
+      <DetailRow label={copy.status} value={details.status} colors={colors} />
+      <DetailRow label={copy.format} value={details.format} colors={colors} />
+      <DetailRow label={copy.episodes} value={details.episodes} colors={colors} />
+      <DetailRow label={copy.seasons} value={details.seasons} colors={colors} />
+      <DetailRow label={copy.runtime} value={details.runtime} colors={colors} />
+      <DetailRow label={copy.volumes} value={details.volumes} colors={colors} />
+      <DetailRow label={copy.pages} value={details.pages} colors={colors} />
+      <DetailRow label={copy.chapters} value={details.chapters} colors={colors} />
+      <DetailRow label={copy.studios} value={(details.studios || []).join(', ')} colors={colors} />
+    </View> : null}
+
+    {alreadyInList || alreadyRecommended ? <View style={[styles.notice, { backgroundColor: colors.surfaceStrong }]}>
+      <Text style={[styles.noticeText, { color: colors.textMuted }]}>
+        {alreadyInList ? copy.alreadyInList : copy.alreadyRecommended}
+      </Text>
+    </View> : null}
+  </View>;
+}
+
+/** The browser's version of that step: the shared dialog, with its one action in the footer. */
+export function ListItemPreview({ mode = 'add', title, busy = false, labels, palette, onClose, onConfirm, children, ...item }) {
+  const copy = mergeLabels(labels);
+  const blocked = item.alreadyInList || item.alreadyRecommended;
+  return <RatingSheet open title={title} palette={mergePalette(palette)} fitContent
+    closeLabel={copy.close} cancelLabel={copy.cancel} onClose={onClose}
+    primaryLabel={mode === 'recommend' ? copy.confirmRecommend : copy.add} primaryPendingLabel={copy.adding}
+    primaryBusy={busy} onPrimary={blocked ? undefined : onConfirm}>
+    <ListItemDetails {...item} palette={palette} labels={labels} />
+    {blocked ? null : children}
+  </RatingSheet>;
 }
 
 const styles = StyleSheet.create({
@@ -303,7 +314,6 @@ const styles = StyleSheet.create({
   empty: { alignItems: 'center', gap: 6, paddingVertical: 32 },
   emptyTitle: { fontSize: 16, fontWeight: '600' },
   more: { alignItems: 'center', gap: 8 },
-  previewScroll: { flexGrow: 0 },
   previewBody: { gap: 12 },
   previewHeader: { flexDirection: 'row', gap: 12 },
   posterFrame: { width: 84, aspectRatio: 2 / 3, borderRadius: 8, overflow: 'hidden' },
@@ -322,5 +332,4 @@ const styles = StyleSheet.create({
   detailValue: { flexShrink: 1, fontSize: 12 },
   notice: { borderRadius: 8, padding: 10 },
   noticeText: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
-  previewActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

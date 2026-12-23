@@ -14778,6 +14778,131 @@ msgstr[0] "Синхронизируется %(count)s название в фон
 msgstr[1] "Синхронизируются %(count)s названия в фоне."
 msgstr[2] "Синхронизируются %(count)s названий в фоне."
 
+#: src/app/templatetags/app_tags.py
+msgid "Change Cover"
+msgstr "Изменить обложку"
+
+#: src/lists/editor.py
+#, python-format
+msgid "No user named “%(name)s”."
+msgstr "Нет пользователя с именем «%(name)s»."
+
+#: src/lists/editor.py
+msgid "Chapters"
+msgstr "Главы"
+
+#: src/lists/editor.py
+msgid "Volumes"
+msgstr "Тома"
+
+#: src/lists/editor.py
+msgid "Pages"
+msgstr "Страницы"
+
+#: src/lists/editor.py
+msgid "Studio"
+msgstr "Студия"
+
+#: src/lists/editor.py
+msgid "No synopsis is available."
+msgstr "Описание недоступно."
+
+#: src/lists/editor.py
+msgid "Allow recommendations"
+msgstr "Разрешить рекомендации"
+
+#: src/lists/editor.py
+msgid "Let anyone recommend items for this public list."
+msgstr "Любой может рекомендовать элементы для этого публичного списка."
+
+#: src/lists/editor.py
+msgid "Public lists only"
+msgstr "Только публичные списки"
+
+#: src/lists/editor.py
+msgid "Owner"
+msgstr "Владелец"
+
+#: src/lists/editor.py
+msgid "Collaborator"
+msgstr "Соавтор"
+
+#: src/lists/editor.py
+msgid "Viewer"
+msgstr "Читатель"
+
+#: src/lists/editor.py
+msgid "Deleting…"
+msgstr "Удаление…"
+
+#: src/lists/editor.py
+msgid "Discard changes?"
+msgstr "Отменить изменения?"
+
+#: src/lists/editor.py
+msgid "Discard Changes"
+msgstr "Отменить изменения"
+
+#: src/lists/editor.py
+msgid "Keep Editing"
+msgstr "Продолжить редактирование"
+
+#: src/lists/editor.py
+msgid "Your changes have not been saved."
+msgstr "Изменения не сохранены."
+
+#: src/lists/editor.py
+msgid "Delete list"
+msgstr "Удалить список"
+
+#: src/lists/editor.py
+msgid "Delete this list? This cannot be undone."
+msgstr "Удалить этот список? Это действие нельзя отменить."
+
+#: src/lists/editor.py
+msgid "Suggested tags"
+msgstr "Предлагаемые теги"
+
+#: src/lists/editor.py
+msgid "Separate tags with commas."
+msgstr "Разделяйте теги запятыми."
+
+#: src/lists/editor.py
+msgid "Add collaborator"
+msgstr "Добавить соавтора"
+
+#: src/lists/editor.py
+msgid "Add viewer"
+msgstr "Добавить читателя"
+
+#: src/lists/editor.py
+msgid "Enter a list name."
+msgstr "Введите название списка."
+
+#: src/lists/editor.py
+msgid "The list could not be saved."
+msgstr "Не удалось сохранить список."
+
+#: src/lists/editor.py
+msgid "The list could not be deleted."
+msgstr "Не удалось удалить список."
+
+#: src/lists/editor.py
+msgid "The cover could not be saved."
+msgstr "Не удалось сохранить обложку."
+
+#: src/lists/editor.py
+msgid "Choose an image"
+msgstr "Выбрать изображение"
+
+#: src/lists/editor.py
+msgid "Enter a URL"
+msgstr "Ввести URL"
+
+#: src/lists/editor.py
+msgid "Looking for other covers…"
+msgstr "Поиск других обложек…"
+
 #~ msgid "In the add-on's \\"
 #~ msgstr "В настройках дополнения «"
 

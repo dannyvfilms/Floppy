@@ -129,7 +129,6 @@ export function ArtworkPicker({ host, props }) {
   const [dragActive, setDragActive] = useState(false);
   const [candidates, setCandidates] = useState([]);
   const [candidatesState, setCandidatesState] = useState('loading');
-  const [seen, setSeen] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -139,17 +138,7 @@ export function ArtworkPicker({ host, props }) {
 
   useEffect(() => hideFallback(props.fallbackId), [props.fallbackId]);
 
-  // The picker often sits in a closed dialog or tab: look for covers once it is on screen.
   useEffect(() => {
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) { setSeen(true); observer.disconnect(); }
-    });
-    observer.observe(host);
-    return () => observer.disconnect();
-  }, [host]);
-
-  useEffect(() => {
-    if (!seen) return undefined;
     const sequence = { cancelled: false };
     setCandidatesState('loading');
     fetch(`${props.candidatesUrl}?format=json`, {
@@ -169,7 +158,7 @@ export function ArtworkPicker({ host, props }) {
         if (!sequence.cancelled) setCandidatesState('error');
       });
     return () => { sequence.cancelled = true; };
-  }, [props.candidatesUrl, retryToken, seen]);
+  }, [props.candidatesUrl, retryToken]);
 
   useEffect(() => () => {
     if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
@@ -290,14 +279,6 @@ export function ArtworkPicker({ host, props }) {
     form()?.requestSubmit();
   }
 
-  function remove() {
-    const field = form()?.querySelector('input[name="remove_cover"]');
-    if (!field) return;
-    field.value = '1';
-    setSaving(true);
-    form().requestSubmit();
-  }
-
   return <SharedArtworkPicker
     title={props.title}
     current={props.current}
@@ -318,7 +299,6 @@ export function ArtworkPicker({ host, props }) {
     onPickCandidate={pickCandidate}
     onReset={reset}
     onSave={save}
-    onRemove={props.removable ? remove : undefined}
     onRetryCandidates={() => setRetryToken(value => value + 1)}
   />;
 }

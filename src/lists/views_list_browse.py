@@ -343,10 +343,6 @@ def lists(request):
         response["X-Cache-Buster"] = str(cache_buster)
         return response
 
-    create_list_form = CustomListForm(
-        user=request.user,
-        available_tags=available_tags,
-    )
     # Trakt refuses non-HTTPS redirect URIs, so this instance may only be able to
     # connect through the device code flow, which registers the OOB value (#681).
     trakt_redirect_uri = request.build_absolute_uri(reverse("trakt_lists_callback"))
@@ -361,7 +357,7 @@ def lists(request):
         "lists/custom_lists.html",
         {
             "custom_lists": lists_page,
-            "form": create_list_form,
+            "available_tags": available_tags,
             "current_sort": sort_by,
             "current_direction": direction,
             "sort_choices": ListSortChoices.choices,

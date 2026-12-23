@@ -48,6 +48,7 @@ from integrations.upload_staging import (
 )
 from lists import metadata_refresh, smart_rules
 from lists import tasks as list_tasks
+from lists.editor import posted_list_form_data
 from lists.forms import CustomListForm
 from lists.models import (
     CustomList,
@@ -136,6 +137,26 @@ def update_list_table_columns(request, list_id):
     return response
 
 
+def _posted(request, wants_json):
+    """Return the posted settings; the React form names people by username."""
+    if wants_json:
+        return posted_list_form_data(request.POST)
+    return request.POST, ""
+
+
+def _saved_json(custom_list):
+    return JsonResponse(
+        {"success": True, "id": custom_list.id, "url": custom_list.get_absolute_url()}
+    )
+
+
+def _rejected_json(form):
+    field, errors = next(iter(form.errors.items()))
+    return JsonResponse(
+        {"success": False, "field": field, "error": str(errors[0])}, status=400
+    )
+
+
 @require_POST
 def create(request):
     """Create a new custom list.
@@ -144,7 +165,10 @@ def create(request):
     form is a 400 with the first error, not a redirect that looks like success.
     """
     wants_json = request.POST.get("format") == "json"
-    form = CustomListForm(request.POST, user=request.user)
+    data, unknown = _posted(request, wants_json)
+    if unknown:
+        return JsonResponse({"success": False, "error": unknown}, status=400)
+    form = CustomListForm(data, user=request.user)
     if form.is_valid():
         custom_list = form.save(commit=False)
         custom_list.owner = request.user
@@ -157,7 +181,7 @@ def create(request):
             activity_type=ListActivityType.LIST_CREATED,
         )
         if wants_json:
-            return JsonResponse({"success": True, "id": custom_list.id})
+            return _saved_json(custom_list)
         if custom_list.is_smart and request.POST.get("smart_create_flow"):
             return redirect(
                 f"{reverse('list_detail', args=[custom_list.public_reference])}?edit_smart_rules=1",
@@ -165,8 +189,7 @@ def create(request):
     else:
         logger.error(form.errors.as_json())
         if wants_json:
-            first = next(iter(form.errors.values()), [""])[0]
-            return JsonResponse({"success": False, "error": str(first)}, status=400)
+            return _rejected_json(form)
         helpers.form_error_messages(form, request)
     return helpers.redirect_back(request)
 
@@ -277,8 +300,12 @@ def edit(request):
     """Edit an existing custom list."""
     list_id = request.POST.get("list_id")
     custom_list = get_object_or_404(CustomList, id=list_id)
+    wants_json = request.POST.get("format") == "json"
     if custom_list.user_can_edit(request.user):
-        form = CustomListForm(request.POST, instance=custom_list, user=request.user)
+        data, unknown = _posted(request, wants_json)
+        if unknown:
+            return JsonResponse({"success": False, "error": unknown}, status=400)
+        form = CustomListForm(data, instance=custom_list, user=request.user)
         if form.is_valid():
             form.save()
             logger.info("%s list edited successfully.", custom_list)
@@ -287,8 +314,12 @@ def edit(request):
                 user=request.user,
                 activity_type=ListActivityType.LIST_EDITED,
             )
+            if wants_json:
+                return _saved_json(custom_list)
         else:
             logger.error(form.errors.as_json())
+            if wants_json:
+                return _rejected_json(form)
             helpers.form_error_messages(form, request)
     else:
         if custom_list.user_can_view(request.user):
@@ -333,38 +364,20 @@ def refresh_metadata(request, list_id):
 def edit_form(request, list_id):
     """Render the edit-list modal fragment for a single list, on demand.
 
-    Building this select2-backed form for every list on the /lists page
-    eagerly was expensive (a Redis round-trip per widget render), so it's
-    fetched lazily when the user opens the edit modal instead.
+    The /lists page fetches it when the user opens a card's settings, so the
+    page does not carry one form per list.
     """
     custom_list = get_object_or_404(CustomList, id=list_id)
     if not custom_list.user_can_edit(request.user):
         return HttpResponse(status=403)
 
-    available_tags = CustomListForm._normalize_tags(
-        tag
-        for other_list in CustomList.objects.filter(
-            Q(owner=request.user)
-            | Q(collaborators=request.user)
-            | Q(viewers=request.user),
-        ).only("tags")
-        for tag in (other_list.tags or [])
-    )
-    form = CustomListForm(
-        instance=custom_list,
-        auto_id=f"id_{custom_list.id}_%s",
-        user=request.user,
-        available_tags=available_tags,
-    )
     return render(
         request,
         "lists/components/list_form.html",
         {
-            "form": form,
             "custom_list": custom_list,
+            "editor_open": True,
             "list_url_template": _build_list_url_template(request),
-            # request.path is this fragment's URL, not the page hosting the modal.
-            "next_url": reverse("lists"),
         },
     )
 

@@ -24,6 +24,7 @@ from app.discover import tab_cache as discover_tab_cache
 from app.models import Item, MediaTypes
 from app.providers import services
 from integrations.imports.helpers import find_item_across_buckets
+from lists.editor import item_preview_props
 from lists.models import (
     CustomList,
     CustomListItem,
@@ -186,6 +187,9 @@ def add_list_item_search(request, list_id):
             "already_in_list": already_in_list,
             "next_url": next_url,
         }
+        context["preview_props"] = item_preview_props(
+            request, media_metadata, context
+        )
         return render(request, "lists/components/add_item_preview_modal.html", context)
 
     query = request.GET.get("q", "").strip()

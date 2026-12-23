@@ -40,11 +40,13 @@ import { ListInformationModal } from '../../../frontend/ui/ListInformation';
 import FloatingActionTrigger from '../surfaces/FloatingActionTrigger';
 import { ListForm } from '../../../frontend/ui/ListFormView';
 import { CoverDialog } from '../surfaces/CoverDialog';
+import { renderListMenu } from '../surfaces/ListMenu';
+import { Toast } from '../../../frontend/ui/MediaCardFormControls';
 import { ListMembershipPopup } from '../../../frontend/ui/ListMembership';
 import { ListPeople } from '../../../frontend/ui/ListPeople';
 import { ListBulkBar, ListResults } from '../../../frontend/ui/ListResults';
 import { SmartRuleBuilder, SmartRuleSummary } from '../../../frontend/ui/SmartRules';
-import { ListItemPreview, ListItemSearch } from '../../../frontend/ui/ListSearchView';
+import { ListItemSearch } from '../../../frontend/ui/ListSearchView';
 import { ConfirmDialog } from '../../../frontend/settings/ConfirmDialog';
 import { ListRecommendations } from '../../../frontend/ui/ListRecommendationsView';
 import { TierBoard } from '../../../frontend/ui/TierBoard';
@@ -208,17 +210,24 @@ function resultCardModel(result) {
   };
 }
 
-function resultPreviewModel(result) {
+// Search answers with a title and a poster; `loaded` is the title's own details, once they arrive.
+function resultPreviewModel(result, loaded, loading = false) {
+  const details = loaded?.details || {};
   return {
     title: result.title,
     mediaTypeLabel: result.mediaTypeLabel,
     year: result.year,
-    score: null,
-    scoreCount: null,
-    genres: result.platforms,
-    synopsis: '',
+    score: loaded?.score ?? null,
+    scoreCount: loaded?.score_count ?? null,
+    genres: loaded?.genres?.length ? loaded.genres : result.platforms,
+    synopsis: loaded?.synopsis || '',
+    loading,
     image: { src: result.image },
-    details: result.platforms?.length ? { format: result.platforms.join(', ') } : {},
+    details: {
+      ...(result.platforms?.length ? { format: result.platforms.join(', ') } : {}),
+      ...details,
+      studios: (loaded?.studios || []).map(studio => studio?.name || studio).filter(name => typeof name === 'string'),
+    },
   };
 }
 
@@ -919,7 +928,12 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
       alreadyInList: items.some(item => sameMedia(item.identity, result)),
       alreadyRecommended: mode === 'recommend'
         && recommendations.entries.some(rec => rec.title === result.title),
+      loading: true,
     });
+    // The details only inform the choice: without them the title can still be added.
+    const settle = loaded => setPreview(current => (current?.result === result
+      ? { ...current, loaded, loading: false } : current));
+    transport.loadItem({ item: result }).then(settle, () => settle(null));
   }
 
   async function confirmPreview() {
@@ -927,6 +941,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
       return;
     }
     const { mode, result } = preview;
+    setPreview(current => ({ ...current, busy: true, error: '' }));
     try {
       if (mode === 'add') {
         await transport.addItem({ listId: list.id, item: result });
@@ -939,7 +954,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
       }
       closeAddFlow();
     } catch (cause) {
-      setNotice(cause?.message || 'The change could not be saved.');
+      setPreview(current => current && ({ ...current, busy: false, error: cause?.message || 'The change could not be saved.' }));
     }
   }
 
@@ -1253,10 +1268,14 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
   // action button's corner (the Statistics preferences pattern, safe-area
   // aware); wide layouts use the icon beside the title, and bulk
   // selection hides the button so it never covers the bulk bar.
-  return <Screen chrome={false} floating={width < 640 && !selectMode
-    ? <FloatingActionTrigger palette={LIST_PALETTE} icon={actionIcons.info}
-        label="List information" testID="list-information-fab" onPress={() => setInfoOpen(true)} />
-    : null}>
+  const corner = width < 640 && !selectMode;
+  return <Screen chrome={false} floating={<>
+    {corner ? <FloatingActionTrigger palette={LIST_PALETTE} icon={actionIcons.info}
+      label="List information" testID="list-information-fab" onPress={() => setInfoOpen(true)} /> : null}
+    {/* What an action did floats over the page and leaves by itself, so it never moves the list. */}
+    {notice ? <Toast message={notice} palette={LIST_PALETTE} duration={6000} onDismiss={() => setNotice('')}
+      style={[styles.toast, { right: corner ? 88 : 16 }]} /> : null}
+  </>}>
     <ListDetailPageView
       header={<View style={styles.header}>
         <ListHeader
@@ -1267,6 +1286,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
           onExport={exportCsv}
           onMore={() => setMembersOpen(true)}
           onEdit={openEditForm}
+          renderMenu={renderListMenu}
           onInfo={width >= 640 ? () => setInfoOpen(true) : null}
           trailing={<>
             {canEdit && width >= 640 ? <Pressable accessibilityRole="button" accessibilityState={{ selected: selectMode }}
@@ -1293,12 +1313,12 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
           ] : null} />
         {headerActions ? <View style={styles.headerActions}>{headerActions}</View> : null}
       </View>}
-      notice={loading || loadError || notice || signedOutNotice || loadingMore
+      notice={loading || loadError || signedOutNotice || loadingMore
         ? <View style={styles.noticeRow}>
           <Text style={styles.notice}>
             {loading
               ? 'Loading list…'
-              : loadError || signedOutNotice || notice
+              : loadError || signedOutNotice
                 || `Loading more items… ${items.length} of ${list.itemsCount || items.length}`}
           </Text>
           {loadError ? <Button label="Try again" tone="surface" onPress={() => setReloadToken(current => current + 1)} /> : null}
@@ -1490,18 +1510,11 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
           onLoadMore={loadMoreResults}
           onRetryMore={retryMoreResults}
           onSelectResult={selectSearchResult}
-          onClose={closeAddFlow}>
-          {preview ? <ListItemPreview
-            open
-            mode={preview.mode}
-            media={resultPreviewModel(preview.result)}
-            alreadyInList={preview.alreadyInList}
-            alreadyRecommended={preview.alreadyRecommended}
-            palette={palette}
-            onConfirm={confirmPreview}
-            onClose={() => setPreview(null)} /> : null}
-        </ListItemSearch> : null}
-
+          preview={preview ? { media: resultPreviewModel(preview.result, preview.loaded, preview.loading), alreadyInList: preview.alreadyInList,
+            alreadyRecommended: preview.alreadyRecommended, error: preview.error, busy: preview.busy } : null}
+          onConfirmPreview={confirmPreview}
+          onClosePreview={() => setPreview(null)}
+          onClose={closeAddFlow} /> : null}
         {activity.open ? <DialogFrame
           title="Activity History"
           subtitle={`View recent activity for "${list.name}"`}
@@ -1558,6 +1571,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
 }
 
 const styles = StyleSheet.create({
+  toast: { position: 'absolute', left: 16, bottom: 24, zIndex: 11 },
   header: { gap: spacing.sm },
   smart: { gap: spacing.sm },
   noticeRow: { gap: spacing.sm, alignItems: 'flex-start' },

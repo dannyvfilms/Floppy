@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Badge } from './Badge';
 import { Button } from './Button';
+import { DropdownItem, DropdownMenu } from './DropdownMenu';
 import { Icon } from './Icon';
 import { Title } from './Title';
 import { actionIcons } from './actionIcons';
@@ -34,6 +35,29 @@ const defaultLabels = {
   done: 'done',
 };
 
+/** The split button's caret and the shared dropdown it opens. iOS hands the header its system menu instead. */
+export function ListMenuButton({ label, entries, colors }) {
+  const caret = useRef(null);
+  const [anchor, setAnchor] = useState(null);
+  const closeMenu = () => setAnchor(null);
+  return <>
+    <Pressable
+      ref={caret}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ expanded: Boolean(anchor) }}
+      onPress={() => caret.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }))}
+      style={styles.caretButton}>
+      <Icon spec={actionIcons.chevronDown} size={16} color={colors.accentText} />
+    </Pressable>
+    <DropdownMenu open={Boolean(anchor)} anchor={anchor} onClose={closeMenu} palette={colors}
+      closeLabel={label} estimatedHeight={entries.length * 44}>
+      {entries.map(entry => <DropdownItem key={entry.key} label={entry.label} palette={colors}
+        onPress={() => { closeMenu(); entry.onPress?.(); }} />)}
+    </DropdownMenu>
+  </>;
+}
+
 export function ListHeader({
   list,
   palette,
@@ -44,9 +68,9 @@ export function ListHeader({
   onEdit,
   onInfo = null,
   menu = null,
+  renderMenu = props => <ListMenuButton {...props} />,
   trailing = null,
 }) {
-  const [menuOpen, setMenuOpen] = useState(false);
   const colors = { ...defaultPalette, ...palette };
   const text = { ...defaultLabels, ...labels };
   const nestedList = list.isSmart || (list.source && list.source !== 'local');
@@ -116,14 +140,9 @@ export function ListHeader({
                 <Icon spec={actionIcons.listAdd} size={18} color={colors.accentText} />
                 <Text style={[styles.splitText, { color: colors.accentText }]}>{text.addItem}</Text>
               </Pressable> : <View style={styles.splitMain} />}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={text.menu}
-                accessibilityState={{ expanded: menuOpen }}
-                onPress={() => setMenuOpen(open => !open)}
-                style={[styles.splitCaret, { backgroundColor: colors.accentStrong, borderLeftColor: colors.accent }]}>
-                <Icon spec={actionIcons.chevronDown} size={16} color={colors.accentText} />
-              </Pressable>
+              <View style={[styles.splitCaret, { backgroundColor: colors.accentStrong, borderLeftColor: colors.accent }]}>
+                {renderMenu({ label: text.menu, entries: menu, colors })}
+              </View>
             </View>
             {trailing}
           </>
@@ -146,20 +165,6 @@ export function ListHeader({
           </>
         )}
       </View>
-      {menu && menuOpen ? (
-        <View style={[styles.menu, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          {menu.map(entry => <Pressable
-            key={entry.key}
-            accessibilityRole="button"
-            onPress={() => {
-              setMenuOpen(false);
-              entry.onPress?.();
-            }}
-            style={styles.menuItem}>
-            <Text style={[styles.menuText, { color: colors.textSecondary }]}>{entry.label}</Text>
-          </Pressable>)}
-        </View>
-      ) : null}
       {list.description ? <Text style={[styles.description, { color: colors.textSecondary }]}>{list.description}</Text> : null}
     </View>
   );
@@ -177,7 +182,5 @@ const styles = StyleSheet.create({
   splitMain: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 44 },
   splitText: { fontSize: 15, fontWeight: '600' },
   splitCaret: { width: 44, alignItems: 'center', justifyContent: 'center', borderLeftWidth: 1 },
-  menu: { borderWidth: 1, borderRadius: 10, paddingVertical: 4 },
-  menuItem: { paddingHorizontal: 14, paddingVertical: 11 },
-  menuText: { fontSize: 14 },
+  caretButton: { alignSelf: 'stretch', flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

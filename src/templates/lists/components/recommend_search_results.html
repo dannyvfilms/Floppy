@@ -14,7 +14,7 @@
     <p class="text-xs text-[var(--color-text-muted)] mt-2">{% translate "Please try again in a moment." %}</p>
   </div>
 {% elif results %}
-  <div class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4">
+  <div class="media-grid">
     {% include "lists/components/search_result_cards.html" %}
   </div>
   <div id="loading-indicator" class="htmx-indicator text-center pt-8">

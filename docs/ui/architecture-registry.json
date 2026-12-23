@@ -1584,7 +1584,8 @@
     },
     "frontend/ui/ListHeader.jsx": {
       "components": [
-        "ListHeader"
+        "ListHeader",
+        "ListMenuButton"
       ],
       "register": "LISTS",
       "verification": {
@@ -1747,6 +1748,7 @@
         "FormTextField",
         "FormSelect",
         "FormStatus",
+        "Toast",
         "FormError",
         "EditorActions"
       ],
@@ -1925,7 +1927,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "List editor (Django still uses server forms) inspected in Chromium desktop and phone React Native Web fixtures. Local data only. Expo Web: grouped sections render as labelled controls, suggestion chips are buttons, the sheet-compatible ConfirmDialog opens over the sheet and cancels, dirty Escape is blocked while clean Escape dismisses; no console errors."
+          "evidence": "List editor, now also the Django pages' settings window, inspected in Chromium desktop and phone React Native Web fixtures. Local data only. Expo Web: grouped sections render as labelled controls, suggestion chips are buttons, the sheet-compatible ConfirmDialog opens over the sheet and cancels, dirty Escape is blocked while clean Escape dismisses; no console errors."
         },
         "ios": {
           "status": "verified",
@@ -1940,21 +1942,22 @@
     "frontend/ui/ListSearchView.jsx": {
       "components": [
         "ListItemSearch",
+        "ListItemDetails",
         "ListItemPreview"
       ],
       "register": "LIST-CURATION",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Not mounted on the Django add/recommend pages; the existing server search and preview dialogs remain the active web consumers. The web bundle builds."
+          "status": "verified",
+          "evidence": "ListItemPreview is the add and recommend preview on Django pages, checked in Chromium at 1280 and 390 wide: add, already in the list, Escape. ListItemSearch is not mounted on Django, whose search page draws the shared media grid."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Expo export --platform all compiles the search and preview views; not exercised in a simulator."
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator: search, two columns, preview over the results."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Expo export --platform all compiles the search and preview views; not exercised on an emulator."
+          "status": "verified",
+          "evidence": "Expo Go on the API 35 emulator: search, two columns, preview with synopsis and details, Back returns to the results."
         }
       }
     },
@@ -2757,6 +2760,7 @@
     "frontend/ui/ArtworkPicker.jsx": {
       "components": [
         "ArtworkPicker",
+        "CoverEditor",
         "EditionPicker"
       ],
       "register": "ARTWORK",
@@ -8439,9 +8443,24 @@
       "register": "SHELL",
       "purpose": "Browser hook behind the shared Sidebar's draggable edge: pointer and keyboard changes, localStorage and the width CSS variable. Web-only: native apps have no draggable sidebar edge."
     },
+    "frontend/ui/mountListItemPreview.jsx": {
+      "register": "LIST-CURATION",
+      "purpose": "Web add and recommend preview: mounts the shared ListItemPreview and submits the server form behind it.",
+      "design": {
+        "families": [
+          "group"
+        ],
+        "kind": "composition",
+        "reuse": "RowGroup and GroupedTextRow take the optional name and note under the shared ListItemPreview"
+      }
+    },
+    "frontend/ui/webTokens.web.js": {
+      "register": "LISTS",
+      "purpose": "Theme tokens as CSS variables for browser mounts, so a window follows the theme without reading computed styles. Native passes its own palette."
+    },
     "frontend/ui/mountListActionsMenu.jsx": {
       "register": "LISTS",
-      "purpose": "Web list page's More list actions rows: mounts the shared DropdownItem in the server-drawn dropdown and connects edit, sidebar pin and Sync Metadata.",
+      "purpose": "Web list page's More list actions rows: mounts the shared DropdownItem in the server-drawn dropdown and connects edit, cover, sidebar pin and Sync Metadata. Also mounts the windows those rows open: the shared ListForm and CoverEditor, saved through the list routes and the cover API.",
       "design": {
         "families": [
           "selection"

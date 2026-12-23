@@ -542,6 +542,16 @@ test('bulk actions use the library bulk endpoints with item ids', async () => {
   assert.deepEqual(calls[3].options.json, { item_ids: [42], tag_id: 3, action: 'add' });
 });
 
+test('a picked search result loads its own details', async () => {
+  const { calls, request } = recordingRequest();
+  const transport = createRemoteListActions(request);
+  await transport.loadItem({ item: { mediaType: 'tv', source: 'tmdb', mediaId: '1855' } });
+  await transport.loadItem({ item: { mediaType: 'anime', source: 'mal', mediaId: '1', libraryMediaType: 'anime' } });
+  assert.equal(calls[0].path, '/api/v1/media/tv/tmdb/1855/');
+  assert.equal(calls[1].path, '/api/v1/media/anime/mal/1/');
+  assert.deepEqual(calls[1].options.query, { library_media_type: 'anime' });
+});
+
 test('add and remove items use the media-scoped list membership routes', async () => {
   const { calls, request } = recordingRequest();
   const transport = createRemoteListActions(request);
@@ -671,7 +681,7 @@ test('local actions never throw and carry the signed-out reason', async () => {
     'load', 'loadDetail', 'loadActivity', 'loadRecommendations', 'searchMedia',
     'create', 'update', 'remove', 'updateVisibility', 'setMembers',
     'loadSmartRules', 'loadSmartOptions', 'saveSmartRules', 'syncSmartList', 'syncListMetadata', 'loadListCovers', 'saveListCover', 'removeListCover', 'loadTiers', 'bulkList', 'bulkTag', 'loadTags',
-    'addItem', 'removeItem', 'rateItem', 'recommend', 'decideRecommendation',
+    'loadItem', 'addItem', 'removeItem', 'rateItem', 'recommend', 'decideRecommendation',
     'reorderItem', 'moveTierItem', 'saveTiers', 'fillFromRatings', 'undoTierFill',
     'bulkStatus', 'bulkCollection',
   ]) {

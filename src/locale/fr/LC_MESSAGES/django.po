@@ -12549,3 +12549,128 @@ msgid "Syncing %(count)s title in the background."
 msgid_plural "Syncing %(count)s titles in the background."
 msgstr[0] "Synchronisation de %(count)s titre en arrière-plan."
 msgstr[1] "Synchronisation de %(count)s titres en arrière-plan."
+
+#: src/app/templatetags/app_tags.py
+msgid "Change Cover"
+msgstr "Changer la couverture"
+
+#: src/lists/editor.py
+#, python-format
+msgid "No user named “%(name)s”."
+msgstr "Aucun utilisateur nommé « %(name)s »."
+
+#: src/lists/editor.py
+msgid "Chapters"
+msgstr "Chapitres"
+
+#: src/lists/editor.py
+msgid "Volumes"
+msgstr "Volumes"
+
+#: src/lists/editor.py
+msgid "Pages"
+msgstr "Pages"
+
+#: src/lists/editor.py
+msgid "Studio"
+msgstr "Studio"
+
+#: src/lists/editor.py
+msgid "No synopsis is available."
+msgstr "Aucun synopsis disponible."
+
+#: src/lists/editor.py
+msgid "Allow recommendations"
+msgstr "Autoriser les recommandations"
+
+#: src/lists/editor.py
+msgid "Let anyone recommend items for this public list."
+msgstr "Permettre à tout le monde de recommander des éléments pour cette liste publique."
+
+#: src/lists/editor.py
+msgid "Public lists only"
+msgstr "Listes publiques uniquement"
+
+#: src/lists/editor.py
+msgid "Owner"
+msgstr "Propriétaire"
+
+#: src/lists/editor.py
+msgid "Collaborator"
+msgstr "Collaborateur"
+
+#: src/lists/editor.py
+msgid "Viewer"
+msgstr "Lecteur"
+
+#: src/lists/editor.py
+msgid "Deleting…"
+msgstr "Suppression…"
+
+#: src/lists/editor.py
+msgid "Discard changes?"
+msgstr "Abandonner les modifications ?"
+
+#: src/lists/editor.py
+msgid "Discard Changes"
+msgstr "Abandonner les modifications"
+
+#: src/lists/editor.py
+msgid "Keep Editing"
+msgstr "Continuer la modification"
+
+#: src/lists/editor.py
+msgid "Your changes have not been saved."
+msgstr "Vos modifications n’ont pas été enregistrées."
+
+#: src/lists/editor.py
+msgid "Delete list"
+msgstr "Supprimer la liste"
+
+#: src/lists/editor.py
+msgid "Delete this list? This cannot be undone."
+msgstr "Supprimer cette liste ? Cette action est irréversible."
+
+#: src/lists/editor.py
+msgid "Suggested tags"
+msgstr "Étiquettes suggérées"
+
+#: src/lists/editor.py
+msgid "Separate tags with commas."
+msgstr "Séparez les étiquettes par des virgules."
+
+#: src/lists/editor.py
+msgid "Add collaborator"
+msgstr "Ajouter un collaborateur"
+
+#: src/lists/editor.py
+msgid "Add viewer"
+msgstr "Ajouter un lecteur"
+
+#: src/lists/editor.py
+msgid "Enter a list name."
+msgstr "Saisissez un nom de liste."
+
+#: src/lists/editor.py
+msgid "The list could not be saved."
+msgstr "La liste n’a pas pu être enregistrée."
+
+#: src/lists/editor.py
+msgid "The list could not be deleted."
+msgstr "La liste n’a pas pu être supprimée."
+
+#: src/lists/editor.py
+msgid "The cover could not be saved."
+msgstr "La couverture n’a pas pu être enregistrée."
+
+#: src/lists/editor.py
+msgid "Choose an image"
+msgstr "Choisir une image"
+
+#: src/lists/editor.py
+msgid "Enter a URL"
+msgstr "Saisir une URL"
+
+#: src/lists/editor.py
+msgid "Looking for other covers…"
+msgstr "Recherche d’autres couvertures…"

@@ -33,7 +33,7 @@
       {# Search Bar - matching the main search bar style #}
       <form id="recommend-search-form" class="mb-6"
             hx-get="{% url 'recommend_search' custom_list.id %}"
-            hx-trigger="submit, keyup changed delay:300ms from:#recommend-search-input"
+            hx-trigger="{% if initial_query %}load, {% endif %}submit, keyup changed delay:300ms from:#recommend-search-input"
             hx-target="#search-results"
             hx-include="#recommend-search-form"
             @input="$refs.page.value = 1"
@@ -100,16 +100,6 @@
   </div>
 
   
-  {% if initial_query %}
-    <script>
-      document.addEventListener('DOMContentLoaded', () => {
-        const form = document.getElementById('recommend-search-form');
-        if (form) {
-          htmx.trigger(form, 'submit');
-        }
-      });
-    </script>
-  {% endif %}
 {# Modal container for media preview #}
   <div id="recommend-modal-container"></div>
 {% endblock content %}
