@@ -41,10 +41,12 @@ class ForkExtraSourcesTests(FloppyApiTestCase):
         self.assertIn(Sources.TMDB.value, VALID_SOURCES[MediaTypes.TV.value])
         self.assertIn(Sources.MANUAL.value, VALID_SOURCES[MediaTypes.TV.value])
         self.assertIn(Sources.MAL.value, VALID_SOURCES[MediaTypes.ANIME.value])
-        # Books are deliberately untouched: `_storyteller_book` and friends
-        # resolve, but nothing on this deployment tracks one, so widening that
-        # entry would close a hole no client can reach.
-        self.assertNotIn(Sources.STORYTELLER.value, VALID_SOURCES[MediaTypes.BOOK.value])
+
+    def test_synced_library_books_are_reachable(self):
+        """A book a sync server wrote can be opened by its own source."""
+        for source in (Sources.AUDIOBOOKSHELF, Sources.PLEX, Sources.STORYTELLER):
+            with self.subTest(source=source):
+                self.assertTrue(check_source_type(MediaTypes.BOOK.value, source.value))
 
     def test_an_unroutable_source_is_still_refused(self):
         """The gate still gates — this widens the table, it does not open it."""
