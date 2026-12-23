@@ -4670,7 +4670,7 @@
         },
         "ios": {
           "status": "verified",
-          "evidence": "Expo Go on an iPhone 16 simulator against the same local server: To Rate, My Ratings and Agreement in the light theme inspected. The period and filter menus were not opened on device."
+          "evidence": "Expo Go on an iPhone 16 simulator against the same local server: To Rate, My Ratings and Agreement in the light theme inspected. The Agreement media type menu was opened and used; the period and filter menus were not opened on device."
         },
         "android": {
           "status": "unverified",
@@ -4684,12 +4684,13 @@
           "rating"
         ],
         "kind": "composition",
-        "reuse": "PageHeading, StatisticsToolbar, Tabs, BreakdownCard, FilterBar toolbar, MediaCard grid, SelectField, RowGroup and Rail; no new control"
+        "reuse": "PageHeading, StatisticsToolbar, Tabs, BreakdownCard, FilterBar toolbar, MediaCard grid, StatisticsSectionHeading with a ToolbarMenu chip, RowGroup, GroupColumns and Rail; no new control"
       }
     },
     "frontend/ui/RatingComparison.jsx": {
       "components": [
-        "RatingComparison"
+        "RatingComparison",
+        "ForgetAnswer"
       ],
       "register": "RATING",
       "verification": {

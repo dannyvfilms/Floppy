@@ -312,9 +312,10 @@ Subtitle, one line (optional)             ────────────�
 - Default: the section trigger (C-SELECT.2): the compact `ToolbarMenu`, which is `StatisticsMenu` (system Liquid Glass menu) on iOS, never a filled toolbar trigger or a local pill; on compact it moves to its own line.
 - Must: Statistics sections (Top Content, Top Interests) and the Related titles picker use that one component, with the same props and theme palette, so they look and act the same.
 - Must: a selector that changes the whole page is a view toolbar (C-TOOLBAR), and the title is never shrunk to fit.
+- Must: a section of charts or comparisons outside Statistics uses the same heading, `StatisticsSectionHeading`: icon badge, title, one-line subtitle, and the section's selector as a chip in the trailing slot. Never a standalone field above the section.
 
 Used by Home shelves ("In Progress · Recent ▾"), detail child lists (sort), statistics
-sections.
+sections and the Ratings page's Agreement tab ("Rating Comparison · All Media ▾").
 
 - The selector is **part of the heading line** when it changes only this section's
   content: title, then a quiet select trigger (C-SELECT.2 in-row style: no fill,
@@ -326,7 +327,7 @@ sections.
   line. Never shrink the title to fit.
 - Platform: iOS opens a native menu; Android a dropdown menu; web a popover. The
   trigger looks the same quiet way on all three.
-- **Trailing accessory slot** (proposed): the heading owns one trailing slot, and the
+- **Trailing accessory slot**: the heading owns one trailing slot, and the
   section's primary selector goes there. A page never places a standalone selector
   above or beside a section instead of in its heading. Give the heading an explicit
   title even when the section is the only thing on the page.

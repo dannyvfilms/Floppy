@@ -963,6 +963,11 @@ in `border` / `textMuted`; axis labels `caption`; no chart backgrounds other tha
 card. A donut's centre total uses `metric`. Every chart has a text alternative
 (the summary sentence or a table on web).
 
+A chart that compares two distributions draws both with the same hue and the same bar
+size: the viewer's at full strength, the comparison faded behind it. The viewer's bars
+never fade on hover, and a text legend names both. With nothing to compare, the chart
+shows one distribution and no comparison legend.
+
 **C-STATS.3 Platform.** The grammar is brand layer and identical everywhere; only
 layout (tile grid columns, legend placement) and press feedback differ.
 
