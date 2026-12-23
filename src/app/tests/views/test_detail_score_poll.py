@@ -156,6 +156,9 @@ class DetailScoreChipsPollDivTests(TestCase):
         )
         self.assertIn("data-detail-score-slot", html)
         self.assertIn('data-score="7.0"', html)
+        # Django only strips single-line {# #} comments; a multi-line one
+        # would leak into the page as visible text.
+        self.assertNotIn("{#", html)
 
     def test_untracked_item_renders_no_poll(self):
         """Without a tracked row there is no score to poll for."""
