@@ -1466,7 +1466,12 @@ def create_artist_from_search(request, musicbrainz_artist_id):
 
 @require_GET
 def create_album_from_search(request, musicbrainz_release_id):
-    """Create an Album from MusicBrainz search and redirect to album page."""
+    """Create or find the Album for a MusicBrainz release and redirect to it.
+
+    A link naming a release is shown with that release, even when the album is
+    already stored under another one. Search results add ``from=search``: they
+    list an arbitrary release per row, so they leave a stored album as it is.
+    """
     from app.providers import musicbrainz
 
     release_data = musicbrainz.get_release(musicbrainz_release_id)
@@ -1477,6 +1482,7 @@ def create_album_from_search(request, musicbrainz_release_id):
         musicbrainz_release_id=musicbrainz_release_id,
     ).first()
     artist_credits = release_data.get("artist_credits", [])
+    is_new_album = False
 
     if not album:
         artist = None
@@ -1549,6 +1555,7 @@ def create_album_from_search(request, musicbrainz_release_id):
                     album.save(update_fields=update_fields)
 
         if not album:
+            is_new_album = True
             release_date = None
             date_str = release_data.get("release_date", "")
             if date_str:
@@ -1614,7 +1621,42 @@ def create_album_from_search(request, musicbrainz_release_id):
             album.save(update_fields=["genres"])
         sync_services.populate_album_implied_genres(album)
 
+    if not is_new_album and request.GET.get("from") != "search":
+        _show_requested_release(request, album, musicbrainz_release_id)
+
     return redirect(_music_album_detail_url(album))
+
+
+def _show_requested_release(request, album, release_id):
+    """Switch a stored album to ``release_id``, as the release picker does."""
+    from app.models import MusicReleasePreference
+
+    user = request.user
+    if not user.is_authenticated or getattr(user, "is_demo", False):
+        return
+    preference = MusicReleasePreference.objects.filter(
+        user=user,
+        album=album,
+    ).first()
+    if album.musicbrainz_release_id == release_id and (
+        preference is None or preference.release_id == release_id
+    ):
+        return
+
+    MusicReleasePreference.objects.update_or_create(
+        user=user,
+        album=album,
+        defaults={"release_id": release_id},
+    )
+    try:
+        sync_services.sync_album_release_tracks(album, release_id)
+    except Exception as exc:  # pragma: no cover - defensive provider boundary
+        logger.warning(
+            "Failed to sync release %s for album %s: %s",
+            release_id,
+            album.id,
+            exception_summary(exc),
+        )
 
 
 @require_GET

@@ -420,3 +420,61 @@ class PlayLinkLabelTests(TestCase):
         links = _external_play_links(tracks)
 
         self.assertEqual(sorted(links.values()), sorted(urls))
+
+    def _open_create_link(self, release_id, query=None):
+        release = self._release(
+            release_id,
+            "Test Album",
+            release_group_id="release-group",
+            artist_name="Test Artist",
+            tracks=[{"title": f"Track from {release_id}", "track_number": 1}],
+        )
+        with patch(
+            "app.providers.musicbrainz.get_release",
+            return_value=release,
+        ):
+            return self.client.get(
+                reverse("create_album_from_search", args=[release_id]),
+                query,
+            )
+
+    def test_create_link_shows_the_requested_release_of_a_stored_album(self):
+        response = self._open_create_link("requested-release")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Album.objects.count(), 1)
+        self.album.refresh_from_db()
+        self.assertEqual(self.album.musicbrainz_release_id, "requested-release")
+        self.assertEqual(
+            list(Track.objects.filter(album=self.album).values_list("title", flat=True)),
+            ["Track from requested-release"],
+        )
+        preference = MusicReleasePreference.objects.get(
+            user=self.user,
+            album=self.album,
+        )
+        self.assertEqual(preference.release_id, "requested-release")
+
+    def test_create_link_replaces_an_earlier_release_choice(self):
+        MusicReleasePreference.objects.create(
+            user=self.user,
+            album=self.album,
+            release_id="release-1",
+        )
+
+        self._open_create_link("representative-release")
+
+        preference = MusicReleasePreference.objects.get(
+            user=self.user,
+            album=self.album,
+        )
+        self.assertEqual(preference.release_id, "representative-release")
+
+    def test_search_result_leaves_a_stored_album_release_alone(self):
+        response = self._open_create_link("search-release", {"from": "search"})
+
+        self.assertEqual(response.status_code, 302)
+        self.album.refresh_from_db()
+        self.assertEqual(self.album.musicbrainz_release_id, "representative-release")
+        self.assertFalse(MusicReleasePreference.objects.exists())
+
