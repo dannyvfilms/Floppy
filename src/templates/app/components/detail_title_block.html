@@ -179,7 +179,10 @@
   {% endwith %}
   {% endif %}
   {% if music_detail_kind == "album" %}
-    {% include "app/components/detail_music_album_activity_subtitle.html" with album=album music_album_activity_subtitle=music_album_activity_subtitle user=user only %}
+    {# The id takes the shared subtitle's phone alignment. #}
+    <div id="detail-activity-subtitle-slot-album">
+      {% include "app/components/detail_music_album_activity_subtitle.html" with album=album music_album_activity_subtitle=music_album_activity_subtitle user=user only %}
+    </div>
   {% else %}
     {% include "app/components/detail_activity_subtitle_slot.html" with media=media media_type=media_type activity_subtitle=activity_subtitle podcast_show=podcast_show user=user only %}
   {% endif %}
