@@ -353,6 +353,9 @@ class HomeTests(FloppyApiTestCase):
         self.assertEqual(response.status_code, HTTP.OK)
 
     def test_upcoming_cards_keep_next_event_with_cached_order(self):
+        # Rolled-back tests reuse row ids, so an earlier test's cached row can
+        # still sit under this one's key.
+        cache.clear()
         row = HomeScreenRow.objects.create(
             user=self.user1,
             media_type=MediaTypes.ANIME,
