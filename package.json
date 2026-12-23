@@ -1,6 +1,9 @@
 {
   "name": "release",
   "private": true,
+  "scripts": {
+    "dev": "scripts/dev.sh"
+  },
   "devDependencies": {
     "@babel/parser": "8.1.0",
     "@tailwindcss/cli": "4.3.5",
