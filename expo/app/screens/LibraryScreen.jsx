@@ -90,9 +90,14 @@ const RAIL_PALETTE = {
   captionSize: 10,
   letterSize: 12,
 };
+// Web's game Group By and music/comic Media Type choices live in the filter menu (filter_menu.html).
+const GROUP_BY_OPTIONS = [['item', 'Item'], ['series', 'Collection/Series'], ['franchise', 'Franchise']];
+const COMIC_SUBVIEWS = [['comics', 'Comics'], ['issues', 'Issues']];
+const PODCAST_SUBVIEWS = [['shows', 'Shows'], ['items', 'Episodes']];
 // Web's music Media Type menu (filter_menu.html) lists Artists, Albums and Tracks;
 // the podcast library lists shows.
 const MUSIC_SUBVIEWS = [['artists', 'Artists'], ['albums', 'Albums'], ['items', 'Tracks']];
+const SUBVIEWS = { comic: COMIC_SUBVIEWS, music: MUSIC_SUBVIEWS, podcast: PODCAST_SUBVIEWS };
 const ENTITY_SUBVIEWS = ['artists', 'albums', 'shows'];
 const ALL_MATCHING_LIMIT = 200;
 
@@ -330,7 +335,12 @@ function LibraryPage({ params, navigate }) {
   }, [transport]);
 
   function changeFilter(intent) {
-    if (intent.type === 'clear') {
+    // Grouping and the library's sub-view are menu choices, kept outside the filter values.
+    if (intent.type === 'field' && intent.key === 'groupBy') {
+      setGroupBy(intent.value);
+    } else if (intent.type === 'field' && intent.key === 'subview') {
+      setSubview(intent.value);
+    } else if (intent.type === 'clear') {
       setFilters(current => ({ ...current, statuses: [], sort: 'date_added', direction: 'desc',
         ranges: Object.fromEntries(Object.entries(current.ranges).map(([key, range]) => [key, { ...range, from: '', to: '', within: '' }])),
         fields: { genre: '', year: '', selectedTags: [] }, modes: { tags: 'or' } }));
@@ -482,8 +492,15 @@ function LibraryPage({ params, navigate }) {
     return value ? String(new Date(value).getUTCFullYear()) : '';
   }).filter(Boolean))].map(value => ({ value, label: value })).sort((a, b) => b.value.localeCompare(a.value)), [rows]);
   const musicSubview = entitySubview;
+  const choiceSection = (key, label, choices, clearValue) => ({ key, label, type: 'single', clearValue, searchable: false,
+    idleLabel: choices.find(([value]) => value === clearValue)?.[1],
+    options: choices.map(([value, text]) => ({ value, label: text })) });
+  const viewSections = [
+    ...(SUBVIEWS[mediaType] ? [choiceSection('subview', 'Media type', SUBVIEWS[mediaType], defaultSubview(mediaType))] : []),
+    ...(mediaType === 'game' ? [choiceSection('groupBy', 'Group By', GROUP_BY_OPTIONS, 'item')] : []),
+  ];
   const filterOptions = {
-    mediaTypes: Object.entries(MEDIA_TYPE_LABELS).map(([value, label]) => ({ value, label })),
+    mediaTypes: SUBVIEWS[mediaType] ? [] : Object.entries(MEDIA_TYPE_LABELS).map(([value, label]) => ({ value, label })),
     statuses: musicSubview ? [
       { value: '0', label: 'Planning' }, { value: '1', label: 'In progress' },
       { value: '2', label: 'Paused' }, { value: '3', label: 'Completed' }, { value: '4', label: 'Dropped' },
@@ -504,7 +521,8 @@ function LibraryPage({ params, navigate }) {
         placeholder: 'YYYY-MM-DD', relative: true, units: RANGE_UNITS,
       })),
     ],
-    sections: musicSubview ? [] : [
+    sections: musicSubview ? viewSections : [
+      ...viewSections,
       // Server-built sections replace the two the loaded rows could only approximate.
       ...(filterData ? libraryFilterSections(filterData) : [
         { key: 'genre', label: 'Genre', state: 'genre', type: 'single', clearValue: '', searchable: true, options: dynamicGenres },
@@ -660,37 +678,10 @@ function LibraryPage({ params, navigate }) {
         </View>)}
       </View> : null}
       filters={<View style={styles.controls}>
-        <FilterBar variant="toolbar" showClear={false} filters={filters} options={filterOptions} palette={palette}
+        <FilterBar variant="toolbar" showClear={false} options={filterOptions}
+          filters={{ ...filters, fields: { ...filters.fields, groupBy, subview } }} palette={palette}
           labels={{ filters: 'Filters', status: 'Status', allStatuses: 'Status', statuses: 'Statuses', sort: 'Sort', range: 'Range' }}
           busy={loading || loadingMore} onChange={changeFilter} />
-        {mediaType === 'game' ? <View style={styles.modeRow}>
-          {['item', 'series', 'franchise'].map(value => <Pressable key={value}
-            accessibilityRole="button" accessibilityState={{ selected: groupBy === value }}
-            onPress={() => setGroupBy(value)} style={[styles.modeButton, groupBy === value && styles.modeButtonActive]}>
-            <Text style={styles.modeText}>{value[0].toUpperCase() + value.slice(1)}</Text>
-          </Pressable>)}
-        </View> : null}
-        {mediaType === 'comic' ? <View style={styles.modeRow}>
-          {['comics', 'issues'].map(value => <Pressable key={value}
-            accessibilityRole="button" accessibilityState={{ selected: subview === value }}
-            onPress={() => setSubview(value)} style={[styles.modeButton, subview === value && styles.modeButtonActive]}>
-            <Text style={styles.modeText}>{value === 'issues' ? 'Issues' : 'Comics'}</Text>
-          </Pressable>)}
-        </View> : null}
-        {mediaType === 'music' ? <View style={styles.modeRow}>
-          {MUSIC_SUBVIEWS.map(([value, label]) => <Pressable key={value}
-            accessibilityRole="button" accessibilityState={{ selected: subview === value }}
-            onPress={() => setSubview(value)} style={[styles.modeButton, subview === value && styles.modeButtonActive]}>
-            <Text style={styles.modeText}>{label}</Text>
-          </Pressable>)}
-        </View> : null}
-        {mediaType === 'podcast' ? <View style={styles.modeRow}>
-          {[['shows', 'Shows'], ['items', 'Episodes']].map(([value, label]) => <Pressable key={value}
-            accessibilityRole="button" accessibilityState={{ selected: subview === value }}
-            onPress={() => setSubview(value)} style={[styles.modeButton, subview === value && styles.modeButtonActive]}>
-            <Text style={styles.modeText}>{label}</Text>
-          </Pressable>)}
-        </View> : null}
         {!entitySubview ? <LibraryBulkActions rows={rows} selectedRows={selectedRows}
           transport={transport} selecting={selectionMode}
           onToggleSelect={() => { setSelectionMode(value => !value); setSelectedRows([]); }}
