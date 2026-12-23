@@ -346,12 +346,12 @@
           </div>
           {% endif %}
         </div>
-        {% detail_sidebar_props "collection" as collection_props %}{% if not album_collection_rows %}{{ collection_props|json_script:"detail-sidebar-collection-props" }}{% endif %}
+        {% detail_sidebar_props "collection" as collection_props %}
         <div class="space-y-3">
-          {# The card only mounts when its props sit inside the card's parent. #}
-          {% if album_collection_rows %}{{ collection_props|json_script:"detail-sidebar-collection-props" }}{% endif %}
+          {# The card replaces the fallback only when it has rows, and only when its props sit inside its parent. #}
+          {% if collection_stats or album_collection_rows %}{{ collection_props|json_script:"detail-sidebar-collection-props" }}{% endif %}
           {% if collection_stats or not collection_entries and not collection_entry %}
-          <div data-detail-sidebar-card-root data-props-id="detail-sidebar-collection-props">
+          <div{% if collection_stats or album_collection_rows %} data-detail-sidebar-card-root data-props-id="detail-sidebar-collection-props"{% endif %}>
           <div class="bg-[var(--color-surface)] p-4 rounded-lg text-center md:text-start">
           {% if album_collection_rows %}
             {% for row in album_collection_rows %}
