@@ -4,7 +4,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { parse } from '@babel/parser';
-import { BUTTON_TONES, buttonTone, setButtonTheme } from '../frontend/ui/buttonTones.js';
+import { BUTTON_TONES, buttonChip, buttonTone, setButtonTheme } from '../frontend/ui/buttonTones.js';
 import { PRESETS, buttonThemeFor, resolveTheme } from '../expo/app/themeState.js';
 
 const root = resolve(import.meta.dirname, '..');
@@ -62,6 +62,14 @@ test('Cancel in a sheet never looks like the primary beside it', async () => {
     setButtonTheme(() => colors);
     assert.notEqual(buttonTone('text-quiet').text, buttonTone('text').text, theme);
   }
+});
+
+test('a value chip has no edge and takes the platform grey where there is one', async () => {
+  const colors = themeOf('light');
+  setButtonTheme(() => colors);
+  assert.deepEqual(buttonChip(null), { background: colors.surfaceStrong, pressed: colors.surfaceStrong, text: colors.text, border: 'transparent' });
+  assert.equal(buttonChip('system').background, 'system');
+  assert.match(await readFile(join(root, 'frontend/ui/controls.css'), 'utf8'), /\.ui-button\.ui-button-chip \{ border-color: transparent; \}/);
 });
 
 test('the web draws the same tones from theme variables', async () => {

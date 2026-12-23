@@ -385,7 +385,10 @@ class TrackModalViewTests(TestCase):
         self.assertContains(response, 'name="action"', html=False)
         self.assertContains(response, "data-date-time-picker-root", html=False)
         self.assertContains(response, '"quickActions"', html=False)
-        self.assertNotContains(response, "Custom Metadata")
+        # Issue #1798: editing is offered in place on a provider display, not
+        # only after switching the display provider to Custom.
+        self.assertTrue(response.context["can_edit_custom_metadata"])
+        self.assertContains(response, "Custom Metadata")
 
     def test_track_modal_exposes_shared_general_form_presentation(self):
         """The General tab carries a serialized model for the shared TrackForm."""

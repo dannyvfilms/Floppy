@@ -537,6 +537,7 @@ current 24-radius native grouped container is the iOS 26 large-inset look; keep 
 | --- | --- | --- | --- | --- |
 | Primary | `primary` | `accentStrong` fill, `onAccentStrong` label | The one commit of a decision (Save, Track, Add) | One per view or sheet |
 | Secondary | `surface` | `surfaceStrong` fill, `text` label, `surfaceBorder` edge | Alternatives to the primary (Cancel in web footers, Edit) | Up to 2 beside a primary |
+| Chosen value | `surface` with `chip` | The platform's neutral fill (iOS: system tertiary fill; elsewhere `surfaceStrong`), no edge | A date or time in a row that opens its picker | Any |
 | Quiet footer | `ghost` | No fill, `textSecondary` label, `border` edge | Cancel beside a full-width primary | One per footer |
 | Tertiary / text | `text` | No fill, no edge, `link` label; hover fill | Low-stakes actions, "See all", "Clear", a sheet's Back, the primary in an Android sheet footer | Any |
 | Quiet text | `text-quiet` | No fill, no edge, `textSecondary` label; hover fill | A sheet's Cancel, so the primary beside it stands out | One per sheet |

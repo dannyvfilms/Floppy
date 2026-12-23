@@ -23,6 +23,11 @@ const DEFAULT_LABELS = {
   saveArtwork: 'Save artwork',
   artworkFailed: "Couldn't save the artwork.",
   artworkUnavailable: 'Save this item before changing its artwork.',
+  editMetadata: 'Edit metadata',
+  editMetadataHelp: 'Tap a field icon to lock it.',
+  saveMetadata: 'Save metadata',
+  metadataSaved: 'Metadata saved.',
+  metadataFailed: "Couldn't save metadata.",
   collection: 'Collection',
   noCollection: 'No owned copies recorded.',
   plays: 'Plays',
@@ -163,7 +168,8 @@ function MetadataBody({ tab, palette, labels, onArtworkSave }) {
         <FormTextField label={labels.artwork} value={imageUrl} editable={Boolean(tab.canEditArtwork)}
           onChangeText={value => { setImageUrl(value); setError(''); }} palette={palette} />
       </View>
-      <Button label={labels.saveArtwork} busy={busy} disabled={busy || !tab.canEditArtwork}
+      <Button label={labels.saveArtwork} busy={busy}
+        disabled={busy || !tab.canEditArtwork}
         onPress={async () => {
           setBusy(true);
           setError('');
@@ -317,6 +323,8 @@ export function TrackTabs({
   onTagToggle,
   onTagCreate,
   onArtworkSave,
+  onMetadataSave,
+  onCancel,
   onDiscoverToggle,
   sidebar = false,
   grouped = false,
@@ -330,7 +338,7 @@ export function TrackTabs({
     ? tabs : [{ id: 'general', label: labels.general }, ...tabs];
   const active = allTabs.find(tab => tab.id === activeId) || allTabs[0];
   const body = <TabBody tab={active} palette={palette} labels={labels} handlers={{
-    generalContent, onRetry, onTagToggle, onTagCreate, onArtworkSave, onDiscoverToggle,
+    generalContent, onRetry, onTagToggle, onTagCreate, onArtworkSave, onMetadataSave, onCancel, onDiscoverToggle,
     grouped, renderSelectPicker,
   }} />;
   if (sidebar) {
