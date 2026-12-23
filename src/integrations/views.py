@@ -82,6 +82,7 @@ from integrations.imports.storyteller import (
     StorytellerClient,
     StorytellerClientError,
 )
+from integrations.imports.vestigo import VestigoClient
 from integrations.jellyfin_client import (
     JellyfinAuthError,
     JellyfinClient,
@@ -153,6 +154,7 @@ from integrations.models import (
     StateConflictStatus,
     StorytellerAccount,
     SyncBinding,
+    VestigoAccount,
     XboxAccount,
 )
 from integrations.plex_watchlist import (
@@ -2833,6 +2835,33 @@ def import_bookorbit(request):
     """Queue a BookOrbit sync now."""
     return _reading_server_sync_now(
         request, "BookOrbit", "bookorbit_account", tasks.import_bookorbit
+    )
+
+
+@require_POST
+def vestigo_connect(request):
+    """Connect Vestigo using its server URL and an API token."""
+    return _reading_server_connect(
+        request,
+        "Vestigo",
+        VestigoAccount,
+        VestigoClient,
+        tasks.import_vestigo,
+        "vestigo",
+    )
+
+
+@require_POST
+def vestigo_disconnect(request):
+    """Disconnect Vestigo."""
+    return _reading_server_disconnect(request, "Vestigo", VestigoAccount)
+
+
+@require_POST
+def import_vestigo(request):
+    """Queue a Vestigo sync now."""
+    return _reading_server_sync_now(
+        request, "Vestigo", "vestigo_account", tasks.import_vestigo
     )
 
 

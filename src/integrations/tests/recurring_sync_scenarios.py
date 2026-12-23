@@ -26,6 +26,7 @@ from integrations.models import (
     PocketCastsAccount,
     RadarrInstance,
     SonarrInstance,
+    VestigoAccount,
 )
 
 
@@ -285,6 +286,38 @@ class BookOrbitScenario(SyncScenario):
 
     def run(self, user):
         return tasks.import_bookorbit_recurring(user.id)
+
+
+class VestigoScenario(SyncScenario):
+    name = "vestigo"
+
+    def connect(self, user):
+        VestigoAccount.objects.create(
+            user=user,
+            base_url="http://vestigo.local:7720/",
+            api_key=helpers.encrypt("vg_token"),
+        )
+
+    def patches(self):
+        from integrations.tests.imports.test_vestigo import _detail, _game
+
+        game = _game(1, "playing", recent=60)
+        detail = _detail(game, igdb_id=1001)
+
+        def answer(url, **_kwargs):
+            if url.endswith("/games"):
+                return _response({"items": [game], "total": 1})
+            return _response(detail)
+
+        return [
+            patch(
+                "integrations.imports.reading_server.requests.get",
+                side_effect=answer,
+            ),
+        ]
+
+    def run(self, user):
+        return tasks.import_vestigo_recurring(user.id)
 
 
 class KavitaScenario(SyncScenario):
@@ -705,6 +738,7 @@ SCENARIOS = (
     KapowarrScenario,
     KomgaScenario,
     BookOrbitScenario,
+    VestigoScenario,
     KavitaScenario,
     HardcoverScenario,
     GPodderScenario,

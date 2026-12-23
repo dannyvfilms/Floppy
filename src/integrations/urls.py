@@ -257,6 +257,21 @@ urlpatterns = [
         name="import_bookorbit",
     ),
     path(
+        "import/vestigo/connect",
+        views.vestigo_connect,
+        name="vestigo_connect",
+    ),
+    path(
+        "import/vestigo/disconnect",
+        views.vestigo_disconnect,
+        name="vestigo_disconnect",
+    ),
+    path(
+        "import/vestigo",
+        views.import_vestigo,
+        name="import_vestigo",
+    ),
+    path(
         "import/komga/connect",
         views.komga_connect,
         name="komga_connect",

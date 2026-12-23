@@ -184,6 +184,9 @@ ACCOUNT_CONNECTIONS = {
     "bookorbit": ("Connect BookOrbit", (("base_url", "Server URL", "url", "https://bookorbit.example.com", True),
                                         ("api_key", "API Key", "password", "bok_...", True),
                                         ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
+    "vestigo": ("Connect Vestigo", (("base_url", "Server URL", "url", "http://vestigo.local:7720", True),
+                                    ("api_key", "API Token", "password", "vg_...", True),
+                                    ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
     "komga": ("Connect Komga", (("base_url", "Server URL", "url", "https://komga.example.com", True),
                                 ("api_key", "API Key", "password", "Komga API key", True),
                                 ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
@@ -205,6 +208,10 @@ CONNECTION_HELP = {
     "bookorbit": {
         "disconnected": "In BookOrbit 3.8 or newer, open Settings, You, API keys. Create a Read key and set Expires to Never.",
         "attention": "BookOrbit rejected the key. It may have expired. Enter a new key to reconnect.",
+    },
+    "vestigo": {
+        "disconnected": "In Vestigo, open Settings, API tokens, and choose New token. Turn on Read only and paste the token below.",
+        "attention": "Vestigo rejected the token. It may have been revoked, and changing the Vestigo password removes full-access tokens. Enter a new token to reconnect.",
     },
 }
 
@@ -501,6 +508,17 @@ def provider_detail(request, slug):
                     _("Connect this provider before starting an import."),
                 "label": _("Sync now") if connected else _("Open Connection"),
                 "action": reverse("import_bookorbit") if connected else "",
+                "href": "" if connected else reverse("provider_detail", args=[slug]) + "?tab=connection",
+                "csrf": get_token(request), "next": request.get_full_path(),
+            }
+        if slug == "vestigo":
+            account = context.get("vestigo_account")
+            connected = bool(account and account.is_connected)
+            context["account_import_action"] = {
+                "description": _("Import the latest games and played hours from your connected server.") if connected else
+                    _("Connect this provider before starting an import."),
+                "label": _("Sync now") if connected else _("Open Connection"),
+                "action": reverse("import_vestigo") if connected else "",
                 "href": "" if connected else reverse("provider_detail", args=[slug]) + "?tab=connection",
                 "csrf": get_token(request), "next": request.get_full_path(),
             }

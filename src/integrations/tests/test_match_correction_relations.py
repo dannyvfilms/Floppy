@@ -78,6 +78,7 @@ NOT_MOVED_BECAUSE = {
     "integrations.KomgaBookLink.item": _NOT_A_CORRECTION_TYPE,
     "integrations.KavitaLink.item": _NOT_A_CORRECTION_TYPE,
     "integrations.BookOrbitBookLink.item": _NOT_A_CORRECTION_TYPE,
+    "integrations.VestigoGameLink.item": _NOT_A_CORRECTION_TYPE,
     "integrations.KoreaderDocumentLink.item": _NOT_A_CORRECTION_TYPE,
     "app.MetadataProviderPreference.item": (
         "Chooses whose metadata to show for that exact item; it does not "
