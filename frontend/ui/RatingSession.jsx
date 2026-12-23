@@ -9,9 +9,9 @@ import { NumberPickerRow, NumberStepper } from './NumberPickerRow';
 import { Rail as SharedRail } from './Rail';
 import { ForgetAnswer, RatingComparison } from './RatingComparison';
 import { RatingStars } from './RatingStars';
-import { actionIcons } from './actionIcons';
 import { ratingCardModel } from './cardModels';
 import { Tabs } from './controls/Navigation';
+import { PageBack } from './PageBack';
 import { useInlineNumbers } from './inlineNumbers';
 import { CRITERION_PREFIX, criterionStep, formatResult, formatScore } from './ratingScaleModel';
 import { comparisonSize, draftScore, fromDisplay, scoreLabel, setCriterion, setOverall, toDisplay, usesStars } from './ratingSessionModel';
@@ -35,6 +35,8 @@ export const ratingSessionLabels = {
   same: 'About the same',
   adjust: 'Adjust',
   forget: "Don't remember",
+  useRating: 'Use rating',
+  useScore: score => `Use ${score}`,
 };
 
 const REFERENCE_WIDTH = 110;
@@ -193,7 +195,8 @@ export function RatingSession({
   const wide = (available || viewport) >= SIDE_BY_SIDE;
   const { row, scale } = state;
   const artWidth = wide ? 220 : 72;
-  const back = <Button label={text.back} icon={actionIcons.chevronLeft} tone="surface" size="lg" palette={palette} onPress={state.end} />;
+  // Draws nothing on the Duo, whose rail shows Back; there the rail ends the session.
+  const back = <PageBack label={text.back} palette={palette} onPress={state.end} />;
   const failed = state.failures.length ? <View accessibilityRole="alert" style={[styles.failure, { borderColor: palette.danger }]}>
     <Text style={[styles.copy, styles.failureText, { color: palette.text }]}>
       {state.failures.length === 1 ? `Your rating for ${[state.failures[0].row.title, state.failures[0].row.subtitle].filter(Boolean).join(', ')} was not saved.`
@@ -256,15 +259,19 @@ export function RatingSession({
   </View>;
 
   return <View style={styles.root} testID="rating-session" onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
-    <View style={styles.bar}>
-      {back}
-      <Text accessibilityLiveRegion="polite" style={[styles.copy, { color: palette.textMuted }]}>
-        {`${state.index + 1} of ${state.total}`}
-      </Text>
-    </View>
+    {back}
     {failed}
-    <Tabs label={text.mode} selected={state.mode} onSelect={state.chooseMode} palette={palette}
-      items={[{ key: 'direct', label: text.direct }, { key: 'compare', label: text.compare }]} />
+    <View style={styles.modeRow}>
+      <View style={styles.modes}>
+        <Tabs label={text.mode} selected={state.mode} onSelect={state.chooseMode} palette={palette}
+          items={[{ key: 'direct', label: text.direct }, { key: 'compare', label: text.compare }]} />
+      </View>
+      <View style={[styles.place, { borderBottomColor: palette.border }]}>
+        <Text accessibilityLiveRegion="polite" style={[styles.copy, { color: palette.textMuted }]}>
+          {`${state.index + 1} of ${state.total}`}
+        </Text>
+      </View>
+    </View>
     {comparing ? <>
       <RatingComparison state={state} text={text} palette={palette} facts={facts} size={size} />
       {actions}
@@ -277,6 +284,10 @@ export function RatingSession({
 const styles = StyleSheet.create({
   root: { gap: 20, minWidth: 0 },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  modeRow: { flexDirection: 'row', alignItems: 'stretch' },
+  modes: { flex: 1, minWidth: 0 },
+  // Carries the line under the tabs on to the edge.
+  place: { justifyContent: 'center', paddingLeft: 12, borderBottomWidth: 1 },
   wide: { flexDirection: 'row', gap: 28, alignItems: 'flex-start' },
   wideBody: { flex: 1, minWidth: 0, gap: 20 },
   wideBeside: { maxWidth: WIDE_BODY, gap: 10 },

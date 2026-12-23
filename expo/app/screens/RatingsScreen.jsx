@@ -1,5 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { BackHandler } from 'react-native';
+import React, { useCallback, useMemo } from 'react';
 import { RatingsPageView } from '../../../frontend/pages/RatingsPageView';
 import { useRatingsPage } from '../../../frontend/pages/useRatingsPage';
 import { useRatingSession } from '../../../frontend/pages/useRatingSession';
@@ -26,13 +25,6 @@ export const surface = {
 // the detail screen would replace this one and end the session.
 function Session({ page, request, themed }) {
   const state = useRatingSession({ request, session: page.session, onEnd: page.endSession });
-  const end = useRef(state.end);
-  end.current = state.end;
-  useEffect(() => {
-    // Android's back leaves the session before it leaves the page.
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => { end.current(); return true; });
-    return () => subscription.remove();
-  }, []);
   return <RatingsPageView page={page} session={state} palette={themed} Rail={WindowedRail}
     renderWheel={renderNumberWheel} renderStar={RatingStarIcon} />;
 }

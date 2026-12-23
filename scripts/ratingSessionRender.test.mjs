@@ -20,6 +20,8 @@ async function load() {
     export { createElement } from 'react';
     export { renderToStaticMarkup } from 'react-dom/server';
     export { RatingSession } from ${from('frontend/ui/RatingSession.jsx')};
+    export { ShellBackContext } from ${from('frontend/ui/PageBack.jsx')};
+    export { claimBack, runClaimedBack } from ${from('expo/app/surfaces/shellContext.js')};
     export { RatingSpread } from ${from('frontend/ui/RatingSpread.jsx')};
     export { RatingStarIcon } from ${from('frontend/ui/RatingStarIcon.native.jsx')};
   `);
@@ -72,20 +74,30 @@ test('a custom scale draws every criterion', () => {
 const dune = { ...row, id: 'movie:2', item_id: 2, title: 'Dune', score: 7 };
 const heat = { ...row, id: 'movie:3', item_id: 3, title: 'Heat', score: 8 };
 
-test('comparing shows both titles, an answer for each, and how far the rating has narrowed', () => {
-  const html = render({ mode: 'compare', compare: { status: 'asking', seen: [], anchor: dune, low: 6, high: 8 } });
+const compared = (...answers) => ({ seen: [], asked: answers.length, middle: 7, answers: answers.map(([value, title]) => ({ value, title })) });
+
+test('comparing shows both titles, an answer for each, and no rating to use yet', () => {
+  const html = render({ mode: 'compare', compare: { ...compared(), status: 'asking', anchor: dune } });
   assert.match(html, /Which did you like more\?/);
   assert.match(html, /This one: Arrival/);
   assert.match(html, /That one: Dune/);
-  assert.match(html, /Between 6(\.0)? and 8(\.0)? so far/);
-  assert.doesNotMatch(html, /Confirm/);
+  assert.match(html, /Use rating/);
+  assert.doesNotMatch(html, /Low confidence|Confirm/);
+});
+
+test('one tie keeps asking, says how sure it is, and offers the rating so far', () => {
+  const html = render({ mode: 'compare', compare: { ...compared(['same', dune]), status: 'asking', anchor: heat } });
+  assert.match(html, /Which did you like more\?/);
+  assert.match(html, /Low confidence/);
+  assert.match(html, /Use 7</);
 });
 
 test('a finished comparison places the title between its neighbours and waits for Confirm', () => {
   const html = render({ mode: 'compare', score: 7.5, draft: { score: 7.5 },
-    compare: { status: 'done', seen: [2, 3], anchor: null, low: 7, high: 8, lowTitle: dune, highTitle: heat } });
+    compare: { ...compared(['more', dune], ['less', heat]), status: 'done', anchor: null } });
   assert.match(html, /That puts Arrival at 7\.5/);
   assert.match(html, /more than Dune and less than Heat/);
+  assert.match(html, /confidence after 2 answers/);
   assert.match(html, /Confirm/);
   assert.match(html, /Adjust/);
 });
@@ -111,4 +123,34 @@ test('an agreement chart names both sides at your most common rating', () => {
   assert.match(html, />You</);
   assert.match(html, />Audiences</);
   assert.match(html, /6 titles/);
+});
+
+test('a chart of everything finished counts each side and draws shares of them', () => {
+  const spread = (...entries) => Array.from({ length: 11 }, (_, index) => entries.find(([at]) => at === index)?.[1] || 0);
+  const html = ui.renderToStaticMarkup(ui.createElement(ui.RatingSpread, {
+    title: 'Against audiences', palette, scale: { max: 10 }, shares: true, headline: '3% higher', sentence: 'x',
+    bright: { label: 'You', counts: spread([8, 1], [6, 1]) }, faded: { label: 'Audiences', counts: spread([8, 30], [7, 10]) },
+  }));
+  assert.match(html, /You \(2\)/);
+  assert.match(html, /Audiences \(40\)/);
+  assert.doesNotMatch(html, /2 titles/);
+});
+
+test('Back is drawn once: hidden where the device rail shows it', () => {
+  const inShell = shown => ui.renderToStaticMarkup(ui.createElement(ui.ShellBackContext.Provider, { value: { shown, claim: () => () => {} } },
+    ui.createElement(ui.RatingSession, { state: base, palette, renderStar: ui.RatingStarIcon })));
+  assert.match(render({}), />Back</);
+  assert.match(inShell(false), />Back</);
+  assert.doesNotMatch(inShell(true), />Back</);
+  assert.match(inShell(true), /1 of 3/);
+});
+
+test('the shell Back leaves the step before the page', () => {
+  const left = [];
+  assert.equal(ui.runClaimedBack(), false);
+  const release = ui.claimBack(() => left.push('step'));
+  assert.equal(ui.runClaimedBack(), true);
+  release();
+  assert.equal(ui.runClaimedBack(), false);
+  assert.deepEqual(left, ['step']);
 });

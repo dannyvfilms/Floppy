@@ -3,10 +3,11 @@ import { StyleSheet, Text, View } from 'react-native';
 import { PageState } from '../pages/PageChrome';
 import { Button } from './Button';
 import { MediaCard } from './MediaCard';
+import { ProgressBar } from './ProgressBar';
 import { ratingCardModel } from './cardModels';
-import { COMPARE_GAP as GAP, COMPARE_MIDDLE as MIDDLE, scoreLabel } from './ratingSessionModel';
-
-const MAX = 10;
+import {
+  COMPARE_GAP as GAP, COMPARE_MIDDLE as MIDDLE, compareConfidence, compareNeighbours, compareSuggestion, confidenceLabel, scoreLabel,
+} from './ratingSessionModel';
 
 const heading = (value, palette) => <Text role="heading" aria-level={1} accessibilityLiveRegion="polite"
   style={[styles.question, { color: palette.text }]}>{value}</Text>;
@@ -14,19 +15,18 @@ const heading = (value, palette) => <Text role="heading" aria-level={1} accessib
 const quiet = palette => ({ ...palette, ghost: { background: 'transparent', pressed: palette.surfaceStrong,
   hovered: palette.surfaceStrong, text: palette.textSecondary, border: 'transparent' } });
 
-/** Where the rating can still land: the whole scale at first, less of it with every answer. */
-function Range({ low, high, scale, palette }) {
-  const from = low ?? 0;
-  const to = high ?? MAX;
-  const said = low != null && high != null ? `Between ${scoreLabel(low, scale)} and ${scoreLabel(high, scale)} so far`
-    : low != null ? `Above ${scoreLabel(low, scale)} so far`
-      : high != null ? `Below ${scoreLabel(high, scale)} so far` : 'Each answer narrows down the rating';
-  return <View style={styles.range}>
-    <View style={[styles.track, { backgroundColor: palette.surfaceMuted }]}>
-      <View style={{ position: 'absolute', top: 0, bottom: 0, left: `${from * 10}%`, width: `${Math.max(to - from, 0.2) * 10}%`,
-        borderRadius: 3, backgroundColor: palette.accent }} />
-    </View>
-    <Text accessibilityLiveRegion="polite" style={[styles.copy, styles.centered, { color: palette.textMuted }]}>{said}</Text>
+/** How settled the rating is. It fills a step at a time, and the rating so far can be used at any point. */
+function Confidence({ state, text, palette, wide }) {
+  const { compare, scale } = state;
+  const started = compare.asked > 0;
+  const confidence = compareConfidence(compare);
+  const label = started ? `${confidenceLabel(confidence)} confidence` : 'Confidence';
+  const said = <Text accessibilityLiveRegion="polite" style={[styles.copy, wide && styles.centered, { color: palette.textMuted }]}>{label}</Text>;
+  const bar = <ProgressBar percent={Math.round(confidence * 100)} height={6} label={label} palette={{ ...palette, fill: palette.accent }} />;
+  const use = <Button label={started ? text.useScore(scoreLabel(compareSuggestion(compare, scale), scale)) : text.useRating} tone="surface"
+    width={wide ? 'full' : undefined} palette={palette} disabled={!started || compare.status !== 'asking'} onPress={state.settleNow} />;
+  return <View style={styles.confidence}>
+    {wide ? <>{said}{bar}{use}</> : <>{bar}<View style={styles.confidenceRow}>{said}{use}</View></>}
   </View>;
 }
 
@@ -56,18 +56,21 @@ export function RatingComparison({ state, text, palette, facts, size }) {
     model={ratingCardModel({ ...item, url: null }, { scoreText: options.scoreText })} onOpen={options.onPress} />;
 
   if (compare.status === 'done') {
-    const { lowTitle, highTitle, matchTitle } = compare;
-    const around = matchTitle ? [matchTitle, null] : [lowTitle, highTitle];
-    const neighbours = around.filter(Boolean).length;
+    const { below, match, above } = compareNeighbours(compare, state.score);
+    // A match takes the side that has no title of its own.
+    const around = [below || match, above || (below ? match : null)];
+    const said = [below && `more than ${below.title}`, match && `about as much as ${match.title}`, above && `less than ${above.title}`].filter(Boolean);
+    const reasons = said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}` : said[0];
     const main = Math.min(wide ? 240 : 170, size.poster);
     const side = Math.min(wide ? 160 : 96, (size.width - main) / 2 - (wide ? GAP : 10));
     const beside = item => (item ? <View key={item.item_id} style={{ width: side }}>{card(item, side, { scoreText: scoreLabel(item.score, scale) })}</View> : null);
     return <View style={styles.stage}>
       {heading(`That puts ${row.title} at ${scoreLabel(state.score, scale)}`, palette)}
       <Text style={[styles.copy, styles.centered, { color: palette.textSecondary }]}>
-        {matchTitle ? `You liked it about as much as ${matchTitle.title}.`
-          : neighbours === 2 ? `You liked it more than ${lowTitle.title} and less than ${highTitle.title}.`
-            : lowTitle ? `You liked it more than ${lowTitle.title}.` : `You liked it less than ${highTitle.title}.`}
+        {reasons ? `You liked it ${reasons}.` : 'That fits your answers best.'}
+      </Text>
+      <Text style={[styles.copy, styles.centered, { color: palette.textMuted }]}>
+        {`${confidenceLabel(compareConfidence(compare))} confidence after ${compare.asked} ${compare.asked === 1 ? 'answer' : 'answers'}.`}
       </Text>
       <View style={[styles.result, { gap: wide ? GAP : 10 }]}>
         {beside(around[0])}
@@ -91,7 +94,7 @@ export function RatingComparison({ state, text, palette, facts, size }) {
   </View>;
   const same = <Button label={text.same} tone="surface" size="lg" width="full" paddingX={answerPadding} palette={palette}
     disabled={!ready} onPress={() => state.answer('same')} />;
-  const range = <Range low={compare.low} high={compare.high} scale={scale} palette={palette} />;
+  const confidence = <Confidence state={state} text={text} palette={palette} wide={wide} />;
   return <View style={styles.stage}>
     {heading(text.question, palette)}
     <View style={[styles.pair, { gap: wide ? GAP : 12 }]}>
@@ -99,7 +102,7 @@ export function RatingComparison({ state, text, palette, facts, size }) {
       {wide ? <View style={styles.middle}>
         {same}
         <ForgetAnswer state={state} text={text} palette={palette} width="full" />
-        {range}
+        {confidence}
       </View> : null}
       {anchor ? side(anchor, 'less', facts(anchor) || ' ')
         : <View style={{ width: size.poster, aspectRatio: 2 / 3, borderRadius: 8, backgroundColor: palette.surfaceMuted }} />}
@@ -111,7 +114,7 @@ export function RatingComparison({ state, text, palette, facts, size }) {
         <View style={styles.answerSame}>{same}</View>
         <View style={styles.answer}>{anchor ? pick(anchor, 'less') : null}</View>
       </View>
-      {range}
+      {confidence}
     </View>}
   </View>;
 }
@@ -128,6 +131,6 @@ const styles = StyleSheet.create({
   answer: { flex: 1, minWidth: 0 },
   answerSame: { flexShrink: 0 },
   result: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-  range: { alignSelf: 'stretch', alignItems: 'center', gap: 8, marginTop: 8 },
-  track: { width: '100%', maxWidth: 420, height: 6, borderRadius: 3, overflow: 'hidden' },
+  confidence: { alignSelf: 'stretch', gap: 8, marginTop: 8 },
+  confidenceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
 });

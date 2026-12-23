@@ -96,7 +96,7 @@ Use this when a component has a chrome part. "Web" means desktop and mobile brow
 | Element | iOS | Android (Material 3) | Web |
 | --- | --- | --- | --- |
 | Press feedback | Background highlight or opacity 0.6 while pressed; no ripple | Ripple (`android_ripple`, bounded to shape; unbounded radius 24 for icon buttons); state layer 10–12 % of content colour | Hover background (surface-hover), pressed darker, `cursor: pointer`, 2 px focus ring in accent with 2 px offset for keyboard focus only |
-| Back | Chevron-left + previous title or "Back", leading | Arrow-left icon only, leading, 48 dp target | Browser back works; in-page back is a text link with arrow-left |
+| Back | Chevron-left + previous title or "Back", leading; none in the page while the Duo's rail shows it (L-NAV.2) | Arrow-left icon only, leading, 48 dp target | Browser back works; in-page back is a text link with arrow-left |
 | Screen title | Centred standard title, or large title (left, 34 pt bold) on root screens | Left-aligned top app bar title (22 sp, weight 400–500) | Left-aligned page heading in content (F-TYPE `pageTitle`) |
 | Overflow | `ellipsis` horizontal, opens a native menu | `more_vert` (vertical dots), opens a dropdown menu | Horizontal ellipsis, opens a popover menu |
 | Share | Square with up-arrow | Three-node share glyph | Square with up-arrow or "Share" text |

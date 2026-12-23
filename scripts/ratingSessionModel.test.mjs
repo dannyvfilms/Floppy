@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  COMPARE_START, compareAnswer, compareDone, compareSuggestion, compareTarget, draftBody, draftFor, draftScore,
-  fromDisplay, mergeRows, nextOffset, previousBody, sameRating, scoreLabel, setCriterion, setOverall, toDisplay,
+  COMPARE_START, compareAnswer, compareConfidence, compareDone, compareNeighbours, compareQuery, compareSuggestion,
+  confidenceLabel, draftBody, draftFor, draftScore, fromDisplay, mergeRows, nextOffset, previousBody, sameRating, scoreLabel, setCriterion, setOverall, toDisplay,
   toggleHalf, typeDigit,
 } from '../frontend/ui/ratingSessionModel.js';
 
@@ -65,21 +65,105 @@ test('undo sends back exactly what the title had', () => {
   assert.equal(sameRating(draftFor({ score: 7 }, ten), { score: 7 }, ten), true);
 });
 
-test('comparisons narrow to a score that agrees with every answer', () => {
-  let state = compareAnswer(COMPARE_START, 'more', { item_id: 1, score: 6 });
-  assert.equal(compareTarget(state), 8);
-  state = compareAnswer(state, 'less', { item_id: 2, score: 8 });
+const start = { ...COMPARE_START, middle: 7.5 };
+const titled = (score, id = score) => ({ item_id: id, title: `T${id}`, score });
+/** Answers given in turn, each as [answer, the other title's score]. */
+const after = (...answers) => answers.reduce((state, [value, score], index) => compareAnswer(state, value, titled(score, index + 1)), start);
+
+/** Runs a whole comparison for someone whose real score is `truth`, against a library rated in half points. */
+function session(truth, scores = Array.from({ length: 160 }, (_, index) => 2 + (index % 17) / 2)) {
+  const titles = scores.map((score, index) => titled(score, index + 1));
+  let state = start;
+  const confidence = [];
+  for (let turn = 0; turn < 40 && !compareDone(state); turn += 1) {
+    const query = compareQuery(state);
+    const [anchor] = titles.filter(item => !state.seen.includes(item.item_id)
+      && (query.low == null || item.score > query.low) && (query.high == null || item.score < query.high))
+      .sort((a, b) => Math.abs(a.score - query.score) - Math.abs(b.score - query.score));
+    if (!anchor) {
+      if (!query.probe) break;
+      state = { ...state, [query.probe]: true };
+      continue;
+    }
+    const gap = truth - anchor.score;
+    state = compareAnswer(state, gap > 0.5 ? 'more' : gap < -0.5 ? 'less' : 'same', anchor);
+    confidence.push(compareConfidence(state));
+  }
+  return { state, confidence };
+}
+
+test('the first question starts from the middle rating, or leaves it to the server', () => {
+  assert.deepEqual(compareQuery(COMPARE_START), {});
+  assert.deepEqual(compareQuery(start), { score: 7.5 });
+});
+
+test('"about the same" on the first question is weak evidence, tested against something better, then worse', () => {
+  let state = after(['same', 7]);
   assert.equal(compareDone(state), false);
-  state = compareAnswer(state, 'less', { item_id: 3, score: 7 });
-  assert.equal(compareDone(state), true);
+  assert.equal(confidenceLabel(compareConfidence(state)), 'Low');
+  assert.ok(compareConfidence(state) < compareConfidence(after(['more', 7], ['less', 8])) / 2);
+  assert.deepEqual(compareQuery(state), { probe: 'noAbove', score: 8, low: 7.4 });
+  state = compareAnswer(state, 'less', titled(8));
+  assert.equal(compareDone(state), false);
+  assert.deepEqual(compareQuery(state), { probe: 'noBelow', score: 6, high: 6.6 });
+  state = compareAnswer(state, 'more', titled(6));
+  assert.equal(compareQuery(state).probe, undefined);
+  assert.equal(compareSuggestion(state, ten), 7);
+});
+
+test('a tie that does not hold up moves the rating instead of locking it', () => {
+  const state = after(['same', 7], ['more', 8]);
+  assert.ok(compareSuggestion(state, ten) >= 8);
+  // Beating the better title already answers the question below the tie.
+  assert.equal(compareQuery(state).probe, undefined);
+});
+
+test('ties in a row keep testing upwards and settle between them', () => {
+  const state = after(['same', 7], ['same', 8]);
+  assert.equal(compareQuery(state).score, 9);
+  assert.equal(compareSuggestion(state, ten), 7.5);
+  assert.equal(compareDone(state), false);
+});
+
+test('a tie with nothing better or worse to try moves on', () => {
+  const state = { ...after(['same', 7]), noAbove: true, noBelow: true };
+  assert.equal(compareQuery(state).probe, undefined);
+  assert.equal(compareQuery(after(['same', 10])).probe, 'noBelow');
+  assert.equal(compareQuery(after(['same', 0])).probe, 'noAbove');
+});
+
+test('confidence fills in steps, never in a leap, and the rating ends close to the truth', () => {
+  for (const truth of [2.5, 4, 5.5, 6, 7, 7.5, 8, 9, 10]) {
+    const { state, confidence } = session(truth);
+    assert.ok(confidence.length >= 6 && confidence.length <= 10, `${truth}: ${confidence.length} answers`);
+    confidence.forEach((value, index) => {
+      const step = value - (confidence[index - 1] || 0);
+      assert.ok(step > 0.02 && step < 0.35, `${truth}: answer ${index + 1} moved it by ${step.toFixed(2)}`);
+    });
+    assert.ok(confidence[0] < 0.2 && confidence[2] < 0.6);
+    assert.ok(Math.abs(compareSuggestion(state, ten) - truth) <= 0.5, `${truth} became ${compareSuggestion(state, ten)}`);
+  }
+});
+
+test('running out of titles ends it honestly, with low confidence', () => {
+  const { state, confidence } = session(7, [7]);
+  assert.equal(confidence.length, 1);
+  assert.equal(compareDone(state, true), true);
+  assert.equal(confidenceLabel(compareConfidence(state)), 'Low');
+});
+
+test('one answer that contradicts the rest does not break the rating', () => {
+  const state = after(['more', 6], ['less', 8], ['more', 9], ['less', 8], ['more', 6.5]);
+  const score = compareSuggestion(state, ten);
+  assert.ok(score > 6.5 && score < 9);
+});
+
+test('the rating agrees with consistent answers and uses the viewer\'s steps', () => {
+  const state = after(['more', 6], ['less', 8], ['less', 7]);
   assert.equal(compareSuggestion(state, ten), 6.5);
-  // The result shows the titles it lies between.
-  assert.equal(state.lowTitle.item_id, 1);
-  assert.equal(state.highTitle.item_id, 3);
-  assert.deepEqual(state.seen, [1, 2, 3]);
-  const same = compareAnswer(COMPARE_START, 'same', { item_id: 4, score: 7 });
-  assert.equal(compareDone(same), true);
-  assert.equal(compareSuggestion(same, ten), 7);
+  assert.equal(compareSuggestion(state, five) % 1, 0);
+  const { below, match, above } = compareNeighbours(state, 6.5);
+  assert.deepEqual([below.score, match, above.score], [6, null, 7]);
 });
 
 test('a skipped comparison asks again without counting', () => {
