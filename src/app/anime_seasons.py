@@ -402,6 +402,8 @@ def anime_seasons_page_model(query, entries, total, error):
             **_options(current_year),
             # The button says what the three release filters add up to.
             "summary": _("Released: %(period)s") % {"period": period},
+            # The phone toolbar is one line, so there it says only the period.
+            "summaryShort": period,
         },
         "state": state,
         "count": len(entries),

@@ -172,11 +172,6 @@ function sectionSummary(section, filters) {
   return match ? match.label : String(value);
 }
 
-function sectionCount(filters, sections) {
-  return (sections || []).filter((section) =>
-    section.countAsFilter !== false && sectionIsActive(section, sectionValue(filters, section))).length;
-}
-
 function sectionSummaryText(filters, sections) {
   const parts = [];
   for (const section of sections || []) {
@@ -186,22 +181,6 @@ function sectionSummaryText(filters, sections) {
     }
   }
   return parts;
-}
-
-function activeFilterCount(filters, options) {
-  let count = sectionCount(filters, options.sections);
-  if ((filters.mediaTypes || []).length) {
-    count += 1;
-  }
-  if (options.statuses !== false && (filters.statuses || []).length) {
-    count += 1;
-  }
-  for (const range of options.ranges || []) {
-    if (isRangeActive((filters.ranges || {})[range.key])) {
-      count += 1;
-    }
-  }
-  return count;
 }
 
 function availableValues(options) {
@@ -247,7 +226,6 @@ export function FilterBar({
   disabled = false,
   resultCount,
   variant = 'full',
-  showClear = true,
   trailing = null,
   // { available, editing } from a surface whose items can be put in order by hand; other surfaces omit it.
   reorder = null,
@@ -273,7 +251,6 @@ export function FilterBar({
   const savedViews = options.savedViews || [];
   const sections = options.sections || [];
   const views = options.views || [];
-  const count = activeFilterCount(filters, options);
   const isDisabled = disabled || (busy && !toolbar);
   const directionLabel = filters.direction === 'asc' ? '↑' : '↓';
   const sortValue = `${optionLabel(options.sorts, filters.sort)} ${directionLabel}`;
@@ -545,10 +522,10 @@ export function FilterBar({
   </>;
 
   return <View style={styles.bar}>
-    <View style={styles.triggers}>
+    <View style={[styles.triggers, toolbar && styles.triggersToolbar]}>
       {options.filters === false ? null : <Trigger
         label={`${copy.filters}: ${filterSummary(filters, options, copy)}`}
-        value={filterSummary(filters, options, copy)}
+        value={(compact && options.summaryShort) || filterSummary(filters, options, copy)}
         expanded={toolbar ? menu?.key === 'filters' : openSheet === 'filters'}
         plain={toolbar}
         disabled={isDisabled}
@@ -618,16 +595,6 @@ export function FilterBar({
         disabled={isDisabled}
         onPress={() => openRange(ranges[0])}
         styles={styles} /> : null}
-
-      {showClear && count > 0 ? <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={copy.clearAll}
-        accessibilityState={{ disabled: isDisabled }}
-        disabled={isDisabled}
-        onPress={clearAll}
-        style={({ pressed }) => [styles.clear, pressed && styles.pressed]}>
-        <Text style={styles.clearText}>{copy.clear}</Text>
-      </Pressable> : null}
 
       {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
     </View>
@@ -1174,7 +1141,9 @@ function createStyles(colors, compact) {
   return StyleSheet.create({
     bar: { gap: 8 },
     triggers: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-    trailing: { marginLeft: 'auto' },
+    // C-TOOLBAR: the toolbar is one line at every width. Its labels shorten; nothing wraps.
+    triggersToolbar: { flexWrap: 'nowrap', gap: compact ? 4 : 8 },
+    trailing: { marginLeft: 'auto', flexShrink: 0 },
     trigger: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -1188,8 +1157,8 @@ function createStyles(colors, compact) {
       maxWidth: compact ? '100%' : 240,
     },
     // Toolbar variant: the web's bare text dropdowns, a label and a small triangle.
-    triggerPlain: { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 8, gap: 8 },
-    triggerTextPlain: { fontSize: 16, fontWeight: '400' },
+    triggerPlain: { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 8, gap: 8, flexShrink: 1, minWidth: 0 },
+    triggerTextPlain: { fontSize: 16, fontWeight: '400', flexShrink: 1 },
     caret: {
       width: 0,
       height: 0,
@@ -1202,8 +1171,8 @@ function createStyles(colors, compact) {
     },
     doneOrder: { height: 40, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 6, backgroundColor: colors.primary || colors.accent },
     doneOrderText: { color: colors.primaryText || colors.accentText, fontSize: 14 },
-    sortControl: { flexDirection: 'row', alignItems: 'center' },
-    sortArrow: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+    sortControl: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, minWidth: 0 },
+    sortArrow: { flexShrink: 0, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
     caretUp: {
       width: 0,
       height: 0,
@@ -1219,8 +1188,6 @@ function createStyles(colors, compact) {
     chevron: { color: colors.textMuted, fontSize: 12 },
     pressed: { opacity: 0.72 },
     disabledText: { color: colors.disabled },
-    clear: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },
-    clearText: { color: colors.accent, fontSize: 13, fontWeight: '600' },
     meta: { minHeight: 20, flexDirection: 'row', alignItems: 'center', gap: 8 },
     metaText: { color: colors.textMuted, fontSize: 12 },
     overlay: { flex: 1, justifyContent: compact ? 'flex-end' : 'center', alignItems: 'center', backgroundColor: colors.overlay },

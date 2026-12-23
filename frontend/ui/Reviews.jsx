@@ -71,7 +71,7 @@ export function ReviewList({ reviews, toolbar = false, emptyTitle, emptyText, la
     {toolbar && reviews.length ? <View style={styles.toolbar}>
       <View style={styles.search}><TextField labelHidden label={labels.search} placeholder={labels.search}
         type="search" value={query} onChangeText={setQuery} palette={palette} /></View>
-      <FilterBar variant="toolbar" showClear={false} filters={filters} options={options} palette={palette}
+      <FilterBar variant="toolbar" filters={filters} options={options} palette={palette}
         labels={{ filters: labels.type, sort: labels.sort, mediaType: labels.type, allTypes: labels.allTypes }}
         onChange={intent => setFilters(current => applyReviewIntent(current, intent))} />
     </View> : null}

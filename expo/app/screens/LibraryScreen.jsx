@@ -662,7 +662,7 @@ function LibraryPage({ params, navigate }) {
         </View>)}
       </View> : null}
       filters={<View style={styles.controls}>
-        <FilterBar variant="toolbar" showClear={false} filters={filters} options={filterOptions} palette={palette}
+        <FilterBar variant="toolbar" filters={filters} options={filterOptions} palette={palette}
           labels={{ filters: 'Filters', status: 'Status', allStatuses: 'Status', statuses: 'Statuses', sort: 'Sort', range: 'Range' }}
           busy={loading || loadingMore} onChange={changeFilter} />
         {mediaType === 'game' ? <View style={styles.modeRow}>

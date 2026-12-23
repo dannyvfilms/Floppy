@@ -232,7 +232,7 @@ function GameGroupHero({ props, palette }) {
     const href = gameGroupHref(props.baseUrl, next);
     if (href) window.location.assign(href);
   };
-  const toolbar = props.filterBar && filters ? <FilterBar variant="toolbar" showClear={false}
+  const toolbar = props.filterBar && filters ? <FilterBar variant="toolbar"
     filters={filters} options={props.filterBar.options} labels={props.filterBar.labels}
     palette={palette} onChange={change} /> : undefined;
   return <PeopleView

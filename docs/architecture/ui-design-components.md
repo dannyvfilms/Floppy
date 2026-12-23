@@ -154,7 +154,7 @@ the caller must remember**. A `variant` prop may still choose between real web l
 | Text | Selectable by default (titles, synopsis, metadata, notes). Only controls are `user-select: none`. |
 | Density | Desktop rows 40–44 px, controls 32–36 px tall, body 14 px. Touch-width web (< 600 px wide and coarse pointer) grows targets to 44 px but keeps the web anatomy. |
 | Layout | Content has a maximum width (F-SPACE, L-WIDTH); pages never stretch text across a 2,560 px monitor. Side navigation (Sidebar) is the primary nav on wide windows; no bottom tab bar. |
-| Overlays | Menus are popovers anchored to their trigger, opening below (flipping above near the edge). Dialogs are centred modals with a scrim, Escape and focus return. No bottom sheets at ≥ 600 px window width (L-WIDTH); below that, a bottom sheet is acceptable but with no grabber unless it is drag-resizable. |
+| Overlays | Menus are popovers anchored to their trigger, opening below. They open above only when about six rows do not fit below and there is more room above; a longer menu scrolls. Dialogs are centred modals with a scrim, Escape and focus return. No bottom sheets at ≥ 600 px window width (L-WIDTH); below that, a bottom sheet is acceptable but with no grabber unless it is drag-resizable. |
 | Tooltips | Icon-only buttons show their label as a tooltip on hover and focus (after ~500 ms). Truncated text shows the full text in a `title` or tooltip. |
 | Tables | Dense comparable data (library table view, rankings on wide screens) uses a real table: header row, aligned columns, sortable headers, row hover. Phones get lists instead. |
 | Scrolling | The page scrolls, not a nested panel, unless the panel is a sidebar or dialog. Native scrollbars stay visible; no custom momentum or rubber-banding. Horizontal rails show arrow buttons on hover for mouse users. |
@@ -899,18 +899,23 @@ preview sheets). Added after the export preview shipped with the wrong header an
 - Use: filter, sort, period and bulk-action bars.
 - Choose: view toolbar (changes what is shown) or selection toolbar (acts on chosen items, only in selection mode).
 - Must: bulk actions are absent when nothing is selected, and selection mode swaps the toolbar without moving content.
-- Default: one control height per bar; on phones secondary filters collapse into one Filter button and sheet.
-- Review: accent-filled filter triggers, a view toolbar inside a card.
+- Must: a filter toolbar is one line at every width. Labels shorten or end in an ellipsis; controls never wrap to a second line.
+- Must: no Clear button in the bar. "Clear all filters" is the last row of the Filters menu.
+- Must: its menus open down, under their trigger, and scroll when long (`dropdownPlacement`).
+- Default: one control height per bar.
+- Review: accent-filled filter triggers, a view toolbar inside a card, a long label where a short one says the same.
 
 **Decision: two archetypes, not five and not one.**
 
 1. **View toolbar** (FilterToolbar, FilterBar, StatisticsToolbar, PeopleToolbar):
    changes *what is shown*. Lives at the top of content, scrolls with it (sticky only
    on web desktop when content is long). Anatomy: `[primary scope select (flex)] 8
-   [secondary selects…] 8 [icon buttons: filter, sort, refresh]`. Phone: the scope
-   select fills the row; secondary selects collapse into one "Filter" icon button that
-   opens a sheet. Web desktop: all controls
-   inline, right-aligned under the page heading. Controls follow C-SELECT.2 trigger sizing; one height for every control
+   [secondary selects…] 8 [icon buttons: filter, sort, refresh]`. The media
+   list is the reference: Filters, Status and Sort as plain text selects on one line, on
+   phones too. An unset filter shows its short name ("Status", not "All statuses"), several
+   set filters show the first and a count ("Anime +2"), and a page with its own wording
+   gives `FilterBar` a shorter `summaryShort` for phones ("Winter 2027" for "Released:
+   Winter 2027"). Controls follow C-SELECT.2 trigger sizing; one height for every control
    in the bar.
 2. **Selection toolbar** (BulkToolbar, BulkActionBar): acts *on chosen items*. Appears
    only in selection mode, replaces the view toolbar or the app bar: leading Close/X,

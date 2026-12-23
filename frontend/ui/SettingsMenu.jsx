@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { Button } from './Button';
 import { DropdownHeading, DropdownItem, DropdownMenu, DropdownSeparator } from './DropdownMenu';
 import { Icon } from './Icon';
@@ -46,7 +46,7 @@ export function SettingsMenu({ label = 'View settings', items, palette, closeLab
     </View>
     <DropdownMenu open={open} anchor={anchor} palette={colors} closeLabel={closeLabel}
       estimatedHeight={rows.length * 40 + 8} onClose={() => setOpen(false)}>
-      {rows.map((row, index) => {
+      <ScrollView>{rows.map((row, index) => {
         if (row.separator) return <DropdownSeparator key={`separator-${index}`} palette={colors} />;
         if (row.heading) return <DropdownHeading key={`heading-${row.heading}`} palette={colors}>{row.heading}</DropdownHeading>;
         return <DropdownItem key={row.key || row.label} label={row.label} detail={row.detail} disabled={row.disabled}
@@ -54,7 +54,7 @@ export function SettingsMenu({ label = 'View settings', items, palette, closeLab
           onPress={() => { setOpen(false); row.onSelect?.(); }}
           palette={colors}
           icon={row.icon ? <Icon spec={row.icon} size={16} color={colors.textSecondary} /> : null} />;
-      })}
+      })}</ScrollView>
     </DropdownMenu>
   </View>;
 }

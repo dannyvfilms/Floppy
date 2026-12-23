@@ -266,7 +266,7 @@ function Adapter({ host, props }) {
     }, 0);
   }
 
-  return <FilterBar variant="toolbar" showClear={false} filters={filters} options={{ ...props.options, sortDefault }} labels={props.labels}
+  return <FilterBar variant="toolbar" filters={filters} options={{ ...props.options, sortDefault }} labels={props.labels}
     palette={props.palette || menuPalette} busy={props.busy} disabled={props.disabled}
     resultCount={props.resultCount} reorder={reorder} onChange={commit} />;
 }
