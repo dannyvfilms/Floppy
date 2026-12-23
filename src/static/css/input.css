@@ -3219,7 +3219,8 @@ html.light .theme-toggle-icon-moon {
 
 .detail-progress-card__title {
   grid-column: 1 / -1;
-  font-size: 0.875rem;
+  font-size: 1.125rem;
+  line-height: 1.5rem;
   font-weight: 600;
   color: var(--color-text);
 }
@@ -3274,6 +3275,7 @@ html.light .theme-toggle-icon-moon {
 
 .detail-progress-card__value {
   font-size: 1.125rem;
+  font-weight: 600;
   color: var(--color-text);
 }
 
@@ -3289,7 +3291,8 @@ html.light .theme-toggle-icon-moon {
 .detail-personal-score-card__prompt {
   color: var(--color-text);
   font-weight: 600;
-  font-size: 0.875rem;
+  font-size: 1.125rem;
+  line-height: 1.5rem;
 }
 
 .detail-personal-score-card__stars {

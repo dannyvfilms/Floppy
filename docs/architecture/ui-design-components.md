@@ -652,7 +652,9 @@ between every item. Width: max(trigger width, 200), max 320.
 - Default: groups that sit side by side have the same structure and footers of the same length, so their rows and buttons line up.
 - Must: a row that sets other rows comes first in its group, always names its current choice, and the rows it changed are pointed out (C-ROW.9).
 - Default: Android shows values as supporting text and no chevrons; web editors put labels in a fixed column with the value beside it (C-ROW.8), and labels sit above inputs only for long text; iOS keeps inset grouped rows.
-- Default: labels wrap and the value drops below the label when the label needs more than 60 % of the width.
+- Must: a row's icon keeps its own 20 pt column; a long label or value never shrinks it, so every label starts on the divider's left edge.
+- Must: in facts and multiline rows the label stays on one line; a value that does not fit beside it moves under it, right aligned.
+- Default: in other rows labels wrap and the value drops below the label when the label needs more than 60 % of the width.
 - Review: chevrons on Android, right-aligned inline inputs on web or Android, group headers at title size.
 
 **C-ROW.1 Purpose.** Settings, forms and detail facts: short label–value pairs and

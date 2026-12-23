@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Platform, Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { MarkdownPreview } from './MarkdownPreview';
 import { ExpandableRow, RowGroup, GroupedRow } from './GroupedRows';
 import { Button } from './Button';
@@ -11,8 +11,12 @@ import { BulkGameDialog } from './BulkActions';
 import { Dialog } from './controls/Dialog';
 import { TextField } from './TextField';
 
+// A range or a pair breaks at its separator, never inside a date or a count.
+const unbroken = text => String(text).split(/( [–·] )/)
+  .map((part, index) => (index % 2 ? `\u00a0${part.trim()} ` : part.length < 20 ? part.replace(/ /g, '\u00a0') : part)).join('');
+
 function Value({ value, palette, onOpenLink, onOpenPerson }) {
-  const text = <Text style={[styles.factValue, styles.endText, { color: palette.textSecondary }]}>{value.text}</Text>;
+  const text = <Text style={[styles.factValue, styles.endText, { color: palette.textSecondary }]}>{unbroken(value.text)}</Text>;
   // Native apps open a person in their own screen; the browser follows the href.
   const open = value.identity && onOpenPerson ? () => onOpenPerson(value.identity)
     : value.href && onOpenLink ? () => onOpenLink(value.href, value.identity) : null;
@@ -37,8 +41,9 @@ function factIcon(key) {
 }
 
 // The server labels some facts in capitals (RUNTIME); rows read better in title case.
-const factLabel = label => (label && label === label.toUpperCase()
-  ? label.toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase()) : label);
+// A count in brackets ("RUNTIME (1 season)") is left as written.
+const factLabel = label => (label || '').replace(/^[^(]+/, head => (head === head.toUpperCase()
+  ? head.toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase()) : head));
 
 // Platform opens the Summary-style breakdown: each platform with how many of the viewer's other
 // games are collected on it. The collected platform for this game leads the list.
@@ -122,7 +127,7 @@ export function RelatedMediaRow({ initial, palette, onAction }) {
   }
   const label = row => row.target_item?.title || row.target_person?.name || 'Unknown';
   return <>
-    <GroupedRow icon={actionIcons.link || actionIcons.info} label="Related Media" value={rows.length ? String(rows.length) : 'None'}
+    <GroupedRow icon={actionIcons.link || actionIcons.info} label="Related Media" value={rows.length ? String(rows.length) : 'None'} multiline
       palette={palette} onPress={() => { setError(''); setOpen(true); }} chevron />
     {open ? <Dialog open title="Related Media" palette={palette} onClose={busy ? undefined : () => setOpen(false)}>
       <RowGroup title="Linked to this media" palette={palette}>
@@ -358,7 +363,8 @@ const styles = StyleSheet.create({
   factValues: { flexShrink: 1, alignItems: 'flex-end', gap: 2 },
   endText: { textAlign: 'right' },
   // Matches the grouped rows' trailing value size (GroupedRow).
-  factValue: { fontSize: 16, lineHeight: 22 },
+  // The website's sidebar is narrow and uses the web secondary size (F-TYPE); phones keep theirs.
+  factValue: { fontSize: Platform.OS === 'web' ? 14 : 16, lineHeight: 22 },
   historyNotes: { paddingVertical: 12 },
   value: { fontSize: 14, lineHeight: 20 },
   providers: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },

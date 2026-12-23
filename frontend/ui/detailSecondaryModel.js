@@ -52,6 +52,8 @@ function factValues(value) {
 }
 
 /** Shape the PWA's safe detail metadata into presentation-only rows. */
+const counted = (count, noun) => `${count} ${Number(count) === 1 ? noun : `${noun}s`}`;
+
 export function detailSecondaryModel(payload = {}, { formatDate = value => String(value || '') } = {}) {
   const secondary = payload.secondary || {};
   const details = secondary.details || payload.media_details || {};
@@ -76,7 +78,7 @@ export function detailSecondaryModel(payload = {}, { formatDate = value => Strin
       if (key === 'first_air_date') label = labels.airDates || 'Air Dates';
       if (key === 'runtime' || key === 'total_runtime') {
         label = labels.runtime || 'Runtime';
-        if (key === 'total_runtime' && details.seasons) label += ` (${details.seasons} ${Number(details.seasons) === 1 ? 'season' : 'seasons'})`;
+        if (key === 'total_runtime' && details.seasons) values = [...values, ...factValues(counted(details.seasons, 'season'))];
       }
     } else if (key === 'first_air_date') {
       label = labels.airDates || 'Air Dates';
@@ -84,12 +86,9 @@ export function detailSecondaryModel(payload = {}, { formatDate = value => Strin
         ? dateValue(details.last_air_date, formatDate, unknown) : ''].filter(Boolean).join(' – '));
     } else if (key === 'runtime' || key === 'total_runtime') {
       label = labels.runtime || 'Runtime';
-      if (key === 'total_runtime' && details.seasons) {
-        label += ` (${details.seasons} ${Number(details.seasons) === 1 ? 'season' : 'seasons'})`;
-      }
-      const episodes = details.episodes
-        ? `${details.episodes} ${Number(details.episodes) === 1 ? 'episode' : 'episodes'}` : '';
-      values = factValues([display(raw, unknown), episodes].filter(Boolean).join(' · '));
+      // The counts sit with the value, so the title stays one line in a narrow sidebar.
+      values = factValues([display(raw, unknown), details.episodes ? counted(details.episodes, 'episode') : '',
+        key === 'total_runtime' && details.seasons ? counted(details.seasons, 'season') : ''].filter(Boolean).join(' · '));
     } else if (DATE_KEYS.has(key)) {
       values = factValues(dateValue(raw, formatDate, unknown));
     } else if (key === 'format' && payload.identity?.media_type === 'anime') {

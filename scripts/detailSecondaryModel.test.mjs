@@ -12,8 +12,8 @@ test('Details preserves structured values, air dates and the combined runtime/co
   assert.deepEqual(model.facts.map(row => row.key), ['first_air_date', 'total_runtime', 'languages', 'status']);
   assert.equal(model.facts[0].label, 'Air Dates');
   assert.deepEqual(model.facts[0].values, [{ text: 'Jan. 1, 2020 – March 4, 2021' }]);
-  assert.equal(model.facts[1].label, 'Runtime (2 seasons)');
-  assert.equal(model.facts[1].values[0].text, '12h 30min · 25 episodes');
+  assert.equal(model.facts[1].label, 'Runtime');
+  assert.equal(model.facts[1].values[0].text, '12h 30min · 25 episodes · 2 seasons');
   assert.deepEqual(model.facts[2].values, [{ text: 'English' }, { text: 'French' }]);
   assert.equal(model.facts[3].values[0].text, 'Unknown');
 });
