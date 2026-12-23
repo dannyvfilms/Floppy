@@ -1,7 +1,7 @@
 import { renderSelectRowPicker } from '../surfaces/SelectRowPicker';
 import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { useMobileGridLayout } from '../data/useMobileGridLayout';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Modal, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Screen } from '../components/Screen';
 import { getActiveAuthSession } from '../data/authSession';
@@ -19,6 +19,7 @@ import {
   listsFromPayload,
   memberUsernames,
   recommendationsFromPayload,
+  appendResults,
   searchPaginationFromPayload,
   searchResultsFromPayload,
   smartOptionsFromPayload,
@@ -95,7 +96,7 @@ function listPalette() {
   return { ...palette, disabled: palette.textMuted, backdrop: palette.overlay };
 }
 
-const SEARCH_IDLE = { query: '', mediaType: 'movie', page: 1, results: [], totalPages: 1, status: 'idle', error: '' };
+const SEARCH_IDLE = { query: '', mediaType: 'movie', page: 1, results: [], totalPages: 1, status: 'idle', error: '', loadingMore: false, moreError: '', attempt: 0 };
 
 function defaultFilters(list) {
   return {
@@ -283,6 +284,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
   const [activity, setActivity] = useState({ open: false, loading: false, error: '', entries: [] });
   const [recommendations, setRecommendations] = useState({ open: false, loading: false, error: '', entries: [] });
   const [addFlow, setAddFlow] = useState(null);
+  const searchPlace = useRef(0);
   const [preview, setPreview] = useState(null);
   const [confirmRemove, setConfirmRemove] = useState({ open: false, ids: [], busy: false, error: '' });
   const [tiers, setTiers] = useState([]);
@@ -836,6 +838,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
   }
 
   function openAddFlow(mode) {
+    searchPlace.current = 0;
     setAddFlow({ mode, ...SEARCH_IDLE });
     setPreview(null);
   }
@@ -846,7 +849,19 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
   }
 
   function updateAddFlow(patch) {
-    setAddFlow(current => ({ ...current, ...patch, page: patch.page ?? 1 }));
+    searchPlace.current = 0;
+    setAddFlow(current => ({ ...current, page: 1, loadingMore: false, moreError: '', ...patch }));
+  }
+
+  // The search asks for its next page as the end of the results scrolls in.
+  function loadMoreResults() {
+    setAddFlow(current => (!current || current.status !== 'ready' || current.loadingMore || current.moreError
+      || current.page >= current.totalPages ? current
+      : { ...current, page: current.page + 1, loadingMore: true }));
+  }
+
+  function retryMoreResults() {
+    setAddFlow(current => current && ({ ...current, attempt: current.attempt + 1, loadingMore: true, moreError: '' }));
   }
 
   function changeAddQuery(query) {
@@ -875,27 +890,27 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
           }));
           setAddFlow(current => ({
             ...current,
-            results: mapped,
+            results: current.page > 1 ? appendResults(current.results, mapped) : mapped,
             totalPages: pagination.totalPages,
             status: 'ready',
             error: '',
+            loadingMore: false,
           }));
         })
         .catch(cause => {
           if (!active) return;
-          setAddFlow(current => ({
-            ...current,
-            results: [],
-            status: 'error',
-            error: cause?.message || 'The search could not load.',
-          }));
+          const message = cause?.message || 'The search could not load.';
+          // A later page that fails keeps what is shown and offers that page again.
+          setAddFlow(current => (current.page > 1
+            ? { ...current, loadingMore: false, moreError: message }
+            : { ...current, results: [], status: 'error', error: message }));
         });
-    }, 300);
+    }, addFlow.page > 1 ? 0 : 300);
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [transport, addFlow?.query, addFlow?.mediaType, addFlow?.page]);
+  }, [transport, addFlow?.query, addFlow?.mediaType, addFlow?.page, addFlow?.attempt]);
 
   function selectSearchResult(result) {
     const mode = addFlow?.mode || 'add';
@@ -1468,12 +1483,14 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
           results={addFlow.results}
           status={addFlow.status}
           error={addFlow.error}
-          page={addFlow.page}
-          totalPages={addFlow.totalPages}
+          loadingMore={addFlow.loadingMore}
+          moreError={addFlow.moreError}
+          place={searchPlace}
           palette={palette}
           onQueryChange={changeAddQuery}
           onMediaTypeChange={value => updateAddFlow({ mediaType: value, page: 1, status: 'idle', results: [] })}
-          onPage={page => updateAddFlow({ page })}
+          onLoadMore={loadMoreResults}
+          onRetryMore={retryMoreResults}
           onSelectResult={selectSearchResult}
           onClose={closeAddFlow} /> : null}
 

@@ -1,9 +1,11 @@
 
 {% load i18n %}
-{% load app_tags %}
+{% load app_tags ui_tags %}
 
 {# djlint:off #}
-{% if error %}
+{% if request.GET.more %}
+  {% include "lists/components/search_result_cards.html" %}
+{% elif error %}
   <div class="text-center py-12 text-[var(--color-text-muted)]">
     <div class="bg-[var(--color-surface-strong)] rounded-full p-4 w-16 h-16 mx-auto mb-4 flex items-center justify-center">
       {% include "app/icons/info.svg" with classes="w-8 h-8 text-amber-400" %}
@@ -13,12 +15,11 @@
   </div>
 {% elif results %}
   <div class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4">
-    {% for result in results %}
-      {% media_card "search_modal" item=result.item title=result.item.title media=result.media recommend_list_id=custom_list.id %}
-    {% endfor %}
+    {% include "lists/components/search_result_cards.html" %}
   </div>
-
-  {% include "lists/components/search_results_pager.html" %}
+  <div id="loading-indicator" class="htmx-indicator text-center pt-8">
+    <div class="inline-flex justify-center items-center">{% spinner 32 %}</div>
+  </div>
 {% elif query %}
   <div class="text-center py-12 text-[var(--color-text-muted)]">
     <div class="bg-[var(--color-surface-strong)] rounded-full p-4 w-16 h-16 mx-auto mb-4 flex items-center justify-center">

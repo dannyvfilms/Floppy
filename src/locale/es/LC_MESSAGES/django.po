@@ -20089,10 +20089,6 @@ msgstr "Promociona otra cuenta antes de eliminar al último superusuario."
 msgid "Add to this list"
 msgstr "Añadir a esta lista"
 
-#: templates/lists/components/search_results_pager.html:4
-msgid "Search result pages"
-msgstr "Páginas de resultados de búsqueda"
-
 msgid "Use the first title"
 msgstr "Usar el primer título"
 

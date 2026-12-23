@@ -37,7 +37,7 @@ from lists.views_helpers import (
     add_list_item_once,
     list_has_item_identity,
     list_metadata_language,
-    search_pager,
+    next_search_page,
 )
 
 logger = logging.getLogger(__name__)
@@ -222,8 +222,6 @@ def recommend_search(request, list_id):
             "custom_list": custom_list,
             "query": query,
             "media_type": media_type,
-            "page": page,
-            "total_pages": 1,
             "error": "Search is temporarily unavailable. Please try again.",
         }
         return render(
@@ -259,7 +257,7 @@ def recommend_search(request, list_id):
         "custom_list": custom_list,
         "query": query,
         "media_type": media_type,
-        **search_pager(request, query, media_type, page, total_pages),
+        **next_search_page(request, query, media_type, page, total_pages),
     }
 
     return render(request, "lists/components/recommend_search_results.html", context)

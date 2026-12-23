@@ -14647,10 +14647,6 @@ msgstr "Preferenze aggiornate con successo."
 msgid "Add to this list"
 msgstr "Aggiungi a questa lista"
 
-#: templates/lists/components/search_results_pager.html:4
-msgid "Search result pages"
-msgstr "Pagine dei risultati di ricerca"
-
 msgid "Use the first title"
 msgstr "Usa il primo titolo"
 

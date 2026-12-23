@@ -5133,7 +5133,7 @@ class RecommendationRedirectTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Recommendation Track - Test Artist")
-        self.assertContains(response, "Showing page 1 of 2")
+        self.assertContains(response, "page=2&amp;more=1")
 
 
 class QuickAddListItemTests(TestCase):
@@ -5455,7 +5455,7 @@ class QuickAddListItemTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Test Track - Test Artist")
-        self.assertContains(response, "Showing page 1 of 3")
+        self.assertContains(response, "page=2&amp;more=1")
 
 
 class ListRecommendationsViewTests(TestCase):

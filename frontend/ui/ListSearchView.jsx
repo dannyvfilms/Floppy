@@ -1,5 +1,5 @@
 import { Modal } from './Modal';
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   Image,
   ScrollView,
@@ -54,10 +54,8 @@ const DEFAULT_LABELS = {
   error: 'The search could not load. Please try again in a moment.',
   noResults: 'No results found for',
   tryDifferent: 'Try a different search term',
-  page: 'Showing page',
-  of: 'of',
-  previous: 'Previous page',
-  next: 'Next page',
+  loadingMore: 'Loading more…',
+  retry: 'Try again',
   add: 'Add to this list',
   recommend: 'Add Recommendation',
   alreadyInList: 'Already in this list',
@@ -108,13 +106,15 @@ export function ListItemSearch({
   results = [],
   status = 'idle',
   error,
-  page = 1,
-  totalPages = 1,
+  loadingMore = false,
+  moreError = '',
+  place,
   labels: suppliedLabels,
   palette,
   onQueryChange,
   onMediaTypeChange,
-  onPage,
+  onLoadMore,
+  onRetryMore,
   onSelectResult,
   onClose,
 }) {
@@ -132,6 +132,17 @@ export function ListItemSearch({
   };
   const placeholder = placeholders[mediaType] || copy.searchMovie;
   const isRecommend = mode === 'recommend';
+  // The next page loads just before the end scrolls in, like the library. A first page shorter than the
+  // screen never scrolls, so its size counts too.
+  const scroll = useRef({ offset: 0, view: 0, content: 0 });
+  // `place` is the caller's ref: a title's preview replaces this view, and Back returns to the same row.
+  const start = useRef({ x: 0, y: place?.current || 0 }).current;
+  const measure = next => {
+    Object.assign(scroll.current, next);
+    const { offset, view, content } = scroll.current;
+    if (place && next.offset != null) place.current = next.offset;
+    if (status === 'ready' && view && content && offset + view >= content - 200) onLoadMore?.();
+  };
 
   return <Modal visible transparent animationType="fade" onRequestClose={onClose}>
     <View style={[styles.overlay, { backgroundColor: colors.background }]}>
@@ -148,7 +159,10 @@ export function ListItemSearch({
           </View>
           <Button label={copy.close} tone="surface" onPress={onClose} palette={colors} />
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}
+          contentOffset={start} scrollEventThrottle={100} onLayout={event => measure({ view: event.nativeEvent.layout.height })}
+          onContentSizeChange={(_, content) => measure({ content })}
+          onScroll={event => measure({ offset: event.nativeEvent.contentOffset.y })}>
           <View style={styles.controls}>
             <View style={styles.searchField}>
               <FormTextField label={copy.search} value={query} placeholder={placeholder}
@@ -184,16 +198,10 @@ export function ListItemSearch({
             <Text style={[styles.stateText, { color: colors.textMuted }]}>{copy.idle}</Text>
           </View> : null}
 
-          {status === 'ready' && totalPages > 1 ? <View style={styles.pager}>
-            <Text style={[styles.stateText, { color: colors.textMuted }]}>
-              {copy.page} {page} {copy.of} {totalPages}
-            </Text>
-            <View style={styles.pagerActions}>
-              <Button label={copy.previous} tone="surface" disabled={page <= 1}
-                onPress={() => onPage?.(page - 1)} palette={colors} />
-              <Button label={copy.next} tone="surface" disabled={page >= totalPages}
-                onPress={() => onPage?.(page + 1)} palette={colors} />
-            </View>
+          {status === 'ready' && loadingMore ? <FormStatus message={copy.loadingMore} tone="loading" palette={colors} /> : null}
+          {status === 'ready' && moreError ? <View style={styles.more}>
+            <FormError message={moreError} palette={colors} />
+            <Button label={copy.retry} tone="surface" onPress={onRetryMore} palette={colors} />
           </View> : null}
         </ScrollView>
       </View>
@@ -308,8 +316,7 @@ const styles = StyleSheet.create({
   stateText: { fontSize: 13, lineHeight: 18 },
   empty: { alignItems: 'center', gap: 6, paddingVertical: 32 },
   emptyTitle: { fontSize: 16, fontWeight: '600' },
-  pager: { alignItems: 'center', gap: 8 },
-  pagerActions: { flexDirection: 'row', gap: 8 },
+  more: { alignItems: 'center', gap: 8 },
   previewScroll: { flexGrow: 0 },
   previewBody: { gap: 12 },
   previewHeader: { flexDirection: 'row', gap: 12 },

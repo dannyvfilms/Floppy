@@ -435,6 +435,12 @@ export function searchResultsFromPayload(payload) {
   });
 }
 
+// Providers can repeat a title on the next page when their order shifts between requests.
+export function appendResults(shown, next) {
+  const ids = new Set(shown.map(row => row.id));
+  return [...shown, ...next.filter(row => !ids.has(row.id))];
+}
+
 export function searchPaginationFromPayload(payload) {
   const pagination = payload?.pagination || {};
   const total = Number(pagination.total) || 0;

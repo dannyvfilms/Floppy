@@ -1161,7 +1161,7 @@ Native ListsPageView/ListCard hide metadata through an opt-in prop, and ListDeta
 - `src/templates/lists/components/list_toggle_refresh_handler.html`
 - `src/templates/lists/components/list_visibility_chips.html`
 - `src/templates/lists/components/list_actions.html`
-- `src/templates/lists/components/search_results_pager.html`
+- `src/templates/lists/components/search_result_cards.html`
 - `src/templates/lists/components/list_actions_menu.html`
 - `src/templates/lists/components/list_information.html`
 - `src/templates/lists/components/list_information_trigger.html`

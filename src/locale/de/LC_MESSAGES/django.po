@@ -12252,10 +12252,6 @@ msgstr "Manuelle Liste"
 msgid "Add to this list"
 msgstr "Zu dieser Liste hinzufügen"
 
-#: templates/lists/components/search_results_pager.html:4
-msgid "Search result pages"
-msgstr "Seiten mit Suchergebnissen"
-
 msgid "Use the first title"
 msgstr "Ersten Titel verwenden"
 

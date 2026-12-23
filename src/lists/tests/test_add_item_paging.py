@@ -34,7 +34,7 @@ class ListSearchPagingTests(TestCase):
             allow_recommendations=True,
         )
 
-    def _search(self, name, page, total_results=60):
+    def _search(self, name, page, total_results=60, **params):
         results = [
             {
                 "media_id": "1",
@@ -48,30 +48,46 @@ class ListSearchPagingTests(TestCase):
         with patch("app.providers.services.search", return_value=data) as search:
             response = self.client.get(
                 reverse(name, args=[self.custom_list.id]),
-                {"q": "star & co", "media_type": "movie", "page": page},
+                {"q": "star & co", "media_type": "movie", "page": page, **params},
             )
         return response, search
 
-    def test_pages_link_to_their_neighbours(self):
+    def test_the_last_card_asks_for_the_next_page(self):
         for name in ("list_add_item_search", "recommend_search"):
             with self.subTest(name=name):
-                response, _ = self._search(name, 2)
-                self.assertContains(response, "q=star+%26+co&amp;media_type=movie&amp;page=1")
-                self.assertContains(response, "q=star+%26+co&amp;media_type=movie&amp;page=3")
+                response, _ = self._search(name, 1)
+                self.assertContains(response, "revealed threshold:200px once")
+                self.assertContains(
+                    response, "q=star+%26+co&amp;media_type=movie&amp;page=2&amp;more=1"
+                )
 
-    def test_the_ends_have_no_neighbour(self):
+    def test_a_later_page_is_only_its_cards(self):
         for name in ("list_add_item_search", "recommend_search"):
             with self.subTest(name=name):
-                first, _ = self._search(name, 1)
-                self.assertFalse(first.context["has_previous"])
-                self.assertTrue(first.context["has_next"])
-                last, _ = self._search(name, 3)
-                self.assertTrue(last.context["has_previous"])
-                self.assertFalse(last.context["has_next"])
+                response, search = self._search(name, 2, more=1)
+                self.assertEqual(search.call_args.args[2], 2)
+                self.assertContains(response, "data-search-result")
+                self.assertContains(response, "page=3&amp;more=1")
+                self.assertNotContains(response, 'loading-indicator" class')
 
-    def test_one_page_shows_no_pager(self):
-        response, _ = self._search("list_add_item_search", 1, total_results=5)
-        self.assertNotContains(response, "Search result pages")
+    def test_the_last_page_asks_for_nothing(self):
+        for name in ("list_add_item_search", "recommend_search"):
+            with self.subTest(name=name):
+                response, _ = self._search(name, 3, more=1)
+                self.assertNotContains(response, "revealed")
+
+    def test_a_later_page_that_fails_can_be_asked_again(self):
+        for name in ("list_add_item_search", "recommend_search"):
+            with (
+                self.subTest(name=name),
+                patch("app.providers.services.search", side_effect=RuntimeError("down")),
+            ):
+                response = self.client.get(
+                    reverse(name, args=[self.custom_list.id]),
+                    {"q": "star", "media_type": "movie", "page": 2, "more": 1},
+                )
+                self.assertContains(response, "Try again")
+                self.assertContains(response, "page=2&amp;more=1")
 
     def test_a_page_below_one_is_the_first_page(self):
         _, search = self._search("list_add_item_search", -4)

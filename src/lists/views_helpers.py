@@ -672,20 +672,12 @@ def _attach_list_card_overrides(item_list):
 # ---------------------------------------------------------------------------
 
 
-def search_pager(request, query, media_type, page, total_pages):
-    """Return the template context of the list search's previous and next pages."""
-
-    def page_url(number):
-        params = urlencode({"q": query, "media_type": media_type, "page": number})
-        return f"{request.path}?{params}"
-
+def next_search_page(request, query, media_type, page, total_pages):
+    """Return the context that lets the list search load its next page on scroll."""
+    params = {"q": query, "media_type": media_type, "page": page + 1, "more": 1}
     return {
-        "page": page,
-        "total_pages": total_pages,
-        "has_previous": page > 1,
         "has_next": page < total_pages,
-        "previous_url": page_url(page - 1),
-        "next_url": page_url(page + 1),
+        "next_url": f"{request.path}?{urlencode(params)}",
     }
 
 

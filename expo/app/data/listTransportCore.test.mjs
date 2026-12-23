@@ -18,6 +18,7 @@ import {
   listSummaryFromPayload,
   listsFromPayload,
   recommendationsFromPayload,
+  appendResults,
   searchPaginationFromPayload,
   searchResultsFromPayload,
 } from './listTransportCore.js';
@@ -731,4 +732,9 @@ test('a list cover is read, set and removed, and its titles are synced, on the l
     ['DELETE', '/api/v1/lists/7/cover/', undefined],
     ['POST', '/api/v1/lists/7/metadata-sync/', undefined],
   ]);
+});
+
+test('the next search page is added once, after what is shown', () => {
+  const rows = appendResults([{ id: 'a' }, { id: 'b' }], [{ id: 'b' }, { id: 'c' }]);
+  assert.deepEqual(rows.map(row => row.id), ['a', 'b', 'c']);
 });
