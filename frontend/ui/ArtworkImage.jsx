@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { Icon } from './Icon';
+import { missingArtwork } from './missingArtwork';
 
 const DEFAULT_PALETTE = {
   placeholder: '#3f3f46',
@@ -14,14 +15,6 @@ const DEFAULT_LABELS = {
   loading: 'Loading artwork',
   unavailable: 'Artwork unavailable',
   stale: 'Artwork may be out of date',
-};
-
-// The web's missing-artwork picture (IMG_NONE), which image-fallback.js swaps in
-// for a blank or failed image. Drawn here so native shows the same thing.
-const NO_ARTWORK_ICON = {
-  viewBox: '0 0 32 32',
-  root: { fill: 'currentColor', stroke: 'none' },
-  children: [{ tag: 'path', children: [], attrs: { d: 'M27.5,5H4.5A1.5,1.5,0,0,0,3,6.5v19A1.5,1.5,0,0,0,4.5,27h23A1.5,1.5,0,0,0,29,25.5V6.5A1.5,1.5,0,0,0,27.5,5ZM26,18.5l-4.794-5.23a.994.994,0,0,0-1.444-.031l-5.348,5.347L19.828,24H17l-4.793-4.793a1,1,0,0,0-1.414,0L6,24V8H26Zm-17.9-6a2.4,2.4,0,1,1,2.4,2.4A2.4,2.4,0,0,1,8.1,12.5Z' } }],
 };
 
 function artworkSources(src, fallback) {
@@ -103,7 +96,7 @@ export function ArtworkImage({
       accessibilityHint={copy.unavailable} pointerEvents="none"
       // Measured here, not on the root, so a card with artwork renders no extra time.
       style={styles.missing} onLayout={event => setFrame(event.nativeEvent.layout)}>
-      {iconSize ? <Icon spec={NO_ARTWORK_ICON} color="#b5b5b5" size={iconSize} /> : null}
+      {iconSize ? <Icon spec={missingArtwork.icon} color={missingArtwork.color} size={iconSize} /> : null}
     </View> : null}
     {stale ? <View style={[styles.stale, { backgroundColor: colors.staleBackground, borderColor: colors.staleBorder }]}>
       <Text style={[styles.staleText, { color: colors.staleText }]}>{copy.stale}</Text>

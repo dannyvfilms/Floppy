@@ -1,16 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { StyleSheet } from 'react-native';
+import { missingArtwork } from './missingArtwork';
 
 const DEFAULT_PALETTE = {
   placeholder: '#3f3f46',
-  textMuted: '#a1a1aa',
   staleBackground: 'rgba(245, 158, 11, 0.15)',
   staleBorder: 'rgba(245, 158, 11, 0.3)',
   staleText: '#fde68a',
 };
 
 const DEFAULT_LABELS = {
-  loading: 'Loading artwork',
   unavailable: 'Artwork unavailable',
   stale: 'Artwork may be out of date',
 };
@@ -33,8 +32,9 @@ function rootStyle(style) {
 }
 
 /** Browser artwork presentation: the same fallback chain and state contract as
- * the native component, as a real image that artwork-loading.js can promote
- * and image-fallback.js can catch for server fallbacks.
+ * the native component, as a real image that artwork-loading.js can promote.
+ * A failed image is handled here alone: `data-artwork-state` tells
+ * image-fallback.js to leave it, or both would answer the same failure.
  */
 export function ArtworkImage({
   src,
@@ -48,6 +48,7 @@ export function ArtworkImage({
   stale = false,
   style,
   resizeMode = 'cover',
+  missingFit = resizeMode,
   palette = {},
   labels = {},
   children,
@@ -55,46 +56,28 @@ export function ArtworkImage({
   const colors = { ...DEFAULT_PALETTE, ...palette };
   const copy = { ...DEFAULT_LABELS, ...labels };
   const sources = artworkSources(src, fallback);
-  const [attempt, setAttempt] = useState(0);
-  const [status, setStatus] = useState(sources.length ? 'loading' : 'unavailable');
-
-  useEffect(() => {
-    setAttempt(0);
-    setStatus(sources.length ? 'loading' : 'unavailable');
-  }, [src, fallback]);
-
+  // The state belongs to these sources, so new ones start over in the same render. An effect would run after an image
+  // that loads at once, and lose its result.
+  const key = sources.join(' ');
+  const fresh = { key, attempt: 0, status: sources.length ? 'loading' : 'unavailable' };
+  const [saved, setSaved] = useState(fresh);
+  const { attempt, status } = saved.key === key ? saved : fresh;
   const uri = sources[attempt] || null;
+
+  function tryNext() {
+    setSaved(attempt + 1 < sources.length ? { key, attempt: attempt + 1, status: 'loading' } : { key, attempt, status: 'unavailable' });
+  }
 
   function handleLoad(event) {
     const width = event.currentTarget?.naturalWidth;
-    if (fallbackOnSmall && attempt === 0 && sources.length > 1 && width === VIDEO_FALLBACK_WIDTH) {
-      setAttempt(1);
-      setStatus('loading');
-      return;
-    }
-    setStatus('loaded');
+    if (fallbackOnSmall && attempt === 0 && sources.length > 1 && width === VIDEO_FALLBACK_WIDTH) tryNext();
+    else setSaved({ key, attempt, status: 'loaded' });
   }
-
-  function handleError() {
-    if (attempt + 1 < sources.length) {
-      setAttempt(attempt + 1);
-      setStatus('loading');
-      return;
-    }
-    setStatus('unavailable');
-  }
-
-  const placeholder = status === 'loaded'
-    ? null
-    : title || (status === 'unavailable' ? copy.unavailable : copy.loading);
 
   return <span style={{ ...rootStyle(style), backgroundColor: colors.placeholder }}>
     {uri && status !== 'unavailable' ? <img src={uri} alt={title || ''} loading={loading} decoding={decoding}
       className={variant === 'media-card' ? 'media-card-poster' : undefined}
       data-media-artwork="" data-image-source={source} data-artwork-state={status}
-      data-image-fallback={fallback || undefined}
-      data-image-fallback-on-small={fallbackOnSmall ? 'true' : undefined}
-      data-image-fallback-applied={status === 'unavailable' ? 'true' : undefined}
       style={{
         position: 'absolute',
         top: 0,
@@ -105,11 +88,13 @@ export function ArtworkImage({
         height: '100%',
         objectFit: resizeMode === 'contain' ? 'contain' : 'cover',
       }}
-      onLoad={handleLoad} onError={handleError} /> : null}
-    {placeholder ? <span aria-live="polite"
-      style={{ paddingLeft: 8, paddingRight: 8, textAlign: 'center', fontSize: 11, fontWeight: 600, color: colors.textMuted }}>
-      {placeholder}
-    </span> : null}
+      onLoad={handleLoad} onError={tryNext} /> : null}
+    {/* No words in the frame, as on native: cards and rows print their own title. */}
+    {status === 'unavailable' ? <svg role="img" aria-label={title || copy.unavailable} data-artwork-state="unavailable"
+      viewBox={missingArtwork.icon.viewBox} preserveAspectRatio={`xMidYMid ${missingFit === 'contain' ? 'meet' : 'slice'}`}
+      fill={missingArtwork.color} style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }}>
+      {missingArtwork.icon.children.map(({ tag: Tag, attrs }, index) => <Tag key={index} {...attrs} />)}
+    </svg> : null}
     {stale ? <span style={{
       position: 'absolute', left: 6, bottom: 6, borderWidth: 1, borderRadius: 4,
       paddingLeft: 4, paddingRight: 4, paddingTop: 2, paddingBottom: 2,

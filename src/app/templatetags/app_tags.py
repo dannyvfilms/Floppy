@@ -3366,6 +3366,7 @@ def playback_card_react(context, card):
             "nowPlaying": str(_("Now Playing")),
             "playing": str(_("Playing")),
             "paused": str(_("Paused")),
+            "saving": str(_("Saving to your library")),
             "stale": str(_("Last updated")),
             "openDetails": str(_("Open details")),
         },

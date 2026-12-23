@@ -5554,6 +5554,26 @@
         }
       }
     },
+    "frontend/ui/missingArtwork.js": {
+      "components": [
+        "missingArtwork"
+      ],
+      "register": "ARTWORK-LOADING",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Chromium at 1280 (2026-12-22): Statistics loaded eight times, every failed image showed the picture; History and Home checked once."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Moved from ArtworkImage.jsx unchanged; not reopened on a device."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Moved from ArtworkImage.jsx unchanged; not reopened on a device."
+        }
+      }
+    },
     "frontend/ui/actionIcons.js": {
       "components": [
         "actionIcons"
