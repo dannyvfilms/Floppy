@@ -14643,6 +14643,42 @@ msgstr "Impostazioni aggiornate con successo."
 msgid "Preferences updated successfully."
 msgstr "Preferenze aggiornate con successo."
 
+#: templates/lists/components/add_item_preview_modal.html:175
+msgid "Add to this list"
+msgstr "Aggiungi a questa lista"
+
+#: templates/lists/components/search_results_pager.html:4
+msgid "Search result pages"
+msgstr "Pagine dei risultati di ricerca"
+
+msgid "Use the first title"
+msgstr "Usa il primo titolo"
+
+msgid "Sync Metadata"
+msgstr "Sincronizza metadati"
+
+msgid "Nothing in this list can be synced."
+msgstr "Non c'è nulla da sincronizzare in questa lista."
+
+#, python-format
+msgid "Already syncing: %(done)s of %(total)s titles done."
+msgstr "Sincronizzazione già in corso: %(done)s titoli su %(total)s completati."
+
+msgid "The sync could not be queued."
+msgstr "Impossibile mettere in coda la sincronizzazione."
+
+msgid "Check that the background worker is running."
+msgstr "Verifica che il processo in background sia in esecuzione."
+
+msgid "Resize sidebar"
+msgstr "Ridimensiona la barra laterale"
+
+#, python-format
+msgid "Syncing %(count)s title in the background."
+msgid_plural "Syncing %(count)s titles in the background."
+msgstr[0] "Sincronizzazione di %(count)s titolo in background."
+msgstr[1] "Sincronizzazione di %(count)s titoli in background."
+
 #~ msgid "In the add-on's \\"
 #~ msgstr ""
 

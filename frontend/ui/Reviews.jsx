@@ -11,6 +11,7 @@ import { FilterBar } from './FilterBar';
 import { HistoryRow } from './HistoryRow';
 import { reviewLabels } from './ReviewShareFields';
 import { TextField } from './TextField';
+import { matchesText } from './foldText.mjs';
 
 // Ascending comparisons; the filter bar's arrow flips them.
 const SORTS = {
@@ -22,12 +23,11 @@ const SORTS = {
 const START = { mediaTypes: [], sort: 'reviewed', direction: 'desc' };
 
 export function filterReviews(reviews, { query = '', mediaTypes = [], sort = 'reviewed', direction = 'desc' }) {
-  const needle = query.trim().toLowerCase();
   const compare = SORTS[sort] || SORTS.reviewed;
   const sign = direction === 'asc' ? 1 : -1;
   return reviews
     .filter(review => (!mediaTypes.length || mediaTypes.includes(review.type))
-      && (!needle || `${review.title} ${review.excerpt}`.toLowerCase().includes(needle)))
+      && matchesText(`${review.title} ${review.excerpt}`, query))
     // Title settles every tie, so the order is stable.
     .sort((a, b) => sign * compare(a, b) || a.title.localeCompare(b.title));
 }

@@ -669,7 +669,7 @@ test('local actions never throw and carry the signed-out reason', async () => {
   for (const name of [
     'load', 'loadDetail', 'loadActivity', 'loadRecommendations', 'searchMedia',
     'create', 'update', 'remove', 'updateVisibility', 'setMembers',
-    'loadSmartRules', 'loadSmartOptions', 'saveSmartRules', 'syncSmartList', 'loadTiers', 'bulkList', 'bulkTag', 'loadTags',
+    'loadSmartRules', 'loadSmartOptions', 'saveSmartRules', 'syncSmartList', 'syncListMetadata', 'loadListCovers', 'saveListCover', 'removeListCover', 'loadTiers', 'bulkList', 'bulkTag', 'loadTags',
     'addItem', 'removeItem', 'rateItem', 'recommend', 'decideRecommendation',
     'reorderItem', 'moveTierItem', 'saveTiers', 'fillFromRatings', 'undoTierFill',
     'bulkStatus', 'bulkCollection',
@@ -709,4 +709,26 @@ test('recorded list answer carries every field the list page reads', () => {
   assert.ok(items.some(item => item.status), 'tracked items show their status');
   assert.ok(items.some(item => item.score != null), 'rated items show their score');
   items.forEach(item => assert.ok(item.title && item.mediaType && item.source && item.mediaId));
+});
+
+test('a list cover is read, set and removed, and its titles are synced, on the list itself', async () => {
+  const calls = [];
+  const transport = createRemoteListActions(async (path, options) => {
+    calls.push([options?.method || 'GET', path, options?.json]);
+    return { current: '/covers/a.jpg', custom: true, candidates: [{ title: 'Heat', image: '/heat.jpg' }] };
+  });
+  assert.deepEqual(await transport.loadListCovers({ listId: 7 }), {
+    current: '/covers/a.jpg', custom: true, candidates: [{ title: 'Heat', image: '/heat.jpg' }],
+  });
+  await transport.saveListCover({ listId: 7, url: '/heat.jpg' });
+  await transport.saveListCover({ listId: 7, base64: 'AAAA' });
+  await transport.removeListCover({ listId: 7 });
+  await transport.syncListMetadata({ listId: 7 });
+  assert.deepEqual(calls, [
+    ['GET', '/api/v1/lists/7/cover/', undefined],
+    ['POST', '/api/v1/lists/7/cover/', { cover_url: '/heat.jpg' }],
+    ['POST', '/api/v1/lists/7/cover/', { cover_base64: 'AAAA' }],
+    ['DELETE', '/api/v1/lists/7/cover/', undefined],
+    ['POST', '/api/v1/lists/7/metadata-sync/', undefined],
+  ]);
 });

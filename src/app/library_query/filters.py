@@ -677,9 +677,9 @@ FILTERS: tuple[FilterDef, ...] = (
     FilterDef(
         "search",
         _text("search"),
-        sql=lambda v, ctx: Q(title__icontains=v.search.strip())
-        | Q(original_title__icontains=v.search.strip())
-        | Q(localized_title__icontains=v.search.strip())
+        sql=lambda v, ctx: Q(title__folded__contains=v.search.strip())
+        | Q(original_title__folded__contains=v.search.strip())
+        | Q(localized_title__folded__contains=v.search.strip())
         | Q(media_id__icontains=v.search.strip()),
     ),
     FilterDef("title", _text("title"), sql=lambda v, ctx: title_filter_q(v.title, v.title_mode)),

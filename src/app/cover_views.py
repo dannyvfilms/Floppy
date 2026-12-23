@@ -79,7 +79,7 @@ def _set_cover(item, value):
         local_covers.discard_if_unused(previous)
 
 
-def _cover_from_request(request):
+def cover_from_request(request):
     """Store the uploaded file or linked image and return its local path."""
     upload = request.FILES.get("cover_file")
     link = (request.POST.get("cover_url") or "").strip()
@@ -104,7 +104,7 @@ def update_item_cover(request, item_id):
         return helpers.redirect_back(request)
 
     try:
-        value = _cover_from_request(request)
+        value = cover_from_request(request)
     except local_covers.CoverError as error:
         messages.error(request, str(error))
         return helpers.redirect_back(request)

@@ -1945,6 +1945,7 @@ CELERY_TASK_ROUTES = {
         "priority": CELERY_TASK_PRIORITY_BACKGROUND,
     },
     "Backfill item metadata": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
+    "Refresh List Metadata": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "Ensure genre backfill reconcile": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "Ensure watch provider backfill reconcile": {
         "priority": CELERY_TASK_PRIORITY_BACKGROUND,

@@ -1,0 +1,17 @@
+{% load i18n ui_tags %}
+{# Pages of the search that adds or recommends an item. The view that rendered the results serves every page. #}
+{% if total_pages > 1 %}
+  <nav class="flex flex-wrap items-center justify-center gap-3 mt-6" aria-label="{% translate "Search result pages" %}">
+    {% if has_previous %}
+      {% button _("Previous page") "surface" "sm" hx_get=previous_url hx_target="#search-results" hx_swap="innerHTML show:window:top" hx_indicator="#search-spinner" %}
+    {% else %}
+      {% button _("Previous page") "surface" "sm" disabled=True %}
+    {% endif %}
+    <p class="text-[var(--color-text-muted)] text-sm">{% blocktranslate trimmed with value_1=page value_2=total_pages %}Showing page {{ value_1 }} of {{ value_2 }}{% endblocktranslate %}</p>
+    {% if has_next %}
+      {% button _("Next page") "surface" "sm" hx_get=next_url hx_target="#search-results" hx_swap="innerHTML show:window:top" hx_indicator="#search-spinner" %}
+    {% else %}
+      {% button _("Next page") "surface" "sm" disabled=True %}
+    {% endif %}
+  </nav>
+{% endif %}

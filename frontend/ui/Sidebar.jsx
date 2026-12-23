@@ -408,6 +408,7 @@ export function Sidebar({
   menuLayerProps = null,
   rowActions = 'always',
   showLogo = true,
+  edge = null,
   labels: labelOverrides,
   palette: paletteOverrides,
   style,
@@ -455,6 +456,10 @@ export function Sidebar({
 
   return <MenuLayerContext.Provider value={menuLayerProps}><View onLayout={event => setRootHeight(event.nativeEvent.layout.height)}
     style={[styles.root, { backgroundColor: palette.sidebar }, style]}>
+    {/* A draggable edge that sets the width. Web only: native apps have no edge to drag, so they pass none.
+        Its place and accent line are in sidebar.css. */}
+    {edge ? <View nativeID="sidebar-resize-handle" role="separator" tabIndex={0} aria-label={edge.label}
+      aria-valuemin={edge.min} aria-valuemax={edge.max} aria-valuenow={edge.width} {...edge.handlers} /> : null}
     {showLogo ? <View style={[styles.header, { borderBottomColor: palette.border }]}>
       {logo.src
         ? <Image accessible accessibilityLabel={logo.alt || labels.logo}

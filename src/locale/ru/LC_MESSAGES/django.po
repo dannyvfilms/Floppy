@@ -14745,6 +14745,43 @@ msgstr "Настройки успешно обновлены."
 msgid "Preferences updated successfully."
 msgstr "Предпочтения успешно обновлены."
 
+#: templates/lists/components/add_item_preview_modal.html:175
+msgid "Add to this list"
+msgstr "Добавить в этот список"
+
+#: templates/lists/components/search_results_pager.html:4
+msgid "Search result pages"
+msgstr "Страницы результатов поиска"
+
+msgid "Use the first title"
+msgstr "Использовать первое название"
+
+msgid "Sync Metadata"
+msgstr "Синхронизировать метаданные"
+
+msgid "Nothing in this list can be synced."
+msgstr "В этом списке нечего синхронизировать."
+
+#, python-format
+msgid "Already syncing: %(done)s of %(total)s titles done."
+msgstr "Синхронизация уже идёт: готово %(done)s из %(total)s."
+
+msgid "The sync could not be queued."
+msgstr "Не удалось поставить синхронизацию в очередь."
+
+msgid "Check that the background worker is running."
+msgstr "Проверьте, что фоновый процесс запущен."
+
+msgid "Resize sidebar"
+msgstr "Изменить ширину боковой панели"
+
+#, python-format
+msgid "Syncing %(count)s title in the background."
+msgid_plural "Syncing %(count)s titles in the background."
+msgstr[0] "Синхронизируется %(count)s название в фоне."
+msgstr[1] "Синхронизируются %(count)s названия в фоне."
+msgstr[2] "Синхронизируются %(count)s названий в фоне."
+
 #~ msgid "In the add-on's \\"
 #~ msgstr "В настройках дополнения «"
 

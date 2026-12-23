@@ -12517,3 +12517,39 @@ msgstr "Liste intelligente"
 
 msgid "Manual list"
 msgstr "Liste manuelle"
+
+#: templates/lists/components/add_item_preview_modal.html:175
+msgid "Add to this list"
+msgstr "Ajouter à cette liste"
+
+#: templates/lists/components/search_results_pager.html:4
+msgid "Search result pages"
+msgstr "Pages de résultats de recherche"
+
+msgid "Use the first title"
+msgstr "Utiliser le premier titre"
+
+msgid "Sync Metadata"
+msgstr "Synchroniser les métadonnées"
+
+msgid "Nothing in this list can be synced."
+msgstr "Rien ne peut être synchronisé dans cette liste."
+
+#, python-format
+msgid "Already syncing: %(done)s of %(total)s titles done."
+msgstr "Synchronisation déjà en cours : %(done)s titres sur %(total)s terminés."
+
+msgid "The sync could not be queued."
+msgstr "La synchronisation n'a pas pu être mise en file d'attente."
+
+msgid "Check that the background worker is running."
+msgstr "Vérifiez que le processus d'arrière-plan est en cours d'exécution."
+
+msgid "Resize sidebar"
+msgstr "Redimensionner la barre latérale"
+
+#, python-format
+msgid "Syncing %(count)s title in the background."
+msgid_plural "Syncing %(count)s titles in the background."
+msgstr[0] "Synchronisation de %(count)s titre en arrière-plan."
+msgstr[1] "Synchronisation de %(count)s titres en arrière-plan."

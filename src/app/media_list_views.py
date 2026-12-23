@@ -1666,7 +1666,7 @@ def _build_artist_list_context(
 
     # Apply search filter to artists
     if search_query:
-        artist_trackers = artist_trackers.filter(artist__name__icontains=search_query)
+        artist_trackers = artist_trackers.filter(artist__name__folded__contains=search_query)
     artist_trackers = artist_trackers.filter(
         initial_condition(initial, name_field="artist__name")
     )
@@ -3565,7 +3565,7 @@ def media_list(request, media_type):
 
         # Apply search filter to shows
         if search_query:
-            show_trackers = show_trackers.filter(show__title__icontains=search_query)
+            show_trackers = show_trackers.filter(show__title__folded__contains=search_query)
         show_trackers = show_trackers.filter(
             initial_condition(initial, name_field="show__title")
         )
@@ -3829,7 +3829,7 @@ def media_list(request, media_type):
 
             if search_query:
                 album_trackers = album_trackers.filter(
-                    album__title__icontains=search_query
+                    album__title__folded__contains=search_query
                 )
 
             if rating_filter == "rated":

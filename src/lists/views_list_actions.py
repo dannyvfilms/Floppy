@@ -34,6 +34,7 @@ from app.library_query.adapters import (
     SMART_RULES_CURRENT_SEMANTICS,
     SMART_RULES_SEMANTICS_KEY,
 )
+from app.log_safety import exception_summary
 from app.models import Item, MediaTypes, Sources, Status
 from app.providers import services
 from app.redis_diagnosis import queue_failure_message
@@ -45,7 +46,7 @@ from integrations.upload_staging import (
     stage_uploaded_file,
     staging_failure_message,
 )
-from lists import smart_rules
+from lists import metadata_refresh, smart_rules
 from lists import tasks as list_tasks
 from lists.forms import CustomListForm
 from lists.models import (
@@ -295,6 +296,36 @@ def edit(request):
         messages.error(
             request, gettext("You do not have permission to edit this list.")
         )
+    return helpers.redirect_back(request)
+
+
+@login_required
+@require_POST
+def refresh_metadata(request, list_id):
+    """Queue a refresh of every title in the list from its provider."""
+    custom_list = get_object_or_404(CustomList, id=list_id)
+    if not custom_list.user_can_edit(request.user):
+        raise Http404
+    try:
+        state, started = metadata_refresh.start(custom_list, request.user)
+    except Exception as error:
+        logger.warning(
+            "list_metadata_refresh_queue_failed list_id=%s error=%s",
+            custom_list.pk,
+            exception_summary(error),
+        )
+        messages.error(
+            request,
+            queue_failure_message(
+                error,
+                gettext("The sync could not be queued."),
+                gettext("Check that the background worker is running."),
+                settings.CELERY_BROKER_URL,
+            ),
+        )
+        return helpers.redirect_back(request)
+    message = metadata_refresh.describe(state, started)
+    (messages.success if started else messages.info)(request, message)
     return helpers.redirect_back(request)
 
 

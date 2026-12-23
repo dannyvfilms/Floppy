@@ -50,6 +50,7 @@ from app.templatetags.app_tags import (
     music_album_url,
     music_artist_url,
 )
+from app.text_search import fold_text
 from users.models import ALL_SEARCH_TYPE, VALID_SEARCH_TYPES, MediaStatusChoices
 
 logger = logging.getLogger(__name__)
@@ -76,7 +77,7 @@ def _mark_grouped_anime_route(media_items):
 
 
 def _norm(text):
-    return str(text or "").strip().casefold()
+    return fold_text(str(text or "").strip())
 
 
 def _title_fields(item_obj):
@@ -171,9 +172,9 @@ def _tagged_untracked_items(user, media_type, query, library_ids):
         Item.objects.filter(
             type_filter,
             tagged,
-            Q(title__icontains=query)
-            | Q(original_title__icontains=query)
-            | Q(localized_title__icontains=query),
+            Q(title__folded__contains=query)
+            | Q(original_title__folded__contains=query)
+            | Q(localized_title__folded__contains=query),
         )
         .exclude(id__in=library_ids)
         .defer("watch_providers")
@@ -270,14 +271,14 @@ def _local_podcast_results(user, query, limit):
         PodcastShowTracker.objects.filter(user=user)
         .exclude(show__title__isnull=True)
         .exclude(show__title__exact="")
-        .filter(show__title__icontains=query)
+        .filter(show__title__folded__contains=query)
     )
     # A show can be tagged without being tracked (#1160).
     tagged_only = (
         Item.objects.filter(
             Exists(ItemTag.objects.filter(tag__user=user, item_id=OuterRef("pk"))),
             media_type=MediaTypes.PODCAST.value,
-            title__icontains=query,
+            title__folded__contains=query,
         )
         .exclude(
             media_id__in=PodcastShowTracker.objects.filter(user=user).values(
@@ -332,7 +333,7 @@ def _local_music_results(user, query, limit):
         ArtistTracker.objects.filter(user=user)
         .exclude(artist__name__isnull=True)
         .exclude(artist__name__exact="")
-        .filter(artist__name__icontains=query)
+        .filter(artist__name__folded__contains=query)
         .select_related("artist")
     )
     album_trackers = (
@@ -340,7 +341,7 @@ def _local_music_results(user, query, limit):
         .exclude(album__title__isnull=True)
         .exclude(album__title__exact="")
         .filter(
-            Q(album__title__icontains=query) | Q(album__artist__name__icontains=query),
+            Q(album__title__folded__contains=query) | Q(album__artist__name__folded__contains=query),
         )
         .select_related("album", "album__artist")
         .prefetch_related("album__artist_credits__artist")
@@ -987,7 +988,7 @@ def get_saved_suggestions(user, media_type, query, limit=8, superseded=None):
             PodcastShowTracker.objects.filter(user=user)
             .exclude(show__title__isnull=True)
             .exclude(show__title__exact="")
-            .filter(show__title__icontains=query)
+            .filter(show__title__folded__contains=query)
             .select_related("show")
             .order_by("show__title")[:limit]
         )
@@ -1018,7 +1019,7 @@ def get_saved_suggestions(user, media_type, query, limit=8, superseded=None):
             ArtistTracker.objects.filter(user=user)
             .exclude(artist__name__isnull=True)
             .exclude(artist__name__exact="")
-            .filter(artist__name__icontains=query)
+            .filter(artist__name__folded__contains=query)
             .select_related("artist")
             .order_by("artist__name")[:limit]
         )
@@ -1039,8 +1040,8 @@ def get_saved_suggestions(user, media_type, query, limit=8, superseded=None):
             .exclude(album__title__isnull=True)
             .exclude(album__title__exact="")
             .filter(
-                Q(album__title__icontains=query)
-                | Q(album__artist__name__icontains=query),
+                Q(album__title__folded__contains=query)
+                | Q(album__artist__name__folded__contains=query),
             )
             .select_related("album", "album__artist")
             .order_by("album__title")[:limit]

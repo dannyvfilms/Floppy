@@ -607,6 +607,21 @@ export function createRemoteListActions(request) {
     saveSmartRules({ listId, rules }) {
       return request(smartRulesPath(listId), { method: 'PUT', json: rules });
     },
+    /** Refresh every title of the list from its provider, in the background. */
+    syncListMetadata({ listId }) {
+      return request(`${listPath(listId)}metadata-sync/`, { method: 'POST' });
+    },
+    async loadListCovers({ listId }) {
+      const payload = await request(`${listPath(listId)}cover/`);
+      return { current: payload?.current || '', custom: Boolean(payload?.custom), candidates: payload?.candidates || [] };
+    },
+    /** Store a picked photo (base64) or a linked image as the list's cover. */
+    saveListCover({ listId, base64, url }) {
+      return request(`${listPath(listId)}cover/`, { method: 'POST', json: base64 ? { cover_base64: base64 } : { cover_url: url } });
+    },
+    removeListCover({ listId }) {
+      return request(`${listPath(listId)}cover/`, { method: 'DELETE' });
+    },
     syncSmartList({ listId }) {
       return request(`${listPath(listId)}smart-sync/`, { method: 'POST' });
     },
@@ -741,6 +756,10 @@ export function createLocalListActions(reason) {
     loadSmartOptions: local,
     saveSmartRules: local,
     syncSmartList: local,
+    syncListMetadata: local,
+    loadListCovers: local,
+    saveListCover: local,
+    removeListCover: local,
     loadImportStatus: local,
     importCsv: local,
     importMdblist: local,

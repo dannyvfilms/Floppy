@@ -9,6 +9,7 @@ import logging
 from collections import defaultdict
 from copy import copy
 from dataclasses import replace
+from urllib.parse import urlencode
 
 from django.apps import apps
 from django.conf import settings
@@ -669,6 +670,23 @@ def _attach_list_card_overrides(item_list):
 # ---------------------------------------------------------------------------
 # List search result normalization
 # ---------------------------------------------------------------------------
+
+
+def search_pager(request, query, media_type, page, total_pages):
+    """Return the template context of the list search's previous and next pages."""
+
+    def page_url(number):
+        params = urlencode({"q": query, "media_type": media_type, "page": number})
+        return f"{request.path}?{params}"
+
+    return {
+        "page": page,
+        "total_pages": total_pages,
+        "has_previous": page > 1,
+        "has_next": page < total_pages,
+        "previous_url": page_url(page - 1),
+        "next_url": page_url(page + 1),
+    }
 
 
 def _extract_list_search_results(media_type, data):

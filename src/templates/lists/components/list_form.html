@@ -243,6 +243,14 @@
         </div>
       {% endif %}
     </form>
+    {% if form.instance.pk %}
+      {# A form of its own: a cover is saved when it is picked, apart from the settings above. #}
+      <div class="mt-6 border-t border-[var(--color-border)] pt-6">
+        {% url 'list_cover_update' custom_list.id as cover_save_url %}
+        {% url 'list_cover_candidates' custom_list.id as cover_candidates_url %}
+        {% include "app/components/image_picker.html" with uid="list-cover" title=_("Cover") current=custom_list.picker_cover save_url=cover_save_url candidates_url=cover_candidates_url next_url=next_url|default:request.path removable=custom_list.cover_image %}
+      </div>
+    {% endif %}
   </div>
 </div>
 {# djlint:on #}

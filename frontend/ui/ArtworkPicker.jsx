@@ -44,6 +44,7 @@ const defaultLabels = {
   save: 'Save Changes',
   saving: 'Saving',
   cancel: 'Cancel',
+  remove: 'Use the first title',
   retry: 'Try again',
   candidatesLoading: 'Looking for other covers…',
   candidatesError: 'Other covers could not load.',
@@ -113,6 +114,7 @@ export function ArtworkPicker({
   onPickCandidate,
   onReset,
   onSave,
+  onRemove,
   onRetryCandidates,
   testID,
 }) {
@@ -229,6 +231,8 @@ export function ArtworkPicker({
       <Button label={copy.cancel} tone="surface" onPress={onReset} palette={palette.button} />
       <Button label={saving ? copy.saving : copy.save} busy={saving} disabled={saving}
         onPress={onSave} palette={palette.button} />
+    </View> : onRemove ? <View style={styles.actions}>
+      <Button label={copy.remove} tone="surface" busy={saving} disabled={saving} onPress={onRemove} palette={palette.button} />
     </View> : null}
   </View>;
 }

@@ -3045,6 +3045,79 @@ def discover_feedback_react():
 
 
 @register.simple_tag(takes_context=True)
+def list_actions_react(context):
+    """Return the list-actions menu: its rows in order, for React and its fallback.
+
+    Rows stay alphabetical; the primary action lives on the split button and is
+    not governed by this order. Which rows appear follows permission and list type.
+    """
+    request = context["request"]
+    custom_list = context["custom_list"]
+    can_edit = context.get("can_edit")
+    recommends = custom_list.can_recommend
+    reference = custom_list.public_reference
+    detail_url = reverse("list_detail", args=[reference])
+    rows = [
+        (
+            can_edit and not custom_list.is_smart,
+            "add",
+            _("Add Item"),
+            {"href": reverse("list_add_item", args=[custom_list.id])},
+        ),
+        (
+            recommends,
+            "recommend",
+            _("Add Recommendation"),
+            {"href": reverse("recommend_item", args=[custom_list.id])},
+        ),
+        (can_edit, "edit", _("Edit List"), {}),
+        (
+            can_edit and custom_list.is_smart and not context.get("smart_edit_mode"),
+            "rules",
+            _("Edit Smart Rules"),
+            {"href": f"{detail_url}?edit_smart_rules=1"},
+        ),
+        (
+            True,
+            "export",
+            _("Export CSV"),
+            {"href": reverse("list_export_csv", args=[reference])},
+        ),
+        (
+            can_edit,
+            "activity",
+            _("List Activity"),
+            {"href": reverse("list_activity", args=[custom_list.id])},
+        ),
+        (request.user.is_authenticated, "pin", _("Pin to Sidebar"), {}),
+        (
+            can_edit,
+            "sync",
+            _("Sync Metadata"),
+            {"url": reverse("list_refresh_metadata", args=[custom_list.id])},
+        ),
+        (
+            recommends and (context.get("recommendation_count") or not can_edit),
+            "recommendations",
+            _("View Recommendations"),
+            {"href": reverse("list_recommendations", args=[custom_list.id])},
+        ),
+    ]
+    return {
+        "id": f"list-actions-{uuid4().hex[:8]}",
+        "props": {
+            "entries": [
+                {"key": key, "label": str(label), **target}
+                for shown, key, label, target in rows
+                if shown
+            ],
+            "unpinLabel": str(_("Unpin from Sidebar")),
+            "csrfToken": get_token(request),
+        },
+    }
+
+
+@register.simple_tag(takes_context=True)
 def music_relations_react(context, relations):
     """Return the shared relation-card grid props for an artist page."""
     items = []

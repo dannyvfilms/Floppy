@@ -50,6 +50,14 @@
     <script defer src="{% static 'js/libraries/htmx-2.0.4.min.js' %}"></script>
     <script src="{% static 'js/artwork-loading.js' %}{% get_static_file_mtime 'js/artwork-loading.js' %}"></script>
     <script>
+      // The dragged sidebar width, set before the first paint so the page never jumps.
+      // Written by frontend/ui/useSidebarEdge.web.js.
+      try {
+        const width = Number(localStorage.getItem("floppy:sidebar-width"));
+        if (width >= 208 && width <= 400) document.documentElement.style.setProperty("--sidebar-width", `${width}px`);
+      } catch { /* storage is off: the default width stands */ }
+    </script>
+    <script>
       (function() {
         function getCookie(name) {
           const match = document.cookie.match(
@@ -124,6 +132,7 @@
     <script defer src="{% static 'js/libraries/marked-12.0.2.min.js' %}"></script>
     <script type="module"
             src="{% static 'ui/markdown-islands.js' %}{% get_static_file_mtime 'ui/markdown-islands.js' %}"></script>
+    <script src="{% static 'js/fold-text.js' %}{% get_static_file_mtime 'js/fold-text.js' %}"></script>
     <script defer src="{% static 'js/savedViews.js' %}{% get_static_file_mtime 'js/savedViews.js' %}"></script>
     <script defer src="{% static 'js/libraries/alpinejs-3.14.9.min.js' %}"></script>
     <script src="{% static 'js/libraries/lazysizes-5.3.2.min.js' %}" async></script>
@@ -228,7 +237,7 @@
 
         {# Sidebar #}
         {% if not public_view|default:False %}
-          <aside class="fixed top-0 left-0 z-[43] max-lg:z-[10000] h-dvh w-64 pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] bg-[var(--color-sidebar)] transform transition-[transform,translate,visibility] duration-300 ease-in-out border-r border-[var(--color-border)] -translate-x-full lg:translate-x-0 lg:sticky flex flex-col"
+          <aside class="fixed top-0 left-0 z-[43] max-lg:z-[10000] h-dvh w-64 lg:w-[var(--sidebar-width,16rem)] shrink-0 pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] bg-[var(--color-sidebar)] transform transition-[transform,translate,visibility] duration-300 ease-in-out border-r border-[var(--color-border)] -translate-x-full lg:translate-x-0 lg:sticky flex flex-col"
                  x-data="sidebarNavigation('{% url 'sidebar_pins' %}', '{{ user.pk|escapejs }}')"
                  @sidebar-pins-changed.window="onPinnedListsChanged()"
                  :class="isMobileMenuOpen ? 'translate-x-0' : 'max-lg:invisible'"
@@ -553,7 +562,7 @@
     {% endblock body %}
 
     {% if messages %}
-      <div class="fixed top-24 right-0 left-0 {% block messages_sidebar_offset %}lg:left-64{% endblock messages_sidebar_offset %} z-50 flex justify-center pointer-events-none">
+      <div class="fixed top-24 right-0 left-0 {% block messages_sidebar_offset %}lg:left-[var(--sidebar-width,16rem)]{% endblock messages_sidebar_offset %} z-50 flex justify-center pointer-events-none">
         <div class="w-full max-w-xl px-4 space-y-2 pointer-events-auto">
           {% for message in messages %}
             {# djlint:off #}
@@ -597,7 +606,7 @@
     {% endif %}
 
     <div id="htmx-toast-outlet"
-         class="fixed top-24 right-0 left-0 lg:left-64 z-50 flex justify-center pointer-events-none"
+         class="fixed top-24 right-0 left-0 lg:left-[var(--sidebar-width,16rem)] z-50 flex justify-center pointer-events-none"
          aria-live="polite"
          aria-atomic="true">
       <div class="w-full max-w-xl px-4 space-y-2 pointer-events-auto"></div>

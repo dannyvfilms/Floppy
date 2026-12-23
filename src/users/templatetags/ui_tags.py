@@ -355,8 +355,13 @@ def rating_chip(
 
 
 @register.simple_tag
-def artwork_picker_props(uid, title, current, save_url, candidates_url, next_url):
-    """Build the shared cover picker contract; the server form stays the fallback."""
+def artwork_picker_props(
+    uid, title, current, save_url, candidates_url, next_url, removable=False
+):
+    """Build the shared cover picker contract; the server form stays the fallback.
+
+    ``removable`` offers going back to the automatic cover, which only a list has.
+    """
     from django.utils.translation import gettext as _
 
     from app.templatetags.app_tags import image_url
@@ -371,6 +376,7 @@ def artwork_picker_props(uid, title, current, save_url, candidates_url, next_url
         "new": str(_("New")),
         "save": str(_("Save Changes")),
         "cancel": str(_("Cancel")),
+        "remove": str(_("Use the first title")),
         "retry": str(_("Try again")),
         "candidatesEmpty": str(_("No other covers found.")),
         "candidatesError": str(_("Other covers could not load.")),
@@ -384,6 +390,7 @@ def artwork_picker_props(uid, title, current, save_url, candidates_url, next_url
         "saveUrl": str(save_url),
         "candidatesUrl": str(candidates_url),
         "nextUrl": str(next_url or ""),
+        "removable": bool(removable),
         "accepted": str(_("JPEG, PNG or WebP, up to 10 MB")),
         "labels": labels,
     }

@@ -18,11 +18,7 @@
     {% endfor %}
   </div>
 
-  {% if total_pages > 1 %}
-    <div class="flex justify-center mt-6">
-      <p class="text-[var(--color-text-muted)] text-sm">{% blocktranslate trimmed with value_1=page value_2=total_pages %}Showing page {{ value_1 }} of {{ value_2 }}{% endblocktranslate %}</p>
-    </div>
-  {% endif %}
+  {% include "lists/components/search_results_pager.html" %}
 {% elif query %}
   <div class="text-center py-12 text-[var(--color-text-muted)]">
     <div class="bg-[var(--color-surface-strong)] rounded-full p-4 w-16 h-16 mx-auto mb-4 flex items-center justify-center">

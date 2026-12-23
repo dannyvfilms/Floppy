@@ -25,6 +25,7 @@ import {
 import { managerGroupsFromPayload } from '../data/collectionTransportCore';
 import { formatUserDate } from '../data/userDate';
 import { palette } from '../theme';
+import { matchesText } from '../../../frontend/ui/foldText.mjs';
 
 export const surface = {
   id: 'OWNERSHIP',
@@ -98,8 +99,7 @@ function itemMatches(item, filters) {
     });
     if (!matches) return false;
   }
-  const query = (filters.query || '').trim().toLowerCase();
-  if (query && !`${item.title} ${item.format || ''} ${itemLocation(item)}`.toLowerCase().includes(query)) {
+  if (!matchesText(`${item.title} ${item.format || ''} ${itemLocation(item)}`, filters.query)) {
     return false;
   }
   return true;

@@ -37,6 +37,7 @@ from lists.views_helpers import (
     add_list_item_once,
     list_has_item_identity,
     list_metadata_language,
+    search_pager,
 )
 
 logger = logging.getLogger(__name__)
@@ -185,6 +186,7 @@ def recommend_search(request, list_id):
         page = int(request.GET.get("page", 1))
     except (TypeError, ValueError):
         page = 1
+    page = max(page, 1)
 
     if not query or len(query) < MIN_SEARCH_QUERY_LENGTH:
         return render(
@@ -257,8 +259,7 @@ def recommend_search(request, list_id):
         "custom_list": custom_list,
         "query": query,
         "media_type": media_type,
-        "page": page,
-        "total_pages": total_pages,
+        **search_pager(request, query, media_type, page, total_pages),
     }
 
     return render(request, "lists/components/recommend_search_results.html", context)

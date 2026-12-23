@@ -4,6 +4,7 @@ from lists import (
     feeds,
     views,
     views_add_reorder,
+    views_cover,
     views_list_actions,
     views_list_browse,
     views_mdblist,
@@ -74,6 +75,21 @@ urlpatterns = [
         "list/<int:list_id>/cover-image",
         views_list_browse.list_cover_image,
         name="list_cover_image",
+    ),
+    path(
+        "list/<int:list_id>/cover",
+        views_cover.update_list_cover,
+        name="list_cover_update",
+    ),
+    path(
+        "list/<int:list_id>/cover/candidates",
+        views_cover.list_cover_candidates,
+        name="list_cover_candidates",
+    ),
+    path(
+        "list/<int:list_id>/refresh-metadata",
+        views_list_actions.refresh_metadata,
+        name="list_refresh_metadata",
     ),
     path(
         "list/<int:list_id>/reorder",

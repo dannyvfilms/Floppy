@@ -663,7 +663,7 @@ class ItemCoverView(drf_views.APIView):
         })
 
     @staticmethod
-    def _stored_cover(request, local_covers):
+    def stored_cover(request, local_covers):
         """Store the picked file, base64 image or link; CoverError says what is wrong."""
         upload = request.FILES.get("cover_file")
         link = str(request.data.get("cover_url") or "").strip()
@@ -703,7 +703,7 @@ class ItemCoverView(drf_views.APIView):
         if item is None:
             return Response({"detail": "Item not found in your library."}, status=HTTP.NOT_FOUND)
         try:
-            value = self._stored_cover(request, local_covers)
+            value = self.stored_cover(request, local_covers)
         except local_covers.CoverError as error:
             return Response({"detail": error.message}, status=HTTP.BAD_REQUEST)
         if item.image != value:

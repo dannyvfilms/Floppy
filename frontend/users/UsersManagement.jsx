@@ -4,6 +4,7 @@ import { Chip } from '../settings/Chip';
 import { Button } from '../ui/Button';
 import { SelectField } from '../ui/SelectField';
 import { TextField } from '../ui/TextField';
+import { matchesText } from '../ui/foldText.mjs';
 
 const defaultPalette = {
   text: '#fafafa',
@@ -211,12 +212,8 @@ export function UsersManagement({ initialUsers = [], labels: suppliedLabels = {}
   const [passwordError, setPasswordError] = useState('');
 
   const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
     return rows.filter(member => {
-      if (needle) {
-        const haystack = `${member.username} ${member.email || ''}`.toLowerCase();
-        if (!haystack.includes(needle)) return false;
-      }
+      if (!matchesText(`${member.username} ${member.email || ''}`, query)) return false;
       if (statusFilter === 'active' && !member.isActive) return false;
       if (statusFilter === 'inactive' && member.isActive) return false;
       if (roleFilter === 'superuser' && !member.isSuperuser) return false;

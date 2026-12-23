@@ -20085,6 +20085,42 @@ msgstr "No puedes eliminar tu propia cuenta."
 msgid "Promote another account before deleting the last superuser."
 msgstr "Promociona otra cuenta antes de eliminar al último superusuario."
 
+#: templates/lists/components/add_item_preview_modal.html:175
+msgid "Add to this list"
+msgstr "Añadir a esta lista"
+
+#: templates/lists/components/search_results_pager.html:4
+msgid "Search result pages"
+msgstr "Páginas de resultados de búsqueda"
+
+msgid "Use the first title"
+msgstr "Usar el primer título"
+
+msgid "Sync Metadata"
+msgstr "Sincronizar metadatos"
+
+msgid "Nothing in this list can be synced."
+msgstr "No hay nada que sincronizar en esta lista."
+
+#, python-format
+msgid "Already syncing: %(done)s of %(total)s titles done."
+msgstr "Ya se está sincronizando: %(done)s de %(total)s títulos listos."
+
+msgid "The sync could not be queued."
+msgstr "No se pudo poner en cola la sincronización."
+
+msgid "Check that the background worker is running."
+msgstr "Comprueba que el proceso en segundo plano esté en marcha."
+
+msgid "Resize sidebar"
+msgstr "Cambiar el ancho de la barra lateral"
+
+#, python-format
+msgid "Syncing %(count)s title in the background."
+msgid_plural "Syncing %(count)s titles in the background."
+msgstr[0] "Sincronizando %(count)s título en segundo plano."
+msgstr[1] "Sincronizando %(count)s títulos en segundo plano."
+
 #~ msgid "Update Status"
 #~ msgstr "Actualizar estado"
 

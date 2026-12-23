@@ -4,7 +4,8 @@ A provider cover is a link Floppy shows from the provider. A **local cover** is 
 picture a person chose, copied into Floppy's own data folder so it keeps working
 whatever happens to the site it came from.
 
-Code: `src/app/local_covers.py` (storage), `src/app/cover_views.py` (views).
+Code: `src/app/local_covers.py` (storage), `src/app/cover_views.py` (item covers),
+`src/lists/covers.py` and `src/lists/views_cover.py` (list covers).
 
 ## How it is stored
 
@@ -55,6 +56,18 @@ The CLZ importer copies each cover it is given the same way. It is best-effort: 
 cover that cannot be fetched stays a link, and a run stops trying after
 `COVER_FAILURE_LIMIT` failures in a row so an unreachable host costs seconds, not minutes.
 
+Offered pictures can carry Floppy's own addresses (`/covers/<name>`, or
+`/image-cache/<token>` when the image cache is on). `fetch_cover` reads those from the
+stored file or the original provider link instead of downloading from itself.
+
+## List covers
+
+A list shows the cover of its first title until someone picks one. The picked file is
+stored the same way, and `CustomList.cover_image` holds its path. The picker offers the
+covers of the titles in the list, and **Use the first title** goes back to the automatic
+one. Anyone who may edit the list may change its cover. The API is
+`/api/v1/lists/<id>/cover/`.
+
 ## Who may change a cover, and who sees it
 
 - The person must track the item or have it in their Collection
@@ -67,7 +80,7 @@ cover that cannot be fetched stays a link, and a run stops trying after
 
 ## Cleaning up
 
-When an item's cover changes, the old file is deleted if no item still points at it
+When an item's cover changes, the old file is deleted if no item or list still points at it
 (`local_covers.discard_if_unused`). Deleting an item does not remove its file.
 
 ## Manual items

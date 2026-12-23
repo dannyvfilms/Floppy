@@ -572,14 +572,14 @@
     }
   },
   filteredAvailableGenres() {
-    const term = this.genreSearch.toLowerCase();
+    const term = floppyFoldText(this.genreSearch);
     if (!term) return this.availableGenres;
-    return this.availableGenres.filter(g => g.toLowerCase().includes(term));
+    return this.availableGenres.filter(g => floppyFoldText(g).includes(term));
   },
   filteredAvailableImpliedGenres() {
-    const term = this.impliedGenreSearch.toLowerCase();
+    const term = floppyFoldText(this.impliedGenreSearch);
     if (!term) return this.availableImpliedGenres;
-    return this.availableImpliedGenres.filter(g => g.toLowerCase().includes(term));
+    return this.availableImpliedGenres.filter(g => floppyFoldText(g).includes(term));
   }
 }" data-history-legacy-chrome>
   {# FAB button #}

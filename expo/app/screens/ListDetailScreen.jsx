@@ -1,7 +1,7 @@
 import { renderSelectRowPicker } from '../surfaces/SelectRowPicker';
 import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { useMobileGridLayout } from '../data/useMobileGridLayout';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Linking, Modal, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Screen } from '../components/Screen';
 import { getActiveAuthSession } from '../data/authSession';
@@ -38,6 +38,7 @@ import { ListHeader } from '../../../frontend/ui/ListHeader';
 import { ListInformationModal } from '../../../frontend/ui/ListInformation';
 import FloatingActionTrigger from '../surfaces/FloatingActionTrigger';
 import { ListForm } from '../../../frontend/ui/ListFormView';
+import { CoverDialog } from '../surfaces/CoverDialog';
 import { ListMembershipPopup } from '../../../frontend/ui/ListMembership';
 import { ListPeople } from '../../../frontend/ui/ListPeople';
 import { ListBulkBar, ListResults } from '../../../frontend/ui/ListResults';
@@ -47,6 +48,7 @@ import { ConfirmDialog } from '../../../frontend/settings/ConfirmDialog';
 import { ListRecommendations } from '../../../frontend/ui/ListRecommendationsView';
 import { TierBoard } from '../../../frontend/ui/TierBoard';
 import { palette, radius, spacing } from '../theme';
+import { matchesText } from '../../../frontend/ui/foldText.mjs';
 
 export const surface = {
   id: 'LIST-DETAIL',
@@ -276,6 +278,8 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
   const [formErrors, setFormErrors] = useState({});
   const [savingForm, setSavingForm] = useState(false);
   const [deletingForm, setDeletingForm] = useState(false);
+  const [coverOpen, setCoverOpen] = useState(false);
+  const [customCover, setCustomCover] = useState(false);
   const [activity, setActivity] = useState({ open: false, loading: false, error: '', entries: [] });
   const [recommendations, setRecommendations] = useState({ open: false, loading: false, error: '', entries: [] });
   const [addFlow, setAddFlow] = useState(null);
@@ -487,11 +491,10 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
   }, [items, isSmart, knownTypes, signedOut, rulesEditing, sortDefault]);
 
   const visibleItems = useMemo(() => {
-    const query = search.trim().toLowerCase();
     const rating = ratingRange(filters.ranges.rating);
     const dateRange = filters.ranges.dateAdded || {};
     const filtered = items.filter(item => {
-      if (query && !item.title.toLowerCase().includes(query)) {
+      if (!matchesText(item.title, search)) {
         return false;
       }
       if (filters.mediaTypes.length && !filters.mediaTypes.includes(item.mediaType)) {
@@ -847,7 +850,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
   }
 
   function changeAddQuery(query) {
-    updateAddFlow({ query, results: [], status: query.trim().length < 2 ? 'short' : 'loading', error: '' });
+    updateAddFlow({ query, page: 1, results: [], status: query.trim().length < 2 ? 'short' : 'loading', error: '' });
   }
 
   useEffect(() => {
@@ -1133,6 +1136,21 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
     }
   }
 
+  const loadCovers = useCallback(async () => {
+    const covers = await transport.loadListCovers({ listId: list.id });
+    setCustomCover(covers.custom);
+    return covers;
+  }, [transport, list.id]);
+
+  async function syncMetadata() {
+    try {
+      const payload = await transport.syncListMetadata({ listId: list.id });
+      setNotice(payload?.detail || '');
+    } catch (cause) {
+      setNotice(cause?.message || 'The titles could not be synced.');
+    }
+  }
+
   function openShareLink(row) {
     const url = shareLinks?.[row.key];
     if (!url) {
@@ -1252,9 +1270,11 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
               setRuleState('idle');
               setRulesEditing(true);
             } }] : []),
+            { key: 'cover', label: 'Change Cover', onPress: () => setCoverOpen(true) },
             { key: 'export', label: 'Export CSV', onPress: exportCsv },
             { key: 'activity', label: 'List Activity', onPress: openActivity },
             ...(pinState.scope ? [{ key: 'pin', label: pinState.pins.some(item => String(item.id) === String(list.id)) ? 'Unpin from Sidebar' : 'Pin to Sidebar', onPress: togglePin }] : []),
+            { key: 'syncMetadata', label: 'Sync Metadata', onPress: syncMetadata },
             ...(list.canRecommend ? [{ key: 'recommendations', label: 'View Recommendations', onPress: () => openRecommendations({}) }] : []),
           ] : null} />
         {headerActions ? <View style={styles.headerActions}>{headerActions}</View> : null}
@@ -1420,6 +1440,11 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
           onRemoveMember={removeMember}
           onOpenLink={openShareLink} />
 
+        <CoverDialog open={coverOpen} load={loadCovers} palette={{ ...palette, ...palette.mediaCard }}
+          save={cover => transport.saveListCover({ listId: list.id, ...cover })}
+          remove={customCover ? () => transport.removeListCover({ listId: list.id }) : undefined}
+          onSaved={() => { setCoverOpen(false); setNotice('Cover updated.'); }}
+          onClose={() => setCoverOpen(false)} />
         {editOpen ? <ListForm renderSheet={renderBrowseSheet} renderSelectPicker={renderSelectRowPicker}
           key={list.id || 'edit'}
           mode="edit"
@@ -1447,7 +1472,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
           totalPages={addFlow.totalPages}
           palette={palette}
           onQueryChange={changeAddQuery}
-          onMediaTypeChange={value => updateAddFlow({ mediaType: value, status: 'idle', results: [] })}
+          onMediaTypeChange={value => updateAddFlow({ mediaType: value, page: 1, status: 'idle', results: [] })}
           onPage={page => updateAddFlow({ page })}
           onSelectResult={selectSearchResult}
           onClose={closeAddFlow} /> : null}

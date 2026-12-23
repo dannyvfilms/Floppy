@@ -52,9 +52,9 @@ import {
 } from '../../../frontend/ui/DetailPage';
 import { DetailTrackingHistory } from '../../../frontend/ui/DetailSecondary';
 import { DetailEpisodeHeader } from '../../../frontend/ui/DetailEpisode';
-import { ArtworkPicker, EditionPicker } from '../../../frontend/ui/ArtworkPicker';
+import { EditionPicker } from '../../../frontend/ui/ArtworkPicker';
 import { createListTransport } from '../data/listTransport';
-import { pickCoverImage } from '../data/imagePicker';
+import { CoverDialog } from './CoverDialog';
 import { formatUserDate } from '../data/userDate';
 import { floppyEditionOptions } from '../../../frontend/ui/floppyIdentity';
 import { listLabels } from './MediaCardSlot';
@@ -303,57 +303,6 @@ function PlaysDialog({ open, identity, entries, onRemove, onClose }) {
         {entry.editable !== false ? <Button label="Remove" tone="ghost-danger" palette={palette.button} onPress={() => onRemove(entry)} /> : null}
       </View>)}
     </ScrollView>
-  </MediaCardActionHost>;
-}
-
-function CoverDialog({ open, itemId, onSaved, onClose }) {
-  const [state, setState] = useState({ status: 'loading', current: '', candidates: [] });
-  const [selected, setSelected] = useState(null);
-  const [url, setUrl] = useState('');
-  const [showUrl, setShowUrl] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const load = useCallback(() => {
-    setState(current => ({ ...current, status: 'loading' }));
-    loadCoverCandidates(itemId)
-      .then(next => setState({ status: 'ready', ...next }))
-      .catch(() => setState(current => ({ ...current, status: 'error' })));
-  }, [itemId]);
-  useEffect(() => {
-    if (!open) return;
-    setSelected(null); setUrl(''); setShowUrl(false); setError('');
-    load();
-  }, [open, load]);
-  const choose = async () => {
-    try {
-      const picked = await pickCoverImage();
-      if (picked) setSelected({ kind: 'file', uri: picked.uri, base64: picked.base64 });
-    } catch {
-      setError('That image could not be read.');
-    }
-  };
-  const save = async () => {
-    setSaving(true); setError('');
-    try {
-      await saveCover(itemId, selected?.kind === 'file' ? { base64: selected.base64 }
-        : { url: selected?.kind === 'candidate' ? selected.image : url.trim() });
-      onSaved();
-    } catch (cause) {
-      setError(cause?.message || 'The cover could not be saved.');
-    } finally {
-      setSaving(false);
-    }
-  };
-  return <MediaCardActionHost open={open} action={{ title: 'Cover' }} palette={formPalette} onClose={onClose}>
-    <ArtworkPicker
-      current={state.current} candidates={state.candidates} candidatesState={state.status}
-      selected={selected} url={url} showUrl={showUrl} supportsDrag={false} saving={saving} error={error}
-      palette={{ ...formPalette, radius: 8, radiusSmall: 6, button: formPalette.button, accentText: formPalette.accentContrast }}
-      onChooseFile={choose} onToggleUrl={() => setShowUrl(value => !value)}
-      onUrlChange={value => { setUrl(value); setSelected(value.trim() ? { kind: 'url', uri: value.trim() } : null); }}
-      onPickCandidate={candidate => setSelected({ kind: 'candidate', id: candidate.id, uri: candidate.uri, image: candidate.image, title: candidate.title })}
-      onReset={() => { setSelected(null); setUrl(''); }}
-      onSave={save} onRetryCandidates={load} />
   </MediaCardActionHost>;
 }
 
@@ -660,6 +609,9 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   }, [enabled, identity, isEpisode]);
 
   const closeDialog = useCallback(() => setDialog(NO_DIALOG), []);
+  const coverItemId = tracking.catalogItemId;
+  const loadCover = useCallback(() => loadCoverCandidates(coverItemId), [coverItemId]);
+  const storeCover = useCallback(cover => saveCover(coverItemId, cover), [coverItemId]);
 
   const openTrack = useCallback(async (fresh = false, target = identity) => {
     if (!target) return;
@@ -1489,7 +1441,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
         <Text style={[styles.dialogText, { color: palette.text }]}>{item.label}</Text>
       </Pressable>)}
     </MediaCardActionHost>
-    <CoverDialog open={dialog.kind === 'cover'} itemId={tracking.catalogItemId}
+    <CoverDialog open={dialog.kind === 'cover'} load={loadCover} save={storeCover} palette={formPalette}
       onSaved={() => { closeDialog(); reload(RELOAD_SCOPES.all, { artwork: true }); }} onClose={closeDialog} />
     <EditionDialog open={dialog.kind === 'edition'} itemId={tracking.catalogItemId}
       onSaved={() => { closeDialog(); reload(RELOAD_SCOPES.all, { artwork: true }); }} onClose={closeDialog} />

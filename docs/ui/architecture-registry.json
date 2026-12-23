@@ -5197,6 +5197,47 @@
         }
       }
     },
+    "frontend/ui/foldText.mjs": {
+      "components": [
+        "foldText"
+      ],
+      "register": "FILTERS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Node tests; Chromium against a sample library found an accented title from an unaccented query."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Shared logic covered by node tests; no runtime pass recorded."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Shared logic covered by node tests; no runtime pass recorded."
+        }
+      }
+    },
+    "frontend/ui/sidebarWidth.mjs": {
+      "components": [
+        "SIDEBAR_WIDTH",
+        "clampSidebarWidth"
+      ],
+      "register": "SHELL",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium: drag, keyboard limits, reload and reset. Consumed only by the web resize handle."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Shared logic covered by node tests; no runtime pass recorded."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Shared logic covered by node tests; no runtime pass recorded."
+        }
+      }
+    },
     "frontend/ui/savedViewHref.mjs": {
       "components": [
         "normalizedSavedViewPairs",
@@ -8393,6 +8434,21 @@
     "frontend/ui/mountSidebar.jsx": {
       "register": "SHELL",
       "purpose": "Django/browser integration for the shared sidebar: resolve theme tokens, read and write the existing pin, pinned-list and saved-view-localStorage keys, supply HTMX-boosted anchors and Sortable drag, submit saved-view and logout forms, lift the server onboarding slot, and control the aside's mobile open state while the Alpine server fallback remains. The coexisting savedViews.js fallback adapter is loaded before Alpine and also supports registration against an already-running Alpine instance."
+    },
+    "frontend/ui/useSidebarEdge.web.js": {
+      "register": "SHELL",
+      "purpose": "Browser hook behind the shared Sidebar's draggable edge: pointer and keyboard changes, localStorage and the width CSS variable. Web-only: native apps have no draggable sidebar edge."
+    },
+    "frontend/ui/mountListActionsMenu.jsx": {
+      "register": "LISTS",
+      "purpose": "Web list page's More list actions rows: mounts the shared DropdownItem in the server-drawn dropdown and connects edit, sidebar pin and Sync Metadata.",
+      "design": {
+        "families": [
+          "selection"
+        ],
+        "kind": "composition",
+        "reuse": "DropdownItem carries every row; no new control"
+      }
     },
     "frontend/ui/mountGlobalSearch.jsx": {
       "register": "SEARCH",

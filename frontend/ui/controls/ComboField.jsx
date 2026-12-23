@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { matchesText } from '../foldText.mjs';
 
 const defaultPalette = {
   surface: '#27272a',
@@ -59,7 +60,7 @@ export function ComboField({
   const query = typed.toLocaleLowerCase();
   const items = useMemo(() => {
     const matches = options
-      .filter(name => name.toLocaleLowerCase().includes(query))
+      .filter(name => matchesText(name, typed))
       .map(name => ({ key: `option:${name}`, name, label: name, create: false }));
     if (typed && !options.some(name => name.toLocaleLowerCase() === query)) {
       const labelForCreate = createLabel || defaultLabels.create;
