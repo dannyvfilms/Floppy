@@ -455,6 +455,9 @@ export function BreakdownCard({ title, meta, segments = [], fill = 100, caption,
 
 const styles = StyleSheet.create({
   groupSection: { gap: 10, minWidth: 0 },
+  groupColumns: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 24 },
+  // A group is never wider than a form (L-WIDTH), so a value stays near its label.
+  groupColumn: { flexGrow: 1, flexShrink: 1, minWidth: 0, maxWidth: 720 },
   // A tile in a grid takes the height of its row.
   collectionSurfaceFill: { flexGrow: 1, justifyContent: 'center' },
   explanation: { gap: 2, alignItems: 'flex-start', alignSelf: 'stretch' },
@@ -486,8 +489,6 @@ const styles = StyleSheet.create({
   columnRow: { minHeight: 42, justifyContent: 'flex-start', gap: 12 },
   columnValue: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' },
   columnText: { fontSize: 14, textAlign: 'left' },
-  groupColumns: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 24 },
-  groupColumn: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
   groupRowWrap: { flexWrap: 'wrap', rowGap: 4, paddingVertical: 8 },
   rowLabel: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
   rowLabelText: { fontSize: textRoles.cardTitle.fontSize, flexShrink: 1 },
