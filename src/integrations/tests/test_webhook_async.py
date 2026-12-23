@@ -580,7 +580,7 @@ class WebhookTaskRoutingTests(SimpleTestCase):
         self.assertEqual(route["queue"], "interactive")
         self.assertEqual(
             route["priority"],
-            settings.CELERY_TASK_PRIORITY_INTERACTIVE,
+            settings.CELERY_TASK_PRIORITY_WEBHOOK,
         )
 
     def test_stremio_task_has_bounded_limits_and_interactive_route(self):
@@ -589,7 +589,7 @@ class WebhookTaskRoutingTests(SimpleTestCase):
         self.assertEqual(route["queue"], "interactive")
         self.assertEqual(
             route["priority"],
-            settings.CELERY_TASK_PRIORITY_INTERACTIVE,
+            settings.CELERY_TASK_PRIORITY_WEBHOOK,
         )
         self.assertEqual(tasks.process_stremio_webhook.soft_time_limit, 90)
         self.assertEqual(tasks.process_stremio_webhook.time_limit, 120)

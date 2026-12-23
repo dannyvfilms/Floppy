@@ -35,6 +35,20 @@ Each attempt is bounded:
 A worker slot held by a wedged lookup is therefore recoverable, and a retry is
 visible in the worker log rather than looking like a mysterious late event.
 
+Waiting webhooks go ahead of everything else: they alone take priority 0
+(`CELERY_TASK_PRIORITY_WEBHOOK`), ahead of page refreshes and Statistics work.
+Priority does not interrupt a task that is already running.
+
+## The "saving" state
+
+A stop (not a scrobble) from Jellyfin, Plex, Emby or Kodi is noted by the
+receiver with one cache write. Until the task finishes, or fails for good, the
+Home Now Playing card for that title stays visible and reads "Saving to your
+library", even past the film's running time. Only the Home cards show it; the
+public now-playing API and the outgoing playback webhook are unchanged. A card
+Floppy never had (no play event processed) cannot be shown this way, and Plex
+webhook share recipients are not marked.
+
 ## Telemetry
 
 Every playback receiver logs at receipt:

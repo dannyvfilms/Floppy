@@ -1,9 +1,6 @@
 {
   "name": "release",
   "private": true,
-  "scripts": {
-    "dev": "scripts/dev.sh"
-  },
   "devDependencies": {
     "@babel/parser": "8.1.0",
     "@tailwindcss/cli": "4.3.5",
@@ -16,6 +13,7 @@
     "react-native-web": "0.21.4"
   },
   "scripts": {
+    "dev": "scripts/dev.sh",
     "build:ui": "node scripts/build_ui.mjs",
     "check:ui": "node scripts/build_ui.mjs --check",
     "ui:inventory": "python3 scripts/expo_dashboard.py --worktree --inventory",
