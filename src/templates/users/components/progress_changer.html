@@ -4,7 +4,7 @@
 <div data-progress-changer-root data-props-id="{{ props_id }}" data-progress-status="{{ props.status }}" class="ui-progress-changer-host" x-ignore>
   <div class="progress-changer flex items-center justify-center space-x-4">
     <button type="button"
-            class="progress-adjust-btn inline-flex w-6 h-6 items-center justify-center bg-[var(--color-surface-dim)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] rounded-md transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] disabled:opacity-50 disabled:hover:bg-[var(--color-surface-dim)] disabled:cursor-not-allowed"
+            class="progress-adjust-btn inline-flex w-6 h-6 items-center justify-center bg-[var(--color-surface-dim)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] ui-corner transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] disabled:opacity-50 disabled:hover:bg-[var(--color-surface-dim)] disabled:cursor-not-allowed"
             aria-label="{{ props.decreaseLabel }}"
             title="{{ props.decreaseLabel }}"
             {% if not props.canDecrease %}disabled{% endif %}
@@ -35,7 +35,7 @@
     </div>
 
     <button type="button"
-            class="progress-adjust-btn inline-flex w-6 h-6 items-center justify-center bg-[var(--color-surface-dim)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] rounded-md transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] disabled:opacity-50 disabled:hover:bg-[var(--color-surface-dim)] disabled:cursor-not-allowed"
+            class="progress-adjust-btn inline-flex w-6 h-6 items-center justify-center bg-[var(--color-surface-dim)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] ui-corner transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] disabled:opacity-50 disabled:hover:bg-[var(--color-surface-dim)] disabled:cursor-not-allowed"
             aria-label="{{ props.increaseLabel }}"
             title="{{ props.increaseLabel }}"
             {% if not props.canIncrease %}disabled{% endif %}

@@ -201,7 +201,7 @@
         <div class="relative filter-control hidden md:block"
              :class="searchMode ? 'grow min-w-0' : 'shrink-0'"
              @click.outside="if (searchMode) { searchMode = false; }">
-          <button class="flex items-center px-2 py-2 rounded-md text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+          <button class="flex items-center px-2 py-2 ui-corner text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
                   x-cloak
                   x-show="!searchMode"
                   @click="searchMode = true; $nextTick(() => $refs.listSearchInput?.focus())"
@@ -239,7 +239,7 @@
 
           {# Filter by Status #}
           <div class="relative filter-control" x-data="{ open: false }">
-            <button class="flex items-center gap-2 px-2 py-2 rounded-md text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+            <button class="flex items-center gap-2 px-2 py-2 ui-corner text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
                     @click="open = !open"
                     type="button">
               {% include "app/icons/funnel.svg" with classes="w-4 h-4" %}
@@ -295,7 +295,7 @@
                x-show="layout !== 'tiers'"
                x-data="{ sortOpen: false, sortDefaultOpen: false }"
                @click.outside="sortOpen = false; sortDefaultOpen = false">
-            <button class="h-10 flex items-center gap-2 px-4 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors cursor-pointer"
+            <button class="h-10 flex items-center gap-2 px-4 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors cursor-pointer"
                     x-cloak
                     x-show="sort === 'custom' && canEdit && isOrderEditing"
                     @click="isOrderEditing = false; sortOpen = false"
@@ -307,7 +307,7 @@
             <div class="inline-flex"
                  x-cloak
                  x-show="!(sort === 'custom' && canEdit && isOrderEditing)">
-              <button class="flex items-center gap-2 px-2 py-2 rounded-md text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+              <button class="flex items-center gap-2 px-2 py-2 ui-corner text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
                       @click="sortOpen = !sortOpen"
                       type="button">
                 <span class="text-sm" x-text="sortLabels[sort] || sort"></span>
@@ -499,16 +499,16 @@
               {% if can_edit %}
                 <p class="text-[var(--color-text-muted)] mb-6">{% translate "Start adding your favorite media to build your collection" %}</p>
                 <div class="pt-4 flex flex-col sm:flex-row gap-3 justify-center">
-                  <a href="{{ 'all'|browse_url }}" class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors">{% translate "Browse Media" %}</a>
+                  <a href="{{ 'all'|browse_url }}" class="px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors">{% translate "Browse Media" %}</a>
                   {% if custom_list.can_recommend %}
                     <a href="{% url 'recommend_item' custom_list.id %}"
-                       class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md transition-colors">{% translate "Add Recommendation" %}</a>
+                       class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white ui-corner transition-colors">{% translate "Add Recommendation" %}</a>
                   {% endif %}
                 </div>
               {% elif custom_list.can_recommend %}
                 <p class="text-[var(--color-text-muted)] mb-6">{% translate "Be the first to recommend something!" %}</p>
                 <div class="pt-4">
-                  <a href="{% url 'recommend_item' custom_list.id %}" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md transition-colors">{% translate "Add Recommendation" %}</a>
+                  <a href="{% url 'recommend_item' custom_list.id %}" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white ui-corner transition-colors">{% translate "Add Recommendation" %}</a>
                 </div>
               {% else %}
                 <p class="text-[var(--color-text-muted)]">{% translate "This list is empty" %}</p>
@@ -526,16 +526,16 @@
             {% if can_edit %}
               <p class="text-[var(--color-text-muted)] mb-6">{% translate "Start adding your favorite media to build your collection" %}</p>
               <div class="pt-4 flex flex-col sm:flex-row gap-3 justify-center">
-                <a href="{{ 'all'|browse_url }}" class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors">{% translate "Browse Media" %}</a>
+                <a href="{{ 'all'|browse_url }}" class="px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors">{% translate "Browse Media" %}</a>
                 {% if custom_list.can_recommend %}
                   <a href="{% url 'recommend_item' custom_list.id %}"
-                     class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md transition-colors">{% translate "Add Recommendation" %}</a>
+                     class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white ui-corner transition-colors">{% translate "Add Recommendation" %}</a>
                 {% endif %}
               </div>
             {% elif custom_list.can_recommend %}
               <p class="text-[var(--color-text-muted)] mb-6">{% translate "Be the first to recommend something!" %}</p>
               <div class="pt-4">
-                <a href="{% url 'recommend_item' custom_list.id %}" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md transition-colors">{% translate "Add Recommendation" %}</a>
+                <a href="{% url 'recommend_item' custom_list.id %}" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white ui-corner transition-colors">{% translate "Add Recommendation" %}</a>
               </div>
             {% else %}
               <p class="text-[var(--color-text-muted)]">{% translate "This list is empty" %}</p>

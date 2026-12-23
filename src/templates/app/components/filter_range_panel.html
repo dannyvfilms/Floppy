@@ -33,7 +33,7 @@
       <button type="button"
               @click="{{ range_within_unit_var }} = '{{ unit.value }}'"
               :class="{{ range_within_unit_var }} === '{{ unit.value }}' ? 'bg-indigo-600 text-white' : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]'"
-              class="px-1 py-1.5 rounded-md border border-gray-700 text-xs transition-colors cursor-pointer">{{ unit.label }}</button>
+              class="px-1 py-1.5 ui-corner border border-gray-700 text-xs transition-colors cursor-pointer">{{ unit.label }}</button>
     {% endfor %}
   </div>
   <div class="flex items-center gap-2 pt-1">
@@ -64,7 +64,7 @@
           hx-target="{{ filter_hx_target }}"
           hx-include="#{{ filter_form_id|default:'filter-form' }}"
           hx-indicator="#loading-indicator"
-          class="flex-1 px-3 py-2 rounded-md text-sm bg-indigo-600 hover:bg-indigo-500 text-white transition-colors cursor-pointer"
+          class="flex-1 px-3 py-2 ui-corner text-sm bg-indigo-600 hover:bg-indigo-500 text-white transition-colors cursor-pointer"
           @click="open = false; view = 'root'; setTimeout(() => applyFilterChange('{{ filter_hx_endpoint }}', '{{ filter_hx_target }}', '{{ resolved_filter_form_id }}'), 0); {{ filter_on_change }}"
           type="button">{% translate "Apply" %}</button>
   <button hx-trigger="filter-apply"
@@ -72,7 +72,7 @@
           hx-target="{{ filter_hx_target }}"
           hx-include="#{{ filter_form_id|default:'filter-form' }}"
           hx-indicator="#loading-indicator"
-          class="px-3 py-2 rounded-md text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+          class="px-3 py-2 ui-corner text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
           @click="{{ range_from_var }} = ''; {{ range_to_var }} = ''; open = false; view = 'root'; setTimeout(() => applyFilterChange('{{ filter_hx_endpoint }}', '{{ filter_hx_target }}', '{{ resolved_filter_form_id }}'), 0); {{ filter_on_change }}"
           type="button">{% translate "Clear" %}</button>
 </div>

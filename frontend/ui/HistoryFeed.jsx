@@ -176,7 +176,6 @@ function mergePalette(palette) {
 
 function buttonPalette(palette) {
   return {
-    radius: palette.radiusSmall,
     primary: {
       background: palette.accentStrong,
       pressed: palette.accentStrong,
