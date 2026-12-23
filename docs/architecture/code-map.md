@@ -20,7 +20,8 @@ technical lint. The patterns in
 `docs/ui/architecture-registry.json` drive `scripts/ui_patterns.mjs`, called by
 `scripts/check_ui_architecture.mjs`. Django fallback starts are parsed by
 `scripts/ui_template_controls.py`. `scripts/expo_dashboard.py` joins scan results
-to page reach and source-map IDs for `npm run ui:inventory`. See `docs/architecture/ui-modernization.md`.
+to page reach and source-map IDs for `npm run ui:inventory`.
+`scripts/ui_library.mjs` counts the uses that still set a shared component's look, for the dashboard's Components tab; `frontend/ui/InteractionGallery.jsx` is its live examples. See `docs/architecture/ui-modernization.md`.
 Design contracts are defined once in `docs/architecture/ui-design-components.md`
 and `docs/architecture/ui-design-layouts.md`; `docs/ui/design-index.json` maps them
 to families, owners, layouts and proposed capabilities, and
@@ -64,6 +65,7 @@ Django apps live under `src/`. Paths below are repository-relative.
 | Stored display metadata and viewer field overrides | `src/app/models/metadata_observation.py` | `docs/architecture/provider-settings.md` |
 | Viewer field order, stored metadata projection, and owner overrides | `src/app/services/metadata_fields.py` selects values and supplies shared browser and API provenance and rating visibility. `src/app/services/metadata_resolution.py` loads the per-viewer source and language preference. `frontend/providers/MetadataFields.jsx` presents priorities, field sources and overrides on Django and Expo. | `docs/architecture/catalog-identity.md` |
 | Linked episode history and completion | `src/app/services/identity_watches.py`, `src/app/services/progress_breakdown.py` | `docs/architecture/catalog-identity.md` |
+| Watched together (sharing one entry with other people, their answers, automatic adding) | `src/app/services/watch_together.py`, `src/app/models/watch_together.py`, `src/app/tasks_watch_together.py`, `src/api/fork_views_watch_together.py` | A share copies title, status, dates and progress, never the score or notes |
 | Retained source playback | `src/integrations/external_references.py` manages source records and `src/integrations/playback_portable.py` exports and restores them. | `docs/architecture/catalog-identity.md` |
 | Game metadata (two sources) | `src/app/providers/igdb.py` (default), `src/app/providers/vndb.py` (visual novels, no credentials; `NEVER_STAND_IN_SOURCES` in `src/app/config.py` keeps it from answering for IGDB) | `docs/agents/media_type_integration.md` |
 | Game artwork | `src/app/game_artwork/` | `docs/architecture/game-artwork.md` |

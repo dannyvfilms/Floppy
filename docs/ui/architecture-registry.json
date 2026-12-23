@@ -34,6 +34,7 @@
       "avoid": "Window-sized grids, handwritten status bar padding"
     },
     "group": {
+      "gallery": "group",
       "choose": "Use RowGroup once per related set. Lead with an identifying label. Put a value, disclosure or a single editing control at the trailing edge. Use GroupedSwitchRow only for a reversible binary value.",
       "check": "Try an unusually long value and larger type. A switch and its row must change state exactly once.",
       "search": ["manage episodes", "management", "form", "list", "section", "preferences"],
@@ -52,6 +53,7 @@
       "avoid": "Local row borders, raw TextInput or Switch, hand drawn checkmarks"
     },
     "selection": {
+      "gallery": "selection",
       "choose": "Choose one value with SelectField or GroupedSelectRow. Show the current value before opening. Use DropdownMenu with DropdownItem for commands. Separate destructive commands last. Follow the menu and selection layout contract in docs/architecture/ui-modernization.md for indicator, icon and trailing slots.",
       "check": "Open from the bottom row. Check current and disabled options, keyboard selection, nested Back and returning focus to the same trigger. Change and clear the value and confirm no label, icon or menu moves; search to no results and back.",
       "search": ["context menu", "radio", "checkbox", "more", "ellipsis", "sort", "filter"],
@@ -71,6 +73,7 @@
       "avoid": "Fixed anchors, radio Pressables, raw select"
     },
     "action": {
+      "gallery": "action",
       "choose": "Choose the committing verb first. Give one commit emphasis. Keep Cancel quiet. FormSaveBar is for persistent preferences. Pass theme tokens through, never sample colors.",
       "check": "Activate twice during a slow save. Verify one request, a spinner beside the retained or pending label (never a bare ellipsis), the original accessible name with busy state, and retry after completion.",
       "search": ["save", "add episode", "editor footer", "buttons", "actions"],
@@ -88,6 +91,7 @@
       "avoid": "Local styled footer, custom colors, small primary submit"
     },
     "confirmation": {
+      "gallery": "confirmation",
       "choose": "Prefer undo for reversible actions. For irreversible loss, name the object and consequence and offer a safe Cancel. ConfirmDialog uses destructive emphasis. Do not use it for routine success.",
       "check": "Cancel, Escape or Back must write nothing. During failure the object and draft must remain recoverable.",
       "search": ["delete", "remove", "removal", "confirmation dialog"],
@@ -122,6 +126,7 @@
       "avoid": "Separate media-specific tracking form"
     },
     "date": {
+      "gallery": "date",
       "choose": "Keep one active TrackDateRow panel in a grouped editor. Preserve local calendar days separately from timestamps. Use DateTimePicker only for standalone input.",
       "check": "Test clear versus untouched, locale order, midnight, daylight saving, seconds and reopening without mutation.",
       "search": ["add listen", "play", "calendar", "date picker", "time picker"],
@@ -139,6 +144,7 @@
       "avoid": "Raw date inputs, custom calendars, ISO text field"
     },
     "rating": {
+      "gallery": "rating",
       "choose": "Use RatingStars for direct scoring and a criteria sheet only when the scale requires detail. Show units. Keep display scale separate from persisted score.",
       "check": "Check half steps, repeat to clear, zero, required criteria and cancellation with the original score intact.",
       "owners": {
@@ -158,6 +164,7 @@
       "avoid": "Local stars or numeric keyboard as a picker"
     },
     "markdown": {
+      "gallery": "markdown",
       "choose": "Compose MarkdownNotes with the platform Preview renderer. Keep Write, Preview and formatting together. Retain selection and draft on mode changes.",
       "check": "Edit a range with the keyboard open. Check the last formatting action, empty preview, long notes and return to Write.",
       "search": ["private notes", "formatting", "editor"],
@@ -205,6 +212,7 @@
       "avoid": "Cloned card, full-window width"
     },
     "feedback": {
+      "gallery": "feedback",
       "choose": "Use FormError near the correction and FormStatus for progress or completion. Show an empty explanation only after success. Keep existing content during refresh.",
       "check": "Hear the error once, retry after a failure and verify the same draft. Check loading, zero results and denied access separately.",
       "owners": {
@@ -223,6 +231,41 @@
     }
   },
   "universal": {
+    "frontend/ui/InteractionGallery.jsx": {
+      "components": [
+        "InteractionGallery"
+      ],
+      "register": "FORM-CONTROLS",
+      "design": {
+        "kind": "composition",
+        "families": [
+          "group",
+          "selection",
+          "rating",
+          "markdown",
+          "date",
+          "action",
+          "confirmation",
+          "feedback",
+          "navigation"
+        ],
+        "reuse": "Button, GroupedRow, SelectField, RatingStars, MarkdownNotes, TrackDateRow, ConfirmDialog and FormStatus shown with local values and no styling of their own."
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280 and 390 px in the dashboard's Components tab (2026-12-21): menu, confirmation, validation, dark and light."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo cover screen (2026-12-21): family picker, buttons, grouped rows and confirmation."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Reworked 2026-12-21, not yet run in Expo Go."
+        }
+      }
+    },
     "frontend/ui/ReviewShareFields.jsx": {
       "components": [
         "ReviewShareFields"
@@ -1785,13 +1828,25 @@
       }
     },
     "frontend/ui/StatisticsRankings.jsx": {
-      "components": ["StatisticsRankings", "StatisticsSectionHeading"],
+      "components": [
+        "StatisticsRankings",
+        "StatisticsSectionHeading"
+      ],
       "purpose": "Shared rankings use landscape backdrops or History-style contained artwork, with the selected contributor's genre type and platform family labels.",
       "register": "STATISTICS",
       "verification": {
-        "web": { "status": "verified", "evidence": "Chromium at 1440 and 390 px verified side-by-side and stacked layout, both standard menus, contributing titles and navigation to media details." },
-        "ios": { "status": "verified", "evidence": "Expo Go on the iPhone Duo verified the stacked ranking sections, the Liquid Glass mode control and the partial native content drill-down with the sheet-owned rail." },
-        "android": { "status": "verified", "evidence": "Expo Go on Android API 35 verified the stacked ranking sections, standard mode control and the partial native content drill-down." }
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1440 and 390 px verified side-by-side and stacked layout, both standard menus, contributing titles and navigation to media details."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo verified the stacked ranking sections, the Liquid Glass mode control and the partial native content drill-down with the sheet-owned rail."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 verified the stacked ranking sections, standard mode control and the partial native content drill-down."
+        }
       }
     },
     "frontend/ui/StatisticsSummary.jsx": {
@@ -3449,9 +3504,18 @@
       ],
       "register": "SET-METADATA",
       "verification": {
-        "web": { "status": "verified", "evidence": "Chromium inspected the MyAnimeList Metadata tab with three provider ranks and the Rotten Tomatoes and OpenCritic switches. The detail picker restricted episode-thumbnail controls to episodes. Earlier interaction checks covered saving, blanking and restoring the private title." },
-        "ios": { "status": "verified", "evidence": "On iPhone 18 Pro Simulator Expo Go showed the MyAnimeList Metadata tab, the rating switches, and sourced TVDB artwork. Earlier interaction checks covered submitting provider order and saving, blanking and restoring the private title." },
-        "android": { "status": "verified", "evidence": "On Android API 35 Emulator Expo Go showed the MyAnimeList Metadata tab, the rating switches, and sourced TVDB artwork. Earlier interaction checks covered submitting provider order and saving, blanking and restoring the private title." }
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium inspected the MyAnimeList Metadata tab with three provider ranks and the Rotten Tomatoes and OpenCritic switches. The detail picker restricted episode-thumbnail controls to episodes. Earlier interaction checks covered saving, blanking and restoring the private title."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "On iPhone 18 Pro Simulator Expo Go showed the MyAnimeList Metadata tab, the rating switches, and sourced TVDB artwork. Earlier interaction checks covered submitting provider order and saving, blanking and restoring the private title."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "On Android API 35 Emulator Expo Go showed the MyAnimeList Metadata tab, the rating switches, and sourced TVDB artwork. Earlier interaction checks covered submitting provider order and saving, blanking and restoring the private title."
+        }
       }
     },
     "frontend/providers/ProviderMetadataView.jsx": {
@@ -4489,7 +4553,10 @@
       }
     },
     "frontend/ui/DetailBackdrop.jsx": {
-      "components": ["DetailBackdrop", "StoryBackdrop"],
+      "components": [
+        "DetailBackdrop",
+        "StoryBackdrop"
+      ],
       "register": "DETAIL",
       "verification": {
         "web": {
@@ -4839,6 +4906,63 @@
           "evidence": "Expo Go on Android API 35 rendered the shared History video row preview with measured, estimated and unknown durations."
         }
       }
+    },
+    "frontend/ui/PeopleRow.jsx": {
+      "components": [
+        "PeopleRow"
+      ],
+      "register": "TRACKING",
+      "design": {
+        "families": [
+          "group",
+          "selection"
+        ],
+        "kind": "extension",
+        "reuse": "GroupedRow with the shared Chip for people already picked and SelectField's menu surface for search results"
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium 1280 and 390 wide on local throwaway accounts: search, pick, remove and save people from the Tracking form."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16, iOS 18.0: picked a person from the search menu, saved, and the invitation was stored."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Expo Go on an Android 15 emulator: the row rendered in the Tracking form; its search menu was not opened."
+        }
+      }
+    },
+    "frontend/ui/WatchTogether.jsx": {
+      "components": [
+        "WatchInvitations",
+        "TrustedPeople"
+      ],
+      "register": "TRACKING",
+      "design": {
+        "families": [
+          "group",
+          "action"
+        ],
+        "kind": "extension",
+        "reuse": "Rail and MediaCard with its shared action list for the Home row, and RowGroup with Button for the Access settings list"
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium 1280 and 390 wide on local throwaway accounts: added, removed and always added from the Home card row at 1280, revealed the same buttons by tapping at 390, and removed the person in Access settings."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone 16 simulator, iOS 18: the card row rendered, tapping revealed its buttons, and Remove from the press-and-hold menu answered the invitation. TrustedPeople was not opened."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on an Android 15 emulator: the card row rendered and Always add from the press-and-hold menu answered every title from that person. TrustedPeople was not opened."
+        }
+      }
     }
   },
   "legacy": {},
@@ -5136,7 +5260,12 @@
       }
     },
     "frontend/ui/statisticsActivityData.js": {
-      "components": ["selectActivityCharts", "trendModel", "bucketDailyHours", "heatmapModel"],
+      "components": [
+        "selectActivityCharts",
+        "trendModel",
+        "bucketDailyHours",
+        "heatmapModel"
+      ],
       "register": "STATISTICS",
       "verification": {
         "web": {
@@ -5154,7 +5283,9 @@
       }
     },
     "frontend/ui/statisticsHighlightScope.js": {
-      "components": ["statisticsHighlightScope"],
+      "components": [
+        "statisticsHighlightScope"
+      ],
       "register": "STATISTICS",
       "verification": {
         "web": {
@@ -5172,7 +5303,10 @@
       }
     },
     "frontend/ui/statisticsInterestRows.js": {
-      "components": ["interestRows", "timeOrder"],
+      "components": [
+        "interestRows",
+        "timeOrder"
+      ],
       "register": "STATISTICS",
       "verification": {
         "web": {
@@ -5275,6 +5409,7 @@
     "frontend/ui/trackDuration.js": {
       "components": [
         "parseTrackDurationMinutes",
+        "durationToMinutes",
         "formatTrackDuration"
       ],
       "register": "MEDIA-CARD",
@@ -5794,7 +5929,8 @@
       "components": [
         "rowProximity",
         "rowsToStart",
-        "rowPriority"
+        "rowPriority",
+        "isUpNextRow"
       ],
       "register": "HOME",
       "verification": {
@@ -6042,6 +6178,54 @@
         "android": {
           "status": "unverified",
           "evidence": "Not run."
+        }
+      }
+    },
+    "frontend/ui/trackWhen.js": {
+      "components": [
+        "WHEN_LABELS",
+        "whenKind",
+        "openWhen",
+        "chooseWhen",
+        "changeValue",
+        "lateRuntime",
+        "whenOptions",
+        "whenNote"
+      ],
+      "register": "TRACKING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium 1280 and 390 wide on local throwaway accounts: the When row set status and dates for movies and games. Rules covered by Node tests."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16, iOS 18.0: Just finished on a movie and a typed game session saved the dates shown."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on an Android 15 emulator: Finished the game set the status and kept both dates in step, and saving stored them."
+        }
+      }
+    },
+    "frontend/ui/watchTogetherApi.js": {
+      "components": [
+        "createWatchTogether",
+        "sharedNote"
+      ],
+      "register": "TRACKING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium 1280 and 390 wide on local throwaway accounts: people search, invitations and answers used it."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16, iOS 18.0: people search and the Home prompt used it."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Compiled through Expo export; no runtime pass."
         }
       }
     }
@@ -7656,7 +7840,10 @@
     "frontend/ui/DetailBackdrop.native.jsx": {
       "kind": "presentation",
       "register": "DETAIL",
-      "components": ["DetailBackdrop", "StoryBackdrop"],
+      "components": [
+        "DetailBackdrop",
+        "StoryBackdrop"
+      ],
       "purpose": "Render sharp artwork and a blurred backdrop with the crop anchored to the inner content strip, allowing native search and rail bleed.",
       "verification": {
         "web": {
@@ -7676,7 +7863,10 @@
     "frontend/ui/DetailBackdrop.web.jsx": {
       "kind": "presentation",
       "register": "DETAIL",
-      "components": ["DetailBackdrop", "StoryBackdrop"],
+      "components": [
+        "DetailBackdrop",
+        "StoryBackdrop"
+      ],
       "purpose": "Render sharp artwork and a blurred backdrop with the crop anchored to the inner content strip, allowing native search and rail bleed.",
       "verification": {
         "web": {
@@ -7783,6 +7973,10 @@
     }
   },
   "web_adapters": {
+    "frontend/ui/mountInteractionGallery.web.js": {
+      "register": "FORM-CONTROLS",
+      "purpose": "Mount one family's live examples in the Expo dashboard with browser theme tokens, icons and Markdown preview."
+    },
     "frontend/ui/mountCreateEntryScore.jsx": {
       "register": "RATING",
       "purpose": "Mount the shared numeric stepper for the manual entry form and retain native number validation and form submission.",

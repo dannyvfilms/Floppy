@@ -38,13 +38,14 @@ from django.db.models.lookups import (
 from app.library_query.alphabet import initial_condition, normalize_initial
 from app.library_query.spec import STATUS_MATCH_ANY, STATUS_MATCH_LATEST, FilterValues
 from app.models.choices import MediaTypes, Status
-from app.models.discovery import CollectionEntry, ItemTag
+from app.models.discovery import CollectionEntry
 from app.models.item import Item
 from app.models.manager import (
     item_ids_with_json_array_value_ci,
     release_year_q,
     title_filter_q,
 )
+from app.services import watch_together
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -568,12 +569,7 @@ def _video_format_sql(values: FilterValues, ctx: TypeContext):
 
 
 def _tag_q(ctx: TypeContext, tag: str) -> Q:
-    return Q(
-        pk__in=ItemTag.objects.filter(
-            tag__user=ctx.user,
-            tag__name__iexact=tag,
-        ).values("item_id"),
-    )
+    return watch_together.tagged_q(ctx.user, tag)
 
 
 def _tags_sql(values: FilterValues, ctx: TypeContext):
