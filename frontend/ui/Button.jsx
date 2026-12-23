@@ -22,10 +22,13 @@ export function Button({
   pendingLabel,
   onPress,
   accessibilityLabel,
+  accessibilityHint,
   palette = {},
   icon,
   expanded,
   iconOnly = false,
+  paddingX,
+  diameter,
 }) {
   // Busy is a pending command, even when the caller has no other validation.
   const disabled = unavailable || busy;
@@ -53,6 +56,7 @@ export function Button({
   return <Pressable
     accessibilityRole="button"
     accessibilityLabel={accessibilityLabel || text || undefined}
+    accessibilityHint={accessibilityHint}
     accessibilityState={{ disabled, busy, ...(expanded === undefined ? null : { expanded }) }}
     aria-busy={busy || undefined}
     disabled={disabled}
@@ -68,12 +72,15 @@ export function Button({
         borderRadius: iconOnly ? palette.radius ?? 6 : palette.radiusSmall ?? 6,
         opacity: disabled ? 0.5 : 1,
         paddingVertical: large ? 12 : size === 'sm' ? 6 : 8,
-        paddingHorizontal: large ? 16 : width === 'full' ? 12 : 10,
+        // A caller that fits a value into a measured space (a date on a narrow row) may tighten the sides.
+        paddingHorizontal: paddingX ?? (large ? 16 : width === 'full' ? 12 : 10),
         width: width === 'full' ? '100%' : undefined,
         alignSelf: width === 'full' ? 'stretch' : 'flex-start',
       },
       // A 40pt square for a control that is only an icon, such as a menu trigger.
       iconOnly && styles.iconOnly,
+      // A sheet's round header controls are wider than the 40pt square.
+      iconOnly && diameter && { width: diameter, height: diameter },
       focused && palette.focusStyle,
     ]}>
     <View style={styles.content}>

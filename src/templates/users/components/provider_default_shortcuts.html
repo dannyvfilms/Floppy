@@ -10,7 +10,7 @@
           {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.get_full_path }}">{% endif %}
               <input type="hidden" name="source" value="{{ provider.slug }}">
               <button type="submit"
-                      class="w-full px-4 py-2 text-sm rounded-md transition-colors cursor-pointer bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)]">
+                      class="w-full px-4 py-2 text-sm ui-corner transition-colors cursor-pointer bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)]">
                 {% blocktranslate with type=media_type|media_type_readable_plural %}Set as default for {{ type }}{% endblocktranslate %}
               </button>
             </form>

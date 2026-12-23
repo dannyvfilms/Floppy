@@ -208,7 +208,10 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_music.MusicAlbumSyncView": {"POST": "music:write"},
     "api.fork_views_music.MusicTrackNotesView": {"PATCH": "music:write"},
     "api.fork_views_music.MusicTrackDetailView": {"GET": "music:read"},
-    "api.fork_views_music.MusicTrackPlaysView": {"GET": "music:read"},
+    "api.fork_views_music.MusicTrackPlaysView": {
+        "GET": "music:read",
+        "POST": "music:write",
+    },
     "api.fork_views_music.MusicTrackPlayDetailView": {"DELETE": "music:write"},
     "api.fork_views_music.MusicAlbumReleasesView": {
         "GET": "music:read",
@@ -294,6 +297,11 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_library.LibraryBulkVideoGameView": {"GET": _R, "POST": _W},
     "api.fork_views_library.LibraryBulkTagView": {"POST": _W},
     "api.fork_views_library.LibraryBulkDeleteView": {"POST": _W},
+    "api.fork_views_watch_together.WatchPeopleView": {"GET": _R},
+    "api.fork_views_watch_together.WatchEntryView": {"GET": _R, "PUT": NEVER},
+    "api.fork_views_watch_together.WatchInvitationsView": {"GET": _R},
+    "api.fork_views_watch_together.WatchInvitationView": {"POST": NEVER},
+    "api.fork_views_watch_together.TrustedWatcherView": {"DELETE": NEVER},
     "api.fork_views_tracking.TagsView": {"GET": _R, "POST": _W},
     "api.fork_views_tracking.TagDetailView": {"PATCH": _W, "DELETE": _W},
     "api.fork_views_tracking.TagPeopleView": {"GET": _R},

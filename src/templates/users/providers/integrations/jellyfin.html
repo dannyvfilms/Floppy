@@ -208,7 +208,7 @@
           </div>
           <div class="pt-1">
             <button type="submit"
-                    class="flex items-center px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
+                    class="flex items-center px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
               {% include "app/icons/save.svg" with classes="w-4 h-4 mr-2" %}
               {% translate "Save Changes" %}
             </button>
@@ -411,14 +411,14 @@
 {% if not provider_tab or provider_tab == 'connection' %}
             <button type="button"
                     @click="editingJellyfin = !editingJellyfin"
-                    class="px-4 py-2 text-sm rounded-md bg-slate-500/10 text-slate-200 border border-slate-400/30 hover:bg-slate-500/20 transition-colors cursor-pointer">
+                    class="px-4 py-2 text-sm ui-corner bg-slate-500/10 text-slate-200 border border-slate-400/30 hover:bg-slate-500/20 transition-colors cursor-pointer">
               {% translate "Edit connection" %}
             </button>
             <form method="post" action="{% url 'jellyfin_disconnect' %}">
               {% csrf_token %}<input type="hidden" name="account_id" value="{{ jellyfin_account.id }}">
           {% if provider_slug %}<input type="hidden" name="next" value="{{ request.get_full_path }}">{% endif %}
               <button type="submit"
-                      class="px-4 py-2 text-sm rounded-md bg-slate-500/10 text-slate-200 border border-slate-400/30 hover:bg-slate-500/20 transition-colors cursor-pointer">
+                      class="px-4 py-2 text-sm ui-corner bg-slate-500/10 text-slate-200 border border-slate-400/30 hover:bg-slate-500/20 transition-colors cursor-pointer">
                 {% translate "Disconnect" %}
               </button>
             </form>
@@ -454,7 +454,7 @@
                 {% button _("Update Jellyfin connection") "primary" "sm" submit=True %}
                 <button type="button"
                         @click="editingJellyfin = false"
-                        class="px-4 py-2 text-sm rounded-md bg-slate-500/10 text-slate-200 border border-slate-400/30 hover:bg-slate-500/20 transition-colors cursor-pointer">
+                        class="px-4 py-2 text-sm ui-corner bg-slate-500/10 text-slate-200 border border-slate-400/30 hover:bg-slate-500/20 transition-colors cursor-pointer">
                   {% translate "Cancel" %}
                 </button>
               </div>

@@ -3,7 +3,7 @@
 {# Bulk actions edit the list, so only editors have a selection to toggle. #}
 {% if can_edit %}
   <button type="button"
-          class="h-10 inline-flex items-center gap-2 px-3 rounded-md border border-gray-700 bg-[var(--color-surface-strong)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors cursor-pointer whitespace-nowrap"
+          class="h-10 inline-flex items-center gap-2 px-3 ui-corner border border-gray-700 bg-[var(--color-surface-strong)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors cursor-pointer whitespace-nowrap"
           :aria-pressed="selectMode.toString()"
           @click="toggleSelectMode()">
     {% include "app/icons/circle-check.svg" with classes="w-4 h-4" %}

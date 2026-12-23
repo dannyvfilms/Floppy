@@ -19,7 +19,13 @@ from django.utils import timezone
 from django.utils.translation import gettext, pgettext
 from django.views.decorators.http import require_GET, require_POST
 
-from app import cache_utils, fork_services_episode, helpers, history_cache
+from app import (
+    cache_utils,
+    custom_metadata,
+    fork_services_episode,
+    helpers,
+    history_cache,
+)
 from app.activity_builders import _build_detail_activity_state
 from app.card_events import card_update_event
 from app.discover import tab_cache as discover_tab_cache
@@ -41,7 +47,7 @@ from app.models import (
 )
 from app.providers import services
 from app.request_timing import boundary
-from app.services import metadata_resolution, rewatch_actions
+from app.services import metadata_resolution, rewatch_actions, watch_together
 from app.services.episode_coordinates import (
     InvalidEpisodeCoordinateError,
     cleanup_episode_history_for_route,
@@ -429,12 +435,20 @@ def media_save(request):
                             "That KOReader document ID is already linked to another book."
                         ),
                     )
+        watch_together.share_entry(
+            request.user, movie_play or media, watch_together.parse_people(request.POST.get("watched_with"))
+        )
         with boundary("media_save_progress"):
             BasicMedia.objects.annotate_max_progress([media], media_type)
         image_url = form.cleaned_data.get("image_url")
         if image_url and media.item.image != image_url:
             media.item.image = image_url
-            media.item.save(update_fields=["image"])
+            media.item.save(
+                update_fields=[
+                    "image",
+                    *custom_metadata.follow_chosen_image(media.item, image_url),
+                ]
+            )
         logger.info("%s saved successfully.", media)
         display_title = (
             media.item.get_display_title(request.user)
@@ -1284,6 +1298,9 @@ def episode_save(request):
         except fork_services_episode.EpisodeWatchConflictError as error:
             return HttpResponse(error.code, status=409)
         episode = result.episode
+    watch_together.share_entry(
+        request.user, episode, watch_together.parse_people(request.POST.get("watched_with"))
+    )
     if episode_instance and hasattr(related_season, "_episode_stats_cache"):
         delattr(related_season, "_episode_stats_cache")
     if episode_instance:
