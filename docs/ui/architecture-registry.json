@@ -12,7 +12,7 @@
         ]
       },
       "example": "expo/app/surfaces/TrackPresentation.jsx",
-      "use": "One task, title, editor toolbar or close, dirty/pending guard through onRequestClose, bounded scroll. Inject the host into shared content.",
+      "use": "One task, title, editor toolbar or close, dirty/pending guard through onRequestClose, bounded scroll. Inject the host into shared content. Shared panels, editor or read-only, are presented with RatingSheet and a platform renderSheet (ModalSheet on web, AdaptivePresentationSheet on Expo): for a read-only panel such as the Statistics insight and ranking sheets, reuse the page's existing renderSheet path (Statistics: renderRankingSheet), with actions passed as `actions` (Duo rail group, bottom bar, or web footer; see C-SHEET-NAV). Dialog is the browser fallback and a small confirmation, not the pick for a panel.",
       "platforms": "Expo uses SheetHost through AdaptivePresentationSheet: system rail owns close and primary action on Duo, Android gates swipe/Back/backdrop while guarded, iOS disables interactive dismissal for the whole editor presentation (toggling modifiers mid-presentation breaks touch), web gates drag/backdrop/Escape. Nested modals register with RailModalHost. Browser Dialog handles focus and escape.",
       "avoid": "Raw Modal, competing backdrops, stacked sheet for each step, scroll-end-only primary actions in editors, toggling iOS sheet modifiers mid-presentation"
     },
@@ -1828,13 +1828,25 @@
       }
     },
     "frontend/ui/StatisticsRankings.jsx": {
-      "components": ["StatisticsRankings", "StatisticsSectionHeading"],
+      "components": [
+        "StatisticsRankings",
+        "StatisticsSectionHeading"
+      ],
       "purpose": "Shared rankings use landscape backdrops or History-style contained artwork, with the selected contributor's genre type and platform family labels.",
       "register": "STATISTICS",
       "verification": {
-        "web": { "status": "verified", "evidence": "Chromium at 1440 and 390 px verified side-by-side and stacked layout, both standard menus, contributing titles and navigation to media details." },
-        "ios": { "status": "verified", "evidence": "Expo Go on the iPhone Duo verified the stacked ranking sections, the Liquid Glass mode control and the partial native content drill-down with the sheet-owned rail." },
-        "android": { "status": "verified", "evidence": "Expo Go on Android API 35 verified the stacked ranking sections, standard mode control and the partial native content drill-down." }
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1440 and 390 px verified side-by-side and stacked layout, both standard menus, contributing titles and navigation to media details."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo verified the stacked ranking sections, the Liquid Glass mode control and the partial native content drill-down with the sheet-owned rail."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 verified the stacked ranking sections, standard mode control and the partial native content drill-down."
+        }
       }
     },
     "frontend/ui/StatisticsSummary.jsx": {
@@ -3492,9 +3504,18 @@
       ],
       "register": "SET-METADATA",
       "verification": {
-        "web": { "status": "verified", "evidence": "Chromium inspected the MyAnimeList Metadata tab with three provider ranks and the Rotten Tomatoes and OpenCritic switches. The detail picker restricted episode-thumbnail controls to episodes. Earlier interaction checks covered saving, blanking and restoring the private title." },
-        "ios": { "status": "verified", "evidence": "On iPhone 18 Pro Simulator Expo Go showed the MyAnimeList Metadata tab, the rating switches, and sourced TVDB artwork. Earlier interaction checks covered submitting provider order and saving, blanking and restoring the private title." },
-        "android": { "status": "verified", "evidence": "On Android API 35 Emulator Expo Go showed the MyAnimeList Metadata tab, the rating switches, and sourced TVDB artwork. Earlier interaction checks covered submitting provider order and saving, blanking and restoring the private title." }
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium inspected the MyAnimeList Metadata tab with three provider ranks and the Rotten Tomatoes and OpenCritic switches. The detail picker restricted episode-thumbnail controls to episodes. Earlier interaction checks covered saving, blanking and restoring the private title."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "On iPhone 18 Pro Simulator Expo Go showed the MyAnimeList Metadata tab, the rating switches, and sourced TVDB artwork. Earlier interaction checks covered submitting provider order and saving, blanking and restoring the private title."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "On Android API 35 Emulator Expo Go showed the MyAnimeList Metadata tab, the rating switches, and sourced TVDB artwork. Earlier interaction checks covered submitting provider order and saving, blanking and restoring the private title."
+        }
       }
     },
     "frontend/providers/ProviderMetadataView.jsx": {
@@ -4532,7 +4553,10 @@
       }
     },
     "frontend/ui/DetailBackdrop.jsx": {
-      "components": ["DetailBackdrop", "StoryBackdrop"],
+      "components": [
+        "DetailBackdrop",
+        "StoryBackdrop"
+      ],
       "register": "DETAIL",
       "verification": {
         "web": {
@@ -4882,10 +4906,92 @@
           "evidence": "Expo Go on Android API 35 rendered the shared History video row preview with measured, estimated and unknown durations."
         }
       }
+    },
+    "frontend/ui/PeopleRow.jsx": {
+      "components": [
+        "PeopleRow"
+      ],
+      "register": "TRACKING",
+      "design": {
+        "families": [
+          "group",
+          "selection"
+        ],
+        "kind": "extension",
+        "reuse": "GroupedRow with the shared Chip for people already picked and SelectField's menu surface for search results"
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium 1280 and 390 wide on local throwaway accounts: search, pick, remove and save people from the Tracking form."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16, iOS 18.0: picked a person from the search menu, saved, and the invitation was stored."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Expo Go on an Android 15 emulator: the row rendered in the Tracking form; its search menu was not opened."
+        }
+      }
+    },
+    "frontend/ui/WatchTogether.jsx": {
+      "components": [
+        "WatchInvitations",
+        "TrustedPeople"
+      ],
+      "register": "TRACKING",
+      "design": {
+        "families": [
+          "group",
+          "action"
+        ],
+        "kind": "extension",
+        "reuse": "Rail and MediaCard with its shared action list for the Home row, and RowGroup with Button for the Access settings list"
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium 1280 and 390 wide on local throwaway accounts: added, removed and always added from the Home card row at 1280, revealed the same buttons by tapping at 390, and removed the person in Access settings."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone 16 simulator, iOS 18: the card row rendered, tapping revealed its buttons, and Remove from the press-and-hold menu answered the invitation. TrustedPeople was not opened."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on an Android 15 emulator: the card row rendered and Always add from the press-and-hold menu answered every title from that person. TrustedPeople was not opened."
+        }
+      }
     }
   },
   "legacy": {},
   "logic": {
+    "frontend/ui/historyRecycling.js": {
+      "components": [
+        "ROWS_PER_BLOCK",
+        "itemsPerRow",
+        "recycledBlocks",
+        "blockSignature",
+        "blockCollapsed"
+      ],
+      "register": "HISTORY",
+      "purpose": "Block sizing and collapse rules for recycled History entries.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Recycling is app only; the web feed does not turn it on."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator, closed: one day of 160 videos, scrolled down and back in List with no gaps."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator or device."
+        }
+      }
+    },
     "frontend/ui/fieldLocks.js": {
       "components": [
         "useFieldLocks",
@@ -5178,8 +5284,37 @@
         }
       }
     },
+    "frontend/ui/statisticsExportOptions.js": {
+      "components": [
+        "exportLabels",
+        "exportOptionsFor",
+        "exportActionsFor",
+        "exportDoneLabel"
+      ],
+      "purpose": "Menu entries and result lines shared by the web and native Statistics export.",
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Shared labels and menu rows: exercised through the web and iOS runs of the Statistics export (2026-12-21); logic covered by scripts/statisticsExportOptions.test.mjs."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Shared labels and menu rows: exercised through the web and iOS runs of the Statistics export (2026-12-21); logic covered by scripts/statisticsExportOptions.test.mjs."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run in a browser or on a simulator yet."
+        }
+      }
+    },
     "frontend/ui/statisticsActivityData.js": {
-      "components": ["selectActivityCharts", "trendModel", "bucketDailyHours", "heatmapModel"],
+      "components": [
+        "selectActivityCharts",
+        "trendModel",
+        "bucketDailyHours",
+        "heatmapModel"
+      ],
       "register": "STATISTICS",
       "verification": {
         "web": {
@@ -5197,7 +5332,9 @@
       }
     },
     "frontend/ui/statisticsHighlightScope.js": {
-      "components": ["statisticsHighlightScope"],
+      "components": [
+        "statisticsHighlightScope"
+      ],
       "register": "STATISTICS",
       "verification": {
         "web": {
@@ -5215,7 +5352,10 @@
       }
     },
     "frontend/ui/statisticsInterestRows.js": {
-      "components": ["interestRows", "timeOrder"],
+      "components": [
+        "interestRows",
+        "timeOrder"
+      ],
       "register": "STATISTICS",
       "verification": {
         "web": {
@@ -5318,6 +5458,7 @@
     "frontend/ui/trackDuration.js": {
       "components": [
         "parseTrackDurationMinutes",
+        "durationToMinutes",
         "formatTrackDuration"
       ],
       "register": "MEDIA-CARD",
@@ -5617,6 +5758,27 @@
         }
       }
     },
+    "frontend/ui/buttonSize.js": {
+      "components": [
+        "buttonSize",
+        "TOUCH_TARGET"
+      ],
+      "register": "BUTTON",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium 1280 and 390 px touch (2026-12-22): buttons 32, 36 and 44 high; 44 px touch reach."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "iOS uses buttonSize.native.js."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Android uses buttonSize.native.js."
+        }
+      }
+    },
     "frontend/ui/separatorColor.js": {
       "components": [
         "systemSeparatorColor",
@@ -5837,7 +5999,8 @@
       "components": [
         "rowProximity",
         "rowsToStart",
-        "rowPriority"
+        "rowPriority",
+        "isUpNextRow"
       ],
       "register": "HOME",
       "verification": {
@@ -6087,6 +6250,54 @@
           "evidence": "Not run."
         }
       }
+    },
+    "frontend/ui/trackWhen.js": {
+      "components": [
+        "WHEN_LABELS",
+        "whenKind",
+        "openWhen",
+        "chooseWhen",
+        "changeValue",
+        "lateRuntime",
+        "whenOptions",
+        "whenNote"
+      ],
+      "register": "TRACKING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium 1280 and 390 wide on local throwaway accounts: the When row set status and dates for movies and games. Rules covered by Node tests."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16, iOS 18.0: Just finished on a movie and a typed game session saved the dates shown."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on an Android 15 emulator: Finished the game set the status and kept both dates in step, and saving stored them."
+        }
+      }
+    },
+    "frontend/ui/watchTogetherApi.js": {
+      "components": [
+        "createWatchTogether",
+        "sharedNote"
+      ],
+      "register": "TRACKING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium 1280 and 390 wide on local throwaway accounts: people search, invitations and answers used it."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16, iOS 18.0: people search and the Home prompt used it."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Compiled through Expo export; no runtime pass."
+        }
+      }
     }
   },
   "platform": {
@@ -6131,6 +6342,54 @@
         "android": {
           "status": "unverified",
           "evidence": "Not run on an emulator or device."
+        }
+      }
+    },
+    "frontend/ui/statisticsExport.web.js": {
+      "kind": "adapter",
+      "register": "STATISTICS",
+      "components": [
+        "exportOptions",
+        "exportActions",
+        "deliverExport"
+      ],
+      "purpose": "Deliver a Statistics export in the browser: clipboard, browser share sheet where present, file download.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280x900, dark theme, local seeded data (2020-2026): Share as Text opens the full preview, Copy puts the text on the clipboard and shows Copied to clipboard (2026-12-21). Phone-width layout and the Download and browser-share buttons not checked."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on iOS."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on Android."
+        }
+      }
+    },
+    "frontend/ui/statisticsExport.native.js": {
+      "kind": "adapter",
+      "register": "STATISTICS",
+      "components": [
+        "exportOptions",
+        "exportActions",
+        "deliverExport"
+      ],
+      "purpose": "Deliver a Statistics export on iOS and Android: clipboard and the system share sheet (CSV shares as text).",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Expo Go on the iPhone Duo simulator: Share as Text shows the full preview, Share opens the system share sheet with the report as text and Copy / Save to Files (2026-12-21). Copy button and CSV not exercised."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run in a browser or on a simulator yet."
         }
       }
     },
@@ -7623,6 +7882,52 @@
         }
       }
     },
+    "frontend/ui/buttonSize.web.js": {
+      "kind": "adapter",
+      "components": [
+        "buttonSize",
+        "TOUCH_TARGET"
+      ],
+      "register": "BUTTON",
+      "purpose": "Select the base button sizes for browsers.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Unit test only (scripts/buttonSize.test.mjs)."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "iOS uses buttonSize.native.js."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Android uses buttonSize.native.js."
+        }
+      }
+    },
+    "frontend/ui/buttonSize.native.js": {
+      "kind": "adapter",
+      "components": [
+        "buttonSize",
+        "TOUCH_TARGET"
+      ],
+      "register": "BUTTON",
+      "purpose": "Button heights and touch targets for iOS and Android.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): 36, 44 and 50 pt; a tap 3 pt above a 36 pt button activated it."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): 36 dp default; a tap 5 dp above a 36 dp button activated it."
+        }
+      }
+    },
     "frontend/ui/separatorColor.native.js": {
       "kind": "adapter",
       "components": [
@@ -7699,7 +8004,10 @@
     "frontend/ui/DetailBackdrop.native.jsx": {
       "kind": "presentation",
       "register": "DETAIL",
-      "components": ["DetailBackdrop", "StoryBackdrop"],
+      "components": [
+        "DetailBackdrop",
+        "StoryBackdrop"
+      ],
       "purpose": "Render sharp artwork and a blurred backdrop with the crop anchored to the inner content strip, allowing native search and rail bleed.",
       "verification": {
         "web": {
@@ -7719,7 +8027,10 @@
     "frontend/ui/DetailBackdrop.web.jsx": {
       "kind": "presentation",
       "register": "DETAIL",
-      "components": ["DetailBackdrop", "StoryBackdrop"],
+      "components": [
+        "DetailBackdrop",
+        "StoryBackdrop"
+      ],
       "purpose": "Render sharp artwork and a blurred backdrop with the crop anchored to the inner content strip, allowing native search and rail bleed.",
       "verification": {
         "web": {

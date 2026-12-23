@@ -62,7 +62,7 @@ export function SheetHost({ nativeClose, onClose, railItems, railValue, onRailCh
   // the old one removes it (or the view itself) on disappearing, and the body stops responding or
   // shows blank. Keying the stack on the item count mounts a fresh body with its own views instead.
   // Callers also keep the list fixed while a sheet is open (TrackPresentation's trackRailItems).
-  const itemCount = rail ? railItems.length : 0;
+  const itemCount = (rail ? railItems.length : 0) + railButtons.length;
   // The system owns the rail's dynamically changing status-bar exclusion zone.
   return <NavigationStack key={`rail-${itemCount}`} modifiers={[bottom]}><Toolbar modifiers={[bottom]}>
     {content}
@@ -76,7 +76,7 @@ export function SheetHost({ nativeClose, onClose, railItems, railValue, onRailCh
         <Toggle label={item.label} systemImage={item.icon} isOn={item.value === railValue}
           onIsOnChange={() => onRailChange?.(item.value)} modifiers={[toggleStyle('button')]} />
       </ToolbarItem>)}
-      {railButtons.map(item => <ToolbarItem key={item.key} placement="primaryAction">
+      {railButtons.map(item => <ToolbarItem key={item.key} placement={item.placement || 'primaryAction'}>
         <Button label={item.label} systemImage={item.systemImage} onPress={item.onPress}
           modifiers={item.disabled ? [disabled(true)] : undefined} />
       </ToolbarItem>)}

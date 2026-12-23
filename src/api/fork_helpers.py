@@ -64,6 +64,13 @@ FORK_EXTRA_SOURCES = {
     # Anime resolves from all three: MAL natively, TMDB and TVDB through the
     # grouped-anime route.
     MediaTypes.ANIME.value: [Sources.TMDB.value, Sources.TVDB.value],
+    # Books a sync server holds that no book provider knows. They resolve from
+    # the local Item; without them the apps cannot open or track one.
+    MediaTypes.BOOK.value: [
+        Sources.AUDIOBOOKSHELF.value,
+        Sources.PLEX.value,
+        Sources.STORYTELLER.value,
+    ],
 }
 
 _MODIFIABLE_FIELDS = {
