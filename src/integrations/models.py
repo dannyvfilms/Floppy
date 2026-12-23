@@ -599,6 +599,11 @@ class BookOrbitBookLink(models.Model):
         related_name="bookorbit_book_links",
     )
     remote_state = models.TextField(blank=True, default="")
+    details_state = models.TextField(
+        blank=True,
+        default="",
+        help_text="Which cover and series were last taken from BookOrbit",
+    )
     linked_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

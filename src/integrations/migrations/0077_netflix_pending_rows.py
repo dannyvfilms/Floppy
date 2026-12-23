@@ -11,7 +11,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("app", "0015_customlist_listitem_squashed_0021_alter_item_media_type"),
-        ("integrations", "0075_plex_watched_push"),
+        ("integrations", "0076_bookorbit_details_state"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
