@@ -53,7 +53,10 @@ from app.helpers import current_entry_key
 from app.models import CollectionEntry, Episode, Item, MediaTypes
 from app.providers import manual, rottentomatoes, services, tmdb
 from app.services import metadata_fields, metadata_resolution, youtube_game_watch
-from app.services.metadata_fallback import stored_metadata_fallback
+from app.services.metadata_fallback import (
+    stored_metadata_fallback,
+    with_stored_book_details,
+)
 from app.services.rewatch_progress import rewatch_state_payload
 from app.tag_views import build_detail_tag_sections
 from app.templatetags.app_tags import (
@@ -789,6 +792,7 @@ class DetailPageView(drf_views.APIView):
             metadata = stored_metadata_fallback(item, include_children=stored_detail)
 
         metadata = dict(metadata) if isinstance(metadata, dict) else {}
+        metadata = with_stored_book_details(metadata, item)
         rt_metadata = (provider_metadata or {}) if detail_type == "season" else metadata
         rt_season_number = season_number if detail_type == "season" else None
         if item is not None and custom_metadata.locked_fields(item):

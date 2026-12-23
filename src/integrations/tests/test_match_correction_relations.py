@@ -83,6 +83,10 @@ NOT_MOVED_BECAUSE = {
         "Chooses whose metadata to show for that exact item; it does not "
         "describe the corrected title."
     ),
+    "app.SharedWatch.item": (
+        "Names the title two people logged together. A correction changes only the "
+        "corrector's copy, and the other person's copy keeps the original item."
+    ),
     "lists.ListActivity.item": "A log of past list edits: history, not state.",
     "integrations.SourcePlaybackEvent.source_item": "The original source Item of a delivered play is immutable.",
     "integrations.PlaybackReferenceDecision.target_item": "The destination chosen in a historical user decision is immutable.",

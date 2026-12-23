@@ -79,7 +79,10 @@ from app.models.episode_runtimes import build_season_runtime_index
 from app.providers import rottentomatoes, services, tmdb
 from app.services import media_associations as association_service
 from app.services import metadata_resolution, opencritic_scores
-from app.services.metadata_fallback import stored_metadata_fallback
+from app.services.metadata_fallback import (
+    stored_metadata_fallback,
+    with_stored_book_details,
+)
 from app.services.metadata_fields import (
     apply_carousel_fields,
     apply_detail_selection,
@@ -1085,6 +1088,7 @@ def media_details(
         if isinstance(media_metadata, dict):
             media_metadata.update(Item.title_fields_from_metadata(media_metadata))
 
+    media_metadata = with_stored_book_details(media_metadata, detail_item)
     identity_media_metadata = media_metadata
     rt_metadata = media_metadata
 
