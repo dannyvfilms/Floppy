@@ -10,6 +10,7 @@ const defaultLabels = {
   nowPlaying: 'Now Playing',
   playing: 'Playing',
   paused: 'Paused',
+  saving: 'Saving to your library',
   stale: 'Last updated',
   pauseCheckIn: 'Pause',
   stopCheckIn: 'Stop',
@@ -104,7 +105,8 @@ export function PlaybackCard({ model, labels, palette, onOpenDetails, onPause, o
   const display = duration > 0
     ? `${formatClock(current)} / ${formatClock(duration)}`
     : formatClock(current);
-  const subtitle = [model?.episodeTitle, display].filter(Boolean).join(' · ');
+  const subtitle = [model?.episodeTitle, status === 'saving' ? text.saving : display]
+    .filter(Boolean).join(' · ');
   const hasControl = Boolean(model?.checkin && (onPause || onStop || onCancel));
   const cardModel = {
     shape: 'landscape',

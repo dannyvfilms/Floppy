@@ -36,11 +36,13 @@ test('routeCardHref opens detail and history links only', () => {
   assert.deepEqual(calls[2], ['Music', { artistId: 4, albumId: 9 }]);
 });
 
+const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 test('adjustProgressRequest addresses seasons and plain items', () => {
   const [path, options] = adjustProgressRequest(
     { mediaType: 'season', source: 'tmdb', mediaId: '1399', seasonNumber: 2 }, 'increase');
   assert.equal(path, '/api/v1/media/tv/tmdb/1399/2/progress/');
-  assert.deepEqual(options, { method: 'POST', body: { operation: 'increase' } });
+  assert.deepEqual(options, { method: 'POST', body: { operation: 'increase', timezone } });
   assert.equal(
     adjustProgressRequest({ mediaType: 'book', source: 'hardcover', mediaId: 'a b' }, 'decrease')[0],
     '/api/v1/media/book/hardcover/a%20b/progress/');
@@ -49,9 +51,9 @@ test('adjustProgressRequest addresses seasons and plain items', () => {
 test('adjustProgressRequest carries the press watch-operation id on increase only', () => {
   const identity = { mediaType: 'tv', source: 'tmdb', mediaId: '1399' };
   assert.deepEqual(adjustProgressRequest(identity, 'increase', 'op-1')[1],
-    { method: 'POST', body: { operation: 'increase', watch_operation_id: 'op-1' } });
+    { method: 'POST', body: { operation: 'increase', timezone, watch_operation_id: 'op-1' } });
   assert.deepEqual(adjustProgressRequest(identity, 'decrease', 'op-1')[1],
-    { method: 'POST', body: { operation: 'decrease' } });
+    { method: 'POST', body: { operation: 'decrease', timezone } });
   assert.match(makeWatchOperationId(),
     /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   assert.notEqual(makeWatchOperationId(), makeWatchOperationId());
