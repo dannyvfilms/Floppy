@@ -16,7 +16,7 @@ from django.utils import timezone
 from django.utils.http import RFC3986_SUBDELIMS, escape_leading_slashes
 from django.utils.text import slugify
 
-from app import helpers
+from app import backdrops, carousel, helpers
 from app.helpers import coerce_int as _coerce_int
 from app.metadata_utils import ANIME_SUPPLEMENT_GENRE, genre_list_has_name
 from app.models import Item, MediaTypes, Sources
@@ -814,7 +814,13 @@ def apply_playback_event(
                 effective_ts + PLAYBACK_SCROBBLE_FALLBACK_SECONDS
             )
 
-    if _state_matches(
+    if image:
+        # A caller can supply artwork for identities the provider resolver cannot map.
+        state["image"] = image
+        state["image_source"] = "primary"
+        state["image_explicit"] = True
+        state["image_resolved_at_ts"] = now_ts
+    elif _state_matches(
         existing_state,
         rating_key=rating_key,
         media_id=media_id,
@@ -831,15 +837,11 @@ def apply_playback_event(
     ):
         state["image"] = existing_state["image"]
         state["image_source"] = existing_state.get("image_source")
+        if existing_state.get("image_explicit"):
+            state["image_explicit"] = True
         state["image_resolved_at_ts"] = existing_state.get(
             "image_resolved_at_ts",
         )
-    elif image:
-        # The caller already resolved artwork (e.g. a MAL cour that the
-        # source-agnostic episode resolver below cannot look up).
-        state["image"] = image
-        state["image_source"] = "primary"
-        state["image_resolved_at_ts"] = now_ts
     else:
         # Runs in the webhook Celery worker, so provider calls are
         # allowed here; the request path only ever reads the result.
@@ -1281,6 +1283,7 @@ def _attach_resolved_image(state: dict) -> None:
         logger.debug("Live playback image resolution failed", exc_info=True)
         return
     if image:
+        state.pop("image_explicit", None)
         state["image"] = image
         state["image_source"] = image_source
         state["image_resolved_at_ts"] = _now_ts()
@@ -1289,13 +1292,29 @@ def _attach_resolved_image(state: dict) -> None:
 def resolve_state_image(user_id: int, slot: str | None = None) -> None:
     """Resolve and persist artwork for the cached playback state."""
     state = cache.get(_cache_key(user_id, slot))
-    if not state or state.get("image"):
+    if not state:
+        return
+    original = state.copy()
+    backdrop = _cached_playback_backdrop(state, _resolve_state_item(state))
+    if backdrop and backdrop == state.get("image"):
         return
     from app.providers.services import cached_provider_reads
 
-    with cached_provider_reads(enabled=bool(state.get("mapped_item_id"))):
-        _attach_resolved_image(state)
-    if state.get("image"):
+    if backdrop:
+        state.pop("image_explicit", None)
+        state.update(image=backdrop, image_source="primary", image_resolved_at_ts=_now_ts())
+    else:
+        with cached_provider_reads(enabled=bool(state.get("mapped_item_id"))):
+            _attach_resolved_image(state)
+        if not _cached_playback_backdrop(state, _resolve_state_item(state)):
+            # Warm through the shared backdrop cache on the worker. Publishing
+            # the new image also refreshes registered system surfaces.
+            item = _resolve_state_item(state) or state
+            if backdrop := backdrops.resolve_backdrop(item):
+                state.pop("image_explicit", None)
+                state.update(image=backdrop, image_source="primary", image_resolved_at_ts=_now_ts())
+    # A later playback event may have replaced the session while artwork loaded.
+    if state.get("image") != original.get("image") and cache.get(_cache_key(user_id, slot)) == original:
         set_user_playback_state(user_id, state, slot)
 
 
@@ -1332,6 +1351,79 @@ def _stored_episode_image_is_inherited(state_item):
     )
 
 
+def _cached_playback_backdrop(state, state_item, fields=None):
+    """Select landscape artwork for every Now Playing surface without network reads."""
+    fields = fields or {}
+    backdrop = fields.get("backdrop", {})
+    if backdrop.get("origin") == "manual":
+        # An empty manual value deliberately hides the backdrop.
+        return backdrop.get("value") or None
+
+    image = state.get("image")
+    stored_image = getattr(state_item, "image", None)
+    episode = state.get("media_type") == MediaTypes.EPISODE.value
+    episode_still = bool(
+        episode and state_item and state_item.media_type == MediaTypes.EPISODE.value
+        and helpers.has_real_image(stored_image) and not _stored_episode_image_is_inherited(state_item)
+    )
+    if state.get("image_explicit") and helpers.has_real_image(image) and (
+        image != stored_image or episode_still
+    ):
+        return image
+
+    if episode:
+        thumbnail = fields.get("episode_thumbnail", {})
+        if thumbnail.get("origin") in {"manual", "provider"} and helpers.has_real_image(thumbnail.get("value")):
+            return thumbnail["value"]
+        if episode_still and thumbnail.get("origin") != "manual":
+            return stored_image
+        if (state.get("source") or Sources.TMDB.value) == Sources.TMDB.value and thumbnail.get("origin") != "manual":
+            show_id = _resolve_show_media_id(state, state_item, Sources.TMDB.value)
+            season = _coerce_int(state.get("season_number"))
+            number = _coerce_int(state.get("episode_number"))
+            if show_id and season is not None and number is not None:
+                still = cache.get(f"{EPISODE_STILL_CACHE_PREFIX}:{show_id}:{season}:{number}")
+                if still and helpers.has_real_image(still[0]):
+                    return still[0]
+
+    if helpers.has_real_image(backdrop.get("value")):
+        return backdrop["value"]
+
+    source = state_item.source if state_item else state.get("source") or Sources.TMDB.value
+    media_type = state_item.media_type if state_item else state.get("media_type")
+    media_id = state_item.media_id if state_item else state.get("media_id")
+    if media_id and carousel.carousel_supported(media_type, source):
+        try:
+            gallery = carousel.resolve_carousel_media(
+                media_type, source, media_id, season_number=state.get("season_number"), cached_only=True,
+            )
+            if gallery:
+                hero = (gallery.get("hero") or {}).get("url") or (gallery.get("overview") or {}).get("url")
+                if helpers.has_real_image(hero):
+                    return hero
+        except Exception:
+            logger.debug("Unable to read cached playback gallery", exc_info=True)
+
+    if source == Sources.IGDB.value and media_type == MediaTypes.GAME.value:
+        from app.game_artwork import peek
+
+        artwork = peek(media_id) if media_id else None
+        if artwork and artwork["backdrop"]:
+            return artwork["backdrop"].url
+
+    cached = backdrops.cached_backdrop(state_item or {
+        "source": source, "media_type": media_type, "media_id": media_id,
+    })
+    if cached:
+        return cached
+
+    # Older cached states can contain resolved landscape art without an explicit marker.
+    # A stored item image is usually a portrait poster, except for episode stills.
+    if helpers.has_real_image(image) and (image != stored_image or episode_still):
+        return image
+    return None
+
+
 def _resolve_landscape_image(state, state_item):
     """Resolve a landscape image for the playback card.
 
@@ -1339,6 +1431,10 @@ def _resolve_landscape_image(state, state_item):
     shown on the media-details page) over the TV show backdrop.
     For movies: uses the TMDB movie backdrop.
     """
+    cached = _cached_playback_backdrop(state, state_item)
+    if cached:
+        return cached, "primary"
+
     media_type = state.get("media_type")
     source = state.get("source") or Sources.TMDB.value
 
@@ -1427,6 +1523,7 @@ def build_home_playback_card(user, slot: str | None = None) -> dict | None:
         return None
 
     from app import checkin
+    from app.services import metadata_fields
     from app.services.floppy_identity import identity_for_item
 
     control = checkin.card_control(user.id, state)
@@ -1437,12 +1534,16 @@ def build_home_playback_card(user, slot: str | None = None) -> dict | None:
         state, state_item
     )
 
-    # Request path: never call metadata providers here.  The image is
-    # resolved in the webhook Celery worker (apply_playback_event) and
-    # stored in the cached state; if it is missing, render a stored
-    # fallback and let a background task fill it in for a later poll.
-    image = state.get("image")
-    image_source = state.get("image_source") or "primary"
+    # Both Home and system surfaces use this landscape selection. Home can
+    # additionally display the stored poster while a backdrop is unavailable.
+    selection = (
+        metadata_fields.select_metadata_fields(state_item, user)
+        if state_item and identity_for_item(state_item) else None
+    )
+    fields = selection["field_selection"] if selection else {}
+    backdrop = _cached_playback_backdrop(state, state_item, fields)
+    image = backdrop
+    image_source = "primary" if backdrop else state.get("image_source") or "primary"
     if not image:
         if state_item and helpers.has_real_image(
             getattr(state_item, "image", None),
@@ -1450,6 +1551,8 @@ def build_home_playback_card(user, slot: str | None = None) -> dict | None:
             image, image_source = state_item.image, "primary"
         else:
             image, image_source = settings.IMG_NONE, "pending"
+    if (not backdrop and fields.get("backdrop", {}).get("origin") != "manual"
+            and (not state.get("image") or backdrops.backdrop_cache_key(state_item or state))):
         guard_key = f"{IMAGE_RESOLVE_GUARD_PREFIX}:{user.id}:{slot or ''}"
         if cache.add(guard_key, True, IMAGE_RESOLVE_GUARD_SECONDS):
             from app.tasks_interactive import resolve_playback_image
@@ -1497,6 +1600,7 @@ def build_home_playback_card(user, slot: str | None = None) -> dict | None:
         "episode_code": episode_code,
         "episode_title": episode_title,
         "image": image,
+        "backdrop": backdrop,
         "image_source": image_source,
         "status": status,
         "status_label": (

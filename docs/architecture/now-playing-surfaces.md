@@ -32,9 +32,16 @@ The app refreshes its detail and Home state after a system action and on return
 to the foreground. Other session types retain their existing Stop and Cancel
 actions unless the server offers additional actions.
 
-The system surface uses the viewer's selected media-details backdrop or the
-detail gallery's hero image. The separate title logo and the Home card's poster
-are excluded. A missing backdrop leaves the system placeholder visible.
+Home and system surfaces share the artwork selection in `live_playback`.
+The resolver honors the viewer's backdrop selection and explicit playback artwork,
+then episode stills, selected provider artwork, cached gallery heroes, stored game
+artwork and cached or archived backdrops. It reads only local data on the request
+path. Missing artwork can be warmed by the existing playback image task on the
+background queue. Updating the playback state refreshes registered surfaces.
+
+Home may display a stored poster as a fallback. System surfaces exclude that
+poster and the separate title logo. A missing backdrop leaves the system
+placeholder visible.
 
 ## iOS signing configurations
 

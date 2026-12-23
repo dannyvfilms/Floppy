@@ -2048,11 +2048,11 @@ CELERY_TASK_ROUTES = {
         "queue": "interactive",
         "priority": CELERY_TASK_PRIORITY_INTERACTIVE,
     },
-    # Fill-in artwork resolution for the home-page playback card; keeps the
-    # HTTP request path free of provider calls.
+    # Backdrop warming can call providers. Keep it off the interactive worker
+    # used for playback events and system-surface refreshes.
     "Resolve live playback image": {
-        "queue": "interactive",
-        "priority": CELERY_TASK_PRIORITY_INTERACTIVE,
+        "queue": "celery",
+        "priority": CELERY_TASK_PRIORITY_FOLLOWUP,
     },
     # Keeps the HTTP request path free of live Plex connection probing when
     # loading Integrations settings.
