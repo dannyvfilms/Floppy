@@ -22,6 +22,7 @@ import ListsScreen from './app/screens/ListsScreen';
 import SearchScreen from './app/screens/SearchScreen';
 import SettingsScreen from './app/screens/SettingsScreen';
 import ProgressScreen from './app/screens/ProgressScreen';
+import RatingsScreen from './app/screens/RatingsScreen';
 import StatisticsScreen from './app/screens/StatisticsScreen';
 import ShellSlot from './app/surfaces/ShellSlot';
 import NativeRoot from './app/surfaces/NativeRoot';
@@ -47,6 +48,7 @@ const STACK_SCREENS = {
   Lists: ListsScreen,
   History: HistoryScreen,
   Progress: ProgressScreen,
+  Ratings: RatingsScreen,
   Statistics: StatisticsScreen,
   Search: SearchScreen,
   ...EXTRA_SCREENS,
@@ -203,6 +205,7 @@ export default function App({ playbackSession }) {
     if (/^\/list\/[^/]+\/?$/.test(path) && item?.id) { navigate('ListDetail', { list: { id: item.id } }); return; }
     if (path.startsWith('/lists')) { navigate('Lists'); return; }
     if (path === '/progress' || path === '/progress/') { navigate('Progress'); return; }
+    if (path === '/ratings' || path === '/ratings/') { navigate('Ratings', { query: search }); return; }
     if (path.startsWith('/statistics')) { navigate('Statistics'); return; }
     if (path.startsWith('/tags')) { navigate('Tags'); return; }
     // Music artist/album detail pages map onto the Music screen; the album

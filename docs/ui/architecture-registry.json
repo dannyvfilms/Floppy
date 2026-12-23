@@ -2656,6 +2656,7 @@
         "GroupSection",
         "GroupSurface",
         "RowGroup",
+        "GroupColumns",
         "GroupedRow",
         "GroupedListRow",
         "ExpandableRow",
@@ -4724,6 +4725,121 @@
         }
       }
     },
+    "frontend/pages/RatingsPageView.jsx": {
+      "components": [
+        "RatingsPageView"
+      ],
+      "register": "RATING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1360x900 and 390x844 on a seeded local library: all three tabs, coverage, media type and TV level filters, light and dark themes. Screens inspected."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 simulator against the same local server: To Rate, My Ratings and Agreement in the light theme inspected. The Agreement media type menu was opened and used; the period and filter menus were not opened on device."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      },
+      "design": {
+        "families": [
+          "selection",
+          "media",
+          "rating"
+        ],
+        "kind": "composition",
+        "reuse": "PageHeading, StatisticsToolbar, Tabs, BreakdownCard, FilterBar toolbar, MediaCard grid, StatisticsSectionHeading with a ToolbarMenu chip, RowGroup, GroupColumns and Rail; no new control"
+      }
+    },
+    "frontend/ui/RatingComparison.jsx": {
+      "components": [
+        "RatingComparison",
+        "ForgetAnswer"
+      ],
+      "register": "RATING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1360, 1060 and 390 wide: arrow keys, poster and button answers, narrowing range, undo by question, result, Adjust."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 simulator: three answers by tapping posters, the result, Confirm saved to the server, and Undo."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      },
+      "design": {
+        "families": [
+          "action",
+          "media"
+        ],
+        "kind": "composition",
+        "reuse": "MediaCard for both titles and the result, Button for every answer, PageState when there is nothing to compare; no new control"
+      }
+    },
+    "frontend/ui/RatingSpread.jsx": {
+      "components": [
+        "RatingSpread"
+      ],
+      "register": "RATING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1360 and 390 wide, light and dark: 10 and 5 point scales, audiences and critics, hover readout, and the row scrolling on a phone."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 simulator: the charts, the row and picking a bar."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      },
+      "design": {
+        "families": [
+          "group"
+        ],
+        "kind": "composition",
+        "reuse": "RowGroup titles and frames the shared Statistics TrendBars chart; no new control"
+      }
+    },
+    "frontend/ui/RatingSession.jsx": {
+      "components": [
+        "RatingSession"
+      ],
+      "register": "RATING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium desktop and phone width: plain 10 and 5 point scales, a three-part custom scale, keyboard rating, skip, undo, a failed save with retry, and leaving with browser Back."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 simulator: plain and custom scale stars, Confirm and Undo saved to the server, and similar titles. The number wheel was not exercised on device."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      },
+      "design": {
+        "families": [
+          "rating",
+          "action",
+          "media",
+          "group"
+        ],
+        "kind": "composition",
+        "reuse": "RatingStars, RowGroup, NumberPickerRow, Tabs, Button, ArtworkImage, MediaCard and Rail; no new control"
+      }
+    },
     "frontend/pages/ProgressPageView.jsx": {
       "components": [
         "ProgressPageView"
@@ -6177,6 +6293,74 @@
         "android": {
           "status": "unverified",
           "evidence": "Installs the platform press-and-hold menu for the shared card. Android runtime not exercised."
+        }
+      }
+    },
+    "frontend/pages/useRatingsPage.js": {
+      "components": [
+        "useRatingsPage",
+        "ratingsRoute",
+        "stateFromRoute",
+        "listQuery"
+      ],
+      "register": "RATING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Exercised through RatingsPageView in Chromium, including restoring filters from the address."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Exercised through RatingsScreen in Expo Go."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
+    "frontend/pages/useRatingSession.js": {
+      "components": [
+        "useRatingSession"
+      ],
+      "register": "RATING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Exercised through RatingSession in Chromium: queue, save order, undo and retry."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Exercised through RatingsScreen in Expo Go: queue and save."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
+    "frontend/ui/ratingSessionModel.js": {
+      "components": [
+        "draftFor",
+        "draftBody",
+        "typeDigit",
+        "compareAnswer",
+        "compareSuggestion",
+        "nextOffset"
+      ],
+      "register": "RATING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "scripts/ratingSessionModel.test.mjs covers scale conversion, number keys, custom criteria, undo bodies, comparisons and paging."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "The same pure module; no platform code."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "The same pure module; no platform code."
         }
       }
     },
@@ -8672,6 +8856,10 @@
     "frontend/ui/mountProgressPage.jsx": {
       "register": "PROGRESS",
       "purpose": "Mount ProgressPageView on /progress over the Django heading, loading the list and season breakdowns from same-origin /api/v1 and opening shows by their detail URL."
+    },
+    "frontend/pages/mountRatingsPage.jsx": {
+      "register": "RATING",
+      "purpose": "Mount RatingsPageView on /ratings: same-origin transport, theme colours, filters in the address, number keys and browser Back for Rapid Rating."
     },
     "frontend/pages/mountManualEntry.jsx": {
       "register": "TRACKING",
