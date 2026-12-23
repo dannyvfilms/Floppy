@@ -3388,37 +3388,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         episode_number=None,
         library_media_type=None,
     ):
-        """Filter media objects based on parameters.
-
-        A show or season asked for without a library means the TV one, unless
-        the user only tracks it as grouped anime. The same show is one thing to
-        the person watching it, and clients do not always know its library.
-        """
-        args = (
-            user, media_id, media_type, source, season_number, episode_number,
-        )
-        queryset = self._filter_library_media(*args, library_media_type)
-        if library_media_type or media_type not in (
-            MediaTypes.TV.value,
-            MediaTypes.SEASON.value,
-            MediaTypes.EPISODE.value,
-        ):
-            return queryset
-        if queryset.exists():
-            return queryset
-        return self._filter_library_media(*args, MediaTypes.ANIME.value)
-
-    def _filter_library_media(
-        self,
-        user,
-        media_id,
-        media_type,
-        source,
-        season_number=None,
-        episode_number=None,
-        library_media_type=None,
-    ):
-        """Filter media objects within one library."""
+        """Filter media objects based on parameters."""
         if media_type == MediaTypes.ANIME.value and source in {
             Sources.TMDB.value,
             Sources.TVDB.value,

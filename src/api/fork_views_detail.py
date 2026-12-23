@@ -15,6 +15,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
+from api import fork_helpers
 from app import carousel, custom_metadata, favorites
 from app import models as app_models
 from app.activity_builders import (
@@ -1841,7 +1842,7 @@ class MediaRewatchView(MediaProgressCardView):
         tracked_type = (
             MediaTypes.SEASON.value if season_number is not None else media_type
         )
-        filters = app_models.BasicMedia.objects.filter_media(
+        filters = fork_helpers.viewer_media(
             request.user,
             media_id,
             tracked_type,
@@ -2021,10 +2022,9 @@ class MediaCheckInView(drf_views.APIView):
 
     def _phase(self, request, media_type, source, media_id):
         from app import checkin, checkin_session, helpers
-        from app.models import BasicMedia
         from app.services.completion import select_preferred_activity_entry
 
-        entries = BasicMedia.objects.filter_media_prefetch(
+        entries = fork_helpers.viewer_media_prefetch(
             request.user, media_id, media_type, source,
         )
         # Session types act on the entry the page shows and Check-in moves.
@@ -2263,7 +2263,7 @@ class MediaAnimeEpisodesView(drf_views.APIView):
             sort_child_dicts,
         )
         from app.metadata_sync_views import _build_flat_anime_episode_preview
-        from app.models import BasicMedia, Episode
+        from app.models import Episode
         from app.providers import services
         from app.services import metadata_resolution
         from users.appearance import resolved_detail_layouts
@@ -2329,7 +2329,7 @@ class MediaAnimeEpisodesView(drf_views.APIView):
                                "rating_season_id": row.get("rating_season_id") or rating.preview_rating_season}
         visible_content = resolved_detail_layouts(request.user.detail_page_layouts).get("series", {}).get("content", [])
         related = display_metadata.get("related") or {} if "related" in visible_content else {}
-        tracked = BasicMedia.objects.filter_media(request.user, media_id, media_type, source).exists()
+        tracked = fork_helpers.viewer_media(request.user, media_id, media_type, source).exists()
         token = request.auth
         can_write = not hasattr(token, "has_scope") or token.has_scope("watchlist:write")
         return Response({"pagination": {"total": total}, "load_more": load_more,
@@ -2529,7 +2529,6 @@ class MediaActivityTimelineView(drf_views.APIView):
         from django.utils import timezone
 
         from app import history_processor
-        from app.models import BasicMedia
         from users.templatetags.user_tags import user_datetime_format
 
         lookup_type = media_type
@@ -2538,7 +2537,7 @@ class MediaActivityTimelineView(drf_views.APIView):
                 MediaTypes.EPISODE.value if episode_number is not None else MediaTypes.SEASON.value
             )
         medias = list(
-            BasicMedia.objects.filter_media(
+            fork_helpers.viewer_media(
                 request.user, media_id, lookup_type, source,
                 season_number=season_number, episode_number=episode_number,
             ).order_by("created_at", "pk")
