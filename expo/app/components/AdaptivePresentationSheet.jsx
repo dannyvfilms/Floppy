@@ -49,7 +49,7 @@ const ghostToolbarPalette = palette => ({ ...palette, ghost: {
 // handling in the body, which is worse than requiring the explicit Cancel.
 export function AdaptivePresentationSheet({ children, title, subtitle, onClose, onRequestClose, titleColor = '#fff',
   subtitleColor = titleColor, snapPoints = ['half', 'full'],
-  railItems, railValue, onRailChange, onDismissed, hostNestedOverlays = true,
+  railItems, railValue, onRailChange, onDismissed, hostNestedOverlays = true, fillNestedOverlays = false,
   cancelLabel, primaryAction, actions, dismissGuarded = false, back, onDismiss: navigationDismiss, ...props }) {
   const insets = useSheetInsets();
   const railEdge = useNativeSheetClose(insets);
@@ -128,7 +128,7 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
           palette={{ ...ghostToolbarPalette(palette), ghost: { ...ghostToolbarPalette(palette).ghost, text: palette.accent || palette.text } }} /> : null}
       </View> : null}
       {/* Nested selectors must appear above the sheet, not behind its native controller. */}
-      <RailModalHost />
+      <RailModalHost fill={fillNestedOverlays} />
       {onDismissed ? <SheetDismissal onDismissed={onDismissed} /> : null}
     </View></RailModalProvider></SheetHost>
   </SheetContainer>;
@@ -138,11 +138,11 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
 // scroll view and need the full detent when a field takes focus; they pass
 // cancelLabel/primaryAction for the toolbar contract and dismissGuarded
 // while a dirty or pending draft must not be lost to a gesture.
-export function renderBrowseSheet({ open, title, subtitle, subtitleColor, onClose, onRequestClose, cancelLabel, primaryAction, dismissGuarded = false, back, children, editor = false }) {
+export function renderBrowseSheet({ open, title, subtitle, subtitleColor, onClose, onRequestClose, cancelLabel, primaryAction, dismissGuarded = false, back, children, editor = false, fillNestedOverlays = false }) {
   return <AdaptivePresentationSheet isPresented={open} title={title} subtitle={subtitle} subtitleColor={subtitleColor} titleColor={palette.text}
     containerColor={palette.sidebar} onClose={onClose} onRequestClose={onRequestClose}
     cancelLabel={cancelLabel} primaryAction={primaryAction} dismissGuarded={dismissGuarded} back={back}
-    snapPoints={editor ? ['full'] : ['half', 'full']}>
+    fillNestedOverlays={fillNestedOverlays} snapPoints={editor ? ['full'] : ['half', 'full']}>
     {editor ? children : <SheetBodyScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16, gap: 12 }}>
       {children}
     </SheetBodyScrollView>}

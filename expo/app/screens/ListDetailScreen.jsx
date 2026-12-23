@@ -1,8 +1,8 @@
 import { renderSelectRowPicker } from '../surfaces/SelectRowPicker';
 import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { useMobileGridLayout } from '../data/useMobileGridLayout';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Modal, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Keyboard, Linking, Modal, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Screen } from '../components/Screen';
 import { getActiveAuthSession } from '../data/authSession';
 import { getSidebarListPins, subscribeSidebarListPins, toggleSidebarListPin } from '../data/sidebarListPins';
@@ -284,7 +284,6 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
   const [activity, setActivity] = useState({ open: false, loading: false, error: '', entries: [] });
   const [recommendations, setRecommendations] = useState({ open: false, loading: false, error: '', entries: [] });
   const [addFlow, setAddFlow] = useState(null);
-  const searchPlace = useRef(0);
   const [preview, setPreview] = useState(null);
   const [confirmRemove, setConfirmRemove] = useState({ open: false, ids: [], busy: false, error: '' });
   const [tiers, setTiers] = useState([]);
@@ -838,7 +837,6 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
   }
 
   function openAddFlow(mode) {
-    searchPlace.current = 0;
     setAddFlow({ mode, ...SEARCH_IDLE });
     setPreview(null);
   }
@@ -849,7 +847,6 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
   }
 
   function updateAddFlow(patch) {
-    searchPlace.current = 0;
     setAddFlow(current => ({ ...current, page: 1, loadingMore: false, moreError: '', ...patch }));
   }
 
@@ -913,6 +910,8 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
   }, [transport, addFlow?.query, addFlow?.mediaType, addFlow?.page, addFlow?.attempt]);
 
   function selectSearchResult(result) {
+    // The preview fills the sheet, so the keyboard must not cover its buttons.
+    Keyboard.dismiss();
     const mode = addFlow?.mode || 'add';
     setPreview({
       mode,
@@ -1474,7 +1473,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
           onDelete={deleteList}
           onClose={() => setEditOpen(false)} /> : null}
 
-        {addFlow && !preview ? <ListItemSearch
+        {addFlow ? <ListItemSearch renderSheet={renderBrowseSheet}
           mode={addFlow.mode}
           listName={list.name}
           query={addFlow.query}
@@ -1485,24 +1484,23 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
           error={addFlow.error}
           loadingMore={addFlow.loadingMore}
           moreError={addFlow.moreError}
-          place={searchPlace}
           palette={palette}
           onQueryChange={changeAddQuery}
           onMediaTypeChange={value => updateAddFlow({ mediaType: value, page: 1, status: 'idle', results: [] })}
           onLoadMore={loadMoreResults}
           onRetryMore={retryMoreResults}
           onSelectResult={selectSearchResult}
-          onClose={closeAddFlow} /> : null}
-
-        {preview ? <ListItemPreview
-          open
-          mode={preview.mode}
-          media={resultPreviewModel(preview.result)}
-          alreadyInList={preview.alreadyInList}
-          alreadyRecommended={preview.alreadyRecommended}
-          palette={palette}
-          onConfirm={confirmPreview}
-          onClose={() => setPreview(null)} /> : null}
+          onClose={closeAddFlow}>
+          {preview ? <ListItemPreview
+            open
+            mode={preview.mode}
+            media={resultPreviewModel(preview.result)}
+            alreadyInList={preview.alreadyInList}
+            alreadyRecommended={preview.alreadyRecommended}
+            palette={palette}
+            onConfirm={confirmPreview}
+            onClose={() => setPreview(null)} /> : null}
+        </ListItemSearch> : null}
 
         {activity.open ? <DialogFrame
           title="Activity History"

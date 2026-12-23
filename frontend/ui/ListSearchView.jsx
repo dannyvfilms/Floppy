@@ -1,5 +1,4 @@
-import { Modal } from './Modal';
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Image,
   ScrollView,
@@ -40,7 +39,6 @@ const DEFAULT_LABELS = {
   recommendTitle: 'Recommend an Item',
   addSubtitle: 'Search for media to add directly to this list.',
   recommendSubtitle: 'Search for media to recommend adding to this list.',
-  close: 'Close search',
   search: 'Search',
   searchMovie: 'Search movies...',
   searchShow: 'Search shows...',
@@ -108,7 +106,8 @@ export function ListItemSearch({
   error,
   loadingMore = false,
   moreError = '',
-  place,
+  renderSheet,
+  children,
   labels: suppliedLabels,
   palette,
   onQueryChange,
@@ -120,9 +119,12 @@ export function ListItemSearch({
 }) {
   const colors = mergePalette(palette);
   const copy = mergeLabels(suppliedLabels);
-  const { width } = useWindowDimensions();
+  const screen = useWindowDimensions();
+  // The sheet is narrower than the window beside the Duo rail, so the cards fit the measured width.
+  const [sheetWidth, setSheetWidth] = useState(0);
+  const width = sheetWidth || screen.width - 32;
   const columns = width >= 920 ? 5 : width >= 720 ? 4 : width >= 520 ? 3 : 2;
-  const cardWidth = Math.min(170, Math.max(120, (width - 64 - (columns - 1) * 12) / columns));
+  const cardWidth = Math.min(170, Math.max(120, Math.floor((width - 32 - (columns - 1) * 12) / columns)));
   const placeholders = {
     movie: copy.searchMovie,
     tv: copy.searchShow,
@@ -135,32 +137,21 @@ export function ListItemSearch({
   // The next page loads just before the end scrolls in, like the library. A first page shorter than the
   // screen never scrolls, so its size counts too.
   const scroll = useRef({ offset: 0, view: 0, content: 0 });
-  // `place` is the caller's ref: a title's preview replaces this view, and Back returns to the same row.
-  const start = useRef({ x: 0, y: place?.current || 0 }).current;
   const measure = next => {
     Object.assign(scroll.current, next);
     const { offset, view, content } = scroll.current;
-    if (place && next.offset != null) place.current = next.offset;
     if (status === 'ready' && view && content && offset + view >= content - 200) onLoadMore?.();
   };
 
-  return <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-    <View style={[styles.overlay, { backgroundColor: colors.background }]}>
-      <View style={styles.screen}>
-        <View style={styles.header}>
-          <View style={styles.headingCopy}>
-            <Text role="heading" aria-level={1} style={[styles.title, { color: colors.text }]}>
-              {isRecommend ? copy.recommendTitle : copy.addTitle}
-            </Text>
-            <Text style={[styles.subtitle, { color: colors.textMuted }]}>{listName}</Text>
-            <Text style={[styles.subtitle, { color: colors.textMuted }]}>
-              {isRecommend ? copy.recommendSubtitle : copy.addSubtitle}
-            </Text>
-          </View>
-          <Button label={copy.close} tone="surface" onPress={onClose} palette={colors} />
-        </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}
-          contentOffset={start} scrollEventThrottle={100} onLayout={event => measure({ view: event.nativeEvent.layout.height })}
+  // The platform's sheet draws the title and close button. `children` is a title's preview, which opens above
+  // the results so that closing it returns to the same place.
+  return renderSheet({
+    open: true, editor: true, fillNestedOverlays: true, onClose,
+    title: isRecommend ? copy.recommendTitle : copy.addTitle,
+    subtitle: `${listName}\n${isRecommend ? copy.recommendSubtitle : copy.addSubtitle}`, subtitleColor: colors.textMuted,
+    children: <>
+        <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll} contentContainerStyle={styles.body}
+          scrollEventThrottle={100} onLayout={({ nativeEvent: { layout } }) => { setSheetWidth(layout.width); measure({ view: layout.height }); }}
           onContentSizeChange={(_, content) => measure({ content })}
           onScroll={event => measure({ offset: event.nativeEvent.contentOffset.y })}>
           <View style={styles.controls}>
@@ -204,9 +195,9 @@ export function ListItemSearch({
             <Button label={copy.retry} tone="surface" onPress={onRetryMore} palette={colors} />
           </View> : null}
         </ScrollView>
-      </View>
-    </View>
-  </Modal>;
+      {children}
+    </>,
+  });
 }
 
 function DetailRow({ label, value, colors }) {
@@ -302,12 +293,7 @@ export function ListItemPreview({
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1 },
-  screen: { flex: 1, paddingTop: 12 },
-  header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingBottom: 8 },
-  headingCopy: { flex: 1, minWidth: 0, gap: 2 },
-  title: { fontSize: 24, fontWeight: '700' },
-  subtitle: { fontSize: 12, lineHeight: 17 },
+  scroll: { flex: 1 },
   body: { paddingHorizontal: 16, paddingBottom: 32, gap: 14 },
   controls: { gap: 10 },
   searchField: { minWidth: 0 },
