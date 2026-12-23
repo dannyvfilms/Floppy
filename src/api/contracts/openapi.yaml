@@ -8772,6 +8772,9 @@ components:
       properties:
         consumption_id:
           type: integer
+        entry_type:
+          type: string
+          description: The record consumption_id belongs to, such as movie or movieplay.
         created:
           type: string
           format: date-time
@@ -8825,6 +8828,7 @@ components:
       - consumption_id
       - created
       - end_date
+      - entry_type
       - external_id
       - notes
       - progress
@@ -8841,6 +8845,9 @@ components:
       properties:
         consumption_id:
           type: integer
+        entry_type:
+          type: string
+          description: The record consumption_id belongs to, such as movie or movieplay.
         created:
           type: string
           format: date-time
@@ -8890,6 +8897,7 @@ components:
       - consumption_id
       - created
       - end_date
+      - entry_type
       - external_id
       - notes
       - progress
@@ -8956,6 +8964,9 @@ components:
           type: string
           description: ISO 8601 date or date-time accepted by this deployment.
           nullable: true
+        undated:
+          type: boolean
+          description: Record the watch without a date instead of now.
         status:
           oneOf:
           - type: integer
@@ -9031,6 +9042,9 @@ components:
           format: uuid
         played_at:
           type: string
+        undated:
+          type: boolean
+          description: 'Episodes only: record the watch without a date.'
         operation_id:
           type: string
           format: uuid
