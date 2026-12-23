@@ -44,6 +44,12 @@ test('a palette follows the theme and keeps what is its own', () => {
   assert.throws(() => themePalette(['nope']), /Unknown theme colour/);
 });
 
+test('text on an accent fill is the colour that goes with that fill', () => {
+  assert.equal(themePalette(['accentStrong', 'accentText']).accentText, theme.onAccentStrong);
+  assert.equal(themePalette(['accentText', 'accentStrong:accent']).accentText, theme.accentContrast);
+  assert.equal(themePalette(['accentStrong:accent', 'accentText:text']).accentText, theme.text);
+});
+
 // These draw their own picture, not the page: text over artwork, and the statistics charts' night-sky panels.
 const OWN_LOOK = new Set(['frontend/ui/ProgressShowCard.jsx', 'frontend/ui/StatisticsCharts.jsx', 'frontend/ui/StatisticsSections.jsx']);
 // statusTones.js pairs a pale and a dark text for the same status, picked by the card behind it.
