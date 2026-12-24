@@ -2122,6 +2122,8 @@ Statistics streak rankings: `frontend/ui/StatisticsInsights.jsx` (`Streak`, `Str
 - `expo/app/components/AdaptivePresentationSheet.jsx`: Android editor layout (left title, footer text buttons).
 - 2026-12-22 `frontend/ui/controls/Navigation.jsx` (`ScrollRow`, `Tabs`): a row appears already at its selected item; only choosing another item animates. `frontend/settings/mountSettingsView.jsx` keeps the scroll positions of the page content it moves into the settings frame.
 - 2026-12-23, Pocket Casts listening sittings (#2519): no component changed. History rows use the existing time-range line, and the provider copy now says listening is checked every 15 minutes (`users/provider_ui.py` view model for the shared provider page; `users/components/provider_import.html` server fallback, text only). Web and Expo read the same data; no carve-out. Follow-up: the History grid merges an episode's sittings for a day into one card (server projection), and History List rows (web `_history_feed_entry`, Expo `HistoryScreen` and `historyTransportCore`) show each sitting's time range and minutes (`HistoryRow` lets a podcast date line wrap to two lines, on web and Expo). Grid cards for sittings count "N sessions" (web card model and `history_card.html`, Expo captions); "plays" stays for completions. Web checked in Chromium; iOS and Android not yet run.
+- 2026-12-24 `frontend/settings/mountSettingsView.jsx` (every Settings page): the same adapter also brings a selected tab back into its row when the row scrolled while the frame was mounting (web only; browser verified, iOS and Android not affected and not checked).
+
 
 ## Toolbar system menu
 
