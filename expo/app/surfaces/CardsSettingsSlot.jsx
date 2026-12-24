@@ -45,7 +45,7 @@ const styles = StyleSheet.create({
 });
 
 function CardsForm({ transport, payload }) {
-  const { settingsPalette, buttonPalette } = useSettingsPalettes();
+  const { settingsPalette } = useSettingsPalettes();
   const [model, setModel] = useState(() => cardsFromPayload(payload));
   const [values, setValues] = useState(model.values);
   const [savedValues, setSavedValues] = useState(model.values);
@@ -67,7 +67,6 @@ function CardsForm({ transport, payload }) {
     onChange={setValues}
     onSave={save}
     palette={settingsPalette}
-    buttonPalette={buttonPalette}
     labels={{ footnote: 'Title language and book progress stay in Preferences.' }}
     renderPreview={({ type, saved }) => <CardPreview transport={transport} type={type} saved={saved} />}
   />;

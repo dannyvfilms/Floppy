@@ -113,8 +113,7 @@ export function ReviewPanel({ owner, status, onShare, onVisibilityChange, onSpoi
         <SettingsMenu icon={actionIcons.ellipsis} label={labels.more} closeLabel={labels.cancel} palette={palette}
           items={reviewMenuRows({ owner, busy, onShare, onVisibilityChange, onSpoilersChange, copy, labels,
             onRemove: () => setConfirming(true) })} />
-      </> : onShare ? <Button tone="surface" size="lg" icon={actionIcons.share} label={status || copy.share}
-        palette={palette} onPress={onShare} /> : null}
+      </> : onShare ? <Button tone="surface" size="lg" icon={actionIcons.share} label={status || copy.share} onPress={onShare} /> : null}
     </View>
     {error ? <Text accessibilityRole="alert" style={[styles.error, { color: palette.danger }]}>{error}</Text> : null}
     {owner ? <ConfirmDialog visible={confirming} title={labels.removeTitle} message={labels.removeMessage}

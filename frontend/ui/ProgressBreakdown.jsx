@@ -119,21 +119,15 @@ export function ProgressBreakdown({ model, palette, status = 'ready', cancelling
     {model?.runKey && onCancelRewatch
       ? <View style={styles.cancelRow}>
         <Button label={labels.cancelRewatch} pendingLabel={labels.cancelling} tone="ghost-danger"
-          busy={cancelling} disabled={cancelling} palette={colors}
+          busy={cancelling} disabled={cancelling}
           onPress={() => onCancelRewatch()} />
       </View>
       : null}
 
     {seasons.length > 1
       ? <View style={styles.controls}>
-        <Button label={labels.expandAll} tone="ghost" palette={{ ...colors, ghost: {
-          background: 'transparent', pressed: colors.surface, hovered: colors.surface,
-          text: colors.textMuted, border: 'transparent',
-        } }} onPress={() => setAll(true)} />
-        <Button label={labels.collapseAll} tone="ghost" palette={{ ...colors, ghost: {
-          background: 'transparent', pressed: colors.surface, hovered: colors.surface,
-          text: colors.textMuted, border: 'transparent',
-        } }} onPress={() => setAll(false)} />
+        <Button label={labels.expandAll} tone="text" onPress={() => setAll(true)} />
+        <Button label={labels.collapseAll} tone="text" onPress={() => setAll(false)} />
       </View>
       : null}
 

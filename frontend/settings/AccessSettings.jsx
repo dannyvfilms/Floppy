@@ -32,14 +32,6 @@ const defaultPalette = {
   focusStyle: {},
 };
 
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-  'ghost-danger': { background: 'transparent', pressed: 'rgba(220, 38, 38, 0.18)', hovered: 'rgba(220, 38, 38, 0.18)', text: '#f87171', border: 'transparent' },
-  focusStyle: {},
-};
-
 const defaultLabels = {
   accountTokenTitle: 'API Token',
   accountTokenBadge: 'Full access',
@@ -124,12 +116,10 @@ export function AccessTokenCard({
   error,
   success,
   palette = {},
-  buttonPalette = {},
   onCopy,
   onRegenerate,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const labels = { ...defaultLabels, ...suppliedLabels };
   const [confirming, setConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState('');
@@ -149,15 +139,15 @@ export function AccessTokenCard({
     {sessionRequired ? <Text style={[styles.copy, { color: colors.textMuted }]}>Sign in with your username and password to manage this.</Text> : <>
     <View style={[styles.secretRow, { backgroundColor: colors.surfaceDim || colors.surfaceStrong, borderColor: colors.border }, colors.pageCards && { borderWidth: 0, padding: 12 }]}>
       {tokenSlot || <Text style={[styles.secret, { color: colors.textSecondary }]}>{maskedToken}</Text>}
-      <Button label={labels.copy} tone="surface" onPress={onCopy} palette={buttons} />
+      <Button label={labels.copy} tone="surface" onPress={onCopy} />
     </View>
     <Text style={[styles.warning, { color: colors.warning }]}>{colors.pageCards ? 'Regenerating will invalidate the previous token' : 'Regenerating invalidates the previous token and every feed link that uses it.'}</Text>
     <StatusLine busy={busy} error={error} success={success} palette={colors} />
     <Button label={labels.regenerate} tone={colors.pageCards ? 'primary' : 'danger-solid'} busy={busy} disabled={busy}
-      onPress={() => { setConfirmError(''); setConfirming(true); }} palette={buttons} />
+      onPress={() => { setConfirmError(''); setConfirming(true); }} />
     <ConfirmDialog visible={confirming} title={labels.regenerateTitle} message={labels.regenerateCopy}
       warning="This cannot be undone." confirmLabel={labels.regenerate} busy={busy}
-      error={confirmError} palette={colors} buttonPalette={buttons}
+      error={confirmError} palette={colors}
       onCancel={() => setConfirming(false)} onConfirm={regenerate} />
     </>}
   </SettingsCard>;
@@ -171,13 +161,11 @@ export function AppTokensCard({
   error,
   success,
   palette = {},
-  buttonPalette = {},
   onCreate,
   onRevoke,
   onCopySecret,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const labels = { ...defaultLabels, ...(model.labels || {}) };
   const tokens = model.tokens || [];
   const scopes = model.scopes || [];
@@ -235,7 +223,7 @@ export function AppTokensCard({
       <Text style={[styles.copy, { color: colors.textMuted }]}>{labels.appTokenCopy}</Text>
       <View style={styles.secretRow}>
         {secretSlot || <Text style={[styles.secret, { color: colors.textSecondary }]}>{model.oneTimeSecret.preview || 'flp_new…'}</Text>}
-        <Button label={labels.copySecret} tone="surface" onPress={onCopySecret} palette={buttons} />
+        <Button label={labels.copySecret} tone="surface" onPress={onCopySecret} />
       </View>
     </View> : null}
     <StatusLine busy={busy} error={error} success={success} palette={colors} />
@@ -252,7 +240,7 @@ export function AppTokensCard({
           <ScopeChips scopes={token.scopes} palette={colors} />
         </View>
         <Button label={labels.revoke} tone="ghost-danger" disabled={Boolean(busy)}
-          onPress={() => { setConfirmError(''); setPending(token); }} palette={buttons} />
+          onPress={() => { setConfirmError(''); setPending(token); }} />
       </View>
     </View>) : <View style={[styles.empty, { borderColor: colors.border }, colors.pageCards && { borderWidth: 0, padding: 0, alignItems: 'flex-start' }]}>
       <Text style={[styles.copy, { color: colors.textMuted }, colors.pageCards && { fontSize: 14, lineHeight: 20 }]}>{labels.noAppTokens}</Text>
@@ -279,13 +267,13 @@ export function AppTokensCard({
       </View>)}</View>
       {formError ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{formError}</Text> : null}
       <Button label={creating ? labels.creatingToken : labels.createToken} busy={creating}
-        disabled={creating || Boolean(busy)} onPress={create} palette={buttons} />
+        disabled={creating || Boolean(busy)} onPress={create} />
       </View> : null}
     </View>}
     <ConfirmDialog visible={Boolean(pending)} title={labels.revokeTitle} message={labels.revokeCopy}
       warning={pending ? `${pending.name} stops working immediately.` : undefined}
       confirmLabel={labels.revoke} busy={Boolean(busy)} error={confirmError}
-      palette={colors} buttonPalette={buttons}
+      palette={colors}
       onCancel={() => setPending(null)} onConfirm={revoke} />
   </SettingsCard>;
 }
@@ -300,12 +288,10 @@ export function CatalogGrantsCard({
   error,
   success,
   palette = {},
-  buttonPalette = {},
   onCreate,
   onRevoke,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const labels = defaultLabels;
   const [name, setName] = useState('');
   const [allowPlaybackStart, setAllowPlaybackStart] = useState(true);
@@ -349,7 +335,7 @@ export function CatalogGrantsCard({
       <Text style={[styles.copy, { color: colors.textMuted }]}>Copy this credential before leaving this page.</Text>
       <View style={styles.secretRow}>
         {secretSlot}
-        <Button label={labels.copySecret} tone="surface" onPress={onCopySecret} palette={buttons} />
+        <Button label={labels.copySecret} tone="surface" onPress={onCopySecret} />
       </View>
     </View> : null}
     <StatusLine busy={busy} error={error} success={success} palette={colors} />
@@ -360,7 +346,7 @@ export function CatalogGrantsCard({
           <Text style={[styles.meta, { color: colors.textMuted }]}>{labels.created} {grant.createdAt} · {grant.lastUsedAt ? `${labels.lastUsed} ${grant.lastUsedAt}` : labels.neverUsed} · {grant.allowPlaybackStart ? 'Playback allowed' : labels.catalogsOnly}</Text>
         </View>
         <Button label={labels.revoke} tone="ghost-danger" disabled={busy}
-          onPress={() => { setConfirmError(''); setPending(grant); }} palette={buttons} />
+          onPress={() => { setConfirmError(''); setPending(grant); }} />
       </View>
     </View>) : <View style={[styles.empty, { borderColor: colors.border }]}>
       <Text style={[styles.copy, { color: colors.textMuted }]}>{labels.noGrants}</Text>
@@ -373,12 +359,12 @@ export function CatalogGrantsCard({
         onLabel="Playback allowed" palette={colors} onChange={setAllowPlaybackStart} />
       {formError ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{formError}</Text> : null}
       <Button label={creating ? labels.creatingInstall : labels.createInstall} busy={creating}
-        disabled={creating || Boolean(busy)} onPress={create} palette={buttons} />
+        disabled={creating || Boolean(busy)} onPress={create} />
     </View>}
     <ConfirmDialog visible={Boolean(pending)} title={labels.revokeTitle} message={labels.revokeCopy}
       warning={pending ? `${pending.name} stops working immediately.` : undefined}
       confirmLabel={labels.revoke} busy={Boolean(busy)} error={confirmError}
-      palette={colors} buttonPalette={buttons}
+      palette={colors}
       onCancel={() => setPending(null)} onConfirm={revoke} />
   </SettingsCard>;
 }
@@ -391,11 +377,9 @@ export function AuthorizedApplicationsCard({
   error,
   success,
   palette = {},
-  buttonPalette = {},
   onRevoke,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const labels = { ...defaultLabels, ...suppliedLabels };
   const [pending, setPending] = useState(null);
   const [confirmError, setConfirmError] = useState('');
@@ -429,7 +413,7 @@ export function AuthorizedApplicationsCard({
             label={scope.label} accessibilityLabel={`${scope.label}: ${scope.description || ''}`} palette={colors} />)}</View>
         </View>
         <Button label={labels.oauthRevoke} tone="ghost-danger" disabled={busy}
-          onPress={() => { setConfirmError(''); setPending(application); }} palette={buttons} />
+          onPress={() => { setConfirmError(''); setPending(application); }} />
       </View>
     </View>) : <View style={[styles.empty, { borderColor: colors.border }, separateHeader && { borderWidth: 0, padding: 24, alignItems: 'flex-start', backgroundColor: colors.surface }]}>
       <Text style={[styles.copy, { color: colors.textMuted }, separateHeader && { fontSize: 14, lineHeight: 20 }]}>{labels.noApplications}</Text>
@@ -437,7 +421,7 @@ export function AuthorizedApplicationsCard({
     <ConfirmDialog visible={Boolean(pending)} title={labels.oauthRevokeTitle} message={labels.oauthRevokeCopy}
       warning={pending ? `${pending.name} loses access immediately.` : undefined}
       confirmLabel={labels.oauthRevoke} busy={busy} error={confirmError}
-      palette={colors} buttonPalette={buttons}
+      palette={colors}
       onCancel={() => setPending(null)} onConfirm={revoke} />
   </>;
   return <View style={separateHeader ? { gap: 24 } : undefined}>

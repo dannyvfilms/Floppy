@@ -161,7 +161,7 @@ function UsernameAdder({ role, colors, labels, onAdd }) {
         borderColor: colors.border,
         backgroundColor: colors.surfaceStrong,
       }]} />
-    <Button label={labels.addByUsername} tone="surface" disabled={!name} onPress={add} palette={colors} />
+    <Button label={labels.addByUsername} tone="surface" disabled={!name} onPress={add} />
   </View>;
 }
 
@@ -187,7 +187,7 @@ function MemberRow({ member, colors, badges, copy, onRemove, onChangeRole, rende
           accessibilityLabel={roleName} triggerStyle={styles.roleTrigger}
           triggerTextStyle={[styles.roleTriggerText, { color: colors.textSecondary }]}
           onChange={event => onChangeRole?.(member.id, event.target.value)} />}
-      <Button label={copy.remove} tone="ghost-danger" onPress={() => onRemove?.(member.id)} palette={colors} />
+      <Button label={copy.remove} tone="ghost-danger" onPress={() => onRemove?.(member.id)} />
     </View>
   </GroupedRow>;
 }
@@ -343,19 +343,12 @@ export function ListForm({
   const title = isEdit ? copy.editTitle : copy.createTitle;
   const visibilityHelp = visibility === 'public' ? copy.publicHelp
     : visibility === 'unlisted' ? copy.unlistedHelp : copy.privateHelp;
-  // Fallback Dialog footer: a quiet Cancel beside the one full-width primary
-  // action, pinned by the Dialog's actions slot. The sheet path uses the
-  // editor toolbar instead (below), so no second action bar is rendered there.
-  const ghostPalette = { ...colors, ghost: {
-    background: 'transparent', pressed: colors.surfaceStrong, hovered: colors.surfaceStrong,
-    text: colors.textSecondary, border: colors.border,
-  } };
   const submitLabel = isEdit ? copy.submitEdit : copy.submitCreate;
   const footer = <View style={[styles.footer, { borderColor: colors.border }]}>
     <View style={styles.footerButton}><Button label={copy.cancel} tone="ghost" size="lg" width="full"
-      disabled={Boolean(pendingAction)} onPress={requestClose} palette={ghostPalette} /></View>
+      disabled={Boolean(pendingAction)} onPress={requestClose} /></View>
     <View style={styles.footerButton}><Button label={submitLabel} pendingLabel={copy.saving}
-      size="lg" width="full" busy={pendingAction === 'save'} disabled={Boolean(pendingAction)} onPress={submit} palette={colors} /></View>
+      size="lg" width="full" busy={pendingAction === 'save'} disabled={Boolean(pendingAction)} onPress={submit} /></View>
   </View>;
   // One confirmation mechanism for both hosts: ConfirmDialog renders through
   // the platform Modal, which registers with the sheet host when inside a
@@ -466,7 +459,7 @@ export function ListForm({
       <Button label={copy.delete} pendingLabel={copy.deleting} tone="ghost-danger"
         busy={pendingAction === 'delete'} disabled={!canDelete || Boolean(pendingAction)}
         accessibilityLabel={canDelete ? copy.delete : `${copy.delete} (${copy.owner} only)`}
-        onPress={() => setConfirmDelete(true)} palette={colors} />
+        onPress={() => setConfirmDelete(true)} />
     </View> : null}
   </View>;
   // Sheet path: the host toolbar carries Cancel (leading) and the one

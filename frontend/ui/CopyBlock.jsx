@@ -29,16 +29,6 @@ export function CopyBlock({
     if (result !== false) setCopied(true);
   }
 
-  const buttonPalette = {
-    surface: {
-      background: palette.surfaceStrong,
-      pressed: palette.surfaceMuted,
-      hovered: palette.surfaceMuted,
-      text: palette.text,
-      border: palette.border,
-    },
-    focusStyle: palette.focusStyle,
-  };
 
   return <View style={styles.wrap} testID={testID}>
     {label ? <Text style={[styles.label, { color: palette.textSecondary }]}>{label}</Text> : null}
@@ -50,7 +40,7 @@ export function CopyBlock({
     </View>
     {onCopy ? <View style={styles.actions}>
       <Button label={copied ? copiedLabel : copyLabel} tone="surface" onPress={copy}
-        accessibilityLabel={copied ? copiedLabel : copyLabel} palette={buttonPalette} />
+        accessibilityLabel={copied ? copiedLabel : copyLabel} />
     </View> : null}
   </View>;
 }

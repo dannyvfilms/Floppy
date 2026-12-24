@@ -167,17 +167,17 @@ function TierEditor({ editing, error, colors, copy, onChange, onShift, onDelete,
     {!editing.isNew ? <View style={styles.dialogActions}>
       <Button label={copy.moveUp} tone="surface"
         disabled={editing.tiers[0]?.id === editing.id}
-        onPress={() => onShift(-1)} palette={colors} />
+        onPress={() => onShift(-1)} />
       <Button label={copy.moveDown} tone="surface"
         disabled={editing.tiers[editing.tiers.length - 1]?.id === editing.id}
-        onPress={() => onShift(1)} palette={colors} />
+        onPress={() => onShift(1)} />
     </View> : null}
     <FormError message={otherError} palette={colors} />
     <View style={styles.dialogActions}>
       {!editing.isNew ? <Button label={copy.deleteTier} tone="danger-solid"
-        onPress={onDelete} palette={colors} /> : null}
-      <Button label={copy.save} tone="primary" onPress={onSave} palette={colors} />
-      <Button label={copy.cancel} tone="surface" onPress={onClose} palette={colors} />
+        onPress={onDelete} /> : null}
+      <Button label={copy.save} tone="primary" onPress={onSave} />
+      <Button label={copy.cancel} tone="surface" onPress={onClose} />
     </View>
   </MediaCardActionHost>;
 }
@@ -214,8 +214,8 @@ function TierMove({ moving, tiers, colors, copy, onMoveTo, onReorder, onClose })
       </Pressable>
     </View>
     <View style={styles.dialogActions}>
-      <Button label={copy.earlier} tone="surface" onPress={() => onReorder('up')} palette={colors} />
-      <Button label={copy.later} tone="surface" onPress={() => onReorder('down')} palette={colors} />
+      <Button label={copy.earlier} tone="surface" onPress={() => onReorder('up')} />
+      <Button label={copy.later} tone="surface" onPress={() => onReorder('down')} />
     </View>
   </MediaCardActionHost>;
 }
@@ -429,15 +429,15 @@ export function TierBoard({
 
     <View style={styles.boardActions}>
       {canEdit && resolvedTiers.length < maxTiers ? <Button label={copy.addTier} tone="surface"
-        onPress={openAdd} palette={colors} /> : null}
+        onPress={openAdd} /> : null}
       {canEdit && canFill && unranked.length > 0 ? <Button label={copy.fillFromRatings}
-        tone="surface" onPress={fill} palette={colors} /> : null}
-      {onExport ? <Button label={copy.exportImage} tone="surface" onPress={onExport} palette={colors} /> : null}
+        tone="surface" onPress={fill} /> : null}
+      {onExport ? <Button label={copy.exportImage} tone="surface" onPress={onExport} /> : null}
     </View>
 
     {shownNotice ? <View style={styles.noticeRow}>
       <Text style={[styles.notice, { color: colors.textMuted }]}>{shownNotice}</Text>
-      {undoAvailable ? <Button label={copy.undo} tone="surface" onPress={undoFill} palette={colors} /> : null}
+      {undoAvailable ? <Button label={copy.undo} tone="surface" onPress={undoFill} /> : null}
     </View> : null}
 
     <View style={[styles.unranked, { backgroundColor: colors.surface, borderColor: colors.border }]}>

@@ -54,7 +54,7 @@ function resolveSlot(slot, context) {
  *
  * `slots` may hold plain React nodes or `(context) => node` callbacks for the
  * `connection`, `import`, `activity` and `metadata` tabs. The callback context
- * is `{ model, draft, t, palette, buttonPalette, renderIcon, onSubmit,
+ * is `{ model, draft, t, palette, renderIcon, onSubmit,
  * onOpenUrl, onNavigate }`. A required body is only rendered when the server
  * owns it (`contentOwner === 'react'`); server-owned bodies stay outside this
  * root.
@@ -65,7 +65,6 @@ export function ProviderPageView({
   slots,
   labels,
   palette,
-  buttonPalette,
   renderIcon,
   onOpenUrl,
   onSubmit,
@@ -80,7 +79,6 @@ export function ProviderPageView({
     onSubmit={onSubmit}
     onNavigate={onNavigate}
     palette={colors}
-    buttonPalette={buttonPalette}
     renderIcon={renderIcon}
   >
     <ProviderPageBody model={model} draft={draft} slots={slots} colors={colors} />
@@ -121,7 +119,7 @@ function MediaTags({ media, colors }) {
 }
 
 function ProviderPageBody({ model, draft, slots, colors }) {
-  const { t, onOpenUrl, onNavigate, buttonPalette, renderIcon, onSubmit } = useProvider();
+  const { t, onOpenUrl, onNavigate, renderIcon, onSubmit } = useProvider();
   const serverOwned = model.contentOwner === 'server';
   const provider = model.provider || {};
   const media = provider.media || [];
@@ -174,7 +172,6 @@ function ProviderPageBody({ model, draft, slots, colors }) {
         draft,
         t,
         palette: colors,
-        buttonPalette,
         renderIcon,
         onSubmit,
         onOpenUrl,

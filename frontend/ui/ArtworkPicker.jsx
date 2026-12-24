@@ -25,12 +25,6 @@ const defaultPalette = {
   danger: '#ef4444',
   radius: 8,
   radiusSmall: 6,
-  button: {
-    radius: 6,
-    primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-    surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-    focusStyle: {},
-  },
 };
 
 const defaultLabels = {
@@ -226,9 +220,9 @@ export function ArtworkPicker({
     {error ? <Text accessibilityLiveRegion="polite" role="alert" style={[styles.error, { color: palette.danger }]}>{error}</Text> : null}
 
     {selected && !currentSelected ? <View style={styles.actions}>
-      <Button label={copy.cancel} tone="surface" onPress={onReset} palette={palette.button} />
+      <Button label={copy.cancel} tone="surface" onPress={onReset} />
       <Button label={saving ? copy.saving : copy.save} busy={saving} disabled={saving}
-        onPress={onSave} palette={palette.button} />
+        onPress={onSave} />
     </View> : null}
   </View>;
 }
