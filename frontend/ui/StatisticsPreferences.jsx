@@ -16,8 +16,6 @@ const FIELDS = [
     short: { hours_minutes: 'Hours, minutes', long_units: 'Days, hours' } },
   { key: 'week_start_day', label: 'Week Start Day', icon: 'calendar',
     options: { monday: 'Monday', sunday: 'Sunday' } },
-  { key: 'rating_scale', label: 'Rating Scale', icon: 'star',
-    options: { 10: '1-10 stars', 5: '1-5 stars', 0: 'Disabled' } },
 ];
 
 const ANIME_FIELD = { key: 'stats_split_tv_anime', label: 'Anime Statistics', icon: 'monitor',

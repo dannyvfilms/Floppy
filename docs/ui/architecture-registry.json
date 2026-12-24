@@ -5142,6 +5142,50 @@
   },
   "legacy": {},
   "logic": {
+    "frontend/ui/ratingPrecision.js": {
+      "components": [
+        "setRatingDecimals",
+        "useRatingDecimals"
+      ],
+      "register": "RATING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "The web resolves ratingPrecision.web.js instead."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 Pro simulator: whole and decimal star presets picked 8 and 7.4 from the same tap (2026-12-24)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
+    "frontend/pages/useRatingSettings.js": {
+      "components": [
+        "useRatingSettings",
+        "ratingPresets",
+        "selectedScale",
+        "scalePatch"
+      ],
+      "register": "RATING",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium: the Ratings gear switched presets and opened the custom scale editor (2026-12-24)."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iOS simulator: the Ratings gear menu switched presets (2026-12-24)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
     "frontend/ui/historyRecycling.js": {
       "components": [
         "ROWS_PER_BLOCK",
@@ -6690,6 +6734,52 @@
     }
   },
   "platform": {
+    "frontend/ui/ratingPrecision.web.js": {
+      "kind": "adapter",
+      "register": "RATING",
+      "components": [
+        "setRatingDecimals",
+        "useRatingDecimals"
+      ],
+      "purpose": "Read and write star precision on the Django page's html element, so separately mounted bundles agree.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium: whole and decimal presets changed star picking without a reload (2026-12-24)."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on iOS."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on Android."
+        }
+      }
+    },
+    "frontend/ui/ratingPrecision.native.js": {
+      "kind": "adapter",
+      "register": "RATING",
+      "components": [
+        "setRatingDecimals",
+        "useRatingDecimals"
+      ],
+      "purpose": "Hold star precision in memory on iOS and Android.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on the web."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 Pro simulator: whole and decimal star presets picked 8 and 7.4 from the same tap (2026-12-24)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
     "frontend/ui/systemConfirm.web.js": {
       "kind": "adapter",
       "register": "REVIEWS",
@@ -9103,10 +9193,6 @@
     "frontend/pages/mountManualEntry.jsx": {
       "register": "TRACKING",
       "purpose": "Mount the shared ManualEntryView on /create: the signed-in cookie session and CSRF token supply the same search transport the native app uses, so parent search, options and saving behave identically."
-    },
-    "frontend/ui/mountRatingScaleEditor.jsx": {
-      "register": "RATING",
-      "purpose": "Opens the shared rating scale editor from the Preferences Rating Scale menu and saves through /api/v1/user/rating-scales/."
     }
   }
 }

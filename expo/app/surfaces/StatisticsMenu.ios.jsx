@@ -10,7 +10,7 @@ import {
   contentShape, fixedSize, frame, lineLimit, menuActionDismissBehavior, menuIndicator, menuOrder, padding, pickerStyle, shapes, tag,
 } from '@expo/ui/swift-ui/modifiers';
 
-const symbols = { calendar: 'calendar', funnel: 'line.3.horizontal.decrease' };
+const symbols = { calendar: 'calendar', funnel: 'line.3.horizontal.decrease', settings: 'gearshape' };
 const quickRanges = new Set(['Last 7 Days', 'This Month', 'This Year']);
 
 function groupRanges(items) {

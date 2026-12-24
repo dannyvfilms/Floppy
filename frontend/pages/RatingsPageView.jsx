@@ -12,6 +12,7 @@ import { StatisticsToolbar, ToolbarMenu } from '../ui/StatisticsToolbar';
 import { TextField } from '../ui/TextField';
 import { ratingCardModel } from '../ui/cardModels';
 import { Tabs } from '../ui/controls/Navigation';
+import { RatingScaleEditor } from '../ui/RatingScaleEditor';
 import { libraryGridLayout } from '../ui/mediaCardSizing';
 import { scoreLabel, toDisplay } from '../ui/ratingSessionModel';
 import { PageHeading, PageState } from './PageChrome';
@@ -27,7 +28,10 @@ export const ratingsPageLabels = {
   search: 'Search your ratings',
   allTime: 'Show all time',
   off: 'Ratings are turned off',
-  offBody: 'Turn them on in Preferences to use this page.',
+  offBody: 'Choose a rating scale in the settings to use this page.',
+  settings: 'Rating settings',
+  createScale: 'Create rating scale',
+  editScale: 'Edit rating scale',
 };
 const filterLabels = { filters: 'Filters', status: 'Status', allStatuses: 'Status', statuses: 'Statuses', sort: 'Sort' };
 const toolbarLabels = { refresh: 'Refresh ratings', refreshing: 'Refreshing ratings' };
@@ -211,7 +215,7 @@ function Agreement({ page, palette, text, Rail, Menu = ToolbarMenu }) {
 // supplies the transport, theme, navigation and any keyboard.
 export function RatingsPageView({
   page, session, labels, palette = {}, mobileGridLayout, Menu, Rail = SharedRail, renderWheel, renderStar,
-  onOpenTitle, newTab, keyboardHint, style, testID,
+  onOpenTitle, newTab, keyboardHint, style, testID, settings, renderSheet,
 }) {
   const text = { ...ratingsPageLabels, ...labels };
   if (session) {
@@ -221,25 +225,35 @@ export function RatingsPageView({
     </View>;
   }
   const { tab, list, scale } = page;
+  // Ratings switched off keeps the toolbar, so its gear can switch them back on.
+  const off = Boolean(scale && !scale.enabled);
   const canStart = tab !== 'agreement' && list.rows.length > 0 && Boolean(scale);
-  if (scale && !scale.enabled) {
-    return <View style={[styles.root, style]} testID={testID}>
-      <PageHeading title={text.title} palette={palette} />
-      <PageState state="empty" palette={palette} empty={{ title: text.off, body: text.offBody }} />
-    </View>;
-  }
+  const gear = settings?.ready ? { accessibilityLabel: text.settings, items: [
+    ...settings.options.map(option => ({ value: option.value, label: option.label, checked: option.value === settings.selected,
+      onPress: () => settings.select(option.value) })),
+    { value: 'create', label: text.createScale, onPress: settings.create },
+    ...(settings.edit ? [{ value: 'edit', label: text.editScale, onPress: settings.edit }] : []),
+  ] } : null;
+  const editor = settings ? <>
+    {settings.error ? <Text accessibilityRole="alert" style={{ color: palette.danger }}>{settings.error}</Text> : null}
+    <RatingScaleEditor {...settings.editor} palette={{ ...palette, surfaceDim: palette.background }}
+      renderSheet={renderSheet} renderWheel={renderWheel} />
+  </> : null;
   return <View style={[styles.root, style]} testID={testID}>
     <PageHeading title={text.title} palette={palette}
-      actions={tab !== 'agreement' ? [['compare', text.compare, 'surface'], ['direct', tab === 'mine' ? text.rerate : text.start, 'primary']]
+      actions={tab !== 'agreement' && !off ? [['compare', text.compare, 'surface'], ['direct', tab === 'mine' ? text.rerate : text.start, 'primary']]
         .map(([mode, label, tone]) => <Button key={mode} label={label} tone={tone} size="lg"
           disabled={!canStart} onPress={() => page.startSession(0, mode)} />) : null} />
     <StatisticsToolbar model={page.toolbar} labels={toolbarLabels} palette={palette} Menu={Menu}
-      onChangeRange={page.changeRange} onChangeMediaTypes={page.changeMediaTypes} onRefresh={page.refresh} />
-    <Tabs label={text.title} items={ratingTabs} selected={tab} onSelect={page.setTab} palette={palette} />
-    {page.coverageFailed ? <PageState state="error" palette={palette} onRetry={page.refresh}
-      error={{ title: 'Your rating coverage could not load', body: 'Please try again.' }} /> : null}
-    {tab === 'agreement' ? <Agreement page={page} palette={palette} text={text} Rail={Rail} Menu={Menu} />
-      : <Titles page={page} palette={palette} text={text} mobileGridLayout={mobileGridLayout} />}
+      onChangeRange={page.changeRange} onChangeMediaTypes={page.changeMediaTypes} onRefresh={page.refresh} settings={gear} />
+    {editor}
+    {off ? <PageState state="empty" palette={palette} empty={{ title: text.off, body: text.offBody }} /> : <>
+      <Tabs label={text.title} items={ratingTabs} selected={tab} onSelect={page.setTab} palette={palette} />
+      {page.coverageFailed ? <PageState state="error" palette={palette} onRetry={page.refresh}
+        error={{ title: 'Your rating coverage could not load', body: 'Please try again.' }} /> : null}
+      {tab === 'agreement' ? <Agreement page={page} palette={palette} text={text} Rail={Rail} Menu={Menu} />
+        : <Titles page={page} palette={palette} text={text} mobileGridLayout={mobileGridLayout} />}
+    </>}
   </View>;
 }
 

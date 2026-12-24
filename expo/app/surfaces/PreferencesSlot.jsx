@@ -8,10 +8,6 @@ import SettingsLoadState from './SettingsLoadState';
 import { useSettingsPalettes } from './settingsPalettes';
 import { useSettingsResource } from './useSettingsResource';
 import SettingsSaveBar from './SettingsSaveBar';
-import { RatingScaleEditor } from '../../../frontend/ui/RatingScaleEditor';
-import { draftFromScale, draftPayload, newDraft } from '../../../frontend/ui/ratingScaleModel';
-import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
-import { renderNumberWheel } from './TrackDatePanels';
 
 export const surface = {
   id: 'SET-PREFERENCES',
@@ -141,14 +137,6 @@ const baseSections = [
         help: 'Show recommendations on detail pages.', offLabel: 'Disabled - hide recommendations', onLabel: 'Enabled - show recommendations',
       },
       {
-        name: 'rating_scale', label: 'Rating Scale', help: 'Choose a rating scale, or turn ratings off.', type: 'select',
-        options: [
-          { value: '10', label: '1-10 stars' },
-          { value: '5', label: '1-5 stars' },
-          { value: '0', label: 'Disabled' },
-        ],
-      },
-      {
         name: 'quick_season_update_mobile', label: 'Home Buttons', help: 'Home card actions.', type: 'select',
         options: [
           { value: 'none', label: 'None' },
@@ -243,9 +231,7 @@ function pairsToOptions(pairs) {
   return (pairs || []).map(([value, label]) => ({ value, label }));
 }
 
-const CREATE_SCALE = '__create_rating_scale__';
-
-function buildSections(meta, lists, current, ratingScales = [], editScale = () => {}) {
+function buildSections(meta, lists, current) {
   const choices = meta.choices || {};
   const themeOptions = THEME_OPTIONS.some(option => option.value === current.theme)
     ? THEME_OPTIONS
@@ -254,14 +240,6 @@ function buildSections(meta, lists, current, ratingScales = [], editScale = () =
     ...section,
     fields: section.fields.map(field => {
       if (field.name === 'theme') return { ...field, options: themeOptions };
-      if (field.name === 'rating_scale') {
-        // The built-in scales, then the viewer's own, then the action that creates another.
-        const chosen = ratingScales.find(scale => `custom:${scale.id}` === current.rating_scale);
-        return { ...field,
-          options: [...field.options, ...ratingScales.map(scale => ({ value: `custom:${scale.id}`, label: scale.name })),
-            { value: CREATE_SCALE, label: 'Create Rating Scale' }],
-          footerAction: chosen ? { label: 'Edit Rating Scale', onPress: () => editScale(chosen) } : null };
-      }
       if (field.name === 'watch_provider_region') return { ...field, placeholder: 'Disabled', options: pairsToOptions(lists.watch_provider_region) };
       if (field.name === 'metadata_language') return { ...field, options: pairsToOptions(lists.metadata_language) };
       if (field.name === 'ui_language') return { ...field, options: matchServerChoices(uiLanguages, choices.ui_language) };
@@ -313,59 +291,14 @@ function PreferencesForm({ transport, payload, lists, reload, onOpenCards }) {
     }
   }
 
-  const [scales, setScales] = useState(meta.ratingScales);
-  const [draft, setDraft] = useState(null);
-  // Distinct pending states so the editor never shows a save in flight while
-  // a delete runs (or the other way round).
-  const [scalePendingAction, setScalePendingAction] = useState(null);
-  const [scaleError, setScaleError] = useState('');
-
-  // The editor saves on its own (a scale is its own record), then the menu selects what was saved.
-  async function saveScale(next) {
-    setScalePendingAction('save');
-    setScaleError('');
-    try {
-      const saved = await transport.saveRatingScale({ id: next.id, scale: draftPayload(next) });
-      const list = await transport.loadRatingScales();
-      setScales(list.results);
-      if (!next.id) setValues(current => ({ ...current, rating_scale: `custom:${saved.id}` }));
-      setDraft(null);
-    } catch (cause) {
-      setScaleError(cause?.message || 'The rating scale could not be saved.');
-    } finally {
-      setScalePendingAction(null);
-    }
-  }
-
-  async function deleteScale() {
-    setScalePendingAction('delete');
-    try {
-      await transport.deleteRatingScale({ id: draft.id });
-      const list = await transport.loadRatingScales();
-      setScales(list.results);
-      setValues(current => (current.rating_scale === `custom:${draft.id}` ? { ...current, rating_scale: '10' } : current));
-      setDraft(null);
-    } catch (cause) {
-      setScaleError(cause?.message || 'The rating scale could not be deleted.');
-    } finally {
-      setScalePendingAction(null);
-    }
-  }
-
   return <>
-    <RatingScaleEditor open={Boolean(draft)} draft={draft} onChange={setDraft} onSave={saveScale}
-      onDelete={deleteScale} onClose={() => setDraft(null)} pendingAction={scalePendingAction} error={scaleError}
-      palette={settingsPalette} renderSheet={renderBrowseSheet} renderWheel={renderNumberWheel} />
     <SettingsPreferencesView
     heading={false}
     SaveBar={SettingsSaveBar}
-    sections={buildSections(meta, lists, values, scales, scale => { setScaleError(''); setDraft(draftFromScale(scale)); })}
+    sections={buildSections(meta, lists, values)}
     values={values}
     initialValues={savedValues}
-    onChange={(name, value) => {
-      if (value === CREATE_SCALE) { setScaleError(''); setDraft(newDraft()); return; }
-      setValues(current => ({ ...current, [name]: value }));
-    }}
+    onChange={(name, value) => setValues(current => ({ ...current, [name]: value }))}
     onSave={save}
     validate={validate}
     formError={formError}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { setRatingDecimals } from '../ui/ratingPrecision';
 import { fromDisplay } from '../ui/ratingSessionModel';
 
 // Loading and view state for the Ratings page, shared by web and Expo. The
@@ -151,6 +152,7 @@ export function useRatingsPage({ request, initial }) {
 
   const scale = coverage?.scale || null;
   const listTab = tab === 'agreement' ? null : tab;
+  useEffect(() => { if (scale) setRatingDecimals(scale.decimals); }, [scale]);
   const scoped = JSON.stringify(scopeQuery(scope));
   // A score filter needs to know the scale before it can be turned into stored scores.
   const waiting = tab === 'mine' && filters.mine.fields.score && !scale && !coverage?.failed;

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { RatingsPageView } from './RatingsPageView';
+import { useRatingSettings } from './useRatingSettings';
 import { useRatingsPage } from './useRatingsPage';
 import { useRatingSession } from './useRatingSession';
 import { usePalette } from '../ui/ProgressDetailTheme.web';
@@ -65,7 +66,7 @@ function handleKey(event, state) {
     return true;
   }
   if (value === '') return false;
-  if (key === '.') { write(toggleHalf(criterion, value)); return true; }
+  if (key === '.' && (state.scale.custom || state.scale.decimals)) { write(toggleHalf(criterion, value)); return true; }
   if (key === 'ArrowRight' || key === 'ArrowLeft') {
     write(clampValue(criterion, Number(value) + (key === 'ArrowRight' ? 0.5 : -0.5)));
     return true;
@@ -124,7 +125,7 @@ function Session({ page, request, palette }) {
     };
   }, []);
 
-  const hint = state.mode === 'compare' ? state.compare.status === 'done' ? RESULT_HINT : COMPARE_HINT : state.scale.custom ? CRITERIA_HINT : DIRECT_HINT;
+  const hint = state.mode === 'compare' ? state.compare.status === 'done' ? RESULT_HINT : COMPARE_HINT : state.scale.custom ? CRITERIA_HINT : state.scale.decimals ? DIRECT_HINT : DIRECT_HINT.replace(' . adds a half,', '');
   return <RatingsPageView page={page} session={state} palette={palette} renderStar={RatingStarIcon} onOpenTitle={open} newTab
     keyboardHint={keyboard ? hint : undefined} testID="ratings-page" />;
 }
@@ -134,13 +135,14 @@ function RatingsPageAdapter({ csrfToken }) {
   const mobileGridLayout = useMobileGridLayout();
   const request = useMemo(() => createWebRequest({ csrfToken }), [csrfToken]);
   const page = useRatingsPage({ request, initial: useMemo(() => Object.fromEntries(new URLSearchParams(window.location.search)), []) });
+  const settings = useRatingSettings({ request, onChange: page.refresh });
   const search = new URLSearchParams(page.route).toString();
   useEffect(() => {
     if (page.session) return;
     window.history.replaceState(window.history.state, '', `${window.location.pathname}${search ? `?${search}` : ''}`);
   }, [search, page.session]);
   return page.session ? <Session page={page} request={request} palette={palette} />
-    : <RatingsPageView page={page} palette={palette} mobileGridLayout={mobileGridLayout} testID="ratings-page" />;
+    : <RatingsPageView page={page} settings={settings} palette={palette} mobileGridLayout={mobileGridLayout} testID="ratings-page" />;
 }
 
 export function mountRatingsPage(host, props = {}) {

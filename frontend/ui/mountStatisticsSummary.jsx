@@ -127,7 +127,6 @@ function PreferencesAdapter({ host }) {
   const values = useMemo(() => ({
     duration_format: host.dataset.durationFormat,
     week_start_day: host.dataset.weekStartDay,
-    rating_scale: host.dataset.ratingScale,
     stats_split_tv_anime: host.dataset.animeSplit === 'true',
   }), [host]);
   const translate = window.gettext || (message => message);

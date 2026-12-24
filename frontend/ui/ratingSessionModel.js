@@ -10,6 +10,15 @@ const round1 = value => Math.round((value + Number.EPSILON) * 10) / 10;
 export const toDisplay = (score, scale) => (score == null ? null : round1(score * (scale?.max || MAX) / MAX));
 export const fromDisplay = (value, scale) => (value == null ? null : round1(value * MAX / (scale?.max || MAX)));
 
+/** How much of star number `star` a value lights, from 0 to 1. */
+export const starFill = (star, value) => Math.min(1, Math.max(0, round1(value - star + 1)));
+
+/** The value a press picks `ratio` of the way across a star; off the star (a keyboard) is the whole star. */
+export function starPick(star, ratio, unit = 1) {
+  if (unit >= 1 || !(ratio >= 0 && ratio <= 1)) return star;
+  return round1(star - 1 + Math.max(1, Math.ceil(ratio / unit)) * unit);
+}
+
 /** A stored score as the viewer reads it; a custom scale's result always shows one decimal. */
 export function scoreLabel(score, scale) {
   if (score == null) return '';
@@ -191,9 +200,13 @@ export function compareDone(state, exhausted = false) {
   return exhausted || state.asked >= COMPARE_LIMIT || compareConfidence(state) >= 0.995;
 }
 
-/** The score the answers point to, in half steps of the viewer's scale. */
+/**
+ * The score the answers point to, in the steps the viewer rates in: whole stars,
+ * tenths with decimals, and halves for the 0-10 result of a custom scale.
+ */
 export function compareSuggestion(state, scale) {
-  const step = MAX / (scale?.max || MAX) / 2;
+  const unit = scale?.custom ? 0.5 : scale?.decimals ? 0.1 : 1;
+  const step = MAX / (scale?.max || MAX) * unit;
   const scores = value => state.answers.filter(answer => answer.value === value).map(answer => answer.title.score);
   const low = Math.max(0, ...scores('more'));
   const high = Math.min(MAX, ...scores('less'));

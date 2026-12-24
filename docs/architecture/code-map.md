@@ -317,7 +317,7 @@ See `frontend/ui/CalendarLinks.jsx` for responsive switches and `frontend/ui/Lis
 
 Use `renderBrowseSheet` in `expo/app/components/AdaptivePresentationSheet.jsx` for native list, progress, copy and rating dialogs. Read panels use sheet scrolling. Editors pass the toolbar contract (`cancelLabel`, `primaryAction`, `dismissGuarded`, `onRequestClose`) and provide their own bounded scroll view. Keep the action and dismissal callbacks in the feature.
 
-Custom scores use `frontend/ui/RatingCriteriaSheet.jsx` in detail and tracking. Preferences edits their scale with `frontend/ui/RatingScaleEditor.jsx`. Both frame through RatingSheet: Expo passes `renderBrowseSheet` as `renderSheet` for the editor toolbar, rail actions and guarded dismissal; the browser mounts fall back to the shared `Dialog`. Read-only Statistics/List Information panels keep RatingSheet's card host.
+Custom scores use `frontend/ui/RatingCriteriaSheet.jsx` in detail and tracking. The Ratings page gear edits their scale with `frontend/ui/RatingScaleEditor.jsx`; `frontend/pages/useRatingSettings.js` owns the scale choice and presets, and `frontend/ui/ratingPrecision*.js` carries whole or decimal stars to every star row. Both frame through RatingSheet: Expo passes `renderBrowseSheet` as `renderSheet` for the editor toolbar, rail actions and guarded dismissal; the browser mounts fall back to the shared `Dialog`. Read-only Statistics/List Information panels keep RatingSheet's card host.
 
 ### Mobile Grid
 

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   comparisonSize, COMPARE_START, compareAnswer, compareConfidence, compareDone, compareNeighbours, compareQuery, compareSuggestion,
   confidenceLabel, draftBody, draftFor, draftScore, fromDisplay, mergeRows, nextOffset, previousBody, sameRating, scoreLabel, setCriterion, setOverall, toDisplay,
-  toggleHalf, typeDigit,
+  starFill, starPick, toggleHalf, typeDigit,
 } from '../frontend/ui/ratingSessionModel.js';
 
 const ten = { max: 10, custom: null };
@@ -121,7 +121,8 @@ test('a tie that does not hold up moves the rating instead of locking it', () =>
 test('ties in a row keep testing upwards and settle between them', () => {
   const state = after(['same', 7], ['same', 8]);
   assert.equal(compareQuery(state).score, 9);
-  assert.equal(compareSuggestion(state, ten), 7.5);
+  assert.ok([7, 8].includes(compareSuggestion(state, ten)));
+  assert.equal(compareSuggestion(state, { ...ten, decimals: true }), 7.5);
   assert.equal(compareDone(state), false);
 });
 
@@ -160,8 +161,12 @@ test('one answer that contradicts the rest does not break the rating', () => {
 
 test('the rating agrees with consistent answers and uses the viewer\'s steps', () => {
   const state = after(['more', 6], ['less', 8], ['less', 7]);
-  assert.equal(compareSuggestion(state, ten), 6.5);
-  assert.equal(compareSuggestion(state, five) % 1, 0);
+  // Whole stars by default, tenths with decimals, halves for a custom scale's result.
+  assert.equal(compareSuggestion(state, ten), 6);
+  assert.equal(compareSuggestion(state, five) % 2, 0);
+  const tenth = compareSuggestion(state, { ...ten, decimals: true });
+  assert.ok(tenth > 6 && tenth < 7 && Math.round(tenth * 10) === tenth * 10, `${tenth}`);
+  assert.equal(compareSuggestion(state, custom), 6.5);
   const { below, match, above } = compareNeighbours(state, 6.5);
   assert.deepEqual([below.score, match, above.score], [6, null, 7]);
 });
@@ -186,4 +191,15 @@ test('a comparison fits a small phone screen without scrolling', () => {
   assert.ok(duo.poster >= 160 && duo.poster * 1.5 + 430 <= 685);
   assert.ok(duo.poster * 2 + 12 <= 363);
   assert.equal(comparisonSize({ width: 1300, height: 900 }).wide, true);
+});
+
+test('a star picks whole, or part of it with decimals, and fills to match', () => {
+  assert.equal(starPick(8, 0.1), 8);
+  assert.equal(starPick(8, 0.3, 0.1), 7.3);
+  assert.equal(starPick(8, 0, 0.1), 7.1);
+  assert.equal(starPick(8, 0.2, 0.5), 7.5);
+  // A keyboard press has no position on the star.
+  assert.equal(starPick(8, -20, 0.1), 8);
+  assert.equal(starPick(8, NaN, 0.1), 8);
+  assert.deepEqual([7, 8, 9].map(star => starFill(star, 7.3)), [1, 0.3, 0]);
 });

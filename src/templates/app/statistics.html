@@ -550,7 +550,6 @@
        data-csrf="{{ csrf_token }}"
        data-duration-format="{{ user.duration_format|default:'hours_minutes' }}"
        data-week-start-day="{{ user.week_start_day|default:'monday' }}"
-       data-rating-scale="{{ user.rating_scale|default:'10' }}"
        {% if not user.anime_enabled and tvdb_enabled %}
          data-anime-split="{{ user.stats_split_tv_anime|yesno:'true,false' }}"
        {% endif %}></div>
