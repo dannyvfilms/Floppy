@@ -367,6 +367,10 @@ def refresh_game_tag(item_id):
         video_format_service.record(
             item, formats[0], video_format_service.SOURCE_PLAYER_RESPONSE,
         )
+    if existing is None or (runtime and runtime != stored):
+        # Settle recent estimates that were made before the length or format
+        # was known. The duration sweep picks these up on its next run.
+        _reopen_recent_estimates(item)
     if runtime and runtime != stored:
         from app import history_cache, statistics_sync
 
@@ -381,6 +385,33 @@ def refresh_game_tag(item_id):
     if reel_cooldown is not None:
         return RATE_LIMITED
     return VideoGameTag.Status.FOUND if game else VideoGameTag.Status.NOT_FOUND
+
+
+def _reopen_recent_estimates(item):
+    """Clear this video's recent estimates and refresh the totals that used them.
+
+    The next sweep compares against the cleared value, so it cannot tell that a
+    total built from the old estimate is stale. Announce the change here.
+    """
+    from app import history_cache
+    from app.services.youtube_duration import announce_duration_change
+
+    plays = list(VideoPlay.objects.filter(
+        video__item=item, observed_seconds__isnull=True,
+        created_at__gte=timezone.now() - timedelta(days=1),
+    ).exclude(duration_evidence=[]).values_list("pk", "video__user_id", "end_date"))
+    if not plays:
+        return
+    VideoPlay.objects.filter(pk__in=[pk for pk, _, _ in plays]).update(
+        estimated_seconds=None, duration_evidence=[],
+    )
+    days_by_user = defaultdict(set)
+    for _, user_id, watched_at in plays:
+        days_by_user[user_id].add(history_cache.history_day_key(watched_at))
+    for user_id, days in days_by_user.items():
+        announce_duration_change(
+            user_id, sorted(days - {None}), reason="youtube_duration_reopened",
+        )
 
 
 def _infer_series_games(item):
