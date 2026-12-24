@@ -149,9 +149,9 @@ export function RatingChip({
         borderColor: colors.cardBorder,
         backgroundColor: colors.cardBackground,
         borderRadius: colors.popupRadius + 4,
-        // The stacked scale chip is centred; the star-row card keeps its slightly top-heavy padding.
-        paddingTop: scale ? colors.popupPadding : colors.popupPadding + 2,
-        paddingBottom: scale ? colors.popupPadding : colors.popupPadding - 2,
+        // The rated card is centred; the unrated star row keeps its slightly top-heavy padding.
+        paddingTop: scale || rated ? colors.popupPadding : colors.popupPadding + 2,
+        paddingBottom: scale || rated ? colors.popupPadding : colors.popupPadding - 2,
         paddingHorizontal: colors.popupPadding,
       }]}>
         {rated
@@ -165,15 +165,13 @@ export function RatingChip({
               borderColor: colors.starBadgeBorder,
               backgroundColor: colors.starBadgeBackground,
             }]}>{star(true, colors.iconSize)}</View>
-            {scale ? <View style={styles.stackText}>
+            {/* Two rows like the provider score cards beside it. */}
+            <View style={styles.stackText}>
               <Text style={[styles.stackValue, { color: colors.text }]}>{cardShown}</Text>
-              <Text numberOfLines={1} style={[styles.stackLabel, { color: colors.textSecondary }]}>{text.yourRating}</Text>
-            </View> : <>
-              <Text style={[styles.cardValue, { color: colors.text }]}>{cardShown}</Text>
-              <Text numberOfLines={1} style={[styles.cardMeta, { color: colors.textSecondary }]}>
+              <Text numberOfLines={1} style={[styles.stackLabel, { color: colors.textSecondary }]}>
                 {hasDerived ? `${text.derived} ${derived.score} · ${derived.coverage}` : text.yourRating}
               </Text>
-            </>}
+            </View>
           </Pressable>
           : scale ? <Pressable accessibilityRole="button" accessibilityLabel={text.addRating} onPress={toggle}>
             <Text numberOfLines={1} style={[styles.cardPrompt, { color: colors.text }]}>{text.prompt}</Text>
@@ -281,12 +279,9 @@ const styles = StyleSheet.create({
   cardFavorite: { position: 'absolute', top: 6, right: 6 },
   cardButton: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   cardButtonActive: {},
-  cardValue: { fontSize: 18, lineHeight: 24, fontWeight: '600' },
-  cardMeta: { flexShrink: 1, fontSize: 12, lineHeight: 20, fontWeight: '500' },
   compactButton: { alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   compactValue: { fontWeight: '700' },
-  // Two rows like the provider score cards beside it: the value, then its label.
   stackText: { flexShrink: 1 },
   stackValue: { fontSize: 18, lineHeight: 24, fontWeight: '600' },
-  stackLabel: { fontSize: 13, lineHeight: 18, fontWeight: '500' },
+  stackLabel: { fontSize: 12, lineHeight: 20, fontWeight: '500' },
 });

@@ -162,6 +162,12 @@ class MediaDetailsViewTests(TestCase):
             html=False,
         )
 
+        # With no stats there are no rows, so the empty message stays put.
+        self.assertNotContains(
+            response,
+            'data-props-id="detail-sidebar-collection-props"',
+        )
+
         mock_get_metadata.assert_called_once_with(
             MediaTypes.MOVIE.value,
             "238",
@@ -11883,6 +11889,14 @@ class MediaDetailsViewTests(TestCase):
         self.assertContains(response, "COLLECTED SEASONS")
         self.assertContains(response, "1/1")
         self.assertContains(response, "COLLECTED EPISODES")
+        # The shared card mounts only when its props sit inside its parent.
+        html = response.content.decode()
+        wrapper = html.index('id="detail-sidebar-collection-props"')
+        self.assertGreater(wrapper, html.index('<div class="space-y-3">'))
+        self.assertLess(
+            wrapper,
+            html.index('data-props-id="detail-sidebar-collection-props"'),
+        )
         self.assertContains(response, "2/2")
 
     @patch("app.providers.services.get_media_metadata")
