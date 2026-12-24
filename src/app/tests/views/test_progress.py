@@ -685,6 +685,30 @@ class ProgressEditBook(TestCase):
         self.assertEqual(self.book.progress, 51)
         self.assertIsNone(self.book.start_date)
 
+    def test_quick_increase_records_the_start_in_the_viewers_time(self):
+        """A start recorded by + uses the browser's clock, not the server's."""
+        instant = datetime.datetime(2026, 1, 31, 23, 30, 45, tzinfo=datetime.UTC)
+        with patch("django.utils.timezone.now", return_value=instant):
+            self.client.post(
+                reverse("progress_edit", args=[MediaTypes.BOOK.value, self.book.id]),
+                {"operation": "increase"},
+                headers={"x-timezone": "America/New_York"},
+            )
+        self.book.refresh_from_db()
+        self.assertEqual(
+            self.book.start_date,
+            datetime.datetime(2026, 1, 31, 18, 30, tzinfo=datetime.UTC),
+        )
+
+    def test_increase_that_finishes_a_book_does_not_start_it_today(self):
+        """Finishing something already under way leaves its start empty."""
+        self.book.progress = 199
+        self.book.save()
+        self._post("increase")
+        self.book.refresh_from_db()
+        self.assertEqual(self.book.progress, 200)
+        self.assertIsNone(self.book.start_date)
+
     def test_progress_decrease_by_page(self):
         """Without the percentage preference, decrease steps by 1 page."""
         self._post("decrease")

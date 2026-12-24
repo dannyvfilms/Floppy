@@ -77,7 +77,7 @@ function Titles({ page, palette, text, mobileGridLayout }) {
     {!mine ? <Coverage coverage={page.coverage} palette={palette} onChooseType={type => page.changeMediaTypes([type])} /> : null}
     {mine ? <TextField label={text.search} labelHidden placeholder={text.search} value={page.searchText}
       onChangeText={page.setSearchText} palette={palette} maxLength={120} /> : null}
-    <FilterBar variant="toolbar" showClear={false} filters={page.filters} options={page.filterOptions}
+    <FilterBar variant="toolbar" filters={page.filters} options={page.filterOptions}
       labels={filterLabels} palette={palette} busy={list.status === 'loading'} onChange={page.changeFilter} />
     <PageState state={list.status === 'refreshing' ? 'ready' : list.status} labels={text} palette={palette} empty={empty}
       error={{ title: 'Your ratings could not load', body: 'Please try again.' }} onRetry={page.refresh} onEmptyAction={page.allTime} />

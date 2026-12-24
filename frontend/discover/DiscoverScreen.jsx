@@ -1,14 +1,22 @@
-import React, { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Chip } from '../settings/Chip';
+import { PageHeading, PageSection, PageState } from '../pages/PageChrome';
 import { actionIcons } from '../ui/actionIcons';
-import { Badge } from '../ui/Badge';
-import { Icon } from '../ui/Icon';
+import { Button } from '../ui/Button';
+import { IconButton } from '../ui/IconButton';
+import { ShelfSkeleton } from '../ui/HomeShelves';
 import { MediaCard } from '../ui/MediaCard';
-import { RefreshNotice } from '../ui/RefreshNotice';
 import { libraryGridLayout } from '../ui/mediaCardSizing';
 import { Rail } from '../ui/Rail';
 import { Toast } from '../ui/MediaCardFormControls';
+import { sectionSpacing } from '../ui/sectionSpacing';
+import { textRoles } from '../ui/textRoles';
 import { themePalette } from '../ui/themePalette';
+
+// Discover is a stack of shelves (A-BROWSE): the page heading with its two
+// actions, the media-type chips, then one Rail per recommendation row. Every
+// piece is the app's shared one; this file only decides order and copy.
 
 const defaultPalette = themePalette([
   'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'border', 'accent', 'accentText',
@@ -22,11 +30,12 @@ export const defaultLabels = {
   showMore: 'Show More Rows',
   showFewer: 'Show Fewer Rows',
   refresh: 'Refresh recommendations',
-  refreshing: 'Refreshing…',
   refreshBackground: 'Refreshing recommendations in background...',
   refreshDone: 'Recommendations refreshed.',
   undo: 'Undo',
   dismiss: 'Dismiss',
+  scrollLeft: 'Scroll left',
+  scrollRight: 'Scroll right',
   hiddenTitle: 'Hidden From Discover',
   hiddenBody: 'Most recently changed first, so forgotten hides are easy to find again.',
   hiddenItem: 'item',
@@ -60,95 +69,131 @@ function countLabel(copy, count) {
   return `${count} ${count === 1 ? copy.hiddenItem : copy.hiddenItems}`;
 }
 
+/**
+ * One scrolling row of exclusive category chips (C-SELECT.3). The selected chip
+ * is tinted, carries a check and is scrolled into view. The caller owns the
+ * value; `onEdgeChange({ start, end })` says which sides hold more chips so a
+ * browser adapter can fade them.
+ */
+export function DiscoverTabs({ items = [], selected, onSelect, label, palette = {}, outlined = false, onEdgeChange }) {
+  const scroller = useRef(null);
+  const chips = useRef({});
+  const view = useRef({ x: 0, width: 0, content: 0 });
 
+  const reportEdges = useCallback(() => {
+    const { x, width, content } = view.current;
+    if (width > 0 && content > 0) onEdgeChange?.({ start: x > 2, end: x + width < content - 2 });
+  }, [onEdgeChange]);
 
-export function DiscoverTabs({
-  items = [],
-  selected,
-  onSelect,
-  label,
+  const reveal = useCallback(animated => {
+    const chip = chips.current[selected];
+    const { x, width, content } = view.current;
+    if (!chip || !width || !content) return;
+    if (chip.x >= x && chip.x + chip.width <= x + width) return;
+    const target = Math.max(0, Math.min(content - width, chip.x - (width - chip.width) / 2));
+    scroller.current?.scrollTo?.({ x: target, y: 0, animated });
+  }, [selected]);
+
+  useEffect(() => { reveal(true); }, [reveal]);
+
+  const measured = change => {
+    Object.assign(view.current, change);
+    reveal(false);
+    reportEdges();
+  };
+
+  return <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false}
+    role="group" accessibilityLabel={label} scrollEventThrottle={32}
+    onLayout={event => measured({ width: event.nativeEvent.layout.width })}
+    onContentSizeChange={content => measured({ content })}
+    onScroll={event => { view.current.x = event.nativeEvent.contentOffset.x; reportEdges(); }}
+    contentContainerStyle={styles.chipRow}>
+    {items.map(item => {
+      const active = selected === item.value;
+      return <Chip key={item.value} filter outlined={outlined} label={item.label} pressed={active} palette={palette}
+        onPress={() => onSelect?.(item.value)}
+        onLayout={event => {
+          const { x, width } = event.nativeEvent.layout;
+          chips.current[item.value] = { x, width };
+          if (active) reveal(false);
+        }} />;
+    })}
+  </ScrollView>;
+}
+
+/** The page title, its supporting line and the page's two actions. Refreshing
+ * shows in the refresh button; the shelves below stay as they are. */
+export function DiscoverHeader({
+  title,
+  subtitle,
+  hideActions = false,
+  showMore = false,
+  onToggleShowMore,
+  onRefresh,
+  refreshing = false,
   labels,
   palette: paletteOverrides,
 }) {
   const palette = resolvePalette(paletteOverrides);
   const copy = copyFor(labels);
-  return <View style={styles.tabs}>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.tabRow}>
-      {items.map(item => {
-        const active = selected === item.value;
-        return <Pressable key={item.value} accessibilityRole="link"
-          accessibilityLabel={item.label} accessibilityState={{ selected: active }}
-          onPress={() => onSelect?.(item.value)}
-          style={[styles.tab, {
-            backgroundColor: active ? palette.accent : palette.surface,
-            borderColor: active ? palette.accent : palette.border,
-          }]}>
-          <Text style={[styles.tabText, { color: active ? palette.accentText : palette.textSecondary }]}>{item.label}</Text>
-        </Pressable>;
-      })}
-    </ScrollView>
-    <Text style={styles.srOnly} accessibilityLiveRegion="polite">
-      {selected ? `${copy.mediaType}: ${(items.find(item => item.value === selected) || {}).label || selected}` : ''}
-    </Text>
+  return <View>
+    <PageHeading title={title} subtitle={subtitle} palette={palette}
+      actions={hideActions ? null : <>
+        <Button label={showMore ? copy.showFewer : copy.showMore} tone="surface" size="sm"
+          width="auto" onPress={onToggleShowMore} />
+        <IconButton icon={actionIcons.refresh} label={copy.refresh} busy={refreshing} disabled={refreshing}
+          palette={{ ...palette, surface: palette.surfaceStrong, surfaceHover: palette.surfaceMuted || palette.surface }}
+          onPress={onRefresh} />
+      </>} />
+    <Text style={styles.srOnly} accessibilityLiveRegion="polite">{refreshing ? copy.refreshBackground : ''}</Text>
   </View>;
 }
 
-export function DiscoverFeedback({
-  refreshing = false,
-  cacheRefreshing = false,
-  refreshStatus,
+/** The result of an action whose effect is off screen: a hide or plan with its
+ * undo, or a finished refresh. One at a time; the adapter floats it. */
+export function DiscoverToast({
   toast,
+  refreshStatus,
   labels,
   palette: paletteOverrides,
-  toastStyle,
   onDismissRefreshStatus,
   onDismissToast,
   onUndo,
 }) {
   const palette = resolvePalette(paletteOverrides);
   const copy = copyFor(labels);
-  const status = refreshStatus || {};
-  const message = toast || {};
-  const showToast = Boolean(message.visible && (message.message || message.undoToken));
-  return <View style={styles.feedbackStack}>
-    {cacheRefreshing ? <RefreshNotice state="loading" message={copy.refreshBackground}
-      palette={palette} background="rgba(245, 158, 11, 0.12)"
-      border="rgba(245, 158, 11, 0.3)" color={palette.warning} /> : null}
-    {status.visible ? <RefreshNotice state="complete" message={status.message || copy.refreshDone}
-      labels={{ dismiss: copy.dismiss }} palette={palette}
-      background="rgba(16, 185, 129, 0.12)" border="rgba(16, 185, 129, 0.3)"
-      color={palette.success} onDismiss={onDismissRefreshStatus} /> : null}
-    {showToast ? <Toast message={message.message} palette={palette} style={toastStyle}
-      dismissLabel={copy.dismiss} onDismiss={onDismissToast}>
-      {message.undoToken ? <Badge label={copy.undo} size="sm" onPress={onUndo}
-        appearance={{ color: palette.accentText, backgroundColor: palette.accent, borderWidth: 0 }} /> : null}
-    </Toast> : null}
-    {refreshing ? <Text style={styles.srOnly} accessibilityLiveRegion="polite">{copy.refreshing}</Text> : null}
-  </View>;
+  const action = Boolean(toast?.visible && (toast.message || toast.undoToken));
+  if (!action && !refreshStatus?.visible) return null;
+  return <Toast palette={palette} dismissLabel={copy.dismiss}
+    message={action ? toast.message : refreshStatus.message || copy.refreshDone}
+    onDismiss={action ? onDismissToast : onDismissRefreshStatus}>
+    {action && toast.undoToken ? <Button label={copy.undo} size="sm" width="auto" onPress={onUndo} /> : null}
+  </Toast>;
 }
 
 export function DiscoverState({
   kind = 'empty',
   labels,
+  itemWidth,
   palette: paletteOverrides,
 }) {
   const palette = resolvePalette(paletteOverrides);
   const copy = copyFor(labels);
-  const title = kind === 'loading'
-    ? copy.loadingTitle
-    : kind === 'hidden-empty' ? copy.hiddenEmptyTitle : copy.emptyTitle;
-  const body = kind === 'loading'
-    ? copy.loadingBody
-    : kind === 'hidden-empty' ? copy.hiddenEmptyBody : copy.emptyBody;
-  const loading = kind === 'loading';
-  return <View style={[styles.state, {
-    backgroundColor: loading ? 'rgba(245, 158, 11, 0.12)' : palette.surface,
-    borderColor: loading ? 'rgba(245, 158, 11, 0.3)' : palette.border,
-  }]}>
-    <Text role="heading" aria-level={2} style={[styles.stateTitle, { color: palette.text }]}>{title}</Text>
-    <Text style={[styles.stateBody, { color: loading ? palette.warning : palette.textMuted }]}>{body}</Text>
-  </View>;
+  const { width } = useWindowDimensions();
+  // Shelves at their final size, so nothing moves when the rows arrive.
+  if (kind === 'loading') {
+    return <PageSection title={copy.loadingTitle} copy={copy.loadingBody} palette={palette}>
+      <View style={{ gap: sectionSpacing(width) }}>
+        <ShelfSkeleton labels={{ loadingRow: copy.loadingTitle }} palette={palette} itemWidth={itemWidth} />
+        <ShelfSkeleton labels={{ loadingRow: copy.loadingTitle }} palette={palette} itemWidth={itemWidth} />
+      </View>
+    </PageSection>;
+  }
+  const hidden = kind === 'hidden-empty';
+  return <PageState state="empty" palette={palette} empty={{
+    title: hidden ? copy.hiddenEmptyTitle : copy.emptyTitle,
+    body: hidden ? copy.hiddenEmptyBody : copy.emptyBody,
+  }} />;
 }
 
 function DiscoverCard({
@@ -191,62 +236,30 @@ export function mediaGridMetrics(width, mobileGridLayout, viewportWidth = width 
   return { columns, gap, cardWidth: (width - gap * (columns - 1)) / columns };
 }
 
+/** One recommendation row: the same shelf Home and Search draw. A row holds
+ * its whole short list, so there is no page behind its title. */
 export function DiscoverRow({
   row,
   labels,
   palette: paletteOverrides,
-  onOpenCard,
-  onOpenLink,
-  onAction,
-  onRate,
-  renderRating,
-  renderActionIcon,
-  readOnly = false,
-  mobileGridLayout,
-  initialGridWidth = 0,
+  itemWidth,
+  initialScrollIndex,
+  // The native app passes its windowed rail.
+  railComponent: RailComponent = Rail,
+  ...cardProps
 }) {
-  const { width: viewportWidth } = useWindowDimensions();
-  const [gridWidth, setGridWidth] = useState(initialGridWidth || 0);
-  const onGridLayout = useCallback(event => {
-    const width = event?.nativeEvent?.layout?.width || 0;
-    setGridWidth(current => (Math.abs(current - width) < 0.5 ? current : width));
-  }, []);
   if (!row) return null;
   const palette = resolvePalette(paletteOverrides);
   const copy = copyFor(labels);
-  const emptyLabel = row.emptyLabel || (row.continueRow ? copy.rowEmptyContinue : copy.rowEmptyDefault);
   const items = row.items || [];
-  const squareRow = items[0]?.mediaType === 'podcast' || items[0]?.mediaType === 'music';
-  const { cardWidth, gap } = mediaGridMetrics(gridWidth, mobileGridLayout, viewportWidth);
-  return <View nativeID={`discover-row-${row.key}`} style={styles.row}>
-    <View style={styles.rowHeading}>
-      <View style={styles.rowHeadingText}>
-        <Text role="heading" aria-level={2} style={[styles.rowTitle, { color: palette.text }]}>{row.title}</Text>
-        <View style={styles.rowMeta}>
-          <Text style={[styles.rowWhy, { color: palette.textMuted }]}>{row.why}</Text>
-          {row.matchSignal ? <Text style={[styles.rowSignal, { color: palette.textMuted }]}>{row.matchSignal}</Text> : null}
-        </View>
-      </View>
-      {row.isStale ? <Text style={[styles.rowStale, { color: palette.warning }]}>{copy.refreshing}</Text> : null}
-    </View>
-    {items.length
-      ? <View accessibilityRole="list"
-        accessibilityLabel={`${row.title}${row.why ? ` • ${row.why}` : ''}`}
-        onLayout={onGridLayout}
-        style={[styles.rowGrid, { gap }]}>
-        {items.map((item, index) => <View key={item?.cardKey || item?.id || index}
-          style={[styles.rowGridItem, cardWidth ? { width: cardWidth } : null]}>
-          <DiscoverCard model={squareRow ? { ...item, shape: 'square' } : item} width={cardWidth}
-            square={squareRow} labels={copy} palette={palette}
-            onOpenCard={onOpenCard} onOpenLink={onOpenLink} onAction={onAction} onRate={onRate}
-            renderRating={renderRating} renderActionIcon={renderActionIcon} readOnly={readOnly} />
-        </View>)}
-      </View>
-      : <View style={[styles.rowEmpty, { backgroundColor: palette.surfaceStrong, borderColor: palette.border }]}>
-        <Text style={[styles.rowEmptyText, { color: palette.textMuted }]}>{emptyLabel}</Text>
-      </View>}
-    <Text style={styles.rowKey} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{row.key}</Text>
-  </View>;
+  const square = items[0]?.mediaType === 'podcast' || items[0]?.mediaType === 'music';
+  return <RailComponent title={row.title} summary={row.why} titleInfo={row.matchSignal || undefined}
+      items={items} itemWidth={itemWidth} initialScrollIndex={initialScrollIndex}
+      emptyLabel={row.emptyLabel || (row.continueRow ? copy.rowEmptyContinue : copy.rowEmptyDefault)}
+      scrollLeftLabel={copy.scrollLeft} scrollRightLabel={copy.scrollRight}
+      accessibilityLabel={row.title} palette={palette}
+      renderItem={item => <DiscoverCard {...cardProps} model={square ? { ...item, shape: 'square' } : item}
+        width={itemWidth} square={square} labels={copy} palette={palette} />} />;
 }
 
 export function DiscoverRows({
@@ -254,12 +267,13 @@ export function DiscoverRows({
   loading = false,
   labels,
   palette,
-  ...cardProps
+  itemWidth,
+  ...rowProps
 }) {
-  if (loading && !rows.length) return <DiscoverState kind="loading" labels={labels} palette={palette} />;
-  if (!rows.length) return <DiscoverState kind="empty" labels={labels} palette={palette} />;
-  return <View style={styles.rows}>
-    {rows.map(row => <DiscoverRow key={row.key} row={row} labels={labels} palette={palette} {...cardProps} />)}
+  const { width } = useWindowDimensions();
+  if (!rows.length) return <DiscoverState kind={loading ? 'loading' : 'empty'} labels={labels} palette={palette} itemWidth={itemWidth} />;
+  return <View style={{ gap: sectionSpacing(width) }}>
+    {rows.map(row => <DiscoverRow key={row.key} {...rowProps} row={row} labels={labels} palette={palette} itemWidth={itemWidth} />)}
   </View>;
 }
 
@@ -289,27 +303,9 @@ export function DiscoverHidden({
   const total = count == null ? entries.length : count;
   const totalLabel = countLabelOverride || countLabel(copy, total);
   const { cardWidth, gap } = mediaGridMetrics(gridWidth, mobileGridLayout, viewportWidth);
-  if (!entries.length) {
-    return <View style={styles.hidden}>
-      <View style={styles.hiddenHeading}>
-        <View style={styles.hiddenHeadingText}>
-          <Text role="heading" aria-level={2} style={[styles.hiddenTitle, { color: palette.text }]}>{copy.hiddenTitle}</Text>
-          <Text style={[styles.hiddenBody, { color: palette.textMuted }]}>{copy.hiddenBody}</Text>
-        </View>
-        <Text style={[styles.hiddenCount, { color: palette.textMuted }]}>{totalLabel}</Text>
-      </View>
-      <DiscoverState kind="hidden-empty" labels={labels} palette={palette} />
-    </View>;
-  }
-  return <View style={styles.hidden}>
-    <View style={styles.hiddenHeading}>
-      <View style={styles.hiddenHeadingText}>
-        <Text role="heading" aria-level={2} style={[styles.hiddenTitle, { color: palette.text }]}>{copy.hiddenTitle}</Text>
-        <Text style={[styles.hiddenBody, { color: palette.textMuted }]}>{copy.hiddenBody}</Text>
-      </View>
-      <Text style={[styles.hiddenCount, { color: palette.textMuted }]}>{totalLabel}</Text>
-    </View>
-    <View style={[styles.hiddenGrid, { gap }]} onLayout={onGridLayout}>
+  return <PageSection title={copy.hiddenTitle} copy={copy.hiddenBody} palette={palette}
+    actions={entries.length ? <Text style={[textRoles.meta, { color: palette.textMuted }]}>{totalLabel}</Text> : null}>
+    {entries.length ? <View style={[styles.hiddenGrid, { gap }]} onLayout={onGridLayout}>
       {entries.map((entry, index) => <View key={entry.cardKey || entry.key || index}
         style={[styles.hiddenCard, cardWidth ? { width: cardWidth } : null]}>
         <DiscoverCard model={entry} width={cardWidth}
@@ -318,44 +314,14 @@ export function DiscoverHidden({
           onOpenCard={onOpenCard} onOpenLink={onOpenLink} onAction={onAction} onRate={onRate}
           renderRating={renderRating} renderActionIcon={renderActionIcon} />
       </View>)}
-    </View>
-  </View>;
+    </View> : <DiscoverState kind="hidden-empty" labels={labels} palette={palette} />}
+  </PageSection>;
 }
 
-export function DiscoverPreview({
-  row,
-  labels,
-  palette: paletteOverrides,
-  onOpenCard,
-  onOpenLink,
-  onAction,
-  onRate,
-  renderRating,
-  renderActionIcon,
-}) {
-  const palette = resolvePalette(paletteOverrides);
+export function DiscoverPreview({ row, labels, ...rowProps }) {
   const copy = copyFor(labels);
-  return <View nativeID="rss-preview-row">
-    <Rail title={row?.title} summary={row?.why} items={row?.items || []} itemWidth={168}
-      emptyLabel={copy.previewEmpty}
-      scrollLeftLabel="Scroll left" scrollRightLabel="Scroll right"
-      palette={palette}
-      renderItem={item => <DiscoverCard model={item} width={168} labels={copy} palette={palette}
-        onOpenCard={onOpenCard} onOpenLink={onOpenLink} onAction={onAction} onRate={onRate}
-        renderRating={renderRating} renderActionIcon={renderActionIcon} />} />
-  </View>;
-}
-
-function ToolbarButton({ label, onPress, disabled, palette, primary = false, children }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label}
-    accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
-    style={({ pressed }) => [styles.toolbarButton, {
-      backgroundColor: primary ? (palette.accentStrong || palette.accent) : palette.surface,
-      borderColor: primary ? (palette.accentStrong || palette.accent) : palette.border,
-      opacity: disabled ? 0.5 : pressed ? 0.85 : 1,
-    }]}>
-    {children || <Text style={[styles.toolbarText, { color: primary ? palette.accentText : palette.textSecondary }]}>{label}</Text>}
-  </Pressable>;
+  return <DiscoverRow {...rowProps} labels={labels}
+    row={{ ...row, key: row?.key || 'preview', items: row?.items || [], emptyLabel: copy.previewEmpty }} />;
 }
 
 export function DiscoverScreen({
@@ -363,96 +329,45 @@ export function DiscoverScreen({
   mediaOptions = [],
   selectedMediaType = 'all',
   onSelectMedia,
-  showMore = false,
-  onToggleShowMore,
-  onRefresh,
-  refreshing = false,
-  cacheRefreshing = false,
-  refreshStatus,
-  toast,
   rows = [],
   hidden = { entries: [], count: 0 },
   loading = false,
   search = null,
   labels,
   palette: paletteOverrides,
-  toastStyle,
-  onOpenCard,
-  onOpenLink,
-  onAction,
-  onRate,
-  renderRating,
-  renderActionIcon,
-  onUndo,
-  onDismissRefreshStatus,
-  onDismissToast,
+  itemWidth,
+  railComponent,
+  // A preset shelf above the recommendation rows (native anime season row).
+  lead = null,
+  // Android draws resting filter chips as outlines; iOS and web fill them.
+  outlineChips = false,
+  // A state that replaces the rows, such as a failed load with its retry.
+  state = null,
+  ...cardProps
 }) {
   const palette = resolvePalette(paletteOverrides);
   const copy = copyFor(labels);
+  const { width } = useWindowDimensions();
   const isHidden = selectedMediaType === 'hidden';
   return <View style={styles.screen}>
     {search}
-    {!isHidden ? <View style={styles.toolbar}>
-      <ToolbarButton label={showMore ? copy.showFewer : copy.showMore}
-        primary onPress={onToggleShowMore} disabled={refreshing} palette={palette} />
-      <ToolbarButton label={copy.refresh} onPress={onRefresh}
-        disabled={refreshing} palette={palette}>
-        <Icon spec={actionIcons.refresh} color={palette.textMuted} size={20} />
-      </ToolbarButton>
-    </View> : null}
     <DiscoverTabs items={mediaOptions} selected={selectedMediaType} onSelect={onSelectMedia}
-      label={copy.mediaType} labels={labels} palette={palette} />
-    <DiscoverFeedback refreshing={refreshing} cacheRefreshing={cacheRefreshing && !isHidden}
-      refreshStatus={refreshStatus} toast={toast} labels={labels} palette={palette}
-      toastStyle={toastStyle} onDismissRefreshStatus={onDismissRefreshStatus}
-      onDismissToast={onDismissToast} onUndo={onUndo} />
-    {isHidden
-      ? <DiscoverHidden mobileGridLayout={mobileGridLayout} entries={hidden.entries || []} count={hidden.count}
-        countLabel={hidden.countLabel} labels={labels}
-        palette={palette} onOpenCard={onOpenCard} onOpenLink={onOpenLink} onAction={onAction}
-        onRate={onRate} renderRating={renderRating} renderActionIcon={renderActionIcon} />
-      : <DiscoverRows mobileGridLayout={mobileGridLayout} rows={rows} loading={loading} labels={labels} palette={palette}
-        onOpenCard={onOpenCard} onOpenLink={onOpenLink} onAction={onAction} onRate={onRate}
-        renderRating={renderRating} renderActionIcon={renderActionIcon} />}
+      label={copy.mediaType} outlined={outlineChips} palette={palette} />
+    {state || (isHidden
+      ? <DiscoverHidden {...cardProps} mobileGridLayout={mobileGridLayout} entries={hidden.entries || []}
+        count={hidden.count} countLabel={hidden.countLabel} labels={labels} palette={palette} />
+      : <View style={{ gap: sectionSpacing(width) }}>
+        {lead}
+        <DiscoverRows {...cardProps} rows={rows} loading={loading} labels={labels} palette={palette}
+          itemWidth={itemWidth} railComponent={railComponent} />
+      </View>)}
   </View>;
 }
 
 const styles = StyleSheet.create({
-  screen: { gap: 16 },
-  tabs: { gap: 4 },
-  tabRow: { gap: 8, paddingVertical: 0, paddingRight: 8 },
-  tab: { borderRadius: 9999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 6 },
-  tabText: { fontSize: 14, lineHeight: 20, fontWeight: '400' },
-  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  toolbarButton: { minHeight: 36, borderRadius: 6, borderWidth: 1, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  toolbarText: { fontSize: 13, fontWeight: '600' },
-  refreshGlyph: { fontSize: 18, lineHeight: 20 },
-  feedbackStack: { gap: 8 },
-  dismissText: { fontSize: 13, fontWeight: '600' },
-  rows: { gap: 32 },
-  row: { gap: 12 },
-  rowHeading: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 },
-  rowHeadingText: { flex: 1, minWidth: 0, gap: 4 },
-  rowTitle: { fontSize: 20, fontWeight: '600', lineHeight: 28 },
-  rowMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
-  rowWhy: { fontSize: 14, lineHeight: 20, flexShrink: 1 },
-  rowSignal: { fontSize: 12, lineHeight: 16, flexShrink: 0 },
-  rowStale: { fontSize: 12, lineHeight: 16, flexShrink: 0 },
-  rowGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: gridGap },
-  rowGridItem: { minWidth: 0 },
-  rowEmpty: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 8, paddingHorizontal: 16, paddingVertical: 20 },
-  rowEmptyText: { fontSize: 14, lineHeight: 20 },
-  rowKey: { display: 'none' },
-  hidden: { gap: 12 },
-  hiddenHeading: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
-  hiddenHeadingText: { flex: 1, gap: 2 },
-  hiddenTitle: { fontSize: 24, fontWeight: '600', lineHeight: 30 },
-  hiddenBody: { fontSize: 14, lineHeight: 19 },
-  hiddenCount: { fontSize: 14, lineHeight: 19, flexShrink: 0 },
+  screen: { gap: 24 },
   hiddenGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: gridGap },
   hiddenCard: { minWidth: 0 },
-  state: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 16, paddingVertical: 20, alignItems: 'center', gap: 4 },
-  stateTitle: { fontSize: 16, fontWeight: '600', lineHeight: 21, textAlign: 'center' },
-  stateBody: { fontSize: 13, lineHeight: 18, textAlign: 'center' },
+  chipRow: { gap: 8 },
   srOnly: { position: 'absolute', width: 0, height: 0, overflow: 'hidden', opacity: 0 },
 });
