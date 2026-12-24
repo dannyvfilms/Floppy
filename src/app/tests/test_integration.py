@@ -1066,7 +1066,6 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
             image="http://example.com/image.jpg",
         )
         Movie.objects.create(item=item, user=self.user, status=Status.COMPLETED.value)
-        self.page.set_viewport_size({"width": 390, "height": 844})
         self.page.goto(
             self.live_server_url
             + reverse(
@@ -1080,7 +1079,10 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
             ),
         )
         self.page.get_by_role("button", name="Edit entry").filter(visible=True).click()
+        # Open at desktop width, where the button is stable, then narrow the window.
         tabs = self.page.get_by_role("tab").filter(visible=True)
+        expect(tabs.first).to_be_visible()
+        self.page.set_viewport_size({"width": 390, "height": 844})
         expect(tabs.first).to_be_visible()
         widths = tabs.evaluate_all(
             "nodes => nodes.map(n => n.querySelector('svg')).filter(Boolean)"
