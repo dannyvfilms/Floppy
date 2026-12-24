@@ -559,5 +559,5 @@ class BookOrbitViewTests(TestCase):
             api_key=helpers.encrypt("bok_key"),
         )
         imports = self.client.get(f"{url}?tab=import")
-        self.assertContains(imports, reverse("import_bookorbit"))
+        self.assertTrue(imports.context["provider_detail"]["connection"]["canSync"])
         self.assertContains(imports, "Every 15 minutes")

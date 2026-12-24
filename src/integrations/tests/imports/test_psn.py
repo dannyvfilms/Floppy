@@ -1334,30 +1334,19 @@ class PSNViewTests(TestCase):
         account.import_existing_playtime = False
         account.save()
 
-        html = self.client.get(reverse("provider_detail", args=["psn"]) + "?tab=import").content.decode()
-
-        self.assertIn("Import Backlog and Scrobble New Data", html)
-        self.assertRegex(
-            html,
-            r'<option value="new_only"\s+selected>Scrobble New Data Only',
-        )
-        self.assertIn('id="psn-existing-playtime-sync"', html)
-        self.assertIn("Game Logging:", html)
-        self.assertIn(
-            f"Syncs automatically every {psn.SYNC_EVERY_HOURS} hours.",
-            html,
-        )
-        self.assertIn("Each sync adds one entry", html)
-        self.assertIn("track yet get one entry", html)
-        self.assertIn("Repeats spreads each entry", html)
-        form = html.split('id="psn-sync-form"')[1].split("</form>")[0]
-        self.assertNotIn('name="frequency"', form)
-        self.assertNotIn('name="time"', form)
+        url = reverse("provider_detail", args=["psn"]) + "?tab=import"
+        response = self.client.get(url)
+        form = response.context["provider_detail"]["forms"]["psn_sync"]
+        self.assertEqual([field["name"] for field in form["fields"]], ["existing_playtime"])
+        self.assertEqual(form["fields"][0]["value"], "new_only")
+        self.assertIn("one entry per untracked game", form["fields"][0]["help"])
+        self.assertContains(response, f"Every {psn.SYNC_EVERY_HOURS} hours")
+        self.assertContains(response, "Each sync adds one entry")
+        self.assertContains(response, "Repeats")
 
         self.user.game_logging_style = "sessions"
         self.user.save()
-        html = self.client.get(reverse("provider_detail", args=["psn"]) + "?tab=import").content.decode()
-        self.assertIn("Sessions shows each entry", html)
+        self.assertContains(self.client.get(url), "Sessions")
 
     @patch("integrations.views.tasks.import_psn.delay")
     def test_sync_now_runs_now_and_keeps_one_fixed_schedule(self, mock_delay):

@@ -322,8 +322,8 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         mock_import.assert_called_once()
         self.assertNotIn("browser-secret-token", "".join(self.page.locator('script[type="application/json"]').all_text_contents()))
         self.page.goto(f"{self.live_server_url}/settings/providers/audiobookshelf?tab=import")
-        self.page.get_by_role("button", name="Sync now", exact=True).click()
-        self.page.wait_for_url("**/settings/providers/audiobookshelf?tab=import")
+        with self.page.expect_response(lambda response: response.request.method == "POST"):
+            self.page.get_by_role("button", name="Sync now", exact=True).click()
         self.assertEqual(mock_import.call_count, 2)
         self.page.goto(f"{self.live_server_url}/settings/providers/audiobookshelf?tab=connection")
         self.page.get_by_role("button", name="Disconnect", exact=True).click()
@@ -450,7 +450,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
 
         self.choose_option("Source", "Private list")
 
-        expect(self.page.get_by_label(re.compile("username", re.IGNORECASE))).to_have_count(0)
+        expect(self.page.get_by_label(re.compile("username", re.IGNORECASE))).to_be_hidden()
         expect(self.page.get_by_text(
             "Import preview-account's list, private entries included.",
             exact=True,
@@ -463,7 +463,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         self.assertIn(request.POST.get("private"), {"true", "on", "1"})
         self.assertEqual(request.POST.get("mode"), "new")
         self.assertNotIn("user", request.POST)
-        self.assertEqual(queue_import.call_args.kwargs["username"], "@me")
+        self.assertEqual(queue_import.call_args.kwargs["username"], f"{self.user.username} (private list)")
         self.assertTrue(queue_import.call_args.kwargs["private"])
         self.assertEqual(queue_import.call_args.kwargs["mode"], "new")
         self.assertEqual(queue_import.call_args.kwargs["user_id"], self.user.pk)

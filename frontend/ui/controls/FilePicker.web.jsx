@@ -19,7 +19,7 @@ export function FilePicker({
   required = false,
 }) {
   const root = useRef(null);
-  return <div ref={root} data-testid={testID} style={{ alignSelf: width === 'full' ? 'stretch' : 'flex-start' }}>
+  return <div ref={root} className="ui-file-picker" data-testid={testID} style={width === 'full' ? { alignSelf: 'stretch' } : undefined}>
     <input
       id={id}
       name={name}
