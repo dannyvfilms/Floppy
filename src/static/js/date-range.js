@@ -103,7 +103,6 @@ function dateRangePicker(options = {}) {
     refreshPollTimer: null,
     refreshPollStopped: false,
     refreshPollStarted: false,
-    refreshWaitSignaled: false,
     predefinedRanges,
     comparisonOptions,
 
@@ -207,6 +206,8 @@ function dateRangePicker(options = {}) {
       clearTimeout(this.refreshPollTimer);
     },
 
+    // Drives the toolbar indicator only. A background update must not reload the
+    // page; only Refresh and a never-built range wait for one.
     async pollRefreshStatus() {
       clearTimeout(this.refreshPollTimer);
       if (this.refreshPollStopped || !this.isKnownPredefinedRange(this.selectedRange)) return;
@@ -217,11 +218,6 @@ function dateRangePicker(options = {}) {
         const status = await response.json();
         if (this.refreshPollStopped) return;
         this.refreshing = Boolean(status.is_refreshing || status.refresh_scheduled || status.background_refreshing);
-        if (status.is_refreshing && !this.refreshWaitSignaled) {
-          this.refreshWaitSignaled = true;
-          window.dispatchEvent(new CustomEvent('stats-cache-rebuild-started'));
-        }
-        if (!status.is_refreshing) this.refreshWaitSignaled = false;
       } catch (error) {
         console.warn("Statistics refresh status unavailable", error);
       }
@@ -842,7 +838,6 @@ function dateRangePicker(options = {}) {
           // banner. All page reloads go through CacheUpdater which guards on
           // data.exists before reloading, preventing blank-page races.
           window.dispatchEvent(new CustomEvent('stats-cache-rebuild-started'));
-          this.refreshWaitSignaled = true;
           this.pollRefreshStatus();
         } else {
           console.error("Failed to refresh statistics");

@@ -13,6 +13,7 @@ import {
   hasFilters, isOptionSelected, mediaSubviewLabel, newRow, nextTagMode, rowPlaceholder,
   savePayload, sortChoices,
 } from './homeScreenModel';
+import { matchesText } from '../ui/foldText.mjs';
 import { themePalette } from '../ui/themePalette';
 
 const defaultPalette = themePalette([
@@ -411,9 +412,8 @@ export function HomeScreenEditor({
         </View>)}
       </>;
     }
-    const term = search.trim().toLowerCase();
-    const options = (field.options || []).filter(option => !term
-      || String(option.label).toLowerCase().includes(term) || String(option.value).toLowerCase().includes(term));
+    const options = (field.options || []).filter(option => matchesText(option.label, search)
+      || matchesText(option.value, search));
     return <>
       <View style={styles.menuRow}>
         <View style={styles.grow}><DropdownBackItem label={copy.back} palette={colors} onPress={backFromLevel} /></View>

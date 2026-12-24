@@ -995,7 +995,7 @@ class MediaEpisodeTests(FloppyApiTestCase):
         for entry in payload["results"]:
             check_changes_history_entry_structure(self, entry)
 
-    @patch("api.views.tmdb.process_episodes", return_value=[])
+    @patch("app.providers.tmdb.process_episodes", return_value=[])
     @patch("api.views.services.get_media_metadata")
     def test_episode_sync_returns_accepted(
         self,

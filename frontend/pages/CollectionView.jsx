@@ -44,6 +44,7 @@ export function CollectionView({
   onLoadMoreGroup,
   mobileGridLayout,
   renderCard,
+  renderViewMenu,
   header,
   footer,
   children,
@@ -80,6 +81,7 @@ export function CollectionView({
       onOpenItem={onOpenItem}
       onLoadMore={onLoadMore}
       onLoadMoreGroup={onLoadMoreGroup}
+      renderViewMenu={renderViewMenu}
       mobileGridLayout={mobileGridLayout}
       renderCard={renderCard} />}
     {notice ? <Text accessibilityLiveRegion="polite" style={[styles.noticeText, { color: palette.textMuted || '#a1a1aa' }]}>{notice}</Text> : null}
