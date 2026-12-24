@@ -23,11 +23,19 @@ from django_celery_beat.models import PeriodicTask
 from app.models import (
     Item,
     ItemTag,
+    MediaTypes,
+    Movie,
+    Podcast,
+    PodcastEpisode,
+    PodcastPlay,
+    PodcastShow,
+    Sources,
     Status,
     Video,
     VideoPlay,
     YouTubePositionObservation,
 )
+from app.services import youtube_play_times
 from integrations import tasks
 from integrations import youtube_history_api as api
 from integrations.imports import helpers, youtube_history, youtube_takeout
@@ -1026,3 +1034,148 @@ class ViewTests(SyncTestCase):
             reverse("provider_detail", args=["youtube"]) + "?tab=import",
         )
         self.assertContains(response, "Import all history")
+
+
+class EstimatedTimeTests(SyncTestCase):
+    """Guessed times stay clear of what was watched on another screen."""
+
+    def at(self, hour, minute=0):
+        return timezone.make_aware(
+            datetime.datetime.combine(self.day, datetime.time(hour, minute)),
+        )
+
+    def setUp(self):
+        super().setUp()
+        self.day = self.today - datetime.timedelta(days=1)
+
+    def movie(self, end, minutes, *, started=False, media_id="1"):
+        item = Item.objects.create(
+            media_id=media_id, source=Sources.TMDB.value, media_type=MediaTypes.MOVIE.value,
+            title=f"Movie {media_id}", runtime_minutes=minutes,
+        )
+        Movie.objects.bulk_create([Movie(
+            item=item, user=self.user, status=Status.COMPLETED.value, end_date=end,
+            start_date=end - datetime.timedelta(minutes=minutes) if started else None,
+        )])
+
+    def guess(self, name, end, *, length=600, order=1, seen=None, previous=None):
+        """Store a play the way a sync that ran at ``seen`` leaves it."""
+        item = Item.objects.create(
+            media_id=name, source=Sources.YOUTUBE.value, media_type=MediaTypes.VIDEO.value,
+            library_media_type=MediaTypes.VIDEO.value, title=name,
+        )
+        video_row = Video.objects.create(
+            item=item, user=self.user, status=Status.IN_PROGRESS.value,
+            length_seconds=length, end_date=end,
+        )
+        return VideoPlay.objects.create(
+            video=video_row, external_id=f"youtube:{name}:{self.day}", end_date=end,
+            from_history_sync=True, history_day=self.day, history_order=order,
+            history_observed_at=seen or self.at(19, 33),
+            window_start=previous or self.at(15, 40), window_end=seen or self.at(19, 33),
+        )
+
+    def place(self, **kwargs):
+        return youtube_play_times.place_days(self.user.id, {self.day}, **kwargs)
+
+    def end(self, play):
+        play.refresh_from_db()
+        return timezone.localtime(play.end_date)
+
+    def evening_of_movies(self):
+        self.movie(self.at(18, 54), 100, media_id="polar")
+        self.movie(self.at(19, 20), 25, media_id="christmas")
+        self.movie(self.at(19, 44), 24, media_id="christmastime")
+
+    def test_videos_move_before_the_movies_and_stay_in_order(self):
+        newest = self.guess("short", self.at(19, 33), length=0, order=1)
+        older = self.guess("shortb", self.at(19, 33), length=0, order=2)
+        oldest = self.guess("long", self.at(18, 37), length=1800, order=3)
+        self.evening_of_movies()
+
+        self.place()
+
+        # Polar Express began at 17:14, before the previous sync's 15:40 floor.
+        self.assertEqual(self.end(newest), self.at(17, 14))
+        self.assertEqual(self.end(older), self.at(17, 13))
+        self.assertEqual(self.end(oldest), self.at(17, 12))
+        newest.video.refresh_from_db()
+        self.assertEqual(newest.video.end_date, newest.end_date)
+        self.assertEqual(self.place(), [])
+
+    def test_preview_changes_nothing(self):
+        play = self.guess("short", self.at(19, 33))
+        self.evening_of_movies()
+        self.assertEqual(len(self.place(apply=False)), 1)
+        self.assertEqual(self.end(play), self.at(19, 33))
+
+    def test_a_day_without_overlap_is_left_alone(self):
+        play = self.guess("short", self.at(16))
+        self.movie(self.at(21), 100)
+        self.assertEqual(self.place(), [])
+        self.assertEqual(self.end(play), self.at(16))
+
+    def test_known_times_never_move(self):
+        real = self.guess("real", self.at(19, 33))
+        VideoPlay.objects.filter(pk=real.pk).update(from_takeout=True)
+        self.evening_of_movies()
+        self.assertEqual(self.place(), [])
+        self.assertEqual(self.end(real), self.at(19, 33))
+
+    def test_date_only_movies_do_not_block(self):
+        self.guess("short", self.at(12, 5))
+        self.movie(self.at(12), 100)
+        self.assertEqual(self.place(), [])
+
+    def test_a_podcast_is_avoided_while_there_is_room(self):
+        play = self.guess(
+            "short", self.at(17, 5), seen=self.at(17, 5), previous=self.at(15),
+        )
+        show = PodcastShow.objects.create(podcast_uuid="s", title="Show")
+        episode = PodcastEpisode.objects.create(show=show, episode_uuid="e", title="Ep")
+        item = Item.objects.create(
+            media_id="e", source=Sources.POCKETCASTS.value,
+            media_type=MediaTypes.PODCAST.value, title="Ep",
+        )
+        podcast = Podcast.objects.create(
+            item=item, user=self.user, show=show, episode=episode,
+            status=Status.COMPLETED.value,
+        )
+        PodcastPlay.objects.create(
+            podcast=podcast, start_date=self.at(16, 59), end_date=self.at(17, 16),
+        )
+
+        self.place()
+
+        self.assertEqual(self.end(play), self.at(16, 59))
+
+    def test_what_cannot_fit_keeps_its_time(self):
+        play = self.guess(
+            "long", self.at(9), length=3600, seen=self.at(9), previous=self.at(1),
+        )
+        self.movie(self.at(9, 30), 9 * 60, started=True)
+        self.assertEqual(self.place(), [])
+        self.assertEqual(self.end(play), self.at(9))
+
+    def test_two_syncs_share_the_free_time_without_drifting(self):
+        later = self.guess("later", self.at(19, 33))
+        earlier = self.guess(
+            "earlier", self.at(18), seen=self.at(18), previous=self.at(15),
+        )
+        self.evening_of_movies()
+
+        self.place()
+
+        self.assertEqual(self.end(later), self.at(17, 14))
+        self.assertEqual(self.end(earlier), self.at(17, 4))
+        self.assertEqual(self.place(), [])
+
+    def test_sync_takes_a_late_movie_into_account(self):
+        self.youtube.first = page(("Yesterday", [video(PART, 100)]))
+        play = self.guess(PART, self.at(19, 33))
+        YouTubeSeenPlay.objects.create(account=self.account, key=f"{PART}:{self.day}")
+        self.evening_of_movies()
+
+        self.sync()
+
+        self.assertEqual(self.end(play), self.at(17, 14))

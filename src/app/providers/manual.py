@@ -330,7 +330,7 @@ def search(media_type, query, page=1, *, limit=None, offset=None, user=None):
         id__in=tracked_item_ids,
         source=Sources.MANUAL.value,
         media_type=media_type,
-        title__icontains=normalized_query,
+        title__folded__contains=normalized_query,
     ).order_by("title", "id")
 
     total_results = item_queryset.count()
