@@ -9,7 +9,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("app", "0251_video_tag_provider_metadata"),
-        ("integrations", "0077_pocketcastsaccount_history_server_modified"),
+        ("integrations", "0078_expire_queued_scheduled_imports"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
