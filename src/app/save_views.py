@@ -10,7 +10,7 @@ import requests
 from django.apps import apps
 from django.conf import settings
 from django.contrib import messages
-from django.db.models import prefetch_related_objects
+from django.db.models import Q, prefetch_related_objects
 from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
@@ -1483,11 +1483,13 @@ POLL_MAX_GAP_SECONDS = 24 * 60 * 60  # hidden-tab catch-up cap
 
 @require_GET
 def episode_history_poll(request, season_id):
-    """Push OOB updates for episodes whose history changed since the last poll.
+    """Push OOB updates for episodes whose history or score changed since the last poll.
 
-    Plays recorded by webhooks/scrobblers (Plex, generic scrobble API) write
-    directly to the DB with no open HTTP response to attach an OOB swap to,
-    so the season page polls this endpoint to catch up.
+    Plays recorded by webhooks/scrobblers (Plex, generic scrobble API) and
+    ratings written through the API write directly to the DB with no open
+    HTTP response to attach an OOB swap to, so the season page polls this
+    endpoint to catch up. Score writes stamp ``scored_at``, so they join
+    newly created plays in the lookback window.
     """
     related_season = get_object_or_404(Season, pk=season_id, user=request.user)
     try:
@@ -1498,7 +1500,8 @@ def episode_history_poll(request, season_id):
     since = timezone.now() - timedelta(seconds=lookback)
 
     recent_item_ids = (
-        Episode.objects.filter(related_season=related_season, created_at__gte=since)
+        Episode.objects.filter(related_season=related_season)
+        .filter(Q(created_at__gte=since) | Q(scored_at__gte=since))
         .values_list("item_id", flat=True)
         .distinct()
     )
@@ -1521,6 +1524,10 @@ def episode_history_poll(request, season_id):
         episode = episode_history[0]
         episode.history = episode_history
         episode.watch_summary = summaries.get(item_id)
+        # The page renders episode rows from metadata dicts, where
+        # ``episode.episode_number`` is a key; model rows need it set alike
+        # so the rating slot ids match the page's OOB targets.
+        episode.episode_number = episode.item.episode_number
         episode.collection_entry = (
             CollectionEntry.objects.filter(
                 item_id=item_id,
@@ -1560,6 +1567,20 @@ def episode_history_poll(request, season_id):
                 request=request,
             ),
         )
+        for rating_suffix in ("-overlay", "-title"):
+            response.write(
+                render_to_string(
+                    "app/components/episode_card_rating.html",
+                    {
+                        "episode": episode,
+                        "current_instance": related_season,
+                        "user": request.user,
+                        "rating_chip_oob": True,
+                        "rating_target_suffix": rating_suffix,
+                    },
+                    request=request,
+                ),
+            )
 
     response.write(_render_season_progress_oob(related_season))
     response["HX-Trigger-After-Swap"] = json.dumps(
