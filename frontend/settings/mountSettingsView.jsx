@@ -56,8 +56,14 @@ const pagePalette = {
 // Keep the server-rendered page body in place. React mounts a plain container and
 // the original node is re-parented into it; unmount restores the cloned fallback.
 function ServerContent({ node }) {
+  // Saved while rendering: React runs other roots' pending effects (a tab row
+  // scrolling its current tab into view) before this render and moves the node after it.
+  const restoreScroll = rememberScroll(node);
   const attach = element => {
-    if (element && node && node.parentNode !== element) element.appendChild(node);
+    if (element && node && node.parentNode !== element) {
+      element.appendChild(node);
+      restoreScroll();
+    }
   };
   return <View ref={attach} style={{ minWidth: 0 }} />;
 }
@@ -84,7 +90,6 @@ export function mountSettingsView(host, props) {
   const trusted = props.page === 'settingsAccess' ? <TrustedPeople palette={pagePalette}
     api={createWatchTogether(createWebRequest({ csrfToken: content?.querySelector('[name=csrfmiddlewaretoken]')?.value || '' }))} /> : null;
   const contentSlot = content ? <><ServerContent node={content} />{trusted}</> : null;
-  const restoreScroll = rememberScroll(content);
   // Web only: keep the long menu in view and scroll it on its own (#1525).
   const dispose = mountRoot(host, <SettingsView navColumnStyle={webStickyNav}
     active={props.active}
@@ -98,7 +103,6 @@ export function mountSettingsView(host, props) {
       ? <Page heading={false} content={contentSlot} labels={props.labels} palette={pagePalette} />
       : contentSlot}
   </SettingsView>);
-  restoreScroll();
   // Anchors rendered by React are new to HTMX. Boost only the navigation card so
   // settings links keep the body-swap behavior and content links keep their
   // normal navigation, matching the server fallback.
