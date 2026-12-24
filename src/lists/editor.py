@@ -235,6 +235,7 @@ def item_preview_props(request, media, context, *, recommend=False):
             "alreadyRecommended": _("Already recommended"),
             "synopsis": _("Synopsis"),
             "details": _("Details"),
+            "genres": _("Genres"),
             "status": _("Status"),
             "format": _("Format"),
             "episodes": _("Episodes"),

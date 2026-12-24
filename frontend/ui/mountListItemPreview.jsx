@@ -22,7 +22,7 @@ function Preview({ host, props }) {
     setBusy(true);
     form.requestSubmit();
   }
-  return <ListItemPreview {...props} busy={busy} palette={webTokens} onConfirm={confirm} onClose={() => setOpen(false)}>
+  return <ListItemPreview {...props} busy={busy} palette={webTokens} variant="web" onConfirm={confirm} onClose={() => setOpen(false)}>
     {recommend ? <RowGroup variant="web" palette={webTokens}>
       {props.askName ? <GroupedTextRow label={props.labels.name} help={props.labels.anonymous} value={name}
         onChangeText={setName} palette={webTokens} /> : null}

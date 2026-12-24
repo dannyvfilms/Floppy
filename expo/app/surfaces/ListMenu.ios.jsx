@@ -21,7 +21,7 @@ export function renderViewMenu({ label, options, value, color, onChange }) {
   const current = options.find(option => option.value === value);
   return <Host matchContents>
     <Menu modifiers={[buttonStyle('plain'), accessibilityLabel(label)]}
-      label={<HStack spacing={6} modifiers={[frame({ minWidth: 44, height: 44 }), contentShape(shapes.rectangle())]}>
+      label={<HStack spacing={6} modifiers={[frame({ minWidth: 44, minHeight: 44 }), contentShape(shapes.rectangle())]}>
         <Image systemName={VIEW_SYMBOLS[current?.icon]} size={18} color={color} />
         <Image systemName="arrowtriangle.down.fill" size={8} color={color} />
       </HStack>}>
