@@ -367,15 +367,17 @@ sections and the Ratings page's Agreement tab ("Rating Comparison · All Media �
 - Default: heading plus one rail of the existing media card at fixed widths per width class; last card cut off on touch.
 - Must: an empty Home shelf is hidden; related content reuses the same card design.
 - Must: related content is a horizontal rail per category, picked with the section trigger (S-HEAD-SELECT), never a grid.
-- Review: web rails are keyboard scrollable with arrows on hover.
+- Must: phone widths and touch screens show no scroll arrows; the row is swiped and the cut-off card signals it.
+- Review: web rails are keyboard scrollable; a mouse on a wider screen also gets arrows.
 
 - Shelf = S-HEAD (or S-HEAD-SELECT) + one horizontal rail of media cards (C-MEDIA-CARD).
 - Card width is a fixed step per width class, not a fraction of the screen:
   poster 2:3 cards 112 (compact) / 136 (medium) / 152 (expanded) / 168 (wide); square
   cards same widths; 16:9 cards 240 / 280 / 300 / 320. Gap 12 / 16.
 - The last visible card is cut off (≈ 30–50 % showing) on touch platforms to signal
-  scrolling. On web, arrows appear on hover at the rail ends and the rail is keyboard
-  scrollable; cut-off is still preferred.
+  scrolling. On web with a mouse, from 640 wide, the heading carries previous and next
+  arrows and the rail is keyboard scrollable; cut-off is still preferred. Phone widths,
+  touch screens and the native apps have no arrows.
 - First card starts on the content edge; the rail scrolls to the screen edge.
 - Empty shelf: hide the shelf entirely on Home; on a detail page show S-OPTIONAL.
 - Related content on detail pages uses the same shelf, never a different card design.

@@ -72,8 +72,9 @@ export function Rail({
   headerAccessory,
   scrollLeftLabel = 'Scroll left',
   scrollRightLabel = 'Scroll right',
-  // Removed, not hidden, when false so the header keeps no empty space. The native app
-  // passes false (see WindowedRail): touch devices swipe the row; web keeps mouse arrows.
+  // Removed, not hidden, when false so the header keeps no empty space. Touch devices swipe
+  // the row, so arrows are for a mouse: the native app passes false (see WindowedRail), the
+  // web adapter passes false on touch screens, and phone widths never show them.
   showArrows = true,
   accessibilityLabel,
   palette: paletteOverrides,
@@ -234,7 +235,7 @@ export function Rail({
       </View>
       <View style={styles.controls}>
         {headerAccessory || null}
-        {showArrows ? <>
+        {showArrows && !compact ? <>
         <Pressable accessibilityRole="button" accessibilityLabel={scrollLeftLabel}
           accessibilityState={{ disabled: !canScrollPrev }} disabled={!canScrollPrev}
           onPress={() => scrollByPage(-1)} style={[styles.iconButton, !canScrollPrev && styles.hiddenControl]}>
