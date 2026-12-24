@@ -127,14 +127,11 @@ Status: `Web Migrated`
 - `frontend/settings/settings-card.css`
 - `src/templates/app/components/ui_asset_refresh.html`
 - `scripts/build_ui.mjs`
-- `src/static/ui/*.js`
-- `src/static/ui/*.css`
 - `src/templates/users/components/settings_card.html`
 - `src/templates/users/components/settings_link_chip.html`
 
-The generated UI subtree belongs to this island runtime; globs cover content-hashed
-chunks without renaming ownership records on every build. License notices are
-build artifacts. The Python composition tag is documented in the register.
+The generated UI subtree (`src/static/ui/`) belongs to this island runtime. It is
+built, not committed, so its files are not listed here. The Python composition tag is documented in the register.
 
 ## FORM-CONTROLS
 
@@ -948,7 +945,8 @@ The artist relation and album grids are React islands over server-rendered fallb
 - `src/templates/app/components/artist_grid_items.html`
 - `src/templates/app/components/artist_relation_grid.html`
 - `src/templates/app/components/artist_relations_container.html`
-- `src/templates/app/components/detail_music_album.html` (renders the first 50 track rows; totals cover every track)
+- `src/templates/app/components/detail_music_album.html` (an album's own controls inside the shared action row)
+- `src/templates/app/components/detail_music_album_tracks.html` (the Tracks section of the shared details page for an album: the first 50 track rows; totals cover every track)
 - `src/templates/app/components/detail_music_album_track_rows.html` (one page of album track rows plus the scroll trigger that loads the next page from `music_album_track_rows`; links in later pages return to the album page)
 - `src/templates/app/components/music_repair_poll.html` (hidden poller on an artist, album or track page while its background repair runs; reloads the page when `music_repair_status` reports it finished, or follows a merge to the surviving album or artist)
 - `src/templates/app/components/detail_music_album_activity_subtitle.html`
@@ -1021,6 +1019,7 @@ Status: `Legacy`
 Status: `Partial / coexisting`. Web mounts `TvProviderSwitch` over the server form. The form remains the no-JavaScript fallback. Expo submits bulk moves from provider settings.
 
 - `frontend/ui/MetadataReview.jsx` owns `TvProviderSwitch` and `FloppyIdentityControls` (the Floppy ID and Metadata fields disclosures are the shared `DisclosureRow` card rows from `frontend/ui/GroupedRows.jsx`). The identity disclosure presents a permanent link, authorized record corrections, personal integration source records, retained relationships and edition-specific watches. Ambiguous provider bookmarks list the visible original records. A removed movie or episode shows the original title and the viewing account’s retained watches, with dates from the shared watch summary.
+- The Details and Collection sidebar cards (`DetailSecondary.jsx`, `mountDetailSidebarCard.jsx`) draw one-line rows with `GroupedRow singleLine`.
 - `frontend/ui/floppyIdentity.js` owns pure permanent-address parsing, Floppy action-path validation, metadata-field request building, edition choice formatting, and metadata field/provider label constants shared across `MetadataReview.jsx`, `TrackForm.jsx`, `MetadataFields.jsx`, `mountMetadataReview.jsx`, and Expo transports.
 - `frontend/ui/mountMetadataReview.jsx` posts Django's signed CSRF-protected forms (reusing `submitNativeForm` and `readThemePalette` from `frontend/providers/transport.web.js`), observes `document.documentElement` theme attribute changes via `MutationObserver` so live theme switches repaint mounted islands without reload, and opens provider-bookmark choices. The web provider-switch confirmation uses the resolved theme palette (`--color-accent`, `--color-warning-text`, `--color-error-text`, `--color-status-clean`) and shared `Button`, and submits the signed `switch_revision` from the Django view.
 - `expo/app/screens/DetailScreen.jsx` mounts the same identity controls only for archived records, which have no Track sheet; Expo Track sheets add them in the Metadata tab through `TrackIdentityFooter.jsx`. Actions dispatch through `expo/app/data/detailTransport.js`. `src/app/services/floppy_identity.py` supplies the server-authorized capabilities to both transports.

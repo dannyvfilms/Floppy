@@ -1,1 +1,0 @@
-function r(t,l){let e=null,n=()=>{let i=window.Alpine;e||!i||(e=i.effect(()=>l(i.$data(t))))};return window.Alpine?n():document.addEventListener("alpine:initialized",n,{once:!0}),()=>{document.removeEventListener("alpine:initialized",n),e&&window.Alpine.release(e)}}export{r as a};

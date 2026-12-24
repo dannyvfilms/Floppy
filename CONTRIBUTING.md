@@ -21,7 +21,7 @@ issue URL alone does not establish that triage succeeded.
 | **PR Template** | Explain the change in plain language and show it; delete what does not apply | [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) |
 | **Python Tooling** | Python 3.12 + `uv` | `uv sync --locked` |
 | **Tailwind CSS** | Pinned repo CLI output to `src/static/css/main.css` | `npx @tailwindcss/cli -i ./src/static/css/input.css -o ./src/static/css/main.css` |
-| **Shared React UI** | Incremental components; committed Django static bundles | `npm ci --ignore-scripts`, `npm run build:ui`, `npm run check:ui`; [settings-card pattern](docs/ui/settings-cards.md) |
+| **Shared React UI** | Incremental components; bundles built into Django static files | `npm ci --ignore-scripts`, `npm run build:ui`, `npm run check:ui`; [settings-card pattern](docs/ui/settings-cards.md) |
 | **Fast Tests** | Targeted test runner | `SECRET=test-only scripts/test.sh <dotted.path>` |
 | **Faster Tests** | Skip the 141s migration replay while iterating (not for migration changes) | `FLOPPY_TEST_FAST_DB=1 SECRET=test-only scripts/test.sh <dotted.path>` |
 | **Lint / Style** | Ruff (line length 88, migrations excluded) | `uv run --no-sync ruff check src` |
@@ -35,6 +35,7 @@ git clone https://github.com/dannyvfilms/Floppy.git
 cd Floppy
 docker run -d --name redis -p 127.0.0.1:6379:6379 --restart unless-stopped redis:8-alpine
 uv sync --locked
+scripts/build_ui.sh
 ```
 
 Django/manage.py commands require `SECRET`. Create a `.env` with at least `SECRET`, `DEBUG=True`, and whichever metadata API keys you need (names are listed in [Environment variables](docs/deployment.md#environment-variables)), then:
@@ -56,15 +57,14 @@ PYTHONPATH=src uv run --no-sync celery -A config worker --queues celery --beat -
 npx @tailwindcss/cli -i ./src/static/css/input.css -o ./src/static/css/main.css --watch
 ```
 
-React UI assets are committed, so running the app does not require Node. For
-frontend contributions, install the local hooks with
+React UI bundles are built, not committed. `scripts/build_ui.sh` builds them with
+your Node.js 20 or newer, or fetches a private copy through `uv` when there is none.
+Run it again after pulling changes. For frontend contributions, install the local hooks with
 `uv run --no-sync pre-commit install` (after `uv sync --locked`). Install the
 locked Node dependencies with `npm ci --ignore-scripts`. When editing `frontend/`,
-run `npm run build:ui`, stage the generated `src/static/ui/` files alongside
-the source, and run `npm run check:ui`. The pre-commit hook checks bundle integrity
-when frontend code, generated bundles, build scripts or npm dependencies change.
-The required CI lint check repeats this verification on every pull request, and
-on updates to `latest`. Meaningful component redesigns
+run `npm run build:ui` and reload. Commit only the source: Git ignores
+`src/static/ui/`, and the required CI lint check builds the bundles and fails if any
+are committed. Meaningful component redesigns
 should include an incremental React port where bounded, following the
 [shared card and ownership pattern](docs/ui/settings-cards.md). Django routes and
 server permission checks remain authoritative; native verification is separate.

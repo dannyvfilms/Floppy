@@ -57,6 +57,7 @@ case "$mode/$role" in
     list all "${APPS[@]}" --exclude-tag playwright --exclude-tag migration_replay
     ;;
   pr/browser | full/browser)
+    scripts/build_ui.sh  # not in Git; the pages under test load them
     exec scripts/test.sh "${APPS[@]}" --tag playwright "${REPORT[@]}"
     ;;
   release/browser)
