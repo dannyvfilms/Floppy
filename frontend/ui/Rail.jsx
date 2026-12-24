@@ -2,6 +2,8 @@ import { RailTitle } from './RailTitle';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Spinner } from './Spinner';
+import { actionIcons } from './actionIcons';
+import { Icon } from './Icon';
 import { themePalette } from './themePalette';
 
 // Native loads every mounted image at once, a few at a time in order, so a row
@@ -67,7 +69,6 @@ export function Rail({
   collapsed,
   defaultCollapsed = false,
   onCollapsedChange,
-  collapseLabel = 'Toggle section',
   // A control at the end of the heading, before the arrows (the recommendation source).
   headerAccessory,
   scrollLeftLabel = 'Scroll left',
@@ -199,8 +200,11 @@ export function Rail({
       : INITIAL_WINDOW;
   const onGroupLayout = event => setGroupWidth(event.nativeEvent.layout.width);
   const groupStyle = [styles.titleLink, { maxWidth: collapseSort && rowWidth > 0 ? Math.max(rowWidth - 32, 0) : '100%' }];
+  // Tapping the title collapses the row; there is no separate button. A title that is a
+  // link keeps its link, so that row does not collapse.
+  const titleToggles = collapsible && !onTitlePress;
   const titleContent = <>
-    <RailTitle compact={compact} color={palette.text}>{title}</RailTitle>
+    <RailTitle compact={compact} plain={titleToggles} color={palette.text}>{title}</RailTitle>
     {titleDetail ? <>
       <Text aria-hidden style={[styles.bullet, compact && styles.titleCompact, { color: palette.text }]}>•</Text>
       <Text role="heading" aria-level={3} numberOfLines={1} style={[styles.detail, compact && styles.titleCompact, { color: palette.text }]}>{titleDetail}</Text>
@@ -215,6 +219,13 @@ export function Rail({
         <View style={styles.titleRow} onLayout={event => setRowWidth(event.nativeEvent.layout.width)}>
           {onTitlePress ? <Pressable accessibilityRole="link" accessibilityLabel={label}
             onPress={onTitlePress} onLayout={onGroupLayout} style={groupStyle}>{titleContent}</Pressable>
+            : titleToggles ? <View role="heading" aria-level={3} onLayout={onGroupLayout} style={groupStyle}>
+              <Pressable accessibilityRole="button" accessibilityLabel={label} aria-expanded={!isCollapsed}
+                onPress={toggleCollapsed} hitSlop={sortHitSlop} style={({ pressed }) => [styles.titleLink, pressed && styles.pressed]}>
+                {titleContent}
+                {isCollapsed ? <View style={styles.chevron}><Icon spec={actionIcons.chevronDown} size={16} color={palette.textMuted} /></View> : null}
+              </Pressable>
+            </View>
             : <View onLayout={onGroupLayout} style={groupStyle}>{titleContent}</View>}
           {summaryInline ? (onSort
             ? <Pressable accessibilityRole="button" accessibilityLabel={sortLabel || summaryInline}
@@ -247,11 +258,6 @@ export function Rail({
           <Text aria-hidden style={[styles.arrow, { color: palette.arrow }]}>›</Text>
         </Pressable>
         </> : null}
-        {collapsible ? <Pressable accessibilityRole="button" accessibilityLabel={collapseLabel}
-          accessibilityState={{ expanded: !isCollapsed }} onPress={toggleCollapsed}
-          style={[styles.iconButton, styles.toggleButton]}>
-          <Text aria-hidden style={[styles.chevron, { color: palette.textMuted, transform: [{ rotate: isCollapsed ? '0deg' : '180deg' }] }]}>⌄</Text>
-        </Pressable> : null}
       </View>
     </View> : null}
     {!isCollapsed ? <View accessibilityRole="list" accessibilityLabel={label} accessibilityState={{ busy: sorting }}
@@ -295,11 +301,10 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.55 },
   controls: { flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 0 },
   iconButton: { padding: 4, borderRadius: 4 },
-  toggleButton: { marginLeft: 4 },
   disabled: { opacity: 0.4 },
   hiddenControl: { opacity: 0 },
   arrow: { fontSize: 20, lineHeight: 20 },
-  chevron: { fontSize: 16, lineHeight: 16 },
+  chevron: { alignSelf: 'center' },
   scroller: { paddingBottom: 8, alignItems: 'flex-start' },
   item: { flexShrink: 0 },
   loading: { width: 56, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: 4 },

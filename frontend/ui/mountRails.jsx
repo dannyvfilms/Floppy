@@ -275,7 +275,6 @@ function RailAdapter({ host, props, initialItems, alternateItems, itemWidth, ite
     collapsed={props.collapseKey ? collapsed : undefined}
     onCollapsedChange={props.collapseKey ? toggleCollapsed : undefined}
     loadingLabel={labels.loadingMore}
-    collapseLabel={labels.toggleSection}
     scrollLeftLabel={labels.scrollLeft}
     scrollRightLabel={labels.scrollRight}
     accessibilityLabel={props.titleDetail ? `${props.title} • ${props.titleDetail}` : props.title}

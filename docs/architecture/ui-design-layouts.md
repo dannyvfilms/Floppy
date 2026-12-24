@@ -368,6 +368,7 @@ sections and the Ratings page's Agreement tab ("Rating Comparison Â· All Media â
 - Must: an empty Home shelf is hidden; related content reuses the same card design.
 - Must: related content is a horizontal rail per category, picked with the section trigger (S-HEAD-SELECT), never a grid.
 - Must: phone widths and touch screens show no scroll arrows; the row is swiped and the cut-off card signals it.
+- Must: a collapsible row is toggled by tapping its title, with no separate button; the chevron shows beside the title only while collapsed. A title that links elsewhere does not collapse.
 - Review: web rails are keyboard scrollable; a mouse on a wider screen also gets arrows.
 
 - Shelf = S-HEAD (or S-HEAD-SELECT) + one horizontal rail of media cards (C-MEDIA-CARD).

@@ -18,15 +18,11 @@
                     Override with "app/components/detail_cast_grid.html" etc.
     hide_heading  — Set to True to suppress the built-in heading (use when the
                     caller renders its own heading outside the component).
-    collapse_key  — localStorage key for collapsible sections (e.g. "detail-cast-open").
-                    When set, wraps the row in Alpine x-data with a collapse toggle.
-    collapse_default — "false" (default) keeps section open by default; set to "true" to default closed.
+    collapse_key  — localStorage key for a collapsible section (e.g. "detail-cast-open").
+                    React collapses the row from its title; this backup always shows it open.
+    collapse_default — "false" (default) keeps section open by default.
 {% endcomment %}
 {% if rails_mount %}{% rails_row_props row as rails_row %}{% endif %}
-{% if collapse_key %}
-<div x-data="{ open: localStorage.getItem('{{ collapse_key }}') !== '{{ collapse_default|default:'false' }}' }"
-     x-init="$watch('open', v => localStorage.setItem('{{ collapse_key }}', v))">
-{% endif %}
 {% comment %}
   Artwork polling is coalesced into a single shared poller (see
   home_artwork_poller.html); rows just carry a stable id so the poller's
@@ -126,28 +122,8 @@
               class="p-1 ui-corner text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)] transition-colors pointer-coarse:hidden">
         {% include "app/icons/chevron-right.svg" with classes="w-5 h-5" %}
       </button>
-      {% if collapse_key %}
-      <button type="button"
-              class="flex items-center justify-center p-1 ui-corner text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)] transition-colors cursor-pointer ml-1"
-              @click="open = !open"
-              :aria-expanded="open.toString()"
-              aria-label="{% translate "Toggle section" %}">
-        <div class="w-4 h-4 transition-transform duration-200" :class="{ 'rotate-180': open }">
-          {% include "app/icons/chevron-down.svg" with classes="w-full h-full" %}
-        </div>
-      </button>
-      {% endif %}
     </div>
   </div>
-  {% endif %}
-  {% if collapse_key %}
-  <div x-show="open"
-       x-transition:enter="transition ease-out duration-200"
-       x-transition:enter-start="opacity-0 transform -translate-y-1"
-       x-transition:enter-end="opacity-100 transform translate-y-0"
-       x-transition:leave="transition ease-in duration-150"
-       x-transition:leave-start="opacity-100 transform translate-y-0"
-       x-transition:leave-end="opacity-0 transform -translate-y-1">
   {% endif %}
   <div id="media-grid-row-{{ row.row_id }}"
        class="flex flex-nowrap gap-4 overflow-x-auto pb-3 pr-2 home-row-scrollbar-hidden{% if 'square' in row.grid_class|default:'' %} items-start{% endif %}"
@@ -177,13 +153,7 @@
          aria-hidden="true"
          class="shrink-0 w-px self-stretch opacity-0 pointer-events-none"></div>
   </div>
-  {% if collapse_key %}
-  </div>
-  {% endif %}
   {% if row.poll_for_covers %}
     <p class="text-xs text-[var(--color-text-muted)] mt-1">{% translate "Refreshing artwork..." %}</p>
   {% endif %}
 </div>
-{% if collapse_key %}
-</div>
-{% endif %}

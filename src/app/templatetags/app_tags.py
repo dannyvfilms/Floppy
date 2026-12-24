@@ -2591,7 +2591,6 @@ def rails_row_props(context, row):
             "labels": {
                 "scrollLeft": str(_("Scroll left")),
                 "scrollRight": str(_("Scroll right")),
-                "toggleSection": str(_("Toggle section")),
                 "loadingMore": str(_("Loading more")),
             },
         },

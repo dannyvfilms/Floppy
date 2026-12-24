@@ -5,8 +5,9 @@ import { StyleSheet, Text } from 'react-native';
  * The heading every Home row and shelf uses: 18px, 16px on phones.
  * Rail draws its row titles with it; Now Playing uses it for its own heading.
  */
-export function RailTitle({ children, color, compact = false, style }) {
-  return <Text role="heading" aria-level={3} numberOfLines={1}
+// `plain` leaves the heading role to a wrapper, for a title that is also a button.
+export function RailTitle({ children, color, compact = false, plain = false, style }) {
+  return <Text role={plain ? undefined : 'heading'} aria-level={plain ? undefined : 3} numberOfLines={1}
     style={[styles.title, compact && styles.compact, { color }, style]}>{children}</Text>;
 }
 
