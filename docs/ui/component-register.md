@@ -1633,7 +1633,7 @@ templates are compatibility/composition sources, not equally active parallel pag
   states); Stremio addon catalog grants (htmx status); the same-tab modal copies of upload and connection forms used outside provider pages. Retire each by moving it to a `provider_forms` or
   `provider_guides` entry. Masked credential previews are not serialized to React; the fallback still
   shows them.
-- Implementation: `users/_reading_server_card.html` and the retained import page; provider tabs draw their forms in `ProviderDetailView`. YouTube's `ProviderFileImportView.jsx` upload model and legacy server fallback both advertise `.tgz`/`.tar.gz` alongside the existing formats. Floppy/Yamtrack backups advertise `.csv.gz`/`.gz` in the shared model and fallback, while the importer detects gzip by signature so older plain `.csv` backups keep importing.
+- Implementation: the retained import page; provider tabs draw their forms in `ProviderDetailView`. YouTube's `ProviderFileImportView.jsx` upload model and legacy server fallback both advertise `.tgz`/`.tar.gz` alongside the existing formats. Floppy/Yamtrack backups advertise `.csv.gz`/`.gz` in the shared model and fallback, while the importer detects gzip by signature so older plain `.csv` backups keep importing.
 - Contract: connect/disconnect/import/upload/schedule, provider-specific fields/library/content kinds, errors/busy state.
 - Data: import context/settings in `src/users/views.py`, `src/integrations/views.py`, account/task records.
 - Reuse/blockers: field/status/schedule primitives; keep distinct provider flows/server-required jobs.

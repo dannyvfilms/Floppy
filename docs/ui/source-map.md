@@ -1312,7 +1312,6 @@ Status: `Partial / coexisting`
 - `src/templates/users/providers/header_fallback.html`
 
 - `src/templates/users/components/provider_card.html`
-- `src/templates/users/components/provider_filter_dropdown.html`
 - `src/templates/users/components/provider_results.html`
 - `src/templates/users/components/provider_row.html`
 - `src/templates/users/components/provider_status_badge.html`
@@ -1389,7 +1388,6 @@ PR #1878: The browser file-import mount now supplies a DOM chooser to the univer
 - `src/users/provider_guides.py` (includes the Jellyfin KefinTweaks rating-flag warning)
 - `src/users/provider_forms.py`
 - `src/templates/users/components/file_import_fallback.html`
-- `src/templates/users/_reading_server_card.html`
 - `src/templates/users/import_data.html`
 - `src/templates/users/components/file_import_island.html`
 - `src/templates/users/components/settings_form_island.html`
@@ -1438,7 +1436,6 @@ Status: `Partial / coexisting`
 - `src/templates/users/components/push_destination/wetrakr_intro.html`
 - `src/templates/users/components/push_destination_sync.html`
 - `src/templates/users/components/simkl_sync.html`
-- `src/templates/users/providers/mal_connection.html`
 - `src/templates/users/providers/outbound_sync.html`
 
 ## SET-DATA
