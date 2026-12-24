@@ -1078,12 +1078,17 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
                 },
             ),
         )
-        self.page.get_by_role("button", name="Edit entry").filter(visible=True).click()
+        # The server's placeholder button (x-ref) is swapped out as the page
+        # settles, so wait for the one that stays.
+        self.page.locator('button[aria-label^="Edit entry"]:not([x-ref])').click()
         # Open at desktop width, where the button is stable, then narrow the window.
         tabs = self.page.get_by_role("tab").filter(visible=True)
         expect(tabs.first).to_be_visible()
         self.page.set_viewport_size({"width": 390, "height": 844})
         expect(tabs.first).to_be_visible()
+        # The narrow strip asks for 16 px icons; wait for that redraw.
+        expect(tabs.first.locator("svg")).to_have_attribute("width", "16")
+
         widths = tabs.evaluate_all(
             "nodes => nodes.map(n => n.querySelector('svg')).filter(Boolean)"
             ".map(svg => svg.getBoundingClientRect().width)"
