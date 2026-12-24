@@ -147,3 +147,12 @@ class DatabaseWrapper(SQLiteDatabaseWrapper):
 
     features_class = DatabaseFeatures
     SchemaEditorClass = DatabaseSchemaEditor
+
+    def get_new_connection(self, conn_params):
+        """Add the text folding function search uses (``app.text_search``)."""
+        # Imported here: the backend loads before the app's models can.
+        from app.text_search import SQLITE_FUNCTION, fold_text
+
+        connection = super().get_new_connection(conn_params)
+        connection.create_function(SQLITE_FUNCTION, 1, fold_text, deterministic=True)
+        return connection

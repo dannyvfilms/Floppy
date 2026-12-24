@@ -439,7 +439,7 @@ class LibraryBulkVideoGameView(_BulkView):
             return Response([])
         games = list(
             self._games(request.user)
-            .filter(Q(title__icontains=query) | Q(original_title__icontains=query) | Q(localized_title__icontains=query))
+            .filter(Q(title__folded__contains=query) | Q(original_title__folded__contains=query) | Q(localized_title__folded__contains=query))
             .order_by("title", "source", "pk")
             .only("title", "source", "media_id", "release_datetime")[:30],
         )
