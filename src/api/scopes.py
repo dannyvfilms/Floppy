@@ -503,6 +503,7 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.views.StatisticsView": {"GET": "statistics:read"},
     "api.views.MediaListView": {"GET": _R},
     "api.views.MediaTypeListView": {"GET": _R, "POST": _W},
+    "api.fork_views_live.LiveStampView": {"GET": _R},
     "api.fork_views_library_changes.LibraryActivityView": {"GET": _R},
     "api.fork_views_library_changes.LibraryDeletedView": {"GET": _R},
     "api.fork_views_library.LibrarySavedViewsView": {"GET": "user:read", "POST": "user:write"},

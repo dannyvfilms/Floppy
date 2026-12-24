@@ -482,7 +482,7 @@ BULK_WRITE_SITES = {
     ),
     ("app/services/item_merge.py", "_absorb_season_rows", EPISODE): CATALOGUE_RELINK,
     ("app/services/item_merge.py", "_rehome_season", EPISODE): CATALOGUE_RELINK,
-    ("app/services/tv_switch_decision.py", "migrate_tv_item_to_tvdb", SUPPRESS): Refresh(
+    ("app/services/tv_switch_decision.py", "migrate_tv_item_to_tvdb.move", SUPPRESS): Refresh(
         changes="Tracking moves to a verified TVDB listing for all affected viewers.",
         view_caches="On commit, _refresh_shared_switch clears each owner's library views.",
         statistics="The same callback invalidates all statistics days for each owner.",
