@@ -3844,8 +3844,6 @@ class MALSyncReportBrowser(SerialStaticLiveServerTestCase):
             browser.close()
 
     def test_review_sends_only_ticked_titles_on_desktop_and_mobile(self):
-        from urllib.parse import parse_qs
-
         from playwright.sync_api import expect, sync_playwright
 
         user = _make_user()
@@ -3866,11 +3864,12 @@ class MALSyncReportBrowser(SerialStaticLiveServerTestCase):
                 "url": self.live_server_url,
             }])
             page = context.new_page()
-            page.route("**" + reverse("mal_full_sync_preview") + "*", lambda route: route.fulfill(json=(
+            steps = {name: "**" + reverse("api_provider_send_step", args=["mal", name]) + "**" for name in ("preview", "sync")}
+            page.route(steps["preview"], lambda route: route.fulfill(json=(
                 {"pending": True, "token": "t"} if route.request.method == "POST"
                 else {"changes": entries, "mapping_issues": []})))
-            page.route("**" + reverse("mal_full_sync"), lambda route: (
-                sent.append(parse_qs(route.request.post_data)), route.fulfill(body="ok")))
+            page.route(steps["sync"], lambda route: (
+                sent.append(route.request.post_data_json), route.fulfill(json={"ok": True, "messages": ["ok"]})))
             for width, height in ((1366, 900), (390, 844)):
                 page.set_viewport_size({"width": width, "height": height})
                 page.goto(self.live_server_url + reverse("provider_detail", args=["mal"]) + "?tab=sync")
@@ -3879,13 +3878,13 @@ class MALSyncReportBrowser(SerialStaticLiveServerTestCase):
                 page.get_by_role("checkbox", name="Pull from MyAnimeList instead").nth(2).click()
                 expect(page.get_by_text("Status: plan to watch \u2192 completed").first).to_be_visible()
                 page.get_by_role("button", name="Sync 2 titles").click()
-                expect(page.get_by_text("ok", exact=True)).to_be_visible()
+                expect(page.get_by_text("Sync queued.", exact=True)).to_be_visible()
             context.close()
             browser.close()
         for values in sent:
             self.assertEqual(values["selected"], ["a", "c"])
             self.assertEqual(values["pull"], ["c"])
-            self.assertEqual(values["confirmed"], ["true"])
+            self.assertEqual(values["confirmed"], "true")
         self.assertEqual(len(sent), 2)
 
 

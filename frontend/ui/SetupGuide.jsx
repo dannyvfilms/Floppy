@@ -5,7 +5,7 @@ import { Tooltip } from './controls/Tooltip';
 import { SelectField } from './SelectField';
 import { SettingsCard } from '../settings/SettingsCard';
 import { Chip } from '../settings/Chip';
-import { GroupBody, RowGroup } from './GroupedRows';
+import { DisclosureRow, GroupBody, GroupedRow, RowGroup } from './GroupedRows';
 import { isLightTheme, toneText } from '../settings/statusTones';
 import { themePalette } from './themePalette';
 
@@ -39,10 +39,10 @@ function copyLabel(labels, state) {
 }
 
 /** One value to paste elsewhere: its name, the value in a box, Copy beside it. */
-function CopyValue({ value, label, name, colors, labels, state, onCopy }) {
+function CopyValue({ value, label, name, colors, labels, state, onCopy, boxed = true }) {
   return <View style={styles.field}>
-    {name ? <Text style={[styles.label, { color: colors.textMuted }]}>{name}</Text> : null}
-    <View style={[styles.copyRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+    {name ? <Text style={boxed ? [styles.label, { color: colors.textMuted }] : [styles.rowTitle, { color: colors.text }]}>{name}</Text> : null}
+    <View style={boxed ? [styles.copyRow, { backgroundColor: colors.surface, borderColor: colors.border }] : styles.copyPlain}>
       <Text selectable style={[styles.code, styles.codeBlock, { color: colors.text }]}>{value}</Text>
       <Button label={copyLabel(labels, state)} tone="surface" size="sm" width="auto"
         accessibilityLabel={label ? `${labels.copy} ${label}` : labels.copy}
@@ -120,7 +120,7 @@ function Parts({ parts, copy, colors, labels, copyState, copyKey, onCopy, onOpen
   </View>;
 }
 
-function Steps({ steps = [], copy, colors, labels, copyState, copyKey, onCopy, onOpenLink }) {
+function Steps({ steps = [], boxed = true, copy, colors, labels, copyState, copyKey, onCopy, onOpenLink }) {
   const shared = { copy, colors, labels, copyState, onCopy, onOpenLink };
   return <View role="list" style={styles.steps}>
     {steps.map((step, index) => {
@@ -131,8 +131,8 @@ function Steps({ steps = [], copy, colors, labels, copyState, copyKey, onCopy, o
         </View>
         <View style={styles.stepBody}>
           <Parts {...shared} parts={parts} copyKey={`${copyKey}:${index}`} />
-          {step.items ? <View style={[styles.items, { borderColor: colors.border }]}>{step.items.map((item, itemIndex) =>
-            <View key={itemIndex} style={[styles.itemRow, itemIndex ? { borderTopWidth: 1, borderTopColor: colors.border } : null]}>
+          {step.items ? <View style={boxed ? [styles.items, { borderColor: colors.border }] : styles.itemsPlain}>{step.items.map((item, itemIndex) =>
+            <View key={itemIndex} style={[boxed ? styles.itemRow : styles.itemPlain, itemIndex ? { borderTopWidth: 1, borderTopColor: colors.border } : null]}>
               <Parts {...shared} parts={item} copyKey={`${copyKey}:${index}:${itemIndex}`} />
             </View>)}</View> : null}
         </View>
@@ -170,7 +170,8 @@ export function SetupGuide({
   palette = {},
   grouped = false,
 }) {
-  const [open, setOpen] = useState(false);
+  // A guide that does not ask to be folded opens on its steps.
+  const [open, setOpen] = useState(!guide.collapsed);
   const [method, setMethod] = useState(0);
   const [copyState, setCopyState] = useState({});
   const light = isLightTheme(palette, useColorScheme());
@@ -200,6 +201,38 @@ export function SetupGuide({
   const steps = chosen ? chosen.steps : guide.steps;
   const collapsible = guide.collapsed && !guide.bare;
   const showSteps = !collapsible || open;
+
+  if (grouped && !guide.bare) {
+    const plain = value => [styles.body, { color: value || colors.textSecondary }];
+    const instructions = <View style={styles.instructions}>
+      {methods.length ? <SelectField id="setup-method" name="setup-method" label={guide.methodLabel || text.method}
+        value={String(method)} palette={colors}
+        options={methods.map((item, index) => ({ value: String(index), label: item.title }))}
+        onChange={event => setMethod(Number(event.target.value))} /> : null}
+      {chosen?.description ? <Text style={[styles.small, { color: colors.textMuted }]}>{chosen.description}</Text> : null}
+      <Steps key={method} boxed={false} steps={steps || []} copy={copy} colors={inner} labels={text} copyState={copyState}
+        copyKey={`steps-${method}`} onCopy={copyValue} onOpenLink={onOpenLink} />
+      {(guide.notes || []).map(note => <Text key={note} style={[styles.small, { color: colors.textMuted }]}>{note}</Text>)}
+    </View>;
+    // The value to copy and its actions are rows; the steps open beneath their own row.
+    return <RowGroup title={guide.title} intro={guide.description || null} palette={colors}
+      accessory={guide.badge?.label ? <Chip label={guide.badge.label} palette={badge} /> : null}>
+      {guide.warning ? <GroupBody key="warning"><View accessibilityRole="alert">
+        <Text style={[plain(toneText(colors, 'warning')), styles.bold]}>{guide.warning.title}</Text>
+        <Text style={plain()}>{guide.warning.text}</Text>
+      </View></GroupBody> : null}
+      {guide.badge?.summary ? <GroupedRow key="status" label={guide.badge.summary} palette={colors}
+        after={guide.badge.tooltip ? <Tooltip label={guide.badge.label} text={guide.badge.tooltip} palette={colors} /> : null} /> : null}
+      {guide.primary ? <GroupBody key="value"><CopyValue boxed={false} name={guide.primary.label} value={copy[guide.primary.key] || ''}
+        label={guide.primary.label} colors={colors} labels={text}
+        state={copyState[`primary:${guide.primary.key}`]}
+        onCopy={value => copyValue(value, `primary:${guide.primary.key}`)} /></GroupBody> : null}
+      {onAction ? (guide.actions || []).map(action => <GroupedRow key={action.key} label={action.hint || action.label} palette={colors}
+        accessory={<Button label={action.label} tone="surface" size="sm" width="auto" onPress={() => onAction(action.key)} />} />) : null}
+      <DisclosureRow key="steps" label={open ? text.hideSteps : text.showSteps} open={open} palette={colors}
+        onPress={() => setOpen(current => !current)}>{instructions}</DisclosureRow>
+    </RowGroup>;
+  }
 
   const body = <View style={styles.content}>
     {!guide.bare && guide.description ? <Text style={[styles.body, { color: colors.textSecondary }]}>{guide.description}</Text> : null}
@@ -242,10 +275,6 @@ export function SetupGuide({
   </View>;
 
   if (guide.bare) return body;
-  if (grouped) return <RowGroup title={guide.title} palette={colors}
-    accessory={guide.badge?.label ? <Chip label={guide.badge.label} palette={badge} /> : null}>
-    <GroupBody key="guide">{body}</GroupBody>
-  </RowGroup>;
   return <SettingsCard title={guide.title} badge={guide.badge?.label} palette={badge}>{body}</SettingsCard>;
 }
 
@@ -258,8 +287,10 @@ const styles = StyleSheet.create({
   code: { fontFamily: 'Courier', fontSize: 12, lineHeight: 18 },
   codeBlock: { flexGrow: 1, flexShrink: 1, flexBasis: 200, minWidth: 0, wordBreak: 'break-all', overflowWrap: 'anywhere' },
   link: { textDecorationLine: 'underline' },
+  rowTitle: { fontSize: 16, lineHeight: 22 },
   label: { fontSize: 11, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase' },
   field: { gap: 6, minWidth: 0 },
+  copyPlain: { flexDirection: 'row', alignItems: 'center', gap: 12, minWidth: 0 },
   copyRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, minWidth: 0, borderWidth: 1, borderRadius: 8, paddingLeft: 12, paddingRight: 8, paddingVertical: 8 },
   preBlock: { alignSelf: 'stretch', borderWidth: 1, borderRadius: 8, minWidth: 0, overflow: 'hidden' },
   preHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderBottomWidth: 1, paddingLeft: 12, paddingRight: 8, paddingVertical: 6 },
@@ -268,6 +299,7 @@ const styles = StyleSheet.create({
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0 },
   actions: { gap: 8 },
   action: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  instructions: { gap: 14, minWidth: 0, paddingBottom: 14 },
   section: { gap: 14, paddingTop: 12, minWidth: 0 },
   callout: { gap: 6, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10 },
   heading: { fontSize: 15, fontWeight: '600', lineHeight: 22 },
@@ -278,6 +310,8 @@ const styles = StyleSheet.create({
   stepBody: { flex: 1, gap: 8, minWidth: 0 },
   partGroup: { gap: 8, flexShrink: 1, minWidth: 0 },
   items: { borderWidth: 1, borderRadius: 8, minWidth: 0 },
+  itemsPlain: { minWidth: 0 },
+  itemPlain: { paddingVertical: 8, minWidth: 0 },
   itemRow: { paddingHorizontal: 12, paddingVertical: 8, minWidth: 0 },
   summary: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 2 },
   summaryMarker: { fontSize: 11 },

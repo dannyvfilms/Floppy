@@ -1,11 +1,8 @@
-import React from 'react';
-import { themePalette } from '../themePalette';
+import React, { useRef } from 'react';
+import { Button } from '../Button';
 
-const defaultPalette = themePalette(['background:surfaceStrong', 'text', 'border']);
-
-/** Browser slot. Keeps a real hidden file input so form submission, browser
- * selection and file-change tests keep working; the wrapping label supplies the
- * visible button and its accessible name.
+/** Browser slot: the shared button in front of a real hidden file input, so form submission, browser
+ * selection and file-change tests keep working.
  */
 export function FilePicker({
   label,
@@ -13,33 +10,18 @@ export function FilePicker({
   accept,
   multiple = false,
   disabled = false,
-  palette = {},
+  tone = 'surface',
+  size,
+  width,
   name,
   id,
   testID,
   required = false,
 }) {
-  const colors = { ...defaultPalette, ...palette };
-  const themed = Object.keys(palette).length > 0;
-  return <label
-    className="ui-button ui-file-picker"
-    role="button"
-    aria-label={label}
-    aria-disabled={disabled || undefined}
-    tabIndex={disabled ? -1 : 0}
-    onKeyDown={event => {
-      if (disabled || (event.key !== 'Enter' && event.key !== ' ')) return;
-      event.preventDefault();
-      event.currentTarget.querySelector('input[type="file"]')?.click();
-    }}
-    data-testid={testID}
-    style={themed ? {
-      backgroundColor: colors.background,
-      color: colors.text,
-      borderColor: colors.border,
-      opacity: disabled ? 0.5 : 1,
-    } : undefined}>
+  const input = useRef(null);
+  return <div data-testid={testID} style={{ alignSelf: width === 'full' ? 'stretch' : 'flex-start' }}>
     <input
+      ref={input}
       id={id}
       name={name}
       className="ui-sr-only"
@@ -52,6 +34,6 @@ export function FilePicker({
       tabIndex={-1}
       onChange={event => onChange?.(event)}
     />
-    <span>{label}</span>
-  </label>;
+    <Button label={label} tone={tone} size={size} width={width} disabled={disabled} onPress={() => input.current?.click()} />
+  </div>;
 }

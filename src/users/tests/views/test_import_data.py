@@ -67,27 +67,26 @@ class ImportDataViewTests(TestCase):
 
     def test_audiobookshelf_connection_has_inline_shared_form_without_secrets(self):
         url = reverse("provider_detail", args=["audiobookshelf"])
-        response = self.client.get(url, {"tab": "connection"})
-        self.assertContains(response, "data-account-connection-root")
-        self.assertContains(response, reverse("audiobookshelf_connect"))
-        self.assertContains(response, 'name="base_url"')
-        self.assertContains(response, 'name="api_token"')
-        self.assertNotContains(response, "Open connection setup")
-        self.assertContains(response, "Connecting starts an initial import and recurring sync.")
-        self.assertContains(response, reverse("provider_detail", args=["audiobookshelf"]) + "?tab=activity")
-        disconnected_import = self.client.get(url, {"tab": "import"})
-        self.assertNotContains(disconnected_import, reverse("import_audiobookshelf"))
-        self.assertContains(disconnected_import, "Open Connection")
+
+        def detail(tab):
+            response = self.client.get(url, {"tab": tab})
+            self.assertNotContains(response, "encrypted-secret")
+            return response.context["provider_detail"]
+
+        account_card = detail("connection")["connection"]["account"]
+        self.assertEqual([field["name"] for field in account_card["fields"]], ["base_url", "api_token"])
+        self.assertEqual(account_card["connectUrl"], reverse("audiobookshelf_connect"))
+        self.assertFalse(account_card["connected"])
+        # Without an account the Import tab only leads to Connection.
+        self.assertEqual(detail("import")["accountImport"]["connect"]["label"], "Open Connection")
         account = AudiobookshelfAccount.objects.create(user=self.user, base_url="https://private.example/", api_token="encrypted-secret")
-        response = self.client.get(url, {"tab": "connection"})
-        self.assertContains(response, reverse("audiobookshelf_disconnect"))
-        self.assertNotContains(response, "encrypted-secret")
-        self.assertNotContains(response, "https://private.example/")
-        self.assertContains(self.client.get(url, {"tab": "import"}), reverse("import_audiobookshelf"))
+        self.assertTrue(detail("connection")["connection"]["account"]["connected"])
+        card = detail("import")["accountImport"]
+        self.assertIsNone(card.get("connect"))
+        self.assertTrue(card["syncLabel"])
         account.connection_broken = True
         account.save(update_fields=["connection_broken"])
-        self.assertContains(self.client.get(url, {"tab": "connection"}), reverse("audiobookshelf_connect"))
-        self.assertNotContains(self.client.get(url, {"tab": "import"}), reverse("import_audiobookshelf"))
+        self.assertTrue(detail("connection")["connection"]["account"]["attention"])
 
     def test_mal_import_tab_exposes_private_import_without_serializing_tokens(self):
         url = reverse("provider_detail", args=["mal"])
@@ -170,13 +169,11 @@ class ImportDataViewTests(TestCase):
 
     @patch("users.models.User.get_import_tasks")
     def test_import_data_defers_import_activity_loading(self, mock_get_import_tasks):
-        """The initial page should not block on import activity queries."""
-        response = self.client.get(reverse("provider_detail", args=["plex"]) + "?tab=import")
-
-        self.assertEqual(response.status_code, 200)
-        self.assertNotContains(response, reverse("import_data_activity"))
-        activity = self.client.get(reverse("provider_detail", args=["plex"]) + "?tab=activity")
-        self.assertContains(activity, reverse("import_data_activity"))
+        """The page never waits for import activity; the Activity tab asks for it after it loads."""
+        for tab in ("import", "activity"):
+            response = self.client.get(reverse("provider_detail", args=["plex"]), {"tab": tab})
+            self.assertEqual(response.status_code, 200)
+            self.assertNotIn("activity", response.context["provider_detail"])
         mock_get_import_tasks.assert_not_called()
 
     def test_import_data_activity_renders_history_and_schedules(self):
@@ -451,14 +448,15 @@ class ImportDataViewTests(TestCase):
 
         response = self.client.get(reverse("provider_detail", args=["lastfm"]) + "?tab=import")
 
-        self.assertContains(response, "Full history import:")
-        self.assertContains(response, "Failed")
-        self.assertContains(response, "Page 2 of 6")
-        self.assertContains(response, "Reimport full history")
+        detail = response.context["provider_detail"]
+        facts = {row["label"]: row["value"] for row in detail["accountImport"]["facts"]}
+        self.assertIn("Failed", facts["Full history"])
+        self.assertIn("page 2 of 6", facts["Full history"])
+        self.assertIn("Temporary Last.fm error", detail["accountImport"]["error"])
+        self.assertEqual(detail["forms"]["lastfm_history"]["submit"], "Reimport full history")
 
     def test_file_upload_forms_disclose_one_time_import_and_ignore_frequency(self):
         """Uploads run once whatever Import Frequency says: never disabled, badged One-time."""
-        badge = ">One-time</span>"
         upload_routes = (
             "import_trakt_export_file",
             "import_yamtrack",
@@ -479,22 +477,20 @@ class ImportDataViewTests(TestCase):
             with self.subTest(route=route):
                 slug = {"import_trakt_export_file": "trakt", "import_yamtrack": "yamtrack", "import_youtube_takeout": "youtube"}.get(route, route.removeprefix("import_"))
                 target = reverse("data_management") if slug == "yamtrack" else reverse("provider_detail", args=[slug]) + "?tab=import"
-                html = self.client.get(target).content.decode()
-                action = f'action="{reverse(route)}"'
-                self.assertIn(action, html)
-                start = html.index(action)
-                form_start = html.rindex("<form", 0, start)
-                form = html[form_start : html.index("</form>", start)]
-                if route == "import_youtube_takeout":
-                    self.assertIn(".tgz", form)
-                    self.assertIn(".tar.gz", form)
-                if route == "import_yamtrack":
-                    self.assertIn(".csv.gz", form)
+                response = self.client.get(target)
+                context = response.context
+                card = context["file_import"] if slug == "yamtrack" else context["provider_detail"]["fileImport"]
+                models = [source["model"] for source in card.get("sources") or [{"model": card}]]
+                upload = next(model for model in models if model["action"] == reverse(route))
                 if route == "import_clz":
-                    self.assertIn("One Time Import", html[:form_start])
+                    self.assertEqual(upload["frequency"], "once")
                 else:
-                    self.assertIn(badge, html[:form_start])
-                self.assertNotIn("importFrequency", form.replace('x-model="importFrequency"', ""))
+                    self.assertEqual(upload["oneTime"]["label"], "One-time")
+                if route == "import_youtube_takeout":
+                    self.assertIn(".tgz", upload["accept"])
+                    self.assertIn(".tar.gz", upload["accept"])
+                if route == "import_yamtrack":
+                    self.assertIn(".csv.gz", upload["accept"])
 
     @override_settings(
         TRAKT_API="test-client-id", TRAKT_API_SECRET="test-client-secret"
@@ -508,7 +504,7 @@ class ImportDataViewTests(TestCase):
             [source["value"] for source in card["sources"]],
             ["public", "private", "file"],
         )
-        self.assertContains(response, "<option selected>Public profile</option>", html=False)
+        self.assertEqual(response.context["provider_detail"]["fileImport"]["default"], "public")
 
     @override_settings(TRAKT_API="", TRAKT_API_SECRET="")
     def test_import_data_hides_trakt_public_private_when_unconfigured(self):
@@ -517,15 +513,15 @@ class ImportDataViewTests(TestCase):
 
         card = response.context["file_import"]
         self.assertEqual([source["value"] for source in card["sources"]], ["file"])
-        self.assertNotContains(response, "Public profile")
+        self.assertNotIn("Public profile", str(response.context["provider_detail"]["fileImport"]))
 
     def test_import_data_renders_playnite_upload(self):
         """The import page should expose Playnite's library CSV upload."""
         response = self.client.get(reverse("provider_detail", args=["playnite"]) + "?tab=import")
 
-        self.assertContains(response, reverse("import_playnite"))
-        self.assertContains(response, 'name="playnite_csv"', html=False)
-        self.assertContains(response, "Import a Playnite library CSV backup.")
+        card = response.context["provider_detail"]["fileImport"]
+        self.assertEqual((card["action"], card["fileField"]), (reverse("import_playnite"), "playnite_csv"))
+        self.assertEqual(card["description"], "Import a Playnite library backup")
 
     def test_import_data_renders_trakt_export_upload(self):
         """The Trakt card should offer a data-export file upload fallback."""

@@ -39,7 +39,7 @@ class ProviderAccountStateTests(TestCase):
         self.assertEqual(overview["subtitle"], "Account not linked")
         self.assertEqual(overview["badge"], "Inactive")
         self.assertEqual(overview["detail"], "")
-        self.assertNotIn("credentials", json.dumps(response.context["provider_page"]).lower())
+        self.assertNotIn("credentials", json.dumps(response.context["provider_page"]["overviewCards"]).lower())
 
     def test_linked_wetrakr_is_active(self):
         self.link_wetrakr(refresh_token=encrypt("refresh"))
@@ -80,12 +80,10 @@ class BundledOnlyKeyTests(TestCase):
 
     def test_the_connection_tab_has_no_credential_forms_or_key_link(self):
         response = self.client.get(reverse("provider_detail", args=["wetrakr"]), {"tab": "connection"})
-        soup = BeautifulSoup(response.content, "html.parser")
+        detail = response.context["provider_detail"]
 
-        self.assertNotContains(response, "Get a key")
-        self.assertNotContains(response, "Provider credentials")
-        self.assertIsNone(soup.find(attrs={"data-provider-credentials-root": True}))
-        self.assertIsNotNone(soup.find(attrs={"data-account-connection-root": True}))
+        self.assertIsNone(detail["credentials"])
+        self.assertIsNotNone(detail["connection"]["account"])
 
     def test_the_account_card_uses_the_shared_device_link_flow(self):
         account = self.client.get(

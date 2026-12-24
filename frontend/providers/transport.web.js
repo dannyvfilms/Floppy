@@ -187,6 +187,12 @@ export async function linkRequest({ url, method = 'POST', csrf, values }) {
   return body;
 }
 
+/** The `request(path, { method, body, query })` the shared provider actions expect, over the signed-in session. */
+export const sessionRequest = csrf => (path, { method = 'GET', body, query } = {}) => {
+  const params = new URLSearchParams(Object.entries(query || {}).filter(([, value]) => value !== undefined && value !== ''));
+  return linkRequest({ url: `${path}${params.size ? `?${params}` : ''}`, method, csrf, values: body });
+};
+
 /** A session view that answers JSON: POST the values as a form, or GET with none. Lists repeat their name. */
 export async function formRequest({ url, csrf, values, query }) {
   const target = new URL(url, window.location.href);

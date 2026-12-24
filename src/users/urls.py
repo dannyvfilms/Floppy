@@ -143,11 +143,6 @@ urlpatterns = [
         name="repair_duplicate_anime_libraries",
     ),
     path("settings/integrations", provider_views.legacy_settings, {"section": "integrations"}, name="integrations"),
-    path(
-        "settings/integrations/stremio-catalog-status",
-        views.stremio_catalog_status,
-        name="stremio_catalog_status",
-    ),
     path("settings/rss", views.rss_settings, name="rss_settings"),
     path(
         "settings/metadata",

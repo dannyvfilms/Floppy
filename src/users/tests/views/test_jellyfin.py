@@ -102,7 +102,7 @@ class JellyfinTemplateOutdatedNoticeTests(TestCase):
         response = self.client.get(
             reverse("provider_detail", args=["jellyfin"]) + "?tab=connection"
         )
-        self.assertContains(response, 'data-testid="jellyfin-template-outdated"')
+        self.assertEqual(response.context["provider_detail"]["guides"][0]["badge"]["label"], "Needs update")
 
     def test_current_template_event_clears_notice(self):
         """A UserDataSaved with SaveReason clears the notice."""
@@ -130,15 +130,9 @@ class JellyfinTemplateFieldsTests(TestCase):
 
         self.assertIn('"SeriesId": "{{SeriesId}}"', JELLYFIN_TEMPLATE)
 
-    def test_shared_and_fallback_templates_send_the_registered_source_scope(self):
-        from pathlib import Path
-
-        from django.conf import settings
-
+    def test_template_sends_the_registered_source_scope(self):
         from users.provider_guides import JELLYFIN_TEMPLATE
 
-        fallback = (Path(settings.BASE_DIR) / "templates/users/providers/integrations/jellyfin.html").read_text()
         for name in ("ServerId", "UserId", "MediaSourceId"):
             field = f'"{name}": "{{{{{name}}}}}"'
             self.assertIn(field, JELLYFIN_TEMPLATE)
-            self.assertIn(field, fallback)

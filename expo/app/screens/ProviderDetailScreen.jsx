@@ -9,7 +9,6 @@ import { createProvidersTransport, detailFromPayload } from '../data/providersTr
 import { createSettingsTransport } from '../data/settingsTransport';
 import { integrationPalette } from './integrationPalette';
 import { palette } from '../theme';
-import CatalogGrantsSlot from '../surfaces/CatalogGrantsSlot';
 import { SettingsSurface } from './SettingsScreen';
 
 export const surface = {
@@ -85,12 +84,11 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
 
   return <SettingsSurface navigate={navigate}>
     <ProviderDetailView detail={detail} tab={tab} palette={colors}
-      stremioInstallContent={slug === 'stremio' && tab === 'tracking'
-        ? <CatalogGrantsSlot palette={colors} /> : null}
+      installCredentials={{ onLoad: transport.loadGrants, onCreate: transport.createGrant, onRevoke: transport.revokeGrant,
+        sessionRequired: Boolean(detail.settingsModel.guidesSessionRequired) }}
       onTab={setTab}
       onOpenUrl={url => { if (url) Linking.openURL(url.startsWith('/') ? resolveServerUrl(url, transport.serverUrl) : url).catch(() => {}); }}
       onCopy={text => copyText(text)}
-      onOpenConnections={() => navigate?.('Connections')}
       onStartLink={values => transport.startLink(slug, { ...values, ...(returnTo ? { returnTo } : {}) })}
       onPollLink={() => transport.pollLink(slug)}
       onCancelLink={() => transport.cancelLink(slug)}
@@ -100,11 +98,11 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
       onSaveCredentials={write((kind, values) => transport.saveCredentials(slug, kind, values))}
       onClearCredentials={write(() => transport.clearCredentials(slug))}
       pickFiles={async ({ accept }) => { const picked = await pickImportFile({ accept }); return picked ? [picked] : []; }}
-      onOpenActivity={setTab}
       onSavePreferences={values => createSettingsTransport().saveImportSettings(Object.fromEntries(Object.entries({
         frequency: values.frequency, time: values.time, mode: values.mode,
         watchlist_status: values.watchlistStatus, clz_wishlist_status: values.clzWishlistStatus,
       }).filter(([, value]) => value)))}
+      onUpload={write((files, values) => transport.importUpload(slug, files, values))}
       onImportFile={write(({ name, content, contentBase64, mode, accountId }) => transport.importFile(slug, { name, content, contentBase64, mode, accountId }))}
       onSaveForm={write((key, values) => transport.saveForm(slug, key, values, tab))}
       onLoadFieldPreferences={transport.loadFieldPreferences}
@@ -113,10 +111,13 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
       onMove={write(({ key }) => transport.metadataAction(slug, { action: 'move', key }))}
       onSaveProxy={write(proxyUrl => transport.metadataAction(slug, { action: 'proxy', proxyUrl }))}
       onTest={write(() => transport.test(slug))}
-      onSync={write(() => transport.sync(slug))}
+      onSync={write(instanceId => transport.sync(slug, instanceId))}
+      onSetDefault={write(({ mediaType }) => transport.metadataAction(slug, { action: 'source', key: mediaType, source: slug }))}
+      onFetchActivity={({ page }) => transport.activity(slug, page)}
+      onActivityAction={write((path, values) => transport.activityAction(path, values))}
+      onLoadCatalogs={() => transport.catalogs(slug)}
       onSendStep={(step, values) => transport.sendStep(slug, step, values)}
       onTrackerStep={(step, payload) => transport.trackerStep(slug, step, payload)}
-      onImport={write(form => transport.importNow(slug, form))}
-      onDeleteSchedule={write(taskName => transport.deleteSchedule(slug, taskName))} />
+      onImport={write(form => transport.importNow(slug, form))} />
   </SettingsSurface>;
 }

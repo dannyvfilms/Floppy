@@ -6,7 +6,6 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.http import Http404, HttpResponse, JsonResponse
-from django.middleware.csrf import get_token
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.http import urlencode
@@ -14,7 +13,14 @@ from django.utils.translation import gettext as _
 from django.views.decorators.http import require_GET, require_POST
 
 from app.log_safety import redact_secrets
-from users import metadata_views, provider_forms, provider_guides, provider_ui, views
+from users import (
+    metadata_views,
+    provider_forms,
+    provider_guides,
+    provider_payload,
+    provider_ui,
+    views,
+)
 from users.provider_catalog import (
     ACCOUNT_IMPORTS,
     CAPABILITIES,
@@ -149,7 +155,7 @@ def save_sidebar_pins(request):
 
 
 # Providers with settings described as data; web and native draw the same forms.
-FORM_PROVIDERS = provider_forms.SCROBBLE_SERVERS | {
+FORM_PROVIDERS = provider_forms.SCROBBLE_SERVERS | provider_forms.ACCOUNT_IMPORT_FORMS | {
     "seerr", "koreader", "hardcover", "wetrakr", "tautulli", "youtube", "mangabaka", "mal", "tmdb", "simkl",
 }
 INSTANCE_CONNECTIONS = {
@@ -228,25 +234,10 @@ def provider_detail(request, slug):
     tab = request.GET.get("tab", "overview")
     if tab not in provider["tabs"]:
         raise Http404
-    if slug == "anilist" and request.GET.get("format") == "json":
-        if tab != "activity":
-            raise Http404
-        try:
-            page = int(request.GET.get("page", "1"))
-        except ValueError as error:
-            raise Http404 from error
-        if not 1 <= page <= provider_ui.MAX_ACTIVITY_PAGES:
-            raise Http404
-        response = JsonResponse(provider_ui.anilist_activity(request.user, page))
-        response["Cache-Control"] = "private, no-store"
-        return response
     context = {
         "provider": provider,
         "provider_slug": slug,
         "provider_tab": tab,
-        "inline_import": tab == "import",
-        "activity_source": slug,
-        "provider_navigation": True,
         "public_access": {"description": _(provider["public_access"]["description"])} if provider.get("public_access") else None,
         "capability_rows": [
             {"key": key, "label": key.title(), "state": state}
@@ -258,18 +249,14 @@ def provider_detail(request, slug):
         if provider.get("metadata_role") == "supplemental":
             related_media = provider["media_types"]
         context.update(metadata_views.metadata_context(request.user, slug, related_media))
-        if tab == "connection" and slug != "anilist" and context.get("metadata_provider"):
+        if tab == "connection" and context.get("metadata_provider"):
             context["credentials_model"] = provider_ui.provider_credentials(request, context)
     if (
         tab == "import"
         or (tab == "connection" and slug in ACCOUNT_IMPORTS and slug != "mal")
     ) and provider.get("import_slug"):
-        if slug == "anilist":
-            context["plex_sections_json"] = "[]"
-        else:
-            context.update(views.import_data_context(request))
-        context["import_slug"] = provider["import_slug"]
-    if (tab == "activity" and slug != "anilist") or (
+        context.update(views.import_data_context(request))
+    if tab == "activity" or (
         provider.get("integration")
         and tab in {"connection", "import", "tracking", "sync"}
     ):
@@ -300,7 +287,7 @@ def provider_detail(request, slug):
         context["account_connection"] = provider_ui.account_connection(
             request, connected=any(_flag(row.is_connected) for row in instances), saved=bool(instances),
             attention=any(row.last_error_message for row in instances),
-            fields=[{"name": "name", "label": _("Label (optional)"), "type": "text", "placeholder": _("Label (optional)"), "required": False},
+            fields=[{"name": "name", "label": _("Label"), "type": "text", "placeholder": _("Optional"), "required": False},
                     {"name": "base_url", "label": _("Server URL"), "type": "url", "placeholder": url_hint},
                     {"name": "api_key", "label": key_label, "type": "password", "placeholder": key_label}],
             messages={"disconnected": _(first) % {"name": label}, "connected": _(another) % {"name": label},
@@ -360,16 +347,12 @@ def provider_detail(request, slug):
     if tab == "connection" and slug == "plex":
         account = context.get("plex_account")
         connected = bool(account and account.plex_token)
-        badges = []
+        facts = []
         notes = {}
         if account:
-            badges.append({
-                "label": _("Watchlist sync on") if account.watchlist_sync_enabled else _("Watchlist sync off"),
-                "tone": "info" if account.watchlist_sync_enabled else "neutral",
-                "tooltip": _("Sync the connected Plex account's watchlist into Planning every 15 minutes. Plex usernames still control webhook filtering."),
-            })
+            facts.append({"label": _("Watchlist sync"), "value": _("On") if account.watchlist_sync_enabled else _("Off")})
             if account.watchlist_last_synced_at:
-                notes["lastSync"] = _("Last watchlist sync: %(when)s") % {"when": user_datetime_format(account.watchlist_last_synced_at, request.user)}
+                notes["lastSync"] = user_datetime_format(account.watchlist_last_synced_at, request.user)
         context["account_connection"] = provider_ui.account_connection(
             request, connected=connected, saved=bool(account),
             attention=bool(account and getattr(account, "connection_broken", False)),
@@ -381,7 +364,7 @@ def provider_detail(request, slug):
             summary={"url": "", "lastSync": notes.get("lastSync", ""),
                      "error": redact_secrets(account.watchlist_last_error or "") if account else ""} if account else None,
         )
-        context["account_connection"]["badges"] = badges
+        context["account_connection"]["facts"] = facts
         context["account_connection"]["title"] = _("Plex account")
         context["account_connection"]["submitLabel"] = _("Reconnect Plex") if account else _("Connect Plex")
     if tab == "connection" and slug == "jellyfin":
@@ -389,7 +372,7 @@ def provider_detail(request, slug):
         context["account_connection"] = provider_ui.account_connection(
             request, connected=any(_flag(row.is_connected) for row in accounts), saved=bool(accounts),
             attention=any(row.connection_broken for row in accounts),
-            fields=[{"name": "name", "label": _("Label (optional)"), "type": "text", "placeholder": _("Label (optional)"), "required": False},
+            fields=[{"name": "name", "label": _("Label"), "type": "text", "placeholder": _("Optional"), "required": False},
                     {"name": "base_url", "label": _("Server URL"), "type": "url", "placeholder": "https://jellyfin.local:8096"},
                     {"name": "api_key", "label": _("API key"), "type": "password", "placeholder": _("API key")},
                     {"name": "username", "label": _("Username"), "type": "text", "required": False,
@@ -410,8 +393,6 @@ def provider_detail(request, slug):
         context["account_connection"]["labels"]["Edit connection"] = _("Edit connection")
         context["account_connection"]["labels"]["Cancel"] = _("Cancel")
         context["account_connection"]["labels"]["Save connection"] = _("Save connection")
-    if tab == "connection" and slug == "mdblist":
-        context["file_import"] = provider_ui.file_import(request, slug, provider_ui.import_preferences(request, slug, context), context)
     if tab == "connection" and slug == "koreader":
         account = context.get("koreader_account")
         connected = bool(account and _flag(account.is_connected))
@@ -433,7 +414,7 @@ def provider_detail(request, slug):
             fields=[{"name": "server_url", "label": _("Server URL"), "type": "url", "placeholder": _("Server URL")},
                     {"name": "username", "label": _("Username"), "type": "text", "placeholder": _("Your GPodder username")},
                     {"name": "password", "label": _("Password / App Password"), "type": "password", "placeholder": _("Your password or app password")},
-                    {"name": "device_filter", "label": _("Optional Device Filter"), "type": "text", "placeholder": _("antenna-pod-device"), "required": False}],
+                    {"name": "device_filter", "label": _("Device filter"), "type": "text", "placeholder": _("Optional"), "help": _("Only this device, for example antenna-pod-device."), "required": False}],
             messages={"disconnected": _("Recurring podcast history sync for GPodder, AntennaPod, and self-hosted compatible servers every 2 hours."),
                       "connected": _("Recurring podcast history sync for GPodder, AntennaPod, and self-hosted compatible servers every 2 hours."),
                       "attention": _("Reconnect to restore automatic imports.")},
@@ -444,7 +425,9 @@ def provider_detail(request, slug):
         context["account_connection"]["submitLabel"] = _("Connect GPodder")
     if tab in {"connection", "tracking"} and slug in {"emby", "kodi", "navidrome", "nuvio"}:
         context["setup_guides"], context["guide_copy"] = provider_guides.setup_guides(request, slug, context)
-    if (tab == "tracking" and slug == "tautulli") or (tab == "connection" and slug in {"jellyfin", "seerr", "plex", "youtube"}) or (tab in {"connection", "import", "tracking"} and slug == "stremio"):
+    if (tab == "tracking" and slug == "tautulli") or (tab == "connection" and slug in {"jellyfin", "seerr", "plex", "youtube"}) or (tab in {"connection", "tracking"} and slug == "stremio") or (
+        slug == "simkl" and (tab == "connection" or (tab == "import" and not context.get("simkl_configured")))
+    ):
         context["setup_guides"], context["guide_copy"] = provider_guides.setup_guides(request, slug, context)
     if slug == "wetrakr" and tab == "import":
         # Rebuilt from this form when the native client submits the account source.
@@ -470,62 +453,14 @@ def provider_detail(request, slug):
                 {account.id: provider_forms.pull_status(request.user, account) for account in accounts},
             )
         context["jellyfin_file_imports"] = uploads
-        context["jellyfin_connection_cards"] = [{
-            "id": account.id,
-            "forms": [(key, form) for key, form in context["provider_forms"].items()
-                      if form.get("hidden", {}).get("account_id") == account.id],
-            "file_imports": [upload for upload in uploads if upload["accountId"] == account.id],
-        } for account in accounts]
     if tab == "import":
         context["import_preferences"] = provider_ui.import_preferences(request, slug, context)
         if slug in provider_ui.IMPORT_SOURCES:
             context["file_import"] = provider_ui.IMPORT_SOURCES[slug](request, context["import_preferences"], context)
         elif slug in provider_ui.FILE_IMPORTS:
             context["file_import"] = provider_ui.file_import(request, slug, context["import_preferences"], context)
-        if slug == "clz":
-            preferences = context["import_preferences"]
-            context["clz_import"] = {
-                "action": reverse("import_clz"), "csrf": get_token(request), "next": request.get_full_path(),
-                "values": preferences["values"], "website": "https://clz.com/",
-                "intro": _("Import a CSV or XML export from"), "sourceLabel": _("CLZ (formerly Collectorz.com)"),
-                "description": _("Columns Floppy has no built-in home for become custom collection fields."),
-                "mediaField": "clz_media_type", "fileField": "clz_export", "accept": ".csv,.txt,.xml",
-                "fieldLabel": _("Import as"), "selectLabel": _("Select CLZ Export"),
-                "allowedModes": ["new", "overwrite"], "defaultMode": "new", "frequency": "once",
-                "postFields": [{"name": "mode", "key": "mode"}, {"name": "time", "key": "time"},
-                               {"name": "clz_wishlist_status", "key": "clzWishlistStatus"},
-                               {"name": "clz_wishlist_tag", "key": "clzWishlistTag"}],
-                "mediaTypes": [{"value": value, "label": _(label)} for value, label in (
-                    ("", "Detect from the export's columns"), ("comicissue", "Comics"), ("manga", "Manga"),
-                    ("book", "Books"), ("movie", "Movies"), ("game", "Games"),
-                )],
-                "labels": {text: _(text) for text in (
-                    "Import as", "Select CLZ Export", "Import a CSV or XML export from", "CLZ (formerly Collectorz.com)",
-                    "Columns Floppy has no built-in home for become custom collection fields.",
-                )},
-            }
-        if slug == "bookorbit":
-            account = context.get("bookorbit_account")
-            connected = bool(account and account.is_connected)
-            context["account_import_action"] = {
-                "description": _("Import the latest reading data from your connected account.") if connected else
-                    _("Connect this provider before starting an import."),
-                "label": _("Sync now") if connected else _("Open Connection"),
-                "action": reverse("import_bookorbit") if connected else "",
-                "href": "" if connected else reverse("provider_detail", args=[slug]) + "?tab=connection",
-                "csrf": get_token(request), "next": request.get_full_path(),
-            }
-        if slug == "audiobookshelf":
-            account = context.get("audiobookshelf_account")
-            connected = bool(account and account.is_connected)
-            context["account_import_action"] = {
-                "description": _("Import the latest audiobook progress from your connected account.") if connected else
-                    _("Connect this provider before starting an import."),
-                "label": _("Sync now") if connected else _("Open Connection"),
-                "action": reverse("import_audiobookshelf") if connected else "",
-                "href": "" if connected else reverse("provider_detail", args=[slug]) + "?tab=connection",
-                "csrf": get_token(request), "next": request.get_full_path(),
-            }
+        elif slug == "clz":
+            context["file_import"] = provider_ui.clz_import(request, context["import_preferences"])
     if slug == "mal" and tab == "connection":
         account = context.get("mal_account")
         connected = bool(account and _flag(account.is_connected))
@@ -554,6 +489,22 @@ def provider_detail(request, slug):
         )
         context["account_connection"]["title"] = _("MyAnimeList account")
         context["account_connection"]["submitLabel"] = _("Connect MyAnimeList account")
+    if slug == "tmdb" and tab == "connection":
+        account = (context.get("tmdb_rating_sync") or {}).get("account")
+        attention = bool(account and account.connection_broken)
+        context["account_connection"] = provider_ui.account_connection(
+            request, connected=bool(account), saved=bool(account), attention=attention,
+            fields=[], follow_up=None, connect_url=reverse("tmdb_connect"), disconnect_url=reverse("tmdb_disconnect"),
+            messages={
+                "connected": _("Connected as %(name)s. Choose what Floppy sends on the Sync tab.") % {
+                    "name": (account.username if account else "") or _("your TMDB account")},
+                "attention": _("TMDB rejected your login. Reconnect to continue."),
+                "disconnected": _("Link your TMDB account to send your ratings."),
+            },
+            summary={"url": "", "lastSync": "", "error": redact_secrets(account.last_error_message)} if account and account.last_error_message else None,
+        )
+        context["account_connection"]["title"] = _("TMDB account")
+        context["account_connection"]["submitLabel"] = _("Connect TMDB")
     if slug in {"wetrakr", "simkl"} and tab == "connection":
         label = {"wetrakr": "WeTrakr", "simkl": "SIMKL"}[slug]
         account = (context.get(f"{slug}_sync") or {}).get("account")
@@ -590,6 +541,7 @@ def provider_detail(request, slug):
     if getattr(request, "provider_context_only", False):
         # The native JSON API reuses this view model instead of rebuilding it.
         return context
+    context["provider_detail"] = provider_payload.build(request, slug, provider, context, session=True, embedded=True)
     return render(request, "users/provider_detail.html", context)
 
 
@@ -606,11 +558,12 @@ def activity(request):
 def data_management(request):
     """Keep file exports, restore and library repair together."""
     context = views.export_data_context(request)
-    context.update(views.import_data_context(request))
+    preferences = provider_ui.import_preferences(request, "yamtrack")
     context.update(metadata_views.metadata_context(request.user))
     context.update(
         {
-            "import_slug": "yamtrack",
+            "import_preferences": preferences,
+            "file_import": {**provider_ui.file_import(request, "yamtrack", preferences), "title": _("Restore a Floppy backup")},
             "deletable_media_types": views.DELETABLE_MEDIA_TYPES,
             "import_source_media": views._import_source_media_summary(request.user),
         }

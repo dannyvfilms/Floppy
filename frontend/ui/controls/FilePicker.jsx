@@ -24,6 +24,9 @@ export function FilePicker({
   disabled = false,
   pickFiles,
   onError,
+  tone = 'surface',
+  size,
+  width,
   testID,
 }) {
   const [busy, setBusy] = useState(false);
@@ -46,12 +49,13 @@ export function FilePicker({
     }
   }
 
-  return <View style={styles.field} testID={testID}>
-    <Button label={label} tone="surface" disabled={unavailable} busy={busy} onPress={choose}
+  return <View style={width === 'full' ? styles.full : styles.field} testID={testID}>
+    <Button label={label} tone={tone} size={size} width={width} disabled={unavailable} busy={busy} onPress={choose}
       accessibilityHint={hint} />
   </View>;
 }
 
 const styles = StyleSheet.create({
+  full: { alignSelf: 'stretch' },
   field: { alignSelf: 'flex-start', gap: 4 },
 });

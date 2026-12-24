@@ -40,9 +40,7 @@ function resolveSlot(slot, context) {
  * `slots` may hold plain React nodes or `(context) => node` callbacks for the
  * `connection`, `import`, `activity` and `metadata` tabs. The callback context
  * is `{ model, draft, t, palette, renderIcon, onSubmit,
- * onOpenUrl, onNavigate }`. A required body is only rendered when the server
- * owns it (`contentOwner === 'react'`); server-owned bodies stay outside this
- * root.
+ * onOpenUrl, onNavigate }`.
  */
 export function ProviderPageView({
   model,
@@ -105,7 +103,6 @@ function MediaTags({ media, colors }) {
 
 function ProviderPageBody({ model, draft, slots, colors }) {
   const { t, onOpenUrl, onNavigate, renderIcon, onSubmit } = useProvider();
-  const serverOwned = model.contentOwner === 'server';
   const provider = model.provider || {};
   const media = provider.media || [];
   const tabs = model.tabs || [];
@@ -118,7 +115,7 @@ function ProviderPageBody({ model, draft, slots, colors }) {
 
   // No surface here (L-SURFACE): each section below paints its own, and the
   // tabs sit on the page, outside the content they switch (L-NAV).
-  return <View testID="provider-page" style={serverOwned ? styles.content : styles.page}>
+  return <View testID="provider-page" style={styles.page}>
     <View style={styles.identity}>
       <View style={styles.titleRow}>
         <View style={styles.name}>
@@ -151,7 +148,7 @@ function ProviderPageBody({ model, draft, slots, colors }) {
     </Pressable> : null}
 
     {model.tab === 'overview' ? <Overview model={model} colors={colors} onNavigate={onNavigate} /> : null}
-    {!serverOwned && slot
+    {slot
       ? resolveSlot(slot, {
         model,
         draft,
@@ -191,7 +188,6 @@ function Overview({ model, colors, onNavigate }) {
 
 const styles = StyleSheet.create({
   page: { gap: 24, minWidth: 0 },
-  content: { gap: 24, minWidth: 0 },
   identity: { minWidth: 0 },
   titleRow: {
     flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between',

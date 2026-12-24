@@ -8,9 +8,10 @@
     <h2 class="text-xl font-semibold">{% translate "Data Management" %}</h2>
     {% include "users/components/export_controls.html" %}
     {% include "users/components/portable_export_card.html" %}
-    <section class="bg-[var(--color-surface)] rounded-lg p-6 space-y-4">
-      <h3 class="text-lg font-semibold">{% translate "Restore a Floppy backup" %}</h3>
-      {% include "users/components/provider_import.html" %}
+    <section class="space-y-4" aria-label="{% translate "Restore a Floppy backup" %}">
+      {{ import_preferences|json_script:"import-preferences-props" }}
+      <div data-import-preferences-root data-props-id="import-preferences-props" x-ignore hx-disable></div>
+      {% include "users/components/file_import_island.html" %}
     </section>
     <p>
       <a class="text-[var(--color-link)] underline"

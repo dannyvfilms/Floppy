@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../ui/Button';
+import { GroupBody, GroupNote, GroupedRow, GroupedSwitchRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
 import { SelectField } from '../ui/SelectField';
 import { TextField } from '../ui/TextField';
 import { ToggleChip } from '../ui/ToggleChip';
@@ -316,45 +317,39 @@ export function CatalogGrantsCard({
     }
   }
 
-  return <SettingsCard title={labels.catalogTitle} palette={colors}>
-    <Text style={[styles.copy, { color: colors.textMuted }]}>{labels.catalogDescription}</Text>
-    {oneTimeSecret ? <View style={[styles.oneTime, { backgroundColor: colors.surfaceDim || colors.surfaceStrong, borderColor: colors.accent }]}>
-      <Text style={[styles.rowTitle, { color: colors.text }]}>Install credential created: {oneTimeSecret.name}</Text>
-      <Text style={[styles.copy, { color: colors.textMuted }]}>Copy this credential before leaving this page.</Text>
-      <View style={styles.secretRow}>
+  return <View style={styles.grantStack}>
+    <RowGroup title={labels.catalogTitle} intro={labels.catalogDescription} palette={colors}>
+      {grants.length ? grants.map(grant => <GroupedRow key={grant.id} multiline palette={colors} label={grant.name}
+        detail={[grant.lastUsedAt ? `${labels.lastUsed} ${grant.lastUsedAt}` : labels.neverUsed,
+          grant.allowPlaybackStart ? '' : labels.catalogsOnly].filter(Boolean).join(' · ')}
+        accessory={<Button label={labels.revoke} tone="ghost-danger" size="sm" width="auto" disabled={busy}
+          onPress={() => { setConfirmError(''); setPending(grant); }} />} />)
+        : <GroupedRow label={labels.noGrants} palette={colors} />}
+    </RowGroup>
+    {oneTimeSecret ? <RowGroup title={oneTimeSecret.name} note="Shown once. Copy it before you leave." palette={colors}>
+      <GroupBody style={styles.secretRow}>
         {secretSlot}
-        <Button label={labels.copySecret} tone="surface" onPress={onCopySecret} />
-      </View>
-    </View> : null}
-    <StatusLine busy={busy} error={error} success={success} palette={colors} />
-    {grants.length ? grants.map(grant => <View key={grant.id} style={[styles.rowCard, { backgroundColor: colors.surfaceStrong, borderColor: colors.border }]}>
-      <View style={styles.rowHeading}>
-        <View style={styles.rowBody}>
-          <Text style={[styles.rowTitle, { color: colors.text }]}>{grant.name}</Text>
-          <Text style={[styles.meta, { color: colors.textMuted }]}>{labels.created} {grant.createdAt} · {grant.lastUsedAt ? `${labels.lastUsed} ${grant.lastUsedAt}` : labels.neverUsed} · {grant.allowPlaybackStart ? 'Playback allowed' : labels.catalogsOnly}</Text>
-        </View>
-        <Button label={labels.revoke} tone="ghost-danger" disabled={busy}
-          onPress={() => { setConfirmError(''); setPending(grant); }} />
-      </View>
-    </View>) : <View style={[styles.empty, { borderColor: colors.border }]}>
-      <Text style={[styles.copy, { color: colors.textMuted }]}>{labels.noGrants}</Text>
-    </View>}
-    {sessionRequired ? <Text style={[styles.copy, { color: colors.textMuted }]}>Sign in with your username and password to manage this.</Text> :
-    <View style={[styles.form, { backgroundColor: colors.surfaceStrong, borderColor: colors.border }]}>
-      <TextField label={labels.installName} name="grant_name" value={name} placeholder={labels.installPlaceholder}
-        maxLength={255} palette={colors} onChangeText={setName} />
-      <ToggleChip label={labels.allowPlayback} value={allowPlaybackStart} offLabel="Catalogs only"
-        onLabel="Playback allowed" palette={colors} onChange={setAllowPlaybackStart} />
-      {formError ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{formError}</Text> : null}
-      <Button label={creating ? labels.creatingInstall : labels.createInstall} busy={creating}
+        <Button label={labels.copySecret} tone="surface" size="sm" width="auto" onPress={onCopySecret} />
+      </GroupBody>
+    </RowGroup> : null}
+    {error ? <GroupNote tone="danger" palette={colors}>{error}</GroupNote>
+      : success ? <GroupNote tone="success" palette={colors}>{success}</GroupNote> : null}
+    {sessionRequired ? <GroupNote palette={colors}>Sign in with your username and password to manage this.</GroupNote> : <>
+      <RowGroup title={labels.createInstall} palette={colors}>
+        <GroupedTextRow id="grant-name" label={labels.installName} value={name} placeholder={labels.installPlaceholder}
+          maxLength={255} error={formError} palette={colors} onChangeText={setName} />
+        <GroupedSwitchRow id="grant-playback" label={labels.allowPlayback} value={allowPlaybackStart} palette={colors}
+          onValueChange={setAllowPlaybackStart} />
+      </RowGroup>
+      <Button label={creating ? labels.creatingInstall : labels.createInstall} busy={creating} width="full" size="base"
         disabled={creating || Boolean(busy)} onPress={create} />
-    </View>}
+    </>}
     <ConfirmDialog visible={Boolean(pending)} title={labels.revokeTitle} message={labels.revokeCopy}
       warning={pending ? `${pending.name} stops working immediately.` : undefined}
       confirmLabel={labels.revoke} busy={Boolean(busy)} error={confirmError}
       palette={colors}
       onCancel={() => setPending(null)} onConfirm={revoke} />
-  </SettingsCard>;
+  </View>;
 }
 
 export function AuthorizedApplicationsCard({
@@ -422,6 +417,7 @@ export function AuthorizedApplicationsCard({
 }
 
 const styles = StyleSheet.create({
+  grantStack: { gap: 12, minWidth: 0 },
   copy: { fontSize: 12, lineHeight: 18 },
   warning: { fontSize: 12, lineHeight: 18, fontWeight: '600' },
   status: { fontSize: 12, lineHeight: 18 },

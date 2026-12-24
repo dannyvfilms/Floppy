@@ -1,10 +1,10 @@
 import React, { useRef, useState } from 'react';
-import { StyleSheet, Text, View, useColorScheme } from 'react-native';
+import { StyleSheet, View, useColorScheme } from 'react-native';
 import { Button } from '../ui/Button';
 import { ComboField } from '../ui/controls/ComboField';
 import { Tooltip } from '../ui/controls/Tooltip';
 import { Chip } from '../settings/Chip';
-import { GroupBody, GroupNote, GroupedSelectRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
+import { GroupNote, GroupedRow, GroupedSelectRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
 import { isLightTheme, toneText } from '../settings/statusTones';
 import { themePalette } from '../ui/themePalette';
 
@@ -73,10 +73,11 @@ function Select({ id, label, value, options, disabled, colors, onChange, after }
     disabled={disabled} palette={colors} onChange={event => onChange(event.target.value)} />;
 }
 
-/** A select with an info trigger beside its label. */
-function GuidedSelect({ helpLabel, helpText, ...select }) {
-  return <Select {...select}
-    after={helpText ? <Tooltip label={helpLabel || select.label} text={helpText} palette={select.colors} /> : null} />;
+/** A choice with an info trigger beside its label. One that cannot change reads as a value, not a greyed-out control. */
+function GuidedSelect({ helpLabel, helpText, fixed = false, ...select }) {
+  const after = helpText ? <Tooltip label={helpLabel || select.label} text={helpText} palette={select.colors} /> : null;
+  return fixed ? <GroupedRow label={select.label} value={fixed} after={after} palette={select.colors} />
+    : <Select {...select} after={after} />;
 }
 
 /**
@@ -122,24 +123,17 @@ export function ImportPreferencesCard({
   const saveText = saveState === 'saving' ? labels.saving : saveState === 'saved' ? labels.saved
     : saveState === 'error' ? labels.saveError : '';
   const fixedRows = fixed ? [
-    <Select key="mode" id="import-mode" label={labels.mode} value="fixed" options={[{ value: 'fixed', label: fixed.mode }]}
-      disabled colors={colors} onChange={() => {}} />,
-    <Select key="frequency" id="import-frequency" label={labels.frequency} value="fixed" options={[{ value: 'fixed', label: fixed.frequency }]}
-      disabled colors={colors} onChange={() => {}} />,
-    <GroupBody key="why">
-      <Text style={[styles.copy, { color: colors.textMuted }]}>{fixed.explanation}</Text>
-      {fixed.status ? <Text style={[styles.copy, { color: colors.textMuted }]}>{fixed.status}</Text> : null}
-    </GroupBody>,
+    <GroupedRow key="mode" label={labels.mode} value={fixed.mode} palette={colors} />,
+    <GroupedRow key="frequency" label={labels.frequency} value={fixed.frequency} palette={colors} />,
   ] : null;
 
   return <View style={styles.stack}>
     <RowGroup title={model.title || labels.preferences} palette={colors}
       accessory={<Chip label={badge} palette={statusPalette(colors, tone)} />}
-      note={model.note || null}>
+      note={(fixed ? [fixed.explanation, fixed.status].filter(Boolean).join(' ') : model.note) || null}>
       {fixedRows}
       {fixed ? null : clz ? <GuidedSelect key="mode" id="import-mode" label={labels.mode} helpLabel={labels.modeTitle} helpText={labels.clzModeHelp}
-        value="collection_wishlist" options={[{ value: 'collection_wishlist', label: labels.collectionWishlist }]}
-        disabled colors={colors} onChange={() => {}} />
+        fixed={labels.collectionWishlist} colors={colors} />
         : <Select key="mode" id="import-mode" label={labels.mode} value={history ? 'history' : values.mode}
           options={model.modeOptions || modeOptions} disabled={!editable} colors={colors}
           onChange={mode => save({ ...values, mode: mode === 'history' ? 'new' : mode })} />}
@@ -149,13 +143,6 @@ export function ImportPreferencesCard({
       {!fixed && clz ? <Select key="wishlist" id="clz-wishlist-status" label={labels.wishlistItems} value={values.clzWishlistStatus}
         options={model.statuses || []} disabled={!editable} colors={colors}
         onChange={clzWishlistStatus => save({ ...values, clzWishlistStatus })} /> : null}
-      {!fixed && clz ? <GroupBody key="wishlist-tag">
-        <ComboField id="clz-wishlist-tag" label={labels.wishlistTag} value={values.clzWishlistTag || ''}
-          options={model.tagNames || []} placeholder={labels.wishlistTagPlaceholder} maxLength={50}
-          disabled={!editable} palette={colors} createLabel={labels.createTag}
-          onChange={clzWishlistTag => update({ ...values, clzWishlistTag })}
-          onCommit={clzWishlistTag => save({ ...values, clzWishlistTag })} />
-      </GroupBody> : null}
       {!fixed && values.mode === 'watchlist' ? <Select key="watchlist-status" id="watchlist-status" label={labels.watchlistStatus} value={values.watchlistStatus}
         options={model.statuses || []} disabled={!editable} colors={colors}
         onChange={watchlistStatus => save({ ...values, watchlistStatus })} /> : null}
@@ -164,8 +151,7 @@ export function ImportPreferencesCard({
         onChange={watchlistTag => save({ ...values, watchlistTag })} /> : null}
       {fixed ? null : model.fixedFrequency ? <GuidedSelect key="frequency" id="import-frequency" label={labels.frequency}
         helpLabel={labels.frequencyTitle} helpText={model.fixedFrequencyHelp}
-        value="once" options={[{ value: 'once', label: labels.oneTime }]}
-        disabled colors={colors} onChange={() => {}} />
+        fixed={labels.oneTime} colors={colors} />
         : <Select key="frequency" id="import-frequency" label={labels.frequency} value={values.frequency}
           options={model.frequencyOptions || frequencyOptions} disabled={!editable} colors={colors}
           onChange={frequency => save({ ...values, frequency })} />}
@@ -173,6 +159,12 @@ export function ImportPreferencesCard({
         label={labels.time} value={values.time} editable={editable} palette={colors}
         onChangeText={time => save({ ...values, time })} /> : null}
     </RowGroup>
+    {/* A picker with search is a labelled field under the group, not a trailing value (C-ROW). */}
+    {!fixed && clz ?         <ComboField id="clz-wishlist-tag" label={labels.wishlistTag} value={values.clzWishlistTag || ''}
+      options={model.tagNames || []} placeholder={labels.wishlistTagPlaceholder} maxLength={50}
+      disabled={!editable} palette={colors} createLabel={labels.createTag}
+      onChange={clzWishlistTag => update({ ...values, clzWishlistTag })}
+      onCommit={clzWishlistTag => save({ ...values, clzWishlistTag })} /> : null}
     {saveText ? <GroupNote tone={saveState === 'error' ? 'danger' : saveState === 'saved' ? 'success' : undefined} palette={colors}>{saveText}</GroupNote> : null}
     {saveState === 'error' ? <Button label={labels.retry} tone="surface" onPress={() => save(values)} size="base" /> : null}
   </View>;
@@ -180,5 +172,4 @@ export function ImportPreferencesCard({
 
 const styles = StyleSheet.create({
   stack: { gap: 12, minWidth: 0 },
-  copy: { fontSize: 13, lineHeight: 19 },
 });

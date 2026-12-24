@@ -458,6 +458,7 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_providers.ProviderSyncView": {"POST": NEVER},
     "api.fork_views_providers.ProviderSendStepView": {"GET": NEVER, "POST": NEVER},
     "api.fork_views_providers.ProviderImportView": {"POST": NEVER},
+    "api.fork_views_providers.ProviderCatalogsView": {"GET": NEVER},
     "api.fork_views_providers.ProviderSchedulesView": {"GET": NEVER, "DELETE": NEVER},
     "api.fork_views_providers.ConnectionsView": {"GET": NEVER},
     "api.fork_views_providers.DeviceApprovalView": {"GET": NEVER, "POST": SESSION_ONLY},

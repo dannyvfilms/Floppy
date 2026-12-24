@@ -1414,6 +1414,11 @@ urlpatterns = [
         name="api_provider_import",
     ),
     re_path(
+        r"^providers/(?P<slug>[a-z0-9_-]+)/catalogs/?$",
+        fork_views_providers.ProviderCatalogsView.as_view(),
+        name="api_provider_catalogs",
+    ),
+    re_path(
         r"^providers/(?P<slug>[a-z0-9_-]+)/schedules/?$",
         fork_views_providers.ProviderSchedulesView.as_view(),
         name="api_provider_schedules",

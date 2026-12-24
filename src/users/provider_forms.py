@@ -45,12 +45,12 @@ def pull_status(user, account):
     elif account.playback_reporting_available is False:
         line = _("Playback Reporting's API isn't reachable with this key, so Floppy is using the current-watched-state backfill instead (one event per item).")
     else:
-        line = _("Not yet run.")
+        line = "" if account.last_pull_at else _("Not yet run.")
     if account.last_pull_at:
-        line += " " + _("Last run: %(when)s.") % {"when": user_datetime_format(account.last_pull_at, user)}
+        line += " " + _("Last run: %(when)s") % {"when": user_datetime_format(account.last_pull_at, user)}
     if account.last_pull_error_message:
         line += "\n" + _("Error: %(message)s") % {"message": account.last_pull_error_message}
-    return line
+    return line.strip()
 
 
 def jellyfin_connection_forms(request, tab, accounts, pull_interval_minutes):
@@ -230,7 +230,7 @@ def mal_forms(request, tab, context):
     save["title"] = _("Scheduled full sync")
     if schedule:
         last = user_datetime_format(schedule["last_run"], request.user) if schedule["last_run"] else _("Never")
-        save["intro"] = _("Last run: %(last)s. Next run: %(next)s.") % {
+        save["intro"] = _("Last run: %(last)s • Next run: %(next)s") % {
             "last": last, "next": user_datetime_format(schedule["next_run"], request.user)}
     else:
         save["intro"] = _("Nothing is scheduled yet.")
@@ -282,7 +282,7 @@ def destination_forms(request, slug, tab, context):
     else:
         fields.append({"name": "send_undated", "type": "toggle", "label": _("Plays with no date"), "value": account.send_undated,
                        "help": _("SIMKL shows these as watched a long time ago, not today.")})
-    fields.append({"name": "schedule", "type": "select", "label": _("Send"), "value": sync["binding"].delivery_schedule,
+    fields.append({"name": "schedule", "type": "select", "label": _("Send"), "value": getattr(sync["binding"], "delivery_schedule", "live"),
                    "options": [{"value": value, "label": str(label)} for value, label in sync["schedules"]]})
     settings = _form(request, f"{slug}-sync", f"{slug}_settings", fields, submit="Save")
     settings["title"] = _("What to send")
@@ -308,6 +308,149 @@ def destination_forms(request, slug, tab, context):
         export["tone"] = "surface"
         forms[f"{slug}_export"] = export
     return _on_sync_tab(forms)
+
+
+def _preferred(user):
+    """Return hidden values that follow the Import preferences card on the same tab."""
+    return {"mode": user.import_mode, "frequency": user.import_frequency, "time": str(user.import_time)[:5]}
+
+
+def _library_field(name, options, selected):
+    return {"name": name, "type": "choices", "label": _("Libraries"), "value": list(selected), "emptyLabel": _("All libraries"),
+            "options": [{"value": row["value"], "label": " • ".join(filter(None, [row["label"], row.get("server_name")]))} for row in options]}
+
+
+def plex_import_forms(request, account):
+    """Plex history, watchlist and collection import, following the Import preferences card."""
+    from users.views import _decorate_plex_sections
+
+    fields = [{"name": "plex_usernames", "type": "text", "label": _("Plex usernames"), "value": request.user.plex_usernames,
+               "placeholder": _("Everyone"), "help": _("Only these people's plays are imported. Separate with commas.")}]
+    options, music = [], []
+    for section in _decorate_plex_sections(account.sections, account):
+        machine, section_id = section.get("machine_identifier"), section.get("id")
+        if not machine or not section_id:
+            continue
+        key = f"{machine}::{section_id}"
+        title = section.get("title") or _("Library %(id)s") % {"id": section_id}
+        options.append({"value": key, "label": title, "server_name": section.get("server_name") or ""})
+        if section["is_music"]:
+            # Several rows post under one name, so each row keeps its own key here.
+            music.append({
+                "name": f"library_content_kind:{key}", "postAs": "library_content_kind", "type": "select",
+                "label": _("%(name)s holds") % {"name": title}, "value": f"{key}::{section['content_kind']}",
+                "help": _("This looks like audiobooks.") if section["audiobook_hint"] and section["content_kind"] == "auto" else "",
+                "options": [{"value": f"{key}::{kind}", "label": label} for kind, label in (
+                    ("auto", _("Auto-detect")), ("music", _("Music")), ("audiobook", _("Audiobooks")))],
+            })
+    if options:
+        fields.append({**_library_field("library", options, []), "help": _("Leave everything off to import all libraries.")})
+    form = _form(request, "plex-import", "import_plex", [*fields, *music], _preferred(request.user), submit="Import")
+    form.update(tab="import", title=_("Import options"), followPreferences=True, anyMode=True,
+                intro=_("Import what you watched and listened to on your Plex server.") if options else _(
+                    "Floppy is reading your Plex libraries. Everything is imported until they appear here."))
+    forms = {"plex_import": form}
+    if account.watchlist_sync_enabled:
+        stop = _form(request, "plex-watchlist-off", "plex_disable_watchlist", [], submit="Stop watchlist sync")
+        stop.update(tab="import", title=_("Watchlist sync"), tone="surface",
+                    intro=_("Your Plex watchlist goes to Planning every 15 minutes."))
+        forms["plex_watchlist_off"] = stop
+    return forms
+
+
+def plex_tracking_forms(request, context):
+    """Which libraries the webhook accepts, and sharing it with other people on this server."""
+    forms = {}
+    options = context.get("plex_library_options") or []
+    everything = [row["value"] for row in options]
+    if options:
+        chosen = request.user.plex_webhook_libraries or everything
+        libraries = _form(request, "plex-webhook-libraries", "update_plex_webhook_libraries",
+                          [_library_field("plex_webhook_libraries", options, [value for value in chosen if value in everything])], submit="Save")
+        libraries.update(tab="tracking", title=_("Webhook libraries"), intro=_("Plays from other libraries are ignored."))
+        forms["plex_webhook_libraries"] = libraries
+
+    def share_fields(username="", selected=None):
+        return [
+            {"name": "plex_webhook_share_username", "type": "text", "label": _("Plex username"), "value": username, "required": True,
+             "help": _("Whose plays go to them. Separate several with commas.")},
+            {"name": "plex_webhook_share_all_libraries", "type": "toggle", "label": _("All libraries"), "value": selected is None},
+            {**_library_field("plex_webhook_share_libraries", options, everything if selected is None else selected),
+             "showWhen": {"name": "plex_webhook_share_all_libraries", "not": True}},
+        ]
+
+    # Webhooks work without a linked Plex account, so sharing them does too.
+    for share in context.get("plex_webhook_shares") or []:
+        hidden = {"plex_webhook_share_id": share.pk}
+        state = _("They turned it on.") if share.recipient_enabled else _("They have not turned it on yet.")
+        edit = _form(request, f"plex-share-{share.pk}", "update_plex_webhook_share",
+                     share_fields(share.plex_username, share.allowed_libraries), hidden, submit="Save")
+        edit.update(tab="tracking", title=_("Shared with %(name)s") % {"name": share.recipient.username}, intro=state)
+        revoke = _form(request, f"plex-share-revoke-{share.pk}", "delete_plex_webhook_share", [], hidden, submit="Stop sharing")
+        revoke.update(tab="tracking", tone="danger-solid", confirm=_("Stop sharing your Plex webhook with %(name)s?") % {
+            "name": share.recipient.username})
+        forms.update({f"plex_share_{share.pk}": edit, f"plex_share_revoke_{share.pk}": revoke})
+    taken = {share.recipient_id for share in context.get("plex_webhook_shares") or []}
+    people = [{"value": str(user.pk), "label": user.username} for user in context.get("plex_share_recipients") or [] if user.pk not in taken]
+    if people:
+        create = _form(request, "plex-share-new", "update_plex_webhook_share", [
+            {"name": "plex_webhook_share_recipient", "type": "select", "label": _("Person"), "value": "", "required": True,
+             "options": [{"value": "", "label": _("Choose a person")}, *people]},
+            *share_fields(),
+        ], submit="Share")
+        create.update(tab="tracking", title=_("Share webhook"),
+                      intro=_("Let someone else on this server track their plays from your Plex. They turn it on themselves."))
+        forms["plex_share_new"] = create
+    for share in context.get("received_plex_webhook_shares") or []:
+        received = _form(request, f"plex-share-received-{share.pk}", "toggle_plex_webhook_share", [
+            {"name": "enabled", "type": "toggle", "onValue": "1", "label": _("Track my plays"), "value": share.recipient_enabled},
+        ], {"plex_webhook_share_id": share.pk}, submit="Save")
+        received.update(tab="tracking", title=_("Shared by %(name)s") % {"name": share.owner.username},
+                        intro=_("Plays by %(username)s on their Plex server.") % {"username": share.plex_username})
+        forms[f"plex_share_received_{share.pk}"] = received
+    return forms
+
+
+# Providers whose Import tab needs more than Sync now.
+ACCOUNT_IMPORT_FORMS = frozenset({"mdblist", "lastfm", "koito", "psn", "kavita"})
+
+
+def account_import_forms(request, slug, tab, context):
+    """Actions an import tab needs besides Sync now: a full history read, a playtime choice, an API key."""
+    user = request.user
+    forms = {}
+    if slug == "mdblist" and tab in {"connection", "import"}:
+        account = getattr(user, "mdblist_account", None)
+        connected = bool(account and account.is_connected)
+        fields = [] if connected else [
+            {"name": "api_key", "type": "password", "label": _("API key"), "required": True, "autoComplete": "off",
+             "help": _("Find it in your MDBList preferences.")}]
+        form = _form(request, "mdblist-import", "import_mdblist", fields, _preferred(user), submit="Import" if connected else "Connect & Import")
+        form.update(tab=tab, title=_("MDBList account"), followPreferences=True, blockedLabel=_("This import mode is not supported by this provider."),
+                    intro=_("Watched history, watchlist, ratings, dropped shows and collection. Lists sync from the Lists page."))
+        forms["mdblist_import"] = form
+    if tab != "import":
+        return forms
+    if slug in {"lastfm", "koito"} and context.get(f"{slug}_history_can_start"):
+        history = _form(request, f"{slug}-history", f"import_{slug}_history", [], submit=str(context[f"{slug}_history_button_label"]))
+        history.update(tab="import", title=_("Full history"), tone="surface",
+                       intro=_("Read every listen, not only recent ones. Nothing is duplicated."))
+        forms[f"{slug}_history"] = history
+    if slug == "kavita" and getattr(user, "kavita_account", None):
+        refresh = _form(request, "kavita-refresh", "refresh_kavita", [], submit="Refresh metadata and progress")
+        refresh.update(tab="import", title=_("Full refresh"), tone="surface",
+                       intro=_("Rescans your whole Kavita library and retries unmatched titles. Slower than Sync now."))
+        forms["kavita_refresh"] = refresh
+    if slug == "psn" and (account := context.get("psn_account")):
+        sync = _form(request, "psn-sync", "import_psn", [
+            {"name": "existing_playtime", "type": "select", "label": _("Playtime"),
+             "value": "import" if account.import_existing_playtime else "new_only",
+             "options": [{"value": "import", "label": _("Import backlog and new plays")}, {"value": "new_only", "label": _("New plays only")}],
+             "help": _("Backlog adds one entry per untracked game, from its first to last played date.")},
+        ], submit="Sync now")
+        sync.update(tab="import", title=_("Sync"))
+        forms["psn_sync"] = sync
+    return forms
 
 
 def watched_state_forms(request, slug, tab, context):
@@ -378,6 +521,11 @@ def build(request, slug, tab, context):
     if slug == "jellyfin":
         forms.update(jellyfin_connection_forms(
             request, tab, context.get("jellyfin_accounts") or [], context.get("jellyfin_pull_interval_minutes", 15)))
+    forms.update(account_import_forms(request, slug, tab, context))
+    if slug == "plex" and tab == "import" and context.get("plex_account") and context["plex_account"].plex_token:
+        forms.update(plex_import_forms(request, context["plex_account"]))
+    if slug == "plex" and tab == "tracking":
+        forms.update(plex_tracking_forms(request, context))
     if slug in SCROBBLE_SERVERS:
         scrobbles = _form(
             request, "group-scrobbled-anime", "update_group_scrobbled_anime", [{
@@ -390,8 +538,8 @@ def build(request, slug, tab, context):
     if slug == "plex":
         forms["plex_usernames"] = _form(request, "plex-usernames", "update_plex_usernames", [{
             "name": "plex_usernames", "type": "text", "label": _("Plex Usernames"), "value": user.plex_usernames,
-            "help": _("This username (or several, comma-separated) will be used to filter which events are sent to your webhook."),
-            "placeholder": _("username1, username2, username3"),
+            "help": _("Only these people's plays are tracked. Separate with commas."),
+            "placeholder": _("Everyone"),
         }])
         forms["plex_usernames"]["title"] = _("Plex Webhook Filter")
         if context.get("plex_connected"):
@@ -429,7 +577,7 @@ def build(request, slug, tab, context):
             {"name": "username", "type": "text", "label": _("Username"), "required": True, "autoComplete": "username",
              "value": account.username if connected else ""},
             {"name": "password", "type": "password", "label": _("Password"), "required": not connected, "autoComplete": "current-password",
-             "placeholder": _("Leave blank to keep current password") if connected else ""},
+             "placeholder": _("Saved") if connected else _("Required")},
             *[{"name": name, "type": "toggle", "label": label, "value": getattr(account, name) if connected else default} for name, label, default in flags],
             {"name": "finished_threshold_percent", "type": "number", "label": _("Mark completed at (%)"), "required": True,
              "attrs": {"min": 1, "max": 100, "step": 1},
@@ -449,28 +597,27 @@ def build(request, slug, tab, context):
         forms["jellyfin_events"]["title"] = _("Jellyfin Webhook Events")
     elif slug == "seerr":
         automation = [
-            {"name": "jellyseerr_enabled", "type": "select", "label": _("Auto-add requested media"),
-             "help": _("Controls whether Seerr webhooks are allowed to add items to your Floppy list."),
+            {"name": "jellyseerr_enabled", "type": "select", "label": _("Add requested media"),
+             "help": _("Requests made in Seerr join your library."),
              "value": "enabled" if user.jellyseerr_enabled else "disabled",
-             "options": [{"value": "enabled", "label": _("Enabled - Allow Seerr to automatically add media")},
-                         {"value": "disabled", "label": _("Disabled - Do not allow Seerr to add media")}]},
-            {"name": "jellyseerr_trigger_statuses", "type": "text", "label": _("Trigger statuses (comma-separated)"),
-             "help": _("Examples: PENDING,PROCESSING,PARTIALLY_AVAILABLE,AVAILABLE. Leave blank for default behaviour (UNKNOWN is ignored)."),
-             "placeholder": _("PENDING,PROCESSING,PARTIALLY_AVAILABLE,AVAILABLE"), "value": user.jellyseerr_trigger_statuses},
-            {"name": "jellyseerr_allowed_usernames", "type": "text", "label": _("Allowed Seerr usernames (comma-separated)"),
-             "help": _("Leave blank to allow any requester. If set, only those usernames can trigger adds."),
-             "placeholder": _("john, someoneelse"), "value": user.jellyseerr_allowed_usernames},
-            {"name": "jellyseerr_default_added_status", "type": "select", "label": _("Default Floppy status for added items"),
+             "options": [{"value": "enabled", "label": _("On")}, {"value": "disabled", "label": _("Off")}]},
+            {"name": "jellyseerr_default_added_status", "type": "select", "label": _("Added as"),
              "value": user.jellyseerr_default_added_status or "Planning",
              "options": [{"value": "Planning", "label": _("Planning")}, {"value": "In progress", "label": _("In progress")}]},
+            {"name": "jellyseerr_allowed_usernames", "type": "text", "label": _("Seerr usernames"),
+             "help": _("Separate with commas. Blank allows every requester."),
+             "placeholder": _("Everyone"), "value": user.jellyseerr_allowed_usernames},
+            {"name": "jellyseerr_trigger_statuses", "type": "text", "label": _("Request statuses"),
+             "help": _("Separate with commas: PENDING, PROCESSING, PARTIALLY_AVAILABLE or AVAILABLE. Blank allows all of them."),
+             "placeholder": _("All"), "value": user.jellyseerr_trigger_statuses},
         ]
         connection = [
             {"name": "seerr_url", "type": "url", "label": _("Seerr URL"), "placeholder": "http://192.168.1.10:5055", "value": user.seerr_url,
              "help": _("Connect Seerr to request movies and shows from their Floppy page.")},
             {"name": "seerr_api_key", "type": "password", "label": _("Seerr API key"),
-             "placeholder": _("Saved - leave blank to keep") if user.seerr_api_key else _("Settings > General > API Key")},
+             "placeholder": _("Saved") if user.seerr_api_key else _("Required"), "help": _("In Seerr, open Settings > General.")},
             {"name": "seerr_username", "type": "text", "label": _("Seerr username"), "value": user.seerr_username,
-             "help": _("Required. The username or email you sign in to Seerr with (Plex and Jellyfin logins work too). Requests are made as this user, with their permissions, quotas and approval rules.")},
+             "help": _("The username or email you use in Seerr. Requests follow that account's limits and approvals."), "placeholder": _("Required")},
         ]
         carry_automation = {"jellyseerr_enabled": "1" if user.jellyseerr_enabled else "0",
                             "jellyseerr_trigger_statuses": user.jellyseerr_trigger_statuses,

@@ -1,3 +1,4 @@
+import json
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -252,19 +253,17 @@ class PlexWebhookShareTests(TestCase):
             reverse("provider_detail", args=["plex"]) + "?tab=tracking"
         )
 
-        self.assertContains(owner_response, "Share Plex Webhook")
-        self.assertContains(owner_response, "Plex Friend")
-        self.assertContains(owner_response, "Waiting for recipient opt-in")
+        forms = owner_response.context["provider_detail"]["forms"]
+        self.assertIn("Plex Friend", json.dumps(forms[f"plex_share_{share.id}"]))
+        self.assertTrue(forms[f"plex_share_revoke_{share.id}"]["confirm"])
 
         self.client.force_login(self.recipient)
         recipient_response = self.client.get(
             reverse("provider_detail", args=["plex"]) + "?tab=tracking"
         )
 
-        self.assertContains(recipient_response, "Shared Plex Webhooks")
-        self.assertContains(recipient_response, self.user.username)
-        self.assertContains(recipient_response, "Turn On")
-        self.assertContains(recipient_response, str(share.id))
+        received = recipient_response.context["provider_detail"]["forms"][f"plex_share_received_{share.id}"]
+        self.assertIn(self.user.username, json.dumps(received))
 
     def test_integrations_page_limits_share_recipient_options(self):
         demo_user = get_user_model().objects.create_user(
@@ -293,7 +292,8 @@ class PlexWebhookShareTests(TestCase):
         self.assertIn(unconfigured_user, recipient_options)
         self.assertNotIn(debug_user, recipient_options)
         self.assertNotIn(codex_user, recipient_options)
-        self.assertContains(response, 'placeholder="username1, username2, username3"')
+        # Sharing needs only the webhook, so it is offered before a Plex account is linked.
+        self.assertIn("plex_share_new", response.context["provider_detail"]["forms"])
         self.assertNotContains(response, "Select a Plex username")
 
     def test_owner_cannot_create_share_for_demo_user(self):

@@ -217,6 +217,19 @@ def _plex_webhook_badge(user, context):
 
 def setup_guides(request, slug, context):
     """Return ([guide models], {copy key: value}); a provider can show several guides."""
+    if slug == "simkl":
+        redirect_uri = app_helpers.build_absolute_app_url(request, reverse("import_simkl_private"))
+        guide, copy = _guide(_("SIMKL app"), _("Importing from SIMKL needs your own SIMKL app."), [
+            [_t("Create a Server app at"), _a("SIMKL Developer", "https://simkl.com/settings/developer/"), _t("and choose"), _b("Server apps & services"), _t(".")],
+            [_t("Set its Redirect URI to the value above. It must match exactly.")],
+            [_t("Enter the app's Client ID and Client secret on Connection.")],
+        ], {"redirect": redirect_uri}, notes=[
+            _("On localhost the port is ignored, so you can leave it out."),
+            _("If SIMKL says the redirect_uri must match, compare the scheme, host, port, path and trailing slash."),
+        ])
+        guide["primary"] = {"label": _("Redirect URI"), "key": "redirect"}
+        guide["collapsed"] = True
+        return [guide], copy
     if slug == "youtube":
         return _youtube_guide(context.get("youtube_account"))
     if slug == "tautulli":
@@ -322,15 +335,15 @@ def setup_guides(request, slug, context):
         configure = reverse("stremio_addon_configure", args=[request.user.token])
         guide, _copy_values = _guide(
             _("Stremio Integration"),
-            _("Install the Floppy Scrobbler addon in Stremio to mark movies and episodes as in progress the moment playback starts."), [
-                [_t("Copy your personal addon URL:"), _copy("webhook")],
+            _("Marks titles in progress as they start in Stremio."), [
                 [_t("Optional:"), _clink("choose which catalogs", "configure"),
                  _t("the addon publishes, then use the URL it gives you in place of the one above.")],
                 [_t("In Stremio, open"), _b("Addons"), _t(", paste the URL into the search box at the top, and click"), _b("Install"), _t(".")],
                 [_t("Floppy must be reachable from your Stremio device over"), _b("HTTPS"), _t("(plain HTTP only works for localhost).")],
                 [_t("Playback start marks the item in progress; the recurring library import marks items watched.")],
             ], {"webhook": addon})
-        guide["bare"] = True
+        guide["primary"] = {"label": _("Addon URL"), "key": "webhook"}
+        guide["collapsed"] = True
         return [guide], {"webhook": addon, "configure": configure}
     guide, copy = setup_guide(request, slug)
     if guide and slug in {"emby", "kodi"}:

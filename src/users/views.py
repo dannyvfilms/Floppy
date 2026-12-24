@@ -78,7 +78,6 @@ from integrations import (
     pending_auth,
     plex,
     seerr_api,
-    stremio_catalog,
     tasks,
 )
 from integrations.imports import plex as plex_import
@@ -2212,16 +2211,6 @@ def repair_duplicate_anime_libraries(request):
     )
 
 
-@require_GET
-def integrations(request):
-    """Render the integrations settings page."""
-    return render(
-        request,
-        "users/integrations.html",
-        integrations_context(request, include_tokens=True),
-    )
-
-
 def integrations_context(
     request, slug=None, *, include_tokens=False, refresh_plex=True
 ):
@@ -2373,39 +2362,6 @@ def integrations_context(
             if reference.integration == slug
         ]
     return context
-
-
-STREMIO_CATALOG_STATUS_CACHE_SECONDS = 120
-
-
-@require_GET
-def stremio_catalog_status(request):
-    """Render the Stremio "Catalog Status" block for the integrations page.
-
-    Counting publishable titles reads every entry the catalogs cover, which
-    dominated the page's load time (about 5 s on a large library). The page
-    loads this block after first paint, and a short cache keeps a settings
-    visit from repeating the scan.
-    """
-    cache_key = f"stremio_catalog_status_{request.user.id}"
-    readiness = cache.get(cache_key)
-    if readiness is None:
-        readiness = stremio_catalog.catalog_readiness(request.user)
-        cache.set(cache_key, readiness, STREMIO_CATALOG_STATUS_CACHE_SECONDS)
-    return render(
-        request,
-        "users/components/stremio_catalog_status.html",
-        {
-            "stremio_catalog_readiness": [
-                {
-                    **catalog,
-                    "noun": gettext(catalog["noun"]),
-                    "list_name": gettext(catalog["list_name"]),
-                }
-                for catalog in readiness
-            ],
-        },
-    )
 
 
 def _decorate_plex_sections(sections, plex_account):

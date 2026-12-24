@@ -46,16 +46,16 @@ class ProviderSettingsTests(TestCase):
 
     def test_pocketcasts_uses_its_fixed_schedule_and_requires_connection(self):
         response = self.client.get(reverse("provider_detail", args=["pocketcasts"]), {"tab": "import"})
-        self.assertContains(response, "Every 2 hours")
-        self.assertContains(response, "Only sync new items")
-        self.assertContains(response, "Connect this provider before starting an import")
-        self.assertNotContains(response, 'name="import_frequency"')
-        self.assertNotContains(response, reverse("pocketcasts_connect"))
+        detail = response.context["provider_detail"]
+        self.assertEqual(detail["importPreferences"]["fixed"]["frequency"], "Every 15 minutes")
+        self.assertIn("every 2 hours", detail["importPreferences"]["fixed"]["explanation"])
+        self.assertEqual(detail["importPreferences"]["fixed"]["mode"], "Only sync new items")
+        self.assertEqual(detail["accountImport"]["connect"]["text"], "Connect this provider before starting an import.")
 
     def test_anilist_activity_has_no_unrelated_sync_settings(self):
         response = self.client.get(reverse("provider_detail", args=["anilist"]), {"tab": "activity"})
         self.assertNotContains(response, "Watched-state sync")
-        self.assertContains(response, reverse("import_data_activity"))
+        self.assertEqual(response.context["provider_detail"]["forms"], {})
 
     def test_metadata_game_filter_includes_primary_and_artwork_sources(self):
         response = self.client.get(
@@ -84,8 +84,8 @@ class ProviderSettingsTests(TestCase):
         credentials = self.client.get(
             reverse("provider_detail", args=["hardcover"]), {"tab": "connection"}
         )
-        self.assertTemplateUsed(credentials, "users/components/provider_instance_credentials.html")
-        self.assertTemplateUsed(credentials, "users/components/provider_personal_credentials.html")
+        self.assertContains(credentials, "data-provider-root")
+        self.assertTrue(credentials.context["provider_detail"]["credentials"]["personalFields"])
 
     def test_shared_source_identity_keeps_fallback_labels_safe(self):
         html = str(source_display("unknown", label="A <service>", heading_level=2))
