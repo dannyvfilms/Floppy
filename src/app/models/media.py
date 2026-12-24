@@ -908,13 +908,6 @@ def _percentage_progress_text(media):
 def _percentage_increase_progress(media):
     """Increase progress by one percentage point, or fall back to the default +1 step."""
     max_progress = _percentage_tracking_max_progress(media)
-    if (
-        media.status == Status.IN_PROGRESS.value
-        and media.start_date is None
-        and media.end_date is None
-        and (not max_progress or media.progress < max_progress)
-    ):
-        media.start_date = timezone.now()
     if max_progress:
         media.record_missing_start()
         step = max(1, round(max_progress * 0.01))
