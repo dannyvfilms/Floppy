@@ -3,22 +3,14 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 import { HomeShelves } from './HomeShelves';
 import { Spinner } from './Spinner';
 import { mergeSearchRowPage, useStreamedRows } from './searchRows';
+import { themePalette } from './themePalette';
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  link: '#818cf8',
-  danger: '#ef4444',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'accent',
+  'accentStrong', 'accentText', 'link', 'danger',
+], {
   radius: 8,
-};
+});
 
 const defaultLabels = {
   title: 'Search results',

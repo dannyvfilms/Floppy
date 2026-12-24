@@ -3,24 +3,17 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
 import { Title } from './Title';
 import { Spinner } from './Spinner';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  surface: '#27272a',
+const DEFAULT_PALETTE = themePalette([
+  'surface', 'text', 'textSecondary', 'textMuted', 'border', 'surfaceStrong', 'surfaceHover',
+  'accentContrast:onAccentStrong', 'success', 'warning', 'danger',
+], {
   codeBackground: '#18181b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  border: '#3f3f46',
-  surfaceStrong: '#3f3f46',
-  surfaceHover: '#52525b',
   accent: '#4f46e5',
-  accentContrast: '#ffffff',
-  success: '#10b981',
-  warning: '#f59e0b',
-  danger: '#ef4444',
   radius: 8,
   focusStyle: {},
-};
+});
 
 const DEFAULT_LABELS = {
   copy: 'Copy code',

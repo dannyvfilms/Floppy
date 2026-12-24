@@ -17,6 +17,7 @@ import { createPersonTagActions, createPersonTagStore } from './personTagsCore';
 import { usePersonTags } from './usePersonTags';
 import { videoGamePath, videoGameRequest } from './detailSecondaryModel';
 import { PersonalMediaList } from './People';
+import { themePalette } from './themePalette';
 
 const request = createWebRequest();
 
@@ -306,14 +307,10 @@ function PersonIntroWithTags({ props, palette }) {
 // getState must return the same object every time, or the screen re-renders forever.
 const NO_TAGS = {};
 const emptyStore = { subscribe: () => () => {}, getState: () => NO_TAGS };
-const tagPalette = {
-  surface: 'var(--color-surface)', surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)', border: 'var(--color-surface-border)',
-  text: 'var(--color-text)', textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)', accent: 'var(--color-accent)',
-  danger: 'var(--color-error-text)', success: 'var(--color-status-clean)',
-  overlay: 'rgba(0, 0, 0, 0.55)',
-};
+const tagPalette = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted', 'accent',
+  'danger', 'success', 'overlay',
+]);
 
 export function mountPeople(host, props) {
   if (Array.isArray(props)) return mountRoot(host, <PersonalMediaList items={props} palette={readPalette()}

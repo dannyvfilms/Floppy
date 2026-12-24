@@ -2,24 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { DeviceConnectCard } from './DeviceConnect';
 import { copyText } from './clipboard';
+import { themePalette } from './themePalette';
 
-const palette = {
-  surface: 'var(--color-surface)',
-  codeBackground: 'var(--color-sidebar)',
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  border: 'var(--color-surface-border)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceHover: 'var(--color-surface-hover)',
-  accent: 'var(--color-accent)',
-  accentContrast: '#ffffff',
-  success: 'var(--color-status-clean)',
-  warning: 'var(--color-warning-text)',
-  danger: 'var(--color-error-text)',
+const palette = themePalette([
+  'surface', 'text', 'textSecondary', 'textMuted', 'border', 'surfaceStrong', 'surfaceHover', 'accent',
+  'accentContrast:onAccentStrong', 'success', 'warning', 'danger', 'codeBackground:sidebar',
+], {
   radius: 6,
   focusStyle: {},
-};
+});
 
 function Adapter({ props }) {
   const [state, setState] = useState('waiting');

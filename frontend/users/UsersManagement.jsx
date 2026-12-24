@@ -4,29 +4,16 @@ import { Chip } from '../settings/Chip';
 import { Button } from '../ui/Button';
 import { SelectField } from '../ui/SelectField';
 import { TextField } from '../ui/TextField';
+import { themePalette } from '../ui/themePalette';
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  border: '#52525b',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'border', 'surface', 'surfaceStrong', 'surfaceMuted', 'accent',
+  'accentStrong', 'accentText', 'danger', 'success', 'warning', 'overlay', 'badgeBorder', 'badgeBackground',
+  'badgeText', 'badgeHover',
+], {
   background: '#27272a',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
-  success: '#10b981',
-  warning: '#f59e0b',
-  overlay: 'rgba(0, 0, 0, 0.55)',
-  badgeBorder: '#52525b',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
   radius: 8,
-};
+});
 
 const defaultLabels = {
   accounts: 'Accounts',

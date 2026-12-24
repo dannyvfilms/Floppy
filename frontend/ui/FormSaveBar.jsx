@@ -1,17 +1,11 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
+import { themePalette } from './themePalette';
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  border: '#52525b',
-  surface: '#27272a',
-  success: '#10b981',
-  warning: '#f59e0b',
-  danger: '#ef4444',
-};
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'border', 'surface', 'success', 'warning', 'danger',
+]);
 
 const defaultLabels = {
   savedTitle: 'All changes saved',

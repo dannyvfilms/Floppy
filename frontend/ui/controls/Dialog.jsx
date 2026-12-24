@@ -9,24 +9,19 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { themePalette } from '../themePalette';
 
 // The legacy small dialog: a centred card on a 50% black backdrop, 32rem wide,
 // 1.25rem of padding, an 18px title beside a secondary close button, and 1rem
 // between body blocks. These fallbacks mirror the semantic colour tokens used by
 // the web controls so the same card reads correctly on a bare native surface.
-const fallbackPalette = {
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceBorder: '#3f3f46',
-  surfaceHover: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textMuted: '#a1a1aa',
-  link: '#818cf8',
+const fallbackPalette = themePalette([
+  'surface', 'surfaceStrong', 'surfaceBorder', 'surfaceHover', 'border', 'text', 'textMuted', 'link',
+], {
   backdrop: 'rgba(0, 0, 0, 0.5)',
   radius: 8,
   focusStyle: {},
-};
+});
 
 /**
  * Universal modal dialog.

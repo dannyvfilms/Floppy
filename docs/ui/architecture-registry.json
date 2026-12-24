@@ -5991,6 +5991,68 @@
         }
       }
     },
+    "frontend/ui/theme.js": {
+      "components": [
+        "setTheme",
+        "theme"
+      ],
+      "register": "TOKENS",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Web uses theme.web.js."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        }
+      }
+    },
+    "frontend/ui/themeTokens.js": {
+      "components": [
+        "createTheme",
+        "darkTokens"
+      ],
+      "register": "TOKENS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280 (2026-12-22): 33 pages in dark, light, Nord and a custom palette; only pin stars, statistics and history fills and one switch changed."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        }
+      }
+    },
+    "frontend/ui/themePalette.js": {
+      "components": [
+        "themePalette"
+      ],
+      "register": "TOKENS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280 (2026-12-22): 33 pages in dark, light, Nord and a custom palette; only pin stars, statistics and history fills and one switch changed."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        }
+      }
+    },
     "frontend/ui/buttonTones.js": {
       "components": [
         "BUTTON_TONES",
@@ -8203,6 +8265,52 @@
         "android": {
           "status": "unverified",
           "evidence": "Not used on Android."
+        }
+      }
+    },
+    "frontend/ui/theme.web.js": {
+      "kind": "adapter",
+      "components": [
+        "setTheme",
+        "theme"
+      ],
+      "register": "TOKENS",
+      "purpose": "Read the shared components' colours from the page theme's CSS variables.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280 (2026-12-22): 33 pages in dark, light, Nord and a custom palette; only pin stars, statistics and history fills and one switch changed."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "iOS uses theme.native.js."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Android uses theme.native.js."
+        }
+      }
+    },
+    "frontend/ui/theme.native.js": {
+      "kind": "adapter",
+      "components": [
+        "setTheme",
+        "theme"
+      ],
+      "register": "TOKENS",
+      "purpose": "Read the shared components' colours from the theme the app registers.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Web uses theme.web.js."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
         }
       }
     },
