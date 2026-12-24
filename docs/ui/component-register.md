@@ -1,5 +1,33 @@
 # UI component register
 
+## YouTube activity history
+
+Activity history says what a synced YouTube play counts for, why, and which
+positions the syncs saw. The words come from `src/app/history_processor.py`, so
+every surface reads the same.
+
+- `ActivityTimeline` (`frontend/ui/ActivityTimeline.jsx`): days of grouped rows,
+  newest first, then the tracked entries. A watch is one row with its time and
+  reason, which fits one line (C-ROW.5); each change is its own row, and the
+  positions are one row that opens in place. Built from `RowGroup`,
+  `GroupedRow`, `ExpandableRow` and `BreakdownRow` (C-ROW, S-ROWS). Consumers: the
+  iOS and Android `PlaysDialog` in `DetailFeatures`, for every media type.
+- `WatchEvidence` (same file): the reason and positions of one play. Consumer: the
+  web Activity history sheet, mounted by `mountWatchEvidence.js` under each video
+  row of `session_history_row.html`.
+- `HistoryActivityCalendar` lists the chosen day's sessions as grouped rows. The
+  phone sheets show the calendar only when there is more than one day, after the
+  days, because a month grid fills a half-height sheet.
+- Removing an entry asks first, on iOS and Android.
+
+Status: `Partial / coexisting`. Fully React-owned on iOS and Android. On web the
+sheet, its calendar and its rows are still the server template around the shared
+evidence. Retire `session_history_row.html` when the web sheet takes its rows from
+the activity-timeline API and mounts `ActivityTimeline` directly.
+
+Home's In Progress shelf leaves out Shorts and livestream visits on every
+platform; that is a server rule with no component change.
+
 Average Daily Activity is fully React owned by `StatisticsInsights.jsx` and
 `StatisticsRankings.jsx` on the PWA and Expo Statistics screens. The daily mix
 is one `TrendBars` column per media type (the chart Activity Trends and Rating
