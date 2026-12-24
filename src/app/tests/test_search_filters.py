@@ -155,19 +155,20 @@ class OnlineResultsTests(TestCase):
             )
 
         people = {
-            "1": [credit(1, 5), credit(2, 9), credit(3, 99, role="Self - Guest"), title(7, "Film")],
+            "1": [credit(1, 5), credit(2, 9), credit(3, 99, role="Self - Guest"),
+                  credit(5, 98, role=""), title(7, "Film")],
             "2": [credit(2, 9), credit(4, 1)],
         }
         person.side_effect = lambda person_id, language=None: {"filmography": people[person_id]}
 
         one = search_filters.online_results(TV, "", filters(people="1"), 1)
-        self.assertEqual(ids(one), ["2", "1", "3"])  # guest spots last
+        self.assertEqual(ids(one), ["2", "1", "3", "5"])  # guest spots last
         both = search_filters.online_results(TV, "", filters(people="1,2"), 1)
         self.assertEqual(ids(both), ["2"])
         either = search_filters.online_results(
             TV, "", filters(people="1,2", people_mode="or"), 1,
         )
-        self.assertEqual(set(ids(either)), {"1", "2", "3", "4"})
+        self.assertEqual(set(ids(either)), {"1", "2", "3", "4", "5"})
         text = search_filters.online_results(TV, "show 4", filters(people="2"), 1)
         self.assertEqual(ids(text), ["4"])
         browse.assert_not_called()

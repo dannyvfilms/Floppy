@@ -188,10 +188,10 @@ def _credited_titles(media_type, query, filters, language):
         entry for entry in titles.values() if not text or _title_matches(entry, text)
     ]
     keys = {
-        # Talk shows are popular, so guest spots as themselves would hide a
-        # person's own work.
+        # Talk shows are popular, so guest spots (as themselves, or with no role
+        # given) would hide a person's own work.
         "popularity": lambda entry: (
-            not str(entry.get("role") or "").startswith("Self"),
+            not str(entry.get("role") or "Self").startswith("Self"),
             entry.get("popularity") or 0,
         ),
         "release_date": lambda entry: (

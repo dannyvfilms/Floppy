@@ -6110,8 +6110,8 @@
           "evidence": "Chromium on macOS with live TMDB data: picking people, genre, year and certification reloads the rows and the URL."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Not exercised on a device yet."
+          "status": "verified",
+          "evidence": "iPhone 16 Pro simulator, Expo Go: name search with a People row, the filter menu, choosing two people in the sheet, and the filtered library and TMDB rows."
         },
         "android": {
           "status": "unverified",
