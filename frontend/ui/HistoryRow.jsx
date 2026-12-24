@@ -23,7 +23,7 @@ function videoClock(seconds) {
     : `${minutes}:${String(remainder).padStart(2, '0')}`;
 }
 
-function videoWatchLabel(history) {
+export function videoWatchLabel(history) {
   if (history.watch_seconds == null) return history.unknown_label || 'Watch time unknown';
   const total = Math.max(0, Math.floor(history.watch_seconds));
   const hours = Math.floor(total / 3600);
