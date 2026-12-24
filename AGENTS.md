@@ -630,14 +630,14 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
   `docs/ui/react-components.md` and `docs/ui/settings-cards.md` for current consumers.
 
 ## Frontend Tooling
-- React UI bundles are committed. After changes to `frontend/`, the UI build
-  script, or npm dependencies, run `npm ci --ignore-scripts`,
-  `npm run build:ui` and `npm run check:ui`. Commit the regenerated
-  `src/static/ui/` files with the source. Never hand-edit hashed bundles or
-  claim completion if the verification fails.
-  The merge train may later refresh an approved PR's bundles automatically when
-  `latest` changed them too (`docs/architecture/merge-train-throughput.md`); that
-  does not relax committing verified bundles with your change.
+- React UI bundles (`src/static/ui/`) are built and ignored by Git. Never commit
+  them. `scripts/build_ui.sh` builds them in a fresh checkout; after changing
+  `frontend/`, the UI build script or npm dependencies, run `npm run build:ui`
+  before you look at a page or run a browser test, or you will see the old UI.
+  Do not claim completion if the build fails.
+- A branch from before this change conflicts with `latest` in `src/static/ui/`.
+  Merge `latest`, run `git rm -r -q --cached src/static/ui`, and commit. The merge
+  train does this for approved owner branches when nothing else conflicts.
 - Tailwind CLI install (supported): `brew install tailwindcss`.
 - Alternatives: `npm/pnpm/yarn add -D tailwindcss` and run `npx tailwindcss ...`, or download the standalone Tailwind binary and add it to `PATH`.
 - Note: `README.md` may reference output to `tailwind.css`; the supported committed output path is `src/static/css/main.css`.

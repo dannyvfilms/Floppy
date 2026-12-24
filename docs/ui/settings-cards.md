@@ -78,11 +78,11 @@ npm run check:ui
 
 Dependencies are exact-pinned with `package-lock.json`. esbuild aliases
 `react-native` to RNW and emits a small ES-module loader, CSS, hashed lazy React
-chunks and third-party license notices under `src/static/ui`. Commit source,
-lockfile and generated assets together. CI checks byte-for-byte output. There is
+chunks and third-party license notices under `src/static/ui`, which Git ignores.
+Commit source and lockfile only. There is
 one shared runtime and no CDN, dev server, new web application or Node production
 process. Django serves/collects these files through the existing static path;
-the container copies the committed output. Top-level assets use the existing
+the container image builds them in its own Node.js stage. Top-level assets use the existing
 static mtime query, and lazy chunks use content hashes.
 
 The loader is installed once by `base.html`, so navigation from an unrelated page

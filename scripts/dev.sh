@@ -2,6 +2,9 @@
 # Local dev server: migrate, then runserver with DEBUG on. Python edits restart
 # the server and template/static edits refresh the open browser tab.
 #
+# The React UI bundles are built first. After editing frontend/, run
+# `npm run build:ui` and reload.
+#
 #   scripts/dev.sh             web only, on PORT (default 8000)
 #   scripts/dev.sh --css       also run the Tailwind watcher
 #   scripts/dev.sh --celery    also run both Celery workers
@@ -40,6 +43,8 @@ if ! redis-cli -u "$REDIS_URL" ping >/dev/null 2>&1; then
   echo "Redis is not answering at $REDIS_URL. Start it (brew services start redis) and retry." >&2
   exit 1
 fi
+
+scripts/build_ui.sh
 
 pids=()
 cleanup() {

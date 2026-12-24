@@ -127,14 +127,11 @@ Status: `Web Migrated`
 - `frontend/settings/settings-card.css`
 - `src/templates/app/components/ui_asset_refresh.html`
 - `scripts/build_ui.mjs`
-- `src/static/ui/*.js`
-- `src/static/ui/*.css`
 - `src/templates/users/components/settings_card.html`
 - `src/templates/users/components/settings_link_chip.html`
 
-The generated UI subtree belongs to this island runtime; globs cover content-hashed
-chunks without renaming ownership records on every build. License notices are
-build artifacts. The Python composition tag is documented in the register.
+The generated UI subtree (`src/static/ui/`) belongs to this island runtime. It is
+built, not committed, so its files are not listed here. The Python composition tag is documented in the register.
 
 ## FORM-CONTROLS
 
