@@ -40,7 +40,7 @@ import { ListInformationModal } from '../../../frontend/ui/ListInformation';
 import FloatingActionTrigger from '../surfaces/FloatingActionTrigger';
 import { ListForm } from '../../../frontend/ui/ListFormView';
 import { CoverDialog } from '../surfaces/CoverDialog';
-import { renderListMenu } from '../surfaces/ListMenu';
+import { renderListMenu, renderViewMenu } from '../surfaces/ListMenu';
 import { Toast } from '../../../frontend/ui/MediaCardFormControls';
 import { ListMembershipPopup } from '../../../frontend/ui/ListMembership';
 import { ListPeople } from '../../../frontend/ui/ListPeople';
@@ -1384,10 +1384,11 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
           trailing={<ViewToggle
             options={options.views.map(view => ({
               ...view,
-              icon: view.value === 'grid' ? 'grid' : view.value === 'table' ? 'table' : 'list',
+              icon: view.value === 'grid' ? 'fourSquare' : view.value === 'table' ? 'table' : 'list',
             }))}
             value={filters.view}
             palette={FILTER_PALETTE}
+            renderMenu={renderViewMenu}
             onChange={value => changeFilters({ type: 'set', key: 'view', value })} />}
           onChange={changeFilters} />
       </View>}

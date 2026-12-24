@@ -1183,8 +1183,8 @@
       "register": "LISTS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Expo web build in a browser at phone width (list detail layout icons); not mounted by the Django web bundle."
+          "status": "verified",
+          "evidence": "2026-12-23 (#2468): Chrome at 320, 390, 768 and 1280 px on a manual list, a smart list and Collection: one line, menu and segmented forms switch layout."
         },
         "ios": {
           "status": "unverified",

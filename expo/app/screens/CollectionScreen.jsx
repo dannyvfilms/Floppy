@@ -2,6 +2,7 @@ import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { useMobileGridLayout } from '../data/useMobileGridLayout';
 import React, { useEffect, useMemo, useState } from 'react';
 import { CollectionView } from '../../../frontend/pages/CollectionView';
+import { renderViewMenu } from '../surfaces/ListMenu';
 import { CollectionCopyDialog } from '../../../frontend/ui/CollectionCopies';
 import { renderSelectRowPicker } from '../surfaces/SelectRowPicker';
 import { Modal, ScrollView, StyleSheet, View } from 'react-native';
@@ -516,6 +517,7 @@ export default function CollectionScreen({ navigate }) {
 
   return <Screen>
     <CollectionView
+      renderViewMenu={renderViewMenu}
       mobileGridLayout={mobileGridLayout}
       subtitle=""
       items={visibleItems}

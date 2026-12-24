@@ -4455,8 +4455,14 @@ html.light .theme-toggle-icon-moon {
 
   .list-detail-filter-toolbar .filter-control {
     width: auto;
-    min-width: fit-content;
-    flex: 0 0 auto;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+
+  /* One line at every width: the filters shorten, the layout switch keeps its size. */
+  .list-detail-filter-toolbar [data-filter-bar-root]:not([data-view-toggle]) {
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   .list-detail-filter-toolbar .filter-control>button {
@@ -4467,8 +4473,8 @@ html.light .theme-toggle-icon-moon {
 
   .list-detail-filter-toolbar .filter-control>button span {
     white-space: nowrap;
-    overflow: visible;
-    text-overflow: clip;
+    overflow: hidden;
+    text-overflow: ellipsis;
     max-width: none;
   }
 

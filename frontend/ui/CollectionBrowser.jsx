@@ -9,6 +9,7 @@ import { MediaCard } from './MediaCard';
 import { libraryGridLayout } from './mediaCardSizing';
 import { shelfCardWidth } from './HomeShelves';
 import { Rail } from './Rail';
+import { ViewToggle } from './ViewToggle';
 
 const DEFAULT_PALETTE = {
   background: '#18181b',
@@ -380,6 +381,7 @@ export function CollectionBrowser({
   onLoadMore,
   onLoadMoreGroup,
   renderCard,
+  renderViewMenu,
 }) {
   const labels = mergeLabels(suppliedLabels);
   const palette = mergePalette(suppliedPalette);
@@ -477,14 +479,10 @@ export function CollectionBrowser({
         <Text numberOfLines={1} style={[styles.toolText, { color: palette.textSecondary }]}>{sortLabel}</Text>
         <Icon spec={actionIcons.chevronDown} color={palette.textMuted} size={14} />
       </Pressable>
-      <View style={[styles.viewToggle, { borderColor: palette.border }]}>
-        {[['grid', labels.grid, actionIcons.fourSquare], ['table', labels.table, actionIcons.table]].map(([value, label, spec]) =>
-          <Pressable key={value} accessibilityRole="button" accessibilityLabel={label}
-            accessibilityState={{ selected: view === value }}
-            onPress={() => onFilterChange?.({ type: 'set', key: 'view', value })}
-            style={[styles.viewButton, { backgroundColor: view === value ? palette.accentStrong : palette.surfaceStrong }]}>
-            <Icon spec={spec} color={view === value ? palette.accentContrast : palette.textSecondary} size={18} />
-          </Pressable>)}
+      <View style={styles.viewToggle}>
+        <ViewToggle label={labels.view || 'View'} value={view} palette={palette} renderMenu={renderViewMenu}
+          options={[{ value: 'grid', label: labels.grid, icon: 'fourSquare' }, { value: 'table', label: labels.table, icon: 'table' }]}
+          onChange={value => onFilterChange?.({ type: 'set', key: 'view', value })} />
       </View>
     </View> : null}
 
@@ -554,8 +552,7 @@ const styles = StyleSheet.create({
   toolButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 10, borderRadius: 8 },
   sortButton: { flexShrink: 1, minWidth: 0 },
   toolText: { fontSize: 14, flexShrink: 1 },
-  viewToggle: { flexDirection: 'row', marginLeft: 'auto', borderWidth: 1, borderRadius: 8, overflow: 'hidden' },
-  viewButton: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center' },
+  viewToggle: { marginLeft: 'auto', flexShrink: 0 },
   desktopItem: { width: 164 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   rows: { gap: 18 },

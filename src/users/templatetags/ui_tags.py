@@ -113,6 +113,27 @@ class FilterBarNode(template.Node):
 
 
 @register.simple_tag
+def view_toggle(*, endpoint, target, form_id, indicator, value="grid", tiers=False):
+    """Render the shared layout switch with its server buttons as the fallback."""
+    from django.utils.translation import gettext as _
+
+    views = [
+        {"value": "grid", "label": str(_("Grid View")), "icon": "fourSquare"},
+        {"value": "table", "label": str(_("Table View")), "icon": "table"},
+    ]
+    if tiers:
+        views.append({"value": "tiers", "label": str(_("Tier View")), "icon": "list"})
+    return render_to_string("app/components/view_toggle.html", {
+        "props": {
+            "views": views, "value": value or "grid", "endpoint": endpoint,
+            "target": target, "formId": form_id, "indicator": indicator,
+            "label": str(_("View")), "closeLabel": str(_("Close")),
+        },
+        "props_id": f"view-toggle-{uuid4().hex}",
+    })
+
+
+@register.simple_tag
 def settings_link_chip(label, url):
     """Render a shared link chip with a usable server fallback."""
     return render_to_string("users/components/settings_link_chip.html", {
