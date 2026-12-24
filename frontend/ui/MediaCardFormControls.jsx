@@ -4,24 +4,18 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button } from './Button';
 import { Spinner } from './Spinner';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  accent: '#6366f1',
-  accentContrast: '#ffffff',
-  danger: '#f87171',
+const DEFAULT_PALETTE = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'accent',
+  'accentContrast:onAccentStrong', 'danger',
+], {
   radius: 8,
   radiusSmall: 6,
   fontSize: 14,
   smallFontSize: 12,
   focusStyle: {},
-};
+});
 
 function resolvePalette(palette) {
   return { ...DEFAULT_PALETTE, ...(palette || {}) };

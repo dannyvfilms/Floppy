@@ -7,28 +7,13 @@ import {
   TagMediaFilter,
   TagPreview,
 } from './TagManagement';
+import { themePalette } from './themePalette';
 
-const palette = {
-  background: 'var(--color-page-bg)',
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  border: 'var(--color-surface-border)',
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  accent: 'var(--color-accent)',
-  accentStrong: 'var(--color-accent)',
-  accentText: 'var(--color-accent-contrast)',
-  danger: 'var(--color-error-text)',
-  success: 'var(--color-status-clean)',
-  warning: 'var(--color-warning-text)',
-  overlay: 'rgba(0, 0, 0, 0.55)',
-  badgeBorder: 'var(--color-surface-border)',
-  badgeBackground: 'var(--color-surface-strong)',
-  badgeText: 'var(--color-text-secondary)',
-  badgeHover: 'var(--color-surface-hover)',
-  focusedBorder: 'var(--color-accent)',
+const palette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentText', 'danger', 'success', 'warning', 'overlay', 'badgeBorder', 'badgeBackground',
+  'badgeText', 'badgeHover', 'accentStrong:accent', 'focusedBorder:accent',
+], {
   fontFamily: 'inherit',
   interactiveStyle: {
     cursor: 'pointer',
@@ -36,7 +21,7 @@ const palette = {
     transitionProperty: 'background-color, border-color, color, box-shadow',
   },
   focusStyle: {},
-};
+});
 
 function body(values) {
   const params = new URLSearchParams();

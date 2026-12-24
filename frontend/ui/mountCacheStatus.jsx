@@ -2,25 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { CacheStatusCard } from './CacheStatusCard';
 import { getCacheStatus } from './serviceWorkerStatus';
+import { themePalette } from './themePalette';
 
-const palette = {
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  background: 'var(--color-surface)',
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  border: 'var(--color-surface-border)',
-  success: 'var(--color-status-clean)',
-  danger: 'var(--color-error-text)',
-  badgeBorder: 'var(--color-surface-border)',
-  badgeBackground: 'var(--color-surface-strong)',
-  badgeText: 'var(--color-text-secondary)',
-  badgeHover: 'var(--color-surface-hover)',
+const palette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'success',
+  'danger', 'badgeBorder', 'badgeBackground', 'badgeText', 'badgeHover', 'background:surface',
+], {
   radius: 8,
   focusStyle: {},
-};
+});
 
 function CacheStatusAdapter({ props }) {
   const [status, setStatus] = useState({ loading: true, supported: true });
