@@ -5632,12 +5632,8 @@ msgid "Discover - Floppy"
 msgstr "Scopri - Floppy"
 
 #: templates/app/discover.html:18
-msgid ""
-"[UNDER CONSTRUCTION] Recommendations powered by global trends and your local"
-" activity."
-msgstr ""
-"[GRIDA] Raccomandazioni alimentate da tendenze globali e la vostra attività "
-"locale."
+msgid "What to try next, based on what you track and what's popular"
+msgstr "Cosa provare dopo, in base alla tua attività e alle tendenze"
 
 #: templates/app/discover.html:21
 msgid "Show Fewer Rows"
