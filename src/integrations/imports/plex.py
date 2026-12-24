@@ -577,12 +577,10 @@ class PlexHistoryImporter:
 
     def _get_target_sections(self):
         """Return the sections the user selected or all if requested."""
-        sections = self.account.sections or []
+        sections = plex_api.use_direct_connections(self.account, self.resources)
         if not sections:
             sections = plex_api.list_sections(self.account.plex_token)
-            self.account.sections = sections
-            self.account.sections_refreshed_at = timezone.now()
-            self.account.save(update_fields=["sections", "sections_refreshed_at"])
+            self.account.store_sections(sections)
 
         if "all" in self.library:
             return sections
