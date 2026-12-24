@@ -912,6 +912,11 @@ urlpatterns = [
         name="api_studio",
     ),
     re_path(
+        r"^discover/anime-seasons/?$",
+        fork_views_discover.AnimeSeasonsView.as_view(),
+        name="api_discover_anime_seasons",
+    ),
+    re_path(
         r"^franchises/(?P<source>[^/]+)/(?P<group_id>[^/]+)/?$",
         fork_views_game_groups.FranchiseView.as_view(),
         name="api_franchise",

@@ -1,3 +1,4 @@
+import { Tooltip } from './controls/Tooltip';
 import { RailTitle } from './RailTitle';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -60,6 +61,8 @@ export function Rail({
   onSort,
   sortLabel,
   onTitlePress,
+  // Short help beside the title, for example what selecting the title does.
+  titleInfo,
   onLoadMore,
   loadingLabel = 'Loading more',
   emptyLabel,
@@ -213,6 +216,8 @@ export function Rail({
           {onTitlePress ? <Pressable accessibilityRole="link" accessibilityLabel={label}
             onPress={onTitlePress} onLayout={onGroupLayout} style={groupStyle}>{titleContent}</Pressable>
             : <View onLayout={onGroupLayout} style={groupStyle}>{titleContent}</View>}
+          {titleInfo ? <Tooltip label={titleInfo} text={titleInfo} placement="bottom" textSize={compact ? 16 : 18}
+            palette={{ textSecondary: palette.textMuted }} /> : null}
           {summaryInline ? (onSort
             ? <Pressable accessibilityRole="button" accessibilityLabel={sortLabel || summaryInline}
               onPress={onSort} hitSlop={sortHitSlop}

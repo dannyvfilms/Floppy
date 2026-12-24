@@ -3,6 +3,7 @@ import { StyleSheet, View, useColorScheme } from 'react-native';
 import { Button } from '../ui/Button';
 import { ComboField } from '../ui/controls/ComboField';
 import { Tooltip } from '../ui/controls/Tooltip';
+import { textRoles } from '../ui/textRoles';
 import { Chip } from '../settings/Chip';
 import { GroupNote, GroupedRow, GroupedSelectRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
 import { isLightTheme, toneText } from '../settings/statusTones';
@@ -75,7 +76,7 @@ function Select({ id, label, value, options, disabled, colors, onChange, after }
 
 /** A choice with an info trigger beside its label. One that cannot change reads as a value, not a greyed-out control. */
 function GuidedSelect({ helpLabel, helpText, fixed = false, ...select }) {
-  const after = helpText ? <Tooltip label={helpLabel || select.label} text={helpText} palette={select.colors} /> : null;
+  const after = helpText ? <Tooltip label={helpLabel || select.label} text={helpText} textSize={textRoles.cardTitle.fontSize} palette={select.colors} /> : null;
   return fixed ? <GroupedRow label={select.label} value={fixed} after={after} palette={select.colors} />
     : <Select {...select} after={after} />;
 }

@@ -150,11 +150,12 @@ a.ui-card-link:focus-visible { outline: 2px solid var(--color-accent); outline-o
   mask-image: linear-gradient(to right, transparent, #000 2rem, #000 calc(100% - 2rem), transparent); }
 .ui-tabs { gap: 1.25rem; border-bottom: 1px solid var(--color-surface-border); }
 .ui-filter-chips { gap: .5rem; padding-block: .125rem; }
-.ui-filter-chip { border: 1px solid var(--color-surface-border); border-radius: 9999px; padding: .375rem .75rem; font-size: .875rem;
-  line-height: 1.25rem; background: var(--color-surface); color: var(--color-text-secondary); cursor: pointer;
+.ui-filter-chip { border: 1px solid transparent; border-radius: 9999px; padding: .3125rem .75rem; font-size: .875rem;
+  line-height: 1.25rem; font-weight: 500; background: var(--color-surface-strong); color: var(--color-text-secondary); cursor: pointer;
   transition: background-color .15s, color .15s; white-space: nowrap; }
 .ui-filter-chip:hover { background: var(--color-surface-strong); color: var(--color-text); }
-.ui-filter-chip[aria-pressed="true"] { border-color: #6366f1; background: #4f46e5; color: #fff; }
+.ui-filter-chip[aria-pressed="true"] { border-color: var(--color-link); color: var(--color-link);
+  background: color-mix(in srgb, var(--color-accent) 15%, transparent); }
 .ui-filter-chip:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .ui-tabs a { padding: .75rem 0; border-bottom: 2px solid transparent; flex-shrink: 0;
   color: var(--color-text-muted); font-weight: 500; text-decoration: none; }

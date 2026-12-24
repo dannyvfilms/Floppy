@@ -35,6 +35,7 @@ export const pages = {
     status: 'shared',
   },
   history: { id: 'history', webRoute: '/history', nativeScreen: 'expo/app/screens/HistoryScreen.jsx', view: 'frontend/pages/HistoryView.jsx', webAdapter: 'frontend/ui/mountHistoryFeed.jsx', status: 'shared' },
+  animeSeasons: { id: 'animeSeasons', webRoute: '/discover/anime-seasons', nativeScreen: 'expo/app/screens/AnimeSeasonsScreen.jsx', view: 'frontend/pages/AnimeSeasonsPageView.jsx', webAdapter: 'frontend/pages/mountAnimeSeasonsPage.jsx', status: 'shared' },
   progress: { id: 'progress', webRoute: '/progress', nativeScreen: 'expo/app/screens/ProgressScreen.jsx', view: 'frontend/pages/ProgressPageView.jsx', webAdapter: 'frontend/ui/mountProgressPage.jsx', status: 'shared' },
   ratings: { id: 'ratings', webRoute: '/ratings', nativeScreen: 'expo/app/screens/RatingsScreen.jsx', view: 'frontend/pages/RatingsPageView.jsx', webAdapter: 'frontend/pages/mountRatingsPage.jsx', status: 'shared' },
   statistics: { id: 'statistics', webRoute: '/statistics', nativeScreen: 'expo/app/screens/StatisticsScreen.jsx', view: 'frontend/pages/StatisticsView.jsx', webAdapter: 'frontend/ui/mountStatisticsSummary.jsx', status: 'shared' },
