@@ -663,6 +663,10 @@ runtime in the shared YouTube tag lookup so completed imports can contribute
 time even without a recorded playback position. Ownership
 coexists until the PWA detail shell can retire the server-rendered Time content.
 
+The Django detail page puts 24px below its Time card wrapper (#2600), so the
+next section no longer touches it. Web only: the Expo screen already spaces its
+sections. Verified on web at desktop and phone width.
+
 Media Details uses shared `DetailSecondary`, `DetailMetadata`, `DetailWatchProviders`,
 The tracked YouTube Game row is owned by `DetailMetadata` on web, iOS and
 Android. Its label and game name share a row. The icon exposes provenance on
