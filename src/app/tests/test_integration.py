@@ -1078,6 +1078,9 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
                 },
             ),
         )
+        # A click before htmx and Alpine are ready opens nothing.
+        self.page.wait_for_load_state("load")
+        self.page.wait_for_function("() => window.htmx && window.Alpine")
         # The server's placeholder button (x-ref) is swapped out as the page
         # settles, so wait for the one that stays.
         self.page.locator('button[aria-label^="Edit entry"]:not([x-ref])').click()
