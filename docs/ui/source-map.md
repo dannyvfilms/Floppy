@@ -797,7 +797,6 @@ Status: `Partial / coexisting` — browser rows remain server-owned; Expo render
 
 For a new completed entry at a permanent address, `src/app/identity_track_forms.py` contributes signed intent and edition fields to `src/app/track_modal_views.py` and routes the validated form in `src/app/save_views.py`. Expo's `DetailFeatures.jsx` supplies the same fields to TrackForm. Its `mediaCardTransport.js` uses the record’s authorized watch endpoint and operation ID. Both adapters use the ordinary tracker save when a viewer marks a movie Completed with an empty end date.
 
-- `frontend/ui/TrackFormTabs.jsx` (tracking tab rail at 640 px and up, sideways-scrolling strip below it)
 - `frontend/ui/trackWhen.js` (the When row's rules, applied by `TrackDialog.jsx` for the two groups `TrackForm.jsx` lays out)
 - `frontend/ui/PeopleRow.jsx` (the With row of the Tracking form)
 - `frontend/ui/WatchTogether.jsx` (Home's Watched with you row, Access settings list) Always add is one request: the server accepts everything else waiting from that person.
