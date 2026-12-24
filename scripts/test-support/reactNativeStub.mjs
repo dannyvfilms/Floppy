@@ -1,7 +1,9 @@
 // Test-only stand-in for react-native: host components render plain elements so
 // shared components can be rendered with react-dom in node tests.
 import React from 'react';
-const host = tag => React.forwardRef(function Host({ children, style, onPress, testID, accessibilityLabel, accessibilityLiveRegion }, ref) {
+const host = tag => React.forwardRef(function Host({ children, style, onPress, testID, accessibilityLabel, accessibilityLiveRegion, onPressIn, onPressOut }, ref) {
+  // Named buttons expose their latest handlers so a test can press and hold them.
+  if (tag === 'button' && accessibilityLabel) (globalThis.__pressables ||= {})[accessibilityLabel] = { onPress, onPressIn, onPressOut };
   return React.createElement(tag, { ref, 'data-testid': testID, 'aria-label': accessibilityLabel, 'aria-live': accessibilityLiveRegion }, typeof children === 'function' ? children({ pressed: false }) : children);
 });
 export const View = host('div');

@@ -58,7 +58,7 @@ class CustomListManager(models.Manager):
 
         if search:
             queryset = queryset.filter(
-                Q(name__icontains=search) | Q(description__icontains=search),
+                Q(name__folded__contains=search) | Q(description__folded__contains=search),
             )
 
         return (
@@ -73,7 +73,7 @@ class CustomListManager(models.Manager):
 
         if search:
             queryset = queryset.filter(
-                Q(name__icontains=search) | Q(description__icontains=search),
+                Q(name__folded__contains=search) | Q(description__folded__contains=search),
             )
 
         return (
@@ -251,6 +251,12 @@ class CustomList(models.Model):
         blank=True,
         default=dict,
         help_text="Saved filter criteria for smart lists.",
+    )
+    cover_image = models.CharField(
+        max_length=100,
+        blank=True,
+        default="",
+        help_text="Local cover chosen for this list; empty shows its first item.",
     )
     tiers = models.JSONField(
         blank=True,
@@ -459,13 +465,27 @@ class CustomList(models.Model):
             )
 
     @property
+    def picker_cover(self):
+        """Return the cover to show as current in the cover picker, without a provider call."""
+        if self.cover_image:
+            return self.cover_image
+        membership = (
+            self.customlistitem_set.select_related("item")
+            .order_by("date_added", "pk")
+            .first()
+        )
+        return membership.item.image if membership else settings.IMG_NONE
+
+    @property
     def image(self):
-        """Return the image of the first item in the list.
+        """Return the chosen cover, else the image of the first item in the list.
 
         For TMDB movies and TV shows, prefer horizontal backdrop image
         over the 2:3 poster for better display in list cards.
         For IGDB games, prefer widescreen screenshots or artworks over cover art.
         """
+        if self.cover_image:
+            return self.cover_image
         first_item = None
         prefetched_list_items = getattr(self, "_prefetched_objects_cache", {}).get(
             "customlistitem_set",

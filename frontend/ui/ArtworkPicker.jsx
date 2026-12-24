@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Image,
   Pressable,
@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Button } from './Button';
+import { RatingSheet } from './RatingSheet';
 import { Spinner } from './Spinner';
 import { themePalette } from './themePalette';
 
@@ -31,6 +32,7 @@ const defaultLabels = {
   save: 'Save Changes',
   saving: 'Saving',
   cancel: 'Cancel',
+  remove: 'Use the first title',
   retry: 'Try again',
   candidatesLoading: 'Looking for other covers…',
   candidatesError: 'Other covers could not load.',
@@ -100,7 +102,10 @@ export function ArtworkPicker({
   onPickCandidate,
   onReset,
   onSave,
+  onRemove,
   onRetryCandidates,
+  // The host's toolbar or footer holds Save and Cancel, and the covers wrap instead of running off one row.
+  actionsInHost = false,
   testID,
 }) {
   const palette = { ...defaultPalette, ...paletteOverrides };
@@ -110,6 +115,11 @@ export function ArtworkPicker({
   const selectedKind = selected?.kind ?? 'current';
   const currentSelected = selectedKind === 'current';
   const visibleCandidates = candidates.filter((candidate, index) => !failed[candidateId(candidate, index)]);
+  const Tiles = actionsInHost ? View : ScrollView;
+  // Fill the row with tiles of about 120 points, never fewer than three.
+  const [gridWidth, setGridWidth] = useState(0);
+  const columns = Math.max(3, Math.floor((gridWidth + 12) / 132));
+  const tileStyle = actionsInHost && gridWidth ? { width: Math.floor((gridWidth - 12 * (columns - 1)) / columns) } : styles.tileSize;
   const custom = selected && (selectedKind === 'file' || selectedKind === 'url');
 
   function failCandidate(candidate, index) {
@@ -163,23 +173,23 @@ export function ArtworkPicker({
 
     <Text style={[styles.accepted, { color: palette.textMuted }]}>{accepted || copy.accepted}</Text>
 
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tiles}>
-      <Tile
+    <Tiles {...(actionsInHost ? { style: styles.tileGrid, onLayout: event => setGridWidth(event.nativeEvent.layout.width) } : { horizontal: true, showsHorizontalScrollIndicator: false, contentContainerStyle: styles.tiles })}>
+      <View style={tileStyle}><Tile
         uri={currentUri}
         label={copy.current}
         selected={currentSelected}
         onPress={onReset}
         palette={palette}
         copy={copy}
-      />
-      {custom ? <Tile
+      /></View>
+      {custom ? <View style={tileStyle}><Tile
         uri={selected.uri}
         label={selected.title || copy.new}
         selected
         onPress={() => {}}
         palette={palette}
         copy={copy}
-      /> : null}
+      /></View> : null}
       {candidatesState === 'loading' ? <View style={styles.state}>
         <Spinner size={16} color={palette.accent} />
         <Text accessibilityLiveRegion="polite" style={[styles.stateText, { color: palette.textMuted }]}>{copy.candidatesLoading}</Text>
@@ -194,8 +204,7 @@ export function ArtworkPicker({
         const id = candidateId(candidate, index);
         const uri = candidateUri(candidate);
         const isSelected = selectedKind === 'candidate' && selected?.id === id;
-        return <Tile
-          key={id}
+        return <View key={id} style={tileStyle}><Tile
           uri={uri}
           label={candidate.title || ''}
           selected={isSelected}
@@ -203,21 +212,94 @@ export function ArtworkPicker({
           palette={palette}
           copy={copy}
           onError={() => failCandidate(candidate, index)}
-        />;
+        /></View>;
       }) : null}
       {candidatesState === 'ready' && !visibleCandidates.length ? <View style={styles.state}>
         <Text style={[styles.stateText, { color: palette.textMuted }]}>{copy.candidatesEmpty}</Text>
       </View> : null}
-    </ScrollView>
+    </Tiles>
 
     {error ? <Text accessibilityLiveRegion="polite" role="alert" style={[styles.error, { color: palette.danger }]}>{error}</Text> : null}
 
-    {selected && !currentSelected ? <View style={styles.actions}>
+    {selected && !currentSelected && !actionsInHost ? <View style={styles.actions}>
       <Button label={copy.cancel} tone="surface" onPress={onReset} />
       <Button label={saving ? copy.saving : copy.save} busy={saving} disabled={saving}
         onPress={onSave} />
+    </View> : onRemove ? <View style={[styles.actions, actionsInHost && styles.actionsLeading]}>
+      <Button label={copy.remove} tone="surface" busy={saving} disabled={saving} onPress={onRemove} />
     </View> : null}
   </View>;
+}
+
+const coverEditorLabels = {
+  title: 'Cover', save: 'Save', saving: 'Saving', cancel: 'Cancel', close: 'Close',
+  saveError: 'The cover could not be saved.', readError: 'That image could not be read.',
+};
+
+/**
+ * The cover editor of a title and of a list: a photo, a link, or a cover on offer.
+ * @param load resolves { current, candidates } when the editor opens
+ * @param save stores { base64 } or { url }
+ * @param remove goes back to the automatic cover; leave it out when there is none
+ * @param chooseImage the platform's image picker; resolves { uri, base64 }, or nothing when cancelled
+ * @param dropped an image the platform received by drag and drop, in the same shape
+ * @param renderSheet the platform's sheet; without it the browser's dialog is used
+ */
+export function CoverEditor({ open, load, save, remove, chooseImage, dropped, dragActive = false, supportsDrag = false,
+  renderSheet, labels, palette, onSaved, onClose }) {
+  const copy = { ...coverEditorLabels, ...labels };
+  const [state, setState] = useState({ status: 'loading', current: '', candidates: [] });
+  const [selected, setSelected] = useState(null);
+  const [url, setUrl] = useState('');
+  const [showUrl, setShowUrl] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const reload = useCallback(() => {
+    setState(current => ({ ...current, status: 'loading' }));
+    load()
+      .then(next => setState({ status: 'ready', ...next }))
+      .catch(() => setState(current => ({ ...current, status: 'error' })));
+  }, [load]);
+  useEffect(() => {
+    if (!open) return;
+    setSelected(null); setUrl(''); setShowUrl(false); setError('');
+    reload();
+  }, [open, reload]);
+  const pick = image => { setUrl(''); setError(''); setSelected({ kind: 'file', uri: image.uri, base64: image.base64 }); };
+  useEffect(() => { if (open && dropped) pick(dropped); }, [open, dropped]);
+  const choose = async () => {
+    try {
+      const picked = await chooseImage();
+      if (picked) pick(picked);
+    } catch {
+      setError(copy.readError);
+    }
+  };
+  const run = async change => {
+    setSaving(true); setError('');
+    try {
+      await change();
+      onSaved();
+    } catch (cause) {
+      setError(cause?.detail || cause?.message || copy.saveError);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const saveSelected = () => run(() => save(selected?.kind === 'file' ? { base64: selected.base64 }
+    : { url: selected?.kind === 'candidate' ? selected.image : url.trim() }));
+  return <RatingSheet renderSheet={renderSheet} open={Boolean(open)} title={copy.title} palette={palette}
+    closeLabel={copy.close} cancelLabel={copy.cancel} onClose={onClose} onRequestClose={() => { if (!saving) onClose(); }}
+    primaryLabel={copy.save} primaryPendingLabel={copy.saving} primaryBusy={saving} primaryDisabled={!selected} onPrimary={saveSelected}>
+    <ArtworkPicker current={state.current} candidates={state.candidates} candidatesState={state.status}
+      selected={selected} url={url} showUrl={showUrl} supportsDrag={supportsDrag} dragActive={dragActive}
+      saving={saving} error={error} labels={copy} palette={palette} actionsInHost
+      onChooseFile={choose} onToggleUrl={() => setShowUrl(value => !value)}
+      onUrlChange={value => { setUrl(value); setSelected(value.trim() ? { kind: 'url', uri: value.trim() } : null); }}
+      onPickCandidate={candidate => { setUrl(''); setSelected({ kind: 'candidate', id: candidate.id, uri: candidate.uri, image: candidate.image, title: candidate.title }); }}
+      onReset={() => { setSelected(null); setUrl(''); }}
+      onRemove={remove ? () => run(remove) : undefined} onRetryCandidates={reload} />
+  </RatingSheet>;
 }
 
 function rowMeta(row) {
@@ -354,7 +436,10 @@ const styles = StyleSheet.create({
   input: { borderWidth: 1, paddingHorizontal: 10, paddingVertical: 9, fontSize: 13 },
   accepted: { fontSize: 11 },
   tiles: { flexDirection: 'row', gap: 12, paddingVertical: 4, alignItems: 'flex-start' },
-  tile: { width: 120, gap: 4 },
+  actionsLeading: { justifyContent: 'flex-start' },
+  tileGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  tileSize: { width: 120 },
+  tile: { gap: 4 },
   tileImage: { width: '100%', aspectRatio: 2 / 3, borderRadius: 8, borderWidth: 2 },
   tileLabel: { fontSize: 11 },
   check: { position: 'absolute', top: 4, right: 4, minWidth: 18, height: 18, borderRadius: 4, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },

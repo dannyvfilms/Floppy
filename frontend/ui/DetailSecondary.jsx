@@ -30,6 +30,8 @@ const FACT_ICONS = [
   [/episode|chapter|volume|page|player/, 'list'],
   [/author|people|creator|network/, 'edit'],
   [/budget|revenue|price/, 'dollar'],
+  [/genre/, 'tag'],
+  [/studio/, 'building'],
 ];
 function factIcon(key) {
   const name = String(key || '').toLowerCase();

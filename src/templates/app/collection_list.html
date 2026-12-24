@@ -78,7 +78,7 @@
     </div>
 
     <div class="flex flex-col gap-3 md:flex-row md:gap-4 mb-6">
-      <div class="flex gap-1 flex-wrap md:flex-nowrap w-full items-center filter-toolbar media-filter-toolbar">
+      <div class="flex gap-1 flex-wrap md:flex-nowrap w-full items-center filter-toolbar media-filter-toolbar list-detail-filter-toolbar">
         <div class="relative filter-control"
              :class="searchMode ? 'grow min-w-0' : 'shrink-0'"
              @click.outside="if (searchMode) { searchMode = false; }">
@@ -543,30 +543,8 @@
           </div>
 
           <div class="ml-auto flex items-center gap-2">
-            <div class="flex rounded-md overflow-hidden border border-gray-700 layout-toggle">
-              <button hx-get="{% url 'collection_list' %}"
-                      hx-target="#collection-view"
-                      hx-include="#filter-form"
-                      hx-indicator="#collection-loading-indicator"
-                      class="p-2 cursor-pointer"
-                      :class="layout === 'grid' ? 'bg-indigo-600 text-white' : 'bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)]'"
-                      title="{% translate "Grid View" %}"
-                      @click="layout = 'grid'"
-                      type="button">
-                {% include "app/icons/four-square.svg" with classes="w-5 h-5" %}
-              </button>
-              <button hx-get="{% url 'collection_list' %}"
-                      hx-target="#collection-view"
-                      hx-include="#filter-form"
-                      hx-indicator="#collection-loading-indicator"
-                      class="p-2 cursor-pointer"
-                      :class="layout === 'table' ? 'bg-indigo-600 text-white' : 'bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)]'"
-                      title="{% translate "Table View" %}"
-                      @click="layout = 'table'"
-                      type="button">
-                {% include "app/icons/table.svg" with classes="w-5 h-5" %}
-              </button>
-            </div>
+            {% url 'collection_list' as view_toggle_url %}
+            {% view_toggle endpoint=view_toggle_url target="#collection-view" form_id="filter-form" indicator="#collection-loading-indicator" value=layout %}
           </div>
         </div>
       </div>

@@ -738,6 +738,16 @@ urlpatterns = [
         name="api_podcast_episode_play_detail",
     ),
     re_path(
+        r"^lists/(?P<list_id>\d+)/cover/?$",
+        fork_views_lists.ListCoverView.as_view(),
+        name="api_list_cover",
+    ),
+    re_path(
+        r"^lists/(?P<list_id>\d+)/metadata-sync/?$",
+        fork_views_lists.ListMetadataSyncView.as_view(),
+        name="api_list_metadata_sync",
+    ),
+    re_path(
         r"^lists/(?P<list_id>\d+)/smart-rules/?$",
         fork_views_lists.ListSmartRulesView.as_view(),
         name="api_list_smart_rules",

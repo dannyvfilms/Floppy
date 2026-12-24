@@ -777,7 +777,7 @@ def _base_media_queryset(
             queryset = queryset.filter(status__in=status_filters)
 
     if search_query:
-        queryset = queryset.filter(item__title__icontains=search_query)
+        queryset = queryset.filter(item__title__folded__contains=search_query)
     if date_added_from:
         queryset = queryset.filter(created_at__date__gte=date_added_from)
     if date_added_to:
@@ -931,7 +931,7 @@ def _collection_only_item_ids(
         candidate_queryset = Item.objects.filter(id__in=id_batch)
         if search_query:
             candidate_queryset = candidate_queryset.filter(
-                Q(title__icontains=search_query) | Q(media_id__icontains=search_query),
+                Q(title__folded__contains=search_query) | Q(media_id__icontains=search_query),
             )
         result_ids.update(candidate_queryset.values_list("id", flat=True))
     return result_ids

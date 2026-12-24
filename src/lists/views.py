@@ -33,7 +33,6 @@ from app.table_browser import build_table_browser_props, table_json_url
 from integrations import exports
 from lists import smart_rules
 from lists import tasks as list_tasks
-from lists.forms import CustomListForm
 from lists.models import CustomList, CustomListItem
 from lists.sort_preferences import resolve_view_sort, sort_preference_state
 from lists.tiers import MAX_TIERS, TIER_BOARD_LIMIT
@@ -506,9 +505,6 @@ def list_detail(request, list_reference):
     if not is_partial:
         context.update(
             {
-                "form": CustomListForm(instance=custom_list, user=request.user)
-                if can_edit
-                else None,
                 "media_types": sorted(
                     MediaTypes.values, key=lambda v: MediaTypes(v).label
                 ),

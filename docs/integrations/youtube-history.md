@@ -88,6 +88,25 @@ The history gives a day, never a time, so play times are estimates:
 
 A Takeout import replaces an estimate with the real time, unless a client has
 also reported that play.
+- A video of unknown length, such as a Short, is given a minute of room. That
+  is spacing only, not time watched.
+- Guessed times are then moved off other screens: movies, episodes, and video
+  plays with known times. Videos that would overlap go into the free time before
+  them, keeping their order, even before the previous sync, since YouTube can
+  list a watch late. Breaks under ten minutes are not filled. Podcasts are
+  avoided too while there is room; music is ignored.
+- Date-only entries (midnight or noon), episodes marked watched in bulk, and
+  games do not block anything. A play that cannot fit keeps its guessed time.
+- Every sync repeats this for today and yesterday, so a movie that arrives after
+  its videos still counts. For older days, preview and then apply:
+
+  ```bash
+  python src/manage.py fix_youtube_play_times <username> --since 2026-01-01
+  python src/manage.py fix_youtube_play_times <username> --since 2026-01-01 --apply
+  ```
+
+  Only times the sync guessed can move. Plays confirmed by a Takeout import or a
+  player keep theirs.
 
 ### Shorts
 
