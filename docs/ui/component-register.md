@@ -2079,3 +2079,11 @@ Up Next cards (Home episode feed) now open the queued episode's page on click an
 - The shared `Button` sets its own corner (theme small radius, 6 by default) and ignores the caller's `palette.radius`, which had ranged from 6 to 18. Applies to every `Button` consumer; icon-only controls keep the caller's radius. Android, iPad and Duo not looked at after this change.
 - Editor sheet toolbar verification (Rating, Merge albums): iPhone (Expo Go), closed iPhone Duo rail and Android emulator captured. Android now draws the contract layout (title left, Cancel and accent text confirm in a footer).
 - 2026-12-23, Pocket Casts listening sittings (#2519): no component changed. History rows use the existing time-range line, and the provider copy now says listening is checked every 15 minutes (`users/provider_ui.py` view model for the shared provider page; `users/components/provider_import.html` server fallback, text only). Web and Expo read the same data; no carve-out. Follow-up: the History grid merges an episode's sittings for a day into one card (server projection), and History List rows (web `_history_feed_entry`, Expo `HistoryScreen` and `historyTransportCore`) show each sitting's time range and minutes (`HistoryRow` lets a podcast date line wrap to two lines, on web and Expo). Grid cards for sittings count "N sessions" (web card model and `history_card.html`, Expo captions); "plays" stays for completions. Web checked in Chromium; iOS and Android not yet run.
+
+The Django detail page puts 24px below its Time card wrapper (#2600), so the
+next section no longer touches it. Web only: the Expo screen already spaces its
+sections. Verified on web at desktop and phone width.
+
+`mountDetailSidebarCard.jsx` spaces its cards with a class (#2600): a card that
+renders nothing takes no gap, and with the carousel Studios starts level with the
+right column, as the server-rendered headings did.

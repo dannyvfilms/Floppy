@@ -2132,3 +2132,11 @@ Statistics streak rankings: `frontend/ui/StatisticsInsights.jsx` (`Streak`, `Str
 ## Toolbar system menu
 
 - `expo/app/surfaces/SystemToolbarMenu.js`, `expo/app/surfaces/SystemToolbarMenu.ios.js` (the menu `FilterBar` toolbar triggers open on iOS; `frontend/ui/FilterBar.jsx` takes it from `SystemMenuContext`, provided in `expo/App.js`).
+
+The Django detail page puts 24px below its Time card wrapper (#2600), so the
+next section no longer touches it. Web only: the Expo screen already spaces its
+sections. Verified on web at desktop and phone width.
+
+`mountDetailSidebarCard.jsx` spaces its cards with a class (#2600): a card that
+renders nothing takes no gap, and with the carousel Studios starts level with the
+right column, as the server-rendered headings did.
