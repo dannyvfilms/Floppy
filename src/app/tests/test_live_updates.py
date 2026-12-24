@@ -3,6 +3,7 @@
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -18,6 +19,9 @@ class LiveBase(TestCase):
 
     def setUp(self):
         """Create the user, the season and two episodes."""
+        # Row ids repeat between tests, so a remembered removal would leak.
+        cache.clear()
+        self.addCleanup(cache.clear)
         self.user = get_user_model().objects.create_user(
             username="live", password="12345"
         )

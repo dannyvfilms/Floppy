@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -14,6 +15,9 @@ class EpisodeHistoryPollTests(TestCase):
 
     def setUp(self):
         """Create a user and log in, plus a tracked season with one episode."""
+        # Row ids repeat between tests, so a remembered removal would leak.
+        cache.clear()
+        self.addCleanup(cache.clear)
         self.credentials = {"username": "test", "password": "12345"}
         self.user = get_user_model().objects.create_user(**self.credentials)
         self.client.login(**self.credentials)
