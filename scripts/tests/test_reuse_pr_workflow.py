@@ -344,6 +344,7 @@ class SkippingIsReachableOnlyThroughTheDecisionTests(unittest.TestCase):
             "SHARD_RESULT",
             "MIGRATION_RESULT",
             "OAUTH_RESULT",
+            "UPGRADE",
         }
         results = ("success", "failure", "skipped", "cancelled")
         always = ("success", "failure", "skipped")
@@ -357,6 +358,7 @@ class SkippingIsReachableOnlyThroughTheDecisionTests(unittest.TestCase):
                             env.update(
                                 PATH="/usr/bin:/bin",
                                 DOCS_ONLY="false",
+                                UPGRADE="run",
                                 GITHUB_OUTPUT=str(output),
                                 DECISION_RESULT=decision_result,
                                 DECISION=decision,
@@ -383,6 +385,56 @@ class SkippingIsReachableOnlyThroughTheDecisionTests(unittest.TestCase):
                                 )
                             )
                             self.assertEqual(passed, expected, env)
+
+    def test_skipped_replays_pass_only_when_no_upgrade_changed(self):
+        job = load(APP_TESTS)["jobs"]["test"]
+        self.assertIn("migration_replays", job["needs"])
+        (step,) = [s for s in job["steps"] if "REPLAY_RESULT" in s.get("env", {})]
+        results = ("success", "failure", "skipped", "cancelled")
+        with tempfile.TemporaryDirectory() as scratch:
+            for replay, scope, upgrade in itertools.product(
+                results, ("success", "failure"), ("run", "skip", "")
+            ):
+                env = dict.fromkeys(step["env"], "success")
+                env.update(
+                    PATH="/usr/bin:/bin",
+                    GITHUB_OUTPUT=str(Path(scratch) / "output"),
+                    DOCS_ONLY="false",
+                    DECISION="run",
+                    SCOPE_RESULT=scope,
+                    UPGRADE=upgrade,
+                    REPLAY_RESULT=replay,
+                )
+                passed = (
+                    subprocess.run(  # noqa: S603
+                        ["bash", "-e", "-c", step["run"]],  # noqa: S607
+                        env=env,
+                        capture_output=True,
+                        check=False,
+                        timeout=30,
+                    ).returncode
+                    == 0
+                )
+                expected = replay == "success" or (
+                    replay == "skipped" and scope == "success" and upgrade == "skip"
+                )
+                self.assertEqual(passed, expected, env)
+
+    def test_every_rollback_test_is_in_the_replay_job(self):
+        # The shards leave out this tag, so the job must not be able to go empty,
+        # and a new rollback test must not slip back into a shard.
+        tagged = {where.split("::")[0] for where, _ in tagged_tests("migration_replay")}
+        users = {
+            str(path.relative_to(ROOT))
+            for path in (ROOT / "src").rglob("test_*.py")
+            if re.search(
+                r"^from app\.tests\.migrations import .*\broll_back\b",
+                path.read_text(encoding="utf-8"),
+                re.M,
+            )
+        }
+        self.assertTrue(users)
+        self.assertEqual(tagged, users)
 
     def test_publishing_still_needs_the_smoke_and_the_whole_gate(self):
         build = load(DOCKER_IMAGE)["jobs"]["build"]

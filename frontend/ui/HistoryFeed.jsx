@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWi
 import { actionIcons } from './actionIcons';
 import { Badge } from './Badge';
 import { Button } from './Button';
-import { Button as FilterButton } from './Button.jsx';
+import { Button as FilterButton } from './Button';
 import { RowGroup, GroupedRow, GroupedSelectRow, GroupedTextRow } from './GroupedRows';
 import { DateTimePicker } from './DateTimePicker';
 import { DropdownItem, DropdownSeparator } from './DropdownMenu';
@@ -171,33 +171,6 @@ function mergePalette(palette) {
     ...DEFAULT_PALETTE,
     ...(palette || {}),
     mediaCard: { ...DEFAULT_PALETTE.mediaCard, ...(palette?.mediaCard || {}) },
-  };
-}
-
-function buttonPalette(palette) {
-  return {
-    primary: {
-      background: palette.accentStrong,
-      pressed: palette.accentStrong,
-      hovered: palette.accent,
-      text: palette.accentContrast,
-      border: 'transparent',
-    },
-    surface: {
-      background: palette.surfaceStrong,
-      pressed: palette.surfaceMuted,
-      hovered: palette.surfaceMuted,
-      text: palette.text,
-      border: palette.border,
-    },
-    'ghost-danger': {
-      background: 'transparent',
-      pressed: palette.danger,
-      hovered: palette.danger,
-      text: palette.danger,
-      border: 'transparent',
-    },
-    focusStyle: {},
   };
 }
 
@@ -481,7 +454,7 @@ function MoreOfDay({ day, copy, colors, watchDay, onLoadMore }) {
     {auto && !failed
       ? <ActivityIndicator size="small" color={colors.textMuted} accessibilityLabel={copy.loadingDay} />
       : <Button label={day.remaining ? `${copy.loadMore} (${day.remaining})` : copy.loadMore}
-        size="sm" tone="surface" palette={buttonPalette(colors)} disabled={day.loadingMore}
+        size="sm" tone="surface" disabled={day.loadingMore}
         busy={day.loadingMore} onPress={() => onLoadMore?.(day)} />}
   </View>;
 }
@@ -541,13 +514,13 @@ export function HistoryDayGroup({
     {day.lazy ? <View ref={waitingRef} style={[styles.lazyDay, { borderColor: colors.border }]}>
       {day.error ? <>
         <Text style={[styles.lazyText, { color: colors.danger }]}>{copy.loadDayError}</Text>
-        <Button label={copy.retryDay} size="sm" tone="surface" palette={buttonPalette(colors)}
+        <Button label={copy.retryDay} size="sm" tone="surface"
           onPress={() => onRetryDay?.(day)} />
       </> : <>
         {day.loading ? <Text accessibilityLiveRegion="polite" style={[styles.lazyText, { color: colors.textMuted }]}>
           {copy.loadingDay}
         </Text> : null}
-        <Button label={copy.loadDay} size="sm" tone="surface" palette={buttonPalette(colors)}
+        <Button label={copy.loadDay} size="sm" tone="surface"
           disabled={day.loading} busy={day.loading} onPress={() => onLoadDay?.(day)} />
       </>}
     </View> : <>
@@ -614,7 +587,6 @@ export function HistoryFilterPanel({
   const [naming, setNaming] = useState(false);
   const [viewName, setViewName] = useState('');
   const mediaTypes = options.mediaTypes?.length ? options.mediaTypes : DEFAULT_MEDIA_TYPES;
-  const actions = buttonPalette(colors);
 
   function change(name, value) {
     setState(current => ({ ...current, [name]: value }));
@@ -746,7 +718,7 @@ export function HistoryFilterPanel({
         onChangeText={value => setViewName(value.slice(0, 100))} palette={colors} /> : null}
       <GroupedRow label={copy.clearFilters} icon={actionIcons.x} palette={colors} onPress={onClear} />
     </RowGroup>
-    {naming && onSaveView ? <FilterButton label={copy.save} width="full" palette={actions}
+    {naming && onSaveView ? <FilterButton label={copy.save} width="full"
       disabled={!viewName.trim()}
       onPress={() => {
         onSaveView(state, viewName.trim());
@@ -754,13 +726,8 @@ export function HistoryFilterPanel({
         setViewName('');
       }} /> : null}
     <View style={styles.filterActions}>
-      <View style={styles.filterAction}><FilterButton label={copy.cancel} tone="ghost" size="lg" width="full"
-        palette={{ ...actions, ghost: {
-          background: 'transparent', pressed: colors.surfaceStrong, hovered: colors.surfaceStrong,
-          text: colors.textSecondary, border: colors.border,
-        } }} onPress={onCancel} /></View>
-      <View style={styles.filterAction}><FilterButton label={copy.apply} size="lg" width="full"
-        palette={actions} onPress={() => onApply?.(state)} /></View>
+      <View style={styles.filterAction}><FilterButton label={copy.cancel} tone="ghost" size="lg" width="full" onPress={onCancel} /></View>
+      <View style={styles.filterAction}><FilterButton label={copy.apply} size="lg" width="full" onPress={() => onApply?.(state)} /></View>
     </View>
   </View>;
 }
@@ -781,8 +748,7 @@ export function HistoryState({ kind = 'empty', labels, palette, onRetry, onPress
     <Text style={[styles.stateTitle, { color: colors.text }]}>{content.title}</Text>
     {content.copy ? <Text style={[styles.stateCopy, { color: colors.textMuted }]}>{content.copy}</Text> : null}
     {retry ? <View style={styles.stateAction}>
-      <Button label={kind === 'error' ? copy.retry : copy.open} size="sm" tone="surface"
-        palette={buttonPalette(colors)} onPress={retry} />
+      <Button label={kind === 'error' ? copy.retry : copy.open} size="sm" tone="surface" onPress={retry} />
     </View> : null}
   </View>;
 }
@@ -894,8 +860,7 @@ export function HistoryActivityDialog({
               labels={{ field: copy.jumpToDay }} palette={dateTimePalette(colors)}
               onChange={next => setSelectedDay(next || '')} />
           </View>
-          {selectedDay ? <Button label={copy.clearDay} size="sm" tone="surface"
-            palette={buttonPalette(colors)} onPress={() => setSelectedDay('')} /> : null}
+          {selectedDay ? <Button label={copy.clearDay} size="sm" tone="surface" onPress={() => setSelectedDay('')} /> : null}
         </View>
       </View>
       <View style={styles.sessionList}>
@@ -914,12 +879,10 @@ export function HistoryActivityDialog({
         </View>) : <Text style={[styles.dialogEmpty, { color: colors.textMuted }]}>{copy.noSessions}</Text>}
       </View>
       {entry.canEdit || entry.canDelete ? <View style={styles.dialogActions}>
-        {entry.canDelete ? <Button label={copy.delete} size="sm" tone="ghost-danger"
-          palette={buttonPalette(colors)} onPress={() => onDelete?.(entry)} /> : null}
-        {entry.canEdit ? <Button label={copy.edit} size="sm" tone="surface"
-          palette={buttonPalette(colors)} onPress={() => onEdit?.(entry)} /> : null}
+        {entry.canDelete ? <Button label={copy.delete} size="sm" tone="ghost-danger" onPress={() => onDelete?.(entry)} /> : null}
+        {entry.canEdit ? <Button label={copy.edit} size="sm" tone="surface" onPress={() => onEdit?.(entry)} /> : null}
         <View style={styles.dialogSpacer} />
-        <Button label={copy.close} size="sm" palette={buttonPalette(colors)} onPress={onClose} />
+        <Button label={copy.close} size="sm" onPress={onClose} />
       </View> : null}
     </ScrollView>
   </DialogShell>;
@@ -962,11 +925,10 @@ export function HistoryEditDialog({ entry, labels, palette, onClose, onSave, onD
         </View>
       </View> : null}
       <View style={styles.dialogActions}>
-        {entry.canDelete ? <Button label={copy.delete} size="sm" tone="ghost-danger"
-          palette={buttonPalette(colors)} onPress={() => onDelete?.(entry)} /> : null}
+        {entry.canDelete ? <Button label={copy.delete} size="sm" tone="ghost-danger" onPress={() => onDelete?.(entry)} /> : null}
         <View style={styles.dialogSpacer} />
-        <Button label={copy.cancel} size="sm" tone="surface" palette={buttonPalette(colors)} onPress={onClose} />
-        <Button label={copy.save} size="sm" palette={buttonPalette(colors)}
+        <Button label={copy.cancel} size="sm" tone="surface" onPress={onClose} />
+        <Button label={copy.save} size="sm"
           onPress={() => onSave?.(entry, { value, score, status })} />
       </View>
     </ScrollView>
@@ -984,8 +946,8 @@ export function HistoryDeleteDialog({ entry, labels, palette, onClose, onConfirm
         <Text style={[styles.dialogItemCopy, { color: colors.textMuted }]}>{copy.deleteConfirm}</Text>
       </View>
       <View style={styles.dialogActions}>
-        <Button label={copy.cancel} size="sm" tone="surface" palette={buttonPalette(colors)} onPress={onClose} />
-        <Button label={copy.delete} size="sm" tone="danger-solid" palette={buttonPalette(colors)}
+        <Button label={copy.cancel} size="sm" tone="surface" onPress={onClose} />
+        <Button label={copy.delete} size="sm" tone="danger-solid"
           onPress={() => onConfirm?.(entry)} />
       </View>
     </View>
@@ -1132,7 +1094,7 @@ export function HistoryFeed({
       onLoadDay={onLoadDay} onRetryDay={onRetryDay} watchDay={watchDay} recycleRows={recycleRows} />)}</View>) : null}
 
     {chrome && model.pagination && model.pagination.pageCount > 1 ? <View style={styles.pagination}>
-      <Button label={copy.previousPage} size="sm" tone="surface" palette={buttonPalette(colors)}
+      <Button label={copy.previousPage} size="sm" tone="surface"
         disabled={!model.pagination.previousUrl}
         onPress={() => onNavigate?.({ kind: 'page', direction: -1, url: model.pagination.previousUrl })} />
       {model.pagination.pages?.length
@@ -1140,13 +1102,12 @@ export function HistoryFeed({
           ? <Button key={page.number} label={String(page.number)} size="sm"
             tone={page.current ? undefined : 'surface'} disabled={page.current}
             accessibilityLabel={`${copy.page} ${page.number}`}
-            palette={buttonPalette(colors)}
             onPress={() => onNavigate?.({ kind: 'page', url: page.url })} />
           : <Text key={`gap-${index}`} style={[styles.pageLabel, { color: colors.textMuted }]}>…</Text>)
         : <Text style={[styles.pageLabel, { color: colors.textMuted }]}>
           {`${copy.page} ${model.pagination.page} / ${model.pagination.pageCount}`}
         </Text>}
-      <Button label={copy.nextPage} size="sm" tone="surface" palette={buttonPalette(colors)}
+      <Button label={copy.nextPage} size="sm" tone="surface"
         disabled={!model.pagination.nextUrl}
         onPress={() => onNavigate?.({ kind: 'page', direction: 1, url: model.pagination.nextUrl })} />
     </View> : null}

@@ -20,11 +20,6 @@ const defaultPalette = {
   danger: '#ef4444',
 };
 
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-};
-
 const defaultLabels = {
   title: 'Appearance',
   theme: 'Theme',
@@ -117,7 +112,6 @@ export function AppearanceEditor({
   validate,
   labels,
   palette = {},
-  buttonPalette = {},
   disabled = false,
 }) {
   const copy = { ...defaultLabels, ...labels };
@@ -399,7 +393,6 @@ export function AppearanceEditor({
       saveLabel={copy.save}
       labels={copy}
       palette={colors_}
-      buttonPalette={{ ...defaultButtonPalette, ...buttonPalette }}
     />
   </View>;
 }

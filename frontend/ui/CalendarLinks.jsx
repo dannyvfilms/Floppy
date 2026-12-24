@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import { Badge } from './Badge';
-import { Button } from './Button.jsx';
+import { Button } from './Button';
 import { RowGroup, GroupedRow, GroupedSwitchRow } from './GroupedRows';
 import { SelectField } from './SelectField';
 import { actionIcons } from './actionIcons';

@@ -28,6 +28,7 @@ SUITE_JOBS = (
     "discover",
     "test_shards",
     "oauth_postgres",
+    "migration_replays",
     "migration_checks",
     "upgrade",
 )
@@ -205,6 +206,8 @@ class RollUpTests(unittest.TestCase):
                     "SHARD_RESULT": shards,
                     "MIGRATION_RESULT": migration,
                     "OAUTH_RESULT": "skipped",
+                    "REPLAY_RESULT": "skipped",
+                    "UPGRADE": "run",
                     "DECISION_RESULT": "success",
                     "DECISION": "run",
                     "DISCOVER_RESULT": "skipped",

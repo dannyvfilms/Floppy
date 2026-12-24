@@ -37,6 +37,22 @@ from integrations.models import AudiobookshelfAccount
 from lists.models import CustomList
 
 
+def _empty_history_and_shelves(test):
+    """Answer the two calls every sync also makes, so none waits out a retry."""
+    client = "integrations.imports.audiobookshelf.AudiobookshelfClient"
+    return (
+        test.enterContext(
+            patch(
+                f"{client}.get_listening_sessions",
+                return_value={"sessions": [], "numPages": 0},
+            ),
+        ),
+        test.enterContext(
+            patch(f"{client}.get_libraries", return_value={"libraries": []}),
+        ),
+    )
+
+
 def cover_proxy_target(image_url):
     """Resolve a Floppy ABS cover-proxy URL back to (account_id, library_item_id)."""
     token = image_url.rsplit("/", 1)[-1]
@@ -113,19 +129,7 @@ class AudiobookshelfImporterTests(TestCase):
             base_url="https://abs.example.com",
             api_token=helpers.encrypt("token"),
         )
-        patcher = patch(
-            "integrations.imports.audiobookshelf.AudiobookshelfClient"
-            ".get_listening_sessions",
-            return_value={"sessions": [], "numPages": 0},
-        )
-        self.mock_sessions = patcher.start()
-        self.addCleanup(patcher.stop)
-        patcher = patch(
-            "integrations.imports.audiobookshelf.AudiobookshelfClient.get_libraries",
-            return_value={"libraries": []},
-        )
-        self.mock_libraries = patcher.start()
-        self.addCleanup(patcher.stop)
+        self.mock_sessions, self.mock_libraries = _empty_history_and_shelves(self)
 
     def _continue_series_list(self):
         return CustomList.objects.filter(
@@ -2101,6 +2105,7 @@ class AudiobookshelfHeldStatusTests(TestCase):
 
     def setUp(self):
         """Create a logged-in user with an ABS account."""
+        _empty_history_and_shelves(self)
         self.credentials = {"username": "abs-held", "password": "pass"}
         self.user = get_user_model().objects.create_user(**self.credentials)
         self.client.login(**self.credentials)
@@ -2242,6 +2247,7 @@ class AudiobookshelfNotesTests(TestCase):
 
     def setUp(self):
         """Create a user with an ABS account."""
+        _empty_history_and_shelves(self)
         self.user = get_user_model().objects.create_user(
             username="abs-notes",
             password="pass",

@@ -195,7 +195,7 @@ function resultCardModel(result) {
   return {
     title: result.title,
     image: { src: result.image, fallback: '', source: 'primary' },
-    shape: result.mediaType === 'game' ? 'square' : result.mediaType === 'video' ? 'landscape' : 'poster',
+    shape: result.mediaType === 'video' ? 'landscape' : 'poster',
     video: result.mediaType === 'video',
     href: null,
     statusChip: null,
@@ -236,7 +236,7 @@ function DialogFrame({ title, subtitle, onClose, children }) {
             <Title size="sheet" color={palette.text}>{title}</Title>
             {subtitle ? <Text style={[styles.dialogSubtitle, { color: palette.textMuted }]}>{subtitle}</Text> : null}
           </View>
-          <Button label="Close" tone="surface" onPress={onClose} palette={palette} />
+          <Button label="Close" tone="surface" onPress={onClose} />
         </View>
         {children}
       </View>
