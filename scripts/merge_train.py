@@ -18,7 +18,8 @@ PRs with auto-merge switched on (the owner's approval) run in two lanes:
   others back. Free slots go to PRs that are already green on an older latest,
   earliest green first, then to the rest in approval order; a PR waiting longer
   than FAIRNESS_AFTER counts as ready so it cannot starve. A previously failed PR
-  is retried once per new latest, last.
+  is retried once per new latest, last. If lint fails again after a refresh that
+  changed nothing else, the next retry waits for LINT_RETRY_PAUSE.
 - migration: any PR that changes src/*/migrations/ (added, deleted or renamed, or
   a diff too large to inspect) is refreshed one at a time in approval order, as
   before, and has to pass migration-order against the latest it merges into.
@@ -63,6 +64,11 @@ HUNG_AFTER = timedelta(hours=2)  # a required check this old and still pending i
 # not merged is stuck on something else. Either would hold the queue forever.
 STALLED_AFTER = timedelta(minutes=30)
 FAIRNESS_AFTER = timedelta(hours=2)  # Bound bypasses of non-failing stale PRs.
+# Lint gives the same answer for the same code, so a refresh rarely turns it green,
+# and each one runs the whole suite again. It can: a fix on latest may be what the
+# PR needs. So a repeated lint failure slows the retries down and never ends them.
+LINT_RETRY_PAUSE = timedelta(hours=6)
+REFRESHED_BY = {"GitHub", "floppy-merge-train"}  # committers of the train's refreshes
 UNKNOWN_RETRIES = 3  # GitHub recalculates mergeability on request; ask again
 UNKNOWN_WAIT_SECONDS = 10
 ATTEMPT_MARKER = re.compile(r"<!-- merge-train-base:([0-9a-f]{40})(?::(refused))? -->")
@@ -98,7 +104,7 @@ query($owner: String!, $name: String!) {
         headRefOid
         comments(last: 20) { nodes { body createdAt author { login } } }
         autoMergeRequest { enabledAt }
-        commits(last: 1) { nodes { commit { committedDate statusCheckRollup { contexts(first: 100) {
+        commits(last: 2) { nodes { commit { committedDate committer { name } parents { totalCount } statusCheckRollup { contexts(first: 100) {
           nodes { ... on CheckRun { name status conclusion startedAt completedAt } }
         } } } } }
       }
@@ -109,12 +115,16 @@ query($owner: String!, $name: String!) {
 
 
 def _commit(pr: dict) -> dict:
-    return pr["commits"]["nodes"][0]["commit"]
+    return pr["commits"]["nodes"][-1]["commit"]
+
+
+def _commit_checks(commit: dict, names: set[str]) -> list[dict]:
+    rollup = commit["statusCheckRollup"] or {"contexts": {"nodes": []}}
+    return [c for c in rollup["contexts"]["nodes"] if c.get("name") in names]
 
 
 def _checks(pr: dict, names: set[str]) -> list[dict]:
-    rollup = _commit(pr)["statusCheckRollup"] or {"contexts": {"nodes": []}}
-    return [c for c in rollup["contexts"]["nodes"] if c.get("name") in names]
+    return _commit_checks(_commit(pr), names)
 
 
 def _time(value: str) -> datetime:
@@ -147,6 +157,29 @@ def _old_non_migration_failure(pr: dict) -> bool:
     return bool(failures) and all(
         check.get("completedAt") and _time(check["completedAt"]) < _time(latest_date)
         for check in failures
+    )
+
+
+def _lint_failed_again(pr: dict, now: datetime) -> bool:
+    """Report whether lint failed on the head and, before that refresh, too.
+
+    Only while the pause lasts, and only when the head is a refresh: a commit from
+    the author may hold the fix, so it always gets its retry.
+    """
+    commits = [node["commit"] for node in pr["commits"]["nodes"]]
+    if len(commits) < 2:  # noqa: PLR2004
+        return False
+    before, head = commits[-2:]
+    refreshed = (
+        (head.get("parents") or {}).get("totalCount") == 2  # noqa: PLR2004
+        and (head.get("committer") or {}).get("name") in REFRESHED_BY
+    )
+    failed = [
+        [c for c in _commit_checks(commit, {"lint"}) if c["conclusion"] in {"FAILURE", "TIMED_OUT"}]
+        for commit in (before, head)
+    ]
+    return refreshed and all(failed) and any(
+        c["completedAt"] and now - _time(c["completedAt"]) < LINT_RETRY_PAUSE for c in failed[1]
     )
 
 
@@ -214,6 +247,12 @@ def judge(pr: dict, behind: int | None, now: datetime) -> tuple[str, str]:
         # happened, so it does not use up the one retry for this base.
         if marker and marker[0] == latest_oid and marker[1] != "refused":
             return "skip", "branch refresh already attempted for this base; failed checks still need attention"
+        if _lint_failed_again(pr, now):
+            hours = LINT_RETRY_PAUSE // timedelta(hours=1)
+            return "skip", (
+                "check 'lint' failed again after a refresh; its author has to fix it "
+                f"(a new commit is retried at once, otherwise {hours} hours after the failure)"
+            )
         if pr.get("_ui_candidate"):
             pr["_route"] = UI
         return "update", f"required check failed before latest advanced; refreshing {behind} commits"
@@ -586,14 +625,14 @@ def main(argv: list[str]) -> int:
     dry_run = "--dry-run" in argv
     owner, name = os.environ["GH_REPO"].split("/")
     prs, latest = _fetch(owner, name)
-    # Ignore CI events for unrelated or superseded PR heads.
+    # GitHub keeps one waiting run and drops the one it replaces, so this run may
+    # stand in for a push to latest. It always plans, whatever woke it. A run woken
+    # by some other PR only stays green when the queue is stuck, to avoid repeats.
     ci_head = os.environ.get("CI_HEAD")
-    if ci_head and not any(
+    unrelated = bool(ci_head) and not any(
         p["headRefOid"] == ci_head and not p["isDraft"] and p["autoMergeRequest"]
         for p in prs
-    ):
-        _report(["CI event is not on a current approved PR head; ignored"], False)
-        return 0
+    )
     for _ in range(UNKNOWN_RETRIES):
         if not unsettled(prs):
             break
@@ -683,7 +722,7 @@ def main(argv: list[str]) -> int:
     _write_ui_output(ui_requests)
     advancing = bool(updated or result.in_flight)
     stuck = bool(result.queued) and not advancing and not result.manual_only
-    problem = errors or stuck
+    problem = errors or (stuck and not unrelated)
     _report(lines or ["queue empty"], problem)
     return 1 if problem else 0
 
