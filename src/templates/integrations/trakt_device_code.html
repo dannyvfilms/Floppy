@@ -36,7 +36,9 @@
 
         <div class="flex items-center justify-center gap-2 text-sm text-[var(--color-text-muted)] mb-4"
              hx-get="{{ poll_url }}"
-             hx-trigger="every {{ interval }}s"
+             hx-trigger="live-poll"
+             data-live-poll="{{ interval }}"
+             data-live-background
              hx-swap="none">
           {% include "app/icons/pulse.svg" with classes="w-4 h-4" %}
           <span>{% translate "Waiting for you to authorize Floppy…" %}</span>

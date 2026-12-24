@@ -10,6 +10,7 @@ import { ProgressBar } from '../ui/ProgressBar';
 import { Spinner } from '../ui/Spinner';
 import { ToggleChip } from '../ui/ToggleChip';
 import { actionIcons } from '../ui/actionIcons';
+import { usePoller } from '../ui/usePoller';
 import { episodeChoices, matchValues, syncSelection } from './trackerSyncCore';
 
 // Two-way sync with a tracker that keeps its own list (MyAnimeList): review a full
@@ -18,7 +19,6 @@ import { episodeChoices, matchValues, syncSelection } from './trackerSyncCore';
 // query reads. Web and native draw the same rows; only the transport differs.
 const PAGE = 50;
 const POLL_MS = 1500;
-const RETRY_MS = 5000;
 const PREVIEW_LIMIT_MS = 900000;
 
 const fill = (text, values) => String(text || '').replace(/\{(\w+)\}/g, (match, key) => values[key] ?? match);
@@ -54,24 +54,13 @@ export function TrackerSyncView({ model, request, settings, onConnect, onOpenTit
   }, [model]);
 
   const active = Boolean(report?.is_active);
-  useEffect(() => {
-    if (!active) return undefined;
-    let timer;
-    let stopped = false;
-    const poll = async delay => {
-      timer = setTimeout(async () => {
-        try {
-          const next = await call.current('status', {});
-          if (stopped) return;
-          setReport(next);
-          setIssues(next.mapping_issues || []);
-          if (next.is_active) poll(POLL_MS);
-        } catch { if (!stopped) poll(RETRY_MS); }
-      }, delay);
-    };
-    poll(POLL_MS);
-    return () => { stopped = true; clearTimeout(timer); };
-  }, [active]);
+  usePoller(async ({ isCurrent }) => {
+    const next = await call.current('status', {});
+    if (!isCurrent()) return false;
+    setReport(next);
+    setIssues(next.mapping_issues || []);
+    return Boolean(next.is_active);
+  }, { enabled: active, intervalMs: POLL_MS });
 
   const ask = useCallback(async (name, payload, key = name) => {
     setBusy(key);

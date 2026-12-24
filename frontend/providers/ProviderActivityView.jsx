@@ -9,6 +9,7 @@ import { SelectField } from '../ui/SelectField';
 import { IconButton } from '../ui/IconButton';
 import { GroupBody, GroupNote, GroupedRow, ManagementRow, RowGroup } from '../ui/GroupedRows';
 import { TextField } from '../ui/TextField';
+import { usePoller } from '../ui/usePoller';
 import { isLightTheme, toneText } from '../settings/statusTones';
 import { themePalette } from '../ui/themePalette';
 
@@ -167,39 +168,40 @@ export function ProviderActivityView({
   const copyTimer = useRef(null);
   const onFetchRef = useRef(onFetch);
   onFetchRef.current = onFetch;
+  const abortRef = useRef(null);
   const dataRef = useRef(data);
   dataRef.current = data;
 
   useEffect(() => () => clearTimeout(copyTimer.current), []);
 
-  useEffect(() => {
-    // Polling would replace the rows under an open dialog.
-    if (detail || editingSchedule || pending) return undefined;
+  // Paused while a dialog is open, so a redraw cannot replace the rows under it.
+  usePoller(async ({ isCurrent }) => {
     const loader = onFetchRef.current;
     if (typeof loader !== 'function') {
       if (!dataRef.current) setError(true);
-      return undefined;
+      return false;
     }
     const controller = new AbortController();
-    let timer;
-    async function load() {
-      try {
-        const next = await loader({ page, signal: controller.signal });
-        if (controller.signal.aborted) return;
-        if (!next) throw new Error('Activity response missing');
-        setData(next);
-        setError(false);
-        if (next.active) timer = setTimeout(load, pollInterval);
-      } catch {
-        if (!controller.signal.aborted) setError(true);
-      }
+    abortRef.current = controller;
+    try {
+      const next = await loader({ page, signal: controller.signal });
+      if (!isCurrent()) return false;
+      if (!next) throw new Error('Activity response missing');
+      setData(next);
+      setError(false);
+      return !!next.active;
+    } catch {
+      // The error card has its own Retry.
+      if (isCurrent()) setError(true);
+      return false;
     }
-    load();
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [page, retry, detail, editingSchedule, pending, pollInterval]);
+  }, {
+    enabled: !detail && !editingSchedule && !pending,
+    restartKey: `${page}|${retry}`,
+    intervalMs: pollInterval,
+    firstDelayMs: 0,
+  });
+  useEffect(() => () => abortRef.current?.abort(), [page, retry, detail, editingSchedule, pending]);
 
   function changePage(nextPage) {
     if (nextPage < 1) return;

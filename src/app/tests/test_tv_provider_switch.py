@@ -27,6 +27,13 @@ from integrations.models import PlexWatchlistSyncItem
 from lists.models import CustomList, CustomListItem, ListActivity, ListActivityType
 
 
+def _postgres_busy():
+    """Return the error Django raises when a NOWAIT lock is taken."""
+    error = OperationalError("busy")
+    error.__cause__ = LockNotAvailable()
+    return error
+
+
 def _show_metadata(source, media_id, title):
     return {
         "media_id": media_id,
@@ -870,12 +877,14 @@ class TvProviderSwitchTests(TestCase):
         show, tv = self._tracked_show("tmdb", "1396", {}, episodes=None)
         self.client.force_login(self.user)
         url = reverse("switch_tv_provider", args=[show.pk])
-        busy = OperationalError("busy")
-        busy.__cause__ = LockNotAvailable()
         with self._metadata_mock("tvdb", "81189", ()):
             preview = self.client.get(url).context["tv_provider_switch_props"]
-            with patch(
-                "app.services.library_migration.lock_switch_inventory", side_effect=busy
+            with (
+                patch(
+                    "app.services.library_migration.lock_switch_inventory",
+                    side_effect=_postgres_busy(),
+                ),
+                patch("app.db_retry.time.sleep"),
             ):
                 response = self.client.post(
                     url, {"switch_revision": preview["model"]["switchRevision"]}
@@ -883,6 +892,26 @@ class TvProviderSwitchTests(TestCase):
         self.assertContains(response, "The database is busy")
         tv.refresh_from_db()
         self.assertEqual(tv.item_id, show.pk)
+
+    def test_switch_waits_out_a_short_postgres_lock(self):
+        show, tv = self._tracked_show("tmdb", "1396", {}, episodes=None)
+        self.client.force_login(self.user)
+        url = reverse("switch_tv_provider", args=[show.pk])
+        with self._metadata_mock("tvdb", "81189", ()):
+            preview = self.client.get(url).context["tv_provider_switch_props"]
+            with (
+                patch(
+                    "app.services.library_migration.lock_switch_inventory",
+                    side_effect=[_postgres_busy(), _postgres_busy(), None],
+                ) as lock,
+                patch("app.db_retry.time.sleep"),
+            ):
+                response = self.client.post(
+                    url, {"switch_revision": preview["model"]["switchRevision"]}
+                )
+        self.assertEqual((response.status_code, lock.call_count), (302, 3))
+        tv.refresh_from_db()
+        self.assertEqual((tv.item.source, tv.item.media_id), ("tvdb", "81189"))
 
 
 @override_settings(TVDB_API_KEY="test-tvdb-key")
@@ -1002,3 +1031,19 @@ class TvProviderReviewTests(TestCase):
             {call.args[1].pk for call in mock_switch.call_args_list},
             {movable.pk, blocked.pk},
         )
+
+    def test_task_waits_out_a_short_postgres_lock(self):
+        from app.tasks_tv_provider_migration import move_user_tv_library_task
+
+        self.user.tv_metadata_source_default = Sources.TVDB.value
+        self.user.save(update_fields=["tv_metadata_source_default"])
+        item = self._track(Sources.TMDB.value, "1")
+        with (
+            patch(
+                "app.services.library_migration.switch_tv_provider",
+                side_effect=[_postgres_busy(), item],
+            ),
+            patch("app.db_retry.time.sleep"),
+        ):
+            result = move_user_tv_library_task(self.user.id)
+        self.assertEqual(result, {"moved": 1, "skipped": 0, "unresolved": []})

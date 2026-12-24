@@ -18,6 +18,7 @@ from . import (
     fork_views_library_changes,
     fork_views_list_imports,
     fork_views_lists,
+    fork_views_live,
     fork_views_media_associations,
     fork_views_metadata,
     fork_views_music,
@@ -1236,6 +1237,11 @@ urlpatterns = [
         r"^playback/now-playing/?$",
         fork_views_playback.NowPlayingView.as_view(),
         name="api_playback_now_playing",
+    ),
+    re_path(
+        r"^live/?$",
+        fork_views_live.LiveStampView.as_view(),
+        name="api_live_stamp",
     ),
     re_path(
         r"^playback/home-cards/?$",
