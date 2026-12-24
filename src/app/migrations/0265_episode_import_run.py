@@ -9,7 +9,7 @@ from app.migration_operations import AddFieldIfNotExists
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("app", "0263_watch_together"),
+        ("app", "0264_podcastlistensession"),
         ("integrations", "0021_importrun"),
     ]
 
