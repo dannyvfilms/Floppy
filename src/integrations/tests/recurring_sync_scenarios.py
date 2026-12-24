@@ -495,6 +495,7 @@ class AudiobookshelfScenario(SyncScenario):
             patch(f"{base}.get_me", return_value=me),
             patch(f"{base}.get_library_item", side_effect=library_item),
             patch(f"{base}.get_listening_sessions", return_value=sessions),
+            patch(f"{base}.get_libraries", return_value={"libraries": []}),
         ]
 
     def change(self):
@@ -675,6 +676,8 @@ class PlexMarkWatchedScenario(SyncScenario):
             patch(
                 "integrations.imports.plex.PlexHistoryImporter._import_ratings_from_library",
             ),
+            # The section read is refused offline; do not wait between retries.
+            patch("integrations.plex.time.sleep"),
             patch("integrations.imports.plex.plex_api.list_users", return_value=[]),
             patch("integrations.imports.plex.services.get_media_metadata", _movie_metadata),
             patch(

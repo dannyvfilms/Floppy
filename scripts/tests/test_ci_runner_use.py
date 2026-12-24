@@ -49,7 +49,7 @@ class RunnerUseTests(unittest.TestCase):
 
     def test_long_jobs_wait_for_the_quick_checks(self):
         jobs = load("app-tests")["jobs"]
-        for name in ("test_shards", "oauth_postgres", "upgrade"):
+        for name in ("test_shards", "oauth_postgres", "migration_replays", "upgrade"):
             with self.subTest(job=name):
                 self.assertIn("quick_checks", jobs[name]["needs"])
                 self.assertIn("needs.quick_checks.result == 'success'", jobs[name]["if"])
@@ -74,6 +74,11 @@ class RunnerUseTests(unittest.TestCase):
             "github.event_name != 'pull_request' || "
             "github.event.pull_request.head.repo.full_name != github.repository",
         )
+
+    def test_coverage_does_not_hold_runners_on_every_push(self):
+        triggers = load("coverage")[True]
+        self.assertNotIn("push", triggers)
+        self.assertIn("schedule", triggers)
 
     def test_the_publish_gate_keeps_every_optional_check(self):
         docker = load("docker-image")
@@ -126,8 +131,13 @@ class ChangedPathTests(unittest.TestCase):
     def test_upgrade_replay_runs_for_what_an_upgrade_reads(self):
         cases = {
             "src/app/migrations/0001_initial.py": "run",
+            "src/app/migration_operations.py": "run",
+            "src/app/mixins.py": "run",
+            "src/integrations/oauth_models.py": "run",
             "src/app/models/item.py": "run",
             "src/users/models.py": "run",
+            "src/app/tests/test_reliable_sync_migration.py": "run",
+            "src/app/tests/migrations/__init__.py": "run",
             "src/config/settings.py": "run",
             "uv.lock": "run",
             "src/app/views.py": "skip",

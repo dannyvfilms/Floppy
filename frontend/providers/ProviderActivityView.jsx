@@ -10,35 +10,15 @@ import { RowGroup } from '../ui/GroupedRows';
 import { TextField } from '../ui/TextField';
 import { Icon } from '../ui/Icon';
 import { isLightTheme, toneText } from '../settings/statusTones';
+import { themePalette } from '../ui/themePalette';
 
-const DEFAULT_PALETTE = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
-  success: '#10b981',
-  warning: '#f59e0b',
-  badgeBorder: '#3f3f46',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
+const DEFAULT_PALETTE = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'accentText', 'danger', 'success', 'warning', 'badgeBorder', 'badgeBackground',
+  'badgeText', 'badgeHover',
+], {
   radius: 6,
-};
-
-const DEFAULT_BUTTON_PALETTE = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-  radius: 6,
-};
+});
 
 const DEFAULT_LABELS = {
   loading: 'Loading import activity…',
@@ -142,14 +122,14 @@ function SubmitButton({ label, tone, palette, textOnly = false }) {
     <Text style={{ color: palette['ghost-danger']?.text || palette['danger-solid']?.background,
       fontSize: 12, lineHeight: 16 }}>{label}</Text>
   </Pressable>;
-  return <Button label={label} tone={tone} palette={palette}
+  return <Button label={label} tone={tone}
     busy={form.isSubmitting} disabled={form.isSubmitting}
     onPress={() => form.submit()} />;
 }
 
 const DAY_FREQUENCIES = new Set(['daily', '2days', 'weekly']);
 
-function ScheduleEditDialog({ schedule, frequencies, csrf, returnTo, copy, colors, buttons, onSubmit, onClose, onSaved }) {
+function ScheduleEditDialog({ schedule, frequencies, csrf, returnTo, copy, colors, onSubmit, onClose, onSaved }) {
   const [frequency, setFrequency] = useState(schedule.edit?.frequency || '');
   const [time, setTime] = useState(schedule.edit?.time || '00:00');
   const [busy, setBusy] = useState(false);
@@ -181,8 +161,8 @@ function ScheduleEditDialog({ schedule, frequencies, csrf, returnTo, copy, color
         onChangeText={setTime} type="time" palette={colors} /> : null}
       {error ? <Text accessibilityRole="alert" style={[styles.copy, { color: colors.danger }]}>{error}</Text> : null}
       <View style={styles.actions}>
-        <Button label={copy.saveSchedule} busy={busy} disabled={busy || !frequency} onPress={save} palette={buttons} />
-        <Button label={copy.close} tone="surface" disabled={busy} onPress={onClose} palette={buttons} />
+        <Button label={copy.saveSchedule} busy={busy} disabled={busy || !frequency} onPress={save} size="base" />
+        <Button label={copy.close} tone="surface" disabled={busy} onPress={onClose} size="base" />
       </View>
     </View>
   </Dialog>;
@@ -202,7 +182,6 @@ export function ProviderActivityView({
   t,
   labels,
   palette = {},
-  buttonPalette = {},
   page: pageProp,
   initialData = null,
   pollInterval = 5000,
@@ -218,7 +197,6 @@ export function ProviderActivityView({
 }) {
   const light = isLightTheme(palette, useColorScheme());
   const colors = { ...DEFAULT_PALETTE, ...palette, isLight: light };
-  const buttons = { ...DEFAULT_BUTTON_PALETTE, ...buttonPalette };
   const copy = resolveLabels(DEFAULT_LABELS, model, labels, t);
   const [data, setData] = useState(initialData);
   const [internalPage, setInternalPage] = useState(1);
@@ -324,7 +302,7 @@ export function ProviderActivityView({
   return <View testID="provider-activity" style={[styles.container, colors.pageCards && { gap: 24 }]}>
     {error ? <View accessibilityRole="alert" style={[styles.alert, { borderColor: colors.danger }]}>
       <Text style={[styles.copy, { color: colors.textSecondary }]}>{copy.loadError}</Text>
-      <Button label={copy.retry} tone="surface" onPress={retryLoad} palette={buttons} />
+      <Button label={copy.retry} tone="surface" onPress={retryLoad} size="base" />
     </View> : null}
     {!data && !error ? <Text accessibilityLiveRegion="polite" style={[styles.copy, { color: colors.textMuted }]}>
       {copy.loading}
@@ -340,11 +318,11 @@ export function ProviderActivityView({
               <Text style={[styles.rowTitle, { color: colors.text }]}>{schedule.schedule}</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 {schedule.edit ? <Button label={copy.editSchedule} tone="surface"
-                  onPress={() => setEditingSchedule(schedule)} palette={buttons} /> : null}
+                  onPress={() => setEditingSchedule(schedule)} size="base" /> : null}
                 <Form key={schedule.name} action={schedule.action} csrf={model.csrf} returnTo={model.next}
                   defaultValues={{ task_name: schedule.name }}
                   onSubmit={onSubmit} onConfirm={onConfirm}>
-                  <SubmitButton label={copy.removeSchedule} tone="danger-solid" palette={buttons} />
+                  <SubmitButton label={copy.removeSchedule} tone="danger-solid" />
                 </Form>
               </View>
             </View>
@@ -386,11 +364,11 @@ export function ProviderActivityView({
             </View> : null}
             {result.cancelAction ? <Form action={result.cancelAction} csrf={model.csrf} returnTo={model.next}
               confirm={copy.cancelConfirm} onSubmit={onSubmit} onConfirm={onConfirm}>
-              <SubmitButton label={copy.cancelImport} tone="danger-solid" palette={buttons} />
+              <SubmitButton label={copy.cancelImport} tone="danger-solid" />
             </Form> : null}
             {result.errors ? <View style={styles.actions}>
               <Button label={result.status === 'FAILURE' ? copy.showTraceback : copy.showDetails}
-                tone="surface" onPress={() => openDetail(result)} palette={buttons} />
+                tone="surface" onPress={() => openDetail(result)} size="base" />
             </View> : null}
           </View>)) : <View style={nativeEmpty}>
           <Text style={[styles.copy, { color: colors.textMuted }, colors.pageCards && { fontSize: 14, lineHeight: 20, textAlign: 'center' }]}>{copy.noHistory}</Text>
@@ -401,10 +379,10 @@ export function ProviderActivityView({
         </Text> : null}
         {paging ? <View style={styles.pagination}>
           <Button label={copy.previous} tone="surface"
-            disabled={page === 1 || pagingLocked} onPress={() => changePage(page - 1)} palette={buttons} />
+            disabled={page === 1 || pagingLocked} onPress={() => changePage(page - 1)} size="base" />
           <Text style={[styles.pageLabel, { color: colors.textSecondary }]}>{page}</Text>
           <Button label={copy.next} tone="surface"
-            disabled={!data.hasMore || pagingLocked} onPress={() => changePage(page + 1)} palette={buttons} />
+            disabled={!data.hasMore || pagingLocked} onPress={() => changePage(page + 1)} size="base" />
         </View> : null}
       </Section>
 
@@ -430,7 +408,7 @@ export function ProviderActivityView({
               confirm={run.status === 'running' ? copy.cancelConfirm : copy.removeItemsConfirm}
               onSubmit={onSubmit} onConfirm={onConfirm}>
               <SubmitButton label={run.status === 'running' ? copy.cancelImport : copy.undoImport}
-                tone="danger-solid" palette={buttons} textOnly={Boolean(colors.pageCards)} />
+                tone="danger-solid" textOnly={Boolean(colors.pageCards)} />
             </Form></View>
           </View>))}
       </Section> : null}
@@ -447,7 +425,7 @@ export function ProviderActivityView({
             </>}
             <Form action={row.action} csrf={model.csrf} returnTo={model.next}
               confirm={row.confirm || copy.deleteAllConfirm} onSubmit={onSubmit} onConfirm={onConfirm}>
-              <SubmitButton label={copy.deleteAll} tone="danger-solid" palette={buttons} textOnly={Boolean(colors.pageCards)} />
+              <SubmitButton label={copy.deleteAll} tone="danger-solid" textOnly={Boolean(colors.pageCards)} />
             </Form>
           </View>))}
       </Section> : null}
@@ -455,7 +433,7 @@ export function ProviderActivityView({
 
     {editingSchedule ? <ScheduleEditDialog schedule={editingSchedule}
       frequencies={data?.scheduleFrequencies || []} csrf={model.csrf} returnTo={model.next}
-      copy={copy} colors={colors} buttons={buttons} onSubmit={onSubmit}
+      copy={copy} colors={colors} onSubmit={onSubmit}
       onClose={() => setEditingSchedule(null)}
       onSaved={() => setRetry(value => value + 1)} /> : null}
 
@@ -463,8 +441,8 @@ export function ProviderActivityView({
       closeLabel={copy.close} onClose={closeDetail} palette={colors}
       actions={detail ? [
         <Button key="copy" label={copied === detail.id ? copy.copied : copy.copy} tone="surface"
-          onPress={() => copyDetails(detail)} palette={buttons} />,
-        <Button key="close" label={copy.close} onPress={closeDetail} palette={buttons} />,
+          onPress={() => copyDetails(detail)} size="base" />,
+        <Button key="close" label={copy.close} onPress={closeDetail} size="base" />,
       ] : null}>
       {detail?.errors ? <Text selectable style={[styles.errorText, { color: colors.textSecondary }]}>
         {detail.errors}

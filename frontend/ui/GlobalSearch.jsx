@@ -13,19 +13,14 @@ import { DROPDOWN } from './dropdownMetrics';
 import { DropdownItem } from './DropdownMenu';
 import { Spinner } from './Spinner';
 import { SearchIcon as SearchGlyph } from './Icon';
+import { themePalette } from './themePalette';
 
 const MIN_QUERY_LENGTH = 2;
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d1d5db',
-  textMuted: '#adb5bd',
-  panel: '#272c31',
-  surface: '#2a2f35',
-  surfaceMuted: '#343a40',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'panel', 'surface', 'surfaceMuted', 'border', 'accent',
+], {
   surfaceAlt: '#3e454d',
-  border: '#343a40',
-  accent: '#4a9eff',
   errorSurface: '#2a2f35',
   errorBorder: '#4b5563',
   focusStyle: {},
@@ -33,7 +28,7 @@ const defaultPalette = {
   inputHeight: 36,
   iconSize: 20,
   fontSize: 14,
-};
+});
 
 // The suggestions scroll in a window above a pinned "Search online" row. The window is as many
 // rows as fit between the search bar and the bottom of what is visible (the keyboard is not

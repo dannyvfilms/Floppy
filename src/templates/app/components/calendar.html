@@ -11,16 +11,16 @@
     <button type="button"
             @click="gotoPrevMonth()"
             aria-label="{% translate "Previous month" %}"
-            class="p-2 mx-1 rounded-md hover:bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
+            class="p-2 mx-1 ui-corner hover:bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
     <button type="button"
             @click="showMonthsView()"
             aria-label="{% translate "Select month" %}"
-            class="text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-muted)] rounded-md px-2 py-1 cursor-pointer"
+            class="text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-muted)] ui-corner px-2 py-1 cursor-pointer"
             x-text="monthLabel()"></button>
     <button type="button"
             @click="gotoNextMonth()"
             aria-label="{% translate "Next month" %}"
-            class="p-2 mx-1 rounded-md hover:bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer">{% include "app/icons/chevron-right.svg" with classes="w-4 h-4" %}</button>
+            class="p-2 mx-1 ui-corner hover:bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer">{% include "app/icons/chevron-right.svg" with classes="w-4 h-4" %}</button>
   </div>
 
   <template x-if="pickerView === 'months'">
@@ -29,18 +29,18 @@
         <button type="button"
                 @click="gotoPrevYear()"
                 aria-label="{% translate "Previous year" %}"
-                class="p-2 mx-1 rounded-md hover:bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer">
+                class="p-2 mx-1 ui-corner hover:bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer">
           {% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}
         </button>
         <button type="button"
                 @click="showYearsView()"
                 aria-label="{% translate "Select year" %}"
-                class="text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-muted)] rounded-md px-2 py-1 cursor-pointer"
+                class="text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-muted)] ui-corner px-2 py-1 cursor-pointer"
                 x-text="viewYear"></button>
         <button type="button"
                 @click="gotoNextYear()"
                 aria-label="{% translate "Next year" %}"
-                class="p-2 mx-1 rounded-md hover:bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer">
+                class="p-2 mx-1 ui-corner hover:bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer">
           {% include "app/icons/chevron-right.svg" with classes="w-4 h-4" %}
         </button>
       </div>
@@ -49,7 +49,7 @@
           <button type="button"
                   @click="gotoMonth(monthIndex - 1)"
                   :class="monthIndex - 1 === viewMonth ? 'bg-[var(--color-accent)] text-[var(--color-accent-contrast)]' : 'text-[var(--color-text)] hover:bg-[var(--color-surface-muted)]'"
-                  class="date-picker-month-cell flex items-center justify-center rounded-md text-sm cursor-pointer transition-colors"
+                  class="date-picker-month-cell flex items-center justify-center ui-corner text-sm cursor-pointer transition-colors"
                   x-text="monthShortLabel(monthIndex - 1)"></button>
         </template>
       </div>
@@ -69,7 +69,7 @@
         <button type="button"
                 @click="gotoPrevYearPage()"
                 aria-label="{% translate "Previous years" %}"
-                class="p-2 mx-1 rounded-md hover:bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer">
+                class="p-2 mx-1 ui-corner hover:bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer">
           {% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}
         </button>
         <input type="text"
@@ -83,7 +83,7 @@
         <button type="button"
                 @click="gotoNextYearPage()"
                 aria-label="{% translate "Next years" %}"
-                class="p-2 mx-1 rounded-md hover:bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer">
+                class="p-2 mx-1 ui-corner hover:bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer">
           {% include "app/icons/chevron-right.svg" with classes="w-4 h-4" %}
         </button>
       </div>
@@ -92,7 +92,7 @@
           <button type="button"
                   @click="viewYear = year; showMonthsView()"
                   :class="year === viewYear ? 'bg-[var(--color-accent)] text-[var(--color-accent-contrast)]' : 'text-[var(--color-text)] hover:bg-[var(--color-surface-muted)]'"
-                  class="date-picker-month-cell flex items-center justify-center rounded-md text-sm cursor-pointer transition-colors"
+                  class="date-picker-month-cell flex items-center justify-center ui-corner text-sm cursor-pointer transition-colors"
                   x-text="year"></button>
         </template>
       </div>

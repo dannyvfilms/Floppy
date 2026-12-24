@@ -17,7 +17,7 @@
           <div x-data="{ trackOpen: false }" class="w-full md:w-auto md:shrink-0">
             {% if media_type == MediaTypes.PODCAST.value and podcast_show %}
               <button type="button"
-                      class="inline-flex w-full items-center justify-center gap-3 rounded-xl px-5 py-3 text-white shadow-sm transition duration-300 cursor-pointer md:w-auto {% if podcast_tracker %}bg-indigo-600 hover:bg-indigo-700{% else %}bg-gray-600 hover:bg-gray-700{% endif %}"
+                      class="inline-flex w-full items-center justify-center gap-3 ui-corner px-5 py-3 text-white shadow-sm transition duration-300 cursor-pointer md:w-auto {% if podcast_tracker %}bg-indigo-600 hover:bg-indigo-700{% else %}bg-gray-600 hover:bg-gray-700{% endif %}"
                       hx-get="{% url 'podcast_show_track_modal' podcast_show.id %}"
                       hx-vals='{"return_url": "{{ request.get_full_path|urlencode }}"}'
                       hx-target="#podcast-show-track-modal"
@@ -46,6 +46,8 @@
                 </div>
               </div>
               </template>
+            {% elif music_detail_kind == "album" %}
+              {% include "app/components/detail_music_album.html" with part="primary" %}
             {% else %}
               {% if user_medias and media_type != MediaTypes.TV.value and media_type != MediaTypes.SEASON.value %}
                 {% include "app/components/detail_track_split.html" with media=media media_type=media_type current_instance=current_instance %}
@@ -61,7 +63,7 @@
               <div x-data="{ requestOpen: false, requestLoaded: false }" class="flex-1 md:flex-none">
                 <button type="button"
                         id="detail-action-request"
-                        class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"
+                        class="inline-flex h-11 w-full items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"
                         title="{% translate "Save for later" %}"
                         aria-label="{% translate "Save for later" %}"
                         aria-haspopup="dialog"
@@ -123,7 +125,7 @@
                      type="hidden"
                      name="preview_implied_genres_json"
                      value="{{ detail_tag_preview_implied_genres_json|default:'[]'|escape }}">
-              <button class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"
+              <button class="inline-flex h-11 w-full items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"
                       x-ref="manageTagsButton"
                       title="{% translate "Manage tags" %}"
                       hx-get="{% media_view_url 'tags_modal' media %}"
@@ -161,26 +163,31 @@
             </div>
 
             <div class="flex-1 md:flex-none">
-              <button class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"
+              <button class="inline-flex h-11 w-full items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"
                       title="{% translate "Add to custom lists" %}"
                       {% lists_modal_click media request.get_full_path %}>{% include "app/icons/list-add.svg" with classes="w-4 h-4" %}</button>
 
             </div>
 
+            {% if music_detail_kind != "album" %}
             <button type="button"
                     id="detail-action-history"
                     title="{% translate "View history" %}"
                     aria-haspopup="dialog"
                     aria-label="{% translate "View history" %}"
-                    class="inline-flex h-11 w-full flex-1 items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11 md:flex-none{% if "history" in row.overflow %} max-[400px]:hidden{% endif %}"
+                    class="inline-flex h-11 w-full flex-1 items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11 md:flex-none{% if "history" in row.overflow %} max-[400px]:hidden{% endif %}"
                     hx-get="{% url 'activity_sessions_modal' %}?{% if media_type == MediaTypes.SEASON.value %}media_type={{ MediaTypes.TV.value }}&media_id={{ media.media_id|urlencode }}&source={{ media.source|urlencode }}&season_number={{ media.season_number }}{% elif media_type == MediaTypes.TV.value %}media_type={{ MediaTypes.TV.value }}&media_id={{ media.media_id|urlencode }}&source={{ media.source|urlencode }}{% elif media_type == MediaTypes.PODCAST.value and podcast_show %}media_type={{ MediaTypes.PODCAST.value }}&podcast_show={{ podcast_show.id }}{% else %}media_type={{ media_type }}&media_id={{ media.media_id|urlencode }}&source={{ media.source|urlencode }}{% endif %}{% if media_type == MediaTypes.GAME.value or media_type == MediaTypes.BOARDGAME.value %}&logging_style=sessions{% endif %}"
                     hx-target="#session-history-modal-host"
                     hx-swap="innerHTML"
                     @click="$dispatch('open-session-history')">
               {% include "app/icons/history.svg" with classes="w-4 h-4" %}
             </button>
+            {% endif %}
 
-            {% if row.sync %}
+            {% if music_detail_kind == "album" %}
+              {# Albums sync, clear plays and open History through their own actions. #}
+              {% include "app/components/detail_music_album.html" with part="secondary" %}
+            {% elif row.sync %}
             <form method="post"
                   action="{% media_view_url 'sync_metadata' media %}"
                   class="flex-1 md:flex-none{% if "sync" in row.overflow %} max-[400px]:hidden{% endif %}"
@@ -194,7 +201,7 @@
               <button type="submit"
                       id="detail-action-sync"
                       title="{% translate "Sync metadata" %}"
-                      class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer disabled:opacity-75 md:size-11 md:w-11"
+                      class="inline-flex h-11 w-full items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer disabled:opacity-75 md:size-11 md:w-11"
                       :disabled="loading">
                 <div :class="{ 'animate-spin': loading }">
                   {% include "app/icons/circle-spinning-clockwise.svg" with classes="w-4 h-4" %}
@@ -210,7 +217,7 @@
                    @click.outside="moreOpen = false"
                    @keydown.escape.window="moreOpen = false">
                 <button type="button"
-                        class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer"
+                        class="inline-flex h-11 w-full items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer"
                         title="{% translate "More actions" %}"
                         aria-label="{% translate "More actions" %}"
                         aria-haspopup="true"

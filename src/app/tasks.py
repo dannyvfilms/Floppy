@@ -1549,3 +1549,4 @@ __all__ = [
     "warm_history_day_cache_coverage",
     "write_database_snapshot",
 ]
+from app.tasks_watch_together import copy_shared_watch_task  # noqa: E402, F401

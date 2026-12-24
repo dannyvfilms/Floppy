@@ -5,6 +5,7 @@ from django.db import models, transaction
 from django.utils import timezone
 from model_utils import FieldTracker
 
+from app import helpers
 from app.models.choices import Status
 from app.models.media import Media
 
@@ -29,6 +30,32 @@ class Video(Media):
 
         ordering = []
         unique_together = ("item", "user")
+
+    @property
+    def progress_unit(self):
+        """Return the unit `progress` is measured in."""
+        return "seconds"
+
+    @property
+    def formatted_progress(self):
+        """Return the position reached as clock text, such as "1:09:05".
+
+        YouTube often reports no position, stored as 0. That is unknown, not
+        "watched nothing", so it reads as a dash.
+        """
+        return helpers.seconds_to_clock(self.progress) if self.progress else "-"
+
+    @property
+    def formatted_aggregated_progress(self):
+        """Return the position across entries as clock text."""
+        total = getattr(self, "aggregated_progress", None)
+        return helpers.seconds_to_clock(total) if total else self.formatted_progress
+
+    @property
+    def formatted_max_progress(self):
+        """Return the total length as clock text, or "" when it is not known."""
+        total = getattr(self, "max_progress", None)
+        return "" if total is None else helpers.seconds_to_clock(total)
 
     def upsert_play(
         self, external_id, progress_seconds, end_date=None, *,
@@ -56,6 +83,7 @@ class Video(Media):
             self.progress = max(self.progress, progress_seconds)
             completed = (
                 self.length_seconds > 0
+                and self.item.video_format != "live"
                 and self.progress >= COMPLETED_RATIO * self.length_seconds
             )
             if completed or self.status == Status.COMPLETED.value:
@@ -154,6 +182,30 @@ class VideoPlay(models.Model):
     def __str__(self):
         """Return the play's external id."""
         return self.external_id
+
+
+class YouTubePositionObservation(models.Model):
+    """A changed history position observed at sync time, never a separate play."""
+
+    play = models.ForeignKey(VideoPlay, on_delete=models.CASCADE, related_name="position_observations")
+    observed_at = models.DateTimeField()
+    percent = models.PositiveSmallIntegerField(null=True, blank=True)
+    runtime_seconds = models.PositiveIntegerField(null=True, blank=True)
+    video_format = models.CharField(max_length=32, blank=True, default="")
+
+    class Meta:
+        """Keep one observation per play and sync time."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["play", "observed_at"], name="app_youtube_position_sample_unique",
+            ),
+        ]
+        ordering = ["observed_at"]
+
+    def __str__(self):
+        """Identify this observation by play and time."""
+        return f"Play {self.play_id} at {self.observed_at}"
 
 
 class DeletedYouTubePlay(models.Model):

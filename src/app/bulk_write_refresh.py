@@ -179,6 +179,21 @@ SUPPRESS = "<suppress_media_change_side_effects>"
 UNKNOWN = "?"
 
 BULK_WRITE_SITES = {
+    # --- Developer sample library (DEBUG only) ----------------------------
+    ("users/local_library.py", "_upsert_row", UNKNOWN): Refresh(
+        changes="The sample accounts' tracking rows, written by "
+        "seed_local_library.",
+        view_caches="seed_local_library calls clear_library_view_caches per account.",
+        statistics="seed_local_library calls publish_everything per account.",
+        history="Same publish_everything call.",
+        watch_state=_WS_SCOPED,
+    ),
+    ("users/local_library.py", "_seed_music", UNKNOWN): _not_tracking(
+        "the sample artist, album and track"
+    ),
+    ("users/local_library.py", "_seed_cast", UNKNOWN): _not_tracking(
+        "the sample person and credits"
+    ),
     # --- Check-in ---------------------------------------------------------
     ("app/checkin.py", "_restore_parents", SEASON): Refresh(
         changes="Puts back the season and show status a cancelled check-in changed.",
@@ -632,8 +647,25 @@ BULK_WRITE_SITES = {
         "YamtrackImporter._apply_status_overrides",
         TV,
     ): (IMPORTER),
+    (
+        "integrations/imports/yamtrack.py",
+        "YamtrackImporter._restore_backup_dates",
+        UNKNOWN,
+    ): IMPORTER,
+    (
+        "integrations/imports/yamtrack.py",
+        "YamtrackImporter._restore_tracker_date_added",
+        UNKNOWN,
+    ): IMPORTER,
     ("app/services/youtube_duration.py", "reconcile_days", "VideoPlay"): Refresh(
         changes="Persist YouTube play duration estimates and evidence.",
+        view_caches="Cleared by the batched media change handler.",
+        statistics="The batched media change handler dirties the affected days.",
+        history="The batched media change handler invalidates the affected days.",
+        watch_state="Video estimates do not change watched state.",
+    ),
+    ("app/services/youtube_game.py", "_reopen_recent_estimates", "VideoPlay"): Refresh(
+        changes="Reopen recent estimates made before the video's length or format was known.",
         view_caches="Cleared by the batched media change handler.",
         statistics="The batched media change handler dirties the affected days.",
         history="The batched media change handler invalidates the affected days.",

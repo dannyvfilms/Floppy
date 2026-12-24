@@ -26,7 +26,7 @@ from functools import reduce
 from operator import and_, or_
 from typing import TYPE_CHECKING
 
-from django.db.models import CharField, Exists, OuterRef, Q, Subquery, Value
+from django.db.models import CharField, Exists, F, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Coalesce, Concat
 from django.db.models.lookups import (
     GreaterThanOrEqual,
@@ -38,13 +38,15 @@ from django.db.models.lookups import (
 from app.library_query.alphabet import initial_condition, normalize_initial
 from app.library_query.spec import STATUS_MATCH_ANY, STATUS_MATCH_LATEST, FilterValues
 from app.models.choices import MediaTypes, Status
-from app.models.discovery import CollectionEntry, ItemTag
+from app.models.discovery import CollectionEntry
 from app.models.item import Item
 from app.models.manager import (
     item_ids_with_json_array_value_ci,
     release_year_q,
     title_filter_q,
 )
+from app.models.video import COMPLETED_RATIO
+from app.services import video_format, watch_together
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -201,8 +203,21 @@ def _status_row(values: FilterValues, source: TrackerSource, ctx: TypeContext):
         # that can pass it. Seasons must also be stored in a requested
         # status; their episode history can only confirm it (see
         # ``season_effective_status``), which is how Home has always read it.
-        return Q(**{f"{source.status_field}__in": statuses})
+        condition = Q(**{f"{source.status_field}__in": statuses})
+        if values.skip_unresumable_videos and ctx.media_type == MediaTypes.VIDEO.value:
+            condition &= ~(_live_visit_q() | Q(item__video_format=video_format.SHORT))
+        return condition
     return None
+
+
+def _live_visit_q():
+    """Match a synced livestream left at its start or at the broadcast's edge."""
+    return Q(
+        entry_source="youtube", item__video_format__in=(video_format.LIVE, video_format.ARCHIVE),
+    ) & (
+        Q(progress=0)
+        | Q(length_seconds__gt=0, progress__gte=F("length_seconds") * COMPLETED_RATIO)
+    )
 
 
 def season_effective_status(media) -> str | None:
@@ -568,12 +583,7 @@ def _video_format_sql(values: FilterValues, ctx: TypeContext):
 
 
 def _tag_q(ctx: TypeContext, tag: str) -> Q:
-    return Q(
-        pk__in=ItemTag.objects.filter(
-            tag__user=ctx.user,
-            tag__name__iexact=tag,
-        ).values("item_id"),
-    )
+    return watch_together.tagged_q(ctx.user, tag)
 
 
 def _tags_sql(values: FilterValues, ctx: TypeContext):

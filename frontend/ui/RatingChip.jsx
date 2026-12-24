@@ -5,16 +5,14 @@ import { RatingStars } from './RatingStars';
 import { FavoriteButton, favoriteColor, favoriteLabel } from './FavoriteButton';
 import { IconButton } from './IconButton';
 import { actionIcons } from './actionIcons';
+import { themePalette } from './themePalette';
 
-const fallbackPalette = {
+const fallbackPalette = themePalette([
+  'muted', 'text', 'textSecondary', 'surface', 'border', 'textMuted', 'surfaceMuted', 'overlay', 'danger',
+], {
   lit: '#facc15',
   unlit: '#4b5563',
   cardUnlit: '#a1a1aa',
-  muted: '#a1a1aa',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  surface: '#27272a',
-  border: '#3f3f46',
   chipBackground: 'rgba(245, 158, 11, 0.07)',
   chipBorder: 'rgba(251, 191, 36, 0.18)',
   chipHoverBackground: 'rgba(245, 158, 11, 0.11)',
@@ -33,10 +31,6 @@ const fallbackPalette = {
   compactFontSize: 12,
   compactIconSize: 14,
   favorite: '#fb7185',
-  textMuted: '#a1a1aa',
-  surfaceMuted: '#3f3f46',
-  overlay: 'rgba(0, 0, 0, 0.5)',
-  danger: '#f87171',
   focusStyle: {},
   fontSize: 14,
   chipHeight: 32,
@@ -47,7 +41,7 @@ const fallbackPalette = {
   popupWidth: 250,
   popupRadius: 8,
   popupPadding: 12,
-};
+});
 
 const defaultLabels = {
   yourScore: 'Your score',
@@ -155,9 +149,9 @@ export function RatingChip({
         borderColor: colors.cardBorder,
         backgroundColor: colors.cardBackground,
         borderRadius: colors.popupRadius + 4,
-        // The stacked scale chip is centred; the star-row card keeps its slightly top-heavy padding.
-        paddingTop: scale ? colors.popupPadding : colors.popupPadding + 2,
-        paddingBottom: scale ? colors.popupPadding : colors.popupPadding - 2,
+        // The rated card is centred; the unrated star row keeps its slightly top-heavy padding.
+        paddingTop: scale || rated ? colors.popupPadding : colors.popupPadding + 2,
+        paddingBottom: scale || rated ? colors.popupPadding : colors.popupPadding - 2,
         paddingHorizontal: colors.popupPadding,
       }]}>
         {rated
@@ -171,25 +165,23 @@ export function RatingChip({
               borderColor: colors.starBadgeBorder,
               backgroundColor: colors.starBadgeBackground,
             }]}>{star(true, colors.iconSize)}</View>
-            {scale ? <View style={styles.stackText}>
+            {/* Two rows like the provider score cards beside it. */}
+            <View style={styles.stackText}>
               <Text style={[styles.stackValue, { color: colors.text }]}>{cardShown}</Text>
-              <Text numberOfLines={1} style={[styles.stackLabel, { color: colors.textSecondary }]}>{text.yourRating}</Text>
-            </View> : <>
-              <Text style={[styles.cardValue, { color: colors.text, fontSize: colors.fontSize }]}>{cardShown}</Text>
-              <Text numberOfLines={1} style={[styles.cardMeta, { color: colors.textSecondary, fontSize: colors.fontSize }]}>
+              <Text numberOfLines={1} style={[styles.stackLabel, { color: colors.textSecondary }]}>
                 {hasDerived ? `${text.derived} ${derived.score} · ${derived.coverage}` : text.yourRating}
               </Text>
-            </>}
+            </View>
           </Pressable>
           : scale ? <Pressable accessibilityRole="button" accessibilityLabel={text.addRating} onPress={toggle}>
-            <Text style={[styles.cardPrompt, { color: colors.textSecondary, fontSize: colors.fontSize }]}>{text.prompt}</Text>
+            <Text numberOfLines={1} style={[styles.cardPrompt, { color: colors.text }]}>{text.prompt}</Text>
           </Pressable>
           : <>
-            <Text style={[styles.cardPrompt, { color: colors.textSecondary, fontSize: colors.fontSize }]}>
+            <Text numberOfLines={1} style={[styles.cardPrompt, { color: colors.text }]}>
               {hasDerived ? `${text.derived} ${derived.score} · ${derived.coverage}` : text.prompt}
             </Text>
             <RatingStars scaleMax={scaleMax} value={value} label={text.rate}
-              renderStar={lit => renderStar?.(lit, 16)}
+              renderStar={lit => renderStar?.(lit, 20)}
               onSelect={score => onSelect?.(score)}
               palette={{ ...colors, unlit: colors.cardUnlit || colors.unlit }}
               showLabels={false} />
@@ -282,16 +274,14 @@ const styles = StyleSheet.create({
   coverage: { fontWeight: '500' },
   action: { fontWeight: '500' },
   card: { width: '100%', justifyContent: 'center', gap: 6.4, borderWidth: 1 },
-  cardPrompt: { fontWeight: '500', lineHeight: 21 },
+  // The score cards' two lines: 18 semibold over 12.
+  cardPrompt: { fontSize: 18, fontWeight: '600', lineHeight: 24 },
   cardFavorite: { position: 'absolute', top: 6, right: 6 },
   cardButton: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   cardButtonActive: {},
-  cardValue: { fontWeight: '600' },
-  cardMeta: { flexShrink: 1, fontWeight: '500' },
   compactButton: { alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   compactValue: { fontWeight: '700' },
-  // Two rows like the provider score cards beside it: the value, then its label.
   stackText: { flexShrink: 1 },
   stackValue: { fontSize: 18, lineHeight: 24, fontWeight: '600' },
-  stackLabel: { fontSize: 13, lineHeight: 18, fontWeight: '500' },
+  stackLabel: { fontSize: 12, lineHeight: 20, fontWeight: '500' },
 });

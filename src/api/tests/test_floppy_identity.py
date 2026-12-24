@@ -628,6 +628,22 @@ class FloppyIdentityApiTests(FloppyApiTestCase):
                 3,
             )
 
+    def test_an_undated_watch_is_for_episodes_and_stores_no_date(self):
+        """"Don't remember" saves no date; leaving the date out still means now."""
+        episode = identity_for_item(self.items_by_type["episode"][0])
+        undated = self.watch(episode, {"undated": True})
+        self.assertEqual(undated.status_code, 201, undated.data)
+        self.assertIsNone(Episode.objects.get(pk=undated.data["play_id"]).end_date)
+        dated = self.watch(episode)
+        self.assertIsNotNone(Episode.objects.get(pk=dated.data["play_id"]).end_date)
+
+        both = self.watch(episode, {"undated": True, "played_at": "2024-02-12"})
+        self.assertEqual(both.status_code, 400, both.data)
+        plays = MoviePlay.objects.count()
+        movie = self.watch(self.left, {"undated": True, "edition": str(self.right.pk)})
+        self.assertEqual(movie.status_code, 400, movie.data)
+        self.assertEqual(MoviePlay.objects.count(), plays)
+
     def test_episode_watch_retry_finds_the_same_play_after_order_archive(self):
         identity = identity_for_item(self.items_by_type["episode"][0])
         request = {"operation_id": str(uuid4())}

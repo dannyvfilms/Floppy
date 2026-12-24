@@ -6,29 +6,15 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { hasSystemConfirm, systemConfirm } from '../ui/systemConfirm';
+import { themePalette } from '../ui/themePalette';
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  danger: '#ef4444',
-  warning: '#f59e0b',
-  overlay: 'rgba(0, 0, 0, 0.6)',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'danger',
+  'warning', 'overlay',
+], {
   radius: 10,
   focusStyle: {},
-};
-
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-  radius: 6,
-  focusStyle: {},
-};
+});
 
 export function ConfirmDialog({
   visible = false,
@@ -37,20 +23,20 @@ export function ConfirmDialog({
   warning,
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
+  // Red only when confirming destroys something; a retry or an Apply is `primary`.
+  confirmTone = 'danger-solid',
   requirePhrase,
   phraseLabel,
   phrasePlaceholder,
   busy = false,
   error,
   palette = {},
-  buttonPalette = {},
   onCancel,
   onConfirm,
   systemAlert = false,
   children,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const [phrase, setPhrase] = useState('');
 
   useEffect(() => {
@@ -89,8 +75,8 @@ export function ConfirmDialog({
         {children}
         {error ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
         <View style={styles.actions}>
-          <Button label={cancelLabel} tone="surface" disabled={busy} onPress={onCancel} palette={buttons} />
-          <Button label={confirmLabel} tone="danger-solid" busy={busy} disabled={!ready} onPress={onConfirm} palette={buttons} />
+          <Button label={cancelLabel} tone="surface" disabled={busy} onPress={onCancel} />
+          <Button label={confirmLabel} tone={confirmTone} busy={busy} disabled={!ready} onPress={onConfirm} />
         </View>
       </View>
     </View>

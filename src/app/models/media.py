@@ -395,6 +395,8 @@ class Media(models.Model):
 
                 if self.progress == max_progress:
                     self.status = Status.COMPLETED.value
+                    if getattr(self, "_drop_start_on_finish", False):
+                        self.start_date = None
 
                     # For podcasts, don't set end_date here - it's calculated from published date + duration in import
                     # For other media types, set end_date if not already set
@@ -402,7 +404,7 @@ class Media(models.Model):
                         self.item.media_type != MediaTypes.PODCAST.value
                         and not self.end_date
                     ):
-                        self.end_date = timezone.now()
+                        self.end_date = self.progress_time()
 
     def process_status(self):
         """Update fields depending on the status of the media."""
@@ -848,8 +850,28 @@ class Media(models.Model):
             return f"{hours}h"
         return f"{minutes}m"
 
+    def progress_time(self):
+        """Return the time a progress change happened, for tracking dates."""
+        return getattr(self, "quick_time", None) or timezone.now()
+
+    def record_missing_start(self):
+        """Date the start of a tracker that a quick increase is moving along.
+
+        Call before changing progress. If the save then finds that the press
+        finished something already under way, it drops the start again: that
+        did not begin today.
+        """
+        if (
+            self.status == Status.IN_PROGRESS.value
+            and self.start_date is None
+            and self.end_date is None
+        ):
+            self.start_date = self.progress_time()
+            self._drop_start_on_finish = bool(self.progress)
+
     def increase_progress(self):
         """Increase the progress of the media by one."""
+        self.record_missing_start()
         self.progress += 1
         self.save()
         logger.info("Incresed progress of %s to %s", self, self.progress)
@@ -894,6 +916,7 @@ def _percentage_increase_progress(media):
     ):
         media.start_date = timezone.now()
     if max_progress:
+        media.record_missing_start()
         step = max(1, round(max_progress * 0.01))
         media.progress = min(media.progress + step, max_progress)
         media.save()
@@ -1274,6 +1297,7 @@ class Game(Media):
 
     def increase_progress(self):
         """Increase the progress of the media by 30 minutes."""
+        self.record_missing_start()
         self.progress += 30
         self.save()
         logger.info("Changed playtime of %s to %s", self, self.formatted_progress)

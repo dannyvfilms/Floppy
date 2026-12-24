@@ -1,5 +1,6 @@
 from collections import defaultdict
 from contextlib import contextmanager
+from itertools import batched
 from uuid import UUID
 
 from django.db import transaction
@@ -13,7 +14,6 @@ from django.db.models import (
     OuterRef,
     Q,
     Subquery,
-    Value,
     When,
     Window,
 )
@@ -220,49 +220,75 @@ def episode_watch_summary(viewer, item_ids, *, include_latest=False):
     }
 
 
-def completed_addresses(tv, *, listed=(), focus_season=None):
-    """Return completed positions and duplicate catalog slots for the viewer."""
+def _show_watches(tv, target_items, target_ids):
+    """Return the watched title groups and the items this show's own plays retain."""
     viewer_id = tv.user_id
+    members = list(
+        group_member_identities(target_items, viewer_id).values_list("pk", "item_id")
+    )
+    item_ids = target_ids | {item_id for _, item_id in members if item_id}
+    plays = Episode.objects.filter(related_season__user_id=viewer_id).order_by()
+    # Every column effective_play_item can resolve to, each read through its index.
+    # The exact rules then run on these few plays only.
+    candidates = set()
+    for reachable in (
+        Q(related_season__related_tv_id=tv.pk),
+        Q(item_id__in=item_ids),
+        Q(source_event__source_item_id__in=item_ids),
+        Q(source_event__reference__corrected_item_id__in=item_ids),
+        Q(addressed_identity_id__in=[pk for pk, _ in members]),
+    ):
+        candidates.update(plays.filter(reachable).values_list("pk", flat=True))
+    watched_groups, retained_items = set(), set()
     completed = _grouped_episode_watches(viewer_id).filter(
         Q(watched_item_id__isnull=False) | Q(addressed_identity__isnull=False)
     )
+    # Bounded batches stay below the estimated cost at which PostgreSQL compiles a query.
+    for batch in batched(candidates, 250):
+        for group, item_id, watched_item_id, tv_id in completed.filter(
+            pk__in=batch
+        ).values_list(
+            "history_group", "item_id", "watched_item_id", "related_season__related_tv_id"
+        ):
+            watched_groups.add(group)
+            if tv_id == tv.pk and watched_item_id == item_id:
+                retained_items.add(item_id)
+    return watched_groups, retained_items
+
+
+def completed_addresses(tv, *, listed=(), focus_season=None):
+    """Return completed positions and duplicate catalog slots for the viewer."""
+    viewer_id = tv.user_id
     anime = Q(library_media_type=MediaTypes.ANIME.value)
-    target_catalog = Q(
-        media_type=MediaTypes.EPISODE.value,
-        source=tv.tracking_source,
-        media_id=tv.tracking_media_id,
-        episode_order_id=tv.active_episode_order_id,
-    ) & (anime if tv.item.library_media_type == MediaTypes.ANIME.value else ~anime)
-    retained_tracker_play_items = completed.filter(
-        related_season__related_tv_id=tv.pk,
-        watched_item_id=F("item_id"),
-    ).values("watched_item_id")
-    # Only plays of this show's own title groups can matter; grouping the
-    # viewer's whole history made every call cost the size of the library.
-    target_items = Item.objects.filter(target_catalog)
-    members = group_member_identities(target_items, viewer_id)
-    relevant = completed.filter(
-        Q(watched_item_id__in=target_items.values("pk"))
-        | Q(watched_item_id__in=members.values("item_id"))
-        | Q(addressed_identity__in=members.values("pk"))
-    )
-    watched = Q(identity_group__in=Subquery(relevant.values("history_group")))
-    retained_tracker_plays = Q(pk__in=Subquery(retained_tracker_play_items))
+    target_items = Item.objects.filter(
+        Q(
+            media_type=MediaTypes.EPISODE.value,
+            source=tv.tracking_source,
+            media_id=tv.tracking_media_id,
+            episode_order_id=tv.active_episode_order_id,
+        )
+        & (anime if tv.item.library_media_type == MediaTypes.ANIME.value else ~anime)
+    ).order_by()
+    # Small statements on purpose. As one statement PostgreSQL repeated the
+    # play-resolution rules throughout it and spent seconds compiling the result.
+    target_ids = set(target_items.values_list("pk", flat=True))
+    watched_groups, retained_items = _show_watches(tv, target_items, target_ids)
     coordinates = list(
-        Item.objects.annotate(identity_group=identity_group_expression(viewer_id))
-        .filter(
-            (target_catalog & (watched | Q(floppy_identity__has_relationships=True)))
-            | retained_tracker_plays
-        )
-        .annotate(
-            completed=Case(
-                When(watched | retained_tracker_plays, then=Value(True)),
-                default=Value(False),
+        {
+            (season, episode, group, completed)
+            for pk, season, episode, group, linked in Item.objects.filter(
+                pk__in=target_ids | retained_items
             )
-        )
-        .order_by()
-        .values_list("season_number", "episode_number", "identity_group", "completed")
-        .distinct()
+            .order_by()
+            .values_list(
+                "pk",
+                "season_number",
+                "episode_number",
+                identity_group_expression(viewer_id),
+                "floppy_identity__has_relationships",
+            )
+            if (completed := group in watched_groups or pk in retained_items) or linked
+        }
     )
     coordinates.sort(
         key=lambda row: (
@@ -380,7 +406,14 @@ def _find_watch_by_operation(actor, operation_id):
 
 
 def record_addressed_watch(
-    actor, identity, edition=None, *, played_at=None, operation_id=None, entry=None
+    actor,
+    identity,
+    edition=None,
+    *,
+    played_at=None,
+    undated=False,
+    operation_id=None,
+    entry=None,
 ):
     """Write a single watch at the selected edition, anchored to the original address."""
     if not getattr(actor, "is_authenticated", False) or not can_view_identity(
@@ -394,7 +427,11 @@ def record_addressed_watch(
             operation_id = UUID(str(operation_id))
         except (TypeError, ValueError) as exc:
             raise IdentityWatchError(WATCH_CONFLICT) from exc
-    at = played_at or timezone.now()
+    # No date means now, unless the caller says the date is not known. A movie
+    # without one is an ordinary entry, not a dated play.
+    if undated and (played_at or identity.kind == "movie"):
+        raise IdentityWatchError(INVALID_ENTRY)
+    at = None if undated else played_at or timezone.now()
     with addressed_watch_transaction(actor):
         if operation_id and (prior := _find_watch_by_operation(actor, operation_id)):
             if prior.addressed_identity_id != identity.pk or (

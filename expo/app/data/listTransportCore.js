@@ -1,4 +1,5 @@
 import { safeRedirectPath } from './authTransportCore.js';
+import { clockText } from './clockText.js';
 import { formatUserDate, loadDatePreferences } from './userDate.js';
 const listPath = listId => `/api/v1/lists/${encodeURIComponent(listId)}/`;
 const recommendationsPath = listId => `${listPath(listId)}recommendations/`;
@@ -124,6 +125,7 @@ function progressLabel(entry) {
     const rest = Math.round(minutes % 60);
     return `${hours ? `${hours}h${rest ? ` ${rest}m` : ''}` : `${rest}m`} played`;
   }
+  if (unit === 'seconds') return Number(progress) ? clockText(progress) : '';
   if (unit === 'plays') return `${progress} ${Number(progress) === 1 ? 'play' : 'plays'}`;
   if (unit === 'pages') return `${progress} pages`;
   if (unit === 'chapters') return `${progress} chapters`;
@@ -166,7 +168,7 @@ export function listItemsFromPayload(payload, offset = 0) {
       rank: entry.rank == null ? offset + index + 1 : Number(entry.rank) || offset + index + 1,
       cardShape: ['music', 'podcast'].includes(mediaType)
         ? 'square'
-        : ['game', 'video'].includes(mediaType) ? 'landscape' : 'poster',
+        : mediaType === 'video' ? 'landscape' : 'poster',
       image: { src: item.image || null, fallback: '', source: 'primary' },
       identity: {
         mediaType,

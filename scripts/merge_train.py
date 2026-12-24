@@ -8,16 +8,18 @@ after any merge every other waiting PR is behind and nothing updates it. This sc
 is the queue. It only ever does one thing to a PR: merge latest into its branch
 (GitHub's "Update branch"), which restarts that PR's own CI. GitHub's native
 auto-merge then lands whichever up-to-date PR goes green first. Nothing else is
-created, merged or pushed.
+created, merged or pushed, unless MERGE_TRAIN_GROUP is "true": then
+merge_train_groups.py also tests several PRs as one commit and lands them.
 
 PRs with auto-merge switched on (the owner's approval) run in two lanes:
 
-- normal: up to MERGE_TRAIN_DEPTH (default 3) PRs are refreshed and tested at the
+- normal: up to MERGE_TRAIN_DEPTH (default 2) PRs are refreshed and tested at the
   same time. A PR already running or green on the current latest never holds the
   others back. Free slots go to PRs that are already green on an older latest,
   earliest green first, then to the rest in approval order; a PR waiting longer
   than FAIRNESS_AFTER counts as ready so it cannot starve. A previously failed PR
-  is retried once per new latest, last.
+  is retried once per new latest, last. If lint fails again after a refresh that
+  changed nothing else, the next retry waits for LINT_RETRY_PAUSE.
 - migration: any PR that changes src/*/migrations/ (added, deleted or renamed, or
   a diff too large to inspect) is refreshed one at a time in approval order, as
   before, and has to pass migration-order against the latest it merges into.
@@ -62,18 +64,23 @@ HUNG_AFTER = timedelta(hours=2)  # a required check this old and still pending i
 # not merged is stuck on something else. Either would hold the queue forever.
 STALLED_AFTER = timedelta(minutes=30)
 FAIRNESS_AFTER = timedelta(hours=2)  # Bound bypasses of non-failing stale PRs.
+# Lint gives the same answer for the same code, so a refresh rarely turns it green,
+# and each one runs the whole suite again. It can: a fix on latest may be what the
+# PR needs. So a repeated lint failure slows the retries down and never ends them.
+LINT_RETRY_PAUSE = timedelta(hours=6)
+REFRESHED_BY = {"GitHub", "floppy-merge-train"}  # committers of the train's refreshes
 UNKNOWN_RETRIES = 3  # GitHub recalculates mergeability on request; ask again
 UNKNOWN_WAIT_SECONDS = 10
 ATTEMPT_MARKER = re.compile(r"<!-- merge-train-base:([0-9a-f]{40})(?::(refused))? -->")
 MIGRATION_PATH = re.compile(r"^src/[^/]+/migrations/")
 COMPARE_FILE_LIMIT = 300  # GitHub's compare API lists at most this many files
-DEFAULT_DEPTH = 3
+DEFAULT_DEPTH = 2
 NORMAL, MIGRATION = "normal", "migration"
 UI = "ui"
-UI_INPUTS = ("frontend/", "src/static/ui/", "package.json", "package-lock.json", "scripts/build_ui.mjs", ".npmrc")
+UI_BUNDLES = "src/static/ui/"  # built, no longer committed; older branches still have files here
 UI_MARKER = re.compile(r"<!-- merge-train-ui-v2:([0-9a-f]{40}):([0-9a-f]{40}):(started|failed) -->")
 OLD_UI_MARKER = re.compile(r"<!-- merge-train-ui:([0-9a-f]{40}):([0-9a-f]{40}):(started|failed) -->")
-UI_ATTEMPT_TIMEOUT = timedelta(minutes=30)  # a "started" refresh this old counts as failed
+UI_ATTEMPT_TIMEOUT = timedelta(minutes=30)  # a "started" cleanup this old was cut short; try again
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 QUERY = """
@@ -84,6 +91,7 @@ query($owner: String!, $name: String!) {
       nodes {
         id
         number
+        title
         body
         headRefName
         author { login }
@@ -96,7 +104,7 @@ query($owner: String!, $name: String!) {
         headRefOid
         comments(last: 20) { nodes { body createdAt author { login } } }
         autoMergeRequest { enabledAt }
-        commits(last: 1) { nodes { commit { committedDate statusCheckRollup { contexts(first: 100) {
+        commits(last: 2) { nodes { commit { committedDate committer { name } parents { totalCount } statusCheckRollup { contexts(first: 100) {
           nodes { ... on CheckRun { name status conclusion startedAt completedAt } }
         } } } } }
       }
@@ -107,12 +115,16 @@ query($owner: String!, $name: String!) {
 
 
 def _commit(pr: dict) -> dict:
-    return pr["commits"]["nodes"][0]["commit"]
+    return pr["commits"]["nodes"][-1]["commit"]
+
+
+def _commit_checks(commit: dict, names: set[str]) -> list[dict]:
+    rollup = commit["statusCheckRollup"] or {"contexts": {"nodes": []}}
+    return [c for c in rollup["contexts"]["nodes"] if c.get("name") in names]
 
 
 def _checks(pr: dict, names: set[str]) -> list[dict]:
-    rollup = _commit(pr)["statusCheckRollup"] or {"contexts": {"nodes": []}}
-    return [c for c in rollup["contexts"]["nodes"] if c.get("name") in names]
+    return _commit_checks(_commit(pr), names)
 
 
 def _time(value: str) -> datetime:
@@ -145,6 +157,29 @@ def _old_non_migration_failure(pr: dict) -> bool:
     return bool(failures) and all(
         check.get("completedAt") and _time(check["completedAt"]) < _time(latest_date)
         for check in failures
+    )
+
+
+def _lint_failed_again(pr: dict, now: datetime) -> bool:
+    """Report whether lint failed on the head and, before that refresh, too.
+
+    Only while the pause lasts, and only when the head is a refresh: a commit from
+    the author may hold the fix, so it always gets its retry.
+    """
+    commits = [node["commit"] for node in pr["commits"]["nodes"]]
+    if len(commits) < 2:  # noqa: PLR2004
+        return False
+    before, head = commits[-2:]
+    refreshed = (
+        (head.get("parents") or {}).get("totalCount") == 2  # noqa: PLR2004
+        and (head.get("committer") or {}).get("name") in REFRESHED_BY
+    )
+    failed = [
+        [c for c in _commit_checks(commit, {"lint"}) if c["conclusion"] in {"FAILURE", "TIMED_OUT"}]
+        for commit in (before, head)
+    ]
+    return refreshed and all(failed) and any(
+        c["completedAt"] and now - _time(c["completedAt"]) < LINT_RETRY_PAUSE for c in failed[1]
     )
 
 
@@ -189,12 +224,12 @@ def judge(pr: dict, behind: int | None, now: datetime) -> tuple[str, str]:
     """Return (verdict, reason) for one queued PR: 'update', 'wait' or 'skip'."""
     conflicted = pr["mergeStateStatus"] == "DIRTY" or pr["mergeable"] == "CONFLICTING"
     if pr.get("_ui_candidate") and pr.get("_ui_state") == "failed":
-        return "skip", "UI bundle refresh failed; push a new commit to retry"
+        return "skip", "UI bundle cleanup failed; push a new commit to retry"
     if pr.get("_ui_state") == "started" and behind != 0:
-        return "wait", "UI bundle refresh is running"
+        return "wait", "UI bundle cleanup is running"
     if conflicted and pr.get("_ui_candidate"):
         pr["_route"] = UI
-        return "update", "merge conflict with latest; trying a UI bundle rebuild"
+        return "update", "merge conflict with latest; taking out the built UI bundles"
     if conflicted:
         return "skip", "merge conflict with latest; its author has to resolve it"
     if any(
@@ -212,6 +247,12 @@ def judge(pr: dict, behind: int | None, now: datetime) -> tuple[str, str]:
         # happened, so it does not use up the one retry for this base.
         if marker and marker[0] == latest_oid and marker[1] != "refused":
             return "skip", "branch refresh already attempted for this base; failed checks still need attention"
+        if _lint_failed_again(pr, now):
+            hours = LINT_RETRY_PAUSE // timedelta(hours=1)
+            return "skip", (
+                "check 'lint' failed again after a refresh; its author has to fix it "
+                f"(a new commit is retried at once, otherwise {hours} hours after the failure)"
+            )
         if pr.get("_ui_candidate"):
             pr["_route"] = UI
         return "update", f"required check failed before latest advanced; refreshing {behind} commits"
@@ -228,7 +269,7 @@ def judge(pr: dict, behind: int | None, now: datetime) -> tuple[str, str]:
         )
     if pr.get("_ui_candidate"):
         pr["_route"] = UI
-        return "update", f"{behind} commits behind latest; UI bundles need a rebuild"
+        return "update", f"{behind} commits behind latest; it still has built UI bundles to take out"
     return "update", f"{behind} commits behind latest"
 
 
@@ -251,14 +292,16 @@ class Plan:
 def _ready_at(pr: dict, now: datetime) -> datetime | None:
     """Return when this PR counts as ready, or None while it is not.
 
-    Ready means green on all required checks, or approved for longer than
-    FAIRNESS_AFTER (so an unproven PR cannot starve).
+    A PR approved for longer than FAIRNESS_AFTER counts from its approval, green or
+    not. A green PR's check times move forward with every retest, so ranking it by
+    them would send it to the back each time another PR overtakes it. Before that,
+    ready means green on all required checks.
     """
-    if _all_required_passed(pr):
-        return max(_time(c["completedAt"]) for c in _checks(pr, REQUIRED_CHECKS))
     enabled = _time(pr["autoMergeRequest"]["enabledAt"])
     if now - enabled >= FAIRNESS_AFTER:
         return enabled
+    if _all_required_passed(pr):
+        return max(_time(c["completedAt"]) for c in _checks(pr, REQUIRED_CHECKS))
     return None
 
 
@@ -424,14 +467,14 @@ def _report(lines: list[str], problem: bool) -> None:
 
 
 def _touches_ui(paths: list[str]) -> bool:
-    return any(path == i or (i.endswith("/") and path.startswith(i)) for path in paths for i in UI_INPUTS)
+    return any(path.startswith(UI_BUNDLES) for path in paths)
 
 
 def _changed_files(owner: str, name: str, base: str, head: str) -> list[str] | None:
     """Files changed from base to head (renames count both names); None if unknown.
 
     A diff GitHub truncates is treated as touching everything, which only costs a
-    rebuild that finds nothing to do.
+    cleanup that finds nothing to do.
     """
     try:
         data = json.loads(
@@ -445,7 +488,7 @@ def _changed_files(owner: str, name: str, base: str, head: str) -> list[str] | N
     except (subprocess.CalledProcessError, ValueError, KeyError, TypeError):
         return None
     if data.get("count", 0) >= COMPARE_FILE_LIMIT:
-        return [UI_INPUTS[0]]
+        return [UI_BUNDLES]
     return data.get("files") or []
 
 
@@ -469,20 +512,22 @@ def _ui_comment(pr: dict, owner: str) -> dict | None:
 def _ui_state(pr: dict, owner: str, now: datetime) -> str | None:
     """Return "started" or "failed" for a refresh already tried on this head and latest.
 
-    A failure parks this head even when latest moves. Old-format failures are
-    retried once with the fixed fetch strategy. Only the owner's status counts.
+    A failure parks this head even when latest moves. An attempt that never reported
+    a result says nothing about the branch, so it is tried again after a while.
+    Old-format failures are retried once. Only the owner's status counts.
     """
     comment = _ui_comment(pr, owner)
     match = UI_MARKER.search(comment.get("body") or "") if comment else None
     if not match or match.group(1) != pr["headRefOid"]:
         return None
-    if match.group(3) == "failed" or now - _time(comment.get("updatedAt") or comment["createdAt"]) >= UI_ATTEMPT_TIMEOUT:
+    if match.group(3) == "failed":
         return "failed"
-    return "started"
+    age = now - _time(comment.get("updatedAt") or comment["createdAt"])
+    return "started" if age < UI_ATTEMPT_TIMEOUT else None
 
 
 def _ui_candidate(owner: str, name: str, latest: str, pr: dict, behind: int | None) -> bool:
-    """Whether this PR should be refreshed by the UI bundle rebuild instead of the API."""
+    """Whether this PR still has committed UI bundles, which conflict with latest."""
     if (
         pr["isDraft"]
         or pr["isCrossRepository"]
@@ -491,19 +536,14 @@ def _ui_candidate(owner: str, name: str, latest: str, pr: dict, behind: int | No
     ):
         return False
     own = _changed_files(owner, name, latest, pr["headRefOid"])
-    if own is None or not _touches_ui(own):
-        return False
-    if pr["mergeStateStatus"] == "DIRTY" or pr["mergeable"] == "CONFLICTING":
-        return True
-    theirs = _changed_files(owner, name, pr["headRefOid"], latest)
-    return theirs is None or _touches_ui(theirs)
+    return own is not None and _touches_ui(own)
 
 
 def _post_started(owner: str, name: str, pr: dict) -> str:
     """Record that a refresh was requested; return the comment id for the publisher."""
     body = (
         f"<!-- merge-train-ui-v2:{pr['headRefOid']}:{pr['_latest_oid']}:started -->\n"
-        "The merge train is rebuilding the UI bundles for this branch."
+        "The merge train is taking the built UI bundles out of this branch."
     )
     comment = _ui_comment(pr, owner)
     endpoint = (f"repos/{owner}/{name}/issues/comments/{comment['databaseId']}" if comment
@@ -517,7 +557,7 @@ def _post_started(owner: str, name: str, pr: dict) -> str:
 
 
 def _write_ui_output(requests: list[dict]) -> None:
-    """Hand the refresh requests to the build and publish jobs (workflow output)."""
+    """Hand the refresh requests to the publish job (workflow output)."""
     path = os.environ.get("GITHUB_OUTPUT")
     if path:
         with Path(path).open("a", encoding="utf-8") as handle:
@@ -529,6 +569,26 @@ def _depth() -> int:
         return max(1, min(10, int(os.environ.get("MERGE_TRAIN_DEPTH") or DEFAULT_DEPTH)))
     except ValueError:
         return DEFAULT_DEPTH
+
+
+def _group_step(repo: tuple[str, str], prs: list[dict], latest: str, result: Plan, now: datetime, *, dry_run: bool):
+    """Run the group step when MERGE_TRAIN_GROUP asks for it; None when it is off.
+
+    "true" switches it on, "dry-run" only reports what it would do.
+    """
+    mode = os.environ.get("MERGE_TRAIN_GROUP")
+    if mode not in {"true", "dry-run"}:
+        return None
+    import merge_train_groups  # noqa: PLC0415 (never loaded while it is off)
+
+    outcome = merge_train_groups.step(
+        sys.modules[__name__], repo, prs, latest, result, now,
+        dry_run=dry_run or mode == "dry-run",
+        limit=merge_train_groups.size(os.environ.get("MERGE_TRAIN_GROUP_SIZE")),
+    )
+    if mode == "dry-run":  # reporting must not change what the train does
+        outcome.hold = outcome.problem = False
+    return outcome
 
 
 class UpdateError(Exception):
@@ -562,14 +622,14 @@ def main(argv: list[str]) -> int:
     dry_run = "--dry-run" in argv
     owner, name = os.environ["GH_REPO"].split("/")
     prs, latest = _fetch(owner, name)
-    # Ignore CI events for unrelated or superseded PR heads.
+    # GitHub keeps one waiting run and drops the one it replaces, so this run may
+    # stand in for a push to latest. It always plans, whatever woke it. A run woken
+    # by some other PR only stays green when the queue is stuck, to avoid repeats.
     ci_head = os.environ.get("CI_HEAD")
-    if ci_head and not any(
+    unrelated = bool(ci_head) and not any(
         p["headRefOid"] == ci_head and not p["isDraft"] and p["autoMergeRequest"]
         for p in prs
-    ):
-        _report(["CI event is not on a current approved PR head; ignored"], False)
-        return 0
+    )
     for _ in range(UNKNOWN_RETRIES):
         if not unsettled(prs):
             break
@@ -594,6 +654,13 @@ def main(argv: list[str]) -> int:
                     p["_ui_state"] = _ui_state(p, owner, now)
     result = plan(prs, behind, migrating, now, _depth())
     lines = list(result.notes)
+    group = _group_step((owner, name), prs, latest, result, now, dry_run=dry_run)
+    if group:
+        lines += group.lines
+        if group.hold:
+            _write_ui_output([])
+            _report(lines, group.problem)
+            return 1 if group.problem else 0
     updated = 0
     errors = False
     ui_requests: list[dict] = []
@@ -605,7 +672,7 @@ def main(argv: list[str]) -> int:
                 lines.append(f"#{number} waiting for a free {lane} slot ({pr['_reason']})")
                 continue
             if dry_run and pr.get("_route") == UI:
-                lines.append(f"dry run: would rebuild UI bundles for #{number} ({lane} lane): {pr['_reason']}")
+                lines.append(f"dry run: would take the UI bundles out of #{number} ({lane} lane): {pr['_reason']}")
                 free -= 1
                 updated += 1
                 continue
@@ -633,7 +700,7 @@ def main(argv: list[str]) -> int:
                         "started_comment": comment_id,
                     }
                 )
-                lines.append(f"#{number} UI bundle rebuild requested ({lane} lane): {pr['_reason']}")
+                lines.append(f"#{number} UI bundle cleanup requested ({lane} lane): {pr['_reason']}")
                 free -= 1
                 updated += 1
                 continue
@@ -652,7 +719,7 @@ def main(argv: list[str]) -> int:
     _write_ui_output(ui_requests)
     advancing = bool(updated or result.in_flight)
     stuck = bool(result.queued) and not advancing and not result.manual_only
-    problem = errors or stuck
+    problem = errors or (stuck and not unrelated)
     _report(lines or ["queue empty"], problem)
     return 1 if problem else 0
 

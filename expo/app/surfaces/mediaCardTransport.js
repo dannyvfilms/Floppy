@@ -4,6 +4,7 @@ import { getActiveAuthSession } from '../data/authSession.js';
 import { detailEndpoint } from './detailIdentity.mjs';
 import { EDITION_REQUIRED_MESSAGE, resolveFloppyActionPath } from '../../../frontend/ui/floppyIdentity.js';
 import { criteriaBody } from '../../../frontend/ui/ratingScaleModel.js';
+import { createWatchTogether } from '../../../frontend/ui/watchTogetherApi.js';
 
 export { mediaPath };
 
@@ -233,7 +234,7 @@ function trackFields(identity, detail, consumption, withTime = false, scaleMax =
   }
   if (DATE_TYPES.has(mediaType)) {
     // The release date and runtime feed the Release Date, Start Now and Just Finished presets.
-    const meta = (detail && detail.media_metadata) || {};
+    const meta = { ...(detail && detail.media_metadata), ...(detail && detail.details) };
     const release = typeof meta.release_date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(meta.release_date) ? meta.release_date.slice(0, 10) : '';
     const minutes = runtimeMinutes(meta.runtime ?? (detail && detail.runtime));
     const presetData = { suggestionDate: release, runtimeMinutes: minutes || '' };
@@ -252,7 +253,7 @@ function metadataFields(detail) {
     ['Media type', detail.media_type || (detail.media_metadata && detail.media_metadata.media_type)],
     ['Provider', detail.source || (detail.media_metadata && detail.media_metadata.source)],
     ['Provider id', detail.media_id],
-    ['Release', detail.media_metadata && detail.media_metadata.release_date],
+    ['Release', String((detail.details && detail.details.release_date) || (detail.media_metadata && detail.media_metadata.release_date) || '').slice(0, 10)],
     ['Genres', Array.isArray(detail.genres) ? detail.genres.join(', ') : detail.genres],
     ['Provider score', detail.score == null ? '' : String(detail.score)],
   ];
@@ -345,11 +346,26 @@ async function loadMetadataTab(identity) {
     request(`${mediaPath(identity)}/`),
     request(identityDetailPath(identity)).catch(() => null),
   ]);
+  const itemId = detail.id || null;
+  let editorFields = [];
+  let lockable = false;
+  if (itemId) {
+    try {
+      const projection = await request(`/api/v1/metadata/items/${encodeURIComponent(itemId)}/`);
+      editorFields = (projection && projection.editor && projection.editor.fields) || [];
+      lockable = Boolean(projection && projection.editor && projection.editor.lockable);
+    } catch {
+      editorFields = [];
+    }
+  }
   return {
     fields: metadataFields(detail),
     imageUrl: detail.image || '',
-    itemId: detail.id || null,
+    itemId,
     canEditArtwork: Boolean(detail.tracked && detail.id),
+    canEditMetadata: Boolean(itemId && editorFields.length),
+    editorFields,
+    lockable,
     floppy: full ? floppyModel(full, getActiveAuthSession()?.serverUrl) : null,
   };
 }
@@ -376,19 +392,18 @@ async function loadDiscoverTab(identity, detail) {
   return { hidden: Boolean(entry), itemId: itemId || null, canToggle: Boolean(itemId) };
 }
 
-function todayText(withTime = false) {
-  return withTime ? dateText(new Date().toISOString(), true) : new Date().toISOString().slice(0, 10);
-}
-
-function variantFields(identity, consumption, withTime = false) {
+function variantFields(identity) {
   const podcast = identity.mediaType === 'podcast';
+  const episode = mediaCardVariant(identity) === 'episode';
   return [
-    ...(mediaCardVariant(identity) === 'episode' ? [field('start_date', 'Start date', 'date', dateText(consumption?.start_date, withTime))] : []),
+    ...(episode ? [field('start_date', 'Start date', 'date', '')] : []),
     field(
     'end_date',
-    mediaCardVariant(identity) === 'episode' ? 'Watch date' : (podcast ? 'Play date' : 'Listen date'),
+    episode ? 'Watch date' : (podcast ? 'Play date' : 'Listen date'),
     'date',
-    dateText(consumption && consumption.end_date, withTime) || todayText(withTime),
+    // Every save here adds a play, so the form opens on Just finished, never on an earlier play's dates.
+    '',
+    { required: !episode },
   )];
 }
 
@@ -413,17 +428,18 @@ export function reviewLink(path) {
   return `${String(base).replace(/\/$/, '')}${path}`;
 }
 
-function variantModel(identity, detail, consumption, withTime = false) {
+function variantModel(identity, detail, withTime = false) {
   const variant = mediaCardVariant(identity);
   const podcast = identity.mediaType === 'podcast';
   return {
     mediaType: identity.mediaType,
     variant,
+    isNew: true,
     title: (detail && detail.title) || identity.title || '',
     subtitle: identity.subtitle || '',
     action: variant === 'episode' ? episodeActionPath(identity, 'watch') : '',
     deleteAction: variant === 'episode' ? episodeActionPath(identity, 'watch') : '',
-    fields: variantFields(identity, consumption, withTime),
+    fields: variantFields(identity),
     notes: null,
     submitLabel: variant === 'episode' ? 'Add watch' : (podcast ? 'Add play' : 'Add listen'),
     deleteLabel: variant === 'episode' ? 'Unwatch' : 'Delete',
@@ -440,18 +456,17 @@ export async function loadTrack(identity, { trackTime = false, fresh = false } =
   if (needsVariant(identity)) {
     if (mediaCardVariant(identity) === 'episode') {
       const state = await request(`${mediaPath(identity)}/state/`);
-      const consumption = currentConsumption(state);
       return {
         tracked: Boolean(state.tracked),
         title: (state.media && state.media.title) || identity.title || '',
-        model: variantModel(identity, state.media, consumption, trackTime),
+        model: { ...variantModel(identity, state.media, trackTime), people: await loadPeople(identity) },
         tabs: [],
       };
     }
     return {
       tracked: false,
       title: identity.title || '',
-      model: variantModel(identity, null, null, trackTime),
+      model: variantModel(identity, null, trackTime),
       tabs: [],
     };
   }
@@ -463,7 +478,10 @@ export async function loadTrack(identity, { trackTime = false, fresh = false } =
     : currentConsumption(state);
   const prefs = await request('/api/v1/user/preferences/').catch(() => null);
   const tracked = Boolean(state.tracked) && !fresh;
-  const loaded = await loadTrackTabs(identity, detail);
+  const [loaded, people] = await Promise.all([
+    loadTrackTabs(identity, detail),
+    loadPeople(identity, tracked ? entryOf(consumption) : null),
+  ]);
   const title = (detail && detail.title) || (state.media && state.media.title) || identity.title || '';
   return {
     tracked,
@@ -471,6 +489,9 @@ export async function loadTrack(identity, { trackTime = false, fresh = false } =
     model: {
       mediaType: identity.mediaType,
       instanceId: identity.instanceId ?? null,
+      isNew: !tracked,
+      entry: tracked ? entryOf(consumption) : null,
+      people,
       title,
       subtitle: identity.subtitle || '',
       action: `${mediaPath(identity)}/`,
@@ -613,7 +634,42 @@ function trackBody(model, values) {
   return body;
 }
 
+const together = createWatchTogether(request);
+export const searchPeople = together.search;
+
+// The server's own name for the entry a save returned, so a movie and its play are never confused.
+function entryOf(saved) {
+  if (saved?.play_id) return { type: saved.play_type, id: saved.play_id };
+  if (!saved?.consumption_id) return null;
+  // Adding an entry answers with the title itself, which has no entry_type.
+  const type = saved.entry_type || saved.item?.media_type;
+  return type ? { type, id: saved.consumption_id } : null;
+}
+
+// The With row: null when nobody else has an account here, or when it cannot be loaded.
+async function loadPeople(identity, entry = null) {
+  if (['music', 'podcast'].includes(identity.mediaType)) return null;
+  try {
+    const [others, selected] = await Promise.all([together.search(''), entry ? together.entryPeople(entry) : []]);
+    return others.length || selected.length ? { selected } : null;
+  } catch { return null; }
+}
+
 export async function saveTrack(identity, model, values, tracked) {
+  const saved = await saveEntry(identity, model, values, tracked);
+  const people = values.watched_with || [];
+  const before = tracked ? model?.people?.selected || [] : [];
+  if (!model?.people || people.map(person => person.id).join() === before.map(person => person.id).join()) return { tracked: true };
+  const entry = entryOf(saved) || (tracked ? model.entry : null);
+  // The entry is saved by now, so a failure here must not read as if nothing was.
+  try {
+    if (!entry) throw new Error('No entry');
+    await together.shareEntry(entry, people);
+  } catch { throw new Error('Saved, but the people in With could not be added. Open the entry and try again.'); }
+  return { tracked: true };
+}
+
+async function saveEntry(identity, model, values, tracked) {
   const floppy = model?.floppy;
   const newDatedWatch = !tracked && values.status === 'Completed' && Boolean(values.end_date);
   if (floppy && (model.variant === 'episode' || newDatedWatch)) {
@@ -625,20 +681,18 @@ export async function saveTrack(identity, model, values, tracked) {
     const data = trackBody(model, values);
     const entry = Object.fromEntries(['start_date', 'score', 'criteria', 'score_is_manual', 'notes', 'entry_source', 'progress']
       .filter(key => data[key] != null).map(key => [key, data[key]]));
-    await request(path, { method: 'POST', body: {
-      ...(data.end_date ? { played_at: data.end_date } : {}),
+    return request(path, { method: 'POST', body: {
+      ...(data.end_date ? { played_at: data.end_date } : { undated: true }),
       ...(values.floppy_edition ? { edition: values.floppy_edition } : {}),
       ...(model.variant !== 'episode' ? { entry } : {}),
       operation_id: floppy.watch_operation_id,
     } });
-    return { tracked: true };
   }
   if (model && model.variant === 'episode') {
-    await request(episodeActionPath(identity, 'watch'), {
+    return request(episodeActionPath(identity, 'watch'), {
       method: 'POST',
-      body: { start_date: values.start_date ? trackDate(values.start_date) : null, end_date: trackDate(values.end_date), library_media_type: identity.libraryMediaType || '', ...(values.status ? { status: values.status } : {}) },
+      body: { start_date: values.start_date ? trackDate(values.start_date) : null, end_date: trackDate(values.end_date), undated: !values.end_date, library_media_type: identity.libraryMediaType || '', ...(values.status ? { status: values.status } : {}) },
     });
-    return { tracked: true };
   }
   if (model && model.variant === 'song') {
     if (identity.mediaType === 'podcast') {
@@ -662,19 +716,18 @@ export async function saveTrack(identity, model, values, tracked) {
         },
       });
     }
-    return { tracked: true };
+    return null;
   }
   const body = trackBody(model, values);
   if (tracked) {
     const path = trackingPath(identity);
-    await request(path, { method: 'PATCH', body });
-    return { tracked: true };
+    return request(path, { method: 'PATCH', body });
   }
   // A new entry is created first; its criteria are then saved onto it (the create route takes a flat score).
   const { criteria, score_is_manual: manual, ...created } = body;
   const hasCriteria = criteria && (manual || Object.values(criteria).some(value => value !== null));
   if (hasCriteria && manual) created.score = body.score;
-  await request(`/api/v1/media/${encodeURIComponent(identity.mediaType)}/`, {
+  const saved = await request(`/api/v1/media/${encodeURIComponent(identity.mediaType)}/`, {
     method: 'POST',
     body: {
       source: identity.source,
@@ -684,7 +737,7 @@ export async function saveTrack(identity, model, values, tracked) {
     },
   });
   if (hasCriteria) await request(`${mediaPath(identity)}/`, { method: 'PATCH', body: { criteria, score_is_manual: manual, ...(manual ? { score: body.score } : {}) } });
-  return { tracked: true };
+  return saved;
 }
 
 /**
@@ -727,6 +780,12 @@ export async function createTag(name) {
 
 export async function saveArtwork(identity, imageUrl) {
   await request(`${mediaPath(identity)}/`, { method: 'PATCH', body: { image_url: imageUrl } });
+}
+
+export async function saveItemMetadata(itemId, values) {
+  await request(`/api/v1/metadata/items/${encodeURIComponent(itemId)}/`, {
+    method: 'PATCH', body: values,
+  });
 }
 
 /** Saves a custom rating scale's criterion values (and manual override) onto an entry. */

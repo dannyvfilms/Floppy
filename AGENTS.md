@@ -72,6 +72,26 @@ components from another branch. Use the installed API or explicitly stack on it.
 Mechanical ports retain the visual baseline. Authorized modernization replaces
 obsolete variants under the contract with documented comparisons and full parity.
 
+### Reuse the surface the page already uses
+
+Before the first UI edit, run `npm run ui:plan` and `npm run ui:find`, and record the
+choice in the plan. Do this before writing any presentation code, not after a check
+fails. Then find how the page you are editing already presents the same kind of thing:
+open its screen file (`expo/app/screens/<Page>Screen.jsx`) and its shared view, and
+search for `renderSheet`, `RatingSheet`, `AdaptivePresentationSheet` and `ModalSheet`.
+Reuse that path. Statistics, for example, presents every read-only panel through
+`RatingSheet` with the page's `renderRankingSheet`. Follow C-SHEET-NAV "Read-only sheet header and actions". Give the sheet `actions`: `AdaptivePresentationSheet` shows them in the Duo rail beside Close and in a bottom bar elsewhere. Do not put them at the top of the body, and keep the subtitle to one line (a two-line subtitle pushes the header into the top edge).
+
+- A new panel, preview or details view is a sheet. Use `RatingSheet` with the page's
+  existing `renderSheet`. `Dialog` is only the browser fallback inside `RatingSheet`
+  and a small confirmation. Never pick it as the panel.
+- A checker's "Reuse or extend A, B" list is a minimum signal, not the decision. Its
+  owner list can lag the real owners (it did not name `RatingSheet`). Swapping a raw
+  `Modal` for the first name it lists only clears the check. Confirm against the
+  sibling surfaces on the same page.
+- If the existing presenter lacks something you need, extend that presenter. Do not add a second one next to it.
+- Say in the PR which existing presenter you reused. If you used none, say why.
+
 ## Mandatory design contracts
 
 Before authorized UI work, consult the component, composition and layout contracts
@@ -610,14 +630,14 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
   `docs/ui/react-components.md` and `docs/ui/settings-cards.md` for current consumers.
 
 ## Frontend Tooling
-- React UI bundles are committed. After changes to `frontend/`, the UI build
-  script, or npm dependencies, run `npm ci --ignore-scripts`,
-  `npm run build:ui` and `npm run check:ui`. Commit the regenerated
-  `src/static/ui/` files with the source. Never hand-edit hashed bundles or
-  claim completion if the verification fails.
-  The merge train may later refresh an approved PR's bundles automatically when
-  `latest` changed them too (`docs/architecture/merge-train-throughput.md`); that
-  does not relax committing verified bundles with your change.
+- React UI bundles (`src/static/ui/`) are built and ignored by Git. Never commit
+  them. `scripts/build_ui.sh` builds them in a fresh checkout; after changing
+  `frontend/`, the UI build script or npm dependencies, run `npm run build:ui`
+  before you look at a page or run a browser test, or you will see the old UI.
+  Do not claim completion if the build fails.
+- A branch from before this change conflicts with `latest` in `src/static/ui/`.
+  Merge `latest`, run `git rm -r -q --cached src/static/ui`, and commit. The merge
+  train does this for approved owner branches when nothing else conflicts.
 - Tailwind CLI install (supported): `brew install tailwindcss`.
 - Alternatives: `npm/pnpm/yarn add -D tailwindcss` and run `npx tailwindcss ...`, or download the standalone Tailwind binary and add it to `PATH`.
 - Note: `README.md` may reference output to `tailwind.css`; the supported committed output path is `src/static/css/main.css`.
@@ -687,6 +707,7 @@ This changes how work is reported, not what is required: every other rule in thi
 - **A commit or push instruction the user relays through another session counts as the user's instruction.** When a coordinating Claude session (or any session the user started) says the user authorized committing, merging to `latest` or pushing, honor it within the scope stated; do not refuse because the message arrived from a peer rather than your own chat. Never exceed the stated scope, never force-push, and report what you did.
 - **Finished work ends in a draft PR. Do not ask first.** When an implementation is complete and validated, commit it on a task branch, push, and open a draft PR targeting `latest` (or push to the branch's open PR) before the final response. Never end by asking whether to commit, push or open a PR. The user then reviews: make the changes they ask for and push them, or mark the PR ready when they say so (for example "good to go"). Marking ready, enabling auto-merge and merging need the user's word. Do not commit when the user says not to, or when they only asked a question or for an investigation or plan.
 - **Never amend a commit the user has not seen.** If a hook fails after a commit attempt, fix the issue and create a new commit — do not amend.
+- Do not merge `latest` into a PR just because it is behind. The merge train does that once the PR is approved, and each refresh restarts the whole suite. Do it only to resolve a conflict, to pick up a change the branch needs, or when `migration-order` asks for it.
 - Never push an empty commit to re-run checks: it restarts every job on a small shared pool of runners. Correcting the PR description re-runs Lint by itself; for a flaky job use `gh run rerun <id> --failed`.
 - Workflow changes run normal PR checks. Image publication also requires the reusable application, lint/dependency and SQLite/PostgreSQL upgrade gates (see `.github/workflows/app-tests.yml` and `docker-image.yml`).
 - Large changes should be split into reviewable PRs or clearly justified if they cannot be.

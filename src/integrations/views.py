@@ -1016,13 +1016,16 @@ def plex_callback(request):
         defaults["server_name"] = sections[0].get("server_name")
         defaults["machine_identifier"] = sections[0].get("machine_identifier")
 
-    _run_with_lock_retry(
+    previous = PlexAccount.objects.filter(user=request.user).first()
+    plex_account, _ = _run_with_lock_retry(
         "connect Plex",
         lambda: PlexAccount.objects.update_or_create(
             user=request.user,
             defaults=defaults,
         ),
     )
+    if previous:
+        plex_account.follow_server_addresses(previous.sections)
 
     account_username = account.get("username") or "your Plex account"
     messages.success(request, f"Connected to Plex as {account_username}.")
@@ -3852,7 +3855,7 @@ def pocketcasts_connect(request):
             ) is not False:
                 messages.success(
                     request,
-                    "Connected to Pocket Casts successfully. Initial import queued. Recurring imports will run every 2 hours.",
+                    "Connected to Pocket Casts successfully. Initial import queued. Listening is checked every 15 minutes.",
                 )
         else:
             messages.success(request, "Connected to Pocket Casts successfully.")
@@ -4321,7 +4324,7 @@ def import_pocketcasts(request):
         if queued is not False:
             messages.info(
                 request,
-                "The task to import media from Pocket Casts has been queued. Recurring imports will run every 2 hours.",
+                "The task to import media from Pocket Casts has been queued. Listening is checked every 15 minutes.",
             )
 
         # Set up 2-hour recurring schedule

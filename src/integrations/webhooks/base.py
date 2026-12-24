@@ -1,6 +1,7 @@
 import hashlib
 import logging
 import re
+import unicodedata
 from datetime import UTC, datetime
 from http import HTTPStatus
 
@@ -1275,8 +1276,17 @@ class BaseWebhookProcessor:
         """Normalize series titles for loose webhook-vs-TMDB comparisons."""
         if not title:
             return None
-        title_str = str(title)[:500]
-        return re.sub(r"\s*\(\d{4}\)$", "", title_str).strip().casefold()
+        # NFKC so "Ranma \u00bd" and "Ranma1/2" compare equal (#2525).
+        title_str = unicodedata.normalize("NFKC", str(title)[:500]).strip()
+        title_str = re.sub(r"\s*\(\d{4}\)$", "", title_str).strip().casefold()
+        # Providers also disagree on spacing and punctuation. NFKC turns a
+        # vulgar fraction's slash into U+2044, which is a symbol, not punctuation.
+        compact = "".join(
+            char
+            for char in title_str
+            if char != "\u2044" and unicodedata.category(char)[0] not in "PZ"
+        )
+        return compact or title_str
 
     def _remember_tvdb_override(self, media_id, ids):
         """Persist a preferred TVDB ID for a resolved TMDB show when available."""

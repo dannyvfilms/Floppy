@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from '../../../frontend/ui/Button';
+import { ActivityTimeline } from '../../../frontend/ui/ActivityTimeline';
 import { HistoryActivityCalendar } from '../../../frontend/ui/HistoryFeed';
 import { MediaCard } from '../../../frontend/ui/MediaCard';
 import WindowedRail from './WindowedRail';
@@ -15,6 +16,7 @@ import { renderMonthYearWheels, renderNumberWheel, renderTimeWheels } from './Tr
 import { ListsForm } from '../../../frontend/ui/ListsFormView';
 import { getActiveAuthSession } from '../data/authSession';
 import { subscribePlaybackChanges } from '../data/playbackTransport';
+import { SheetBodyScrollView } from '../components/SheetHost';
 import { AdaptivePresentationSheet, renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { TrackPresentation } from './TrackPresentation';
 import { withIdentityFooter } from './TrackIdentityFooter';
@@ -109,10 +111,11 @@ import {
   loadEpisodeRuntime,
   loadTrackTabs,
   saveArtwork,
+  saveItemMetadata,
   saveCriteria,
   saveFavorite,
   saveScore,
-  saveTrack,
+  saveTrack, searchPeople,
   setDiscoverHidden,
   setTags,
   toggleList,
@@ -160,13 +163,6 @@ export const detailPagePalette = {
   placeholder: themePalette.surfaceStrong,
   mediaCard: mediaCardPalette,
   rating: { ...ratingPalette, focusStyle: {} },
-  button: {
-    primary: { background: themePalette.accentStrong, pressed: themePalette.accent, hovered: themePalette.accent, text: accentContrast, border: themePalette.accentStrong },
-    surface: { background: themePalette.surfaceStrong, pressed: themePalette.surfaceMuted, hovered: themePalette.surfaceMuted, text: themePalette.text, border: themePalette.border },
-    'danger-solid': { background: themePalette.danger, pressed: themePalette.danger, hovered: themePalette.danger, text: accentContrast, border: themePalette.danger },
-    'ghost-danger': { background: 'transparent', pressed: themePalette.surfaceStrong, hovered: themePalette.surfaceStrong, text: themePalette.danger, border: 'transparent' },
-    radius: 8,
-  },
 };
 
 const palette = detailPagePalette;
@@ -266,6 +262,7 @@ function PlaysDialog({ open, identity, entries, onRemove, onClose }) {
   const [timeline, setTimeline] = useState({ status: 'idle', days: [], multiple: false });
   const [activity, setActivity] = useState(null);
   const [selectedDay, setSelectedDay] = useState('');
+  const [removing, setRemoving] = useState(null);
   useEffect(() => {
     if (!open || !identity) return undefined;
     let cancelled = false;
@@ -278,31 +275,27 @@ function PlaysDialog({ open, identity, entries, onRemove, onClose }) {
       .catch(() => { if (!cancelled) setTimeline({ status: 'error', days: [], multiple: false }); });
     return () => { cancelled = true; };
   }, [open, identity, entries.length]);
-  return <MediaCardActionHost open={open} action={{ title: 'Activity History' }} palette={palette} onClose={onClose}>
-    <ScrollView style={styles.dialogScroll}>
-      {activity?.sessions?.length ? <HistoryActivityCalendar sessions={activity.sessions}
-        activityIntensity={activity.activityIntensity} selectedDay={selectedDay}
-        onSelectDay={setSelectedDay} palette={palette} /> : null}
+  const sessions = activity?.sessions || [];
+  const calendar = new Set(sessions.map(session => session.date).filter(Boolean)).size > 1;
+  const empty = timeline.status === 'ready' && !timeline.days.length && !entries.length;
+  return <AdaptivePresentationSheet isPresented={!!open} onDismiss={onClose} onClose={onClose}
+    title="Activity History" titleColor={formPalette.text} containerColor={themePalette.sidebar}>
+    <SheetBodyScrollView contentContainerStyle={styles.historySheet}>
       {timeline.status === 'loading' ? <ActivityIndicator color={palette.accent} /> : null}
-      {timeline.days.map(day => <View key={day.day} style={styles.dayGroup}>
-        <Text accessibilityRole="header" style={[styles.dialogText, styles.dayHeading, { color: palette.text }]}>{day.label}</Text>
-        {day.entries.map(entry => <View key={entry.id} style={[styles.dayEntry, { backgroundColor: palette.surfaceStrong }]}>
-          <Text style={styles.playMeta}>{[entry.instance && timeline.multiple ? `Instance #${entry.instance}` : '', entry.date].filter(Boolean).join(' · ')}</Text>
-          {entry.changes.map((change, index) => <Text key={index} style={[styles.dialogText, { color: palette.text }]}>{change}</Text>)}
-        </View>)}
-      </View>)}
-      {timeline.status === 'ready' && !timeline.days.length ? <Text style={styles.dialogText}>{"You haven't started tracking it yet."}</Text> : null}
-      {timeline.status === 'error' ? <Text style={styles.dialogText}>Activity history could not be loaded.</Text> : null}
-      {entries.length ? <Text accessibilityRole="header" style={[styles.dialogText, styles.dayHeading, { color: palette.text }]}>Plays</Text> : null}
-      {entries.map(entry => <View key={entry.id} style={styles.playRow}>
-        <View style={styles.playBody}>
-          <Text style={[styles.dialogText, { color: palette.text }]}>{entry.title}</Text>
-          <Text style={styles.playMeta}>{[entry.date, entry.detail].filter(Boolean).join(' · ')}</Text>
-        </View>
-        {entry.editable !== false ? <Button label="Remove" tone="ghost-danger" palette={palette.button} onPress={() => onRemove(entry)} /> : null}
-      </View>)}
-    </ScrollView>
-  </MediaCardActionHost>;
+      {timeline.status === 'error' ? <Text accessibilityRole="alert" style={styles.dialogText}>Activity history could not be loaded.</Text> : null}
+      {empty ? <Text style={styles.dialogText}>{"You haven't started tracking it yet."}</Text> : null}
+      <ActivityTimeline days={timeline.days} multiple={timeline.multiple} entries={entries}
+        palette={formPalette} onRemove={setRemoving} />
+      {/* After the days: a month grid would fill the half-height sheet by itself. */}
+      {calendar ? <HistoryActivityCalendar sessions={sessions}
+        activityIntensity={activity.activityIntensity} selectedDay={selectedDay}
+        onSelectDay={setSelectedDay} palette={formPalette} /> : null}
+    </SheetBodyScrollView>
+    <ConfirmDialog systemAlert visible={Boolean(removing)} title="Remove this entry?"
+      message="Its dates, rating and notes are deleted. This cannot be undone."
+      confirmLabel="Remove" cancelLabel="Cancel" palette={formPalette} onCancel={() => setRemoving(null)}
+      onConfirm={() => { onRemove(removing); setRemoving(null); }} />
+  </AdaptivePresentationSheet>;
 }
 
 function CoverDialog({ open, itemId, onSaved, onClose }) {
@@ -347,7 +340,7 @@ function CoverDialog({ open, itemId, onSaved, onClose }) {
     <ArtworkPicker
       current={state.current} candidates={state.candidates} candidatesState={state.status}
       selected={selected} url={url} showUrl={showUrl} supportsDrag={false} saving={saving} error={error}
-      palette={{ ...formPalette, radius: 8, radiusSmall: 6, button: formPalette.button, accentText: formPalette.accentContrast }}
+      palette={{ ...formPalette, radius: 8, radiusSmall: 6, accentText: formPalette.accentContrast }}
       onChooseFile={choose} onToggleUrl={() => setShowUrl(value => !value)}
       onUrlChange={value => { setUrl(value); setSelected(value.trim() ? { kind: 'url', uri: value.trim() } : null); }}
       onPickCandidate={candidate => setSelected({ kind: 'candidate', id: candidate.id, uri: candidate.uri, image: candidate.image, title: candidate.title })}
@@ -1239,7 +1232,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   const savedEpisodes = isSeason && !episodes.rows.length && model.children?.episodes?.length > 0;
   const episodeError = episodes.error ? <View style={styles.errorRow}>
     <Text style={[styles.dialogText, { color: palette.danger }]}>{episodes.error}</Text>
-    <Button label="Try again" tone="surface" palette={palette.button} onPress={() => loadEpisodes()} />
+    <Button label="Try again" tone="surface" onPress={() => loadEpisodes()} />
   </View> : null;
   const noticeSlot = <>
     {notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
@@ -1333,6 +1326,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       {({ railTabs }) => <View style={{ flex: 1 }}>
     <TrackDialog
       onShareLink={url => shareLink(url).catch(() => {})}
+    onSearchPeople={searchPeople}
       grouped
       renderSelectPicker={renderSelectRowPicker}
       renderMonthYearWheels={renderMonthYearWheels}
@@ -1369,6 +1363,14 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       onArtworkSave={async imageUrl => {
         if (!track.identity || !imageUrl) return;
         await saveArtwork(track.identity, imageUrl);
+        reload(RELOAD_SCOPES.all, { artwork: true });
+      }}
+      onMetadataSave={async values => {
+        const metadataTab = (track.tabs || []).find(tab => tab.id === 'metadata');
+        const itemId = metadataTab?.itemId;
+        if (!itemId) throw new Error('This title cannot be edited yet.');
+        await saveItemMetadata(itemId, values);
+        await retryTabs();
         reload(RELOAD_SCOPES.all, { artwork: true });
       }}
       onDiscoverToggle={(itemId, hidden) => setDiscoverHidden(itemId, hidden)} />
@@ -1446,7 +1448,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       item={copy.open ? { title: copy.title, mediaType: copy.target?.mediaType } : null}
       context={copy.editingId ? undefined : copy.context}
       showExisting={collectionCopies.length > 0 && !copy.editingId}
-      labels={{ existing: auditKind === 'seasons' && auditRows.length ? 'Collected seasons' : auditKind === 'episodes' && auditRows.length ? 'Collected episodes' : 'Collected items' }}
+      labels={{ existing: auditKind === 'seasons' && auditRows.length ? 'Seasons' : auditKind === 'episodes' && auditRows.length ? 'Episodes' : 'Collected items' }}
       copies={collectionCopies}
       copyLimit={5}
       editingId={copy.editingId}
@@ -1522,12 +1524,7 @@ const styles = StyleSheet.create({
   errorRow: { gap: spacing.sm },
   dialogText: { color: palette.textSecondary, fontSize: 14, lineHeight: 20 },
   dialogActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm },
-  dialogScroll: { maxHeight: 360 },
-  dayGroup: { gap: spacing.sm, marginBottom: spacing.md },
-  dayHeading: { fontWeight: '700', fontSize: 16 },
-  dayEntry: { borderRadius: 8, padding: spacing.sm, gap: 2 },
-  playRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
-  playBody: { flex: 1, minWidth: 0 },
+  historySheet: { paddingHorizontal: 16, paddingBottom: 32, gap: 24 },
   playMeta: { color: palette.textMuted, fontSize: 12 },
   notice: { color: palette.textMuted, fontSize: 13 },
 });

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { mountRoot } from '../settings/root';
 import {
@@ -8,6 +8,7 @@ import {
   TvProviderSwitch,
 } from './MetadataReview';
 import { MetadataSection } from './MetadataPanel';
+import { lockedInput, useFieldLocks } from './fieldLocks';
 import { rootStyle } from './rootStyle.web';
 import { copyText } from './clipboard.web';
 import { metadataFieldRequest } from './floppyIdentity';
@@ -178,8 +179,8 @@ function MetadataSectionAdapter({ host, props }) {
     const { path, options } = personalMediaRequest(action, source, data);
     return createWebRequest({ csrfToken: props.csrf })(path, options);
   }, [props.csrf]);
-  const [values, setValues] = useState(() => Object.fromEntries((model.rows || [])
-    .filter(row => row.name).map(row => [row.name, row.value ?? ''])));
+  const fields = useMemo(() => (model.rows || []).filter(row => row.name), [model.rows]);
+  const { values, locked, change, toggle } = useFieldLocks(fields);
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const results = useRef(null);
@@ -210,10 +211,11 @@ function MetadataSectionAdapter({ host, props }) {
 
   return <MetadataSection model={model} palette={palette} variant="web" values={values} busy={busy} onPersonalAction={personalAction}
     onRemoveAssociation={spec => submitForm(spec.removeAction, props.csrf, { return_url: spec.returnUrl || '' })}
-    onChange={(name, value) => setValues(current => ({ ...current, [name]: value }))}
+    onChange={change} locked={locked} onToggleLock={toggle}
     onSubmit={() => {
       setBusy(true);
-      submitForm(model.submit.action, props.csrf, { ...model.submit.values, ...values });
+      submitForm(model.submit.action, props.csrf, { ...model.submit.values, ...values,
+        ...(model.lockInput ? { [model.lockInput]: lockedInput(locked) } : {}) });
     }}
     linkProps={href => ({ href })} query={query}
     onQuery={text => { setQuery(text); search(text); }}

@@ -95,6 +95,35 @@ class PlexAccount(models.Model):
             return None
         return f"{machine_identifier}::{section_id}"
 
+    def store_sections(self, sections):
+        """Persist freshly listed sections and follow any address change."""
+        previous = self.sections
+        self.sections = sections
+        self.sections_refreshed_at = timezone.now()
+        self.save(update_fields=["sections", "sections_refreshed_at"])
+        self.follow_server_addresses(previous)
+
+    def follow_server_addresses(self, previous):
+        """Point cached collection copies at each server's current address."""
+        from app.models import CollectionEntry
+
+        current = {
+            section.get("machine_identifier"): section.get("uri")
+            for section in self.sections or []
+            if isinstance(section, dict)
+        }
+        moves = {
+            section.get("uri"): current.get(section.get("machine_identifier"))
+            for section in previous or []
+            if isinstance(section, dict) and section.get("uri")
+        }
+        for old, new in moves.items():
+            if new and new != old:
+                CollectionEntry.objects.filter(
+                    user_id=self.user_id,
+                    plex_uri=old,
+                ).update(plex_uri=new)
+
     def content_kind(self, machine_identifier, section_id):
         """Return how a library should be imported: auto, music or audiobook."""
         from integrations.imports.plex_audiobooks import (
@@ -301,6 +330,10 @@ class PocketCastsAccount(models.Model):
     connection_broken = models.BooleanField(
         default=False,
         help_text="True if connection is broken (refresh failed) but credentials are preserved",
+    )
+    history_server_modified = models.BigIntegerField(
+        default=0,
+        help_text="Listening-history marker last received from Pocket Casts",
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -599,6 +632,11 @@ class BookOrbitBookLink(models.Model):
         related_name="bookorbit_book_links",
     )
     remote_state = models.TextField(blank=True, default="")
+    details_state = models.TextField(
+        blank=True,
+        default="",
+        help_text="Which cover and series were last taken from BookOrbit",
+    )
     linked_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

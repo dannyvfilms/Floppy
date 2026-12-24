@@ -26,7 +26,9 @@ from django.test import (
     tag,
 )
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from requests import Response
+from simple_history.utils import bulk_create_with_history
 
 from app.models import (
     TV,
@@ -55,11 +57,18 @@ app_mock_path = (
 )
 
 
+def _retry_clock(**monotonic):
+    """Fake the importer's clock only; patching ``time.sleep`` counts every thread."""
+    clock = MagicMock()
+    clock.monotonic = MagicMock(**monotonic) if monotonic else time.monotonic
+    return patch("integrations.imports.trakt.time", clock)
+
+
 class TraktSqliteWriteRetryTests(SimpleTestCase):
     def test_transient_lock_retries_complete_operation(self):
         with (
             patch.object(connection, "in_atomic_block", False),
-            patch("integrations.imports.trakt.time.sleep") as pause,
+            _retry_clock() as clock,
         ):
             operation = SimpleNamespace(calls=0)
 
@@ -72,35 +81,34 @@ class TraktSqliteWriteRetryTests(SimpleTestCase):
 
             self.assertEqual(trakt._retry_sqlite_write(write), "saved")
         self.assertEqual(operation.calls, 3)
-        self.assertEqual(pause.call_count, 2)
+        self.assertEqual(clock.sleep.call_count, 2)
 
     def test_enclosing_transaction_is_never_retried(self):
         with (
             patch.object(connection, "in_atomic_block", True),
-            patch("integrations.imports.trakt.time.sleep") as pause,
+            _retry_clock() as clock,
             self.assertRaises(OperationalError),
         ):
             trakt._retry_sqlite_write(self._raise_lock)
-        pause.assert_not_called()
+        clock.sleep.assert_not_called()
 
     def test_exhausted_locks_are_bounded(self):
         with (
             patch.object(connection, "in_atomic_block", False),
-            patch("integrations.imports.trakt.time.sleep") as pause,
+            _retry_clock() as clock,
             self.assertRaises(OperationalError),
         ):
             trakt._retry_sqlite_write(self._raise_lock)
-        self.assertEqual(pause.call_count, trakt.SQLITE_WRITE_ATTEMPTS - 1)
+        self.assertEqual(clock.sleep.call_count, trakt.SQLITE_WRITE_ATTEMPTS - 1)
 
     def test_long_busy_timeout_is_not_multiplied(self):
         with (
             patch.object(connection, "in_atomic_block", False),
-            patch("integrations.imports.trakt.time.monotonic", side_effect=[0, 2]),
-            patch("integrations.imports.trakt.time.sleep") as pause,
+            _retry_clock(side_effect=[0, 2]) as clock,
             self.assertRaises(OperationalError),
         ):
             trakt._retry_sqlite_write(self._raise_lock)
-        pause.assert_not_called()
+        clock.sleep.assert_not_called()
 
     @staticmethod
     def _raise_lock():
@@ -4231,3 +4239,125 @@ class TraktSecretBelongsToTheClientId(TestCase):
         trakt.poll_device_token("device-code", "own-id", "")
 
         self.assertNotIn("client_secret", mock_request.call_args.kwargs["json"])
+
+
+class ImportTraktEpisodeIdentity(TransactionTestCase):
+    """Newly watched episodes are imported, or say why they were not (#2582)."""
+
+    WATCHED = "2026-12-01T01:00:00.000Z"
+
+    def setUp(self):
+        """Publish both providers' official listings for one show."""
+        self.user = get_user_model().objects.create_user(username="watcher")
+        for provider, series, native in (("tmdb", "1396", "62085"), ("tvdb", "81189", "349232")):
+            episode_evidence.record_listing(
+                provider, series, 1, f"9{series}", {}, [(native, 1, True)],
+                valid=True, started_at=timezone.now(),
+            )
+        self.enterContext(patch("events.tasks.reload_calendar.delay"))
+        self.enterContext(patch("integrations.imports.trakt.tvdb.enabled", return_value=True))
+        self.enterContext(patch(
+            "integrations.imports.trakt.item_merge.find_tvdb_counterpart",
+            side_effect=lambda _show, media_type, **kwargs: Item.objects.filter(
+                source="tvdb", media_type=media_type, season_number=kwargs["season_number"],
+            ).first(),
+        ))
+        self.enterContext(patch(
+            "integrations.imports.trakt.services.get_media_metadata",
+            return_value={"title": "Season 1", "image": "s.jpg", "episodes": [
+                {"episode_number": 1, "name": "Pilot", "provider_episode_id": "349232", "image": "e.jpg"},
+            ]},
+        ))
+
+    def _import(self, tvdb_episode_id=349232):
+        metadata = {
+            "tv": {"title": "Show", "image": "tv.jpg", "max_progress": 1},
+            "season": {"title": "Season 1", "image": "s.jpg", "episodes": [
+                {"episode_number": 1, "name": "Pilot", "still_path": None, "provider_episode_id": "62085"},
+            ]},
+        }
+        entry = {
+            "id": 1, "watched_at": self.WATCHED,
+            "show": {"title": "Show", "ids": {"tmdb": 1396, "trakt": 7}},
+            "episode": {"season": 1, "number": 1, "title": "Pilot",
+                        "ids": {"trakt": 8, "tmdb": 62085, "tvdb": tvdb_episode_id}},
+        }
+        importer = TraktImporter("watcher", self.user, "new")
+        with patch.object(importer, "_get_metadata", side_effect=lambda kind, *_: metadata[kind]):
+            importer.process_watched_episode(entry)
+        return durable.run_import(importer, prepare_input=False)
+
+    def _track_on_tvdb(self):
+        self.user.tv_metadata_source_default = Sources.TVDB.value
+        self.user.save()
+        show = Item.objects.create(source="tvdb", media_id="81189", media_type="tv", title="Show")
+        tv = TV.objects.create(user=self.user, item=show, status=Status.IN_PROGRESS.value)
+        season = Item.objects.create(
+            source="tvdb", media_id="81189", media_type="season", season_number=1, title="Season 1",
+        )
+        return Season.objects.create(
+            user=self.user, related_tv=tv, item=season, status=Status.IN_PROGRESS.value,
+        )
+
+    def test_show_tracked_on_tvdb_gets_the_tvdb_episode(self):
+        """The play lands on TheTVDB's episode instead of being dropped."""
+        season = self._track_on_tvdb()
+
+        _counts, warnings = self._import()
+
+        play = Episode.objects.get()
+        self.assertEqual((play.item.source, play.item.provider_episode_id), ("tvdb", "349232"))
+        self.assertEqual(play.related_season, season)
+        self.assertEqual(warnings, "")
+        self.assertEqual(TV.objects.count(), 1)
+
+    def test_play_saved_by_an_older_import_is_not_repeated(self):
+        """Older imports stored the same watch on a TMDB episode of the TVDB season."""
+        season = self._track_on_tvdb()
+        old = Item.objects.create(
+            source="tmdb", media_id="1396", media_type="episode",
+            season_number=1, episode_number=1, title="Pilot",
+        )
+        bulk_create_with_history(
+            [Episode(related_season=season, item=old, entry_source="trakt",
+                     end_date=parse_datetime(self.WATCHED))],
+            Episode,
+        )
+
+        self._import()
+
+        self.assertEqual(Episode.objects.count(), 1)
+
+    def test_episode_tvdb_does_not_list_is_reported_and_kept(self):
+        """A watch that cannot be matched is named, not silently skipped."""
+        self._track_on_tvdb()
+
+        _counts, warnings = self._import(tvdb_episode_id=555)
+
+        self.assertFalse(Episode.objects.exists())
+        self.assertIn("Show S01E01: not imported", warnings)
+        self.assertEqual(SourcePlaybackEvent.objects.get().status, "pending")
+
+    def test_episode_saved_without_an_id_still_receives_the_play(self):
+        """Episode rows older than provider episode IDs are not a mismatch."""
+        item = Item.objects.create(
+            source="tmdb", media_id="1396", media_type="episode",
+            season_number=1, episode_number=1, title="Pilot",
+        )
+
+        _counts, warnings = self._import()
+
+        self.assertEqual(Episode.objects.get().item, item)
+        self.assertEqual(warnings, "")
+
+    def test_episode_saved_with_another_id_is_still_held(self):
+        """A renumbered episode never receives a play meant for a different one."""
+        Item.objects.create(
+            source="tmdb", media_id="1396", media_type="episode",
+            season_number=1, episode_number=1, title="Earlier", provider_episode_id="999",
+        )
+
+        _counts, warnings = self._import()
+
+        self.assertFalse(Episode.objects.exists())
+        self.assertIn("Show S01E01: not imported", warnings)

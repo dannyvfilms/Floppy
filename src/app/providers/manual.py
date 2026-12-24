@@ -37,6 +37,8 @@ def _base_response(item):
             "genres",
             fallback=item.genres,
         ),
+        "series_name": item.series_name,
+        "series_position": item.series_position,
         "details": {},
         "related": {},
     }

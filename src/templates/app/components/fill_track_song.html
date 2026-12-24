@@ -114,7 +114,7 @@
                     {% csrf_token %}
                     <input type="hidden" name="instance_id" value="{{ music.in_progress_instance_id }}">
                     <input type="hidden" name="media_type" value="podcast">
-                    <button class="text-red-400 hover:text-red-300 transition-colors text-sm px-2 py-1 hover:bg-red-600/20 rounded-md cursor-pointer">
+                    <button class="text-red-400 hover:text-red-300 transition-colors text-sm px-2 py-1 hover:bg-red-600/20 ui-corner cursor-pointer">
                       {% translate "Delete" %}
                     </button>
                   </form>
@@ -229,7 +229,7 @@
 
           <div class="flex justify-end-safe gap-3 mt-6">
             <button type="submit"
-                    class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors cursor-pointer">
+                    class="px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors cursor-pointer">
               {% if music and music.item and music.item.media_type == 'podcast' or track.episode_uuid %}{% translate "Add play" %}{% else %}{% translate "Add listen" %}{% endif %}
             </button>
           </div>

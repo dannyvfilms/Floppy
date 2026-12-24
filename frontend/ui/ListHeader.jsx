@@ -5,21 +5,12 @@ import { Button } from './Button';
 import { Icon } from './Icon';
 import { Title } from './Title';
 import { actionIcons } from './actionIcons';
+import { themePalette } from './themePalette';
 
-const defaultPalette = {
-  text: '#fafafa',
-  textMuted: '#a1a1aa',
-  textSecondary: '#d4d4d8',
-  border: '#3f3f46',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
-  disabled: '#71717a',
-  overlay: 'rgba(0, 0, 0, 0.55)',
-};
+const defaultPalette = themePalette([
+  'text', 'textMuted', 'textSecondary', 'border', 'surface', 'surfaceStrong', 'accent', 'accentStrong',
+  'accentText', 'danger', 'disabled', 'overlay',
+]);
 
 const defaultLabels = {
   addItem: 'Add Item',

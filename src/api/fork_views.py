@@ -22,13 +22,14 @@ from app.collection_views import (
 )
 from app.forms import CollectionEntryForm
 from app.models import (
-    BasicMedia,
     CollectionEntry,
     CollectionEntrySource,
     Item,
     MediaTypes,
 )
+from app.quick_dates import quick_progress_time
 
+from . import fork_helpers
 from .contract_serializers import DetailErrorSerializer
 from .fork_helpers import get_or_create_provider_item
 from .fork_serializers import CollectionEntrySerializer
@@ -61,7 +62,7 @@ def _format_key(value):
 
 def _resolve_user_media(user, media_id, media_type, source, season_number=None):
     """Return the user's tracked media row for the identifiers, or None."""
-    queryset = BasicMedia.objects.filter_media_prefetch(
+    queryset = fork_helpers.viewer_media_prefetch(
         user,
         media_id,
         media_type,
@@ -127,6 +128,10 @@ class MediaProgressView(drf_views.APIView):
 
             from app import fork_services_episode
 
+            media.quick_time = quick_progress_time(
+                request.data.get("timezone"),
+                keep_instant=True,
+            )
             try:
                 media.increase_progress(**increase_kwargs)
             except ValidationError:

@@ -13,21 +13,17 @@ import {
   hasFilters, isOptionSelected, mediaSubviewLabel, newRow, nextTagMode, rowPlaceholder,
   savePayload, sortChoices,
 } from './homeScreenModel';
+import { themePalette } from '../ui/themePalette';
 
-const defaultPalette = {
-  surface: '#27272a', surfaceStrong: '#3f3f46', surfaceMuted: '#52525b', surfaceHover: '#52525b',
-  panel: '#2a2f35', rowBackground: '#242a31', pageBackground: '#18181b', editorBackground: '#1f242b',
-  border: '#52525b', text: '#fafafa', textSecondary: '#d4d4d8', textMuted: '#a1a1aa',
-  accent: '#6366f1', accentStrong: '#4f46e5', accentText: '#ffffff', danger: '#ef4444',
-  success: '#4ade80', thumb: '#ffffff', radius: 6,
-};
-
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  danger: { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
+const defaultPalette = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'surfaceHover', 'panel', 'pageBackground', 'border', 'text',
+  'textSecondary', 'textMuted', 'accent', 'accentStrong', 'accentText', 'danger', 'success',
+], {
+  rowBackground: '#242a31',
+  editorBackground: '#1f242b',
+  thumb: '#ffffff',
   radius: 6,
-};
+});
 
 const defaultLabels = {
   title: 'Home screen',
@@ -91,7 +87,6 @@ export function HomeScreenEditor({
   searchLists,
   labels,
   palette = {},
-  buttonPalette = {},
   disabled = false,
 }) {
   const copy = { ...defaultLabels, ...labels };
@@ -558,7 +553,7 @@ export function HomeScreenEditor({
           {mediaTypes.filter(entry => entry.media_type_chip_color).map(entry => <View key={entry.media_type} style={styles.labelColor}>
             <View style={[styles.swatch, { borderColor: colors.surfaceHover, backgroundColor: colors.pageBackground }]}>
               <HomeColorInput value={entry.media_type_chip_color} label={`${entry.label} ${copy.labelColor}`}
-                disabled={disabled} labels={copy} palette={colors} buttonPalette={buttonPalette}
+                disabled={disabled} labels={copy} palette={colors}
                 onChange={next => updateMediaType(entry.media_type, target => { target.media_type_chip_color = next; })} />
             </View>
             <Text numberOfLines={1} style={[styles.small, { color: colors.textMuted }]}>{entry.label}</Text>
@@ -569,8 +564,7 @@ export function HomeScreenEditor({
 
     <View style={styles.saveRow}>
       {error ? <Text accessibilityRole="alert" style={[styles.body, { color: colors.danger }]}>{error}</Text> : null}
-      <Button label={copy.save} busy={saving} disabled={saving || disabled} onPress={save} icon={actionIcons.save}
-        palette={{ ...defaultButtonPalette, radius: colors.radius, ...buttonPalette }} size="md" />
+      <Button label={copy.save} busy={saving} disabled={saving || disabled} onPress={save} icon={actionIcons.save} size="base" />
     </View>
 
     <DropdownMenu open={Boolean(menu)} anchor={menu?.anchor} palette={{ ...colors, surface: colors.surfaceStrong }}

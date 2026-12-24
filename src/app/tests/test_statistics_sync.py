@@ -10,6 +10,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import OperationalError
@@ -53,6 +54,14 @@ class StatisticsSyncTestCase(TestCase):
 
     def setUp(self):
         cache.clear()
+        # A finished sync is out of date once the day changes, so run every test from
+        # midday: one that crosses the real midnight must not go stale by itself.
+        real_now = timezone.now
+        local = timezone.localtime()
+        shift = local.replace(hour=12, minute=0) - local
+        self.enterContext(
+            patch("django.utils.timezone.now", side_effect=lambda: real_now() + shift)
+        )
         # Non-eager tests must not inspect the developer's live broker queues.
         self.enterContext(
             patch("app.statistics_sync.higher_priority_task_waiting", return_value=False)
@@ -982,7 +991,9 @@ class SliceBoundTests(StatisticsSyncTestCase):
 
         self.assertEqual(result["status"], "continued")
         self.assertEqual(result["published"], {})
-        waiting.assert_called_with("interactive", 0)
+        waiting.assert_called_with(
+            "interactive", settings.CELERY_TASK_PRIORITY_INTERACTIVE
+        )
         self.assertTrue(StatisticsDirtyDay.objects.filter(user=self.user).exists())
 
         with patch(
@@ -1037,6 +1048,7 @@ class SliceBoundTests(StatisticsSyncTestCase):
         self.assertNotIn("slowest_range=-", line)
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class HighlightHistoryDayTests(StatisticsSyncTestCase):
     def test_a_day_built_for_a_highlight_is_kept_for_the_next_range(self):
         from app import history_cache_day_builder
@@ -1150,11 +1162,15 @@ class ReconcilerTests(StatisticsSyncTestCase):
         self.assertEqual(statistics_sync.users_needing_sync(), [self.user.id])
 
     def test_midnight_rollover_is_found_without_any_change(self):
-        self.full_sync()
-        self.assertEqual(statistics_sync.users_needing_sync(), [])
+        # Midday, so a run that crosses the real midnight cannot go stale by itself.
+        # The next one, so it is never before the sweep setUp requested on the real clock.
+        today = (timezone.localtime() + timedelta(days=1)).replace(hour=12)
+        with patch("django.utils.timezone.now", return_value=today):
+            self.full_sync()
+            self.assertEqual(statistics_sync.users_needing_sync(), [])
         generation = self.state().generation
 
-        tomorrow = timezone.now() + timedelta(days=1)
+        tomorrow = today + timedelta(days=1)
         with patch("django.utils.timezone.now", return_value=tomorrow):
             self.assertEqual(statistics_sync.users_needing_sync(), [self.user.id])
             result = self.full_sync()
