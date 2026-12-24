@@ -163,13 +163,6 @@ export const detailPagePalette = {
   placeholder: themePalette.surfaceStrong,
   mediaCard: mediaCardPalette,
   rating: { ...ratingPalette, focusStyle: {} },
-  button: {
-    primary: { background: themePalette.accentStrong, pressed: themePalette.accent, hovered: themePalette.accent, text: accentContrast, border: themePalette.accentStrong },
-    surface: { background: themePalette.surfaceStrong, pressed: themePalette.surfaceMuted, hovered: themePalette.surfaceMuted, text: themePalette.text, border: themePalette.border },
-    'danger-solid': { background: themePalette.danger, pressed: themePalette.danger, hovered: themePalette.danger, text: accentContrast, border: themePalette.danger },
-    'ghost-danger': { background: 'transparent', pressed: themePalette.surfaceStrong, hovered: themePalette.surfaceStrong, text: themePalette.danger, border: 'transparent' },
-    radius: 8,
-  },
 };
 
 const palette = detailPagePalette;
@@ -347,7 +340,7 @@ function CoverDialog({ open, itemId, onSaved, onClose }) {
     <ArtworkPicker
       current={state.current} candidates={state.candidates} candidatesState={state.status}
       selected={selected} url={url} showUrl={showUrl} supportsDrag={false} saving={saving} error={error}
-      palette={{ ...formPalette, radius: 8, radiusSmall: 6, button: formPalette.button, accentText: formPalette.accentContrast }}
+      palette={{ ...formPalette, radius: 8, radiusSmall: 6, accentText: formPalette.accentContrast }}
       onChooseFile={choose} onToggleUrl={() => setShowUrl(value => !value)}
       onUrlChange={value => { setUrl(value); setSelected(value.trim() ? { kind: 'url', uri: value.trim() } : null); }}
       onPickCandidate={candidate => setSelected({ kind: 'candidate', id: candidate.id, uri: candidate.uri, image: candidate.image, title: candidate.title })}
@@ -1239,7 +1232,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   const savedEpisodes = isSeason && !episodes.rows.length && model.children?.episodes?.length > 0;
   const episodeError = episodes.error ? <View style={styles.errorRow}>
     <Text style={[styles.dialogText, { color: palette.danger }]}>{episodes.error}</Text>
-    <Button label="Try again" tone="surface" palette={palette.button} onPress={() => loadEpisodes()} />
+    <Button label="Try again" tone="surface" onPress={() => loadEpisodes()} />
   </View> : null;
   const noticeSlot = <>
     {notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}

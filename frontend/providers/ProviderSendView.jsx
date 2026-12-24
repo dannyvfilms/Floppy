@@ -16,7 +16,7 @@ const POLL_MS = 2000;
 const fill = (text, values) => String(text || '').replace(/\{(\w+)\}/g, (match, key) => values[key] ?? match);
 const writable = plan => new Set(plan.writes.filter(write => !write.warning).map(write => write.id));
 
-export function ProviderSendView({ send, request, palette, buttonPalette }) {
+export function ProviderSendView({ send, request, palette }) {
   const labels = send.labels;
   const [stage, setStage] = useState('loading');
   const [targets, setTargets] = useState({ users: [], servers: [] });
@@ -146,8 +146,8 @@ export function ProviderSendView({ send, request, palette, buttonPalette }) {
     <Spinner size={16} color={palette.textMuted} />
     <Text style={[styles.note, styles.grow, { color: palette.textMuted }]}>{text}</Text>
   </View>;
-  const action = props => <Button width="full" size="lg" palette={buttonPalette} {...props} />;
-  const quiet = (label, onPress) => <Button tone="surface" label={label} palette={buttonPalette} onPress={onPress} />;
+  const action = props => <Button width="full" size="lg" {...props} />;
+  const quiet = (label, onPress) => <Button tone="surface" label={label} size="base" onPress={onPress} />;
 
   let body;
   if (stage === 'loading') body = waiting(labels.loading);
@@ -207,11 +207,11 @@ export function ProviderSendView({ send, request, palette, buttonPalette }) {
       {plan.writes.length ? action({
         label: fill(labels.send, { count }), busy, disabled: !count, onPress: () => setConfirming(true),
       }) : null}
-      <Button width="full" tone="surface" label={labels.back} palette={buttonPalette} onPress={() => setStage('setup')} />
+      <Button width="full" tone="surface" label={labels.back} size="base" onPress={() => setStage('setup')} />
       <ConfirmDialog visible={confirming} systemAlert title={labels.confirmTitle}
         message={fill(labels.confirm, { count, user: plan.target.title })}
         confirmLabel={labels.confirmAction} cancelLabel={labels.cancel}
-        palette={palette} buttonPalette={buttonPalette}
+        palette={palette}
         onCancel={() => setConfirming(false)} onConfirm={start} />
     </>;
   } else if (stage === 'sending') {

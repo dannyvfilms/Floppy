@@ -76,14 +76,6 @@ function settingsPalette(colors) {
   };
 }
 
-function buttonPalette(colors) {
-  return {
-    primary: { background: colors.accentStrong, pressed: colors.accentStrong, hovered: colors.accentStrong, text: '#ffffff', border: 'transparent' },
-    surface: { background: colors.surfaceStrong, pressed: colors.surfaceMuted, hovered: colors.surfaceMuted, text: colors.text, border: colors.border },
-    focusStyle: colors.focusStyle,
-  };
-}
-
 function badgePalette(colors, tone, variant) {
   const color = {
     success: colors.success,
@@ -188,7 +180,7 @@ function StatusBadge({ label, tone, colors, variant }) {
 
 function SearchButton({ label, colors, variant, onPress }) {
   if (variant !== 'web') {
-    return <Button label={label} tone="surface" size="sm" palette={buttonPalette(colors)} onPress={onPress} />;
+    return <Button label={label} tone="surface" size="sm" onPress={onPress} />;
   }
   // Matches the compact bordered button the web panel has always used.
   return <Pressable accessibilityRole="button" onPress={onPress}>
@@ -351,8 +343,7 @@ export function SeerrRequestsCard({
     linkProps={linkProps} onOpenUrl={onOpenUrl} />;
   const headerAction = seerrUrl || onOpenRequest ? <View style={styles.headerActions}>
     {link}
-    {onOpenRequest ? <Button label={copy.requestInSeerr} tone="surface" size="sm"
-      palette={buttonPalette(colors)} onPress={onOpenRequest} /> : null}
+    {onOpenRequest ? <Button label={copy.requestInSeerr} tone="surface" size="sm" onPress={onOpenRequest} /> : null}
   </View> : null;
   return <PanelSection title={copy.requests} colors={colors} variant={variant} first={first} compact
     headerAction={headerAction}>
@@ -433,19 +424,18 @@ export function RequestPanel({ plex, seerr, refreshKey = 0, labels, palette, var
   const [media, runSeerr] = useRequestSource(seerr, refreshKey);
   const listed = watch.data?.on_watchlist;
   const summary = media.data;
-  const buttons = buttonPalette(colors);
   const waiting = state => !state.data && !state.error;
   const requestButton = (seasons, name) => <Button label={copy.request} size="sm" disabled={media.busy}
-    accessibilityLabel={name ? `${copy.request} ${name}` : undefined} palette={buttons}
+    accessibilityLabel={name ? `${copy.request} ${name}` : undefined}
     onPress={() => runSeerr(current => current.request(seasons))} />;
 
   let plexAction = null;
   if (waiting(watch) || watch.busy) plexAction = <Busy colors={colors} label={copy.loading} />;
-  else if (listed === false) plexAction = <Button label={copy.watchlist} size="sm" palette={buttons}
+  else if (listed === false) plexAction = <Button label={copy.watchlist} size="sm"
     accessibilityLabel={copy.addToWatchlist} onPress={() => runPlex(current => current.toggle())} />;
   else if (listed === true) plexAction = <View style={styles.requestEnd}>
     <Text style={[styles.detailText, { color: colors.textMuted }]}>{copy.onWatchlist}</Text>
-    <Button label={copy.remove} size="sm" tone="surface" palette={buttons}
+    <Button label={copy.remove} size="sm" tone="surface"
       accessibilityLabel={copy.removeFromWatchlist} onPress={() => runPlex(current => current.toggle())} />
   </View>;
 

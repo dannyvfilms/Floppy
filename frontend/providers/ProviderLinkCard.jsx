@@ -27,7 +27,6 @@ export function ProviderLinkCard({
   needsServerUrl = false,
   labels,
   palette = {},
-  buttonPalette = {},
   onStart,
   onPoll,
   onCancel,
@@ -109,8 +108,8 @@ export function ProviderLinkCard({
     return <View style={styles.section}>
       <RowGroup title={copy.title} palette={palette} note={copy.redirectWaiting} />
       <View style={styles.row}>
-        <Button label={copy.redirectDone} onPress={() => onConnected?.()} palette={buttonPalette} />
-        <Button label="Cancel" tone="surface" onPress={() => setPhase('idle')} palette={buttonPalette} />
+        <Button label={copy.redirectDone} onPress={() => onConnected?.()} size="base" />
+        <Button label="Cancel" tone="surface" onPress={() => setPhase('idle')} size="base" />
       </View>
     </View>;
   }
@@ -122,7 +121,7 @@ export function ProviderLinkCard({
     </RowGroup>
     {error ? <GroupNote tone="danger" palette={palette}>{error}</GroupNote> : null}
     <Button label={phase === 'starting' ? copy.starting : copy.action} busy={phase === 'starting'} width="full"
-      disabled={phase === 'starting' || (needsServerUrl && !serverUrl.trim())} onPress={start} palette={buttonPalette} />
+      disabled={phase === 'starting' || (needsServerUrl && !serverUrl.trim())} onPress={start} size="base" />
   </View>;
 }
 

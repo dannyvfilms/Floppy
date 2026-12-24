@@ -1,5 +1,6 @@
-import { DARK, LIGHT, PRESETS, getTheme, subscribeTheme, surfaceMutedSoft } from './themeState';
+import { DARK, LIGHT, PRESETS, buttonThemeFor, getTheme, subscribeTheme, surfaceMutedSoft } from './themeState';
 import { themeColor } from './themeColor';
+import { setButtonTheme } from '../../frontend/ui/buttonTones';
 
 // Semantic colours. Every token is a getter that reads the active theme
 // (docs/architecture/theming.md) through the platform's colour strategy:
@@ -145,6 +146,17 @@ const makeBadgePalette = () => ({
   outline: { color: palette.textSecondary, borderColor: palette.surfaceMuted, borderWidth: 1 },
 });
 export const badgePalette = liveObject(makeBadgePalette);
+
+// The shared Button's colours and corner. Primary is indigo in every theme but a custom palette, which has its own.
+const buttonTheme = liveObject(() => ({
+  ...palette,
+  action: palette.accentStrong,
+  actionPressed: palette.accentStrongPressed,
+  onAction: palette.onAccentStrong,
+  ...buttonThemeFor(getTheme()),
+  buttonRadius: radius.sm,
+}));
+setButtonTheme(() => buttonTheme);
 
 const makeProgressPalette = () => ({
   text: palette.textSecondary,

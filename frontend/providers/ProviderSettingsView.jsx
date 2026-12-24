@@ -245,7 +245,6 @@ export function ProviderSettingsView({
   onCopy,
   accountContent,
   palette = {},
-  buttonPalette = {},
 }) {
   const [setupHint, setSetupHint] = useState(null);
   if (!model) return null;
@@ -286,7 +285,7 @@ export function ProviderSettingsView({
           keyLink={credentials.setupHint ? { onPress: () => setSetupHint(credentials) }
             : { onPress: keyAction, linkProps: linkPropsForUrl?.(credentials.getKeyUrl) || {} }}
           onSave={onSave} onClear={onClear}
-          onOpenLink={onOpenLink} onSetDefault={onSetDefault} palette={palette} buttonPalette={buttonPalette} />
+          onOpenLink={onOpenLink} onSetDefault={onSetDefault} palette={palette} />
       </React.Fragment>);
     }
     if (section === 'account' && account) {
@@ -295,14 +294,14 @@ export function ProviderSettingsView({
       rendered.push(<React.Fragment key="account">
         {accountContent && heading ? <SectionHeading palette={colors}>{heading}</SectionHeading> : null}
         {accountContent || <AccountSettings model={card} onConnect={onConnect} onDisconnect={onDisconnect}
-          onFollowUp={followUp => (onFollowUp || onOpenLink)?.(followUp?.url)} palette={palette} buttonPalette={buttonPalette} />}
+          onFollowUp={followUp => (onFollowUp || onOpenLink)?.(followUp?.url)} palette={palette} />}
       </React.Fragment>);
     }
     if (section === 'guides') {
       if (model.guidesSessionRequired) rendered.push(<Text key="guide-session-required" style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20 }}>Sign in with your username and password to manage this.</Text>);
       guides.forEach((guide, index) => rendered.push(<SetupGuide key={`guide-${index}`} grouped
         {...setupGuideProps(guide, copy, pageLabels)} onCopy={onCopy} onOpenLink={onOpenLink}
-        palette={palette} buttonPalette={buttonPalette} />));
+        palette={palette} />));
     }
   }
 

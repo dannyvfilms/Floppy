@@ -4,7 +4,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 
 // The app has no system colour picker, so a swatch opens a hex field. The
 // browser version (.web) uses the browser's own colour input.
-export function HomeColorInput({ value, label, disabled, onChange, labels, palette, buttonPalette }) {
+export function HomeColorInput({ value, label, disabled, onChange, labels, palette }) {
   const [draft, setDraft] = useState(null);
   const valid = /^#[0-9a-f]{6}$/i.test(draft || '');
   return <>
@@ -12,7 +12,7 @@ export function HomeColorInput({ value, label, disabled, onChange, labels, palet
       style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
       <View style={{ width: 28, height: 24, borderRadius: 4, backgroundColor: value }} />
     </Pressable>
-    <ConfirmDialog visible={draft !== null} title={label} confirmLabel={labels.apply} palette={palette} buttonPalette={buttonPalette}
+    <ConfirmDialog visible={draft !== null} title={label} confirmLabel={labels.apply} confirmTone="primary" palette={palette}
       error={draft !== null && !valid ? labels.colorError : undefined} onCancel={() => setDraft(null)}
       onConfirm={() => {
         if (!valid) return;
