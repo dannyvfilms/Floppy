@@ -11,8 +11,11 @@ them into the viewer's scale.
 """
 
 import zlib
-from dataclasses import dataclass, field
+from collections import Counter
+from dataclasses import dataclass, field, replace
 from datetime import datetime, time
+from math import log
+from statistics import median_low
 
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import Exists, F, OuterRef, Q, Subquery
@@ -85,12 +88,18 @@ DEFAULT_LIMIT = 48
 MAX_LIMIT = 100
 REFERENCE_LIMIT = 12
 REFERENCE_SPAN = 1.0
-REFERENCE_POOL = 400
+REFERENCE_POOL = 1000
+# How far from the score being tested a comparison may sit to be a better match.
+COMPARE_SPAN = 1.0
 # An average of a handful of votes says nothing about the consensus.
 MIN_VOTES = 10
 AGREEMENT_LIMIT = 12
 CLOSE = 1.0
 AGAINST = ("audience", "critics")
+# Whose curve Agreement draws: the titles you rated, or everything you finished.
+TITLES = ("rated", "finished")
+# Rows per IN list, well under SQLite's bound on query parameters.
+CHUNK = 5000
 
 
 @dataclass(frozen=True)
@@ -585,11 +594,71 @@ def build_ratings(
     return payload
 
 
-def _affinity(item, other):
-    """How alike two titles are: a shared platform counts more than a genre."""
-    platforms = len(set(item["platforms"] or []) & set(other["platforms"] or []))
-    genres = len(set(item["genres"] or []) & set(other["genres"] or []))
-    return 2 * min(platforms, 1) + min(genres, 2)
+_LIKENESS_FIELDS = (
+    "pk",
+    "genres",
+    "themes",
+    "platforms",
+    "studios",
+    "creators",
+    "authors",
+    "provider_keywords",
+    "provider_collection_id",
+    "release_datetime",
+)
+
+
+# Which of those say what a title is about, and who made it.
+_SUBJECTS = ("themes", "provider_keywords")
+_MAKERS = ("studios", "creators", "authors")
+
+
+def _rarity(titles):
+    """How telling each value is, 0-1: Drama is on half a library, heist on a few."""
+    counts = Counter(
+        (name, value)
+        for title in titles
+        for name in ("genres", *_SUBJECTS, *_MAKERS)
+        for value in set(title[name] or [])
+    )
+    most = log(max(len(titles), 2))
+    return {
+        key: log(max(len(titles), 2) / count) / most for key, count in counts.items()
+    }
+
+
+def _affinity(item, other, rarity):
+    """How alike two titles are, so a comparison is between like and like.
+
+    The same series says most, then subject and genre, where a rare thing in
+    common counts for more than a common one. Being from around the same time
+    only separates close calls.
+    """
+
+    def weight(name, values):
+        return sum(max(rarity.get((name, value), 0), 0.05) for value in values)
+
+    def both(name):
+        return set(item[name] or []), set(other[name] or [])
+
+    series = item["provider_collection_id"]
+    likeness = 4 if series and series == other["provider_collection_id"] else 0
+    mine, theirs = both("platforms")
+    likeness += 2 if mine & theirs else 0
+    mine, theirs = both("genres")
+    if mine & theirs:
+        # As a share of all their genres: a romance is not like a crime drama.
+        likeness += (
+            4 * weight("genres", mine & theirs) / weight("genres", mine | theirs)
+        )
+    for name in _SUBJECTS:
+        mine, theirs = both(name)
+        likeness += min(weight(name, mine & theirs), 3)
+    likeness += max(weight(name, set.intersection(*both(name))) for name in _MAKERS)
+    released, others = item["release_datetime"], other["release_datetime"]
+    if released and others:
+        likeness += max(0, 1 - abs(released.year - others.year) / 10)
+    return likeness
 
 
 def build_references(
@@ -598,7 +667,7 @@ def build_references(
     media_type,
     kind,
     item_id,
-    score,
+    score=None,
     low=None,
     high=None,
     comparing=False,
@@ -608,16 +677,22 @@ def build_references(
     """Return rated titles near ``score``, the most alike first.
 
     By default this is the "rated around 7.5" row. ``comparing`` picks the next
-    title to compare against instead, strictly between ``low`` and ``high``.
+    title to compare against instead: the most alike within ``COMPARE_SPAN`` of
+    ``score``, strictly between ``low`` and ``high`` when given. Without a
+    ``score`` it starts from the viewer's middle rating, returned as ``middle``.
     """
     scope = Scope(
         media_types=(media_type,),
         tv_level=kind if kind in TV_LEVELS else MediaTypes.TV.value,
     )
     skip = {item_id, *exclude}
+    rated = [entry for entry in _entries(user, scope) if entry.score is not None]
+    middle = median_low([entry.score for entry in rated]) if rated else None
+    if score is None:
+        score = middle
     near = []
-    for entry in _entries(user, scope):
-        if entry.score is None or entry.item_id in skip:
+    for entry in rated:
+        if entry.item_id in skip:
             continue
         distance = abs(entry.score - score)
         if comparing:
@@ -634,24 +709,25 @@ def build_references(
         row["pk"]: row
         for row in Item.objects.filter(
             pk__in={item_id, *(entry.item_id for _distance, entry in near)}
-        ).values("pk", "genres", "platforms")
+        ).values(*_LIKENESS_FIELDS)
     }
-    subject = facts.get(item_id, {"genres": [], "platforms": []})
+    subject = facts.get(item_id, dict.fromkeys(_LIKENESS_FIELDS))
+    rarity = _rarity(facts.values())
 
     def rank(pair):
         distance, entry = pair
-        likeness = -_affinity(subject, facts[entry.item_id])
-        # A comparison has to stay near the middle to narrow quickly, so
-        # likeness only breaks ties there.
-        half_steps = round(distance * 2)
-        return (
-            (half_steps, likeness, distance)
-            if comparing
-            else (likeness, half_steps, distance)
-        )
+        likeness = _affinity(subject, facts[entry.item_id], rarity)
+        if comparing and distance > COMPARE_SPAN:
+            # Nothing rated close by: take the nearest score there is.
+            return (1, round(distance * 2), -likeness)
+        # Any score this close will do, so likeness decides more than distance.
+        return (0, distance - likeness, distance)
 
     chosen = [entry for _distance, entry in sorted(near, key=rank)[:limit]]
-    return {"results": _hydrate(user, chosen), "scale": viewer_scale(user)}
+    payload = {"results": _hydrate(user, chosen), "scale": viewer_scale(user)}
+    if comparing:
+        payload["middle"] = middle
+    return payload
 
 
 # ---- Agreement --------------------------------------------------------------
@@ -762,15 +838,58 @@ def _agreement_chart(entries, pairs):
     }
 
 
-def build_agreement(user, scope, *, against="audience"):
-    """Compare the viewer's scores with other people's for the same titles."""
-    rated = [entry for entry in _entries(user, scope) if entry.score is not None]
-    items = {
+def _rating_facts(entries):
+    """Return the stored external scores of each entry's item."""
+    ids = list({entry.item_id for entry in entries})
+    return {
         row["pk"]: row
-        for row in Item.objects.filter(
-            pk__in=[entry.item_id for entry in rated]
-        ).values(*_RATING_FIELDS)
+        for start in range(0, len(ids), CHUNK)
+        for row in Item.objects.filter(pk__in=ids[start : start + CHUNK]).values(
+            *_RATING_FIELDS
+        )
     }
+
+
+def _everything(user, scope, rated):
+    """Return the rated titles and every other one finished in scope."""
+    known = {(entry.kind, entry.item_id) for entry in rated}
+    finished = replace(scope, statuses=scope.statuses or (Status.COMPLETED.value,))
+    return rated + [
+        entry
+        for entry in _entries(user, finished)
+        if (entry.kind, entry.item_id) not in known
+    ]
+
+
+def _others_chart(entries, items):
+    """Return each other side's spread over all of ``entries``, rated or not."""
+    found = {}
+    for name in AGAINST:
+        scores = [
+            score
+            for entry in entries
+            if entry.item_id in items
+            and (score := _consensus(items[entry.item_id], name)) is not None
+        ]
+        found[name] = {
+            "count": len(scores),
+            "percent": _share(scores) if scores else None,
+            "spread": _spread(scores),
+        }
+    return found
+
+
+def build_agreement(user, scope, *, against="audience", titles="rated"):
+    """Compare the viewer's scores with other people's for the same titles.
+
+    ``titles="finished"`` adds, to every chart, the other sides' curves over
+    everything finished as ``finished``. Averages, differences and the lists of
+    titles always stay on titles both sides rated: two averages over different
+    titles would not be a comparison.
+    """
+    rated = [entry for entry in _entries(user, scope) if entry.score is not None]
+    everything = _everything(user, scope, rated) if titles == "finished" else None
+    items = _rating_facts(rated if everything is None else everything)
     pairs = {}
     for name in AGAINST:
         pairs[name] = [
@@ -795,11 +914,29 @@ def build_agreement(user, scope, *, against="audience"):
         }
         return [{**row, "consensus": round(by_id[row["id"]], 1)} for row in shown]
 
+    def widened(media_type=None):
+        if everything is None:
+            return {}
+        wide = [
+            entry
+            for entry in everything
+            if media_type is None or entry.media_type == media_type
+        ]
+        return {"finished": {"titles": len(wide), **_others_chart(wide, items)}}
+
     types = []
-    charts = [{"key": "all", "label": "All Media", **_agreement_chart(rated, pairs)}]
+    charts = [
+        {
+            "key": "all",
+            "label": "All Media",
+            **_agreement_chart(rated, pairs),
+            **widened(),
+        }
+    ]
+    present = {entry.media_type for entry in (everything or rated)}
     for media_type in scope.media_types:
         mine = [entry for entry in rated if entry.media_type == media_type]
-        if not mine:
+        if media_type not in present:
             continue
         label = str(media_type_readable_plural(media_type))
         charts.append(
@@ -815,6 +952,7 @@ def build_agreement(user, scope, *, against="audience"):
                         for name, found in pairs.items()
                     },
                 ),
+                **widened(media_type),
             }
         )
         summary = _agreement_summary(
@@ -824,6 +962,8 @@ def build_agreement(user, scope, *, against="audience"):
             types.append({"media_type": media_type, "label": label, **summary})
     return {
         "against": against,
+        "titles": titles,
+        "total": len(rated if everything is None else everything),
         "rated": len(rated),
         "available": {name: len(found) for name, found in pairs.items()},
         "summary": _agreement_summary(chosen),

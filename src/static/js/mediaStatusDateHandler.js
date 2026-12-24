@@ -395,6 +395,17 @@ function trackModalHandleOpen(event) {
   trackModalOpenWhenReady(formId);
 }
 
+// Opening a tracker always fetches a fresh form. Drop the previous copy when that request goes out: left in
+// place it is shown first, and then replaced under whatever the person had already changed in it.
+function trackModalDropStaleForm(event) {
+  const target = event.detail?.target;
+  const previous = target?.querySelector?.(":scope > [data-track-popup], :scope > [data-track-modal-root]");
+  if (event.detail?.requestConfig?.verb !== "get" || !previous) {
+    return;
+  }
+  window.htmx.swap(target, "", { swapStyle: "innerHTML", swapDelay: 0, settleDelay: 0 });
+}
+
 function trackModalHandleToast(event) {
   window.showTrackToast(event.detail || {});
 }
@@ -405,6 +416,7 @@ if (!window.__floppyMediaStatusDateHandlerBound) {
   document.addEventListener("closeModal", trackModalHandleClose);
   document.addEventListener("openModal", trackModalHandleOpen);
   document.addEventListener("showToast", trackModalHandleToast);
+  document.addEventListener("htmx:beforeSend", trackModalDropStaleForm);
 }
 
 document.addEventListener("alpine:init", () => {
@@ -646,13 +658,10 @@ document.addEventListener("alpine:init", () => {
       const isDateTime =
         field.type === "datetime-local" || field.dataset.trackTime === "true";
 
-      if (isDateTime) {
-        return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-          .toISOString()
-          .slice(0, 16);
-      }
-
-      return date.toISOString().slice(0, 10);
+      // toISOString is UTC, so shift first to keep this device's day and time.
+      return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, isDateTime ? 16 : 10);
     },
   }));
 });

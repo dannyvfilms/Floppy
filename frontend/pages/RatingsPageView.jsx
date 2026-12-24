@@ -15,7 +15,7 @@ import { Tabs } from '../ui/controls/Navigation';
 import { libraryGridLayout } from '../ui/mediaCardSizing';
 import { scoreLabel, toDisplay } from '../ui/ratingSessionModel';
 import { PageHeading, PageState } from './PageChrome';
-import { agreementSides, ratingTabs } from './useRatingsPage';
+import { agreementSides, agreementTitles, ratingTabs } from './useRatingsPage';
 
 export const ratingsPageLabels = {
   title: 'Ratings',
@@ -94,6 +94,8 @@ function difference(side, name) {
   return side.difference ? `${Math.abs(side.difference)}% ${side.difference > 0 ? 'higher' : 'lower'} than ${name}` : `the same as ${name}`;
 }
 
+const headlineFor = side => (side.difference ? `${Math.abs(side.difference)}% ${side.difference > 0 ? 'higher' : 'lower'}` : 'Even');
+
 /** The three rating curves: your own, then beside critics, then beside audiences. The chip in the heading picks a media type. */
 function Curves({ data, scale, palette, Rail, Menu }) {
   const [available, setAvailable] = useState(0);
@@ -104,16 +106,27 @@ function Curves({ data, scale, palette, Rail, Menu }) {
   const versus = (key, title) => {
     const side = chart[key];
     const name = people[key];
+    const label = agreementSides.find(item => item.key === key).label;
+    // Only sent when the curves cover everything finished, not just what was rated.
+    const wide = chart.finished?.[key];
+    if (wide?.count) {
+      const theirs = { label, counts: wide.spread };
+      if (!side.count) return { key, title, bright: theirs, headline: `${wide.percent}%`,
+        sentence: `From ${name}. None rated by you.` };
+      return { key, title, shares: true, bright: { label: 'You', counts: side.yours }, faded: theirs, headline: headlineFor(side),
+        sentence: `On the ${count(side.count)} you rated: ${side.yours_percent}% vs ${side.theirs_percent}%.` };
+    }
     if (!side.count) return { key, title, empty: key === 'critics' && narrowed && chart.key !== 'game'
       ? 'Only games have critic scores in Floppy.' : `None of these titles have a rating from ${name}.` };
-    return { key, title, bright: { label: 'You', counts: side.yours }, faded: { label: agreementSides.find(item => item.key === key).label, counts: side.theirs },
-      headline: side.difference ? `${Math.abs(side.difference)}% ${side.difference > 0 ? 'higher' : 'lower'}` : 'Even',
+    return { key, title, bright: { label: 'You', counts: side.yours }, faded: { label, counts: side.theirs },
+      headline: headlineFor(side),
       sentence: side.difference ? `You average ${side.yours_percent}%, ${name} ${side.theirs_percent}%.`
         : `You and ${name} both average ${side.yours_percent}%.` };
   };
   const cards = [
-    { key: 'own', title: narrowed ? `${chart.label} against all media` : 'Your ratings',
-      bright: { label: narrowed ? chart.label : 'You', counts: chart.spread }, faded: narrowed ? { label: all.label, counts: all.spread } : null },
+    chart.count ? { key: 'own', title: narrowed ? `${chart.label} against all media` : 'Your ratings',
+      bright: { label: narrowed ? chart.label : 'You', counts: chart.spread }, faded: narrowed ? { label: all.label, counts: all.spread } : null }
+      : { key: 'own', title: 'Your ratings', empty: 'You have not rated any of these yet.' },
     versus('critics', 'Against critics'), versus('audience', 'Against audiences'),
   ];
   const fits = available >= cards.length * CARD_WIDTH + (cards.length - 1) * CARD_GAP;
@@ -136,10 +149,24 @@ function Agreement({ page, palette, text, Rail, Menu = ToolbarMenu }) {
   const { scale } = page;
   if (!data) return <PageState state={status} labels={text} palette={palette} onRetry={page.refresh}
     error={{ title: 'Agreement could not load', body: 'Please try again.' }} />;
-  if (!data.rated) return <PageState state="empty" palette={palette} onEmptyAction={page.allTime} empty={{
-    title: 'Nothing to compare yet', body: 'Rate some titles to see how you compare.',
-    actionLabel: page.toolbar.range.selected === 'All Time' ? undefined : text.allTime,
-  }} />;
+  const chosen = agreementTitles.find(item => item.key === page.titles);
+  const wide = data.titles === 'finished';
+  // Where the other tabs keep their filters.
+  const titles = <View style={styles.titles}>
+    <Menu id="agreement-titles" label={chosen.label} accessibilityLabel={`Titles: ${chosen.label}`} compact align="start" closeLabel="Close" palette={palette}
+      items={agreementTitles.map(item => ({ value: item.key, label: item.label, checked: item === chosen, onPress: () => page.setTitles(item.key) }))} />
+    <Text style={[styles.titlesNote, { color: palette.textMuted }]}>
+      {wide ? `Audiences and critics cover all ${count(data.total)} titles you finished or rated. Bars show each side's share.`
+        : `Charts cover the ${count(data.total)} ${data.total === 1 ? 'title' : 'titles'} you rated.`}
+    </Text>
+  </View>;
+  if (!data.total) return <>
+    {titles}
+    <PageState state="empty" palette={palette} onEmptyAction={page.allTime} empty={{
+      title: 'Nothing to compare yet', body: wide ? 'Finish or rate some titles first.' : 'Rate some titles to see how you compare.',
+      actionLabel: page.toolbar.range.selected === 'All Time' ? undefined : text.allTime,
+    }} />
+  </>;
   const name = people[page.against];
   const { summary } = data;
   const byType = data.types.length > 1;
@@ -150,6 +177,7 @@ function Agreement({ page, palette, text, Rail, Menu = ToolbarMenu }) {
       model={ratingCardModel(row, { scoreText: scoreLabel(row.score, scale),
         consensus: `${side} ${toDisplay(row.consensus, scale).toFixed(1)}` })} />} /> : null;
   return <>
+    {titles}
     <Curves data={data} scale={scale} palette={palette} Rail={Rail} Menu={Menu} />
     <View style={styles.section}>
       <StatisticsSectionHeading title="Where You Differ" icon="pulse" tint={palette.link} palette={palette}
@@ -168,7 +196,7 @@ function Agreement({ page, palette, text, Rail, Menu = ToolbarMenu }) {
             detail={`${count(type.count)} ${type.count === 1 ? 'title' : 'titles'}`} value={versus(type)} />)}
         </RowGroup> : null}
       </GroupColumns> : <PageState state="empty" palette={palette} empty={{ title: `Nothing to compare with ${name}`,
-        body: page.against === 'critics' ? 'Only games have critic scores in Floppy.' : 'None of these titles have a rating from audiences.' }} />}
+        body: !data.rated ? 'Rate some titles to see how you compare.' : page.against === 'critics' ? 'Only games have critic scores in Floppy.' : 'None of these titles have a rating from audiences.' }} />}
     </View>
     {summary.count ? <>
       {shelf(`You rated higher than ${name}`, data.higher)}
@@ -222,4 +250,6 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   more: { alignItems: 'center', gap: 8 },
   section: { gap: 14, minWidth: 0 },
+  titles: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  titlesNote: { flex: 1, minWidth: 0, fontSize: 13, lineHeight: 18 },
 });

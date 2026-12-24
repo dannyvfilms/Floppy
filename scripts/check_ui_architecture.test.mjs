@@ -542,3 +542,12 @@ test('a button that stops choosing its own look does not make its dialog a new o
   assert.notDeepEqual(controlDebt(dialog('onPress={other}'), before), []);
   assert.ok(controlDebt(dialog('tone="danger-solid"'), before).includes('confirmation'));
 });
+
+test('a page cannot draw its own Back beside the one the device shows', () => {
+  const own = jsx => `import { Pressable } from 'react-native'; import { Button } from './Button'; const v = ${jsx};`;
+  for (const jsx of ['<Button label="Back" />', '<Button label={text.back} />', '<Pressable accessibilityLabel="Back" />']) {
+    assert.ok(controlDebt(own(jsx), '').includes('navigation'), jsx);
+  }
+  assert.deepEqual(controlDebt(own('<PageBack label={text.back} />'), ''), []);
+  assert.ok(!controlDebt(own('<Button label="Back to Ratings" />'), '').includes('navigation'));
+});

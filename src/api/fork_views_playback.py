@@ -1377,9 +1377,15 @@ class HomePlaybackCardsView(drf_views.APIView):
     def get(self, request):
         """Project all active slots without returning check-in tokens."""
         cards = []
-        for slot in live_playback.active_slots(request.user.id):
-            state = live_playback.get_user_playback_state(request.user.id, slot=slot)
-            card = live_playback.build_home_playback_card(request.user, slot=slot)
+        for slot in live_playback.active_slots(
+            request.user.id, include_saving=True
+        ):
+            state = live_playback.get_user_playback_state(
+                request.user.id, slot=slot, include_saving=True
+            )
+            card = live_playback.build_home_playback_card(
+                request.user, slot=slot, include_saving=True
+            )
             if not state or not card:
                 continue
             source = state.get("source") or Sources.TMDB.value
