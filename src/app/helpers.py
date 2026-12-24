@@ -1,4 +1,5 @@
 import ipaddress
+import math
 import re
 from datetime import date, datetime
 from itertools import batched
@@ -286,7 +287,7 @@ def format_search_response(page, per_page, total_results, results):
     return {
         "page": page,
         "total_results": total_results,
-        "total_pages": total_results // per_page + 1,
+        "total_pages": max(1, math.ceil(total_results / per_page)),
         "results": results,
     }
 

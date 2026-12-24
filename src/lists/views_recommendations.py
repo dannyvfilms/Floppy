@@ -24,6 +24,7 @@ from app.media_list_filters import media_list_entries_for_items
 from app.models import Item, MediaTypes
 from app.providers import services
 from integrations.imports.helpers import find_item_across_buckets
+from lists.editor import item_preview_props
 from lists.models import (
     CustomList,
     ListActivity,
@@ -37,6 +38,7 @@ from lists.views_helpers import (
     add_list_item_once,
     list_has_item_identity,
     list_metadata_language,
+    next_search_page,
 )
 
 logger = logging.getLogger(__name__)
@@ -174,6 +176,9 @@ def recommend_search(request, list_id):
             "already_recommended": already_recommended,
             "next_url": next_url,
         }
+        context["preview_props"] = item_preview_props(
+            request, media_metadata, context, recommend=True
+        )
         return render(request, "lists/components/recommend_preview_modal.html", context)
 
     query = request.GET.get("q", "").strip()
@@ -185,6 +190,7 @@ def recommend_search(request, list_id):
         page = int(request.GET.get("page", 1))
     except (TypeError, ValueError):
         page = 1
+    page = max(page, 1)
 
     if not query or len(query) < MIN_SEARCH_QUERY_LENGTH:
         return render(
@@ -220,8 +226,6 @@ def recommend_search(request, list_id):
             "custom_list": custom_list,
             "query": query,
             "media_type": media_type,
-            "page": page,
-            "total_pages": 1,
             "error": "Search is temporarily unavailable. Please try again.",
         }
         return render(
@@ -257,8 +261,7 @@ def recommend_search(request, list_id):
         "custom_list": custom_list,
         "query": query,
         "media_type": media_type,
-        "page": page,
-        "total_pages": total_pages,
+        **next_search_page(request, query, media_type, page, total_pages),
     }
 
     return render(request, "lists/components/recommend_search_results.html", context)

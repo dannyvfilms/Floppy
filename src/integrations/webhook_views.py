@@ -9,6 +9,7 @@ processors in integrations/webhooks/ (docs/architecture/webhook-write-rules.md).
 import hmac
 import json
 import logging
+import re
 import secrets
 
 from django.conf import settings
@@ -28,6 +29,32 @@ from integrations.view_helpers import _queue_task_quietly
 from integrations.webhooks.plex import extract_plex_webhook_usernames
 
 logger = logging.getLogger(__name__)
+
+# Floppy's Jellyfin template before the if_exist guard printed nothing for a
+# missing season or episode number. Jellyfin 12 removes a deleted season or
+# show before it reports the episodes, so each of their ItemDeleted bodies has
+# an empty "ParentIndexNumber" and is not valid JSON.
+JELLYFIN_EMPTY_NUMBER = re.compile(
+    r'("(?:ParentIndexNumber|IndexNumber)"\s*:\s*)(?=[,}])'
+)
+
+
+def _repair_episode_delete(data):
+    """Return the old template's episode delete body with null numbers, else None."""
+    try:
+        text, repaired = JELLYFIN_EMPTY_NUMBER.subn(r"\1null", data.decode())
+        payload = json.loads(text) if repaired else None
+    except (ValueError, UnicodeDecodeError):
+        return None
+    item = payload.get("Item") if isinstance(payload, dict) else None
+    if (
+        isinstance(item, dict)
+        and None in (item.get("ParentIndexNumber", 0), item.get("IndexNumber", 0))
+        and item.get("Type") == "Episode"
+        and payload.get("Event") == "ItemDeleted"
+    ):
+        return payload
+    return None
 
 
 # The event each server sends when playback stops. Scrobbles are left out: Plex
@@ -111,7 +138,10 @@ def jellyfin_webhook(request, token):
     try:
         payload = json.loads(data)
     except (ValueError, UnicodeDecodeError):
-        return HttpResponse("Invalid JSON", status=400)
+        payload = _repair_episode_delete(data)
+        if payload is None:
+            logger.warning("Invalid JSON in Jellyfin webhook for user_id=%s", user.id)
+            return HttpResponse("Invalid JSON", status=400)
     if not isinstance(payload, dict):
         return HttpResponse("Invalid payload", status=400)
     fields = _webhook_request_fields(payload, "jellyfin", user.id)

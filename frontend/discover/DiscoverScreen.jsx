@@ -7,9 +7,9 @@ import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
 import { ShelfSkeleton } from '../ui/HomeShelves';
 import { MediaCard } from '../ui/MediaCard';
-import { RefreshNotice } from '../ui/RefreshNotice';
 import { libraryGridLayout } from '../ui/mediaCardSizing';
 import { Rail } from '../ui/Rail';
+import { Toast } from '../ui/MediaCardFormControls';
 import { sectionSpacing } from '../ui/sectionSpacing';
 import { textRoles } from '../ui/textRoles';
 import { themePalette } from '../ui/themePalette';
@@ -164,12 +164,11 @@ export function DiscoverToast({
   const copy = copyFor(labels);
   const action = Boolean(toast?.visible && (toast.message || toast.undoToken));
   if (!action && !refreshStatus?.visible) return null;
-  return <RefreshNotice state="complete" palette={palette}
+  return <Toast palette={palette} dismissLabel={copy.dismiss}
     message={action ? toast.message : refreshStatus.message || copy.refreshDone}
-    labels={{ dismiss: copy.dismiss, retry: copy.undo }}
-    background={palette.surface} border={palette.border} color={palette.text}
-    onRetry={action && toast.undoToken ? onUndo : undefined}
-    onDismiss={action ? onDismissToast : onDismissRefreshStatus} />;
+    onDismiss={action ? onDismissToast : onDismissRefreshStatus}>
+    {action && toast.undoToken ? <Button label={copy.undo} size="sm" width="auto" onPress={onUndo} /> : null}
+  </Toast>;
 }
 
 export function DiscoverState({

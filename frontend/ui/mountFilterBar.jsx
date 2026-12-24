@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { FilterBar } from './FilterBar';
 import { watchAlpine } from './alpineScope.web';
+import { ViewToggle } from './ViewToggle';
 import { themePalette } from './themePalette';
 
 const rangeFields = {
@@ -272,6 +273,36 @@ function Adapter({ host, props }) {
     resultCount={props.resultCount} reorder={reorder} onChange={commit} />;
 }
 
+// The layout switch at the end of the row. It is its own root because a page may put a column menu between them.
+function ViewAdapter({ host, props }) {
+  const read = () => window.Alpine?.$data(host)?.layout || props.value;
+  const [value, setValue] = useState(read);
+  useEffect(() => {
+    let runner = null;
+    const bind = () => { runner ??= window.Alpine.effect(() => setValue(read())); };
+    if (window.Alpine) bind();
+    else document.addEventListener('alpine:initialized', bind);
+    return () => {
+      document.removeEventListener('alpine:initialized', bind);
+      if (runner) window.Alpine?.release(runner);
+    };
+  }, [host, props]);
+  function choose(layout) {
+    const data = window.Alpine?.$data(host);
+    if (!data) return;
+    data.layout = layout;
+    if (layout === 'tiers') data.isOrderEditing = false;
+    // Alpine owns the hidden filter form; wait for its flush before htmx reads it.
+    window.setTimeout(() => {
+      const form = document.getElementById(props.formId);
+      window.htmx?.ajax('GET', props.endpoint, { source: form, target: props.target, swap: 'innerHTML',
+        values: window.htmx.values(form), indicator: props.indicator });
+    }, 0);
+  }
+  return <ViewToggle options={props.views} value={value} label={props.label} closeLabel={props.closeLabel}
+    palette={menuPalette} onChange={choose} />;
+}
+
 export function mountFilterBar(host, props) {
-  return mountRoot(host, <Adapter host={host} props={props} />);
+  return mountRoot(host, props.views ? <ViewAdapter host={host} props={props} /> : <Adapter host={host} props={props} />);
 }

@@ -1,9 +1,11 @@
 import { ModalCloseButton } from './Modal';
 import { Title } from './Title';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button } from './Button';
 import { Spinner } from './Spinner';
+import { IconButton } from './IconButton';
+import { actionIcons } from './actionIcons';
 import { themePalette } from './themePalette';
 
 const DEFAULT_PALETTE = themePalette([
@@ -152,6 +154,25 @@ export function FormStatus({ message, tone = 'muted', palette }) {
   </View>;
 }
 
+/**
+ * A short message that floats over the page and leaves by itself, so it never moves content (C-FEEDBACK).
+ * @param duration milliseconds before `onDismiss`; leave it out when the caller owns the timer
+ * @param style where the caller floats it
+ */
+export function Toast({ message, palette, duration, dismissLabel = 'Dismiss', onDismiss, children, style }) {
+  useEffect(() => {
+    if (!message || !duration) return undefined;
+    const timer = setTimeout(() => onDismiss?.(), duration);
+    return () => clearTimeout(timer);
+  }, [message, duration]);
+  return <View accessibilityLiveRegion="polite"
+    style={[styles.toast, { backgroundColor: palette.surface, borderColor: palette.border }, style]}>
+    <Text style={[styles.toastText, { color: palette.text }]}>{message}</Text>
+    {children}
+    <IconButton icon={actionIcons.x} label={dismissLabel} size={24} onPress={onDismiss} palette={{ text: palette.textMuted }} />
+  </View>;
+}
+
 export function FormError({ message, palette }) {
   if (!message) return null;
   const colors = resolvePalette(palette);
@@ -177,6 +198,9 @@ const styles = StyleSheet.create({
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   option: { minHeight: 36, borderWidth: 1, borderRadius: 18, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   optionText: { fontSize: 13, fontWeight: '600' },
+  toast: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10,
+    flexDirection: 'row', alignItems: 'center', gap: 8 },
+  toastText: { flex: 1, fontSize: 13, lineHeight: 18 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
   statusText: { flexShrink: 1, fontSize: 13, lineHeight: 19 },
   alert: { borderWidth: 1, borderRadius: 8, padding: 10, fontSize: 13, lineHeight: 19 },

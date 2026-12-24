@@ -72,6 +72,7 @@ Django apps live under `src/`. Paths below are repository-relative.
 | Game metadata (two sources) | `src/app/providers/igdb.py` (default), `src/app/providers/vndb.py` (visual novels, no credentials; `NEVER_STAND_IN_SOURCES` in `src/app/config.py` keeps it from answering for IGDB) | `docs/agents/media_type_integration.md` |
 | Game artwork | `src/app/game_artwork/` | `docs/architecture/game-artwork.md` |
 | Imports, scheduled syncs and webhooks | `src/integrations/imports/`, `src/integrations/tasks/`, `src/integrations/webhooks/` | `docs/architecture/webhook-write-rules.md`, `docs/architecture/webhook-delivery.md`, `docs/architecture/connection-health.md` |
+| Lifetime of queued scheduled imports | `src/integrations/schedule_expiry.py` gives every recurring import schedule one period to be picked up, so a stalled worker cannot leave a backlog. |  |
 | Backups and exports | `src/integrations/exports.py` owns the restorable CSV backup, scheduled backups and provider-shaped exports; `src/integrations/portable_export.py` owns the read-only portable ZIP of concept-specific CSVs and must not change the backup format | `docs/architecture/portable-export.md` |
 | View caches | `src/app/cache_utils.py` | `docs/architecture/view-caches.md` |
 | Durable archive of tracked metadata and artwork (`LOCAL_ARCHIVE`) | `src/app/local_archive.py` (tracked inventory, manifest reconciliation, retained URL and backdrop resolution), `src/app/models/local_archive.py` (entry/asset/alias manifest), `src/app/tasks_local_archive.py` (bounded background reconcile), `src/app/image_cache.py` (approved downloader, pinned cleanup and archive serving), `src/app/backdrops.py` (archived backdrop fallback) | `docs/architecture/local-archive.md`, `docs/architecture/provider-offline.md` |
@@ -79,7 +80,8 @@ Django apps live under `src/`. Paths below are repository-relative.
 | Background tasks | `src/app/tasks.py`, `src/app/tasks_*.py`, `src/integrations/tasks/`, `src/lists/tasks.py`, `src/events/tasks.py`; queues in `src/config/celery.py` and `src/config/settings.py`; Statistics worker reverse routes in `src/app/statistics_urls.py` | `AGENTS.md` (queue rule under Local Commands) |
 | Request priority (what a person waits on goes before deferrable and background work) | `src/app/request_lanes.py`; `scripts/slow_disk_repro.py` reproduces slow-disk behaviour | `docs/architecture/request-priority.md` |
 | Calendar and release events | `src/events/` | `docs/architecture/calendar-reload.md` |
-| Lists and smart lists | `src/lists/` (`src/lists/smart_rules.py` for rules, `src/lists/sort_preferences.py` for saved default sorts, `src/lists/views_*.py` by subject) | `docs/architecture/library-query.md` |
+| Lists and smart lists | `src/lists/` (`src/lists/smart_rules.py` for rules, `src/lists/sort_preferences.py` for saved default sorts, `src/lists/covers.py` for a chosen list cover, `src/lists/editor.py` for what the web's settings, cover and preview windows receive, `src/lists/metadata_refresh.py` for Sync Metadata on a whole list, `src/lists/views_*.py` by subject) | `docs/architecture/library-query.md` |
+| Text search that ignores accents and case | `src/app/text_search.py` (`fold_text`, and the `folded` lookup: `title__folded__contains=fold_text(query)`), `frontend/ui/foldText.mjs` for client filtering, `src/static/js/fold-text.js` for server-rendered pages | |
 | Tags and favorites | `src/app/tag_views.py` (tag CRUD, per-item assignment and bulk actions), `src/app/favorites.py` (the reserved per-user Favorites tag and the heart state, for items and people via `PersonTag`), `src/api/fork_views_people.py` (person favorite and tag endpoints) | `docs/architecture/favorites.md` |
 | Home, settings and accounts | `src/users/` (`src/users/home_screen.py` for Home, `src/users/provider_views.py` for provider settings, `frontend/settings/HomeScreenEditor.jsx` and `frontend/settings/homeScreenModel.js` for the Home screen editor) | `docs/architecture/provider-settings.md` |
 | Permanent Floppy address and watch transport | `src/api/fork_views_identity.py` serves typed reads and owner actions. `src/app/services/identity_watches.py` retains the selected consumption. `src/integrations/playback_portable.py` restores individual private watches and their original addresses from an export. `src/app/services/sync_lock.py` publishes relationship corrections to affected viewers. | `docs/architecture/api-scopes.md` |
@@ -149,6 +151,9 @@ Django apps live under `src/`. Paths below are repository-relative.
   complete viewing dates from provider evidence. The bounded background sweep is
   registered in `src/app/tasks_youtube_game.py`. See
   [YouTube history](../integrations/youtube-history.md#watch-time-and-evidence).
+- **YouTube play times.** `src/app/services/youtube_play_times.py` moves the
+  sync's guessed times off movies, episodes and other known sessions;
+  `fix_youtube_play_times` previews or applies it to older days.
 - **YouTube game watch time.** `src/app/services/youtube_game.py` reads and
   backfills the tag and published runtime from the watch page.
   `src/app/services/video_game_associations.py` resolves stored evidence and

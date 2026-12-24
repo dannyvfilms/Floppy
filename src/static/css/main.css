@@ -594,9 +594,6 @@
   .mt-1 {
     margin-top: calc(var(--spacing) * 1);
   }
-  .mt-1\.5 {
-    margin-top: calc(var(--spacing) * 1.5);
-  }
   .mt-2 {
     margin-top: calc(var(--spacing) * 2);
   }
@@ -639,9 +636,6 @@
   .mb-1 {
     margin-bottom: calc(var(--spacing) * 1);
   }
-  .mb-1\.5 {
-    margin-bottom: calc(var(--spacing) * 1.5);
-  }
   .mb-2 {
     margin-bottom: calc(var(--spacing) * 2);
   }
@@ -677,9 +671,6 @@
   }
   .ml-1 {
     margin-left: calc(var(--spacing) * 1);
-  }
-  .ml-1\.5 {
-    margin-left: calc(var(--spacing) * 1.5);
   }
   .ml-2 {
     margin-left: calc(var(--spacing) * 2);
@@ -1527,9 +1518,6 @@
   .gap-y-1 {
     row-gap: calc(var(--spacing) * 1);
   }
-  .gap-y-1\.5 {
-    row-gap: calc(var(--spacing) * 1.5);
-  }
   .gap-y-2 {
     row-gap: calc(var(--spacing) * 2);
   }
@@ -1870,12 +1858,6 @@
   .border-gray-700 {
     border-color: var(--color-gray-700);
   }
-  .border-gray-700\/50 {
-    border-color: color-mix(in srgb, oklch(37.3% 0.034 259.733) 50%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      border-color: color-mix(in oklab, var(--color-gray-700) 50%, transparent);
-    }
-  }
   .border-gray-700\/60 {
     border-color: color-mix(in srgb, oklch(37.3% 0.034 259.733) 60%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
@@ -2214,12 +2196,6 @@
   }
   .bg-amber-600 {
     background-color: var(--color-amber-600);
-  }
-  .bg-amber-600\/20 {
-    background-color: color-mix(in srgb, oklch(66.6% 0.179 58.318) 20%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--color-amber-600) 20%, transparent);
-    }
   }
   .bg-black {
     background-color: var(--color-black);
@@ -3470,12 +3446,6 @@
     --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
     box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
   }
-  .shadow-black\/30 {
-    --tw-shadow-color: color-mix(in srgb, #000 30%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      --tw-shadow-color: color-mix(in oklab, color-mix(in oklab, var(--color-black) 30%, transparent) var(--tw-shadow-alpha), transparent);
-    }
-  }
   .ring-\(--color-accent\) {
     --tw-ring-color: var(--color-accent);
   }
@@ -3712,11 +3682,6 @@
   .file\:text-white {
     &::file-selector-button {
       color: var(--color-white);
-    }
-  }
-  .placeholder\:text-\[var\(--color-text-muted\)\] {
-    &::placeholder {
-      color: var(--color-text-muted);
     }
   }
   .after\:absolute {
@@ -5171,11 +5136,6 @@
       padding-left: max(2rem, var(--safe-left));
     }
   }
-  .sm\:text-right {
-    @media (width >= 40rem) {
-      text-align: right;
-    }
-  }
   .sm\:text-lg {
     @media (width >= 40rem) {
       font-size: var(--text-lg);
@@ -5787,9 +5747,9 @@
       top: calc(var(--spacing) * 64);
     }
   }
-  .lg\:left-64 {
+  .lg\:left-\[var\(--sidebar-width\,16rem\)\] {
     @media (width >= 64rem) {
-      left: calc(var(--spacing) * 64);
+      left: var(--sidebar-width,16rem);
     }
   }
   .lg\:col-span-2 {
@@ -5848,6 +5808,11 @@
   .lg\:w-64 {
     @media (width >= 64rem) {
       width: calc(var(--spacing) * 64);
+    }
+  }
+  .lg\:w-\[var\(--sidebar-width\,16rem\)\] {
+    @media (width >= 64rem) {
+      width: var(--sidebar-width,16rem);
     }
   }
   .lg\:translate-x-0 {
@@ -7888,6 +7853,12 @@ html.light .theme-toggle-icon-moon {
     }
   }
 }
+.detail-sidebar-card--spaced {
+  margin-top: 1.5rem;
+}
+.detail-sidebar-card--spaced:empty {
+  margin-top: 0;
+}
 @media (min-width: 600px) and (max-width: 767.98px) {
   .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-promoted-content {
     display: grid;
@@ -8003,10 +7974,10 @@ html.light .theme-toggle-icon-moon {
     padding-bottom: 1.25rem;
     border-bottom: 1px solid var(--color-border);
   }
-  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-studios-heading {
+  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-studios-heading, .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-studios > .detail-sidebar-card--spaced {
     margin-top: 0;
   }
-  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-genres:not(.detail-sidebar-genres--in-tooltip) ~ .detail-sidebar-studios .detail-sidebar-studios-heading {
+  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-genres:not(.detail-sidebar-genres--in-tooltip) ~ .detail-sidebar-studios .detail-sidebar-studios-heading, .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-genres:has(> .detail-sidebar-card--spaced:not(:empty)) ~ .detail-sidebar-studios > .detail-sidebar-card--spaced {
     margin-top: 1.5rem;
   }
   .detail-promoted-facts:not([hidden]) {
@@ -9457,8 +9428,12 @@ html.light .theme-toggle-icon-moon {
   }
   .list-detail-filter-toolbar .filter-control {
     width: auto;
-    min-width: fit-content;
-    flex: 0 0 auto;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+  .list-detail-filter-toolbar [data-filter-bar-root]:not([data-view-toggle]) {
+    flex: 1 1 0;
+    min-width: 0;
   }
   .list-detail-filter-toolbar .filter-control>button {
     width: auto;
@@ -9467,8 +9442,8 @@ html.light .theme-toggle-icon-moon {
   }
   .list-detail-filter-toolbar .filter-control>button span {
     white-space: nowrap;
-    overflow: visible;
-    text-overflow: clip;
+    overflow: hidden;
+    text-overflow: ellipsis;
     max-width: none;
   }
   .list-detail-filter-toolbar .ml-auto {
@@ -10194,6 +10169,9 @@ html[data-viewport-inset] {
   .detail-secondary-layout > .detail-secondary-sidebar {
     width: clamp(210px, calc(25% - 10px), 250px);
     flex: none;
+  }
+  .detail-secondary-layout > :not(.detail-secondary-sidebar) {
+    min-width: 0;
   }
 }
 @property --tw-translate-x {

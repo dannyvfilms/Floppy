@@ -11,6 +11,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { matchesText } from './foldText.mjs';
 import { themePalette } from './themePalette';
 
 const defaultPalette = themePalette([
@@ -235,7 +236,7 @@ export function FilterBar({
   const compact = width < 720;
   const copy = mergeLabels(labels);
   const colors = { ...defaultPalette, ...(palette || {}) };
-  const styles = useMemo(() => createStyles(colors, compact), [colors, compact]);
+  const styles = useMemo(() => createStyles(colors, compact, width < 360), [colors, compact, width < 360]);
   const menuPalette = { ...colors, surfaceMuted: colors.surfaceMuted || colors.surfaceHover };
   const [openSheet, setOpenSheet] = useState(null);
   // The toolbar's three dropdowns open as the app's standard anchored dropdown; the sheet stays for the
@@ -473,8 +474,7 @@ export function FilterBar({
     const mode = (filters.modes || {})[section.key] || section.modeValue;
     const clearValue = sectionClearValue(section);
     const all = section.options || [];
-    const term = panelSearch.trim().toLowerCase();
-    const visible = term ? all.filter((option) => String(option.label).toLowerCase().includes(term)) : all;
+    const visible = all.filter((option) => matchesText(option.label, panelSearch));
     const hasClearOption = all.some((option) => String(option.value) === String(clearValue));
     const selectedValues = isMulti ? (Array.isArray(value) ? value : []) : [];
     const clear = () => {
@@ -1032,10 +1032,7 @@ function SectionSheet({ section, value, mode, copy, styles, palette, placeholder
   const options = section.options || [];
   const clearValue = sectionClearValue(section);
   const isMulti = section.type === 'multi';
-  const term = search.trim().toLowerCase();
-  const visible = term
-    ? options.filter((option) => String(option.label).toLowerCase().includes(term))
-    : options;
+  const visible = options.filter((option) => matchesText(option.label, search));
   const hasClearOption = options.some((option) => String(option.value) === String(clearValue));
   const selectedValues = isMulti ? (Array.isArray(value) ? value : []) : [];
   return <View style={styles.sheetStack}>
@@ -1250,12 +1247,12 @@ function RangeSheet({ range, draft, copy, styles, placeholderColor, onChange, on
   </View>;
 }
 
-function createStyles(colors, compact) {
+function createStyles(colors, compact, tiny = false) {
   return StyleSheet.create({
     bar: { gap: 8 },
     triggers: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-    // C-TOOLBAR: the toolbar is one line at every width. Its labels shorten; nothing wraps.
-    triggersToolbar: { flexWrap: 'nowrap', gap: compact ? 4 : 8 },
+    // C-TOOLBAR: the toolbar never takes a second line: long values shorten first, and the view switch keeps its size.
+    triggersToolbar: { flexWrap: 'nowrap', gap: compact ? 0 : 8 },
     trailing: { marginLeft: 'auto', flexShrink: 0 },
     trigger: {
       flexDirection: 'row',
@@ -1270,9 +1267,10 @@ function createStyles(colors, compact) {
       maxWidth: compact ? '100%' : 240,
     },
     // Toolbar variant: the web's bare text dropdowns, a label and a small triangle.
-    triggerPlain: { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 8, gap: 8, flexShrink: 1, minWidth: 0 },
-    triggerTextPlain: { fontSize: 16, fontWeight: '400', flexShrink: 1 },
+    triggerPlain: { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: tiny ? 4 : compact ? 6 : 8, gap: tiny ? 3 : compact ? 6 : 8, flexShrink: 1, minWidth: 0 },
+    triggerTextPlain: { fontSize: tiny ? 14 : 16, fontWeight: '400', flexShrink: 1, minWidth: 0 },
     caret: {
+      flexShrink: 0,
       width: 0,
       height: 0,
       borderLeftWidth: 5,
@@ -1285,7 +1283,7 @@ function createStyles(colors, compact) {
     doneOrder: { height: 40, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 6, backgroundColor: colors.primary || colors.accent },
     doneOrderText: { color: colors.primaryText || colors.accentText, fontSize: 14 },
     sortControl: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, minWidth: 0 },
-    sortArrow: { flexShrink: 0, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+    sortArrow: { minWidth: tiny ? 20 : compact ? 28 : 44, flexShrink: 0, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
     caretUp: {
       width: 0,
       height: 0,

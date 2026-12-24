@@ -12363,3 +12363,160 @@ msgstr "Erschienen %(period)s oder noch laufend. Von MyAnimeList."
 #, python-format
 msgid "Released: %(period)s"
 msgstr "Erschienen: %(period)s"
+
+#: templates/lists/components/add_item_preview_modal.html:175
+msgid "Add to this list"
+msgstr "Zu dieser Liste hinzufügen"
+
+msgid "Use the first title"
+msgstr "Ersten Titel verwenden"
+
+msgid "Sync Metadata"
+msgstr "Metadaten synchronisieren"
+
+msgid "Nothing in this list can be synced."
+msgstr "In dieser Liste kann nichts synchronisiert werden."
+
+#, python-format
+msgid "Already syncing: %(done)s of %(total)s titles done."
+msgstr "Wird bereits synchronisiert: %(done)s von %(total)s Titeln fertig."
+
+msgid "The sync could not be queued."
+msgstr "Die Synchronisierung konnte nicht gestartet werden."
+
+msgid "Check that the background worker is running."
+msgstr "Prüfe, ob der Hintergrundprozess läuft."
+
+msgid "Resize sidebar"
+msgstr "Seitenleiste vergrößern oder verkleinern"
+
+#, python-format
+msgid "Syncing %(count)s title in the background."
+msgid_plural "Syncing %(count)s titles in the background."
+msgstr[0] "%(count)s Titel wird im Hintergrund synchronisiert."
+msgstr[1] "%(count)s Titel werden im Hintergrund synchronisiert."
+
+#: src/app/templatetags/app_tags.py
+msgid "Change Cover"
+msgstr "Cover ändern"
+
+#: src/lists/editor.py
+#, python-format
+msgid "No user named “%(name)s”."
+msgstr "Kein Benutzer namens „%(name)s“."
+
+#: src/lists/editor.py
+msgid "Chapters"
+msgstr "Kapitel"
+
+#: src/lists/editor.py
+msgid "Volumes"
+msgstr "Bände"
+
+#: src/lists/editor.py
+msgid "Pages"
+msgstr "Seiten"
+
+#: src/lists/editor.py
+msgid "Studio"
+msgstr "Studio"
+
+#: src/lists/editor.py
+msgid "No synopsis is available."
+msgstr "Keine Inhaltsangabe verfügbar."
+
+#: src/lists/editor.py
+msgid "Allow recommendations"
+msgstr "Empfehlungen erlauben"
+
+#: src/lists/editor.py
+msgid "Let anyone recommend items for this public list."
+msgstr "Alle dürfen Titel für diese öffentliche Liste empfehlen."
+
+#: src/lists/editor.py
+msgid "Public lists only"
+msgstr "Nur öffentliche Listen"
+
+#: src/lists/editor.py
+msgid "Owner"
+msgstr "Eigentümer"
+
+#: src/lists/editor.py
+msgid "Collaborator"
+msgstr "Mitwirkende Person"
+
+#: src/lists/editor.py
+msgid "Viewer"
+msgstr "Betrachter"
+
+#: src/lists/editor.py
+msgid "Deleting…"
+msgstr "Wird gelöscht…"
+
+#: src/lists/editor.py
+msgid "Discard changes?"
+msgstr "Änderungen verwerfen?"
+
+#: src/lists/editor.py
+msgid "Discard Changes"
+msgstr "Änderungen verwerfen"
+
+#: src/lists/editor.py
+msgid "Keep Editing"
+msgstr "Weiter bearbeiten"
+
+#: src/lists/editor.py
+msgid "Your changes have not been saved."
+msgstr "Deine Änderungen wurden nicht gespeichert."
+
+#: src/lists/editor.py
+msgid "Delete list"
+msgstr "Liste löschen"
+
+#: src/lists/editor.py
+msgid "Delete this list? This cannot be undone."
+msgstr "Diese Liste löschen? Das kann nicht rückgängig gemacht werden."
+
+#: src/lists/editor.py
+msgid "Suggested tags"
+msgstr "Vorgeschlagene Tags"
+
+#: src/lists/editor.py
+msgid "Separate tags with commas."
+msgstr "Tags durch Kommas trennen."
+
+#: src/lists/editor.py
+msgid "Add collaborator"
+msgstr "Mitwirkende Person hinzufügen"
+
+#: src/lists/editor.py
+msgid "Add viewer"
+msgstr "Betrachter hinzufügen"
+
+#: src/lists/editor.py
+msgid "Enter a list name."
+msgstr "Gib einen Listennamen ein."
+
+#: src/lists/editor.py
+msgid "The list could not be saved."
+msgstr "Die Liste konnte nicht gespeichert werden."
+
+#: src/lists/editor.py
+msgid "The list could not be deleted."
+msgstr "Die Liste konnte nicht gelöscht werden."
+
+#: src/lists/editor.py
+msgid "The cover could not be saved."
+msgstr "Das Cover konnte nicht gespeichert werden."
+
+#: src/lists/editor.py
+msgid "Choose an image"
+msgstr "Bild auswählen"
+
+#: src/lists/editor.py
+msgid "Enter a URL"
+msgstr "URL eingeben"
+
+#: src/lists/editor.py
+msgid "Looking for other covers…"
+msgstr "Andere Cover werden gesucht…"

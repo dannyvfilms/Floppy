@@ -1,3 +1,5 @@
+import { matchesText } from './foldText.mjs';
+
 // One size for the app's small option dropdowns (the sidebar row options and the
 // Search media type menu), so they match on web and native. The sidebar row options
 // set the size; change it here, not in each menu.
@@ -36,13 +38,12 @@ export function toggleDropdownSelection(selected, value) {
 }
 
 // The searchable Custom submenu's rows: the query trimmed, matched
-// case-insensitively against each label (an empty query shows all), sorted
+// ignoring capitals and accents against each label (an empty query shows all), sorted
 // alphabetically by label. The input list is not mutated.
 export function filterDropdownOptions(options, query) {
-  const needle = String(query || '').trim().toLowerCase();
   const labelOf = option => String(option?.label ?? option?.value ?? '');
   return (options || [])
-    .filter(option => !needle || labelOf(option).toLowerCase().includes(needle))
+    .filter(option => matchesText(labelOf(option), query))
     .sort((a, b) => labelOf(a).localeCompare(labelOf(b)));
 }
 

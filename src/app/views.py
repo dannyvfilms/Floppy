@@ -1697,7 +1697,7 @@ def search_parent_tv(request):
         user=request.user,
         item__source=Sources.MANUAL.value,
         item__media_type=MediaTypes.TV.value,
-        item__title__icontains=query,
+        item__title__folded__contains=query,
     )[:5]
 
     payload = _parent_picker_payload(
@@ -1743,7 +1743,7 @@ def search_parent_season(request):
         user=request.user,
         item__source=Sources.MANUAL.value,
         item__media_type=MediaTypes.SEASON.value,
-        item__title__icontains=query,
+        item__title__folded__contains=query,
     )[:5]
 
     payload = _parent_picker_payload(

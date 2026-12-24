@@ -195,20 +195,20 @@ def _filter_queryset_by_item_json_array_ci(
 
 
 TITLE_FILTER_LOOKUPS = {
-    "contains": "icontains",
-    "not_contains": "icontains",
-    "is": "iexact",
-    "is_not": "iexact",
-    "starts_with": "istartswith",
-    "ends_with": "iendswith",
+    "contains": "folded__contains",
+    "not_contains": "folded__contains",
+    "is": "folded__exact",
+    "is_not": "folded__exact",
+    "starts_with": "folded__startswith",
+    "ends_with": "folded__endswith",
 }
 
 
 def title_filter_q(title, mode, prefix=""):
-    """Apply a case-insensitive comparison to the item's title."""
+    """Compare the item's title, ignoring capitals and accents."""
     if not title:
         return Q()
-    match = Q(**{f"{prefix}title__{TITLE_FILTER_LOOKUPS.get(mode, 'icontains')}": title})
+    match = Q(**{f"{prefix}title__{TITLE_FILTER_LOOKUPS.get(mode, 'folded__contains')}": title})
     return ~match if mode in {"not_contains", "is_not"} else match
 
 
@@ -721,7 +721,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         # Apply search filter
         if search:
             queryset = queryset.filter(
-                models.Q(item__title__icontains=search)
+                models.Q(item__title__folded__contains=search)
                 | models.Q(item__media_id__icontains=search),
             )
 
@@ -833,7 +833,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
 
         if search:
             queryset = queryset.filter(
-                models.Q(item__title__icontains=search)
+                models.Q(item__title__folded__contains=search)
                 | models.Q(item__media_id__icontains=search),
             )
         queryset = self._apply_list_sql_filters(
