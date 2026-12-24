@@ -4696,7 +4696,7 @@ def update_jellyfin_webhook_events(request):
 @require_POST
 def update_group_scrobbled_anime(request):
     """Toggle converting flat MAL anime to per-episode tracking on scrobble."""
-    request.user.group_scrobbled_anime = request.POST.get("enabled") == "true"
+    request.user.group_scrobbled_anime = request.POST.get("enabled") in {"true", "on"}
     request.user.save(update_fields=["group_scrobbled_anime"])
     return redirect(
         app_helpers.safe_return_url(

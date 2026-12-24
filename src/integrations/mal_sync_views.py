@@ -147,10 +147,10 @@ def mal_toggle(request):
     """Pause or resume pushing status updates to MyAnimeList."""
     from integrations.models import MALAccount
 
-    values = {"sync_enabled": request.POST.get("enabled") == "true"}
+    values = {"sync_enabled": request.POST.get("enabled") in {"true", "on"}}
     if request.POST.get("with_per_item"):
         # The Sync tab saves both switches at once; an unticked one is not posted.
-        values["per_item_sync_enabled"] = request.POST.get("per_item") == "true"
+        values["per_item_sync_enabled"] = request.POST.get("per_item") in {"true", "on"}
     updated = MALAccount.objects.filter(user=request.user).update(**values)
     if not updated:
         messages.error(request, "Connect a MyAnimeList account first.")

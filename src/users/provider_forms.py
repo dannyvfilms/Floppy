@@ -199,9 +199,9 @@ def mal_forms(request, tab, context):
     if tab != "sync":
         return {}
     settings = _form(request, "mal-sync-settings", "mal_toggle", [
-        {"name": "enabled", "type": "toggle", "onValue": "true", "label": _("Sync to MyAnimeList"),
+        {"name": "enabled", "type": "toggle", "label": _("Sync to MyAnimeList"),
          "value": account.sync_enabled},
-        {"name": "per_item", "type": "toggle", "onValue": "true", "label": _("Send edits as I make them"),
+        {"name": "per_item", "type": "toggle", "label": _("Send edits as I make them"),
          "help": _("Full syncs still run when this is off."), "value": account.per_item_sync_enabled},
     ], {"with_per_item": "1"}, submit="Save")
     settings["title"] = _("Sync")
@@ -381,7 +381,7 @@ def build(request, slug, tab, context):
     if slug in SCROBBLE_SERVERS:
         scrobbles = _form(
             request, "group-scrobbled-anime", "update_group_scrobbled_anime", [{
-                "name": "enabled", "type": "toggle", "onValue": "true",
+                "name": "enabled", "type": "toggle",
                 "label": _("Track scrobbled anime per episode"), "value": bool(user.group_scrobbled_anime),
                 "help": _("Turns an anime tracked as one MyAnimeList entry into episodes when a play arrives. MAL sync keeps working."),
             }], submit="Save")
