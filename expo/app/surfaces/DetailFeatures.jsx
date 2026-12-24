@@ -1448,7 +1448,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       item={copy.open ? { title: copy.title, mediaType: copy.target?.mediaType } : null}
       context={copy.editingId ? undefined : copy.context}
       showExisting={collectionCopies.length > 0 && !copy.editingId}
-      labels={{ existing: auditKind === 'seasons' && auditRows.length ? 'Collected seasons' : auditKind === 'episodes' && auditRows.length ? 'Collected episodes' : 'Collected items' }}
+      labels={{ existing: auditKind === 'seasons' && auditRows.length ? 'Seasons' : auditKind === 'episodes' && auditRows.length ? 'Episodes' : 'Collected items' }}
       copies={collectionCopies}
       copyLimit={5}
       editingId={copy.editingId}

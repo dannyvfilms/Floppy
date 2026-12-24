@@ -173,7 +173,7 @@ export function separatorStyle(palette) {
   return { height, backgroundColor: dark ? 'rgba(84, 84, 88, 0.65)' : 'rgba(60, 60, 67, 0.29)' };
 }
 
-function RowLabel({ icon, iconHint, image, label, detail, palette, tone, after, link, lock, whole }) {
+function RowLabel({ icon, iconHint, image, label, detail, palette, tone, after, link, lock, whole, singleLine }) {
   const labelWidth = useLabelColumn();
   const color = tone === 'accent' ? palette.accent : tone === 'danger' ? palette.danger : palette.text;
   const content = hovered => <>
@@ -184,7 +184,7 @@ function RowLabel({ icon, iconHint, image, label, detail, palette, tone, after, 
     {detail ? <View style={styles.rowTitles}>
       <Text style={[styles.rowLabelText, { color }, hovered && styles.rowLabelHovered]}>{label}</Text>
       <Text style={[styles.rowDetail, { color: palette.textMuted }]}>{detail}</Text>
-    </View> : <Text style={[styles.rowLabelText, labelWidth && styles.columnText, { color: labelWidth && !tone ? palette.textMuted : color }, hovered && styles.rowLabelHovered]}>{label}</Text>}
+    </View> : <Text numberOfLines={singleLine ? 1 : undefined} style={[styles.rowLabelText, labelWidth && styles.columnText, { color: labelWidth && !tone ? palette.textMuted : color }, hovered && styles.rowLabelHovered]}>{label}</Text>}
     {after}
   </>;
   // `link` ({ label, onPress, ...anchor props }) makes the logo and title open something else.
@@ -197,16 +197,16 @@ function RowLabel({ icon, iconHint, image, label, detail, palette, tone, after, 
 
 // Label on the left, any control or value on the right; a value + onPress makes the row a
 // button, and chevron marks a row that opens something. `multiline` lets long values wrap.
-export function GroupedRow({ lock, icon, iconHint, image, link, tone, after, label, detail, accessory, value, onPress, linkProps, expanded, disabled, chevron = false, multiline = false, wrap = false, singleLineValue = false, palette: suppliedPalette, children, accessibilityLabel }) {
+export function GroupedRow({ lock, icon, iconHint, image, link, tone, after, label, detail, accessory, value, onPress, linkProps, expanded, disabled, chevron = false, multiline = false, wrap = false, singleLine = false, palette: suppliedPalette, children, accessibilityLabel }) {
   const palette = groupPalette(suppliedPalette);
   const labelWidth = useLabelColumn();
   const valueText = value !== undefined
-    ? <Text numberOfLines={singleLineValue ? 1 : undefined} style={[styles.rowValue, labelWidth && styles.columnText, { color: palette.textSecondary }]}>{value}</Text>
+    ? <Text numberOfLines={singleLine ? 1 : undefined} style={[styles.rowValue, labelWidth && styles.columnText, { color: palette.textSecondary }]}>{value}</Text>
     : null;
   // C-ROW: a multiline (facts) row keeps its title whole; its value takes the rest of the line.
   const whole = multiline && !labelWidth;
   const content = <>
-    <RowLabel whole={whole} lock={lock} icon={icon} iconHint={iconHint} image={image} link={link} tone={tone} after={after} label={label} detail={detail} palette={palette} />
+    <RowLabel whole={whole} singleLine={singleLine} lock={lock} icon={icon} iconHint={iconHint} image={image} link={link} tone={tone} after={after} label={label} detail={detail} palette={palette} />
     {/* Material rows show no disclosure chevron; the row itself is pressable. */}
     {chevron && !ANDROID ? <View style={styles.expandEnd}>
       {valueText}
@@ -215,7 +215,7 @@ export function GroupedRow({ lock, icon, iconHint, image, link, tone, after, lab
     </View> : labelWidth ? <View style={styles.columnValue}>{valueText}{children}</View> : <>{valueText}{children}</>}
   </>;
   // `wrap` lets wide trailing controls drop under the label rather than be cut off on a narrow sheet.
-  const rowStyle = [styles.groupRow, singleLineValue && { gap: 4 }, multiline && styles.groupRowMultiline, wrap && styles.groupRowWrap, labelWidth && styles.columnRow];
+  const rowStyle = [styles.groupRow, singleLine && { gap: 4 }, multiline && styles.groupRowMultiline, wrap && styles.groupRowWrap, labelWidth && styles.columnRow];
   // `accessory` is a second target beside the row, so it is never nested inside it.
   const beside = row => accessory ? <View style={styles.rowBeside}>
     <View style={styles.rowMain}>{row}</View>{accessory}
