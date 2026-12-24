@@ -308,6 +308,59 @@ class RatingsPageApiTests(TestCase):
         )
         self.assertEqual(skipped[0]["title"], "M6")
 
+    def test_a_comparison_starts_from_the_middle_rating(self):
+        """With no score to test yet, the first title is a typical one."""
+        for title, score in (("Low", 3), ("Mid", 7), ("High", 9)):
+            self._track(title, score=score)
+        self._track("New")
+        row = self._get()["results"][0]
+        data = self._get(
+            "api_ratings_references",
+            media_type="movie",
+            kind="movie",
+            item_id=row["item_id"],
+            compare=1,
+            limit=1,
+        )
+        self.assertEqual(data["middle"], 7)
+        self.assertEqual(data["results"][0]["title"], "Mid")
+        for bad in ({"compare": 1, "score": 99}, {}):
+            response = self.client.get(
+                reverse("api_ratings_references"),
+                {
+                    "media_type": "movie",
+                    "kind": "movie",
+                    "item_id": row["item_id"],
+                    **bad,
+                },
+            )
+            self.assertEqual(response.status_code, 400)
+
+    def test_comparisons_choose_a_similar_title_over_an_exact_score(self):
+        """A like title a little off the score beats an unrelated exact match."""
+        heist = {"genres": ["Crime", "Thriller"], "provider_keywords": ["heist"]}
+        self._track("Unrelated", score=7, item={"genres": ["Family"]})
+        self._track("Heist", score=7.5, item=heist)
+        self._track("Heist But Far", score=9.5, item=heist)
+        self._track("New", item=heist)
+        row = self._get()["results"][0]
+        found = self._references(row, compare=1, score=7, limit=3)
+        self.assertEqual(
+            [entry["title"] for entry in found],
+            ["Heist", "Unrelated", "Heist But Far"],
+        )
+
+    def test_a_rare_thing_in_common_beats_a_common_one(self):
+        """Sharing Drama with half the library does not make two films alike."""
+        for number in range(6):
+            self._track(f"Drama {number}", score=3, item={"genres": ["Drama"]})
+        self._track("Romance", score=7, item={"genres": ["Drama", "Romance"]})
+        self._track("Crime", score=7.5, item={"genres": ["Crime", "Thriller"]})
+        self._track("New", item={"genres": ["Crime", "Drama"]})
+        row = self._get()["results"][0]
+        found = self._references(row, compare=1, score=7, limit=1)
+        self.assertEqual(found[0]["title"], "Crime")
+
     def test_random_order_survives_rating_a_title(self):
         """Paging through a shuffled list never loses or repeats a title."""
         for number in range(12):
@@ -377,6 +430,40 @@ class RatingsPageApiTests(TestCase):
         self.assertEqual([row["title"] for row in data["aligned"]], ["Game"])
         critics = self._get("api_ratings_agreement", against="critics")
         self.assertEqual(critics["summary"]["difference"], -11)
+
+    def test_agreement_can_cover_everything_finished(self):
+        """The wider curve adds unrated titles, and every average stays paired."""
+
+        def scored(rating, votes=500):
+            return {"provider_rating": rating, "provider_rating_count": votes}
+
+        self._track("Rated", score=9, item=scored(6))
+        self._track("Dropped", score=2, status=Status.DROPPED.value, item=scored(5))
+        self._track("Finished", item=scored(8))
+        self._track("Few Votes", item=scored(10, votes=2))
+        self._track("Planned", status=Status.PLANNING.value, item=scored(3))
+        self._track("Old", days=700, item=scored(4))
+        self._track("Game", model=Game, item={"opencritic_score": 91})
+        narrow = self._get("api_ratings_agreement")
+        self.assertNotIn("finished", narrow["charts"][0])
+        self.assertEqual((narrow["titles"], narrow["total"]), ("rated", 2))
+
+        wide = self._get("api_ratings_agreement", titles="finished")
+        self.assertEqual((wide["rated"], wide["total"]), (2, 5))
+        everything, movies, games = wide["charts"]
+        audience = everything["finished"]["audience"]
+        self.assertEqual((audience["count"], audience["percent"]), (3, 63))
+        self.assertEqual(audience["spread"], [0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 0])
+        self.assertEqual(movies["finished"]["titles"], 4)
+        # A type with nothing rated still has other people's curve.
+        self.assertEqual((games["key"], games["count"]), ("game", 0))
+        self.assertEqual(games["finished"]["critics"]["count"], 1)
+        self.assertIsNone(games["finished"]["audience"]["percent"])
+        for key in ("summary", "types", "higher", "lower", "aligned", "available"):
+            self.assertEqual(wide[key], narrow[key])
+        self.assertEqual(everything["audience"], narrow["charts"][0]["audience"])
+        unknown = self._get("api_ratings_agreement", titles="nope")
+        self.assertEqual(unknown["titles"], "rated")
 
     def test_a_page_costs_the_same_whatever_its_length(self):
         """Hydrating a longer page adds no queries."""
