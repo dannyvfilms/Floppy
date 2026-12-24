@@ -8,7 +8,7 @@ import { RECOMMENDATION_SOURCES, pickRecommendationSource, recommendationModeKey
 import { readRelatedModes, writeRelatedMode } from './relatedModeStorage.web';
 
 // Loaded only by the one row that has a picker, so other rows carry no menu code.
-const RecommendationSourceMenu = lazy(() => import('./RecommendationSourceMenu')
+const RecommendationSourceMenu = lazy(() => import('./DetailRelated')
   .then(module => ({ default: module.RecommendationSourceMenu })));
 const activated = new WeakSet();
 

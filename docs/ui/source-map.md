@@ -688,7 +688,7 @@ the web media card; seasons and recommendations use Home's mounted rail and medi
 cards. Ownership remains partial/coexisting until the web detail shell migrates.
 Trakt movie/TV recommendations are a second source for the one Recommendations row,
 offered only when a Trakt client ID is configured. When both sources have titles the
-header carries `frontend/ui/RecommendationSourceMenu.jsx` (the Related Titles
+header carries `RecommendationSourceMenu` in `frontend/ui/DetailRelated.jsx` (the Related Titles
 dropdown; rules in `recommendationSources.js`). Web: `mountRails.jsx` swaps the cards
 held in `_scrollable_row.html`'s inert `<template>`, lazy-loading the menu so other
 rows carry none of it; `menuPalette.web.js` and `relatedModeStorage.web.js` are shared
@@ -770,7 +770,6 @@ Status: `Partial / coexisting` — Expo uses the shared detail composition; the 
 - `expo/app/surfaces/detailIdentity.mjs`
 - `src/api/fork_views_detail.py`
 - `src/api/fork_urls.py`
-- `frontend/ui/RecommendationSourceMenu.jsx` (recommendation source picker)
 - `frontend/ui/menuPalette.web.js` (recommendation source picker)
 - `frontend/ui/recommendationSources.js` (recommendation source picker)
 - `frontend/ui/relatedModeStorage.web.js` (recommendation source picker)
