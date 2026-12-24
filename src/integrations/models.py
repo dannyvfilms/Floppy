@@ -302,6 +302,10 @@ class PocketCastsAccount(models.Model):
         default=False,
         help_text="True if connection is broken (refresh failed) but credentials are preserved",
     )
+    history_server_modified = models.BigIntegerField(
+        default=0,
+        help_text="Listening-history marker last received from Pocket Casts",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

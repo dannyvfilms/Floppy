@@ -12,6 +12,7 @@ from django.utils import timezone
 
 import events
 from app import backfill_queue, cache_safety, cache_utils, statistics_sync
+from app.log_safety import exception_summary
 from app.mixins import disable_fetch_releases
 from app.providers import credentials
 from app.services.watch_state import importing_watch_state
@@ -63,13 +64,19 @@ from integrations.imports import (
     youtube_history,
     youtube_takeout,
 )
+from integrations.imports.helpers import MediaImportError
 from integrations.jellyfin_client import JellyfinClientError
 from integrations.jellyfin_sync import (
     JELLYFIN_PUSH_TASK_NAME,
     JellyfinPushSyncService,
     format_jellyfin_push_message,
 )
-from integrations.models import ImportRun, NetflixPendingRow, YouTubeAccount
+from integrations.models import (
+    ImportRun,
+    NetflixPendingRow,
+    PocketCastsAccount,
+    YouTubeAccount,
+)
 from integrations.plex_watchlist import PlexWatchlistSyncService
 from integrations.tasks import _jellyfin_health
 from integrations.tasks._import_helpers import (
@@ -1387,6 +1394,63 @@ def import_pocketcasts(user_id, mode="new"):
         return import_media(pocketcasts.importer, None, user_id, mode)
     finally:
         cache_safety.release_lock(lock_key)
+
+
+@shared_task(name="Check Pocket Casts listening")
+def check_pocketcasts_listening(user_id=None):
+    """Pick up recent listening between full imports (every 15 minutes).
+
+    Called with no user by the schedule, which queues one run per account that
+    has recurring imports switched on.
+    """
+    from django_celery_beat.models import PeriodicTask
+
+    if user_id is None:
+        accounts = PocketCastsAccount.objects.filter(connection_broken=False)
+        for account_user_id in accounts.values_list("user_id", flat=True):
+            if PeriodicTask.objects.filter(
+                task="Import from Pocket Casts (Recurring)",
+                enabled=True,
+                **helpers.periodic_task_user_kwargs(account_user_id),
+            ).exists():
+                check_pocketcasts_listening.delay(account_user_id)
+        return None
+
+    # Shared with the full import: two writers of the same trackers must not
+    # overlap, and the full import records the same sittings.
+    lock_key = f"pocketcasts_import_lock_{user_id}"
+    if not cache_safety.acquire_lock(
+        lock_key,
+        timeout=600,
+        on_error=cache_safety.ON_ERROR_SKIP,
+        value="1",
+    ):
+        return "Skipped: import already in progress"
+    try:
+        user = get_user_model().objects.get(pk=user_id)
+        with (
+            disable_fetch_releases(),
+            helpers.record_bulk_rows() as bulk_rows,
+            importing_watch_state(),
+        ):
+            heard = pocketcasts.PocketCastsImporter(
+                user, "new", preload=False
+            ).check_listening()
+        # Newly heard episodes are written in bulk, which sends no save signal.
+        if bulk_rows:
+            helpers.publish_bulk_rows(user_id, bulk_rows)
+            cache_utils.clear_library_view_caches(user_id)
+    except MediaImportError as error:
+        # The full import reports and handles a broken connection.
+        logger.warning(
+            "Pocket Casts listening check for user %s failed: %s",
+            user_id,
+            exception_summary(error),
+        )
+        return "Failed"
+    finally:
+        cache_safety.release_lock(lock_key)
+    return f"Updated {heard} episodes"
 
 
 @shared_task(name="Import from Pocket Casts (Recurring)")

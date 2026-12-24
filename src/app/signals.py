@@ -2,7 +2,7 @@ import json
 import logging
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from celery import states
 from celery.signals import before_task_publish, task_failure, task_success
@@ -56,6 +56,7 @@ from app.models import (
     MoviePlay,
     Music,
     Podcast,
+    PodcastListenSession,
     PodcastPlay,
     PodcastShowTracker,
     Season,
@@ -1799,6 +1800,42 @@ def refresh_history_cache_on_podcast_play_change(sender, instance, **kwargs):
         reason="podcast_play_change",
         history_specs=_history_specs(ordered),
         statistics_day_values=ordered,
+    )
+
+
+@receiver([post_save, post_delete], sender=PodcastListenSession)
+def refresh_history_cache_on_podcast_sitting_change(sender, instance, **kwargs):
+    """Refresh the day a podcast sitting lands on, and the play's own day.
+
+    A sitting that grows past midnight leaves its old day, so the day before is
+    refreshed with it. The play's day changes because its row is replaced by
+    its sittings.
+    """
+    if kwargs.get("raw"):
+        return
+    try:
+        play = instance.play
+        user_id = play.podcast.user_id
+    except (PodcastPlay.DoesNotExist, Podcast.DoesNotExist):
+        return
+    day_keys = {
+        history_cache.history_day_key(value)
+        for value in (
+            instance.ended_at,
+            instance.started_at - timedelta(days=1),
+            play.end_date,
+        )
+        if value
+    }
+    day_keys.discard(None)
+    ordered = sorted(day_keys)
+    _handle_media_cache_change(
+        user_id,
+        MediaTypes.PODCAST.value,
+        reason="podcast_sitting_change",
+        history_specs=_history_specs(ordered),
+        statistics_day_values=ordered,
+        force_history_days=True,
     )
 
 
