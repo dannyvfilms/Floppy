@@ -150,6 +150,9 @@ Django apps live under `src/`. Paths below are repository-relative.
   complete viewing dates from provider evidence. The bounded background sweep is
   registered in `src/app/tasks_youtube_game.py`. See
   [YouTube history](../integrations/youtube-history.md#watch-time-and-evidence).
+- **YouTube play times.** `src/app/services/youtube_play_times.py` moves the
+  sync's guessed times off movies, episodes and other known sessions;
+  `fix_youtube_play_times` previews or applies it to older days.
 - **YouTube game watch time.** `src/app/services/youtube_game.py` reads and
   backfills the tag and published runtime from the watch page.
   `src/app/services/video_game_associations.py` resolves stored evidence and
