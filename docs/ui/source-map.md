@@ -732,6 +732,7 @@ Status: `Partial / coexisting` — Expo uses the shared detail composition; the 
 - Shared `DetailView` slots (`actionsSlot`, `scoreSlot`, `sectionsSlot`, `childrenSlot`, `onOpenPerson`, `onOpenTitle`) with `DetailActionBar`, `DetailScoreRow`, `DetailCollectionBlock`, `DetailNotesBlock`, `DetailRelatedGrid`, `DetailIssueCards`, `DetailEpisodeCards` and `DetailEpisodeHeader`: `Partial / coexisting`, `Primitives`; native `DetailScreen` owns the page payload and navigation, and `surfaces/DetailFeatures.jsx` owns the track dialog and check-in, tags, notes, lists, activity history, progress card, collection copies, cover and edition pickers, Seerr and metadata sync through `detailTransport.js`/`mediaCardTransport.js`. `DetailComposition.jsx` `SeasonSelector` serves both native season headers through the shared `frontend/ui/SeasonPicker.jsx`; web `detail_title_block.html` includes `detail_season_picker.html`, which `frontend/ui/mountDetailSeasonPicker.js` replaces with the same picker (the season links stay as its fallback), and keeps `.detail-season-switcher` visible over a title logo (`input.css`/`main.css`). Web detail and episode shells below remain until their composition and interactions migrate. Browser: compared with the web pages at 375px through the Expo web build (film, show, season, episode, anime, comic, book); one check-in, note, list membership, tag and track save were written and undone. iOS and Android runtime not verified.
 
 - `frontend/ui/SeasonPicker.jsx`, `frontend/ui/mountDetailSeasonPicker.js`, `src/templates/app/components/detail_season_picker.html` (shared season picker for native detail headers and web. The web adapter reads Django's season links, which remain the no-script fallback). Status: `Partial / coexisting`.
+- Detail page design (2026-12-23): `GroupedRows.jsx`, `DetailSecondary.jsx`, `ProgressCard.jsx`, `RatingChip.jsx` and `DetailComposition.jsx` (detail page design pass: full-size row icons, one-line fact labels, one type scale for the progress, score and rating cards, season picker in the date line; also `detail_title_block.html` on phone web). See the component register.
 - `src/templates/app/components/detail_action_buttons.html`
 - `src/templates/app/components/detail_link_menu.html` (details and episodes share player, request and download links from `integrations.arr_library.server_link_groups`; see INTEGRATION-PANELS)
 - `src/templates/app/components/detail_activity_subtitle_slot.html`
@@ -1604,14 +1605,14 @@ Status: `Legacy`
 
 ## NETFLIX-REVIEW
 
-Status: `Partial / coexisting`
+Status: `Migrated`
 
-- `frontend/ui/NetflixTriage.jsx`, `frontend/ui/netflixTriageModel.js` (shared grouped review)
+- `frontend/ui/NetflixTriage.jsx`, `frontend/ui/netflixTriageModel.js` (shared review)
 - `frontend/pages/mountNetflixReview.jsx` (web transport)
 - `expo/app/screens/NetflixReviewScreen.jsx`, `expo/app/data/netflixTransportCore.js` (native)
-- `src/templates/integrations/netflix_pending.html` (no-JavaScript list, history, filter and paging)
-- `src/integrations/netflix_triage.py`, `src/integrations/views.py`, `src/api/fork_views_netflix.py`
-- `src/integrations/imports/netflix.py` (matching, parking reasons), `src/integrations/tasks/_media_imports.py` (`retry_netflix_pending`)
+- `src/templates/integrations/netflix_pending.html` (page title and mount point)
+- `src/integrations/netflix_triage.py`, `src/integrations/netflix_labels.py`, `src/integrations/views.py`, `src/api/fork_views_netflix.py`
+- `src/integrations/imports/netflix_export.py` (reading the file), `src/integrations/imports/netflix.py` (matching), `src/integrations/netflix_settle.py` (settling whole shows, suggestions), `src/integrations/tasks/_media_imports.py` (`retry_netflix_pending`)
 - `src/users/views.py` (`rollback_import_run` Netflix branch)
 
 ## INTEGRATION-PANELS
@@ -1759,6 +1760,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/MediaCardFormControls.jsx`
 - `frontend/ui/ModalHost.native.jsx`
 - `frontend/ui/PageSlot.web.jsx`
+- `frontend/ui/PageBack.jsx` (`SHELL`): Back for a step inside a page, and `ShellBackContext`, which the native shell in `expo/app/surfaces/NativeShell.ios.jsx` and `ShellSlot.jsx` provides.
 - `frontend/ui/ParentPicker.jsx`
 - `frontend/ui/ParentPicker.web.jsx`
 - `frontend/ui/People.jsx`
@@ -1787,14 +1789,14 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/inlineNumbers.js`
 - `frontend/ui/inlineNumbers.native.js`
 - `frontend/ui/inlineNumbers.web.js`
-- `frontend/ui/RatingComparison.jsx`
+- `frontend/ui/RatingComparison.jsx`: the Compare question and result. Confidence is the shared `ProgressBar`.
 - `frontend/ui/RatingCriteriaSheet.jsx`
 - `frontend/ui/RatingScaleEditor.jsx`
 - `frontend/ui/RatingSheet.jsx` provides the shared React sheet frame for Rating Scale and Rating Criteria. Statistics Preferences uses its content-fitting mode on the PWA.
 - `frontend/ui/ratingScaleModel.js`
-- `frontend/ui/ratingSessionModel.js`
-- `frontend/ui/RatingSession.jsx`
-- `frontend/ui/RatingSpread.jsx`: one Agreement chart. It uses Statistics' `TrendBars`, whose bars take an optional `behind` value drawn as a faded bar of the same size behind it.
+- `frontend/ui/ratingSessionModel.js`: scale conversion, drafts, number keys and paging for Rapid Rating, and the comparison rules: what to ask next, how confident the answers are, and the rating they point to.
+- `frontend/ui/RatingSession.jsx`: one title at a time. Its Back is `PageBack`; the place in the queue sits beside Rate and Compare.
+- `frontend/ui/RatingSpread.jsx`: one Agreement chart. It uses Statistics' `TrendBars`, whose bars take an optional `behind` value drawn as a faded bar of the same size behind it. `shares` draws each side as a share of its own titles, for All finished.
 - `frontend/ui/RatingStarIcon.native.jsx`
 - `frontend/ui/RatingStarIcon.web.jsx`
 - `frontend/ui/RefreshNotice.jsx`

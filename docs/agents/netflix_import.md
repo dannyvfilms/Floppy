@@ -1,9 +1,17 @@
 # Netflix viewing-history import
 
-Covers the Netflix importer and its interactive review page. Read this before
-changing `src/integrations/imports/netflix.py`,
-`src/templates/integrations/netflix_pending.html`, or the `NetflixPendingRow`
-model.
+Covers the Netflix importer and its review page. Read this before changing the
+modules below or the `NetflixPendingRow` model.
+
+| Module | Job |
+|---|---|
+| `src/integrations/imports/netflix_export.py` | Reads the file: encoding, headers, dates, labels, trailers |
+| `src/integrations/imports/netflix.py` | Matches one row to a title and records it |
+| `src/integrations/netflix_settle.py` | Looks at a whole show at once, records what its episode names prove, suggests the rest |
+| `src/integrations/netflix_triage.py` | Groups, previews and records what the review page sends |
+
+The goal is that a person rarely sees the review page. Prefer teaching the
+importer to settle a case over adding a control to the page.
 
 ## What the input is
 
@@ -44,14 +52,16 @@ Dates are `M/D/YY` or `D/M/YY` depending on the account locale. Because a
 single-digit date like `10/7/18` is ambiguous, `_detect_date_layout` scans
 the whole file: any first component above 12 means `D/M/Y`, any second
 component above 12 means `M/D/Y`, and an all-ambiguous file defaults to
-`M/D/Y` (Netflix's US default). Two-digit years roll at 70. A row whose date
-still does not parse is parked as a pending row with its raw date kept in
-`raw_date`.
+`M/D/Y` when the header is English and `D/M/Y` otherwise. Two-digit years roll
+at 70. The file is newest first, so an unreadable date between two rows of the
+same day takes that day. Any other row whose date does not parse is parked with
+its raw date kept in `raw_date`. Trailers and hook clips are skipped and counted.
 
 ## Media type and S/E from the title
 
-`_split_title` is a bilingual-label heuristic (Netflix localizes the
-markers with the UI, so both German and English exports occur in one
+`_split_title` is a label heuristic for English, German, French, Spanish,
+Portuguese, Italian, Dutch, Swedish, Danish, Norwegian, Finnish and Polish
+(Netflix localizes the markers with the UI, so two languages can occur in one
 account's history — a single German file in testing contained 22 English
 `Season` rows):
 
@@ -92,7 +102,10 @@ and it adds `search_results` (the review page's pick list), `resolve_row`
 and `record_play`.
 
 A row resolves when the title search has exactly one exact normalized-title
-match. Otherwise six non-guessing shortcuts apply, each requiring a unique
+match. Netflix's country note (`The Office (U.S.)`) is dropped from the search,
+the export's own language is tried after the instance's, and titles released
+after the day they were watched are left out. Otherwise six non-guessing
+shortcuts apply, each requiring a unique
 hit; anything ambiguous stays pending:
 
 - **Known season filters same-title shows.** Netflix exports several shows
@@ -181,7 +194,7 @@ shared bulk importers): new `Movie`/`TV`/`Season`/`Episode` rows via
 `import_run`, and parked `NetflixPendingRow`s the same way. Existing rows
 are never re-tagged, so re-imports keep the original provenance. Plays
 recorded later on the review page are stamped with the **row's**
-`import_run_id` (`netflix_pending_resolve` passes it to the resolver), so
+`import_run_id` (`netflix_triage.record_row` passes it to the resolver), so
 undoing a run also removes the plays its unresolved rows produced.
 
 Two undo paths, both keyed on those stamps:
@@ -217,36 +230,50 @@ so re-imports stay quiet. It holds the parsed media type and S/E so the
 review page can pre-fill them.
 
 A parked row also keeps why it was parked (`reason`), the series name parsed
-from its title (`series_key`) and the TMDB results the search offered
-(`candidates`).
+from its title (`series_key`), the TMDB results the search offered
+(`candidates`) and the likely title (`suggestion`).
 
-## Review: triage by group
+A title a person already matched or skipped is remembered: importing a newer
+export that contains it does not ask again.
 
-`integrations/netflix_triage.py` holds the rules. The web page and the apps
-both call it (`/import/netflix/triage…` and `/api/v1/imports/netflix/…`).
+## Settling whole shows
 
-- Rows group by series name; movie-shaped rows sharing a colon prefix group as
-  an unlabelled show; rows with an unreadable date group together; the rest
-  group by reason.
-- `preview` matches every row of a group against one show without writing.
-  The picker shows how many rows each candidate would match.
-- Watch-order numbering assigns episodes to rows that name none, oldest first.
-- Rows that match cleanly are recorded together, at most 100 per request,
-  through `record_play`, stamped with the run that parked them.
-- Dismissed and recorded rows are kept.
+After the rows are read, `settle` looks at each group the review page would
+show. One row rarely tells two shows of the same name apart; several episode
+names together usually do.
 
-The shared presentation is `frontend/ui/NetflixTriage.jsx`. The server-rendered
-list in `netflix_pending.html` remains the no-JavaScript path and the view of
-history (`?show=all`) and filtered pages.
+- A show with exactly this title is recorded when it is the only one carrying
+  at least one of the distinctive episode names.
+- A show with another title (`The Great British Baking Show` on TMDB is `The
+  Great British Bake Off`) needs two of the names, at least half of them, and
+  no rival.
+- Names such as `Episode 3` or `Pilot` prove nothing.
+- Everything else stores a `suggestion` and waits: the only show or film of
+  that name, the show the person already tracks, or the one title of that name
+  that Netflix streams today. A suggestion is never recorded by itself.
 
-"Re-run auto-matching" queues `retry_netflix_pending`, which re-runs every
-pending row through the import's record pipeline and removes the rows that now
-record.
+When TMDB is unreachable the rows are parked with the reason `provider` and
+`retry_netflix_pending` runs again after 30 minutes, three times at most.
+
+## The review page
+
+The page is `frontend/ui/NetflixTriage.jsx`, on web through
+`/import/netflix/triage…` and in the apps through `/api/v1/imports/netflix/…`.
+
+- One row per show or title. "Likely matches" can be added together; "Needs
+  your pick" opens a search for the title.
+- Choosing a title previews every play against it without writing. Only plays
+  that still need an episode or a date are asked about; plays left empty stay.
+- At most 100 plays are recorded per request, through `record_play`, stamped
+  with the run that parked them.
+- Skipped plays can be undone from the message or from History, which lists the
+  latest 100 reviewed plays.
+- "Match again" queues `retry_netflix_pending`, which re-runs every pending row
+  and settles whole shows again.
 
 ## Deliberate boundaries
 
-- German and English labels are the supported marker set. Any other
-  Netflix UI locale produces different markers; rows from such an export
+- Only the languages above have markers. Rows from any other Netflix locale
   land on the review page instead of being parsed.
 - `Teil N`/`Part N` is never an episode number; as a standalone segment it
   is a season only when it follows the series name and another segment.
@@ -254,9 +281,9 @@ record.
   best fuzzy match (the named-season chain's gate) inside the row's
   season; anything below that bar stays pending. The shortcuts above
   otherwise only ever resolve a row that exactly one candidate can hold —
-  the importer never guesses between candidates, and never uses the watch
-  date or the release year to break a title tie (rewatches make the date
-  a guess).
+  the importer never guesses between candidates, and never picks the
+  most popular one. The watch date only rules out titles that did not exist
+  yet; it never chooses between two that did.
 - A title with no unique TMDB match stays pending until a human picks one.
 - Rows whose episode TMDB does not know stay pending; those are provider
   data gaps, not importer failures. A numbered season TMDB does not carry
@@ -276,15 +303,13 @@ recording (including title matching and `Part`-as-season rows), the
 episode, missing-number fallback, unlabelled anthology episode including
 same-title show disambiguation, named-season chain, and the ambiguity
 cases that must stay pending), the pending paths, re-import
-idempotency, the review views
-(server search, the island's JSON search, the island props, resolve,
-dismiss, user scoping, 100-row paging, the `?filter=` narrowing, and
-resolve/dismiss preserving `show`/`filter`/`page`), the import-run
+idempotency, the review endpoints, the import-run
 provenance (stamping of new movie/show/episode/pending rows, no re-tagging
 on re-import, and the review-page resolve stamping plays with the row's
 run), the Celery task wiring (import and the pending-row retry), and the
-TMDB precondition. The undo paths
-live in `src/users/tests/views/test_rollback_import_run.py` (the Netflix
+TMDB precondition. `test_netflix_settle.py` covers the file languages, dates,
+settling, suggestions and remembered decisions; `test_netflix_triage.py` covers
+the review rules. The undo paths live in `src/users/tests/views/test_rollback_import_run.py` (the Netflix
 branch: plays under pre-existing shows, the cascade of run-created shows,
 other sources keeping episode history) and
 `src/users/tests/views/test_bulk_delete_by_import_source.py` (tagged rows

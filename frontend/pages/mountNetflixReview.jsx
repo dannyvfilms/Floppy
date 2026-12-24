@@ -3,8 +3,8 @@ import { mountRoot } from '../settings/root';
 import { readThemePalette } from '../providers/transport.web';
 import { NetflixTriage } from '../ui/NetflixTriage';
 
-// Web transport for the Netflix review island. The server keeps the routes,
-// permissions and the no-JavaScript fallback; this adapter owns the requests.
+// Web transport for the Netflix review island. The server keeps the routes
+// and permissions; this adapter owns the requests.
 
 async function request(url, { csrf, body } = {}) {
   const response = await fetch(url, {
@@ -29,7 +29,7 @@ export function mountNetflixReview(host, props) {
     restore: ids => request(urls.restore, { csrf, body: { row_ids: ids } }),
     history: () => request(urls.history),
     rematch: () => request(urls.rematch, { csrf, body: {} }),
-    search: (query, mediaType) => request(withQuery(urls.search, { format: 'json', q: query, type: mediaType })),
+    search: (query, mediaType) => request(withQuery(urls.search, { q: query, type: mediaType })),
   };
   return mountRoot(host, React.createElement(NetflixTriage, { transport, labels, palette: readThemePalette() }));
 }

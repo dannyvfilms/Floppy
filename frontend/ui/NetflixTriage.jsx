@@ -397,7 +397,7 @@ export function NetflixTriage({ transport, labels: suppliedLabels, palette, rend
       <Meta palette={palette}>{labels.emptyDetail}</Meta>
     </View> : null}
     {likely.length ? <Section title={labels.likely} columns={columns} palette={palette}
-      accessory={<Button size="md" palette={palette} busy={Boolean(progress)}
+      accessory={<Button palette={palette} busy={Boolean(progress)}
         label={fill(labels.addAll, { count: ready.length })}
         pendingLabel={progress ? fill(labels.progress, progress) : undefined} onPress={() => add(ready)} />}>
       {entries(likely)}

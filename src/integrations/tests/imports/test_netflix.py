@@ -1490,121 +1490,47 @@ class NetflixPendingViewTests(TestCase):
         defaults.update(kwargs)
         return NetflixPendingRow.objects.create(**defaults)
 
-    def test_pending_list_shows_only_pending_rows(self):
-        self._row()
-        done = self._row(status=NetflixPendingRow.Status.RESOLVED.value)
-        response = self.client.get(reverse("netflix_pending"))
-        self.assertContains(response, "Weeds - Kleine Deals unter Nachbarn")
-        # Django comments must be single-line: a multi-line comment parses
-        # as plain text and leaks into the rendered page.
-        self.assertNotIn("{#", response.content.decode())
-        response = self.client.get(reverse("netflix_pending") + "?show=all")
-        self.assertContains(response, "Recorded.")
-
-    def test_search_shows_provider_results(self):
-        row = self._row()
-        results = [
-            {"media_id": 100 + i, "title": f"Weeds {i}", "year": 2005}
-            for i in range(10)
-        ]
-        with patch(
-            "integrations.imports.trakt.services.search",
-            return_value={"results": results},
-        ) as mock_search:
-            response = self.client.get(
-                reverse("netflix_pending"),
-                {"search_row": row.id, "q": "Weeds", "type": "tv"},
-            )
-        # The review page must show page 1 of the provider results, capped at
-        # SEARCH_RESULT_LIMIT (the third positional argument is the page).
-        mock_search.assert_called_once_with(
-            "tv", "Weeds", 1, source="tmdb",
+    def _apply(self, row, tmdb_id, media_type, **fields):
+        return self.client.post(
+            reverse("netflix_triage_apply"),
+            {"items": [{"row_id": row.id, "tmdb_id": tmdb_id,
+                        "media_type": media_type, **fields}]},
+            content_type="application/json",
         )
-        for i in range(netflix.SEARCH_RESULT_LIMIT):
-            self.assertContains(response, f'value="{100 + i}"')
-        self.assertNotContains(response, f'value="{100 + netflix.SEARCH_RESULT_LIMIT}"')
 
-    def test_search_json_for_the_react_island(self):
-        self._row()
+    def test_the_page_hands_the_review_its_endpoints(self):
+        response = self.client.get(reverse("netflix_pending"))
+
+        self.assertContains(response, "data-netflix-review-root")
+        self.assertNotIn("{#", response.content.decode())
+        self.assertEqual(
+            response.context["review_props"]["urls"]["search"],
+            reverse("netflix_triage_search"),
+        )
+
+    def test_search_returns_titles_with_their_type(self):
         with patch(
             "integrations.imports.trakt.services.search",
-            return_value={
-                "results": [{"media_id": 111, "title": "Weeds", "year": 2005}]
-            },
+            return_value={"results": [
+                {"media_id": 111, "title": "Weeds", "year": 2005},
+            ]},
         ):
             response = self.client.get(
-                reverse("netflix_pending"),
-                {"format": "json", "q": "Weeds", "type": "tv"},
+                reverse("netflix_triage_search"), {"q": "Weeds", "type": "tv"},
             )
-        self.assertEqual(response.status_code, 200)
-        payload = response.json()
+
         self.assertEqual(
-            payload["results"],
+            response.json()["results"],
             [{"id": "111", "title": "Weeds", "year": 2005, "image": "",
               "mediaType": "tv"}],
         )
-        self.assertEqual(payload["mediaType"], "tv")
 
-    def test_review_props_render_for_the_react_island(self):
-        self._row()
-        response = self.client.get(reverse("netflix_pending"))
-        self.assertContains(response, "data-netflix-review-root")
-        self.assertContains(
-            response, 'data-props-id="netflix-review-props"'
-        )
+    def test_an_empty_search_asks_no_provider(self):
+        with patch("integrations.imports.trakt.services.search") as mock_search:
+            response = self.client.get(reverse("netflix_triage_search"), {"q": " "})
 
-        # History, filtered and searched pages stay server rendered.
-        for query in ("?show=all", "?filter=x"):
-            response = self.client.get(reverse("netflix_pending") + query)
-            self.assertNotContains(response, "data-netflix-review-root")
-
-    def test_review_page_paginates_hundred_per_page(self):
-        for i in range(150):
-            self._row(title=f"Show {i:03d}: Episode {i}")
-
-        response = self.client.get(reverse("netflix_pending"))
-        self.assertEqual(response.context["page_obj"].paginator.num_pages, 2)
-        self.assertEqual(len(response.context["rows"]), 100)
-        # The island loads groups itself, so no rows ride along in the page.
-        self.assertNotIn("model", response.context["review_props"])
-
-        response = self.client.get(reverse("netflix_pending") + "?page=2")
-        self.assertEqual(len(response.context["rows"]), 50)
-
-    def test_review_page_filter_narrows_and_tabs_keep_it(self):
-        self._row(title="Alpha Show")
-        self._row(title="Beta Show")
-
-        response = self.client.get(
-            reverse("netflix_pending"), {"filter": "alpha"}
-        )
-        self.assertEqual(len(response.context["rows"]), 1)
-        # The Pending/All tabs and the pagination links carry the filter.
-        self.assertContains(response, "filter=alpha")
-
-        response = self.client.get(
-            reverse("netflix_pending") + "?show=all&filter=alpha"
-        )
-        self.assertEqual(len(response.context["rows"]), 1)
-
-    def test_page_beyond_the_end_falls_back_to_the_last_page(self):
-        self._row()
-
-        response = self.client.get(reverse("netflix_pending") + "?page=99")
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.context["rows"]), 1)
-
-    def test_empty_filter_result_offers_a_reset(self):
-        self._row(title="Alpha Show")
-
-        response = self.client.get(
-            reverse("netflix_pending"), {"filter": "no-such-title"}
-        )
-
-        self.assertEqual(len(response.context["rows"]), 0)
-        self.assertContains(response, "No rows match")
-        self.assertContains(response, "Clear filter")
+        self.assertEqual(response.json(), {"results": []})
+        mock_search.assert_not_called()
 
     @patch.object(
         netflix.NetflixResolver,
@@ -1621,17 +1547,9 @@ class NetflixPendingViewTests(TestCase):
     )
     def test_resolve_records_play_and_marks_row(self, mock_meta):
         row = self._row()
-        response = self.client.post(
-            reverse("netflix_pending_resolve", args=[row.id]),
-            {
-                "media_type": "tv",
-                "tmdb_id": "111",
-                "season_number": "8",
-                "episode_number": "5",
-            },
-        )
+        response = self._apply(row, "111", "tv", season=8, episode=5)
         row.refresh_from_db()
-        self.assertRedirects(response, reverse("netflix_pending"))
+        self.assertEqual(response.json()["recorded"], [row.id])
         self.assertEqual(row.status, NetflixPendingRow.Status.RESOLVED.value)
         self.assertIsNotNone(row.resolved_item)
         self.assertEqual(
@@ -1649,54 +1567,12 @@ class NetflixPendingViewTests(TestCase):
             season_number=None,
             episode_number=None,
         )
-        self.client.post(
-            reverse("netflix_pending_resolve", args=[row.id]),
-            {"media_type": "movie", "tmdb_id": "555"},
-        )
+        self._apply(row, "555", "movie")
         row.refresh_from_db()
         self.assertEqual(row.status, NetflixPendingRow.Status.RESOLVED.value)
         self.assertEqual(
             Movie.objects.filter(user=self.user).count(), 1
         )
-
-    def test_dismiss(self):
-        row = self._row()
-        self.client.post(reverse("netflix_pending_dismiss", args=[row.id]))
-        row.refresh_from_db()
-        self.assertEqual(row.status, NetflixPendingRow.Status.DISMISSED.value)
-
-    @patch.object(
-        netflix.NetflixResolver,
-        "_get_metadata",
-        return_value={"title": "Arrival", "image": "m.jpg"},
-    )
-    def test_resolve_keeps_filter_and_page(self, mock_meta):
-        row = self._row(title="Alpha Show")
-        response = self.client.post(
-            reverse("netflix_pending_resolve", args=[row.id])
-            + "?show=all&filter=alpha&page=2",
-            {
-                "media_type": "movie",
-                "tmdb_id": "555",
-            },
-        )
-        self.assertEqual(response.status_code, 302)
-        location = response.headers["Location"]
-        self.assertIn("filter=alpha", location)
-        self.assertIn("page=2", location)
-        self.assertIn("show=all", location)
-        self.assertNotIn("q=", location)
-
-    def test_dismiss_keeps_filter_and_page(self):
-        row = self._row(title="Alpha Show")
-        response = self.client.post(
-            reverse("netflix_pending_dismiss", args=[row.id])
-            + "?filter=alpha&page=2",
-        )
-        self.assertEqual(response.status_code, 302)
-        location = response.headers["Location"]
-        self.assertIn("filter=alpha", location)
-        self.assertIn("page=2", location)
 
     @patch.object(
         netflix.NetflixResolver,
@@ -1719,15 +1595,7 @@ class NetflixPendingViewTests(TestCase):
             user=self.user, source="netflix", status=ImportRun.Status.COMPLETED
         )
         row = self._row(import_run=run)
-        self.client.post(
-            reverse("netflix_pending_resolve", args=[row.id]),
-            {
-                "media_type": "tv",
-                "tmdb_id": "111",
-                "season_number": "8",
-                "episode_number": "5",
-            },
-        )
+        self._apply(row, "111", "tv", season=8, episode=5)
         episode = Episode.objects.get(related_season__user=self.user)
         self.assertEqual(episode.import_run_id, run.id)
 
@@ -1739,9 +1607,10 @@ class NetflixPendingViewTests(TestCase):
         other_client = self.client
         other_client.force_login(other)
         response = other_client.post(
-            reverse("netflix_pending_dismiss", args=[row.id])
+            reverse("netflix_triage_dismiss"), {"row_ids": [row.id]},
+            content_type="application/json",
         )
-        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {"dismissed": []})
         row.refresh_from_db()
         self.assertEqual(row.status, NetflixPendingRow.Status.PENDING.value)
 
@@ -1927,15 +1796,10 @@ class NetflixRetryTests(TestCase):
     ):
         self._mocks(mock_search, mock_meta)
 
-        response = self.client.post(reverse("netflix_pending_retry"))
+        response = self.client.post(reverse("netflix_triage_rematch"))
 
-        self.assertRedirects(response, reverse("netflix_pending"))
+        self.assertEqual(response.json(), {"queued": True})
         self.assertEqual(NetflixPendingRow.objects.count(), 1)
-        messages = [m.message for m in get_messages(response.wsgi_request)]
-        self.assertTrue(
-            any("auto-matching" in m.lower() for m in messages),
-            messages,
-        )
 
     @patch("integrations.tasks.retry_netflix_pending.delay")
     def test_retry_view_queues_task_with_user_id_keyword(self, mock_delay):
@@ -1945,7 +1809,6 @@ class NetflixRetryTests(TestCase):
         feed only reads ``task_kwargs`` for ownership, so the retry run
         would never appear there (issue #1148).
         """
-        response = self.client.post(reverse("netflix_pending_retry"))
+        self.client.post(reverse("netflix_triage_rematch"))
 
-        self.assertRedirects(response, reverse("netflix_pending"))
         mock_delay.assert_called_with(user_id=self.user.id)

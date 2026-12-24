@@ -142,24 +142,14 @@ urlpatterns = [
     path("import/netflix", views.import_netflix, name="import_netflix"),
     path("import/netflix/pending", views.netflix_pending, name="netflix_pending"),
     path(
-        "import/netflix/pending/<int:row_id>/resolve",
-        views.netflix_pending_resolve,
-        name="netflix_pending_resolve",
-    ),
-    path(
-        "import/netflix/pending/<int:row_id>/dismiss",
-        views.netflix_pending_dismiss,
-        name="netflix_pending_dismiss",
-    ),
-    path(
-        "import/netflix/pending/retry",
-        views.netflix_pending_retry,
-        name="netflix_pending_retry",
-    ),
-    path(
         "import/netflix/triage",
         views.netflix_triage_groups,
         name="netflix_triage_groups",
+    ),
+    path(
+        "import/netflix/triage/search",
+        views.netflix_triage_search,
+        name="netflix_triage_search",
     ),
     path(
         "import/netflix/triage/preview",

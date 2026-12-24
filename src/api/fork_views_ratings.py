@@ -208,7 +208,12 @@ class RatingReferencesView(drf_views.APIView):
             OpenApiParameter("media_type", str, required=True),
             OpenApiParameter("kind", str, required=True),
             OpenApiParameter("item_id", int, required=True),
-            OpenApiParameter("score", float, required=True),
+            OpenApiParameter(
+                "score",
+                float,
+                description="Required, except with compare, which then starts "
+                "from the viewer's middle rating.",
+            ),
             OpenApiParameter(
                 "compare", bool, description="Pick a title to compare against."
             ),
@@ -222,13 +227,14 @@ class RatingReferencesView(drf_views.APIView):
     def get(self, request):
         """Return titles near a score, the most alike first."""
         params = request.query_params
+        comparing = params.get("compare") == "1"
         media_type, kind = params.get("media_type"), params.get("kind")
         item_id, score = _int(params.get("item_id")), _float(params.get("score"))
         if (
             media_type not in ratings_page.MODELS
             or kind not in RATEABLE
             or item_id is None
-            or score is None
+            or (score is None and not (comparing and not params.get("score")))
         ):
             return _bad_request("Send media_type, kind, item_id and score.")
         limit = _int(params.get("limit"), ratings_page.REFERENCE_LIMIT)
@@ -239,7 +245,7 @@ class RatingReferencesView(drf_views.APIView):
                 kind=kind,
                 item_id=item_id,
                 score=score,
-                comparing=params.get("compare") == "1",
+                comparing=comparing,
                 low=_float(params.get("low")),
                 high=_float(params.get("high")),
                 exclude=[
@@ -263,17 +269,26 @@ class RatingAgreementView(drf_views.APIView):
             OpenApiParameter(
                 "against", str, enum=list(ratings_page.AGAINST), default="audience"
             ),
+            OpenApiParameter(
+                "titles",
+                str,
+                enum=list(ratings_page.TITLES),
+                default="rated",
+                description="With finished, each chart also carries the curves of "
+                "everything finished. Averages stay on titles both sides rated.",
+            ),
         ],
         responses={200: OpenApiTypes.OBJECT},
     )
     def get(self, request):
         """Compare scores for the same titles only."""
         params = request.query_params
-        against = params.get("against")
+        against, titles = params.get("against"), params.get("titles")
         return Response(
             ratings_page.build_agreement(
                 request.user,
                 ratings_page.scope_from_params(request.user, params),
                 against=against if against in ratings_page.AGAINST else "audience",
+                titles=titles if titles in ratings_page.TITLES else "rated",
             )
         )

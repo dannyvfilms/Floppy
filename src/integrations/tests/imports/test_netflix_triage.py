@@ -268,9 +268,27 @@ class TriageViewTests(TriageTestCase):
 
         self.assertEqual(response.json(), {"restored": [row.id]})
 
+    def test_history_says_what_each_reviewed_play_became(self):
+        self.row("Still waiting", media_type="movie")
+        skipped = self.row("Skipped", media_type="movie", status="dismissed")
+
+        response = self.client.get(reverse("netflix_triage_history"))
+
+        self.assertEqual(
+            [(row["id"], row["skipped"]) for row in response.json()["rows"]],
+            [(skipped.id, True)],
+        )
+
+    @patch("integrations.tasks.retry_netflix_pending.delay")
+    def test_matching_again_is_queued_for_this_person(self, mock_delay):
+        response = self.post("netflix_triage_rematch", {})
+
+        self.assertEqual(response.json(), {"queued": True})
+        mock_delay.assert_called_once_with(user_id=self.user.id)
+
     def test_writes_require_post(self):
         for name in ("netflix_triage_restore", "netflix_triage_apply", "netflix_triage_dismiss",
-                     "netflix_triage_preview"):
+                     "netflix_triage_preview", "netflix_triage_rematch"):
             self.assertEqual(self.client.get(reverse(name)).status_code, 405)
 
 
