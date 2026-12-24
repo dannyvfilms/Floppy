@@ -286,8 +286,10 @@ export async function loadActivityTimeline(identity) {
         id: String(entry.id),
         instance: entry.instance,
         date: entry.date,
+        time: entry.time,
         changes: entry.changes || [],
       })),
+      watches: day.watches || [],
     })),
     seasoned,
   };

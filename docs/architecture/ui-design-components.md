@@ -642,6 +642,7 @@ between every item. Width: max(trigger width, 200), max 320.
 - Choose: info, navigation, value, switch, editable, management or expandable row (C-ROW.4).
 - Must: one heading per group. No section title sits over a group label; explanation is a footer under the group.
 - Must: rows are separated by dividers, and a group with nothing in it says so in a row ("No additional settings"), not in a subtitle.
+- Must: a row's subtitle (`detail`) is written to fit one line on a phone at the default text size: about 25 characters beside a value, 45 without one. Never stack facts as lines or clip the text to make it fit (C-ROW.5).
 - Must: explanatory text under a heading, group or row is one line on a phone (about 44 characters, filled-in names and dates included). Longer text needs the maintainer's approval; approved text is cut to two lines with "More".
 - Must: all labels in a group start on the same x; the whole row is the target of a switch or navigation row.
 - Must: no card inside a group.
@@ -667,7 +668,7 @@ standalone fact (just text).
  group label (groupLabel role)                         ← 8 below
 ┌──────────────────────────────────────────────────────┐
 │ [lead 24] 12 Primary label                  value  ›  │  ← single line
-│           secondary line (optional)                   │
+│           subtitle (optional, one line)               │
 ├──────────────────────────────────────────────────────┤  ← divider (inset to text on iOS)
 │ [lead 24] 12 Label                          [switch]  │
 └──────────────────────────────────────────────────────┘
@@ -706,6 +707,11 @@ field above or below the group, not a row.
 **C-ROW.5 Multiline.** Labels wrap; the trailing value wraps under the label when the
 label needs more than 60 % of the width. Leading and trailing items align to the
 first line when the row has more than one line.
+
+A subtitle is one line because of its wording. Drop what the label, the value or the
+group heading already says, or move further facts into their own rows or an expandable
+row. It may still wrap for text a person typed, a longer translation or a larger text
+size. Two lines of explanation belong in the group footer, not under a label.
 
 **C-ROW.6 Pick-and-confirm sheets.** A sheet that picks items and shows what will happen
 (merge, move, replace) is built from rows, not paragraphs:

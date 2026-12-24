@@ -92,9 +92,10 @@ also reported that play.
 ### Shorts
 
 Shorts are synced and given the tag **Shorts**. In the Videos library or a smart
-list, filter by that tag, or exclude it. They carry no length, channel or
-progress, so they add no watch time and show as In progress. Removing the tag
-from a Short keeps it off.
+list, filter by that tag, or exclude it. YouTube lists them without a length,
+channel or position, so they show as In progress. Home's In Progress shelf leaves
+Shorts out, because there is nothing to resume; the library still lists them.
+Removing the tag from a Short keeps it off.
 
 The history's Shorts evidence also classifies the shared video item (see
 `app.services.video_format`), so the library's Format filter can keep Shorts
@@ -112,7 +113,9 @@ move it. Floppy stores it as the play's position:
 - only for the video's newest day, because YouTube keeps one position per video;
 - never backwards;
 - never over a position a scrobbler reported;
-- and marks the video completed at 80%, as for any reported position.
+- and marks the video completed at 80%. A livestream, or a replay that reached
+  the end faster than it could have played, is not completed. Home's In Progress
+  shelf leaves such a visit out; the library still lists it.
 
 ### Duplicates
 
@@ -223,16 +226,36 @@ discovered plays. Synthetic display timestamps never train the profile.
 Importers skip video-days recorded as deleted. A new direct playback report can
 track that day again.
 
-Elapsed playback takes priority over a reported position. A reported position
-supplies the watch-time proxy for an ordinary finite video when no
-earlier playback boundary is known. History displays an uncapped position without
-the estimate marker, and Statistics counts it as reported. The evidence remains
-`resume_position` because seeking and rewatching can make position differ from
-elapsed time. A position capped by another boundary remains an estimate. A
-plausible published runtime counts when no position or
-later start is available. For extreme, active live or
-uncertain archived runtimes, use nearby evidence or leave time unknown when the
-evidence is insufficient. Shorts routes, player broadcast flags and an explicit
+Elapsed playback takes priority over a reported position. Everything else is an
+estimate, and History marks it with `~`. Statistics adds estimates into its
+totals. Each sync keeps a position that changed, with the time it was seen and
+the format the video had then. A play is estimated from the first of these that
+applies:
+
+- **Movement between syncs.** Movement slow enough to have been played counts in
+  full. A larger jump counts for no more than the time that passed. On a
+  livestream or its replay such a jump counts for nothing, because the bar can
+  sit at the live edge.
+- **The position already on the bar** when the video was first seen. After a
+  sustained watch on an earlier day only the new part counts. A single early
+  position the day before, such as an autoplay preview, takes nothing away.
+- **A livestream with no timing** counts as one swipe when it arrived in the same
+  sync as mostly Shorts. YouTube lists a day's Shorts apart from its other
+  videos, so list order cannot show that a stream came up between two of them.
+- **A bar at 10%** counts for at most 45 seconds. That is the lowest position
+  YouTube reports, so it says the video was opened, not that a tenth was played.
+- **A Short with no timing** counts for its length, up to 90 seconds. YouTube
+  never reports how far a Short got, so one swiped away early still counts in
+  full. While the length is still being looked up the time is unknown.
+- **A long replay with no timing** counts as a visit, not as the whole recording.
+- **The published runtime** of an ordinary video with no position or later start.
+
+None of this needs a Takeout import. The estimates come from the sync alone;
+Takeout's start times sharpen them when a viewer has imported some.
+
+A livestream watched for an hour and one passed in a second can look identical in
+the history. When nothing around it helps, its time stays unknown.
+Shorts routes, YouTube's live badge, player broadcast flags and an explicit
 broadcast end distinguish known content formats without an additional request.
 When the source does not identify the format, it stays unknown.
 
@@ -245,8 +268,8 @@ select potentially continuous intervals and useful sync windows, and the
 three-minute limit selects consecutive Short intervals. These are provisional
 until measured viewing and attested intervals can validate them on representative
 data. Elapsed observations and plausible extended watches can exceed them.
-The sync window and the estimated daily capacity are shared across uncertain
-plays. Measured playback and ordinary viewing are reserved first. Credible
+The sync window and the estimated daily capacity constrain uncertain plays.
+Unused time can be idle. Measured playback and ordinary viewing are reserved first. Credible
 Movie and Episode playback intervals can provide a probable interruption for
 uncertain YouTube viewing. Audio and other media do not train the profile.
 
