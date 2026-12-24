@@ -23,6 +23,7 @@ from app.media_list_filters import MEDIA_LIST_NO_STATUS
 from app.models import ItemPersonCredit, MediaTypes, Sources
 from app.models.manager import item_ids_with_json_array_value_ci, release_year_q
 from app.providers import services, tmdb
+from app.text_search import fold_text
 from users.models import MediaStatusChoices
 
 FILTERABLE_TYPES = (MediaTypes.MOVIE.value, MediaTypes.TV.value)
@@ -204,7 +205,7 @@ def library_sort(filters):
 
 def _title_matches(entry, text):
     return any(
-        text in str(entry.get(field) or "").lower()
+        text in fold_text(str(entry.get(field) or ""))
         for field in ("title", "original_title", "localized_title")
     )
 
@@ -232,7 +233,7 @@ def _credited_titles(media_type, query, filters, language):
             for media_id, entry in titles.items()
             if all(media_id in credited for credited in credits_by_person)
         }
-    text = query.strip().lower()
+    text = fold_text(query.strip())
     entries = [
         entry for entry in titles.values() if not text or _title_matches(entry, text)
     ]
