@@ -1639,6 +1639,18 @@ Status: `Partial / coexisting` (library panel React-owned on the web; Seerr requ
 - `src/templates/integrations/plex_extras.html` (HTMX fragment: the public catalog "Plex" chip for the links menu)
 - `src/integrations/plex_watchlist_push_views.py` (Plex watchlist payload and link fragment)
 
+## LIVE-UPDATES
+
+Status: `Partial / coexisting`.
+
+- `frontend/ui/poller.mjs`
+- `frontend/ui/usePoller.js`
+- `frontend/ui/pollEnvironment.js`
+- `frontend/ui/pollEnvironment.web.js`
+- `frontend/ui/pollEnvironment.native.js`
+- `frontend/ui/livePoll.web.js` (web-only: runs htmx requests for Django templates)
+- `expo/app/data/libraryChanges.js`, `expo/app/data/libraryChangesCore.mjs` (native detail pages)
+
 ## DEVICE-CONNECT
 
 Status: `Legacy`

@@ -164,7 +164,7 @@ class DerivedTVRatingsTests(SimpleTestCase):
             / "detail_score_chip_slot.html"
         ).read_text(encoding="utf-8")
 
-        self.assertIn("{% load derived_tv_ratings %}", template)
+        self.assertIn("{% load derived_tv_ratings", template)
         self.assertIn(
             "{% derived_tv_rating user media_type media as derived_tv_score %}",
             template,

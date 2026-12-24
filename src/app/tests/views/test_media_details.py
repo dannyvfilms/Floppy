@@ -1567,7 +1567,7 @@ class MediaDetailsViewTests(TestCase):
         # The page render arms an early poll; the swapped-in fragment must
         # not, or every swap re-fires `load` and polls once per second.
         self.assertContains(
-            detail_response, 'hx-trigger="load delay:500ms, every 5s"'
+            detail_response, 'data-live-poll="5" data-live-first="0.5"'
         )
         # React draws the album cards from these props, so a loaded cover is the album's image.
         self.assertContains(detail_response, "data-music-albums-root", html=False)
@@ -1587,8 +1587,8 @@ class MediaDetailsViewTests(TestCase):
             refresh_response, '"image": "http://example.com/scored-album.jpg"', html=False
         )
         self.assertContains(refresh_response, "Refreshing cover art")
-        self.assertContains(refresh_response, 'hx-trigger="every 5s"')
-        self.assertNotContains(refresh_response, "load delay")
+        self.assertContains(refresh_response, 'data-live-poll="5"')
+        self.assertNotContains(refresh_response, "data-live-first")
 
     @patch("app.services.music.needs_discography_sync", return_value=False)
     @patch("app.services.music_scrobble.dedupe_artist_albums")
