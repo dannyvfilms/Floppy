@@ -1,0 +1,17 @@
+name: Train landing trial
+on:
+  push:
+    branches: ["train-trial/group", "train-trial/pr-*"]
+permissions:
+  contents: read
+jobs:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        check: ["lint", "test (3.12)", "migration-order"]
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - run: if [ "${{ matrix.check }}" = lint ] && [ -f bad.txt ] && [ -f good.txt ]; then exit 1; fi
