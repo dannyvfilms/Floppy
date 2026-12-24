@@ -397,6 +397,9 @@ const MediaCardBody = React.memo(function MediaCardBody({
     onOpenLink?.(href);
   }
 
+  // A read-only card with nowhere to go is a picture, not a button, so it can sit inside one.
+  const still = readOnly && !onOpen;
+
   if (model.layout === 'row') {
     // `rowSplit` (the search list) puts the title block and the actions on one
     // line, actions at the end, like the web's list rows.
@@ -459,7 +462,7 @@ const MediaCardBody = React.memo(function MediaCardBody({
     }}>
     <View style={styles.artworkWrap}>
       <View style={styles.artworkStage}>
-        <Artwork model={model} palette={colors} selection={activeSelection} onPress={open}
+        <Artwork model={model} palette={colors} selection={activeSelection} onPress={still ? undefined : open}
           onLongPress={onLongPress ? longPress : undefined} />
         {cornerChips(false)}
         <ProgressBar bar={model.progressBar} palette={colors} />
@@ -475,7 +478,7 @@ const MediaCardBody = React.memo(function MediaCardBody({
       {model.density === 'compact' ? null : <View style={styles.bodyStack}>
         <CardScrim style={styles.scrim} />
         <View style={styles.body}>
-          <CardMetadata model={model} palette={onScrim} dialogPalette={colors} labels={copy} onOpen={gatedOpen}
+          <CardMetadata model={model} palette={onScrim} dialogPalette={colors} labels={copy} onOpen={still ? undefined : gatedOpen}
             onOpenLink={gatedOpenLink} onLongPress={onLongPress ? longPress : undefined} onRate={onRate} renderRating={renderRating} readOnly={readOnly}
             altOpen={altOpen} setAltOpen={setAltOpen} revealed={isRevealed} />
         </View>

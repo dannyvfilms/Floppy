@@ -5,8 +5,9 @@ import { scoreLabel } from './ratingSessionModel';
 import { BAR_FADED, Insight, TrendBars } from './StatisticsActivity';
 
 /** One rating distribution, with another as faded bars behind it when there is one to compare.
+    `shares` draws each side as a share of its own titles, for sides that count different ones.
     `headline` and `sentence` say what it shows; they default to the most common rating. */
-export function RatingSpread({ title, bright, faded, headline, sentence, empty, scale, palette }) {
+export function RatingSpread({ title, bright, faded, headline, sentence, shares = false, empty, scale, palette }) {
   const [active, setActive] = useState(null);
   if (empty) {
     return <RowGroup title={title} palette={palette} variant="inset">
@@ -14,13 +15,16 @@ export function RatingSpread({ title, bright, faded, headline, sentence, empty, 
     </RowGroup>;
   }
   const color = palette.ratingStar || '#facc15';
-  const say = index => [bright, faded].filter(Boolean).map(side => `${side.label.toLowerCase()} ${side.counts[index]}`).join(', ');
-  const bars = bright.counts.map((value, index) => {
+  const sum = side => side.counts.reduce((total, value) => total + value, 0);
+  const sized = (side, index) => (shares ? side.counts[index] / (sum(side) || 1) : side.counts[index]);
+  const say = index => [bright, faded].filter(Boolean).map(side => `${side.label.toLowerCase()} ${side.counts[index]}${shares ? ` (${Math.round(sized(side, index) * 100)}%)` : ''}`).join(', ');
+  const bars = bright.counts.map((_, index) => {
     const name = scoreLabel(index, scale).replace(/\.0$/, '');
-    return { name, short: name, value, ...(faded ? { behind: faded.counts[index] } : {}), accessibilityLabel: `Around ${name}: ${say(index)}` };
+    return { name, short: name, value: sized(bright, index), ...(faded ? { behind: sized(faded, index) } : {}), accessibilityLabel: `Around ${name}: ${say(index)}` };
   });
   const leader = bars.reduce((best, bar, index) => (bar.value > bars[best].value ? index : best), 0);
-  const total = bright.counts.reduce((sum, value) => sum + value, 0);
+  const total = sum(bright);
+  const named = side => (shares ? `${side.label} (${sum(side).toLocaleString('en-US')})` : side.label);
   const key = (label, opacity) => <View style={styles.key}>
     <View style={[styles.swatch, { backgroundColor: color, opacity }]} />
     <Text style={[styles.keyText, { color: palette.textSecondary }]}>{label}</Text>
@@ -32,8 +36,8 @@ export function RatingSpread({ title, bright, faded, headline, sentence, empty, 
           : sentence || 'Your most common rating.'} />
       <TrendBars bars={bars} leader={leader} active={active} onPick={setActive} color={color}
         solid palette={palette} labelWidth={28} labelEvery={slot => (slot < 24 ? 2 : 1)} testID="rating-spread-bar" />
-      <View style={styles.legend}>{key(bright.label, 1)}{faded ? key(faded.label, BAR_FADED) : null}
-        <Text style={[styles.keyText, styles.total, { color: palette.textMuted }]}>{`${total} ${total === 1 ? 'title' : 'titles'}`}</Text>
+      <View style={styles.legend}>{key(named(bright), 1)}{faded ? key(named(faded), BAR_FADED) : null}
+        {shares ? null : <Text style={[styles.keyText, styles.total, { color: palette.textMuted }]}>{`${total} ${total === 1 ? 'title' : 'titles'}`}</Text>}
       </View>
     </View>
   </RowGroup>;
