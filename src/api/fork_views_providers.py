@@ -212,11 +212,6 @@ def _connection_block(slug, context, item, request):
         "mode": mode,
         "browserUrl": web_url,
         "account": _clean(connection) if connection else None,
-        "privateImportAvailable": bool(
-            slug == "mal"
-            and context.get("mal_account")
-            and context["mal_account"].is_connected
-        ),
         "canLink": slug in BROWSER_HANDOFF,
         "canTest": slug in TESTABLE,
         "canSync": slug in SYNC_NOW,
@@ -272,6 +267,7 @@ class ProviderDetailView(drf_views.APIView):
             "guideCopy": {} if guides_session_required else _clean(copy_values),
             "guidesSessionRequired": guides_session_required,
             "forms": _clean(context.get("provider_forms") or {}),
+            "trackerSync": _clean(context.get("tracker_sync")),
             "importPreferences": _clean(context.get("import_preferences")),
             "fileImport": _clean(_import_card(request._request, context)),
             "fileImports": _clean(context.get("jellyfin_file_imports") or []),
@@ -718,27 +714,45 @@ class ProviderSyncView(drf_views.APIView):
         return _call(request, view, post=post)
 
 
+# MyAnimeList's full sync and episode matching: (method, step) -> web route.
+MAL_STEPS = {
+    ("GET", "status"): "mal_full_sync_status",
+    ("GET", "preview"): "mal_full_sync_preview",
+    ("GET", "search"): "mal_mapping_search",
+    ("GET", "episodes"): "mal_mapping_episodes",
+    ("POST", "preview"): "mal_full_sync_preview",
+    ("POST", "sync"): "mal_full_sync",
+    ("POST", "retry"): "mal_full_sync_retry_failed",
+    ("POST", "ignore"): "mal_mapping_ignore",
+    ("POST", "save"): "mal_episode_mapping_save",
+    ("POST", "revert"): "mal_episode_mapping_revert",
+}
+
+
 # /api/v1/providers/<slug>/send/<step>/
 class ProviderSendStepView(drf_views.APIView):
-    """Send watched history: targets and status read, preview and send post."""
+    """The steps of a provider's send: watched history, or a tracker's full sync."""
 
     @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def get(self, request, slug, step):
-        """Return the targets to choose from, or the running send's status."""
+        """Return the targets, a running send's status, a preview by token, or a match search."""
         return self._step(request, slug, step, "GET", {"targets", "status"})
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
     def post(self, request, slug, step):
-        """Preview with {user_uuid, machine_identifier, pin}; send adds writes."""
+        """Preview, send, retry, or save, undo and ignore a match. Values follow the web form's names."""
         return self._step(request, slug, step, "POST", {"preview", "send"})
 
     def _step(self, request, slug, step, method, steps):
         from users.provider_catalog import SEND_WATCHED
 
         prefix = SEND_WATCHED.get(slug)
-        if prefix is None or step not in steps:
+        if slug == "mal":
+            name = MAL_STEPS.get((method, step))
+        else:
+            name = f"{prefix}_{step}" if prefix and step in steps else None
+        if name is None:
             return Response({"detail": "Not found."}, status=HTTP.NOT_FOUND)
-        name = f"{prefix}_{step}"
         denied = _demo_blocked(request, name)
         if denied:
             return denied

@@ -93,11 +93,10 @@ class ImportDataViewTests(TestCase):
         url = reverse("provider_detail", args=["mal"])
 
         disconnected = self.client.get(url, {"tab": "import"})
-        page = disconnected.context["provider_page"]
-        self.assertEqual(page["contentOwner"], "react")
-        self.assertFalse(page["imports"]["configured"])
-        self.assertEqual(page["imports"]["publicUrl"], reverse("import_mal"))
-        self.assertEqual(page["imports"]["privateUrl"], reverse("import_mal"))
+        sources = {row["value"]: row["model"] for row in disconnected.context["file_import"]["sources"]}
+        self.assertEqual(list(sources), ["public", "private"])
+        self.assertEqual(sources["public"]["action"], reverse("import_mal"))
+        self.assertTrue(sources["private"]["href"].endswith("?tab=connection"))
 
         account = MALAccount.objects.create(
             user=self.user,
@@ -107,16 +106,11 @@ class ImportDataViewTests(TestCase):
             token_expires_at=timezone.now() + timedelta(days=1),
         )
         connected = self.client.get(url, {"tab": "import"})
-        page = connected.context["provider_page"]
-        self.assertTrue(page["imports"]["configured"])
-        self.assertTrue(page["imports"]["privateImportAvailable"])
-        self.assertEqual(
-            [option["value"] for option in page["imports"]["visibilityOptions"]],
-            ["public", "private"],
-        )
-        self.assertFalse(page["imports"]["privateImport"])
-        self.assertNotIn(account.access_token, str(page))
-        self.assertNotIn(account.refresh_token, str(page))
+        private = connected.context["file_import"]["sources"][1]["model"]
+        self.assertEqual(private["action"], reverse("import_mal"))
+        self.assertEqual(private["hidden"]["private"], "on")
+        self.assertNotContains(connected, account.access_token)
+        self.assertNotContains(connected, account.refresh_token)
 
     def test_mal_connection_tab_is_shared_and_does_not_enable_sync(self):
         MALAccount.objects.create(
@@ -132,12 +126,11 @@ class ImportDataViewTests(TestCase):
             reverse("provider_detail", args=["mal"]), {"tab": "connection"}
         )
 
-        page = response.context["provider_page"]
-        self.assertEqual(page["contentOwner"], "react")
-        self.assertEqual(page["account"]["submitLabel"], "Connect MyAnimeList account")
-        self.assertIn("Outgoing sync is off", page["account"]["messages"]["connected"])
-        self.assertNotIn("secret-access-token", str(page))
-        self.assertNotIn("secret-refresh-token", str(page))
+        account = response.context["account_connection"]
+        self.assertEqual(account["submitLabel"], "Connect MyAnimeList account")
+        self.assertIn("Outgoing sync is off", account["messages"]["connected"])
+        self.assertNotContains(response, "secret-access-token")
+        self.assertNotContains(response, "secret-refresh-token")
 
     @patch("integrations.views.tasks.import_mal.delay")
     def test_private_import_form_can_be_submitted_from_connected_mal_page(self, mock_import):
@@ -156,7 +149,7 @@ class ImportDataViewTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         mock_import.assert_called_once_with(
-            username="@me", user_id=self.user.pk, mode="new", private=True
+            username=f"{self.user.username} (private list)", user_id=self.user.pk, mode="new", private=True
         )
 
     def test_import_data_ignores_structured_recurring_wrapper_results(self):

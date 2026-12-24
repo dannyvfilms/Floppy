@@ -11,6 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from integrations.models import MALAccount
+from users import provider_forms
 
 
 class FormParser(HTMLParser):
@@ -44,61 +45,10 @@ class ProviderSyncTemplateTests(SimpleTestCase):
         self.user = get_user_model()(username="member")
         self.request.user = self.user
 
-    def render_mal(self, tab, account=None):
-        """Render MAL without performing a provider or database lookup."""
-        return render_to_string(
-            "users/providers/mal_sync.html",
-            {
-                "user": self.user,
-                "provider_slug": "mal",
-                "provider_tab": tab,
-                "mal_sync_initial": None,
-                "mal_ignored_mappings": [],
-                "mal_manual_mappings": [],
-                "mal_sync_configured": True,
-                "mal_account": account,
-            },
-            request=self.request,
-        )
-
-    def test_mal_sync_keeps_mapping_controls_without_other_providers(self):
-        html = self.render_mal("sync")
-
-        self.assertIn("Manual episode mappings", html)
-        self.assertIn("Ignored anime", html)
-        self.assertIn("?tab=connection", html)
-        actions = FormParser(html).actions
-        self.assertNotIn(reverse("mal_oauth"), actions)
-        self.assertNotIn(reverse("tmdb_connect"), actions)
-        self.assertNotIn(reverse("wetrakr_connect"), actions)
-        self.assertNotIn(reverse("update_group_scrobbled_anime"), actions)
-
-    def test_mal_activity_keeps_results_and_mapping_queues(self):
-        html = self.render_mal("activity")
-
-        self.assertIn("Recent MyAnimeList sync", html)
-        self.assertIn("Anime with mapping issues", html)
-        self.assertNotIn("Sync Filters", html)
-        self.assertNotIn(reverse("mal_oauth"), FormParser(html).actions)
-
-    def test_connected_mal_keeps_sync_options_and_balanced_panels(self):
-        account = SimpleNamespace(is_connected=True, sync_enabled=True)
-        for tab in ("sync", "activity"):
-            with self.subTest(tab=tab):
-                html = self.render_mal(tab, account)
-                parser = FormParser(html)
-                self.assertEqual(parser.div_depth, 0)
-                self.assertEqual(parser.minimum_div_depth, 0)
-                self.assertEqual(reverse("mal_toggle") in parser.actions, tab == "sync")
-                self.assertEqual(
-                    reverse("mal_sync_filters_save") in parser.actions, tab == "sync"
-                )
-                self.assertNotIn(reverse("mal_disconnect"), parser.actions)
-
     def test_tmdb_tabs_separate_authorization_from_rating_writes(self):
         account = SimpleNamespace(username="member")
         context = {"tmdb_rating_sync": {"account": account, "enabled": True}}
-        for tab in ("connection", "sync", "activity"):
+        for tab in ("connection", "activity"):
             with self.subTest(tab=tab):
                 html = render_to_string(
                     "users/components/tmdb_rating_sync.html",
@@ -106,35 +56,29 @@ class ProviderSyncTemplateTests(SimpleTestCase):
                     request=self.request,
                 )
                 actions = FormParser(html).actions
-                self.assertEqual(
-                    reverse("tmdb_connect") in actions, tab == "connection"
-                )
-                self.assertEqual(reverse("tmdb_settings") in actions, tab == "sync")
-                self.assertEqual(
-                    reverse("tmdb_export_ratings") in actions, tab == "sync"
-                )
+                self.assertEqual(reverse("tmdb_connect") in actions, tab == "connection")
+                self.assertNotIn(reverse("tmdb_settings"), actions)
+        self.assertEqual(provider_forms.tmdb_forms(self.request, "connection", context), {})
+        forms = provider_forms.tmdb_forms(self.request, "sync", context)
+        self.assertEqual(
+            [form["action"] for form in forms.values()],
+            [reverse("tmdb_settings"), reverse("tmdb_export_ratings")],
+        )
 
     def test_wetrakr_tabs_separate_delivery_settings_from_authorization(self):
-        context = {
-            "wetrakr_sync": {
-                "account": SimpleNamespace(is_connected=True),
-                "enabled": {},
-                "binding": SimpleNamespace(delivery_schedule="immediate"),
-                "schedules": [],
-            },
-        }
-        for tab in ("connection", "sync", "activity"):
-            with self.subTest(tab=tab):
-                html = render_to_string(
-                    "users/components/wetrakr_sync.html",
-                    {**context, "provider_tab": tab},
-                    request=self.request,
-                )
-                actions = FormParser(html).actions
-                # Linking and unlinking live on the shared Connection card.
-                self.assertNotIn(reverse("wetrakr_disconnect"), actions)
-                self.assertNotIn(reverse("wetrakr_connect"), actions)
-                self.assertEqual(reverse("wetrakr_settings") in actions, tab == "sync")
+        context = {"wetrakr_sync": {
+            "account": SimpleNamespace(is_connected=True, last_error_message=""),
+            "enabled": {"plays": True}, "any_enabled": True, "label": "WeTrakr",
+            "binding": SimpleNamespace(delivery_schedule="immediate"),
+            "schedules": [("immediate", "Right away")],
+            "preview": {"plays": 3, "statuses": 2, "undated": 1},
+        }}
+        self.assertEqual(provider_forms.destination_forms(self.request, "wetrakr", "connection", context), {})
+        forms = provider_forms.destination_forms(self.request, "wetrakr", "sync", context)
+        self.assertEqual(forms["wetrakr_sync"]["action"], reverse("wetrakr_settings"))
+        self.assertIn("3 dated plays", forms["wetrakr_export"]["confirm"])
+        # Linking and unlinking live on the shared Connection card.
+        self.assertNotIn(reverse("wetrakr_connect"), [form["action"] for form in forms.values()])
 
 
 @override_settings(MAL_API="instance-id", MAL_API_SECRET="instance-secret")
@@ -168,3 +112,39 @@ class MALAccountConnectionViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Private list imports are available.")
         self.assertContains(response, "Outgoing sync is off.")
+
+    def test_sync_tab_lists_its_settings_as_forms(self):
+        account = MALAccount.objects.create(
+            user=self.user, access_token="access-token", refresh_token="refresh-token",
+            token_expires_at=timezone.now() + timedelta(hours=1), sync_enabled=False,
+        )
+
+        page = self.client.get(self.url, {"tab": "sync"})
+        tracker = page.context["tracker_sync"]
+        self.assertTrue(tracker["connected"])
+        self.assertFalse(tracker["canSync"])
+        self.assertEqual(list(tracker["forms"]), ["mal_settings", "mal_filters", "mal_schedule"])
+        self.assertNotContains(page, reverse("mal_disconnect"))
+        self.assertNotContains(page, reverse("tmdb_connect"))
+        self.assertNotContains(page, account.access_token)
+
+        activity = self.client.get(self.url, {"tab": "activity"}).context["tracker_sync"]
+        self.assertTrue(activity["reportOnly"])
+        self.assertEqual(activity["forms"], {})
+
+    def test_one_save_sets_both_sync_switches_and_returns_to_the_tab(self):
+        account = MALAccount.objects.create(
+            user=self.user, access_token="access-token", refresh_token="refresh-token",
+            token_expires_at=timezone.now() + timedelta(hours=1), sync_enabled=False,
+        )
+
+        back = self.url + "?tab=sync"
+        response = self.client.post(reverse("mal_toggle"), {"enabled": "true", "with_per_item": "1", "next": back})
+        self.assertRedirects(response, back, fetch_redirect_response=False)
+        account.refresh_from_db()
+        self.assertTrue(account.sync_enabled)
+        self.assertFalse(account.per_item_sync_enabled)
+        # Without the marker (older pages, scripts) the other switch is left alone.
+        self.client.post(reverse("mal_toggle"), {"enabled": "true"})
+        account.refresh_from_db()
+        self.assertFalse(account.per_item_sync_enabled)

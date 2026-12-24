@@ -41,7 +41,8 @@ class ProviderSettingsTests(TestCase):
         for slug in ("jellyfin", "emby", "kodi"):
             with self.subTest(slug=slug):
                 response = self.client.get(reverse("provider_detail", args=[slug]), {"tab": "sync"})
-                self.assertContains(response, "Watched-state sync")
+                self.assertContains(response, "to use sync.")
+                self.assertContains(response, reverse("provider_detail", args=[slug]) + "?tab=connection")
 
     def test_pocketcasts_uses_its_fixed_schedule_and_requires_connection(self):
         response = self.client.get(reverse("provider_detail", args=["pocketcasts"]), {"tab": "import"})

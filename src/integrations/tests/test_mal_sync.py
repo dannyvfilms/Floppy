@@ -3828,21 +3828,65 @@ class MALSyncReportBrowser(SerialStaticLiveServerTestCase):
                 page.set_viewport_size({"width": width, "height": height})
                 page.goto(self.live_server_url + reverse("provider_detail", args=["mal"]) + "?tab=sync")
                 for _ in range(2):
-                    expect(page.get_by_text("65 results", exact=True)).to_be_visible()
+                    expect(page.get_by_test_id("tracker-issues").get_by_text("Unmapped Anime")).to_be_visible()
+                    expect(page.get_by_text("Synced Anime 0", exact=True)).to_be_hidden()
+                    page.get_by_role("button", name="Sent").click()
+                    expect(page.get_by_text("Synced Anime 0", exact=True)).to_be_visible()
+                    page.get_by_role("button", name="Show more").click()
                     expect(page.get_by_text("Synced Anime 64", exact=True)).to_be_visible()
-                    expect(page.get_by_text("Unmapped Anime", exact=True)).to_be_hidden()
-                    page.get_by_role("tab", name="Mapping Issues").click()
-                    expect(page.get_by_text("Unmapped Anime", exact=True)).to_be_visible()
-                    expect(page.get_by_text("Synced Anime 64", exact=True)).to_be_hidden()
                     self.assertLessEqual(
                         page.evaluate("document.documentElement.scrollWidth"), width,
                     )
-                    page.get_by_text("Anime with mapping issues", exact=True).first.scroll_into_view_if_needed()
                     page.screenshot(path=str(Path(tempfile.gettempdir()) / f"mal-report-{width}.png"))
                     page.reload()
             self.assertEqual(errors, [])
             context.close()
             browser.close()
+
+    def test_review_sends_only_ticked_titles_on_desktop_and_mobile(self):
+        from urllib.parse import parse_qs
+
+        from playwright.sync_api import expect, sync_playwright
+
+        user = _make_user()
+        make_mal_account(user)
+        self.client.force_login(user)
+        change = {"target": "mal", "field": "Status", "from": "plan_to_watch", "to": "completed"}
+        entries = [
+            {"key": key, "title": title, "url": "/", "not_on_list": False, "changes": [change]}
+            for key, title in (("a", "Kept Anime"), ("b", "Skipped Anime"), ("c", "Pulled Anime"))
+        ]
+        sent = []
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            context = browser.new_context()
+            context.add_cookies([{
+                "name": settings.SESSION_COOKIE_NAME,
+                "value": self.client.cookies[settings.SESSION_COOKIE_NAME].value,
+                "url": self.live_server_url,
+            }])
+            page = context.new_page()
+            page.route("**" + reverse("mal_full_sync_preview") + "*", lambda route: route.fulfill(json=(
+                {"pending": True, "token": "t"} if route.request.method == "POST"
+                else {"changes": entries, "mapping_issues": []})))
+            page.route("**" + reverse("mal_full_sync"), lambda route: (
+                sent.append(parse_qs(route.request.post_data)), route.fulfill(body="ok")))
+            for width, height in ((1366, 900), (390, 844)):
+                page.set_viewport_size({"width": width, "height": height})
+                page.goto(self.live_server_url + reverse("provider_detail", args=["mal"]) + "?tab=sync")
+                page.get_by_role("button", name="Review and sync").click()
+                page.get_by_role("checkbox", name="Skipped Anime").click()
+                page.get_by_role("checkbox", name="Pull from MyAnimeList instead").nth(2).click()
+                expect(page.get_by_text("Status: plan to watch \u2192 completed").first).to_be_visible()
+                page.get_by_role("button", name="Sync 2 titles").click()
+                expect(page.get_by_text("ok", exact=True)).to_be_visible()
+            context.close()
+            browser.close()
+        for values in sent:
+            self.assertEqual(values["selected"], ["a", "c"])
+            self.assertEqual(values["pull"], ["c"])
+            self.assertEqual(values["confirmed"], ["true"])
+        self.assertEqual(len(sent), 2)
 
 
 class RetryFailedMALStatusTask(TestCase):
@@ -4248,24 +4292,7 @@ class MALFullSyncView(TestCase):
         account.connection_broken = True
         account.save(update_fields=["connection_broken"])
         page = self.client.get(reverse("provider_detail", args=["mal"]), {"tab": "sync"})
-        self.assertContains(page, "Full sync status")
-        self.assertContains(page, 'x-for="(entry, index) in syncResults()"')
-
-    def test_mapping_issues_are_in_page_tab_not_review_modal(self):
-        make_mal_account(self.user)
-        response = self.client.get(reverse("provider_detail", args=["mal"]), {"tab": "sync"})
-        self.assertContains(response, 'id="mal-mapping-tab"')
-        self.assertContains(response, 'aria-labelledby="mal-mapping-tab"')
-        self.assertContains(response, '@click="previewMalSync(false)"')
-        self.assertContains(response, 'class="max-h-96 overflow-y-auto space-y-2 pr-2"')
-        self.assertContains(response, "Fix whole season")
-        self.assertContains(response, "activeModal === 'mal-mapping-wizard'")
-        self.assertContains(response, 'x-for="result in mappingSearchResults"')
-        self.assertContains(response, 'x-for="episode in malEpisodeOptions"')
-        self.assertContains(response, ':aria-valuenow="malSyncPreviewProgress"')
-        page, modal = response.content.decode().split('x-show="activeModal === \'mal-sync-preview\'"', 1)
-        self.assertIn("Anime with mapping issues", page)
-        self.assertNotIn("Anime with mapping issues", modal)
+        self.assertEqual(page.context["tracker_sync"]["report"]["results"], account.full_sync_results)
 
     def test_full_sync_requires_preview_confirmation(self):
         make_mal_account(self.user)

@@ -187,16 +187,28 @@ export async function linkRequest({ url, method = 'POST', csrf, values }) {
   return body;
 }
 
-/** A session view that answers JSON: POST the values as a form, or GET with none. */
-export async function formRequest({ url, csrf, values }) {
-  if (new URL(url, window.location.href).origin !== window.location.origin) throw new Error('This action must use the same Floppy server.');
-  const response = await fetch(url, {
+/** A session view that answers JSON: POST the values as a form, or GET with none. Lists repeat their name. */
+export async function formRequest({ url, csrf, values, query }) {
+  const target = new URL(url, window.location.href);
+  if (target.origin !== window.location.origin) throw new Error('This action must use the same Floppy server.');
+  Object.entries(query || {}).forEach(([name, value]) => target.searchParams.set(name, value));
+  const response = await fetch(target, {
     method: values ? 'POST' : 'GET',
     credentials: 'same-origin',
     headers: { 'X-CSRFToken': csrf || '', Accept: 'application/json' },
-    body: values ? new URLSearchParams(values) : undefined,
+    body: values ? new URLSearchParams(Object.entries(values).flatMap(([name, value]) => (
+      Array.isArray(value) ? value.map(entry => [name, entry]) : [[name, value]]))) : undefined,
   });
   return response.json();
+}
+
+/** One step of a tracker sync. Starting a sync is a real form post, so the page reloads with the server's message. */
+export async function trackerRequest(model, step, { values, query } = {}) {
+  const url = model.urls[step];
+  if (step === 'sync' || step === 'retry') return submitNativeForm({ action: url, csrf: model.csrf, returnTo: model.next, values });
+  const reply = await formRequest({ url, csrf: model.csrf, values, query });
+  if (reply?.error) throw new Error(reply.error);
+  return reply;
 }
 
 export function openExternal(url) {

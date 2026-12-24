@@ -3086,12 +3086,6 @@ def mal_export_context(request, slug=None):
     return context
 
 
-@require_GET
-def mal_export(request):
-    """Render the Sync to Trackers page: MyAnimeList, TMDb, WeTrakr and SIMKL."""
-    return render(request, "users/mal_export.html", mal_export_context(request))
-
-
 def _managed_user_payload(member, current_user):
     """Serialize one account for the React user-management page."""
     last_login = member.last_login

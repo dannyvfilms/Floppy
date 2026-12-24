@@ -9,6 +9,8 @@ from django.middleware.csrf import get_token
 from django.urls import reverse
 from django.utils.translation import gettext as _
 
+from app.log_safety import redact_secrets
+
 
 def _form(request, form_id, action, fields, hidden=None, submit="Save Changes"):
     return {
@@ -156,10 +158,218 @@ def youtube_forms(request, tab, account):
     }
 
 
+# Media servers whose plays can turn a MAL-tracked anime into per-episode tracking.
+SCROBBLE_SERVERS = frozenset({"plex", "jellyfin", "emby", "kodi", "stremio"})
+IMPORT_FREQUENCIES = (("once", "One Time Import"), ("daily", "Every Day"), ("2days", "Every 2 Days"))
+
+
+def _account_import_form(request, form_id, action, hidden=None):
+    """Rebuild a connected-account import for the native client's Source card."""
+    user = request.user
+    return _form(request, form_id, action, [
+        {"name": "frequency", "type": "select", "label": _("Import Frequency"), "value": "once",
+         "options": [{"value": value, "label": _(label)} for value, label in IMPORT_FREQUENCIES]},
+        {"name": "time", "type": "time", "label": _("Import Time"), "value": str(user.import_time)[:5], "required": True,
+         "showWhen": {"name": "frequency", "not": "once"}},
+    ], {"mode": user.import_mode, **(hidden or {})}, submit="Import")
+
+
+def _toggles(source, rows):
+    return [{"name": name, "type": "toggle", "label": label, "value": bool(getattr(source, field))}
+            for name, field, label in rows]
+
+
+def _on_sync_tab(forms):
+    """Mark each form as belonging to the Sync tab, where web and native both show it."""
+    for form in forms.values():
+        form["tab"] = "sync"
+    return forms
+
+
+def mal_forms(request, tab, context):
+    """MyAnimeList's private import, and what its Sync tab lets the user choose."""
+    from users.templatetags.user_tags import user_datetime_format
+
+    account = getattr(request.user, "mal_account", None)
+    if account is None or not account.is_connected:
+        return {}
+    if tab == "import":
+        return {"mal_private_import": _account_import_form(
+            request, "mal-private-import", "import_mal", {"private": "on"})}
+    if tab != "sync":
+        return {}
+    settings = _form(request, "mal-sync-settings", "mal_toggle", [
+        {"name": "enabled", "type": "toggle", "onValue": "true", "label": _("Sync to MyAnimeList"),
+         "value": account.sync_enabled},
+        {"name": "per_item", "type": "toggle", "onValue": "true", "label": _("Send edits as I make them"),
+         "help": _("Full syncs still run when this is off."), "value": account.per_item_sync_enabled},
+    ], {"with_per_item": "1"}, submit="Save")
+    settings["title"] = _("Sync")
+    filters = _form(request, "mal-sync-filters", "mal_sync_filters_save", _toggles(account, (
+        ("completed", "sync_filter_completed", _("Completed")),
+        ("in_progress", "sync_filter_in_progress", _("In Progress")),
+        ("planning", "sync_filter_planning", _("Planning")),
+        ("paused", "sync_filter_paused", _("Paused")),
+        ("dropped", "sync_filter_dropped", _("Dropped")),
+        ("rated_only", "sync_filter_rated_only", _("Only rated titles")),
+        ("sync_ratings", "sync_ratings_enabled", _("Send ratings")),
+        ("pull_higher_progress", "pull_higher_progress_enabled", _("Take higher progress from MyAnimeList")),
+        ("pull_ratings", "pull_ratings_enabled", _("Take ratings Floppy is missing")),
+    )), submit="Save")
+    filters["title"] = _("Full sync includes")
+    schedule = context.get("mal_export_schedule")
+    crontab = schedule["task"].crontab if schedule else None
+    save = _form(request, "mal-sync-schedule", "mal_export_schedule_save", [
+        {"name": "frequency", "type": "select", "label": _("Frequency"),
+         "value": {"*/2": "2days", "0": "weekly"}.get(crontab.day_of_week, "daily") if crontab else "daily",
+         "options": [{"value": "daily", "label": _("Every Day")}, {"value": "2days", "label": _("Every 2 Days")},
+                     {"value": "weekly", "label": _("Weekly")}]},
+        {"name": "time", "type": "time", "label": _("Time"), "required": True,
+         "value": f"{int(crontab.hour):02d}:{int(crontab.minute):02d}" if crontab else "03:00"},
+    ], submit="Save")
+    save["title"] = _("Scheduled full sync")
+    if schedule:
+        last = user_datetime_format(schedule["last_run"], request.user) if schedule["last_run"] else _("Never")
+        save["intro"] = _("Last run: %(last)s. Next run: %(next)s.") % {
+            "last": last, "next": user_datetime_format(schedule["next_run"], request.user)}
+    else:
+        save["intro"] = _("Nothing is scheduled yet.")
+    forms = {"mal_settings": settings, "mal_filters": filters, "mal_schedule": save}
+    if schedule:
+        forms["mal_schedule_delete"] = _form(
+            request, "mal-sync-schedule-delete", "mal_export_schedule_delete", [], submit="Remove schedule")
+        forms["mal_schedule_delete"]["tone"] = "surface"
+    return _on_sync_tab(forms)
+
+
+def tmdb_forms(request, tab, context):
+    """Build the TMDB ratings switch, and a one-off export once it is on."""
+    sync = context.get("tmdb_rating_sync") or {}
+    if tab != "sync" or not sync.get("account"):
+        return {}
+    settings = _form(request, "tmdb-sync", "tmdb_settings", [
+        {"name": "enabled", "type": "toggle", "label": _("Send my rating edits"), "value": bool(sync["enabled"]),
+         "help": _("Replaces the rating on TMDB. Scores round to the nearest half point.")},
+    ], submit="Save")
+    settings["title"] = _("Ratings")
+    settings["intro"] = _("Movies, shows and episodes. Season ratings stay in Floppy.")
+    forms = {"tmdb_sync": settings}
+    if sync["enabled"]:
+        export = _form(request, "tmdb-export", "tmdb_export_ratings", [], submit="Export existing ratings")
+        export["title"] = _("Export")
+        export["intro"] = _("Sends your latest rating for each title, including cleared ones.")
+        export["tone"] = "surface"
+        forms["tmdb_export"] = export
+    return _on_sync_tab(forms)
+
+
+def destination_forms(request, slug, tab, context):
+    """WeTrakr and SIMKL: what is sent, how soon, and a one-off library send."""
+    sync = context.get(f"{slug}_sync") or {}
+    account = sync.get("account")
+    if tab != "sync" or not account or not account.is_connected:
+        return {}
+    enabled = sync["enabled"]
+    fields = [{"name": "plays", "type": "toggle", "label": _("Movies and episodes I watch"), "value": enabled.get("plays")}]
+    if slug == "wetrakr":
+        fields += [
+            {"name": "removals", "type": "toggle", "label": _("Remove plays I delete here"), "value": enabled.get("removals")},
+            {"name": "statuses", "type": "toggle", "label": _("Planning, Paused and Dropped"), "value": enabled.get("statuses"),
+             "help": _("WeTrakr works out Watching and Completed from your plays.")},
+            {"name": "ratings", "type": "toggle", "label": _("Movie and show ratings"), "value": enabled.get("ratings")},
+        ]
+    else:
+        fields.append({"name": "send_undated", "type": "toggle", "label": _("Plays with no date"), "value": account.send_undated,
+                       "help": _("SIMKL shows these as watched a long time ago, not today.")})
+    fields.append({"name": "schedule", "type": "select", "label": _("Send"), "value": sync["binding"].delivery_schedule,
+                   "options": [{"value": value, "label": str(label)} for value, label in sync["schedules"]]})
+    settings = _form(request, f"{slug}-sync", f"{slug}_settings", fields, submit="Save")
+    settings["title"] = _("What to send")
+    settings["intro"] = _("Plays keep their dates. Imports are never sent on their own.")
+    if account.last_error_message:
+        settings["intro"] = redact_secrets(account.last_error_message)
+    forms = {f"{slug}_sync": settings}
+    if sync["any_enabled"]:
+        preview = sync["preview"]
+        counts = {"plays": preview.get("plays", 0), "statuses": preview.get("statuses", 0), "label": sync["label"]}
+        export = _form(request, f"{slug}-export", f"{slug}_export", [], submit="Send existing library")
+        export["title"] = _("Existing library")
+        intro = _("%(plays)s dated plays and %(statuses)s statuses, plus your ratings.") if slug == "wetrakr" else _(
+            "%(plays)s dated plays.")
+        export["intro"] = intro % counts
+        undated = preview.get("undated")
+        if undated and slug == "simkl" and account.send_undated:
+            export["intro"] += " " + _("Plays with no date sent as watched long ago: %(count)s.") % {"count": undated}
+        elif undated:
+            export["intro"] += " " + _("Plays with no date left out: %(count)s.") % {"count": undated}
+        export["confirm"] = (_("Send %(plays)s dated plays and %(statuses)s statuses to %(label)s?") if slug == "wetrakr"
+                             else _("Send %(plays)s dated plays to %(label)s?")) % counts
+        export["tone"] = "surface"
+        forms[f"{slug}_export"] = export
+    return _on_sync_tab(forms)
+
+
+def watched_state_forms(request, slug, tab, context):
+    """Describe each media server connection: which way watched state may travel, and a pause."""
+    from users.templatetags.user_tags import user_datetime_format
+
+    forms = {}
+    if tab not in {"sync", "activity"}:
+        return forms
+    says = {True: _("watched"), False: _("unwatched")}
+    for conflict in context.get("sync_conflicts") or []:
+        # Both sides changed while apart; only this item waits, the rest keeps syncing.
+        decide = _form(request, f"sync-conflict-{conflict.pk}", "sync_resolve_conflict", [
+            {"name": "watched", "type": "select", "label": _("Keep as"),
+             "value": "true" if conflict.local_snapshot.get("watched") else "false",
+             "options": [{"value": "true", "label": _("Watched")}, {"value": "false", "label": _("Unwatched")}]},
+        ], {"conflict_id": conflict.pk}, submit="Apply")
+        decide.update(tab=tab, title=_("Needs your decision: %(item)s") % {"item": conflict.item}, intro=_(
+            "%(server)s says %(remote)s, Floppy says %(local)s.") % {
+                "server": conflict.binding.get_client_kind_display(),
+                "remote": says[bool(conflict.remote_snapshot.get("watched"))],
+                "local": says[bool(conflict.local_snapshot.get("watched"))]})
+        forms[f"sync_conflict_{conflict.pk}"] = decide
+    if tab != "sync" or slug not in {"jellyfin", "emby", "kodi"}:
+        return forms
+    for row in context.get("sync_bindings") or []:
+        base = {"binding_id": row["id"]}
+        status = _("Paused") if row["kill_switch"] else _("Active") if row["is_operational"] else row["binding"].get_status_display()
+        facts = [str(status), _("Last checked %(when)s") % {"when": user_datetime_format(row["last_reconciled_at"], request.user)}
+                 if row["last_reconciled_at"] else _("Not checked yet")]
+        facts += [text % {"count": row[key]} for key, text in (
+            ("pending_deliveries", _("%(count)s pending")), ("failed_deliveries", _("%(count)s failed")),
+            ("open_conflicts", _("%(count)s to decide"))) if row[key]]
+        lines = [" • ".join(facts)]
+        if row["last_error_message"]:
+            lines.append(redact_secrets(row["last_error_message"]))
+        # Approved but impossible is not the same as off, so it is named rather than hidden.
+        usable = [str(item["label"]) for item in row["capability_rows"] if item["approved"] and not item["unavailable"]]
+        blocked = [str(item["label"]) for item in row["capability_rows"] if item["unavailable"]]
+        details = [text % {"names": ", ".join(names)} for names, text in (
+            (usable, _("On: %(names)s.")), (blocked, _("Unavailable: %(names)s."))) if names]
+        direction = _form(request, f"sync-direction-{row['id']}", "sync_direction_settings", [
+            {"name": "direction", "type": "select", "label": _("Direction"), "value": row["direction"], "help": " ".join(details),
+             "options": [{"value": value, "label": str(label)} for value, label in row["direction_choices"]]},
+        ], base, submit="Save")
+        direction.update(title=_("Watched-state sync: %(name)s") % {"name": row["label"]}, intro="\n".join(lines))
+        pause = _form(request, f"sync-pause-{row['id']}", "sync_kill_switch", [],
+                      {**base, "kill_switch": "off" if row["kill_switch"] else "on"}, submit="Resume" if row["kill_switch"] else "Pause")
+        pause["tone"] = "surface"
+        forms.update({f"sync_direction_{row['id']}": direction, f"sync_pause_{row['id']}": pause})
+    return _on_sync_tab(forms)
+
+
 def build(request, slug, tab, context):
     """Return {form key: model} for the integration forms a provider tab shows."""
     user = request.user
-    forms = {}
+    forms = watched_state_forms(request, slug, tab, context)
+    if slug == "mal":
+        forms.update(mal_forms(request, tab, context))
+    if slug == "tmdb":
+        forms.update(tmdb_forms(request, tab, context))
+    if slug in {"wetrakr", "simkl"}:
+        forms.update(destination_forms(request, slug, tab, context))
     if slug == "tautulli":
         forms.update(tautulli_forms(request, tab, context.get("tautulli_account")))
     if slug == "youtube":
@@ -167,21 +377,22 @@ def build(request, slug, tab, context):
     if slug == "jellyfin":
         forms.update(jellyfin_connection_forms(
             request, tab, context.get("jellyfin_accounts") or [], context.get("jellyfin_pull_interval_minutes", 15)))
-    if slug in {"plex", "jellyfin", "emby", "kodi", "stremio"}:
-        # The web shows this as a standalone card on the tracking tab; it is
-        # an option form for clients that render forms from data.
-        forms["group_scrobbled_anime"] = _form(
+    if slug in SCROBBLE_SERVERS:
+        scrobbles = _form(
             request, "group-scrobbled-anime", "update_group_scrobbled_anime", [{
                 "name": "enabled", "type": "toggle", "onValue": "true",
                 "label": _("Track scrobbled anime per episode"), "value": bool(user.group_scrobbled_anime),
-                "help": _("When a media server or scrobbler reports an episode of an anime you track as a MAL entry, or you mark that entry completed, convert it to per-episode tracking so each watched episode shows as watched. This is the same conversion as marking an episode by hand. MAL sync keeps working after the conversion."),
+                "help": _("Turns an anime tracked as one MyAnimeList entry into episodes when a play arrives. MAL sync keeps working."),
             }], submit="Save")
+        scrobbles["title"] = _("Media Server Scrobbles")
+        forms["group_scrobbled_anime"] = scrobbles
     if slug == "plex":
         forms["plex_usernames"] = _form(request, "plex-usernames", "update_plex_usernames", [{
             "name": "plex_usernames", "type": "text", "label": _("Plex Usernames"), "value": user.plex_usernames,
             "help": _("This username (or several, comma-separated) will be used to filter which events are sent to your webhook."),
             "placeholder": _("username1, username2, username3"),
         }])
+        forms["plex_usernames"]["title"] = _("Plex Webhook Filter")
         if context.get("plex_connected"):
             account = getattr(user, "plex_account", None)
             forms["plex_mark_watched"] = _form(request, "plex-mark-watched", "update_plex_mark_watched", [{
@@ -189,6 +400,7 @@ def build(request, slug, tab, context):
                 "help": _("Mark media as watched when it is manually marked watched in Plex."),
                 "value": bool(account and account.mark_watched_sync_enabled),
             }])
+            forms["plex_mark_watched"]["title"] = _("Plex Watched Changes")
     elif slug == "hardcover" and context.get("hardcover_personal_key"):
         forms["hardcover_sync"] = _form(request, "hardcover-sync", "hardcover_sync", [
             {"name": "frequency", "type": "select", "label": _("Import Frequency"), "value": "once",
@@ -200,22 +412,10 @@ def build(request, slug, tab, context):
         forms["hardcover_sync"]["followPreferences"] = True
         forms["hardcover_sync"]["blockedLabel"] = _("This import mode is not supported by this provider.")
     elif slug == "wetrakr" and tab == "import" and context.get("wetrakr_import_ready"):
-        forms["wetrakr_import"] = _form(request, "wetrakr-import", "import_wetrakr_account", [
-            {"name": "frequency", "type": "select", "label": _("Import Frequency"), "value": "once",
-             "options": [{"value": "once", "label": _("One Time Import")}, {"value": "daily", "label": _("Every Day")},
-                         {"value": "2days", "label": _("Every 2 Days")}]},
-            {"name": "time", "type": "time", "label": _("Import Time"), "value": str(user.import_time)[:5], "required": True,
-             "showWhen": {"name": "frequency", "not": "once"}},
-        ], {"mode": user.import_mode}, submit="Import")
+        forms["wetrakr_import"] = _account_import_form(request, "wetrakr-import", "import_wetrakr_account")
     elif slug == "mangabaka" and tab == "import" and context.get("mangabaka_account"):
         # Rebuilt from this form when the native client submits the account source.
-        forms["mangabaka_import"] = _form(request, "mangabaka-import", "import_mangabaka", [
-            {"name": "frequency", "type": "select", "label": _("Import Frequency"), "value": "once",
-             "options": [{"value": "once", "label": _("One Time Import")}, {"value": "daily", "label": _("Every Day")},
-                         {"value": "2days", "label": _("Every 2 Days")}]},
-            {"name": "time", "type": "time", "label": _("Import Time"), "value": str(user.import_time)[:5], "required": True,
-             "showWhen": {"name": "frequency", "not": "once"}},
-        ], {"mode": user.import_mode}, submit="Import")
+        forms["mangabaka_import"] = _account_import_form(request, "mangabaka-import", "import_mangabaka")
     elif slug == "koreader":
         account = context.get("koreader_account")
         connected = bool(account and (account.is_connected() if callable(account.is_connected) else account.is_connected))
@@ -245,6 +445,7 @@ def build(request, slug, tab, context):
              "help": _("Remove watched progress when it is manually marked unplayed in Jellyfin. This event can delete media from Floppy."),
              "value": bool(user.jellyfin_mark_unplayed_enabled)},
         ])
+        forms["jellyfin_events"]["title"] = _("Jellyfin Webhook Events")
     elif slug == "seerr":
         automation = [
             {"name": "jellyseerr_enabled", "type": "select", "label": _("Auto-add requested media"),
@@ -279,4 +480,6 @@ def build(request, slug, tab, context):
             forms["seerr_settings"] = _form(request, "seerr-automation", "update_jellyseerr_settings", automation, carry_connection)
         elif tab == "connection":
             forms["seerr_settings"] = _form(request, "seerr-connection", "update_jellyseerr_settings", connection, carry_automation)
+        if "seerr_settings" in forms:
+            forms["seerr_settings"]["title"] = _("Seerr Settings")
     return forms

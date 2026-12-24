@@ -8,6 +8,8 @@ import { ImportPreferencesCard } from '../providers/ImportSettings';
 import { ProviderFileImportView } from '../providers/ProviderFileImportView';
 import { ProviderPageView } from '../providers/ProviderPageView';
 import { ProviderSendView } from '../providers/ProviderSendView';
+import { TrackerSyncView } from '../providers/TrackerSyncView';
+import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { ProviderSettingsFormView } from '../providers/ProviderSettingsFormView';
 import { ProviderSettingsView, accountSettingsModel, setupGuideProps } from '../providers/ProviderSettingsView';
 import { GroupNote, RowGroup } from '../ui/GroupedRows';
@@ -54,6 +56,8 @@ const FORM_TITLES = {
 
 function FormCard({ formKey, form, copy, onSaveForm, preferences, palette, plain = false }) {
   const [status, setStatus] = useState({ message: '', ok: true });
+  const [question, setQuestion] = useState(null);
+  const answer = value => { question?.resolve(value); setQuestion(null); };
   async function save({ values }) {
     setStatus({ message: '', ok: true });
     try {
@@ -66,9 +70,12 @@ function FormCard({ formKey, form, copy, onSaveForm, preferences, palette, plain
   return <View style={styles.stack}>
     <ProviderSettingsFormView form={form} title={plain ? undefined : FORM_TITLES[formKey] || form.title}
       preferences={preferences} palette={palette} onSubmit={save}
+      onConfirm={message => new Promise(resolve => { setQuestion({ message, resolve }); })}
       onSubmitError={reason => setStatus({ message: reason?.message || copy.formFailed, ok: false })} />
     {status.message ? <Text accessibilityLiveRegion="polite"
       style={[styles.copy, { color: status.ok ? palette.success : palette.danger }]}>{status.message}</Text> : null}
+    {question ? <ConfirmDialog visible title={form.title} message={question.message} confirmLabel={form.submit}
+      palette={palette} onConfirm={() => answer(true)} onCancel={() => answer(false)} /> : null}
   </View>;
 }
 
@@ -242,6 +249,7 @@ export function ProviderDetailView({
   onSaveProxy,
   stremioInstallContent,
   onSendStep,
+  onTrackerStep,
 }) {
   const copy = { ...providerDetailCopy, ...(labels || {}) };
   const { page, connection, settingsModel, schedules, activity, readOnly, slug } = detail;
@@ -282,6 +290,9 @@ export function ProviderDetailView({
       note="Use a Seerr webhook to automatically add requested/approved media into Floppy." />
     <FormStack tab={tab} {...formProps} />
   </View> : null;
+  const tracker = detail.trackerSync ? <TrackerSyncView model={detail.trackerSync} request={onTrackerStep} palette={palette}
+    onConnect={() => onTab?.('connection')} onOpenTitle={onOpenUrl}
+    settings={<FormStack tab="sync" {...formProps} />} /> : null;
   const slots = {
     connection: <View style={styles.stack}>
       {readOnly ? <Text style={[styles.copy, { color: palette.warning }]}>{copy.readOnly}</Text> : null}
@@ -332,8 +343,14 @@ export function ProviderDetailView({
           palette={palette} />
       </React.Fragment>)}
     </View>,
-    activity: <ProviderActivityList activity={activity} schedules={schedules} palette={palette} />,
-    sync: page.send ? <ProviderSendView send={page.send} request={onSendStep}
+    activity: <View style={styles.stack}>
+      {detail.trackerSync?.reportOnly ? tracker : <FormStack tab="activity" {...formProps} />}
+      <ProviderActivityList activity={activity} schedules={schedules} palette={palette} />
+    </View>,
+    sync: detail.trackerSync ? tracker : page.connectFirst ? <View style={styles.stack}>
+      <GroupNote palette={palette}>{page.connectFirst.text}</GroupNote>
+      <Button label={page.connectFirst.label} width="full" onPress={() => onTab?.('connection')} />
+    </View> : page.send ? <ProviderSendView send={page.send} request={onSendStep}
       palette={palette} /> : connectionFormKeys('sync', detail.forms).length
       ? <View style={styles.stack}><FormStack tab="sync" {...formProps} /></View>
       : <View style={styles.stack}>

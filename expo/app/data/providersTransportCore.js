@@ -52,14 +52,16 @@ export function detailFromPayload(payload, serverUrl = '') {
     // One upload per saved connection, for providers that hold several.
     fileImports: array(data.fileImports),
     forms: data.forms && typeof data.forms === 'object' ? data.forms : {},
+    // Two-way tracker sync (MyAnimeList): its last run, matches and copy.
+    trackerSync: data.trackerSync || null,
     // "Connect first" or "Sync now" for an import that uses a saved account.
     accountImportAction: data.accountImportAction || null,
     canImport: Boolean(connection.canSchedule),
   };
 }
 
-export function importBody({ username, mode, frequency, time, private: isPrivate }) {
-  const body = isPrivate ? { private: true } : { user: String(username || '').trim() };
+export function importBody({ username, mode, frequency, time }) {
+  const body = { user: String(username || '').trim() };
   if (mode) body.mode = mode;
   body.frequency = frequency || 'once';
   if (time) body.time = time;
@@ -101,6 +103,10 @@ export function createRemoteProvidersActions(request, serverUrl = '') {
     sendStep: (slug, step, values) => (values
       ? send('POST', slugPath(slug, `send/${step}/`), values)
       : request(slugPath(slug, `send/${step}/`))),
+    // The tracker view's request: values post, a query reads.
+    trackerStep: (slug, step, { values, query } = {}) => (values
+      ? send('POST', slugPath(slug, `send/${step}/`), values)
+      : request(slugPath(slug, `send/${step}/`), { query })),
     sync: (slug, instanceId) => send('POST', slugPath(slug, 'sync/'), instanceId ? { instance_id: instanceId } : {}),
     importNow: (slug, form) => send('POST', slugPath(slug, 'import/'), importBody(form)),
     deleteSchedule: (slug, taskName) => send('DELETE', slugPath(slug, 'schedules/'), { task_name: taskName }),
@@ -124,6 +130,7 @@ export function createLocalProvidersActions(reason) {
     pollLink: local,
     cancelLink: local,
     sendStep: local,
+    trackerStep: local,
     saveCredentials: local,
     clearCredentials: local,
     saveForm: local,

@@ -57,24 +57,10 @@ class ProviderIntegrationSectionsTests(TestCase):
         )
 
     def _rendered_settings(self, tab):
-        if tab == "import":
-            # The import cards are built by the provider view, not the context alone.
-            response = self.client.get(reverse("provider_detail", args=["jellyfin"]), {"tab": tab})
-            form = _SettingsForm(reverse("jellyfin_settings"))
-            form.feed(response.content.decode())
-            return form.data
-        request = RequestFactory().get("/settings/providers/jellyfin")
-        request.user = self.user
-        request.session = {}
-        context = integrations_context(request, "jellyfin")
-        context.update(provider_slug="jellyfin", provider_tab=tab)
-        html = render_to_string(
-            "users/providers/integration_content.html",
-            context,
-            request=request,
-        )
+        # The cards are built by the provider view, not the context alone.
+        response = self.client.get(reverse("provider_detail", args=["jellyfin"]), {"tab": tab})
         form = _SettingsForm(reverse("jellyfin_settings"))
-        form.feed(html)
+        form.feed(response.content.decode())
         return form.data
 
     def test_import_form_preserves_outbound_flags(self):
@@ -164,18 +150,8 @@ class ProviderIntegrationSectionsTests(TestCase):
         self.user.seerr_user_id = 42
         self.user.seerr_api_key = "never-render-this-secret"
         self.user.save()
-        request = RequestFactory().get("/settings/providers/seerr")
-        request.user = self.user
-        request.session = {}
-        html = render_to_string(
-            "users/providers/integration_content.html",
-            {
-                **integrations_context(request, "seerr"),
-                "provider_slug": "seerr",
-                "provider_tab": tab,
-            },
-            request=request,
-        )
+        html = self.client.get(
+            reverse("provider_detail", args=["seerr"]), {"tab": tab}).content.decode()
         self.assertNotIn("never-render-this-secret", html)
         form = _SettingsForm(reverse("update_jellyseerr_settings"))
         form.feed(html)

@@ -1,13 +1,16 @@
 {% load i18n static app_tags user_tags %}
 <div x-data="{ activeIntegration: 'all' }">
-{% if provider_tab == 'sync' %}{% include "users/components/sync_state_section.html" %}{% endif %}
-{% if provider_slug == 'jellyfin' %}{% include "users/providers/setup_guide.html" %}{% include "users/providers/integrations/jellyfin.html" %}{% endif %}
+{% if provider_tab == 'sync' %}
+  {% if provider_page.connectFirst %}{% include "users/providers/connect_first.html" %}{% else %}{% include "users/providers/sync_forms.html" %}{% endif %}
+{% elif provider_slug == 'jellyfin' %}  {% include "users/providers/setup_guide.html" %}
+  {% if provider_tab == 'tracking' %}
+    {% include "users/components/settings_form_island.html" with form_model=provider_forms.jellyfin_events form_props_id="form-jellyfin_events" %}
+  {% else %}
+    {% include "users/providers/integrations/jellyfin.html" %}
+  {% endif %}
+{% endif %}
 {% if provider_slug == 'plex' %}{% include "users/providers/integrations/plex.html" %}{% endif %}
-
-
 {% if provider_slug == 'stremio' %}{% include "users/providers/integrations/stremio.html" %}{% endif %}
-{% if provider_slug == 'seerr' %}{% include "users/providers/integrations/seerr.html" %}{% endif %}
-
-
+{% if provider_slug == 'seerr' %}{% include "users/components/settings_form_island.html" with form_model=provider_forms.seerr_settings form_props_id="form-seerr_settings" %}{% endif %}
 {% if provider_slug != 'stremio' and provider_slug != 'jellyfin' %}{% include "users/providers/setup_guide.html" %}{% endif %}
 </div>

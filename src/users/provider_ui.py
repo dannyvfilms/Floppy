@@ -220,6 +220,31 @@ def _anilist_sources(request, preferences, context):
     ])
 
 
+def _mal_sources(request, preferences, context):
+    account = getattr(request.user, "mal_account", None)
+    public = _import_source(
+        request, preferences, action="import_mal",
+        description=_("Import anime and manga from a public list."),
+        textFields=[{"name": "user", "label": _("Public username"), "type": "text",
+                     "placeholder": _("MyAnimeList username"), "required": True}],
+        native={"type": "username"},
+    )
+    if account and account.is_connected:
+        private = _import_source(
+            request, preferences, action="import_mal", hidden={"private": "on"},
+            description=_("Import %(name)s's list, private entries included.") % {"name": account.mal_username}
+            if account.mal_username else _("Import your list, private entries included."),
+            native={"type": "form", "key": "mal_private_import"},
+        )
+    else:
+        private = _needs_connection(
+            request, preferences, "mal", _("Connect MyAnimeList to import a private list."))
+    return _sourced_import(preferences, [
+        ("public", _("Public list"), public),
+        ("private", _("Private list"), private),
+    ])
+
+
 def _tautulli_sources(request, preferences, context):
     account = context.get("tautulli_account")
     if not (account and account.tautulli_user_id):
@@ -285,6 +310,7 @@ IMPORT_SOURCES = {
     "anilist": _anilist_sources,
     "wetrakr": _wetrakr_sources,
     "hardcover": _hardcover_sources,
+    "mal": _mal_sources,
     "mangabaka": _mangabaka_sources,
     "trakt": _trakt_sources,
     "tautulli": _tautulli_sources,
@@ -940,6 +966,58 @@ def send_watched(provider):
             "again": _("Check again"),
             "retry": _("Try again"),
             "failed": _("Something went wrong. Try again."),
+        },
+    }
+
+
+def mal_sync(request, context, *, report_only=False):
+    """Describe the MyAnimeList Sync tab for the shared tracker view (web and native)."""
+    account = context.get("mal_account")
+    connected = bool(account and account.is_connected)
+    return {
+        "csrf": get_token(request), "next": request.get_full_path(), "reportOnly": report_only,
+        "connected": connected, "canSync": bool(connected and account.sync_enabled),
+        "error": redact_secrets(account.last_error_message or "") if account and account.connection_broken else "",
+        "report": context.get("mal_sync_initial"),
+        "manual": context.get("mal_manual_mappings") or [], "ignored": context.get("mal_ignored_mappings") or [],
+        # Session routes; the native client reaches the same steps through its API.
+        "urls": {
+            "status": reverse("mal_full_sync_status"), "preview": reverse("mal_full_sync_preview"),
+            "sync": reverse("mal_full_sync"), "retry": reverse("mal_full_sync_retry_failed"),
+            "ignore": reverse("mal_mapping_ignore"), "save": reverse("mal_episode_mapping_save"),
+            "revert": reverse("mal_episode_mapping_revert"), "search": reverse("mal_mapping_search"),
+            "episodes": reverse("mal_mapping_episodes"),
+            "connection": reverse("provider_detail", args=["mal"]) + "?tab=connection",
+        },
+        "labels": {
+            "title": _("Last sync"), "never": _("No full sync yet."), "status": _("Status"),
+            "sent": _("Sent"), "failed": _("Failed"), "preparing": _("Preparing sync"),
+            "progress": _("{current} of {total}"), "retry": _("Retry failed"),
+            "review": _("Review and sync"), "reviewHelp": _("Nothing is sent until you confirm."),
+            "off": _("Turn sync on to run a full sync."),
+            "connect": _("Connect MyAnimeList to use sync."), "openConnection": _("Open Connection"),
+            "issues": _("Needs a match"), "noIssues": _("No mapping issues."),
+            "season": _("Season {season}"), "wholeSeason": _("Match whole season"),
+            "episode": _("Episode {episode}"), "ignore": _("Ignore"),
+            "manual": _("Your matches"), "noManual": _("No saved matches."), "revert": _("Undo match"),
+            "manualDetail": _("Season {season}, episode {episodes} to MAL {malId}, episode {malEpisodes}"),
+            "ignored": _("Ignored anime"), "noIgnored": _("No ignored anime."), "restore": _("Restore"),
+            "checking": _("Checking your MyAnimeList list"), "back": _("Back"), "retryCheck": _("Try again"),
+            "pull": _("Pull into Floppy"), "push": _("Send to MyAnimeList"),
+            "selectAll": _("Select all"), "selectNone": _("Select none"), "showMore": _("Show more"),
+            "notOnList": _("Not on your MyAnimeList list yet"),
+            "pullInstead": _("Pull from MyAnimeList instead"), "notSet": _("Not set"),
+            "openTitle": _("Open {title}"), "nothing": _("Everything is up to date."),
+            "confirm": _("Sync {count} titles"), "confirmOne": _("Sync 1 title"),
+            "matchTitle": _("Match to MyAnimeList"), "searchLabel": _("Anime title"), "search": _("Search"),
+            "noResults": _("No matching titles."),
+            "matchSeason": _("{title}, season {season}"),
+            "matchEpisode": _("{title}, season {season}, episode {episode}"),
+            "firstEpisode": _("First MAL episode"), "malEpisode": _("MAL episode"),
+            "sequential": _("Later episodes follow in order."),
+            "noEpisodes": _("MyAnimeList lists no episode count for this title."),
+            "save": _("Save match"), "slow": _("This is taking too long. Check the background worker."),
+            "queued": _("Sync queued."), "failedRequest": _("Something went wrong. Try again."),
         },
     }
 

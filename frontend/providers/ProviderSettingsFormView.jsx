@@ -45,6 +45,8 @@ function submittedValues(values, fields) {
       delete next[field.name];
     } else if (field.type === 'toggle' && !next[field.name]) {
       delete next[field.name];
+    } else if (field.type === 'toggle' && field.onValue) {
+      next[field.name] = field.onValue;
     }
   });
   return next;
@@ -95,7 +97,7 @@ function SettingsFormBody({ form, title, mode, blocked, copy, colors, onSubmitEr
     </RowGroup>
     <View style={styles.actions}>
       <Button label={form.submit || copy.submit} width="full" disabled={blocked || runtime.isSubmitting}
-        busy={runtime.isSubmitting} onPress={submit} size="base" />
+        busy={runtime.isSubmitting} onPress={submit} size="base" tone={form.tone} />
     </View>
     {blocked ? <GroupNote tone="danger" palette={colors}>{form.blockedLabel || copy.blocked}</GroupNote> : null}
   </View>;
@@ -105,7 +107,8 @@ function SettingsFormBody({ form, title, mode, blocked, copy, colors, onSubmitEr
  * Universal provider settings form. It preserves the legacy dynamic-field
  * contract: `showWhen` hides a field when another value matches `not`, toggle
  * fields render as switches, and forms that follow the page import preferences
- * post the live mode and block when that mode cannot be imported.
+ * post the live mode and block when that mode cannot be imported. `confirm` asks
+ * first through the adapter's `onConfirm`; `tone` draws a secondary action.
  *
  * The adapter owns transport through `onSubmit({ action, csrf, returnTo, values,
  * event })`; `preferences` supplies the live import preferences object. Text,
@@ -145,6 +148,7 @@ export function ProviderSettingsFormView({
     returnTo={form.next}
     defaultValues={initialValues(form, mode)}
     onSubmit={handleSubmit}
+    confirm={form.confirm}
     onConfirm={onConfirm}
     testID={testID}
     accessibilityLabel={form.intro}>

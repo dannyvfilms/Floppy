@@ -148,6 +148,10 @@ def save_sidebar_pins(request):
     return JsonResponse(pins)
 
 
+# Providers with settings described as data; web and native draw the same forms.
+FORM_PROVIDERS = provider_forms.SCROBBLE_SERVERS | {
+    "seerr", "koreader", "hardcover", "wetrakr", "tautulli", "youtube", "mangabaka", "mal", "tmdb", "simkl",
+}
 INSTANCE_CONNECTIONS = {
     "radarr": ("Radarr", "Sync owned movies from Radarr every 2 hours and reconcile quality metadata with Plex.",
                "Connect %(name)s using your server URL and API key.", "Connect another %(name)s instance.",
@@ -446,8 +450,15 @@ def provider_detail(request, slug):
         # Rebuilt from this form when the native client submits the account source.
         account = getattr(request.user, "wetrakr_account", None)
         context["wetrakr_import_ready"] = bool(account and account.is_connected)
-    if slug in {"plex", "jellyfin", "seerr", "koreader", "hardcover", "wetrakr", "tautulli", "youtube", "mangabaka"}:
+    if slug in {"mal", "tmdb", "wetrakr", "simkl"} and tab in {"connection", "sync", "activity"}:
+        context.update(views.mal_export_context(request, slug))
+        if slug == "mal" and tab != "connection":
+            context["tracker_sync"] = provider_ui.mal_sync(request, context, report_only=tab == "activity")
+    if slug in FORM_PROVIDERS:
         context["provider_forms"] = provider_forms.build(request, slug, tab, context)
+    if "tracker_sync" in context:
+        context["tracker_sync"]["forms"] = {
+            key: form for key, form in context["provider_forms"].items() if form.get("tab") == tab}
     if slug == "jellyfin" and tab in {"sync", "import"}:
         # One set of cards per connection; the web template and the native client both read these.
         accounts = list(context.get("jellyfin_accounts") or [])
@@ -515,8 +526,6 @@ def provider_detail(request, slug):
                 "href": "" if connected else reverse("provider_detail", args=[slug]) + "?tab=connection",
                 "csrf": get_token(request), "next": request.get_full_path(),
             }
-    if slug in {"mal", "tmdb", "wetrakr", "simkl"} and tab in {"connection", "sync", "activity"}:
-        context.update(views.mal_export_context(request, slug))
     if slug == "mal" and tab == "connection":
         account = context.get("mal_account")
         connected = bool(account and _flag(account.is_connected))
@@ -572,6 +581,12 @@ def provider_detail(request, slug):
         context["account_connection"]["title"] = _("%(label)s account") % {"label": label}
         context["account_connection"]["submitLabel"] = _("Connect %(label)s") % {"label": label}
     context["provider_page"] = provider_ui.provider_page(request, provider, tab, credential_context=context)
+    if tab == "sync" and slug in {"jellyfin", "emby", "kodi", "tmdb", "wetrakr", "simkl"} and not any(
+        form.get("tab") == "sync" for form in context["provider_forms"].values()
+    ):
+        context["provider_page"]["connectFirst"] = {
+            "text": _("Connect %(name)s to use sync.") % {"name": provider["label"]}, "label": _("Open Connection"),
+        }
     if getattr(request, "provider_context_only", False):
         # The native JSON API reuses this view model instead of rebuilding it.
         return context
@@ -583,6 +598,7 @@ def activity(request):
     """Show the same operational records used by provider Activity tabs."""
     context = views.integrations_context(request, refresh_plex=False)
     context.update(views.mal_export_context(request))
+    context["tracker_sync"] = provider_ui.mal_sync(request, context, report_only=True)
     return render(request, "users/provider_activity.html", context)
 
 

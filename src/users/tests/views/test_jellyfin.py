@@ -88,7 +88,7 @@ class JellyfinTemplateOutdatedNoticeTests(TestCase):
         tracking = self.client.get(
             reverse("provider_detail", args=["jellyfin"]) + "?tab=tracking"
         )
-        self.assertContains(tracking, "Manual Watched Changes")
+        self.assertContains(tracking, "Jellyfin Webhook Events")
 
     def test_notice_shown_after_old_template_event(self):
         """An old-template UserDataSaved shows the re-copy notice."""

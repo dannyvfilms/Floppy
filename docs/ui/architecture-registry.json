@@ -3426,6 +3426,24 @@
         }
       }
     },
+    "frontend/providers/TrackerSyncView.jsx": {
+      "components": ["TrackerSyncView"],
+      "register": "SET-PROVIDERS",
+      "verification": {
+        "web": {"status": "verified", "evidence": "Chromium, 1280 and 390 px, light and dark: last sync, review, matching and saved forms; browser tests cover the report and the posted selection."},
+        "ios": {"status": "@IOS", "evidence": "@IOSE"},
+        "android": {"status": "@AND", "evidence": "@ANDE"}
+      }
+    },
+    "frontend/providers/trackerSyncCore.js": {
+      "components": ["syncSelection", "episodeChoices", "matchValues"],
+      "register": "SET-PROVIDERS",
+      "verification": {
+        "web": {"status": "verified", "evidence": "Used by the MyAnimeList Sync tab in Chromium; logic tests in scripts/trackerSyncCore.test.mjs."},
+        "ios": {"status": "unverified", "evidence": "Pure JavaScript with no platform API; logic tests pass."},
+        "android": {"status": "unverified", "evidence": "Pure JavaScript with no platform API; logic tests pass."}
+      }
+    },
     "frontend/providers/ProviderSendView.jsx": {
       "components": [
         "ProviderSendView"
@@ -8936,6 +8954,10 @@
     "frontend/providers/mountSettingsForm.jsx": {
       "register": "SET-IMPORT",
       "purpose": "Browser mount for the universal provider settings form: preference-following mode and form transport."
+    },
+    "frontend/providers/mountTrackerSync.jsx": {
+      "register": "SET-PROVIDERS",
+      "purpose": "Browser mount for the tracker sync view: session requests, real form posts for starting a sync, and its settings forms."
     },
     "frontend/providers/mountSetupGuide.jsx": {
       "register": "SET-IMPORT",

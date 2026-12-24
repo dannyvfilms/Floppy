@@ -99,7 +99,7 @@ class OAuthStateViewTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         mock_import.assert_called_once_with(
-            username="@me",
+            username=f"{self.user.username} (private list)",
             user_id=self.user.pk,
             mode="new",
             private=True,
@@ -135,7 +135,7 @@ class OAuthStateViewTests(TestCase):
         self.assertEqual(
             kwargs,
             {
-                "username": "@me",
+                "username": f"{self.user.username} (private list)",
                 "user_id": self.user.pk,
                 "mode": "overwrite",
                 "private": True,
@@ -143,6 +143,33 @@ class OAuthStateViewTests(TestCase):
         )
         self.assertNotIn(account.access_token, task.kwargs)
         self.assertNotIn(account.refresh_token, task.kwargs)
+
+    @patch("integrations.views.tasks.import_mal.delay")
+    def test_two_users_can_schedule_private_mal_imports(self, _import):
+        """Schedule names are unique across Floppy, so a shared "@me" blocked the second user."""
+        other = get_user_model().objects.create_user(username="second-user", password="pw")
+        for user in (self.user, other):
+            MALAccount.objects.create(
+                user=user, access_token="a", refresh_token="r",
+                token_expires_at=timezone.now() + timedelta(days=1),
+            )
+            self.client.force_login(user)
+            self.client.post(reverse("import_mal"), {
+                "private": "on", "frequency": "daily", "time": "03:00", "mode": "new"})
+
+        owners = {json.loads(task.kwargs)["user_id"]
+                  for task in PeriodicTask.objects.filter(task="Import from MyAnimeList")}
+        self.assertEqual(owners, {self.user.pk, other.pk})
+
+        # Disconnecting ends the private schedule, which could only fail; a public one still works.
+        self.client.post(reverse("import_mal"), {
+            "user": "public-name", "frequency": "daily", "time": "04:00", "mode": "new"})
+        self.client.post(reverse("mal_disconnect"))
+        left = [json.loads(task.kwargs) for task in PeriodicTask.objects.filter(task="Import from MyAnimeList")]
+        self.assertEqual(
+            {(row["user_id"], row["username"]) for row in left},
+            {(self.user.pk, f"{self.user.username} (private list)"), (other.pk, "public-name")},
+        )
 
     @patch("integrations.views.tasks.import_mal.delay")
     def test_private_mal_import_requires_a_connected_account(self, mock_import):

@@ -64,7 +64,7 @@ class ProviderImportTests(FloppyApiTestCase):
         self.assertEqual(response.status_code, HTTP.BAD_REQUEST)
         self.assertIn("detail", response.json())
 
-    def test_mal_detail_reports_private_import_availability_without_tokens(self):
+    def test_mal_detail_offers_the_private_list_without_tokens(self):
         account = MALAccount.objects.create(
             user=self.user1,
             mal_username="connected-name",
@@ -83,7 +83,9 @@ class ProviderImportTests(FloppyApiTestCase):
         )
 
         self.assertEqual(response.status_code, HTTP.OK)
-        self.assertTrue(response.json()["connection"]["privateImportAvailable"])
+        sources = {row["value"]: row["model"] for row in response.json()["fileImport"]["sources"]}
+        self.assertEqual(sources["private"]["native"], {"type": "form", "key": "mal_private_import"})
+        self.assertIn("mal_private_import", response.json()["forms"])
         self.assertNotIn(account.access_token, response.content.decode())
         self.assertNotIn(account.refresh_token, response.content.decode())
 
@@ -107,7 +109,7 @@ class ProviderImportTests(FloppyApiTestCase):
 
         self.assertEqual(response.status_code, HTTP.OK)
         mock_import.assert_called_once_with(
-            username="@me", user_id=self.user1.pk, mode="new", private=True
+            username=f"{self.user1.username} (private list)", user_id=self.user1.pk, mode="new", private=True
         )
 
     @patch("integrations.views.tasks.import_mal.delay")

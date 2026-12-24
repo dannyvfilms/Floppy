@@ -1,4 +1,5 @@
 # FORK: tests for the provider, connection and match-review endpoints.
+from datetime import timedelta
 from http import HTTPStatus as HTTP  # noqa: N814
 from unittest.mock import patch
 
@@ -11,6 +12,7 @@ from integrations.models import (
     ExternalReferenceReviewStatus,
     IntegrationToken,
     JellyfinAccount,
+    MALAccount,
     MangaBakaAccount,
     SyncBinding,
 )
@@ -35,6 +37,63 @@ class ProvidersTests(FloppyApiTestCase):
             "get", "api_providers", headers=self.auth_headers, params={"q": "jellyfin"}
         ).json()
         self.assertEqual({row["slug"] for row in data["items"]}, {"jellyfin"})
+
+    def test_private_import_is_available_with_outgoing_sync_off(self):
+        MALAccount.objects.create(
+            user=self.user1,
+            access_token="access-token",
+            refresh_token="refresh-token",
+            token_expires_at=timezone.now(),
+            sync_enabled=False,
+        )
+
+        data = self.call_api(
+            "get", "api_provider_detail", headers=self.auth_headers,
+            args=("mal",), params={"tab": "connection"},
+        ).json()
+
+        self.assertIn("Outgoing sync is off.", data["connection"]["account"]["messages"]["connected"])
+
+    def test_mal_sync_tab_and_its_steps_reach_the_app(self):
+        MALAccount.objects.create(
+            user=self.user1, access_token="access-token", refresh_token="refresh-token",
+            token_expires_at=timezone.now() + timedelta(days=1), sync_enabled=True,
+        )
+        data = self.call_api(
+            "get", "api_provider_detail", headers=self.auth_headers,
+            args=("mal",), params={"tab": "sync"},
+        ).json()
+        self.assertTrue(data["trackerSync"]["canSync"])
+        self.assertEqual(data["forms"]["mal_settings"]["tab"], "sync")
+        self.assertNotIn("access-token", str(data))
+
+        status = self.call_api(
+            "get", "api_provider_send_step", headers=self.auth_headers, args=("mal", "status"))
+        self.assertEqual(status.json()["status"], "idle")
+        search = self.call_api(
+            "get", "api_provider_send_step", headers=self.auth_headers, args=("mal", "search"), params={"q": "ab"})
+        self.assertEqual(search.status_code, 400)
+        self.assertIn("three characters", search.json()["detail"])
+        # Nothing is sent without a confirmed review, and a posting step cannot be read.
+        refused = self.call_api(
+            "post", "api_provider_send_step", headers=self.auth_headers, args=("mal", "sync"), payload={})
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn("Review the MyAnimeList changes", refused.json()["detail"])
+        self.assertEqual(self.call_api(
+            "get", "api_provider_send_step", headers=self.auth_headers, args=("mal", "sync")).status_code, 404)
+
+    @patch("integrations.tasks.bulk_sync_mal_status.delay")
+    def test_app_sync_sends_the_chosen_titles(self, queued):
+        MALAccount.objects.create(
+            user=self.user1, access_token="access-token", refresh_token="refresh-token",
+            token_expires_at=timezone.now() + timedelta(days=1), sync_enabled=True,
+        )
+        response = self.call_api(
+            "post", "api_provider_send_step", headers=self.auth_headers, args=("mal", "sync"),
+            payload={"confirmed": "true", "selective": "true", "selected": ["a", "b"], "pull": ["b"]},
+        )
+        self.assertEqual(response.status_code, 200)
+        queued.assert_called_once_with(user_id=self.user1.pk, selected=["a", "b"], pull=["b"], queued=True)
 
     def test_option_form_saves_toggles_and_text(self):
         url = "api_provider_form"

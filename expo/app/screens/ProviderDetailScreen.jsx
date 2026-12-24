@@ -3,6 +3,7 @@ import * as ExpoLinking from 'expo-linking';
 import { AppState, Linking, Text } from 'react-native';
 import { ProviderDetailView } from '../../../frontend/pages/ProviderDetailView';
 import { Button } from '../../../frontend/ui/Button';
+import { resolveServerUrl } from '../data/detailTransportCore';
 import { copyText, pickImportFile } from '../data/fileFlows';
 import { createProvidersTransport, detailFromPayload } from '../data/providersTransport';
 import { createSettingsTransport } from '../data/settingsTransport';
@@ -87,7 +88,7 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
       stremioInstallContent={slug === 'stremio' && tab === 'tracking'
         ? <CatalogGrantsSlot palette={colors} /> : null}
       onTab={setTab}
-      onOpenUrl={url => { if (url) Linking.openURL(url).catch(() => {}); }}
+      onOpenUrl={url => { if (url) Linking.openURL(url.startsWith('/') ? resolveServerUrl(url, transport.serverUrl) : url).catch(() => {}); }}
       onCopy={text => copyText(text)}
       onOpenConnections={() => navigate?.('Connections')}
       onStartLink={values => transport.startLink(slug, { ...values, ...(returnTo ? { returnTo } : {}) })}
@@ -114,6 +115,7 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
       onTest={write(() => transport.test(slug))}
       onSync={write(() => transport.sync(slug))}
       onSendStep={(step, values) => transport.sendStep(slug, step, values)}
+      onTrackerStep={(step, payload) => transport.trackerStep(slug, step, payload)}
       onImport={write(form => transport.importNow(slug, form))}
       onDeleteSchedule={write(taskName => transport.deleteSchedule(slug, taskName))} />
   </SettingsSurface>;
