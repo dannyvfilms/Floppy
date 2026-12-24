@@ -94,8 +94,9 @@ class PersonCreditAgeView(drf_views.APIView):
     @extend_schema(
         operation_id="getPersonCreditAge",
         parameters=[
-            OpenApiParameter(name=name, type=str, location=OpenApiParameter.QUERY)
-            for name in ("event_date", "event_label", "media_type")
+            OpenApiParameter(
+                name="event_date", type=str, location=OpenApiParameter.QUERY
+            ),
         ],
         responses={200: dict},
     )

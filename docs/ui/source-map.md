@@ -1258,11 +1258,12 @@ Status: `Partial / coexisting`
 
 ## SET-CARDS
 
-Status: `Partial / coexisting`
+Status: `Web Migrated`
 
-- `src/templates/users/cards.html`
-- `src/templates/users/cards_preview.html`
-- `frontend/pages/SettingsCardsView.jsx`, `frontend/settings/CardsEditor.jsx`, `expo/app/surfaces/CardsSettingsSlot.jsx`, `expo/app/data/settingsTransport.js` (native touch action setting uses the account preference API; per-type native profiles remain local demo state)
+- `src/templates/users/cards.html`: island root, props and the form it posts
+- `frontend/settings/mountCards.jsx`: browser adapter (theme colours, preview request, address per type, form post)
+- `frontend/pages/SettingsCardsView.jsx`, `frontend/settings/CardsEditor.jsx`: shared page, web and native
+- `expo/app/surfaces/CardsSettingsSlot.jsx`, `expo/app/data/settingsTransport.js`: native adapter (`/api/v1/user/cards/`)
 
 ## SET-HOME
 

@@ -52,15 +52,19 @@ class MediaCardModelTest(TestCase):
 
     def test_credit_age_line_uses_the_person_setting(self):
         """A credit age is present by default and removable without removing role."""
-        credit = {"age_label": "29 yo at release\nDied 1993", "role": "Eric Draven"}
+        credit = {"age_label": "Age 29", "role": "Eric Draven"}
         context = {"user": self.user}
         values = {"item": self.item, "media": self.movie, "credit": credit}
         model = card_model(card_context(context, "credit", values))
         def texts(built):
             return [part["text"] for line in built["lines"] for part in line["parts"]]
 
-        self.assertIn("29 yo at release", texts(model))
-        self.assertIn("Died 1993", texts(model))
+        self.assertIn(
+            {"clamp": True, "dormant": True, "parts": [
+                {"text": "Eric Draven"}, {"text": "Age 29", "keep": True},
+            ]},
+            model["lines"],
+        )
 
         self.user.card_metadata = parse_card_metadata({
             "types": {
@@ -70,7 +74,7 @@ class MediaCardModelTest(TestCase):
             },
         })
         hidden_model = card_model(card_context(context, "credit", values))
-        self.assertNotIn("29 yo at release", texts(hidden_model))
+        self.assertNotIn("Age 29", texts(hidden_model))
 
     def test_hover_actions(self):
         """The hover buttons track, list and link to history, and hide on public pages."""

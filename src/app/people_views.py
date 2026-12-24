@@ -443,9 +443,6 @@ def person_detail(request, source, person_id, name):
                     person_data["birth_date"],
                     person_data["death_date"],
                     raw_entry.get("release_date"),
-                    "first air"
-                    if media_type == MediaTypes.TV.value
-                    else "release",
                 ),
                 "department": raw_entry.get("department") or "",
                 "credit_type": raw_entry.get("credit_type")

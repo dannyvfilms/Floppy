@@ -4,7 +4,9 @@ import { MediaCard } from '../../../frontend/ui/MediaCard';
 import { mediaCardPalette, palette } from '../theme';
 import { SettingsCardsView } from '../../../frontend/pages/SettingsCardsView';
 import { cardsFromPayload } from '../data/settingsTransport';
+import { renderSelectRowPicker } from './SelectRowPicker';
 import SettingsLoadState from './SettingsLoadState';
+import SettingsSaveBar from './SettingsSaveBar';
 import { useSettingsPalettes } from './settingsPalettes';
 import { useSettingsResource } from './useSettingsResource';
 
@@ -44,7 +46,7 @@ const styles = StyleSheet.create({
   error: { fontSize: 12, lineHeight: 17 },
 });
 
-function CardsForm({ transport, payload }) {
+function CardsForm({ transport, payload, onOpenPreferences }) {
   const { settingsPalette } = useSettingsPalettes();
   const [model, setModel] = useState(() => cardsFromPayload(payload));
   const [values, setValues] = useState(model.values);
@@ -67,15 +69,17 @@ function CardsForm({ transport, payload }) {
     onChange={setValues}
     onSave={save}
     palette={settingsPalette}
-    labels={{ footnote: 'Title language and book progress stay in Preferences.' }}
-    renderPreview={({ type, saved }) => <CardPreview transport={transport} type={type} saved={saved} />}
+    preferencesLink={onOpenPreferences ? { onPress: onOpenPreferences } : undefined}
+    renderPicker={renderSelectRowPicker}
+    SaveBar={SettingsSaveBar}
+    renderPreview={props => <CardPreview transport={transport} {...props} />}
   />;
 }
 
-export default function CardsSettingsSlot() {
+export default function CardsSettingsSlot({ onOpenPreferences }) {
   const resource = useSettingsResource(transport => transport.loadCards());
   if (resource.state !== 'ready') {
     return <SettingsLoadState state={resource.state} message={resource.message} onRetry={resource.reload} />;
   }
-  return <CardsForm transport={resource.transport} payload={resource.data} />;
+  return <CardsForm transport={resource.transport} payload={resource.data} onOpenPreferences={onOpenPreferences} />;
 }

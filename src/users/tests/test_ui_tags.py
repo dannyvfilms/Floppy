@@ -83,8 +83,6 @@ class SettingsCardBoundaryTests(SimpleTestCase):
                 "title": "Cast",
                 "items": [{"person_id": "123", "name": "Jane", "role": "Rae"}],
                 "credit_event_date": "2020-01-01",
-                "credit_event_label": "release",
-                "credit_event_media_type": "movie",
             },
             "tmdb",
             "",
@@ -92,12 +90,12 @@ class SettingsCardBoundaryTests(SimpleTestCase):
 
         self.assertEqual(
             props["items"][0]["cardLines"],
-            [{"text": "Rae", "dormant": True}],
+            [
+                {"parts": [{"text": "Rae"}], "dormant": True},
+                {"parts": [{"age": True}], "dormant": True},
+            ],
         )
         self.assertIn("event_date=2020-01-01", props["items"][0]["ageUrl"])
-        self.assertIn("event_label=release", props["items"][0]["ageUrl"])
-        self.assertIn("media_type=movie", props["items"][0]["ageUrl"])
-        self.assertTrue(props["items"][0]["ageDormant"])
 
         user.card_metadata = parse_card_metadata({
             "version": 1,
@@ -113,8 +111,6 @@ class SettingsCardBoundaryTests(SimpleTestCase):
                 "title": "Cast",
                 "items": [{"person_id": "123", "name": "Jane", "role": "Rae"}],
                 "credit_event_date": "2020-01-01",
-                "credit_event_label": "release",
-                "credit_event_media_type": "movie",
             },
             "tmdb",
             "",

@@ -108,7 +108,6 @@ class GameCastRowFromCreditsTests(TestCase):
         rows = _build_detail_person_rows(media_metadata)
 
         self.assertEqual(rows["cast_row"]["credit_event_date"], "1994-05-11")
-        self.assertEqual(rows["cast_row"]["credit_event_label"], "release")
         self.assertEqual(rows["crew_row"]["credit_event_date"], "1994-05-11")
 
     def test_filming_date_takes_priority_over_release_date(self):
@@ -122,7 +121,6 @@ class GameCastRowFromCreditsTests(TestCase):
         rows = _build_detail_person_rows(media_metadata)
 
         self.assertEqual(rows["cast_row"]["credit_event_date"], "1993-03-31")
-        self.assertEqual(rows["cast_row"]["credit_event_label"], "filming")
 
 
 class GameImdbLinkChipTests(TestCase):

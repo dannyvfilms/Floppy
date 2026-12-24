@@ -98,7 +98,6 @@ PAGE_BY_URL_NAME = {
     "appearance": ("settingsAppearance", "appearance"),
     "cards": ("settingsCards", "cards"),
     "cards_type": ("settingsCards", "cards"),
-    "cards_preview": ("settingsCards", "cards"),
     "sidebar": ("settingsSidebar", "sidebar"),
     "home_screen": ("settingsHome", "home"),
     "providers": ("providers", "providers"),

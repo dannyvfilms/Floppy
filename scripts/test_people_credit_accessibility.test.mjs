@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 const require = createRequire(import.meta.url);
 
-test('CreditCard accessible name includes the visible age and death label', async () => {
+test('CreditCard accessible name includes the visible age', async () => {
   const dir = await mkdtemp(join(process.cwd(), '.people-credit-accessibility-'));
   try {
     const outfile = join(dir, 'People.cjs');
@@ -21,10 +21,10 @@ test('CreditCard accessible name includes the visible age and death label', asyn
     });
     const { CreditCard } = createRequire(join(process.cwd(), 'package.json'))(outfile);
     const markup = renderToStaticMarkup(React.createElement(CreditCard, {
-      entry: { title: 'Posthumous Release', role: 'Rae of Light', ageLabel: '85 yo at release\nDied 2010' },
+      entry: { title: 'Posthumous Release', role: 'Rae of Light', ageLabel: 'Died at 80' },
       onOpen() {},
     }));
-    assert.match(markup, /aria-label="Posthumous Release, Rae of Light, 85 yo at release, Died 2010"/);
+    assert.match(markup, /aria-label="Posthumous Release, Rae of Light, Died at 80"/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

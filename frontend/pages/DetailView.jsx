@@ -6,7 +6,7 @@ import { DetailRelated } from '../ui/DetailRelated';
 import { RatingStars } from '../ui/RatingStars';
 import { DetailSecondary } from '../ui/DetailSecondary';
 import { PersonCard } from '../ui/People';
-import { creditAgeLines } from '../ui/cardModels';
+import { personLines } from '../ui/cardModels';
 import { useCreditAge } from '../ui/useCreditAge';
 import { Rail } from '../ui/Rail';
 import { MediaCard } from '../ui/MediaCard';
@@ -56,8 +56,8 @@ function PeoplePoster({ person, palette, onOpen, cardWidth, onLoadCreditAge }) {
   if (!cardWidth) return <PersonCard person={aged} palette={palette} onOpen={press} />;
   return <MediaCard width={cardWidth} palette={palette.mediaCard || palette}
     model={{ title: aged.name, image: { src: aged.imageUrl, fallback: aged.imageFallback },
-      lines: [...(aged.cardLines ? aged.cardLines.map(line => line.text) : [aged.role]).filter(Boolean)
-        .map(text => ({ parts: [{ text }], dormant: true })), ...creditAgeLines(aged.ageLabel)] }}
+      // A phone has no hover, so every line the viewer chose shows at rest.
+      lines: personLines(aged).map(line => ({ ...line, dormant: true })) }}
     onOpen={press} />;
 }
 

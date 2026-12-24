@@ -95,8 +95,7 @@ class PersonDetailCreditCardBrowserTests(SerialStaticLiveServerTestCase):
         destination = title_link.get_attribute("href")
         self.assertTrue(destination)
 
-        for text in ("85 yo at release", "Died 2010"):
-            expect(card.get_by_text(text, exact=True)).to_be_visible()
+        expect(card.get_by_text("Died at 80")).to_be_visible()
 
         with self.page.expect_navigation():
             title_link.click(force=True)
@@ -158,8 +157,7 @@ class PersonDetailCreditCardBrowserTests(SerialStaticLiveServerTestCase):
         card = host.locator(".media-card")
         expect(card).to_be_visible()
         card.scroll_into_view_if_needed()
-        for text in ("29 yo at release", "Died 1993"):
-            expect(card.get_by_text(text, exact=True)).to_be_visible()
+        expect(card.get_by_text("Died at 28")).to_be_visible()
         persisted_person = Person.objects.get(
             source=Sources.TMDB.value,
             source_person_id="123",

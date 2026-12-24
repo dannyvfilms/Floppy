@@ -10,10 +10,8 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from app.credits import upsert_person_profile
-from app.models import MediaTypes, Person, Sources
+from app.models import Person, Sources
 from app.providers import comicvine, services, tmdb, tvdb
-
-EVENT_LABELS = ("filming", "production", "release", "first air")
 
 
 def _as_date(value):
@@ -28,23 +26,29 @@ def _as_date(value):
         return None
 
 
-def age_label(birth_date, death_date, event_date, event_label):
-    """Return "N yo at release", plus "Died YYYY" when the event is posthumous."""
+def _years_between(birthday, day):
+    return day.year - birthday.year - ((day.month, day.day) < (birthday.month, birthday.day))
+
+
+def age_label(birth_date, death_date, event_date):
+    """Return "Age 29", or "Died at 28" for an event the person did not live to see.
+
+    One short fact, so it can share the role's line on a card.
+    """
     birthday = _as_date(birth_date)
     death_day = _as_date(death_date)
     event_day = _as_date(event_date)
     if not event_day:
         return ""
-    lines = []
-    if birthday:
-        age = event_day.year - birthday.year
-        age -= (event_day.month, event_day.day) < (birthday.month, birthday.day)
-        if age < 0:
-            return ""
-        lines.append(_("%(age)s yo at %(event)s") % {"age": age, "event": event_label})
-    if death_day and event_day > death_day:
-        lines.append(_("Died %(year)s") % {"year": death_day.year})
-    return "\n".join(lines)
+    posthumous = bool(death_day and event_day > death_day)
+    if not birthday:
+        return _("Died %(year)s") % {"year": death_day.year} if posthumous else ""
+    age = _years_between(birthday, death_day if posthumous else event_day)
+    if age < 0:
+        return ""
+    if posthumous:
+        return _("Died at %(age)s") % {"age": age}
+    return _("Age %(age)s") % {"age": age}
 
 
 def _provider_profile(source, person_id, user):
@@ -93,10 +97,6 @@ def person_dates(source, person_id, user):
 
 
 def cast_age_label(source, person_id, user, params):
-    """Return one cast or crew card's label from the request's event parameters."""
+    """Return one cast or crew card's label from the request's event date."""
     birth, death = person_dates(source, str(person_id), user)
-    event_label = params.get("event_label")
-    if event_label not in EVENT_LABELS:
-        tv = params.get("media_type") in {MediaTypes.TV.value, MediaTypes.ANIME.value}
-        event_label = "first air" if tv else "release"
-    return age_label(birth, death, params.get("event_date"), event_label)
+    return age_label(birth, death, params.get("event_date"))

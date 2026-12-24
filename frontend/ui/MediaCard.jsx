@@ -13,6 +13,9 @@ import { buildCardMenu } from './cardMenu';
 import { themePalette } from './themePalette';
 
 const ASPECT = { poster: 2 / 3, square: 1, landscape: 16 / 9 };
+// The web card's colours for text over artwork (`input.css`, `.media-card-line`).
+const ON_SCRIM = { text: '#ffffff', textSecondary: 'rgba(255, 255, 255, 0.82)', textMuted: 'rgba(255, 255, 255, 0.82)' };
+
 const DEFAULT_PALETTE = themePalette([
   'card', 'text', 'textSecondary', 'textMuted', 'border', 'link', 'star', 'placeholder', 'overlay',
 ], {
@@ -188,6 +191,13 @@ function Line({ line, palette }) {
   if (line.variant === 'provenance') {
     return <Text accessibilityLabel={line.tooltip} numberOfLines={1}
       style={[styles.provenance, { color: palette.textMuted }]}>{line.parts[0].text}</Text>;
+  }
+  // A `keep` part (a person's age) stays whole; the text before it shortens instead.
+  if (line.parts.some(part => part.keep)) {
+    return <View accessible accessibilityLabel={line.parts.map(part => part.text).join(', ')} style={styles.keepLine}>
+      {line.parts.map((part, index) => <Text key={index} numberOfLines={1}
+        style={[styles.line, { color: palette.textMuted, flexShrink: part.keep ? 0 : 1 }]}>{index ? ' · ' : ''}{part.text}</Text>)}
+    </View>;
   }
   const plain = line.join === 'plain';
   // `expandable` lines (an episode's overview) show two lines and open on tap.
@@ -427,9 +437,8 @@ const MediaCardBody = React.memo(function MediaCardBody({
   }
 
   // A grid card's text sits on the dark scrim in every theme, as on the web, so
-  // it keeps the dark palette's text colours. Dialogs still follow the theme.
-  const onScrim = { ...colors, text: DEFAULT_PALETTE.text,
-    textSecondary: DEFAULT_PALETTE.textSecondary, textMuted: DEFAULT_PALETTE.textMuted };
+  // it stays light whatever the theme. Dialogs still follow the theme.
+  const onScrim = { ...colors, ...ON_SCRIM };
 
   function cornerChips(top) {
     return model.cornerChips?.filter(chip => shouldShowMediaCardCorner(model, chip, isRevealed)
@@ -559,6 +568,7 @@ const styles = StyleSheet.create({
   altIcon: { fontSize: 13 },
   altText: { fontSize: 11, lineHeight: 15, marginTop: 2 },
   line: { fontSize: 11, lineHeight: 15, marginTop: 2 },
+  keepLine: { flexDirection: 'row' },
   provenance: { fontSize: 10, lineHeight: 14, marginTop: 1 },
   matched: { fontSize: 11, lineHeight: 15, marginTop: 2 },
   score: { flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 0 },

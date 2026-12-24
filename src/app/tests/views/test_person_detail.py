@@ -361,22 +361,20 @@ class PersonDetailViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             response.context["filmography"][0]["age_label"],
-            "85 yo at release\nDied 2010",
+            "Died at 80",
         )
         self.assertEqual(
             response.context["filmography"][1]["age_label"],
-            "78 yo at first air",
+            "Age 78",
         )
         credit_models = card_models(response.content)
-        # The card draws the age and the death year as two visible lines.
+        # The role and the age share one line that shows without a hover.
         drawn = [
-            (part.get("text"), line.get("dormant"))
+            ([part.get("text") for part in line.get("parts", [])], line.get("dormant"))
             for model in credit_models
             for line in model["lines"]
-            for part in line.get("parts", [])
         ]
-        self.assertIn(("85 yo at release", True), drawn)
-        self.assertIn(("Died 2010", True), drawn)
+        self.assertIn((["Guest", "Age 78"], True), drawn)
         json_response = self.client.get(
             reverse(
                 "person_detail",
@@ -390,25 +388,25 @@ class PersonDetailViewTests(TestCase):
         )
         self.assertEqual(
             json_response.json()["filmography"][0]["ageLabel"],
-            "85 yo at release\nDied 2010",
+            "Died at 80",
         )
 
     @patch(
         "app.providers.tmdb.person_dates",
         return_value={"birth_date": "1965-02-01", "death_date": "1993-03-31"},
     )
-    def test_cast_card_facts_use_release_age_and_retain_death_year(self, mock_person_dates):
-        """A posthumous release shows the release age and death year."""
+    def test_cast_card_for_a_posthumous_release_shows_the_age_at_death(self, mock_person_dates):
+        """A posthumous release never shows an age the person did not reach."""
         response = self.client.get(
             reverse(
                 "person_credit_facts",
                 kwargs={"source": Sources.TMDB.value, "person_id": "57700"},
             ),
-            {"event_date": "1994-05-11", "event_label": "release"},
+            {"event_date": "1994-05-11"},
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"ageLabel": "29 yo at release\nDied 1993"})
+        self.assertEqual(response.json(), {"ageLabel": "Died at 28"})
         mock_person_dates.assert_called_once_with("57700")
         person = Person.objects.get(
             source=Sources.TMDB.value,
@@ -429,14 +427,10 @@ class PersonDetailViewTests(TestCase):
                 "person_credit_facts",
                 kwargs={"source": Sources.TMDB.value, "person_id": "57700"},
             ),
-            {
-                "event_date": "1990-01-01",
-                "event_label": "filming",
-                "media_type": MediaTypes.MOVIE.value,
-            },
+            {"event_date": "1990-01-01"},
         )
 
-        self.assertEqual(response.json(), {"ageLabel": "24 yo at filming"})
+        self.assertEqual(response.json(), {"ageLabel": "Age 24"})
 
     @patch("app.providers.tmdb.person_dates")
     def test_durable_empty_person_dates_result_is_not_refetched(self, mock_person_dates):

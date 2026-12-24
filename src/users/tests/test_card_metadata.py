@@ -36,15 +36,12 @@ class CardMetadataTests(SimpleTestCase):
         self.assertFalse(profile["options"]["rating"]["hide_zero"])
 
     def test_person_cards_show_role_and_age_by_default(self):
-        """The age is a Person property that stays visible while role waits for hover."""
+        """The role and the age share one line that shows without a hover."""
         from users.card_metadata import PERSON
 
         self.assertEqual(
             default_profile(PERSON)["lines"],
-            [
-                {"fields": ["role"], "display": "hover"},
-                {"fields": ["event_age"], "display": "dormant"},
-            ],
+            [{"fields": ["role", "event_age"], "display": "dormant"}],
         )
 
     def test_earlier_person_settings_gain_the_age_until_it_is_removed(self):
@@ -54,7 +51,10 @@ class CardMetadataTests(SimpleTestCase):
         from users.card_metadata import PERSON, resolve_profile
 
         earlier = SimpleNamespace(card_metadata={"types": {PERSON: {"fields": ["role"]}}})
-        self.assertEqual(resolve_profile(earlier, PERSON)["fields"], ["role", "event_age"])
+        self.assertEqual(
+            resolve_profile(earlier, PERSON)["lines"],
+            [{"fields": ["role", "event_age"], "display": "dormant"}],
+        )
 
         removed = SimpleNamespace(
             card_metadata=parse_card_metadata({"types": {PERSON: {"fields": ["role"]}}})

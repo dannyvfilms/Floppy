@@ -1153,7 +1153,7 @@ Song and podcast episode tracking uses the shared TrackDialog and TrackForm, wit
 
 ### PEOPLE — People/studios, credits and medium extras
 
-- Age at a credit (#1908): person filmography cards and movie/TV cast and crew cards show "N yo at release" (first air, filming or production when known) and "Died YYYY" on its own line for posthumous events. Both are ordinary card lines, visible at rest, built by `creditAgeLines` in `cardModels.js` (server: `media_card_model.py`); there is no special card variant. Wording lives in `app/credit_ages.py`; whether it shows, and at rest or on hover, is the Person card's "Age at release" property. `loadCreditAge` (`creditAgeLoader.js`) shares one request per card address. Cast and crew ask per card: web when the card scrolls near (`useCreditAge.web.js`), native when the windowed rail mounts it (`useCreditAge.js`, token route `/api/v1/people/<source>/<id>/credit-age/`). Signed-out public pages ask nothing. Status: React-owned shared presentation; verification is recorded in the architecture registry.
+- Age at a credit (#1908): person filmography cards and movie/TV cast and crew cards show the role and the person's age on one line ("Eric · Age 29"), "Died at 28" when the title came out after their death, or "Died 1993" when no birth date is known. A long role shortens and the age stays whole (a `keep` part in both `MediaCard` line renderers). Built by `personLines` and `creditCardModel` in `cardModels.js` (server: `media_card_model.py`); there is no special card variant. Wording lives in `app/credit_ages.py`; whether, where and when it shows is the Person card's "Age at release" property. `loadCreditAge` (`creditAgeLoader.js`) shares one request per card address. Cast and crew ask per card: web when the card scrolls near (`useCreditAge.web.js`), native when the windowed rail mounts it (`useCreditAge.js`, token route `/api/v1/people/<source>/<id>/credit-age/`). Signed-out public pages ask nothing. Status: React-owned shared presentation; verification is recorded in the architecture registry.
 
 `MediumExtras` expands Time Watched into channel counts and durations.
 The video detail's Game row manages individual associations.
@@ -1457,13 +1457,13 @@ templates are compatibility/composition sources, not equally active parallel pag
 ### SET-CARDS — Card configuration and preview
 
 - Purpose/usage: per-media line selection/reorder/live preview.
-- Status: `Partial / coexisting`. Browser settings remain the server template with its inline Alpine editor. Expo Settings uses the shared React Native `CardsEditor`; its touch-action preference is server-backed, while native per-type profiles remain a local preview.
-- Native readiness: `Primitives`. Expo `CardsEditor` uses React Native components; touch-action preference transport is server-backed, while per-type profile persistence remains a local preview.
-- Implementation: `src/templates/users/cards.html`, `cards_preview.html`, inline `cardsEditor()`; `frontend/pages/SettingsCardsView.jsx`, `frontend/settings/CardsEditor.jsx`, `expo/app/surfaces/CardsSettingsSlot.jsx`.
-- Contract: per-type values/default/order and previews consistent with canonical projection. Person cards offer an "Age at release" property beside Role, on by default and always visible; both editors list it with no control of its own. Person settings saved before it existed gain it once (`age_offered` marks a save since).
-- Data: `src/users/card_metadata.py`, card settings/preview handlers; `expo/app/data/settingsTransport.js` reads and writes `clickable_media_cards` through `/api/v1/user/preferences/`.
-- Reuse/blockers: shared schema/state with card; server preview HTML needs adapter.
-- Remaining consumers and retirement: the browser keeps the Django/Alpine per-type editor and server preview. Native per-type profile values remain demo-only until a server read/write contract exists; the touch-action preference is already persisted server-side.
+- Status: `Web Migrated`. Web and Expo Settings draw the same React Native `CardsEditor`; `cards.html` holds only the island, its props and the form it posts.
+- Native readiness: `Primitives`. Expo loads and saves profiles and the touch-action preference through `/api/v1/user/cards/`.
+- Implementation: `frontend/settings/CardsEditor.jsx`, `frontend/pages/SettingsCardsView.jsx`; adapters `frontend/settings/mountCards.jsx` + `src/templates/users/cards.html` (web) and `expo/app/surfaces/CardsSettingsSlot.jsx` (native).
+- Contract: per-type values, defaults, order and preview match the canonical projection. Built from `RowGroup`, `GroupedSelectRow`, `GroupedSwitchRow`, `GroupedRow`, `GroupColumns` and `ReorderList`. The preview sits beside the rows from 540 wide and above them below that. Each card line is one row that opens to its own settings. Person cards offer "Age at release" beside Role, on by default and always visible; settings saved before it existed gain it once (`age_offered` marks a save since).
+- Data: `src/users/card_metadata.py`; web posts the page form, native writes `PUT /api/v1/user/cards/`; both draw the preview from `POST /api/v1/user/cards/preview/`.
+- Reuse/blockers: none. Platform differences: the web posts a form and keeps one address per type; native uses the system picker and a docked save bar.
+- Remaining consumers and retirement: complete; the Alpine editor, `cards_preview.html` and its route are deleted.
 - Validation targets: `src/users/tests/views/test_cards.py`, `src/users/tests/test_card_metadata.py`, `expo/app/data/transportRoutes.test.mjs`.
 
 ### SET-HOME — Home section/shelf editor
@@ -1812,7 +1812,7 @@ templates are compatibility/composition sources, not equally active parallel pag
 
 - Native presentation: `DeviceApprovalCard` (frontend/ui, adapter `mountDeviceApproval.jsx`; consumer `src/templates/integrations/oauth_device.html` through `oauth_device`) is the React-owned OAuth device approval page (code entry, unverified-application or full-access notice, requested permissions, Allow/Deny), with the server template kept as fallback. Status: partial/coexisting (web React over fallback). Approval logic is unchanged: Allow/Deny submit the existing CSRF POST. Browser: verified at 375px against the fallback. iOS/Android: not verified (no native consumer).
 
-- Native presentation: `CardsEditor` (frontend/settings; consumers `SettingsCardsView`, native `CardsSettingsSlot`) gained an optional `renderPreview` slot and a `footnote` label; the native slot renders the real shared `MediaCard` from `POST /api/v1/user/cards/preview/` (the same card the web preview draws) instead of the placeholder. Web unchanged (neither prop is passed there). Browser (Expo web): seen at 375px; iOS/Android: not verified.
+- Native presentation: `CardsEditor` draws the real shared `MediaCard` through its `renderPreview` slot on both platforms, from `POST /api/v1/user/cards/preview/`. `ReorderList` handles take keyboard focus on the web and keep their drag inside a scrolling page on native; `MediaCard` text over artwork stays light in every theme.
 
 ### STREMIO — Standalone addon configuration
 

@@ -16,21 +16,24 @@ const image = (src, fallback = '') => ({ src: src || null, fallback, source: 'pr
 
 const line = (text, extra = {}) => (text ? { clamp: true, join: 'plain', parts: [{ text }], ...extra } : null);
 
-// "31 yo at release" and, for a posthumous one, "Died 2010" on its own line.
-export function creditAgeLines(label, dormant = true) {
-  return String(label || '').split('\n').filter(Boolean).map(text => line(text, { dormant, clamp: false }));
+// A credited person's lines: "Eric · Age 29". A part marked `age` is filled once the age has
+// loaded. It is short, so it keeps its room and the role shortens beside it.
+export function personLines(person = {}) {
+  const role = person.subtitle || person.role;
+  const saved = person.cardLines || [
+    { parts: [...(role ? [{ text: role }] : []), { age: true }] },
+    ...(person.lines || []).map(text => ({ parts: [{ text }] })),
+  ];
+  return saved.map(entry => ({
+    clamp: entry.parts.some(part => part.age),
+    dormant: !!(entry.dormant || person.subtitleAlways),
+    parts: entry.parts.map(part => (part.age ? { text: person.ageLabel, keep: true } : { text: part.text })).filter(part => part.text),
+  })).filter(entry => entry.parts.length);
 }
 
 // A cast or crew member. The server sends the lines the user's card settings
 // enable, each marked dormant (visible at rest) or hover-only.
 export function personCardModel(person = {}) {
-  const subtitle = person.subtitle || person.role;
-  const metaLines = person.cardLines
-    ? person.cardLines.map(entry => ({ text: entry.text, dormant: !!(entry.dormant || person.subtitleAlways) }))
-    : [
-      ...(subtitle ? [{ text: subtitle, dormant: false }] : []),
-      ...(person.lines || []).map(text => ({ text, dormant: false })),
-    ];
   return {
     shape: 'poster',
     hoverMetadata: true,
@@ -38,10 +41,7 @@ export function personCardModel(person = {}) {
     recommend: !person.href,
     image: image(person.imageUrl, person.imageFallback),
     title: person.name || 'Unknown Person',
-    lines: [
-      ...metaLines.map(entry => line(entry.text, { dormant: entry.dormant, clamp: false })).filter(Boolean),
-      ...creditAgeLines(person.ageLabel, person.ageDormant !== false),
-    ],
+    lines: personLines(person),
     statusChip: null,
     cornerChips: person.episodeCount
       ? [{ kind: 'text', position: 'top-right', text: `${person.episodeCount} ${person.episodeCount === 1 ? 'ep' : 'eps'}` }]
@@ -54,7 +54,7 @@ export function personCardModel(person = {}) {
 export function creditCardModel(entry = {}) {
   const meta = [entry.year, entry.mediaTypeLabel].filter(Boolean).join(' · ');
   const role = entry.role || entry.roleLine;
-  const age = String(entry.ageLabel || '').split('\n').filter(Boolean);
+  const credit = [role ? { text: role } : null, entry.ageLabel ? { text: entry.ageLabel, keep: true } : null].filter(Boolean);
   const chip = entry.watchedRuntimeLabel
     ? { kind: 'text', position: 'top-right', text: entry.watchedRuntimeLabel }
     : entry.voteAverage
@@ -65,8 +65,8 @@ export function creditCardModel(entry = {}) {
     href: entry.href,
     image: image(entry.imageUrl, entry.imageFallback),
     title: entry.title,
-    accessibilityLabel: age.length ? [entry.title, role, ...age].filter(Boolean).join(', ') : undefined,
-    lines: [line(role, { clamp: false }), ...creditAgeLines(entry.ageLabel), line(meta, { dormant: true })].filter(Boolean),
+    accessibilityLabel: entry.ageLabel ? [entry.title, ...credit.map(part => part.text)].join(', ') : undefined,
+    lines: [credit.length ? { clamp: Boolean(entry.ageLabel), dormant: Boolean(entry.ageLabel), parts: credit } : null, line(meta, { dormant: true })].filter(Boolean),
     statusChip: null,
     cornerChips: chip ? [chip] : [],
     actions: null,

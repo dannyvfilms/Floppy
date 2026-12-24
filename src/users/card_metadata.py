@@ -111,13 +111,24 @@ def _default_field_ids(media_type):
     return ["release_year", "progress"]
 
 
+def _default_lines(media_type, fields, display, options=None):
+    """Return the lines a type shows before the user edits them.
+
+    A person's role and age are one short fact ("Eric · Age 29"), so they share
+    a line that shows without a hover. Every other property gets its own line.
+    """
+    if media_type == PERSON:
+        return [{"fields": list(fields), "display": DISPLAY_DORMANT}]
+    return _lines_from_fields(fields, display, options)
+
+
 def default_profile(media_type):
     """Return the profile that reproduces today's card for ``media_type``."""
     fields = list(_default_field_ids(media_type))
     return {
         "display": DISPLAY_HOVER,
         "fields": fields,
-        "lines": _lines_from_fields(fields, DISPLAY_HOVER, {}),
+        "lines": _default_lines(media_type, fields, DISPLAY_HOVER),
         "options": {
             "rating": {"hide_zero": False, "show": True},
             "title": default_title_options(),
@@ -137,7 +148,8 @@ def profiles_from_legacy(display, progress_bar, hide_zero):
                 field_id for field_id in profile["fields"] if field_id != "progress"
             ]
         profile["options"]["rating"]["hide_zero"] = bool(hide_zero)
-        profile["lines"] = _lines_from_fields(
+        profile["lines"] = _default_lines(
+            media_type,
             profile["fields"],
             display_value,
             profile["options"],
@@ -225,7 +237,8 @@ def _resolve_profile_uncached(user, media_type, saved):
                     field_id for field_id in base["fields"] if field_id != "progress"
                 ]
             base["options"]["rating"]["hide_zero"] = _legacy_hide_zero(user)
-            base["lines"] = _lines_from_fields(
+            base["lines"] = _default_lines(
+                media_type,
                 base["fields"],
                 base["display"],
                 base["options"],
@@ -246,7 +259,7 @@ def _offer_event_age(profile):
     """
     if "event_age" not in profile["fields"]:
         profile["fields"].append("event_age")
-        profile["lines"].append({"fields": ["event_age"], "display": DISPLAY_DORMANT})
+        profile["lines"] = _default_lines(PERSON, profile["fields"], profile["display"])
 
 
 def uses_custom_fields(user, media_type):
@@ -903,17 +916,6 @@ def _event_age(item, media, user):
     return _text(_from_obj(item, "age_label"))
 
 
-def event_age_display(user):
-    """Return how person cards show the age line, or None when it is removed."""
-    profile = resolve_profile(user, PERSON)
-    lines = profile.get("lines") or _lines_from_fields(
-        profile["fields"], profile["display"], profile.get("options")
-    )
-    return next(
-        (line.get("display") for line in lines if "event_age" in line["fields"]), None
-    )
-
-
 _RENDERERS = {
     "release_year": _release_year,
     "genres": _genres,
@@ -940,11 +942,12 @@ _RENDERERS = {
 }
 
 
-def card_lines(user, media_type, item=None, media=None):
+def card_lines(user, media_type, item=None, media=None, *, age_slot=False):
     """Return enabled subtitle lines, skipping blanks.
 
     Each line is ``{"text", "dormant"}``. Dormant lines stay visible when the
-    card is at rest. Hover lines appear with the card hover.
+    card is at rest. Hover lines appear with the card hover. ``age_slot`` keeps
+    an empty part where a person's age belongs, for a card that loads it later.
     """
     profile = resolve_profile(user, media_type)
     source = profile.get("lines") or _lines_from_fields(
@@ -962,19 +965,16 @@ def card_lines(user, media_type, item=None, media=None):
             if renderer is None:
                 continue
             text = renderer(item, media, user)
-            if text:
-                parts.append({"text": text, "score": field_id == "rating"})
-        # A posthumous age carries "Died YYYY" on a line of its own.
-        if len(parts) == 1 and "\n" in parts[0]["text"]:
-            dormant = line.get("display") == DISPLAY_DORMANT
-            lines.extend(
-                {"text": text, "parts": [{"text": text, "score": False}], "dormant": dormant}
-                for text in parts[0]["text"].split("\n")
-            )
-        elif parts:
+            age = field_id == "event_age"
+            if text or (age and age_slot):
+                part = {"text": text or "", "score": field_id == "rating"}
+                if age:
+                    part["age"] = True
+                parts.append(part)
+        if parts:
             lines.append(
                 {
-                    "text": " · ".join(part["text"] for part in parts),
+                    "text": " · ".join(part["text"] for part in parts if part["text"]),
                     "parts": parts,
                     "dormant": line.get("display") == DISPLAY_DORMANT,
                 }
@@ -990,7 +990,7 @@ def type_label(media_type):
 
 
 def editor_catalog():
-    """Return the settings-page payload: types, fields, and which are extra."""
+    """Return the settings-page payload: each type's fields and default layout."""
     types = []
     for media_type in PROFILE_TYPES:
         fields = []
@@ -1005,7 +1005,12 @@ def editor_catalog():
                 }
             )
         types.append(
-            {"id": media_type, "label": type_label(media_type), "fields": fields}
+            {
+                "id": media_type,
+                "label": type_label(media_type),
+                "fields": fields,
+                "default": default_profile(media_type),
+            }
         )
     return types
 

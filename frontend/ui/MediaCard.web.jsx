@@ -232,6 +232,14 @@ function Line({ line }) {
     return <p className={`${className} release-year-placeholder`} data-item-id={line.placeholderItemId}
       data-progress-text={line.progressText || undefined} />;
   }
+  // A `keep` part (a person's age) stays whole; the text before it shortens instead.
+  if (line.parts.some(part => part.keep)) {
+    return <p className={className.replace(' line-clamp-1', '')} title={line.parts.map(part => part.text).join(' · ')} style={{ display: 'flex' }}>
+      {line.parts.map((part, index) => <span key={index} style={part.keep
+        ? { flexShrink: 0, whiteSpace: 'pre' }
+        : { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'pre' }}>{index ? ' · ' : ''}{part.text}</span>)}
+    </p>;
+  }
   const plain = line.join === 'plain';
   return <p className={className} title={line.tooltip}>
     {line.parts.map((part, index) => {

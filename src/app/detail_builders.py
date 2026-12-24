@@ -1416,11 +1416,6 @@ def _build_detail_person_rows(media_metadata, item=None):
     is_tv = media_type in {MediaTypes.TV.value, MediaTypes.ANIME.value}
     if filming_date:
         credit_event_date = str(filming_date)[:10]
-        credit_event_label = (
-            "filming"
-            if media_metadata.get("filming_date") or details.get("filming_date")
-            else "production"
-        )
     else:
         credit_event_date = (
             release_datetime.date().isoformat()
@@ -1431,7 +1426,6 @@ def _build_detail_person_rows(media_metadata, item=None):
                 else media_metadata.get("release_date") or details.get("release_date")
             )
         )
-        credit_event_label = "first air" if is_tv else "release"
     raw_recommendations = (media_metadata.get("related") or {}).get(
         "recommendations"
     ) or []
@@ -1464,8 +1458,6 @@ def _build_detail_person_rows(media_metadata, item=None):
     crew_row = _build_static_row("detail-crew", "Crew", crew[:20], card_width_class="w-44")
     for row in (cast_row, crew_row):
         row["credit_event_date"] = credit_event_date
-        row["credit_event_label"] = credit_event_label
-        row["credit_event_media_type"] = media_type
     return {
         "cast_row": cast_row,
         "crew_row": crew_row,
