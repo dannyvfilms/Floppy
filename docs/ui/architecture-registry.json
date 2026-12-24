@@ -1183,16 +1183,16 @@
       "register": "LISTS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Expo web build in a browser at phone width (list detail layout icons); not mounted by the Django web bundle."
+          "status": "verified",
+          "evidence": "2026-12-23 (#2468): Chrome at 320, 390, 768 and 1280 px on a manual list, a smart list and Collection: one line, menu and segmented forms switch layout."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "No simulator run was performed."
+          "status": "verified",
+          "evidence": "2026-12-23 (#2468): Expo Go on an iPhone Duo simulator, list detail: one line, system menu opened, switched to Table."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "No emulator run was performed."
+          "status": "verified",
+          "evidence": "2026-12-23 (#2468): Expo Go on an API 35 emulator, list detail and Collection: one line, menu opened, switched Grid and Table."
         }
       }
     },
@@ -1584,7 +1584,8 @@
     },
     "frontend/ui/ListHeader.jsx": {
       "components": [
-        "ListHeader"
+        "ListHeader",
+        "ListMenuButton"
       ],
       "register": "LISTS",
       "verification": {
@@ -1776,6 +1777,7 @@
         "FormTextField",
         "FormSelect",
         "FormStatus",
+        "Toast",
         "FormError",
         "EditorActions"
       ],
@@ -1954,7 +1956,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "List editor (Django still uses server forms) inspected in Chromium desktop and phone React Native Web fixtures. Local data only. Expo Web: grouped sections render as labelled controls, suggestion chips are buttons, the sheet-compatible ConfirmDialog opens over the sheet and cancels, dirty Escape is blocked while clean Escape dismisses; no console errors."
+          "evidence": "List editor, now also the Django pages' settings window, inspected in Chromium desktop and phone React Native Web fixtures. Local data only. Expo Web: grouped sections render as labelled controls, suggestion chips are buttons, the sheet-compatible ConfirmDialog opens over the sheet and cancels, dirty Escape is blocked while clean Escape dismisses; no console errors."
         },
         "ios": {
           "status": "verified",
@@ -1969,21 +1971,22 @@
     "frontend/ui/ListSearchView.jsx": {
       "components": [
         "ListItemSearch",
+        "ListItemDetails",
         "ListItemPreview"
       ],
       "register": "LIST-CURATION",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Not mounted on the Django add/recommend pages; the existing server search and preview dialogs remain the active web consumers. The web bundle builds."
+          "status": "verified",
+          "evidence": "ListItemPreview is the add and recommend preview on Django pages, checked in Chromium at 1280 and 390 wide: add, already in the list, Escape. ListItemSearch is not mounted on Django, whose search page draws the shared media grid."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Expo export --platform all compiles the search and preview views; not exercised in a simulator."
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator: search, two columns, preview over the results."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Expo export --platform all compiles the search and preview views; not exercised on an emulator."
+          "status": "verified",
+          "evidence": "Expo Go on the API 35 emulator: search, two columns, preview with synopsis and details, Back returns to the results."
         }
       }
     },
@@ -2786,6 +2789,7 @@
     "frontend/ui/ArtworkPicker.jsx": {
       "components": [
         "ArtworkPicker",
+        "CoverEditor",
         "EditionPicker"
       ],
       "register": "ARTWORK",
@@ -5249,6 +5253,47 @@
         "android": {
           "status": "unverified",
           "evidence": "Not run on an emulator or device."
+        }
+      }
+    },
+    "frontend/ui/foldText.mjs": {
+      "components": [
+        "foldText"
+      ],
+      "register": "FILTERS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Node tests; Chromium against a sample library found an accented title from an unaccented query."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Shared logic covered by node tests; no runtime pass recorded."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Shared logic covered by node tests; no runtime pass recorded."
+        }
+      }
+    },
+    "frontend/ui/sidebarWidth.mjs": {
+      "components": [
+        "SIDEBAR_WIDTH",
+        "clampSidebarWidth"
+      ],
+      "register": "SHELL",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium: drag, keyboard limits, reload and reset. Consumed only by the web resize handle."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Shared logic covered by node tests; no runtime pass recorded."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Shared logic covered by node tests; no runtime pass recorded."
         }
       }
     },
@@ -8599,6 +8644,32 @@
     "frontend/ui/mountSidebar.jsx": {
       "register": "SHELL",
       "purpose": "Django/browser integration for the shared sidebar: resolve theme tokens, read and write the existing pin, pinned-list and saved-view-localStorage keys, supply HTMX-boosted anchors and Sortable drag, submit saved-view and logout forms, lift the server onboarding slot, and control the aside's mobile open state while the Alpine server fallback remains. The coexisting savedViews.js fallback adapter is loaded before Alpine and also supports registration against an already-running Alpine instance."
+    },
+    "frontend/ui/useSidebarEdge.web.js": {
+      "register": "SHELL",
+      "purpose": "Browser hook behind the shared Sidebar's draggable edge: pointer and keyboard changes, localStorage and the width CSS variable. Web-only: native apps have no draggable sidebar edge."
+    },
+    "frontend/ui/mountListItemPreview.jsx": {
+      "register": "LIST-CURATION",
+      "purpose": "Web add and recommend preview: mounts the shared ListItemPreview and submits the server form behind it.",
+      "design": {
+        "families": [
+          "group"
+        ],
+        "kind": "composition",
+        "reuse": "RowGroup and GroupedTextRow take the optional name and note under the shared ListItemPreview"
+      }
+    },
+    "frontend/ui/mountListActionsMenu.jsx": {
+      "register": "LISTS",
+      "purpose": "Web list page's More list actions rows: mounts the shared DropdownItem in the server-drawn dropdown and connects edit, cover, sidebar pin and Sync Metadata. Also mounts the windows those rows open: the shared ListForm and CoverEditor, saved through the list routes and the cover API.",
+      "design": {
+        "families": [
+          "selection"
+        ],
+        "kind": "composition",
+        "reuse": "DropdownItem carries every row; no new control"
+      }
     },
     "frontend/ui/mountGlobalSearch.jsx": {
       "register": "SEARCH",

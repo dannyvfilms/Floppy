@@ -379,7 +379,7 @@ def fetch_media_list(user, media_type, status, sort_filter, search):
             except Exception:
                 return []
         if search:
-            qs = qs.filter(item__title__icontains=search)
+            qs = qs.filter(item__title__folded__contains=search)
         return qs
 
     return list(
@@ -617,7 +617,7 @@ def paginate_list_items(request, user, user_list):
 
     search_query = request.GET.get("search", "")
     if search_query:
-        items = items.filter(title__icontains=search_query)
+        items = items.filter(title__folded__contains=search_query)
 
     # FORK: server-side media type filter for native list pages.
     media_type_filter = request.GET.get("media_type", "")

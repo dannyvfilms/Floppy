@@ -69,16 +69,17 @@ function DropdownMenuContent({ onClose, children, palette, closeLabel, anchor, e
 // row of a group of values (see `dropdownRowLayout`), including when none is checked, so a row's label does not
 // move when it is selected. `iconSlot` reserves the icon slot the same way; a row without an `icon` draws
 // `fallbackIcon` there. The secondary value and the chevron are trailing: the chevron is always the last thing.
+// `linkProps` (web: href) keeps a row that navigates a real link, so it can open in a new tab.
 // Without `selectionGutter` a checked row keeps the legacy trailing checkmark (existing consumers, to be moved).
 export function DropdownItem({ label, icon, fallbackIcon, detail, description, chevron = false, checked = false, selected = false, disabled = false, danger = false, onPress, palette,
-  numberOfLines, accessibilityRole = 'menuitem', testID, selectionGutter = false, iconSlot = false }) {
+  numberOfLines, accessibilityRole = 'menuitem', testID, selectionGutter = false, iconSlot = false, linkProps }) {
   const color = danger ? palette.danger : palette.textSecondary;
   const checkable = accessibilityRole === 'checkbox' || accessibilityRole === 'radio';
   // `icon` is a rendered node. A spec object (the shape `Icon` takes) is not one and would crash the row, so it is ignored.
   const leading = (React.isValidElement(icon) ? icon : null) || (iconSlot ? fallbackIcon : null);
   return <Pressable accessibilityRole={accessibilityRole} accessibilityLabel={label}
     aria-checked={checkable ? checked : undefined}
-    accessibilityState={{ disabled, selected, ...(checkable ? { checked } : {}) }} disabled={disabled} onPress={onPress} testID={testID}
+    accessibilityState={{ disabled, selected, ...(checkable ? { checked } : {}) }} disabled={disabled} onPress={onPress} testID={testID} {...linkProps}
     style={({ hovered, pressed }) => [styles.item, (hovered || pressed || selected) && !disabled && { backgroundColor: palette.surfaceMuted },
       disabled && { opacity: 0.5 }]}>
     {selectionGutter ? <View accessible={false} style={styles.gutter}>
