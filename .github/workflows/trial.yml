@@ -1,0 +1,15 @@
+name: Train landing trial
+on:
+  push:
+    branches: ["train-trial/group"]
+permissions:
+  contents: read
+jobs:
+  checks:
+    strategy:
+      matrix:
+        check: ["lint", "test (3.12)", "migration-order"]
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
