@@ -2459,7 +2459,8 @@ def score_is_visible(context, rating, media_type=None):
         media_type = getattr(item, "media_type", None)
     if not shows_score(user, media_type):
         return False
-    if rating is None:
+    # A template passes "" for a row that has no score at all.
+    if rating is None or rating == "":
         return False
     try:
         rating_value = float(rating)
