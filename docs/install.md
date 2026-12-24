@@ -189,6 +189,7 @@ run this for the default root (adjust paths if yours differs):
   cd ~/floppy/repo
   git pull --ff-only
   ~/floppy/bin/uv sync --locked --no-default-groups
+  UV=~/floppy/bin/uv scripts/build_ui.sh
   set -a
   . ~/floppy/floppy.env
   set +a
@@ -199,7 +200,9 @@ run this for the default root (adjust paths if yours differs):
 ```
 
 The installer may use an existing compatible `uv` instead of installing
-`~/floppy/bin/uv`; use that executable if the latter is absent. Run the start
+`~/floppy/bin/uv`; use that executable if the latter is absent.
+`scripts/build_ui.sh` builds the web interface, with this computer's Node.js or a
+private copy that `uv` fetches. Run the start
 command only after every step succeeds. A normal source service start does
 not apply migrations or collect static files. A failed migration can leave
 earlier migrations applied; restoring the pre-upgrade database and old code

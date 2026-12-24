@@ -354,11 +354,7 @@ def _refresh_cached_plex_sections(
         return cached_sections, None
 
     try:
-        account.sections = plex.list_sections(account.plex_token)
-        account.sections_refreshed_at = timezone.now()
-        account.save(
-            update_fields=["sections", "sections_refreshed_at"],
-        )
+        account.store_sections(plex.list_sections(account.plex_token))
     except plex.PlexAuthError:
         return cached_sections, "Plex token expired or revoked. Please reconnect."
     except Exception as exc:

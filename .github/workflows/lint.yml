@@ -101,8 +101,16 @@ jobs:
       - name: Install locked frontend dependencies
         run: npm ci --ignore-scripts
 
-      - name: Verify committed UI bundles
-        run: npm run check:ui
+      # A merge conflict solved by keeping the old files would commit them again.
+      - name: UI bundles are not in Git
+        run: |
+          if [ -n "$(git ls-files src/static/ui)" ]; then
+            echo "::error::src/static/ui/ is built, not committed. Run: git rm -r --cached src/static/ui"
+            exit 1
+          fi
+
+      - name: Build the UI bundles
+        run: npm run build:ui
 
       - name: Verify UI architecture and interaction selection
         env:
