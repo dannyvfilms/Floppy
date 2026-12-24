@@ -80,7 +80,7 @@ UI = "ui"
 UI_BUNDLES = "src/static/ui/"  # built, no longer committed; older branches still have files here
 UI_MARKER = re.compile(r"<!-- merge-train-ui-v2:([0-9a-f]{40}):([0-9a-f]{40}):(started|failed) -->")
 OLD_UI_MARKER = re.compile(r"<!-- merge-train-ui:([0-9a-f]{40}):([0-9a-f]{40}):(started|failed) -->")
-UI_ATTEMPT_TIMEOUT = timedelta(minutes=30)  # a "started" refresh this old counts as failed
+UI_ATTEMPT_TIMEOUT = timedelta(minutes=30)  # a "started" cleanup this old was cut short; try again
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 QUERY = """
@@ -512,16 +512,18 @@ def _ui_comment(pr: dict, owner: str) -> dict | None:
 def _ui_state(pr: dict, owner: str, now: datetime) -> str | None:
     """Return "started" or "failed" for a refresh already tried on this head and latest.
 
-    A failure parks this head even when latest moves. Old-format failures are
-    retried once with the fixed fetch strategy. Only the owner's status counts.
+    A failure parks this head even when latest moves. An attempt that never reported
+    a result says nothing about the branch, so it is tried again after a while.
+    Old-format failures are retried once. Only the owner's status counts.
     """
     comment = _ui_comment(pr, owner)
     match = UI_MARKER.search(comment.get("body") or "") if comment else None
     if not match or match.group(1) != pr["headRefOid"]:
         return None
-    if match.group(3) == "failed" or now - _time(comment.get("updatedAt") or comment["createdAt"]) >= UI_ATTEMPT_TIMEOUT:
+    if match.group(3) == "failed":
         return "failed"
-    return "started"
+    age = now - _time(comment.get("updatedAt") or comment["createdAt"])
+    return "started" if age < UI_ATTEMPT_TIMEOUT else None
 
 
 def _ui_candidate(owner: str, name: str, latest: str, pr: dict, behind: int | None) -> bool:
