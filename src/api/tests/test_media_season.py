@@ -2267,7 +2267,7 @@ class MediaSeasonTests(FloppyApiTestCase):
         self.assertEqual(response.status_code, 503)
         self.assertIn("detail", response.json())
 
-    @patch("api.views.tmdb.process_episodes", return_value=[])
+    @patch("app.providers.tmdb.process_episodes", return_value=[])
     @patch("api.views.services.get_media_metadata")
     def test_season_sync_returns_accepted_and_updates_item(
         self,
