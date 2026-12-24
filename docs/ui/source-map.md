@@ -1605,7 +1605,7 @@ Status: `Legacy`
 
 ## NETFLIX-REVIEW
 
-Status: `Migrated`
+Status: `Web Migrated`
 
 - `frontend/ui/NetflixTriage.jsx`, `frontend/ui/netflixTriageModel.js` (shared review)
 - `frontend/pages/mountNetflixReview.jsx` (web transport)

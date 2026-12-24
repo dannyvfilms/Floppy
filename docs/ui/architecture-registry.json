@@ -6513,7 +6513,11 @@
       }
     },
     "frontend/ui/netflixTriageModel.js": {
-      "components": [],
+      "components": [
+        "splitGroups",
+        "playState",
+        "recordItem"
+      ],
       "register": "NETFLIX-REVIEW",
       "verification": {
         "web": {
