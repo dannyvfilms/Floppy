@@ -19,11 +19,6 @@ const defaultPalette = {
   danger: '#ef4444',
 };
 
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-};
-
 const defaultLabels = {
   mediaCards: 'Media Cards',
   cardActions: 'Card actions',
@@ -167,7 +162,6 @@ export function CardsEditor({
   validate,
   labels,
   palette = {},
-  buttonPalette = {},
   disabled = false,
   renderPreview,
 }) {
@@ -728,7 +722,6 @@ export function CardsEditor({
       saveLabel={copy.save}
       labels={copy}
       palette={colors}
-      buttonPalette={{ ...defaultButtonPalette, ...buttonPalette }}
     />
   </View>;
 }

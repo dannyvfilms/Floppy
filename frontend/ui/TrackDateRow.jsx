@@ -46,10 +46,9 @@ export function TrackDateRow({
   });
   // The time button sets AM or PM smaller than the clock, as iOS Calendar does.
   const fill = systemFillColor() || palette.surfaceStrong;
-  const valueTone = { background: fill, pressed: palette.surfaceStrong, hovered: palette.surfaceStrong, text: palette.text, border: 'transparent' };
-  const pill = (which, text, muted, spoken) => <Button tone="surface" paddingX={layout.padding - 1} expanded={mode === which}
+  const pill = (which, text, muted, spoken) => <Button tone="surface" chip paddingX={layout.padding - 1} expanded={mode === which}
     accessibilityLabel={`${label}: ${spoken || (typeof text === 'string' ? text : `${text.clock} ${text.meridiem}`)}`}
-    onPress={() => toggle(which)} palette={{ ...palette, surface: valueTone }}>
+    onPress={() => toggle(which)}>
     <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: layout.fontSize, color: muted ? palette.textMuted : palette.text }}>{typeof text === 'string' ? text
       : <>{text.clock}<Text style={{ fontSize: layout.meridiemSize }}> {text.meridiem}</Text></>}</Text>
   </Button>;

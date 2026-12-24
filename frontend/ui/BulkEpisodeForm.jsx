@@ -290,7 +290,7 @@ export function BulkEpisodeForm({
     </View>
     <View style={styles.actions}>
       <Button label={busy ? labels.saving : (model?.submitLabel || labels.save)}
-        busy={busy} disabled={busy} palette={palette}
+        busy={busy} disabled={busy}
         onPress={() => onSubmit?.({
           ...values,
           episode_count: summary.count || values.episode_count || '',

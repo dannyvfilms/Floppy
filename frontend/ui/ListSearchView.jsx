@@ -146,7 +146,7 @@ export function ListItemSearch({
               {isRecommend ? copy.recommendSubtitle : copy.addSubtitle}
             </Text>
           </View>
-          <Button label={copy.close} tone="surface" onPress={onClose} palette={colors} />
+          <Button label={copy.close} tone="surface" onPress={onClose} />
         </View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
           <View style={styles.controls}>
@@ -190,9 +190,9 @@ export function ListItemSearch({
             </Text>
             <View style={styles.pagerActions}>
               <Button label={copy.previous} tone="surface" disabled={page <= 1}
-                onPress={() => onPage?.(page - 1)} palette={colors} />
+                onPress={() => onPage?.(page - 1)} />
               <Button label={copy.next} tone="surface" disabled={page >= totalPages}
-                onPress={() => onPage?.(page + 1)} palette={colors} />
+                onPress={() => onPage?.(page + 1)} />
             </View>
           </View> : null}
         </ScrollView>
@@ -285,8 +285,8 @@ export function ListItemPreview({
             {alreadyInList ? copy.alreadyInList : copy.alreadyRecommended}
           </Text>
         </View> : <View style={styles.previewActions}>
-          <Button label={actionLabel} tone="primary" onPress={onConfirm} palette={colors} />
-          <Button label={copy.back} tone="surface" onPress={onClose} palette={colors} />
+          <Button label={actionLabel} tone="primary" onPress={onConfirm} />
+          <Button label={copy.back} tone="surface" onPress={onClose} />
         </View>}
       </> : null}
     </ScrollView>
