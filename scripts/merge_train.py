@@ -8,7 +8,8 @@ after any merge every other waiting PR is behind and nothing updates it. This sc
 is the queue. It only ever does one thing to a PR: merge latest into its branch
 (GitHub's "Update branch"), which restarts that PR's own CI. GitHub's native
 auto-merge then lands whichever up-to-date PR goes green first. Nothing else is
-created, merged or pushed.
+created, merged or pushed, unless MERGE_TRAIN_GROUP is "true": then
+merge_train_groups.py also tests several PRs as one commit and lands them.
 
 PRs with auto-merge switched on (the owner's approval) run in two lanes:
 
@@ -84,6 +85,7 @@ query($owner: String!, $name: String!) {
       nodes {
         id
         number
+        title
         body
         headRefName
         author { login }
@@ -531,6 +533,26 @@ def _depth() -> int:
         return DEFAULT_DEPTH
 
 
+def _group_step(repo: tuple[str, str], prs: list[dict], latest: str, result: Plan, now: datetime, *, dry_run: bool):
+    """Run the group step when MERGE_TRAIN_GROUP asks for it; None when it is off.
+
+    "true" switches it on, "dry-run" only reports what it would do.
+    """
+    mode = os.environ.get("MERGE_TRAIN_GROUP")
+    if mode not in {"true", "dry-run"}:
+        return None
+    import merge_train_groups  # noqa: PLC0415 (never loaded while it is off)
+
+    outcome = merge_train_groups.step(
+        sys.modules[__name__], repo, prs, latest, result, now,
+        dry_run=dry_run or mode == "dry-run",
+        limit=merge_train_groups.size(os.environ.get("MERGE_TRAIN_GROUP_SIZE")),
+    )
+    if mode == "dry-run":  # reporting must not change what the train does
+        outcome.hold = outcome.problem = False
+    return outcome
+
+
 class UpdateError(Exception):
     """GitHub refused a branch update in a way the owner has to look at."""
 
@@ -594,6 +616,13 @@ def main(argv: list[str]) -> int:
                     p["_ui_state"] = _ui_state(p, owner, now)
     result = plan(prs, behind, migrating, now, _depth())
     lines = list(result.notes)
+    group = _group_step((owner, name), prs, latest, result, now, dry_run=dry_run)
+    if group:
+        lines += group.lines
+        if group.hold:
+            _write_ui_output([])
+            _report(lines, group.problem)
+            return 1 if group.problem else 0
     updated = 0
     errors = False
     ui_requests: list[dict] = []

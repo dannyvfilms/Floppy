@@ -4,6 +4,9 @@ on:
   # No paths filter: "test (3.12)" is a required check, and a workflow that
   # does not start never reports it. The docs_scope job below decides instead.
   pull_request:
+  # Several approved pull requests tested as one commit (merge_train_groups.py).
+  push:
+    branches: [merge-train/group]
   workflow_call:
     inputs:
       release_quality_gates:
@@ -669,7 +672,8 @@ jobs:
   release_lint:
     name: release lint
     # Keep this check separate from the required PR lint job.
-    if: github.event_name != 'pull_request'
+    # A merge train group gets that required check from lint.yml as well.
+    if: github.event_name != 'pull_request' && github.ref != 'refs/heads/merge-train/group'
     uses: ./.github/workflows/lint.yml
 
   upgrade:
