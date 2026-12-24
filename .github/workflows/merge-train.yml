@@ -6,8 +6,8 @@ name: Merge Train
 # date by merging latest into their branches, so their own CI reruns and GitHub's
 # auto-merge lands whichever goes green first. Up to MERGE_TRAIN_DEPTH (repository
 # variable, default 3) migration-free PRs are refreshed at once; PRs that change
-# migrations are refreshed one at a time in approval order. It never creates
-# branches or PRs and never merges anything itself. See scripts/merge_train.py
+# migrations are refreshed one at a time in approval order. Unless groups are
+# switched on (below), it never creates branches or merges anything itself. See scripts/merge_train.py
 # for the rules. Run it by hand with "dry run" ticked to see what it would do
 # without touching anything.
 #
@@ -24,6 +24,12 @@ name: Merge Train
 #
 # A run is red when the queue has pull requests but none could advance. The job
 # summary lists what was decided for each one and why.
+#
+# Groups: with the repository variable MERGE_TRAIN_GROUP set to "true", the train
+# also tests up to MERGE_TRAIN_GROUP_SIZE (default 3) approved PRs as one commit
+# on the branch merge-train/group and, when its required checks pass, moves latest
+# to that commit. It never opens a PR for a group. "dry-run" only reports what it
+# would do. See scripts/merge_train_groups.py. Unset the variable to roll back.
 #
 # UI bundles: with the repository variable MERGE_TRAIN_REBUILD_UI set to "true", an
 # owner-authored same-repository PR whose branch and latest both changed the UI
@@ -62,7 +68,9 @@ jobs:
     # Bursts of check completions collapse into one pending run per group.
     if: >-
       github.event_name != 'workflow_run' ||
-      github.event.workflow_run.event == 'pull_request'
+      github.event.workflow_run.event == 'pull_request' ||
+      (github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'merge-train/group')
     concurrency:
       group: merge-train
       cancel-in-progress: false
@@ -82,9 +90,11 @@ jobs:
           GH_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN }}
           GH_REPO: ${{ github.repository }}
           DRY_RUN: ${{ inputs.dry_run }}
-          CI_HEAD: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.name != 'PR Signal' && github.event.workflow_run.head_sha || '' }}
+          CI_HEAD: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.name != 'PR Signal' && github.event.workflow_run.head_branch != 'merge-train/group' && github.event.workflow_run.head_sha || '' }}
           MERGE_TRAIN_DEPTH: ${{ vars.MERGE_TRAIN_DEPTH || '2' }}
           MERGE_TRAIN_REBUILD_UI: ${{ vars.MERGE_TRAIN_REBUILD_UI }}
+          MERGE_TRAIN_GROUP: ${{ vars.MERGE_TRAIN_GROUP }}
+          MERGE_TRAIN_GROUP_SIZE: ${{ vars.MERGE_TRAIN_GROUP_SIZE }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
             echo "::error::AUTO_MERGE_TOKEN secret is not set."
