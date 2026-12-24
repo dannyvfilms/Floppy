@@ -2584,9 +2584,20 @@ def rails_row_props(context, row):
             "external": not bool(row.get("view_all_internal")),
         }
 
+    source_picker = None
+    if row.get("source_picker"):
+        viewer = getattr(context.get("request"), "user", None)
+        source_picker = {
+            "mediaType": row["source_picker"]["media_type"],
+            "scope": str(viewer.pk) if getattr(viewer, "is_authenticated", False) else "device",
+            "label": str(_("Recommendation source")),
+            "close": str(_("Close")),
+        }
+
     return {
         "id": f"rails-row-{uuid4().hex[:8]}",
         "props": {
+            "sourcePicker": source_picker,
             "rowId": str(row_id),
             "title": title_main,
             "titleDetail": title_detail,
@@ -2614,7 +2625,6 @@ def rails_row_props(context, row):
             "labels": {
                 "scrollLeft": str(_("Scroll left")),
                 "scrollRight": str(_("Scroll right")),
-                "toggleSection": str(_("Toggle section")),
                 "loadingMore": str(_("Loading more")),
             },
         },

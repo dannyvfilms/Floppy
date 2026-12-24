@@ -4,7 +4,9 @@ import { Rail } from './Rail.web';
 import { useShelfCardWidth } from './shelfWidth.web';
 import { Icon } from './Icon';
 import { openModal } from './ModalHost';
+import { readRelatedModes, writeRelatedMode } from './relatedModeStorage.web';
 import { rootStyle } from './rootStyle.web';
+import { readMenuPalette } from './menuPalette.web';
 
 const canvas = document.createElement('canvas');
 canvas.width = canvas.height = 1;
@@ -60,23 +62,7 @@ function readPalette() {
       focus: color('--color-accent', '#6366f1'),
     },
     // The surface palette the shared picker menu takes on Statistics.
-    menu: {
-      surface: color('--color-surface', '#27272a'),
-      surfaceStrong: color('--color-surface-strong', '#3f3f46'),
-      surfaceMuted: color('--color-surface-muted', '#52525b'),
-      background: color('--color-background', '#18181b'),
-      border: color('--color-surface-border', '#3f3f46'),
-      text: color('--color-text', '#fafafa'),
-      textMuted: color('--color-text-muted', '#a1a1aa'),
-      accent: color('--color-accent', '#6366f1'),
-      accentStrong: color('--color-accent-strong', '#4f46e5'),
-      accentContrast: '#ffffff',
-      link: color('--color-link', '#818cf8'),
-      danger: color('--color-danger', '#f87171'),
-      overlay: 'rgba(0, 0, 0, 0.5)',
-      radius: 12,
-      radiusSmall: 8,
-    },
+    menu: readMenuPalette(),
   };
 }
 
@@ -160,34 +146,13 @@ function rate(model, score) {
   });
 }
 
-const relatedModesKey = scope => `floppy:related-title-modes:v1:${scope || 'device'}`;
-
-function readRelatedModes(scope) {
-  try {
-    const parsed = JSON.parse(window.localStorage.getItem(relatedModesKey(scope)) || 'null');
-    // Expo Web stores { modes: {...} } under the same key; older web saves were the flat map.
-    const modes = parsed && typeof parsed === 'object' ? (parsed.modes ?? parsed) : {};
-    return modes && typeof modes === 'object' ? modes : {};
-  } catch {
-    return {};
-  }
-}
-
 function Adapter({ props }) {
   const [palette, setPalette] = useState(readPalette);
   const cardWidth = useShelfCardWidth();
   const mediaType = props.model?.mediaType || '';
   const scope = props.model?.preferenceScope || 'device';
   const [relatedModes, setRelatedModes] = useState(() => readRelatedModes(scope));
-  const changeRelatedMode = value => {
-    const next = { ...relatedModes, [mediaType]: value };
-    setRelatedModes(next);
-    try {
-      window.localStorage.setItem(relatedModesKey(scope), JSON.stringify({ modes: next }));
-    } catch {
-      // Storage can be unavailable (private windows); the picker still works.
-    }
-  };
+  const changeRelatedMode = value => setRelatedModes(writeRelatedMode(scope, mediaType, value));
 
   useEffect(() => {
     const update = () => setPalette(readPalette());

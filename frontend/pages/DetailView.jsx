@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Button } from '../ui/Button';
 import { DetailChildren } from '../ui/DetailChildren';
-import { DetailRelated } from '../ui/DetailRelated';
+import { DetailRelated, RecommendationSourceMenu } from '../ui/DetailRelated';
+import { RECOMMENDATION_SOURCES, pickRecommendationSource, recommendationSources } from '../ui/recommendationSources';
 import { RatingStars } from '../ui/RatingStars';
 import { DetailSecondary } from '../ui/DetailSecondary';
 import { PersonCard } from '../ui/People';
@@ -135,9 +136,12 @@ export function DetailView({
   relatedMode,
   onRelatedModeChange,
   relatedMenu,
+  recommendationSource,
+  onRecommendationSourceChange,
 }) {
   const copy = { ...detailLabels, ...(labels || {}) };
   const { width } = useWindowDimensions();
+  const [pickedSource, setPickedSource] = useState(null);
 
   if (part === 'header') {
     return <DetailHeader model={model} labels={labels} palette={palette} showArtwork={showArtwork} />;
@@ -163,8 +167,21 @@ export function DetailView({
     loadMoreLabel={model.children.nextLabel} /> : null;
   const childSection = model.children?.kind === 'issue' ? 'issues'
     : model.children?.episodes?.length ? 'episodes' : 'seasons';
-  const related = (model.relatedSections || []).filter(section => section.id !== 'recommendations');
-  const recommendations = (model.relatedSections || []).find(section => section.id === 'recommendations');
+  const related = (model.relatedSections || []).filter(section => !RECOMMENDATION_SOURCES.some(source => source.sectionId === section.id));
+  const sources = recommendationSources(model.relatedSections || []);
+  const shown = pickRecommendationSource(sources, recommendationSource ?? pickedSource);
+  const pickSource = value => {
+    setPickedSource(value);
+    onRecommendationSourceChange?.(value);
+  };
+  const recommendationRail = shown ? <RailComponent key={shown.value} title="Recommendations"
+    headerAccessory={sources.length > 1 ? <RecommendationSourceMenu sources={sources} selected={shown.value}
+      onSelect={pickSource} label="Recommendation source" Menu={relatedMenu}
+      palette={palette.surface ? palette : undefined} /> : null}
+    items={shown.section.items} itemWidth={shelfCardWidth || 144} itemGap={16} windowCards palette={palette}
+    renderItem={item => <MediaCard model={{ ...(item.model || item), altTitle: null }} width={shelfCardWidth || 144} palette={palette.mediaCard || palette}
+      onOpen={() => onOpenItem?.(item.model || item)} onOpenLink={onOpenExternal}
+      onRate={score => onRate?.(item.model || item, score)} />} /> : null;
   const secondarySections = {
     ...sectionSlots,
     ...childSlots,
@@ -180,11 +197,7 @@ export function DetailView({
       onOpenExternal={onOpenExternal} onRate={onRate}
       mode={relatedMode} onModeChange={onRelatedModeChange} Menu={relatedMenu} menuPalette={palette.surface ? palette : undefined}
       RailComponent={RailComponent} railPalette={palette} cardWidth={shelfCardWidth || 144} /> : null,
-    recommendations: recommendations?.items?.length ? <RailComponent title={recommendations.label || 'Recommendations'}
-      items={recommendations.items} itemWidth={shelfCardWidth || 144} itemGap={16} windowCards palette={palette}
-      renderItem={item => <MediaCard model={{ ...(item.model || item), altTitle: null }} width={shelfCardWidth || 144} palette={palette.mediaCard || palette}
-        onOpen={() => onOpenItem?.(item.model || item)} onOpenLink={onOpenExternal}
-        onRate={score => onRate?.(item.model || item, score)} />} /> : null,
+    recommendations: recommendationRail,
   };
   const immersive = Boolean(heroViewport || width < 768) && Boolean(model?.artwork?.backdrop);
   // A wide screen (iPhone Duo open, iPad) puts the actions, rating and synopsis beside the
@@ -262,8 +275,8 @@ export function DetailView({
       {(secondarySections.cast || secondarySections.crew || model.relatedSections?.length || model.steamDlcs?.length) ? <View style={styles.relatedRows}>
       {secondarySections.cast}
       {secondarySections.crew}
-      {(shelfCardWidth ? related.length || model.steamDlcs?.length : model.relatedSections?.length) ? <DetailRelated
-        model={{ sections: shelfCardWidth ? related : model.relatedSections, steamDlcs: model.steamDlcs || [],
+      {(related.length || model.steamDlcs?.length) ? <DetailRelated
+        model={{ sections: related, steamDlcs: model.steamDlcs || [],
           mediaType: model.identity?.mediaType || model.mediaType || '',
           supportedCategories: model.relatedSupportedCategories || [] }}
         labels={model.relatedLabels || labels}
@@ -278,7 +291,7 @@ export function DetailView({
       RailComponent={RailComponent} railPalette={palette} cardWidth={shelfCardWidth || 144}
         web={false}
       /> : null}
-      {shelfCardWidth ? secondarySections.recommendations : null}
+      {secondarySections.recommendations}
       </View> : null}
       </>}
     </> : null}

@@ -635,9 +635,9 @@
           </section>
         {% endif %}
 
-        {% if media.related.recommendations %}
+        {% if recommendations_row.total %}
           <section class="mb-3" {% detail_section_attrs user detail_family "content" "recommendations" %}>
-            {% include "app/components/_scrollable_row.html" with row=recommendations_row grid_template="app/components/home_grid.html" collapse_key="detail-recommendations-open" rails_mount=True %}
+            {% include "app/components/_scrollable_row.html" with row=recommendations_row alternate_row=recommendations_alternate_row grid_template="app/components/home_grid.html" collapse_key="detail-recommendations-open" rails_mount=True %}
           </section>
         {% endif %}
 

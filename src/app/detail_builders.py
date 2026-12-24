@@ -1389,6 +1389,39 @@ def _game_cast_and_crew_from_credits(item):
     return cast, crew
 
 
+def _recommendation_rows(tmdb_entries, trakt_entries, item):
+    """Build the one Recommendations row, plus the second source when both exist."""
+    row = {
+        **_build_static_row(
+            "detail-recommendations",
+            "Recommendations",
+            tmdb_entries or trakt_entries,
+            card_width_class="w-44",
+        ),
+        "card_surface": "detail_recommendations",
+    }
+    if not (tmdb_entries and trakt_entries):
+        return {"recommendations_row": row}
+
+    first = trakt_entries[0]["item"]
+    media_type = (
+        first.get("media_type")
+        if isinstance(first, dict)
+        else getattr(first, "media_type", "")
+    )
+    row["source_picker"] = {"media_type": media_type}
+    alternate = {
+        **_build_static_row(
+            "detail-recommendations",
+            "Recommendations",
+            trakt_entries,
+            card_width_class="w-44",
+        ),
+        "card_surface": "detail_recommendations",
+    }
+    return {"recommendations_row": row, "recommendations_alternate_row": alternate}
+
+
 def _build_detail_person_rows(media_metadata, item=None):
     """Build cast_row, crew_row, and recommendations_row dicts for _scrollable_row.html."""
     if not isinstance(media_metadata, dict):
@@ -1407,6 +1440,9 @@ def _build_detail_person_rows(media_metadata, item=None):
     raw_recommendations = (media_metadata.get("related") or {}).get(
         "recommendations"
     ) or []
+    raw_trakt_recommendations = (media_metadata.get("related") or {}).get(
+        "trakt_recommendations"
+    ) or []
     # enrich_items_with_user_data wraps each item as {"item": <dict>, "media": <model>}.
     # Normalize any unwrapped raw dicts (shell render, before enrichment runs) into
     # the same shape so home_grid.html can read entry.item / entry.media uniformly.
@@ -1415,6 +1451,12 @@ def _build_detail_person_rows(media_metadata, item=None):
         if (isinstance(r, dict) and "item" in r and "media" in r)
         else {"item": r, "media": None}
         for r in raw_recommendations
+    ]
+    trakt_recommendations = [
+        r
+        if (isinstance(r, dict) and "item" in r and "media" in r)
+        else {"item": r, "media": None}
+        for r in raw_trakt_recommendations
     ]
 
     total_cast = media_metadata.get("total_cast_count")
@@ -1441,12 +1483,7 @@ def _build_detail_person_rows(media_metadata, item=None):
             "detail-seasons", "Seasons", (media_metadata.get("related") or {}).get("seasons") or [],
             card_width_class="w-44",
         ),
-        "recommendations_row": {**_build_static_row(
-            "detail-recommendations",
-            "Recommendations",
-            recommendations,
-            card_width_class="w-44",
-        ), "card_surface": "detail_recommendations"},
+        **_recommendation_rows(recommendations, trakt_recommendations, item),
     }
 
 
