@@ -13,8 +13,9 @@ name: Merge Train
 #
 # It runs when latest moves, or a pull request's auto-merge, readiness, head,
 # or closed state changes, and when a required-check workflow finishes on a PR
-# (a failure frees a slot; a success can change the order). Events for
-# unrelated or obsolete heads are ignored by the script.
+# (a failure frees a slot; a success can change the order). Every run plans the
+# whole queue: GitHub drops a waiting run when a newer one arrives, so any run may
+# be the only one left after a push to latest.
 # The 15 minute schedule is only a safety net: GitHub delays and drops scheduled runs (about
 # 5 of 96 ran on 2026-10-19). Pull request changes arrive when PR Signal
 # (pr-signal.yml) finishes, because GitHub blocks pull_request_target on public
