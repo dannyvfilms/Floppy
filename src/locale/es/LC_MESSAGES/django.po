@@ -20085,6 +20085,163 @@ msgstr "No puedes eliminar tu propia cuenta."
 msgid "Promote another account before deleting the last superuser."
 msgstr "Promociona otra cuenta antes de eliminar al último superusuario."
 
+#: templates/lists/components/add_item_preview_modal.html:175
+msgid "Add to this list"
+msgstr "Añadir a esta lista"
+
+msgid "Use the first title"
+msgstr "Usar el primer título"
+
+msgid "Sync Metadata"
+msgstr "Sincronizar metadatos"
+
+msgid "Nothing in this list can be synced."
+msgstr "No hay nada que sincronizar en esta lista."
+
+#, python-format
+msgid "Already syncing: %(done)s of %(total)s titles done."
+msgstr "Ya se está sincronizando: %(done)s de %(total)s títulos listos."
+
+msgid "The sync could not be queued."
+msgstr "No se pudo poner en cola la sincronización."
+
+msgid "Check that the background worker is running."
+msgstr "Comprueba que el proceso en segundo plano esté en marcha."
+
+msgid "Resize sidebar"
+msgstr "Cambiar el ancho de la barra lateral"
+
+#, python-format
+msgid "Syncing %(count)s title in the background."
+msgid_plural "Syncing %(count)s titles in the background."
+msgstr[0] "Sincronizando %(count)s título en segundo plano."
+msgstr[1] "Sincronizando %(count)s títulos en segundo plano."
+
+#: src/app/templatetags/app_tags.py
+msgid "Change Cover"
+msgstr "Cambiar portada"
+
+#: src/lists/editor.py
+#, python-format
+msgid "No user named “%(name)s”."
+msgstr "No hay ningún usuario llamado «%(name)s»."
+
+#: src/lists/editor.py
+msgid "Chapters"
+msgstr "Capítulos"
+
+#: src/lists/editor.py
+msgid "Volumes"
+msgstr "Volúmenes"
+
+#: src/lists/editor.py
+msgid "Pages"
+msgstr "Páginas"
+
+#: src/lists/editor.py
+msgid "Studio"
+msgstr "Estudio"
+
+#: src/lists/editor.py
+msgid "No synopsis is available."
+msgstr "No hay sinopsis disponible."
+
+#: src/lists/editor.py
+msgid "Allow recommendations"
+msgstr "Permitir recomendaciones"
+
+#: src/lists/editor.py
+msgid "Let anyone recommend items for this public list."
+msgstr "Permite que cualquiera recomiende elementos para esta lista pública."
+
+#: src/lists/editor.py
+msgid "Public lists only"
+msgstr "Solo listas públicas"
+
+#: src/lists/editor.py
+msgid "Owner"
+msgstr "Propietario"
+
+#: src/lists/editor.py
+msgid "Collaborator"
+msgstr "Colaborador"
+
+#: src/lists/editor.py
+msgid "Viewer"
+msgstr "Lector"
+
+#: src/lists/editor.py
+msgid "Deleting…"
+msgstr "Eliminando…"
+
+#: src/lists/editor.py
+msgid "Discard changes?"
+msgstr "¿Descartar los cambios?"
+
+#: src/lists/editor.py
+msgid "Discard Changes"
+msgstr "Descartar cambios"
+
+#: src/lists/editor.py
+msgid "Keep Editing"
+msgstr "Seguir editando"
+
+#: src/lists/editor.py
+msgid "Your changes have not been saved."
+msgstr "Tus cambios no se han guardado."
+
+#: src/lists/editor.py
+msgid "Delete list"
+msgstr "Eliminar lista"
+
+#: src/lists/editor.py
+msgid "Delete this list? This cannot be undone."
+msgstr "¿Eliminar esta lista? Esta acción no se puede deshacer."
+
+#: src/lists/editor.py
+msgid "Suggested tags"
+msgstr "Etiquetas sugeridas"
+
+#: src/lists/editor.py
+msgid "Separate tags with commas."
+msgstr "Separa las etiquetas con comas."
+
+#: src/lists/editor.py
+msgid "Add collaborator"
+msgstr "Añadir colaborador"
+
+#: src/lists/editor.py
+msgid "Add viewer"
+msgstr "Añadir lector"
+
+#: src/lists/editor.py
+msgid "Enter a list name."
+msgstr "Escribe un nombre para la lista."
+
+#: src/lists/editor.py
+msgid "The list could not be saved."
+msgstr "No se pudo guardar la lista."
+
+#: src/lists/editor.py
+msgid "The list could not be deleted."
+msgstr "No se pudo eliminar la lista."
+
+#: src/lists/editor.py
+msgid "The cover could not be saved."
+msgstr "No se pudo guardar la portada."
+
+#: src/lists/editor.py
+msgid "Choose an image"
+msgstr "Elegir una imagen"
+
+#: src/lists/editor.py
+msgid "Enter a URL"
+msgstr "Introducir una URL"
+
+#: src/lists/editor.py
+msgid "Looking for other covers…"
+msgstr "Buscando otras portadas…"
+
 #~ msgid "Update Status"
 #~ msgstr "Actualizar estado"
 

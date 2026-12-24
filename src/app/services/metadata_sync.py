@@ -10,7 +10,13 @@ from django.db.models import Q
 from django.utils import timezone
 
 from app import credits as credit_helpers
-from app import game_artwork, metadata_utils, view_constants
+from app import (
+    custom_metadata,
+    game_artwork,
+    local_covers,
+    metadata_utils,
+    view_constants,
+)
 from app.log_safety import exception_summary
 from app.models import CollectionEntry, Item, MediaTypes, MetadataFieldOverride, Sources
 from app.providers import services
@@ -23,6 +29,8 @@ from app.services.metadata_observations import (
 )
 
 logger = logging.getLogger(__name__)
+
+MIN_PLAUSIBLE_AIR_YEAR = 1900
 
 
 def _save_provider_metadata_status(item, status):
@@ -45,6 +53,22 @@ def season_sync_episode_items(season):
         episode_order_id=season.episode_order_id,
         library_media_type=bucket if bucket and bucket != "season" else "episode",
     )
+
+
+def season_for_episode(episode):
+    """Return the stored season an episode belongs to, in the same library, or None."""
+    seasons = Item.objects.filter(
+        source=episode.source,
+        media_id=episode.media_id,
+        media_type=MediaTypes.SEASON.value,
+        season_number=episode.season_number,
+        episode_order_id=episode.episode_order_id,
+    )
+    if episode.library_media_type == MediaTypes.ANIME.value:
+        seasons = seasons.filter(library_media_type=MediaTypes.ANIME.value)
+    else:
+        seasons = seasons.exclude(library_media_type=MediaTypes.ANIME.value)
+    return seasons.order_by("pk").first()
 
 
 def refresh_synced_episodes(episodes, user):
@@ -190,6 +214,7 @@ def enrich_synced_item(
     tracking_media_type,
     season_number,
     user,
+    queue_game_credits=True,
 ):
     """Apply the full metadata refresh to an already title/image-updated item.
 
@@ -203,6 +228,10 @@ def enrich_synced_item(
     Returns (warnings, preferred_provider_synced_or_none) — the second value
     is the preferred provider's source value if it was successfully synced,
     else None.
+
+    ``queue_game_credits`` is off when many games are refreshed together: that
+    job reads whole IMDB files for every game at once, so the caller queues it
+    one time at the end.
     """
     warnings = []
 
@@ -366,7 +395,11 @@ def enrich_synced_item(
         MediaTypes.SEASON.value,
     ):
         credit_helpers.sync_item_credits_from_metadata(item, metadata)
-    elif source == Sources.IGDB.value and tracking_media_type == MediaTypes.GAME.value:
+    elif (
+        queue_game_credits
+        and source == Sources.IGDB.value
+        and tracking_media_type == MediaTypes.GAME.value
+    ):
         # No inline metadata payload for cast here — IMDB cast/crew is a
         # separate best-effort match+download pipeline that's too heavy to
         # run synchronously in a request. Queue it so a manual refresh
@@ -376,6 +409,261 @@ def enrich_synced_item(
         refresh_imdb_game_credits_from_datasets.apply_async(countdown=2)
 
     return warnings, preferred_provider_synced
+
+
+def store_synced_metadata(
+    item,
+    metadata,
+    *,
+    media_id,
+    source,
+    route_media_type,
+    tracking_media_type,
+    season_number,
+    library_media_type,
+    user,
+    language,
+    queue_game_credits=True,
+):
+    """Write freshly fetched provider metadata to its Item, creating it if needed.
+
+    The one place a metadata refresh is stored: the title page, the REST API and
+    the refresh of a whole list all end here.
+
+    Returns (item, warnings, preferred_provider_synced_or_none).
+    """
+    from app import history_cache
+    from app.models import Episode
+    from app.providers import tmdb
+
+    # Extract number_of_pages for books
+    number_of_pages = None
+    if route_media_type == MediaTypes.BOOK.value:
+        number_of_pages = metadata.get("max_progress") or metadata.get(
+            "details", {}
+        ).get("number_of_pages")
+
+    library_media_type_value = (
+        library_media_type or metadata.get("library_media_type") or route_media_type
+    )
+    item_fields = {
+        **Item.title_fields_from_metadata(metadata),
+        "image": metadata["image"],
+    }
+    # Only books resolve a page count here, so writing it unconditionally would
+    # null a comic/manga count another path stored (#1077).
+    if number_of_pages is not None:
+        item_fields["number_of_pages"] = number_of_pages
+    # Stamped at the single point provider metadata is written, so
+    # freshness cannot drift from the data it describes.
+    item_fields["metadata_refreshed_at"] = timezone.now()
+    if item is None:
+        item = Item.objects.create(
+            media_id=media_id,
+            source=source,
+            media_type=tracking_media_type,
+            season_number=season_number,
+            library_media_type=library_media_type_value,
+            **item_fields,
+        )
+    else:
+        item_fields["image"] = local_covers.provider_image_update(item_fields["image"])
+        Item.objects.filter(pk=item.pk).update(
+            **{**item_fields, **custom_metadata.locked_columns(item)}
+        )
+        item.refresh_from_db()
+
+    # Update number_of_pages if it wasn't set but we have it now
+    if (
+        route_media_type == MediaTypes.BOOK.value
+        and not item.number_of_pages
+        and number_of_pages
+    ):
+        item.number_of_pages = number_of_pages
+        item.save(update_fields=["number_of_pages"])
+
+    warnings, preferred_provider_synced = enrich_synced_item(
+        item,
+        metadata,
+        source=source,
+        route_media_type=route_media_type,
+        tracking_media_type=tracking_media_type,
+        season_number=season_number,
+        user=user,
+        queue_game_credits=queue_game_credits,
+    )
+
+    title = metadata["title"]
+    if season_number:
+        title += f" - Season {season_number}"
+
+    if route_media_type == MediaTypes.SEASON.value:
+        # Store raw episodes before processing (for runtime extraction)
+        raw_episodes = metadata.get("episodes", [])
+
+        metadata["episodes"] = tmdb.process_episodes(
+            metadata,
+            [],
+        )
+
+        # Create a dictionary of existing episodes keyed by episode number
+        existing_episodes = {
+            ep.episode_number: ep
+            for ep in season_sync_episode_items(item).order_by("pk")
+        }
+
+        episodes_to_update = []
+        episode_item_ids_with_title_changes = set()
+        episode_count = 0
+
+        # Create a lookup for raw episode data by episode_number
+        raw_episode_map = {ep["episode_number"]: ep for ep in raw_episodes}
+
+        for episode_data in metadata["episodes"]:
+            episode_number = episode_data["episode_number"]
+            if episode_number in existing_episodes:
+                episode_item = existing_episodes[episode_number]
+                episode_title_fields = Item.title_fields_from_episode_metadata(
+                    episode_data,
+                )
+                if episode_title_fields["title"]:
+                    if any(
+                        getattr(episode_item, field) != value
+                        for field, value in episode_title_fields.items()
+                    ):
+                        episode_item_ids_with_title_changes.add(episode_item.pk)
+                    for field, value in episode_title_fields.items():
+                        setattr(episode_item, field, value)
+                episode_item.image = local_covers.provider_image_update(episode_data["image"])
+
+                # Extract and update release_datetime from TMDB air_date
+                air_date = episode_data.get("air_date")
+                if air_date is not None:
+                    # air_date is already converted to datetime by process_episodes
+                    # or it's None if TMDB returned null
+                    # Use same logic as process_season_episodes: only store meaningful dates
+                    if (
+                        hasattr(air_date, "year")
+                        and air_date.year > MIN_PLAUSIBLE_AIR_YEAR
+                    ):
+                        local_air_date = timezone.localtime(air_date)
+                        if (
+                            local_air_date.hour,
+                            local_air_date.minute,
+                            local_air_date.second,
+                            local_air_date.microsecond,
+                        ) == (0, 0, 0, 0):
+                            # process_episodes anchors a date-only value at
+                            # local midnight. Store the unknown-time
+                            # sentinel so release state treats it as an
+                            # all-day date, not as released at midnight.
+                            from events.calendar.helpers import date_parser
+
+                            episode_item.release_datetime = date_parser(
+                                local_air_date.date(),
+                            )
+                        else:
+                            episode_item.release_datetime = air_date
+                    else:
+                        episode_item.release_datetime = None
+                # If air_date is None, don't update release_datetime (keep existing or None)
+
+                # Extract and update runtime_minutes from raw episode data
+                raw_episode = raw_episode_map.get(episode_number)
+                if raw_episode and raw_episode.get("runtime") is not None:
+                    # Raw episode runtime is an integer (minutes) from TMDB
+                    runtime_minutes = int(raw_episode["runtime"])
+                    if runtime_minutes > 0:
+                        episode_item.runtime_minutes = runtime_minutes
+
+                episodes_to_update.append(episode_item)
+                episode_count += 1
+
+        logger.info(
+            "Found %s existing episodes to update for %s",
+            episode_count,
+            title,
+        )
+
+        if episodes_to_update:
+            updated_count = Item.objects.bulk_update(
+                episodes_to_update,
+                [
+                    "title",
+                    "original_title",
+                    "localized_title",
+                    "image",
+                    "release_datetime",
+                    "runtime_minutes",
+                ],
+                batch_size=100,
+            )
+            logger.info(
+                "Successfully updated %s episodes for %s (including release_datetime and runtime_minutes)",
+                updated_count,
+                title,
+            )
+            refresh_synced_episodes(episodes_to_update, user)
+
+        if episode_item_ids_with_title_changes:
+            history_user_ids = (
+                Episode.objects.filter(
+                    item_id__in=episode_item_ids_with_title_changes,
+                )
+                .values_list("related_season__user_id", flat=True)
+                .distinct()
+            )
+            for user_id in history_user_ids:
+                history_cache.invalidate_history_cache(user_id, force=True)
+    elif tracking_media_type == MediaTypes.TV.value:
+        refresh_series_episode_titles(item, user, language=language)
+
+    item.fetch_releases(delay=False)
+    return item, warnings, preferred_provider_synced
+
+
+def refresh_item_metadata(item, user):
+    """Fetch and store one existing item's provider metadata, outside a request.
+
+    What the title page's "Sync metadata" does, for callers that refresh many
+    titles. A provider failure keeps the metadata Floppy already had and raises.
+    """
+    language = metadata_resolution.metadata_language_default(user, item)
+    cache_keys = metadata_utils.provider_metadata_cache_keys(
+        item.source,
+        item.media_type,
+        item.media_id,
+        season_number=item.season_number,
+        language=language,
+    )
+    previous = cache.get_many(cache_keys)
+    cache.delete_many(cache_keys)
+    try:
+        metadata = catalog_sync_payload(
+            item.media_type,
+            item.media_id,
+            item.source,
+            [item.season_number],
+            item=item,
+            user=user,
+            language=language,
+        )
+    except Exception:
+        cache.set_many(previous, settings.CACHE_TIMEOUT)
+        raise
+    return store_synced_metadata(
+        item,
+        metadata,
+        media_id=item.media_id,
+        source=item.source,
+        route_media_type=item.media_type,
+        tracking_media_type=item.media_type,
+        season_number=item.season_number,
+        library_media_type=item.library_media_type,
+        user=user,
+        language=language,
+        queue_game_credits=False,
+    )
 
 
 def sync_podcast_show_from_rss(media_id, source):

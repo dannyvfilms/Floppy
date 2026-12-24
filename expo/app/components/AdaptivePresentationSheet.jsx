@@ -117,7 +117,8 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
       {actionBar}
       {androidEditor ? <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 }}>
         {cancelLabel ? <Button label={cancelLabel} tone="text-quiet" disabled={Boolean(primaryAction?.busy)}
-          onPress={requestClose} /> : null}
+          onPress={requestClose} />
+          : back ? <Button label={back.label} tone="text-quiet" disabled={Boolean(primaryAction?.busy)} onPress={back.onPress} /> : null}
         {primaryAction ? <Button label={primaryAction.label} pendingLabel={primaryAction.pendingLabel} tone="text"
           busy={primaryAction.busy} disabled={primaryAction.disabled} onPress={primaryAction.onPress} /> : null}
       </View> : null}
@@ -132,11 +133,11 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
 // scroll view and need the full detent when a field takes focus; they pass
 // cancelLabel/primaryAction for the toolbar contract and dismissGuarded
 // while a dirty or pending draft must not be lost to a gesture.
-export function renderBrowseSheet({ open, title, subtitle, subtitleColor, onClose, onRequestClose, cancelLabel, primaryAction, dismissGuarded = false, back, children, editor = false }) {
+export function renderBrowseSheet({ open, title, subtitle, subtitleColor, onClose, onRequestClose, cancelLabel, primaryAction, dismissGuarded = false, back, children, editor = false, preventInteractiveDismiss }) {
   return <AdaptivePresentationSheet isPresented={open} title={title} subtitle={subtitle} subtitleColor={subtitleColor} titleColor={palette.text}
     containerColor={palette.sidebar} onClose={onClose} onRequestClose={onRequestClose}
     cancelLabel={cancelLabel} primaryAction={primaryAction} dismissGuarded={dismissGuarded} back={back}
-    snapPoints={editor ? ['full'] : ['half', 'full']}>
+    {...(preventInteractiveDismiss ? { preventInteractiveDismiss } : null)} snapPoints={editor ? ['full'] : ['half', 'full']}>
     {editor ? children : <SheetBodyScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16, gap: 12 }}>
       {children}
     </SheetBodyScrollView>}
