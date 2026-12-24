@@ -256,6 +256,7 @@ function RailAdapter({ host, props, initialItems, alternateItems, itemWidth, ite
     renderItem={item => <NodeSlot node={item.node} />}
     title={props.title}
     titleDetail={props.titleDetail}
+    titleInfo={props.titleInfo}
     summary={props.summary}
     summaryInline={props.summaryInline}
     direction={props.direction}

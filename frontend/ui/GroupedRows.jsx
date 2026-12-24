@@ -2,6 +2,7 @@ import React, { createContext, useContext, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { actionIcons } from './actionIcons';
 import { denseItemSize, textRoles } from './textRoles';
+import { infoIconSize } from './infoIconSize';
 import { DropdownItem, DropdownMenu } from './DropdownMenu';
 import { IconButton } from './IconButton';
 import { Icon } from './Icon';
@@ -275,7 +276,7 @@ export function ExpandableRow({ icon, image, link, action, label, summary, items
   return <View>
     <GroupedRow icon={icon} image={image} link={link} label={label} palette={palette}
       after={info ? <Pressable accessibilityRole="link" accessibilityLabel={info.label} onPress={info.onPress} hitSlop={10}>
-        <Icon spec={actionIcons.info} size={18} color={palette.textMuted} />
+        <Icon spec={actionIcons.info} size={infoIconSize(textRoles.cardTitle.fontSize)} color={palette.textMuted} />
       </Pressable> : undefined}
       accessibilityLabel={separate ? undefined : toggleLabel}
       expanded={separate ? undefined : expanded} onPress={separate ? undefined : toggle}>

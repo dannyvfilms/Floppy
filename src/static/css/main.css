@@ -35,7 +35,6 @@
     --color-green-400: oklch(79.2% 0.209 151.711);
     --color-green-500: oklch(72.3% 0.219 149.579);
     --color-green-600: oklch(62.7% 0.194 149.214);
-    --color-emerald-100: oklch(95% 0.052 163.051);
     --color-emerald-200: oklch(90.5% 0.093 164.15);
     --color-emerald-300: oklch(84.5% 0.143 164.978);
     --color-emerald-400: oklch(76.5% 0.177 163.223);
@@ -595,9 +594,6 @@
   .mt-1 {
     margin-top: calc(var(--spacing) * 1);
   }
-  .mt-1\.5 {
-    margin-top: calc(var(--spacing) * 1.5);
-  }
   .mt-2 {
     margin-top: calc(var(--spacing) * 2);
   }
@@ -640,9 +636,6 @@
   .mb-1 {
     margin-bottom: calc(var(--spacing) * 1);
   }
-  .mb-1\.5 {
-    margin-bottom: calc(var(--spacing) * 1.5);
-  }
   .mb-2 {
     margin-bottom: calc(var(--spacing) * 2);
   }
@@ -678,9 +671,6 @@
   }
   .ml-1 {
     margin-left: calc(var(--spacing) * 1);
-  }
-  .ml-1\.5 {
-    margin-left: calc(var(--spacing) * 1.5);
   }
   .ml-2 {
     margin-left: calc(var(--spacing) * 2);
@@ -1528,9 +1518,6 @@
   .gap-y-1 {
     row-gap: calc(var(--spacing) * 1);
   }
-  .gap-y-1\.5 {
-    row-gap: calc(var(--spacing) * 1.5);
-  }
   .gap-y-2 {
     row-gap: calc(var(--spacing) * 2);
   }
@@ -1871,12 +1858,6 @@
   .border-gray-700 {
     border-color: var(--color-gray-700);
   }
-  .border-gray-700\/50 {
-    border-color: color-mix(in srgb, oklch(37.3% 0.034 259.733) 50%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      border-color: color-mix(in oklab, var(--color-gray-700) 50%, transparent);
-    }
-  }
   .border-gray-700\/60 {
     border-color: color-mix(in srgb, oklch(37.3% 0.034 259.733) 60%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
@@ -2215,12 +2196,6 @@
   }
   .bg-amber-600 {
     background-color: var(--color-amber-600);
-  }
-  .bg-amber-600\/20 {
-    background-color: color-mix(in srgb, oklch(66.6% 0.179 58.318) 20%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--color-amber-600) 20%, transparent);
-    }
   }
   .bg-black {
     background-color: var(--color-black);
@@ -3239,15 +3214,6 @@
   .text-cyan-400 {
     color: var(--color-cyan-400);
   }
-  .text-emerald-100 {
-    color: var(--color-emerald-100);
-  }
-  .text-emerald-100\/80 {
-    color: color-mix(in srgb, oklch(95% 0.052 163.051) 80%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      color: color-mix(in oklab, var(--color-emerald-100) 80%, transparent);
-    }
-  }
   .text-emerald-200 {
     color: var(--color-emerald-200);
   }
@@ -3479,12 +3445,6 @@
   .ring-2 {
     --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
     box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
-  }
-  .shadow-black\/30 {
-    --tw-shadow-color: color-mix(in srgb, #000 30%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      --tw-shadow-color: color-mix(in oklab, color-mix(in oklab, var(--color-black) 30%, transparent) var(--tw-shadow-alpha), transparent);
-    }
   }
   .ring-\(--color-accent\) {
     --tw-ring-color: var(--color-accent);
@@ -3724,11 +3684,6 @@
       color: var(--color-white);
     }
   }
-  .placeholder\:text-\[var\(--color-text-muted\)\] {
-    &::placeholder {
-      color: var(--color-text-muted);
-    }
-  }
   .after\:absolute {
     &::after {
       content: var(--tw-content);
@@ -3820,6 +3775,11 @@
     &:first-child {
       border-top-style: var(--tw-border-style);
       border-top-width: 0px;
+    }
+  }
+  .last\:mb-0 {
+    &:last-child {
+      margin-bottom: calc(var(--spacing) * 0);
     }
   }
   .last\:border-0 {
@@ -5174,11 +5134,6 @@
   .sm\:pl-\[max\(2rem\,var\(--safe-left\)\)\] {
     @media (width >= 40rem) {
       padding-left: max(2rem, var(--safe-left));
-    }
-  }
-  .sm\:text-right {
-    @media (width >= 40rem) {
-      text-align: right;
     }
   }
   .sm\:text-lg {
@@ -9948,6 +9903,18 @@ button.tier-label:hover .tier-label-edit, button.tier-label:focus-visible .tier-
 }
 .home-row-card.home-row-card-video {
   width: 17rem;
+}
+.discover-shelf-card {
+  flex-shrink: 0;
+  width: 11rem;
+}
+@media (max-width: 600px) {
+  .discover-shelf-card {
+    width: 110px;
+  }
+  [data-mobile-grid="comfortable"] .discover-shelf-card {
+    width: min(calc((100vw - 44px) / 2), 10.5rem);
+  }
 }
 .home-row-card.home-row-card-mixed-square {
   width: 16.5rem;

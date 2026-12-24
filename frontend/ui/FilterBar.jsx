@@ -173,11 +173,6 @@ function sectionSummary(section, filters) {
   return match ? match.label : String(value);
 }
 
-function sectionCount(filters, sections) {
-  return (sections || []).filter((section) =>
-    section.countAsFilter !== false && sectionIsActive(section, sectionValue(filters, section))).length;
-}
-
 function sectionSummaryText(filters, sections) {
   const parts = [];
   for (const section of sections || []) {
@@ -189,27 +184,13 @@ function sectionSummaryText(filters, sections) {
   return parts;
 }
 
-function activeFilterCount(filters, options) {
-  let count = sectionCount(filters, options.sections);
-  if ((filters.mediaTypes || []).length) {
-    count += 1;
-  }
-  if (options.statuses !== false && (filters.statuses || []).length) {
-    count += 1;
-  }
-  for (const range of options.ranges || []) {
-    if (isRangeActive((filters.ranges || {})[range.key])) {
-      count += 1;
-    }
-  }
-  return count;
-}
-
 function availableValues(options) {
   return (options || []).filter((item) => !item.disabled);
 }
 
 function filterSummary(filters, options, copy = defaultLabels) {
+  // A page whose sections read as one thing, such as a release date, words the button itself.
+  if (options.summary) return options.summary;
   const parts = [];
   if ((filters.mediaTypes || []).length) {
     parts.push(typeSummary(filters, options, copy));
@@ -249,7 +230,6 @@ export function FilterBar({
   // What the toolbar sits on. Above a row's own heading its controls are chips, so they do not
   // read as a second line of loose text; directly above a list or grid they stay plain text.
   above = 'list',
-  showClear = true,
   trailing = null,
   // { available, editing } from a surface whose items can be put in order by hand; other surfaces omit it.
   reorder = null,
@@ -282,7 +262,6 @@ export function FilterBar({
   const savedViews = options.savedViews || [];
   const sections = options.sections || [];
   const views = options.views || [];
-  const count = activeFilterCount(filters, options);
   const isDisabled = disabled || (busy && !toolbar);
   const directionLabel = filters.direction === 'asc' ? '↑' : '↓';
   const sortValue = `${optionLabel(options.sorts, filters.sort)} ${directionLabel}`;
@@ -527,7 +506,7 @@ export function FilterBar({
       {section.searchable && all.length > 8 ? <DropdownField label={copy.searchOptions} value={panelSearch}
         onChangeText={setPanelSearch} placeholder={copy.searchOptions} palette={menuPalette} /> : null}
       {isMulti ? <DropdownItem accessibilityRole="checkbox" selectionGutter label={copy.all} checked={selectedValues.length === 0}
-        palette={menuPalette} onPress={clear} /> : !hasClearOption ? <DropdownItem accessibilityRole="radio" selectionGutter
+        palette={menuPalette} onPress={clear} /> : !hasClearOption && !section.required ? <DropdownItem accessibilityRole="radio" selectionGutter
         label={copy.any} checked={!sectionIsActive(section, value)} palette={menuPalette} onPress={clear} /> : null}
       {visible.map((option) => <DropdownItem key={option.value} accessibilityRole={isMulti ? 'checkbox' : 'radio'} selectionGutter
         label={option.label} disabled={option.disabled} palette={menuPalette}
@@ -578,7 +557,7 @@ export function FilterBar({
         keepOpen: true, onPress: () => emit({ type: 'fieldMode', key: section.key, value: item.value }) })),
       ...(section.modes?.length ? [separator('modes')] : []),
       ...(isMulti ? [{ key: 'all', label: copy.all, checked: !(value || []).length, keepOpen: true, onPress: clear }]
-        : hasClearOption ? [] : [{ key: 'any', label: copy.any, checked: !sectionIsActive(section, value), onPress: clear }]),
+        : hasClearOption || section.required ? [] : [{ key: 'any', label: copy.any, checked: !sectionIsActive(section, value), onPress: clear }]),
       ...all.map((option) => ({ key: `option-${option.value}`, label: option.label, disabled: option.disabled, keepOpen: isMulti,
         checked: isMulti ? (value || []).some((item) => String(item) === String(option.value)) : String(value) === String(option.value),
         onPress: () => emit({ type: isMulti ? 'toggleField' : 'field', key: section.key, value: option.value }) })),
@@ -646,13 +625,15 @@ export function FilterBar({
     if (reorder?.available) rows.push({ key: 'order', label: copy.editOrder, onPress: () => emit({ type: 'reorder', value: true }) });
     return rows;
   };
-  const filtersValue = filterSummary(filters, options, copy);
-  const filtersLabel = filtersValue === copy.filters ? filtersValue : `${copy.filters}: ${filtersValue}`;
+  const filtersFull = filterSummary(filters, options, copy);
+  const filtersLabel = filtersFull === copy.filters ? filtersFull : `${copy.filters}: ${filtersFull}`;
+  // A phone shows the page's short summary; screen readers still get the full one.
+  const filtersValue = (compact && options.summaryShort) || filtersFull;
   // A hand-made order, or one like "best match", has no direction: the menu caret replaces the arrow.
   const directionless = Boolean(reorder?.available
     || (options.sorts || []).find((item) => item.value === filters.sort)?.directionless);
   // A chip that narrows the results carries a check, so it does not rely on colour.
-  const filtersOn = chips && filtersValue !== copy.allFilters;
+  const filtersOn = chips && filtersFull !== copy.allFilters;
   const statusOn = chips && options.statuses !== false && statusSummary(filters, options, copy) !== copy.allStatuses;
   const systemTrigger = (label, value, items, { caret = true, selected = false, boxed = chips } = {}) => <View
     style={[chips ? boxed && styles.chip : styles.triggerPlain, selected && styles.chipOn]}>
@@ -740,16 +721,6 @@ export function FilterBar({
         disabled={isDisabled}
         onPress={() => openRange(ranges[0])}
         styles={styles} /> : null}
-
-      {showClear && count > 0 ? <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={copy.clearAll}
-        accessibilityState={{ disabled: isDisabled }}
-        disabled={isDisabled}
-        onPress={clearAll}
-        style={({ pressed }) => [styles.clear, pressed && styles.pressed]}>
-        <Text style={styles.clearText}>{copy.clear}</Text>
-      </Pressable> : null}
 
       {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
     </View>
@@ -1165,7 +1136,7 @@ function SectionSheet({ section, value, mode, copy, styles, palette, placeholder
       role="checkbox"
       selected={selectedValues.length === 0}
       onPress={onClear}
-      palette={palette} /> : !hasClearOption ? <OptionRow
+      palette={palette} /> : !hasClearOption && !section.required ? <OptionRow
         label={copy.any}
         role="radio"
         selected={!sectionIsActive(section, value)}
@@ -1355,7 +1326,7 @@ function createStyles(colors, compact, tiny = false) {
   return StyleSheet.create({
     bar: { gap: 8 },
     triggers: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-    // The toolbar never takes a second line: long values shorten first, and the view switch keeps its size.
+    // C-TOOLBAR: the toolbar never takes a second line: long values shorten first, and the view switch keeps its size.
     triggersToolbar: { flexWrap: 'nowrap', gap: compact ? 0 : 8 },
     trailing: { marginLeft: 'auto', flexShrink: 0 },
     trigger: {
@@ -1410,8 +1381,6 @@ function createStyles(colors, compact, tiny = false) {
     chevron: { color: colors.textMuted, fontSize: 12 },
     pressed: { opacity: 0.72 },
     disabledText: { color: colors.disabled },
-    clear: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },
-    clearText: { color: colors.accent, fontSize: 13, fontWeight: '600' },
     meta: { minHeight: 20, flexDirection: 'row', alignItems: 'center', gap: 8 },
     metaText: { color: colors.textMuted, fontSize: 12 },
     overlay: { flex: 1, justifyContent: compact ? 'flex-end' : 'center', alignItems: 'center', backgroundColor: colors.overlay },
