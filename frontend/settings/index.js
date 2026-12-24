@@ -12,12 +12,14 @@ import '../providers/provider-page.css';
 import React from 'react';
 import { setIconRenderer } from '../ui/Icon';
 import { watchDevicePose } from './pose.web';
+import { installLivePolls } from '../ui/livePoll.web';
 import { Icon as WebIcon } from '../ui/IconRenderer.web.jsx';
 
 // Shared components render icons through this adapter, so universal files do
 // not import a browser-only SVG implementation.
 setIconRenderer((spec, options) => React.createElement(WebIcon, { spec, ...options }));
 watchDevicePose();
+installLivePolls();
 
 // The manual entry form submits a native number input even before the island loads.
 const createEntryScore = document.querySelector('[data-create-entry-score-root]');

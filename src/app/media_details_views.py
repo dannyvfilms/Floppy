@@ -396,6 +396,51 @@ def _detail_skeleton_heights(
     return {"desktop": desktop, "mobile": mobile}
 
 
+def resolve_current_instance(user, media_id, media_type, source, item_id=None):
+    """Resolve the tracked rows and the score-bearing instance for a detail page.
+
+    Rows are ordered like the media list, and the latest rating is aggregated
+    onto the first row so the displayed score matches the media list. Shared
+    with the detail score poller, which must compare and re-render exactly
+    what the page shows.
+    """
+    user_medias = list(
+        BasicMedia.objects.filter_media_prefetch(
+            user,
+            media_id,
+            media_type,
+            source,
+            item_id=item_id,
+        ),
+    )
+    if user_medias:
+        user_medias.sort(key=helpers.current_entry_key, reverse=True)
+    current_instance = user_medias[0] if user_medias else None
+
+    # Apply the same rating aggregation logic as in the media list
+    if current_instance is not None and len(user_medias) > 1:
+        latest_rating = None
+        latest_activity = None
+
+        for user_media in user_medias:
+            if user_media.score is not None:
+                if user_media.end_date:
+                    entry_activity = user_media.end_date
+                elif user_media.progressed_at:
+                    entry_activity = user_media.progressed_at
+                else:
+                    entry_activity = user_media.created_at
+
+                if latest_activity is None or entry_activity > latest_activity:
+                    latest_activity = entry_activity
+                    latest_rating = user_media.score
+
+        if latest_rating is not None:
+            current_instance.score = latest_rating
+
+    return user_medias, current_instance
+
+
 @login_not_required
 @require_GET
 @stored_detail_metadata
@@ -1625,18 +1670,13 @@ def media_details(
         user_medias = []
         current_instance = None
     else:
-        user_medias = list(
-            BasicMedia.objects.filter_media_prefetch(
-                request.user,
-                media_id,
-                media_type,
-                source,
-                item_id=addressed_item.pk if addressed_item else None,
-            ),
+        user_medias, current_instance = resolve_current_instance(
+            request.user,
+            media_id,
+            media_type,
+            source,
+            item_id=addressed_item.pk if addressed_item else None,
         )
-        if user_medias:
-            user_medias.sort(key=helpers.current_entry_key, reverse=True)
-        current_instance = user_medias[0] if user_medias else None
 
     if current_instance is not None:
         _best_effort_detail_followup(
@@ -1683,27 +1723,6 @@ def media_details(
                     details.update(ordered_details)
                 else:
                     details["total_runtime"] = total_runtime_display
-
-    # Apply the same rating aggregation logic as in the media list
-    if user_medias and len(user_medias) > 1:
-        latest_rating = None
-        latest_activity = None
-
-        for user_media in user_medias:
-            if user_media.score is not None:
-                if user_media.end_date:
-                    entry_activity = user_media.end_date
-                elif user_media.progressed_at:
-                    entry_activity = user_media.progressed_at
-                else:
-                    entry_activity = user_media.created_at
-
-                if latest_activity is None or entry_activity > latest_activity:
-                    latest_activity = entry_activity
-                    latest_rating = user_media.score
-
-        if latest_rating is not None:
-            current_instance.score = latest_rating
 
     if (
         render_secondary_only
