@@ -313,3 +313,9 @@ test('recorded library answers carry every field a library row reads', () => {
   assert.deepEqual(mediaRowsFromPayload(empty), []);
   assert.equal(empty.pagination.total, 0);
 });
+
+test('library cards use the web card shape: posters for games, landscape only for video', () => {
+  const shape = media_type => mediaCardModelFromRow({ item: { media_type, title: 'T' } }).shape;
+  assert.deepEqual(['game', 'boardgame', 'movie', 'video', 'music'].map(shape),
+    ['poster', 'poster', 'poster', 'landscape', 'square']);
+});
