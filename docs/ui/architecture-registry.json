@@ -7440,6 +7440,64 @@
         }
       }
     },
+    "frontend/ui/Spinner.web.jsx": {
+      "kind": "presentation",
+      "design": {
+        "families": [
+          "feedback"
+        ],
+        "kind": "extension",
+        "reuse": "Spinner keeps its props and draws the loading ring with the existing .ui-spinner CSS animation."
+      },
+      "register": "SPINNER",
+      "components": [
+        "Spinner"
+      ],
+      "purpose": "Turn the loading ring with the shared .ui-spinner CSS animation, because React Native Web plays a native-driver loop once and then stops.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium: users.tests.test_spinner_browser samples the ring through a delayed list search that starts after the first turn, on public and private lists, at normal and slowed CPU speed."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not applicable to the browser implementation."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not applicable to the browser implementation."
+        }
+      }
+    },
+    "frontend/ui/Spinner.native.jsx": {
+      "kind": "presentation",
+      "design": {
+        "families": [
+          "feedback"
+        ],
+        "kind": "extension",
+        "reuse": "The shared Spinner in Spinner.jsx; no new control."
+      },
+      "register": "SPINNER",
+      "components": [
+        "Spinner"
+      ],
+      "purpose": "Keep the shared native-driver ring on iOS and Android.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not applicable to this native implementation."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Forwards to the unchanged shared ring; not rerun on a simulator for this change."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Forwards to the unchanged shared ring; not run."
+        }
+      }
+    },
     "frontend/ui/Reveal.web.jsx": {
       "kind": "presentation",
       "register": "SHELL",
