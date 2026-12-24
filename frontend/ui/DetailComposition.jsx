@@ -188,9 +188,24 @@ export function DetailMobileHero({ model, palette, onOpenItem, onOpenTitle, acti
         return onOpenTitle ? <Pressable accessibilityRole="link" accessibilityLabel={model.title} onPress={onOpenTitle}
           style={styles.mobileHeroLogoLink}>{titleNode}</Pressable> : titleNode;
       })()}
-      {model.activityText ? <DetailActivitySubtitle text={model.activityText} color="#fff" style={styles.mobileHeroMeta} /> : null}
-      {model.mobileMeta ? <Text style={styles.mobileHeroMeta}>{model.mobileMeta}</Text> : null}
-      <SeasonSelector model={model} colors={colors} onOpenItem={onOpenItem} textStyle={styles.mobileHeroMeta} />
+      {/* A season's picker leads the date line, as on the website, instead of taking its own row. */}
+      {model.seasonLabel ? <>
+        {model.activityText && model.mobileMeta ? <Text style={styles.mobileHeroMeta}>{model.mobileMeta}</Text> : null}
+        <View style={styles.mobileHeroSeasonLine}>
+          <SeasonSelector model={model} colors={colors} onOpenItem={onOpenItem} textStyle={styles.mobileHeroMeta} />
+          {model.activityText || model.mobileMeta ? <>
+            <Text style={styles.mobileHeroMeta}>•</Text>
+            <View style={styles.mobileHeroSeasonMeta}>
+              {model.activityText
+                ? <DetailActivitySubtitle text={model.activityText} color="#fff" style={styles.mobileHeroMeta} />
+                : <Text numberOfLines={1} style={styles.mobileHeroMeta}>{model.mobileMeta}</Text>}
+            </View>
+          </> : null}
+        </View>
+      </> : <>
+        {model.activityText ? <DetailActivitySubtitle text={model.activityText} color="#fff" style={styles.mobileHeroMeta} /> : null}
+        {model.mobileMeta ? <Text style={styles.mobileHeroMeta}>{model.mobileMeta}</Text> : null}
+      </>}
       {actions ? <View style={styles.mobileHeroActions}>{actions}</View> : <DetailActions model={model} palette={colors} />}
     </View>
   </View>;
@@ -336,6 +351,8 @@ const styles = StyleSheet.create({
   mobileHero: { overflow: 'visible' },
   mobileHeroContent: { alignItems: 'center', gap: 8, paddingBottom: 8 },
   mobileHeroActions: { alignSelf: 'stretch' },
+  mobileHeroSeasonLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, maxWidth: '100%' },
+  mobileHeroSeasonMeta: { flexShrink: 1, minWidth: 0 },
   mobileHeroLogoLink: { alignItems: 'center' },
   mobileHeroTitle: { color: '#fff', fontSize: 32, fontWeight: '800', textAlign: 'center' },
   mobileHeroMeta: { color: '#fff', fontSize: 14, textAlign: 'center', textShadowColor: '#000', textShadowRadius: 4 },
