@@ -1669,6 +1669,35 @@
         }
       }
     },
+    "frontend/ui/ActivityTimeline.jsx": {
+      "components": [
+        "ActivityTimeline",
+        "WatchEvidence"
+      ],
+      "register": "HISTORY",
+      "design": {
+        "families": [
+          "group"
+        ],
+        "kind": "composition",
+        "reuse": "RowGroup, GroupedRow, ExpandableRow, GroupBody and BreakdownRow for the days and positions; IconButton for removal, confirmed by the consumer's ConfirmDialog"
+      },
+      "purpose": "One title's activity as grouped rows by day, with a video's watch time, its reason and the positions YouTube reported behind one expanding row. Used by the native Activity History sheet for every media type; the web sheet mounts WatchEvidence under its server-rendered video rows.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium on macOS at 390x844 dark and 1280x800 light with sample data: WatchEvidence shows the reason, one position inline and six positions behind an expanding control for a replay, a livestream visit and a Short."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 simulator, light theme, sample data: the sheet at half and full height, positions expanded, and the removal confirmation cancelled. VoiceOver unverified."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on an Android emulator, dark theme, sample data: the sheet at half and full height, positions expanded, scrolled to the calendar, and the removal confirmation cancelled. TalkBack unverified."
+        }
+      }
+    },
     "frontend/ui/HistoryFeed.jsx": {
       "components": [
         "HistoryFeed",
@@ -5951,6 +5980,91 @@
         }
       }
     },
+    "frontend/ui/theme.js": {
+      "components": [
+        "setTheme",
+        "theme"
+      ],
+      "register": "TOKENS",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Web uses theme.web.js."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        }
+      }
+    },
+    "frontend/ui/themeTokens.js": {
+      "components": [
+        "createTheme",
+        "darkTokens"
+      ],
+      "register": "TOKENS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280 (2026-12-22): 33 pages in dark, light, Nord and a custom palette; only pin stars, statistics and history fills and one switch changed."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        }
+      }
+    },
+    "frontend/ui/themePalette.js": {
+      "components": [
+        "themePalette"
+      ],
+      "register": "TOKENS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280 (2026-12-22): 33 pages in dark, light, Nord and a custom palette; only pin stars, statistics and history fills and one switch changed."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        }
+      }
+    },
+    "frontend/ui/buttonTones.js": {
+      "components": [
+        "BUTTON_TONES",
+        "buttonTone",
+        "buttonRadius",
+        "setButtonTheme"
+      ],
+      "register": "BUTTON",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web, which draws the tones in controls.css; scripts/buttonTones.test.mjs compares them."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): component gallery, dark theme, every tone but danger-deep."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): component gallery, dark theme, every tone but danger-deep."
+        }
+      }
+    },
     "frontend/ui/buttonSize.js": {
       "components": [
         "buttonSize",
@@ -8166,6 +8280,52 @@
         }
       }
     },
+    "frontend/ui/theme.web.js": {
+      "kind": "adapter",
+      "components": [
+        "setTheme",
+        "theme"
+      ],
+      "register": "TOKENS",
+      "purpose": "Read the shared components' colours from the page theme's CSS variables.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280 (2026-12-22): 33 pages in dark, light, Nord and a custom palette; only pin stars, statistics and history fills and one switch changed."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "iOS uses theme.native.js."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Android uses theme.native.js."
+        }
+      }
+    },
+    "frontend/ui/theme.native.js": {
+      "kind": "adapter",
+      "components": [
+        "setTheme",
+        "theme"
+      ],
+      "register": "TOKENS",
+      "purpose": "Read the shared components' colours from the theme the app registers.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Web uses theme.web.js."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        }
+      }
+    },
     "frontend/ui/buttonSize.web.js": {
       "kind": "adapter",
       "components": [
@@ -8910,6 +9070,10 @@
     "frontend/ui/mountDetailSidebarCard.jsx": {
       "register": "OWNERSHIP",
       "purpose": "Browser adapter that renders the shared Details, Streaming, Genres and Studios cards (and the grouped section headings for Your History and Collection) from the page's server-projected data, replacing the server-rendered card in place. The Django wrapper keeps layout ordering, permissions and the no-JS fallback; the adapter mirrors the legacy carousel rule that hides promoted facts and genres."
+    },
+    "frontend/ui/mountWatchEvidence.js": {
+      "register": "HISTORY",
+      "purpose": "Mount WatchEvidence under each video row of the web Activity history sheet from the row's server-projected reason and positions; the server row stays readable without it."
     },
     "frontend/ui/mountProgressPage.jsx": {
       "register": "PROGRESS",

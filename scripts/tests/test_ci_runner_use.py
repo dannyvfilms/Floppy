@@ -49,7 +49,7 @@ class RunnerUseTests(unittest.TestCase):
 
     def test_long_jobs_wait_for_the_quick_checks(self):
         jobs = load("app-tests")["jobs"]
-        for name in ("test_shards", "oauth_postgres", "upgrade"):
+        for name in ("test_shards", "oauth_postgres", "migration_replays", "upgrade"):
             with self.subTest(job=name):
                 self.assertIn("quick_checks", jobs[name]["needs"])
                 self.assertIn("needs.quick_checks.result == 'success'", jobs[name]["if"])
@@ -136,6 +136,8 @@ class ChangedPathTests(unittest.TestCase):
             "src/integrations/oauth_models.py": "run",
             "src/app/models/item.py": "run",
             "src/users/models.py": "run",
+            "src/app/tests/test_reliable_sync_migration.py": "run",
+            "src/app/tests/migrations/__init__.py": "run",
             "src/config/settings.py": "run",
             "uv.lock": "run",
             "src/app/views.py": "skip",

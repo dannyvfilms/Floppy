@@ -8,7 +8,7 @@ import { getActiveAuthSession } from '../data/authSession';
 import { createNetflixActions } from '../data/netflixTransportCore';
 import { createProvidersTransport, detailFromPayload } from '../data/providersTransport';
 import { createSettingsTransport } from '../data/settingsTransport';
-import { integrationButtonPalette, integrationPalette } from './integrationPalette';
+import { integrationPalette } from './integrationPalette';
 import { palette } from '../theme';
 import CatalogGrantsSlot from '../surfaces/CatalogGrantsSlot';
 import { SettingsSurface } from './SettingsScreen';
@@ -83,26 +83,25 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
   }, [refresh]);
 
   const colors = integrationPalette();
-  const buttons = integrationButtonPalette();
 
   if (state !== 'ready') {
     const signedOut = state === 'signedOut';
     return <SettingsSurface navigate={navigate}>
       {state === 'loading' ? <Text style={{ color: palette.textMuted }}>Loading provider…</Text> : <>
         <Text accessibilityRole="alert" style={{ color: palette.danger }}>{signedOut ? SIGNED_OUT : error}</Text>
-        <Button label={signedOut ? 'Sign In' : 'Retry'} tone="surface" palette={buttons}
+        <Button label={signedOut ? 'Sign In' : 'Retry'} tone="surface" size="base"
           onPress={signedOut ? () => navigate?.('Auth') : refresh} />
       </>}
     </SettingsSurface>;
   }
 
   return <SettingsSurface navigate={navigate}>
-    <ProviderDetailView detail={detail} tab={tab} palette={colors} buttonPalette={buttons}
+    <ProviderDetailView detail={detail} tab={tab} palette={colors}
       headerAction={slug === 'netflix' ? <View style={{ alignItems: 'flex-start' }}>
-        <Button label={netflixPending ? `Review ${netflixPending} ${netflixPending === 1 ? 'play' : 'plays'}` : 'Netflix review'} tone="surface" palette={buttons} onPress={() => navigate?.('NetflixReview')} />
+        <Button label={netflixPending ? `Review ${netflixPending} ${netflixPending === 1 ? 'play' : 'plays'}` : 'Netflix review'} tone="surface" size="base" onPress={() => navigate?.('NetflixReview')} />
       </View> : null}
       stremioInstallContent={slug === 'stremio' && tab === 'tracking'
-        ? <CatalogGrantsSlot palette={colors} buttonPalette={buttons} /> : null}
+        ? <CatalogGrantsSlot palette={colors} /> : null}
       onTab={setTab}
       onOpenUrl={url => { if (url) Linking.openURL(url).catch(() => {}); }}
       onCopy={text => copyText(text)}

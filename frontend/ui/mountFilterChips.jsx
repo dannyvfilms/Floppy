@@ -1,14 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { DiscoverTabs } from '../discover/DiscoverScreen';
+import { themePalette } from './themePalette';
 
-const palette = {
-  textSecondary: 'var(--color-text-secondary)',
-  surface: 'var(--color-surface)',
-  border: 'var(--color-surface-border)',
-  accent: 'var(--color-accent)',
-  accentText: '#ffffff',
-};
+const palette = themePalette(['textSecondary', 'surface', 'border', 'accent', 'accentText']);
 
 // The page's Alpine scope owns the selection (selectedMedia) and the switch
 // (switchMedia); mirror it instead of keeping a second copy.

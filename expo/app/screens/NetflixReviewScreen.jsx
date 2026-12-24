@@ -7,7 +7,7 @@ import { createNetflixActions } from '../data/netflixTransportCore';
 import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { Screen } from '../components/Screen';
 import { renderSelectRowPicker } from '../surfaces/SelectRowPicker';
-import { integrationButtonPalette, integrationPalette } from './integrationPalette';
+import { integrationPalette } from './integrationPalette';
 
 export const surface = {
   id: 'NETFLIX_REVIEW',
@@ -25,9 +25,9 @@ export default function NetflixReviewScreen({ onBack, navigate }) {
   const colors = integrationPalette();
   return <Screen title="Netflix review" subtitle="Plays that still need a title." onBack={onBack}>
     {transport ? <NetflixTriage transport={transport} renderSheet={renderBrowseSheet} renderPicker={renderSelectRowPicker}
-      palette={{ ...colors, link: colors.link || colors.accent, primary: integrationButtonPalette().primary }} /> : <>
+      palette={{ ...colors, link: colors.link || colors.accent }} /> : <>
       <Text style={{ color: colors.textMuted }}>Sign in to your Floppy server to review your Netflix plays.</Text>
-      <Button label="Sign In" palette={integrationButtonPalette()} onPress={() => navigate?.('Auth')} />
+      <Button label="Sign In" onPress={() => navigate?.('Auth')} />
     </>}
   </Screen>;
 }

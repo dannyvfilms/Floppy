@@ -1,5 +1,12 @@
 # UI source ownership map
 
+YouTube watch-time reasons come from `src/app/history_processor.py`. The web detail
+sheet mounts `WatchEvidence` (`frontend/ui/ActivityTimeline.jsx`, through
+`frontend/ui/mountWatchEvidence.js`) in
+`src/templates/app/components/session_history_row.html`, and Expo `DetailFeatures`
+renders `ActivityTimeline` from `MediaActivityTimelineView`. Position observations
+belong to the play and are shown as context, never as extra plays.
+
 Average Daily Activity: `StatisticsInsights.jsx` owns composition and context;
 `StatisticsRankings.jsx` owns the shared interest rows and
 `statisticsInterestRows.js` supplies their merged populations.
@@ -120,14 +127,11 @@ Status: `Web Migrated`
 - `frontend/settings/settings-card.css`
 - `src/templates/app/components/ui_asset_refresh.html`
 - `scripts/build_ui.mjs`
-- `src/static/ui/*.js`
-- `src/static/ui/*.css`
 - `src/templates/users/components/settings_card.html`
 - `src/templates/users/components/settings_link_chip.html`
 
-The generated UI subtree belongs to this island runtime; globs cover content-hashed
-chunks without renaming ownership records on every build. License notices are
-build artifacts. The Python composition tag is documented in the register.
+The generated UI subtree (`src/static/ui/`) belongs to this island runtime. It is
+built, not committed, so its files are not listed here. The Python composition tag is documented in the register.
 
 ## FORM-CONTROLS
 
@@ -235,6 +239,8 @@ Shared React Button owns disabled and busy semantics in the universal implementa
 Portable Button presentation also supports opt-in palette sizing for native provider/setup consumers; explicit size wins and the web small default stays unchanged. Browser size/radius fixes await final comparison; current iOS/Android interaction verification is open. Existing adapter/legacy consumers retire with their owning forms.
 
 - `frontend/ui/Button.jsx`
+- `frontend/ui/themeTokens.js`, `frontend/ui/theme.js`, `frontend/ui/theme.native.js`, `frontend/ui/theme.web.js`, `frontend/ui/themePalette.js` (the one source of shared component colours)
+- `frontend/ui/buttonTones.js` (every button tone's colours, read from the theme `expo/app/theme.js` registers)
 - `frontend/ui/buttonSize.js`, `frontend/ui/buttonSize.web.js`, `frontend/ui/buttonSize.native.js` (button heights and touch targets)
 - `frontend/ui/Button.native.jsx`
 - `frontend/ui/Button.web.jsx`
@@ -394,6 +400,8 @@ Status: `Partial / coexisting`
 - `src/templates/app/components/game_grouped_items.html`
 - `src/templates/app/components/game_grouped_ungrouped.html`
 - `src/templates/app/components/game_grouped_ungrouped_page.html`
+- `src/templates/app/components/grouped_lanes.html` (Group By lanes: one row of the group's own media cards per group)
+- `src/templates/app/components/group_cover_tile.html` (Group By tile: up to four of the group's covers)
 - `src/templates/app/components/media_grid_items.html`
 - `src/templates/app/components/media_settings_menu.html`
 - `src/templates/app/media_list.html`
@@ -1734,6 +1742,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/DeviceConnect.jsx`
 - `frontend/ui/FormSaveBar.jsx`
 - `frontend/ui/GlobalSearch.web.jsx`
+- `frontend/ui/ActivityTimeline.jsx`, `frontend/ui/mountWatchEvidence.js` (the Activity history sheet)
 - `frontend/ui/HistoryFeed.jsx`
 - `frontend/ui/HistoryFeed.native.jsx`
 - `frontend/ui/HistoryFeed.web.jsx`
@@ -2119,3 +2128,9 @@ Statistics streak rankings: `frontend/ui/StatisticsInsights.jsx` (`Streak`, `Str
 - `expo/app/components/AdaptivePresentationSheet.jsx`: Android editor layout (left title, footer text buttons).
 - 2026-12-22 `frontend/ui/controls/Navigation.jsx` (`ScrollRow`, `Tabs`): a row appears already at its selected item; only choosing another item animates. `frontend/settings/mountSettingsView.jsx` keeps the scroll positions of the page content it moves into the settings frame.
 - 2026-12-23, Pocket Casts listening sittings (#2519): no component changed. History rows use the existing time-range line, and the provider copy now says listening is checked every 15 minutes (`users/provider_ui.py` view model for the shared provider page; `users/components/provider_import.html` server fallback, text only). Web and Expo read the same data; no carve-out. Follow-up: the History grid merges an episode's sittings for a day into one card (server projection), and History List rows (web `_history_feed_entry`, Expo `HistoryScreen` and `historyTransportCore`) show each sitting's time range and minutes (`HistoryRow` lets a podcast date line wrap to two lines, on web and Expo). Grid cards for sittings count "N sessions" (web card model and `history_card.html`, Expo captions); "plays" stays for completions. Web checked in Chromium; iOS and Android not yet run.
+- 2026-12-24 `frontend/settings/mountSettingsView.jsx` (every Settings page): the same adapter also brings a selected tab back into its row when the row scrolled while the frame was mounting (web only; browser verified, iOS and Android not affected and not checked).
+
+
+## Toolbar system menu
+
+- `expo/app/surfaces/SystemToolbarMenu.js`, `expo/app/surfaces/SystemToolbarMenu.ios.js` (the menu `FilterBar` toolbar triggers open on iOS; `frontend/ui/FilterBar.jsx` takes it from `SystemMenuContext`, provided in `expo/App.js`).

@@ -80,7 +80,7 @@ GUESS_EPISODE_THRESHOLD = 0.6
 
 # Netflix's own country note, "The Office (U.S.)".  TMDB lists the bare title
 # and carries the country separately.
-_COUNTRY_NOTE_RE = re.compile(r"\s*\(([A-Z]\.?){2,3}\)$")
+_COUNTRY_NOTE_RE = re.compile(r"\(([A-Z]\.?){2,3}\)$")
 _COUNTRY_CODES = {"UK": "GB", "USA": "US"}
 
 # How many shows sharing earlier skips it takes before a new play of the show
@@ -199,7 +199,7 @@ class NetflixResolver(TraktMetadataResolverMixin):
                 break
         note = _COUNTRY_NOTE_RE.search(title)
         if not matches and note and media_type == MediaTypes.TV.value:
-            bare = title[: note.start()]
+            bare = title[: note.start()].rstrip()
             code = re.sub(r"[^A-Z]", "", note.group(0))
             code = _COUNTRY_CODES.get(code, code)
             matches = [

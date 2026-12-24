@@ -66,7 +66,7 @@
   --button-height: 2.25rem; --button-line: 1.25rem; --button-border: 1px;
   box-sizing: border-box; min-height: var(--button-height);
   width: 100%; padding: calc((var(--button-height) - var(--button-line)) / 2 - var(--button-border)) 1rem; border-radius: var(--button-radius, .375rem); border: 1px solid transparent;
-  background: var(--ui-action); color: white; cursor: pointer; font: inherit; font-size: .875rem; line-height: var(--button-line);
+  background: var(--button-action); color: var(--button-on-action); cursor: pointer; font: inherit; font-size: .875rem; line-height: var(--button-line);
   transition-property: background-color, border-color, color, box-shadow;
 }
 .ui-button-sm { --button-height: 2rem; font-size: .8125rem; }
@@ -77,17 +77,31 @@
   .ui-button::after { content: ''; position: absolute; inset: min(0px, (100% - 2.75rem) / 2) 0; }
 }
 /* Buttons keep one corner in every built-in theme (F-SHAPE); only a custom theme's radius changes it. */
-html.custom { --button-radius: var(--theme-radius); }
-a.ui-button { display: block; box-sizing: border-box; text-align: center; color: white; text-decoration: none; }
-a.ui-button:hover { color: white; text-decoration: none; }
+/* One set of button colours per theme (C-ACTION.2), mirrored for the apps in buttonTones.js. Only a theme changes
+   them. A custom palette sets only a few colours, so its buttons are mixed from those, never from leftover greys. */
+:root {
+  --button-action: var(--ui-action); --button-action-hover: var(--ui-action-hover); --button-on-action: #fff;
+  --button-surface: var(--color-surface-strong); --button-surface-border: var(--color-surface-border);
+  --button-quiet: var(--color-text-secondary); --button-quiet-border: var(--color-border); --button-link: var(--color-link);
+}
+/* These two link colours are too dim for a label on a card. */
+html:is(.nord, .gruvbox) { --button-link: color-mix(in srgb, var(--color-link) 65%, var(--color-text)); }
+html.custom {
+  --button-radius: var(--theme-radius);
+  --button-action: var(--color-accent); --button-action-hover: color-mix(in srgb, var(--color-accent) 85%, black); --button-on-action: var(--color-accent-contrast);
+  --button-surface: color-mix(in srgb, var(--color-surface) 88%, var(--color-text)); --button-surface-border: color-mix(in srgb, var(--color-surface) 75%, var(--color-text));
+  --button-quiet: var(--color-text); --button-quiet-border: var(--button-surface-border); --button-link: var(--color-accent);
+  --button-danger-text: color-mix(in srgb, #ef4444 50%, var(--color-text));
+}
+a.ui-button { display: block; box-sizing: border-box; text-align: center; text-decoration: none; }
+a.ui-button:hover { text-decoration: none; }
 .ui-file-picker { display: block; box-sizing: border-box; text-align: center; }
 .ui-file-picker:focus-within { outline: 2px solid var(--ui-control-focus); outline-offset: 2px; }
-.ui-button:hover:not(:disabled) { background: var(--ui-action-hover); }
+.ui-button:hover:not(:disabled) { background: var(--button-action-hover); }
 .ui-button:disabled { opacity: .5; cursor: not-allowed; }
 .ui-button:focus-visible { outline: 2px solid var(--ui-control-focus); outline-offset: 2px; }
-.ui-button.ui-button-secondary { background: var(--color-surface); color: var(--color-link); border-color: var(--color-surface-border); }
-.ui-button.ui-button-danger { background: transparent; color: var(--color-error-text); border-color: var(--color-surface-border); }
-.ui-button-secondary:hover:not(:disabled), .ui-button-danger:hover:not(:disabled) { background: var(--color-surface-hover); }
+.ui-button.ui-button-danger { background: transparent; color: var(--button-danger-text, var(--color-error-text)); border-color: var(--color-surface-border); }
+.ui-button-danger:hover:not(:disabled) { background: var(--color-surface-hover); }
 .ui-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; min-width: 0; }
 .ui-heading > .ui-button, .ui-heading > .ui-form { width: auto; }
 .ui-heading > .settings-chip { margin-left: auto; }
@@ -318,31 +332,32 @@ a.ui-badge[data-tone="genre"]:hover { background-color: var(--color-genre-badge-
 .ui-button.ui-button-flat:focus-visible { outline: revert; outline-offset: revert; }
 .ui-button.ui-button-auto { width: auto; }
 .ui-button.ui-button-small { font-size: 0.875rem; line-height: calc(1.25 / 0.875); }
-.ui-button.ui-button-tone-danger-solid { background: var(--color-red-600, oklch(57.7% 0.245 27.325)); }
+.ui-button.ui-button-tone-danger-solid { color: #fff; background: var(--color-red-600, oklch(57.7% 0.245 27.325)); }
 .ui-button.ui-button-tone-danger-solid:hover:not(:disabled) { background: var(--color-red-700, oklch(50.5% 0.213 27.518)); }
-.ui-button.ui-button-tone-danger-deep { background: var(--color-red-700, oklch(50.5% 0.213 27.518)); }
+.ui-button.ui-button-tone-danger-deep { color: #fff; background: var(--color-red-700, oklch(50.5% 0.213 27.518)); }
 .ui-button.ui-button-tone-danger-deep:hover:not(:disabled) { background: var(--color-red-800, oklch(44.4% 0.177 26.899)); }
-.ui-button.ui-button-tone-surface { background: var(--color-surface); color: var(--color-text); transition-property: transform, box-shadow, border-color, background-color; }
-.ui-button.ui-button-tone-surface:hover:not(:disabled) { background: var(--color-surface-strong); }
+.ui-button.ui-button-tone-surface, .ui-button.ui-button-secondary { background: var(--button-surface); color: var(--color-text); border-color: var(--button-surface-border); transition-property: transform, box-shadow, border-color, background-color; }
+.ui-button.ui-button-tone-surface:hover:not(:disabled), .ui-button.ui-button-secondary:hover:not(:disabled) { background: color-mix(in srgb, var(--button-surface) 88%, var(--color-text)); }
 /* A square icon trigger (menu buttons) sits on the stronger surface, as the native button does. */
 .ui-button.ui-button-icon-only { display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; min-height: 0; padding: 0; }
-.ui-button.ui-button-tone-surface.ui-button-icon-only { background: var(--color-surface-strong); border-color: var(--color-surface-muted); }
-.ui-button.ui-button-tone-surface.ui-button-icon-only:hover:not(:disabled) { background: var(--color-surface-muted); }
 /* The hand-written surface button was translucent in Glass and custom themes through its class name. */
-html:is(.glass, .custom) .ui-button.ui-button-tone-surface:not(:hover) { background: color-mix(in srgb, var(--color-surface) var(--theme-surface-opacity), transparent); backdrop-filter: blur(var(--theme-blur)) saturate(145%); -webkit-backdrop-filter: blur(var(--theme-blur)) saturate(145%); }
+html:is(.glass, .custom) .ui-button:is(.ui-button-tone-surface, .ui-button-secondary):not(:hover) { background: color-mix(in srgb, var(--button-surface) var(--theme-surface-opacity), transparent); backdrop-filter: blur(var(--theme-blur)) saturate(145%); -webkit-backdrop-filter: blur(var(--theme-blur)) saturate(145%); }
 /* Episode row actions: a round 2rem icon button whose colour says what is recorded (watched or collected,
    first play in progress, nothing yet). They replaced the hand-written pills of the server rows. */
 .ui-button.ui-button-icon-only.ui-button-tone-indigo, .ui-button.ui-button-icon-only.ui-button-tone-amber, .ui-button.ui-button-icon-only.ui-button-tone-gray { width: 2rem; height: 2rem; border-radius: 9999px; color: #fff; }
-.ui-button.ui-button-tone-indigo { background: var(--color-indigo-600, oklch(51.1% 0.262 276.966)); }
+.ui-button.ui-button-tone-indigo { color: #fff; background: var(--color-indigo-600, oklch(51.1% 0.262 276.966)); }
 .ui-button.ui-button-tone-indigo:hover:not(:disabled) { background: var(--color-indigo-700, oklch(45.7% 0.24 277.023)); }
-.ui-button.ui-button-tone-amber { background: var(--color-amber-600, oklch(66.6% 0.179 58.318)); }
+.ui-button.ui-button-tone-amber { color: #fff; background: var(--color-amber-600, oklch(66.6% 0.179 58.318)); }
 .ui-button.ui-button-tone-amber:hover:not(:disabled) { background: var(--color-amber-700, oklch(55.5% 0.163 48.4)); }
-.ui-button.ui-button-tone-gray { background: var(--color-gray-600, oklch(44.6% 0.03 256.802)); }
+.ui-button.ui-button-tone-gray { color: #fff; background: var(--color-gray-600, oklch(44.6% 0.03 256.802)); }
 .ui-button.ui-button-tone-gray:hover:not(:disabled) { background: var(--color-gray-500, oklch(55.1% 0.027 264.364)); }
-.ui-button.ui-button-tone-ghost { background: transparent; color: var(--color-text-secondary); border-color: var(--color-border); }
-.ui-button.ui-button-tone-ghost:hover:not(:disabled) { background: var(--color-surface-strong); }
-.ui-button.ui-button-tone-ghost-danger { background: transparent; color: var(--color-red-400, oklch(70.4% 0.191 22.216)); padding-inline: 0.5rem; }
-.ui-button.ui-button-tone-ghost-danger:hover:not(:disabled) { color: var(--color-red-300, oklch(80.8% 0.114 19.571)); background: color-mix(in oklab, var(--color-red-600, oklch(57.7% 0.245 27.325)) 20%, transparent); }
+.ui-button.ui-button-chip { border-color: transparent; }
+.ui-button.ui-button-tone-ghost { background: transparent; color: var(--button-quiet); border-color: var(--button-quiet-border); }
+.ui-button.ui-button-tone-text { background: transparent; color: var(--button-link); border-color: transparent; }
+.ui-button.ui-button-tone-text-quiet { background: transparent; color: var(--button-quiet); border-color: transparent; }
+.ui-button.ui-button-tone-ghost:hover:not(:disabled), .ui-button.ui-button-tone-text-quiet:hover:not(:disabled), .ui-button.ui-button-tone-text:hover:not(:disabled) { background: var(--button-surface); }
+.ui-button.ui-button-tone-ghost-danger { background: transparent; color: var(--button-danger-text, var(--color-error-text)); padding-inline: 0.5rem; }
+.ui-button.ui-button-tone-ghost-danger:hover:not(:disabled) { background: color-mix(in oklab, var(--color-red-600, oklch(57.7% 0.245 27.325)) 20%, transparent); }
 
 /* Focus indication is for keyboard users only. React Native Web's `focused`
    state is also true after a pointer click, which left rings on clicked

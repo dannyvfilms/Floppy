@@ -4,35 +4,16 @@ import { Chip } from '../settings/Chip';
 import { Button } from '../ui/Button';
 import { TextField } from '../ui/TextField';
 import { SearchIcon } from '../ui/Icon';
+import { themePalette } from '../ui/themePalette';
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  success: '#10b981',
-  warning: '#f59e0b',
-  danger: '#ef4444',
-  badgeBorder: '#52525b',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'success', 'warning', 'danger', 'badgeBorder', 'badgeBackground', 'badgeText',
+  'badgeHover',
+], {
   radius: 6,
   focusStyle: {},
-};
-
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-  focusStyle: {},
-};
+});
 
 const defaultLabels = {
   loginTitle: 'Sign in to your account',
@@ -129,12 +110,10 @@ export function SocialProviders({
   providers = [],
   busyProvider,
   palette = {},
-  buttonPalette = {},
   labels = {},
   onProvider,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const copy = { ...defaultLabels, ...labels };
   if (!providers.length) return null;
   return <View style={styles.section}>
@@ -150,7 +129,6 @@ export function SocialProviders({
         disabled={Boolean(busyProvider)}
         accessibilityLabel={provider.accessibilityLabel || `Continue with ${provider.label}`}
         onPress={() => onProvider?.(provider)}
-        palette={buttons}
       />)}
     </View>
     <Text style={[styles.help, { color: colors.textMuted }]}>Provider sign-in opens the secure browser session. Floppy never receives the provider password.</Text>
@@ -228,7 +206,6 @@ export function AuthEntrance({
   busy = false,
   busyProvider,
   palette = {},
-  buttonPalette = {},
   labels = {},
   onChange,
   onSubmit,
@@ -239,7 +216,6 @@ export function AuthEntrance({
   onHostOwn,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const copy = { ...defaultLabels, ...labels };
   const [useRecoveryCode, setUseRecoveryCode] = useState(false);
   const update = (name, value) => onChange?.(name, value);
@@ -314,7 +290,7 @@ export function AuthEntrance({
     </View>
     {error ? <Notice tone="error" title={copy.errorsTitle} palette={colors}>{error}</Notice> : null}
     <Button label={copy.continueToSignIn} tone="primary" size="lg" width="full"
-      busy={serverBusy} disabled={busy || serverBusy || !serverUrl.trim()} onPress={onContinueServer} palette={buttons} />
+      busy={serverBusy} disabled={busy || serverBusy || !serverUrl.trim()} onPress={onContinueServer} />
     </View> : <>
     {serverLocked ? null : <View style={styles.serverSummary}>
       <View style={styles.serverSummaryText}>
@@ -331,7 +307,7 @@ export function AuthEntrance({
     {redirectLabel ? <Notice tone="success" palette={colors}>
       <Text style={[styles.copy, { color: colors.textSecondary }]}>{copy.redirecting}</Text>
       <View style={styles.inlineAction}>
-        <Button label={redirectLabel || copy.continue} tone="primary" onPress={onContinue} palette={buttons} />
+        <Button label={redirectLabel || copy.continue} tone="primary" onPress={onContinue} />
       </View>
     </Notice> : null}
 
@@ -345,7 +321,7 @@ export function AuthEntrance({
         onChangeText={value => update('password', value)}
         onSubmitEditing={() => { if (!busy) submit(); }} />
       <Button label={busy ? busyLabel : copy.signIn} tone="primary" size="lg" width="full" icon={loginIcon}
-        busy={busy} disabled={busy} onPress={() => submit()} palette={buttons} />
+        busy={busy} disabled={busy} onPress={() => submit()} />
       {registrationEnabled
         ? <View style={styles.footerLink}>
           <Text style={[styles.copy, { color: colors.textMuted }]}>{firstRun ? copy.noAccountFirstRun : copy.noAccount}</Text>
@@ -374,9 +350,9 @@ export function AuthEntrance({
         onChangeText={value => update('password2', value)} />
       <View style={styles.actions}>
         <Button label={busy ? busyLabel : copy.createAccount} tone="primary" size="lg" width="full" busy={busy} disabled={busy}
-          onPress={() => submit({ setupAuthenticator: false })} palette={buttons} />
+          onPress={() => submit({ setupAuthenticator: false })} />
         <Button label={copy.createAccountWithAuthenticator} tone="surface" size="lg" width="full" disabled={busy}
-          onPress={() => submit({ setupAuthenticator: true })} palette={buttons} />
+          onPress={() => submit({ setupAuthenticator: true })} />
       </View>
       <View style={styles.footerLink}>
         <Text style={[styles.copy, { color: colors.textMuted }]}>{copy.alreadyAccount}</Text>
@@ -411,7 +387,7 @@ export function AuthEntrance({
       {useRecoveryCode ? <Text style={[styles.help, { color: colors.textMuted }]}>{copy.recoveryHelp}</Text> : null}
       <View style={styles.actions}>
         <Button label={busy ? busyLabel : copy.resetPassword} tone="primary" size="lg" width="full" busy={busy} disabled={busy}
-          onPress={() => submit({ useRecoveryCode })} palette={buttons} />
+          onPress={() => submit({ useRecoveryCode })} />
         <View style={styles.footerBlock}>
           <LinkButton label={copy.signInLink} onPress={() => onSwitchMode?.('login')} palette={colors} />
         </View>
@@ -419,8 +395,7 @@ export function AuthEntrance({
     </View> : null}
 
     {providers.length && (mode === 'login' || mode === 'signup') ? <SocialProviders
-      providers={providers} busyProvider={busyProvider} palette={colors}
-      buttonPalette={buttons} labels={copy} onProvider={onProvider} /> : null}
+      providers={providers} busyProvider={busyProvider} palette={colors} labels={copy} onProvider={onProvider} /> : null}
     </>}
     </View>
   </View>;

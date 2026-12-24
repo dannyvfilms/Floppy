@@ -68,6 +68,11 @@ if [ "${FLOPPY_TEST_FAST_DB:-}" = "1" ]; then
   echo "[test.sh] FLOPPY_TEST_FAST_DB=1: schema built from models, migrations NOT replayed." >&2
 fi
 
+# The React bundles are built, not committed. CI builds them where a job needs them.
+if [ -z "${CI:-}" ] && [ ! -f src/static/ui/settings-islands.js ]; then
+  scripts/build_ui.sh >&2 || echo "[test.sh] UI bundles not built; browser tests will fail." >&2
+fi
+
 # Reuse the migrated SQLite test database while every migration input is
 # unchanged (src/config/test_db_template.py). The runner prints one "[test-db]"
 # line saying whether it replayed or restored. On by default locally. In CI

@@ -6,6 +6,7 @@ import { mountRoot } from '../settings/root';
 import { CollectionView } from '../pages/CollectionView';
 import { MediaCard } from './MediaCard.web';
 import { rootStyle } from './rootStyle.web';
+import { theme } from './theme';
 
 const canvas = document.createElement('canvas');
 canvas.width = canvas.height = 1;
@@ -38,7 +39,7 @@ function readPalette() {
     textMuted: color('--color-text-muted', '#a1a1aa'),
     accent: color('--color-accent', '#6366f1'),
     accentStrong: color('--color-accent-strong', '#4f46e5'),
-    accentContrast: '#ffffff',
+    accentContrast: theme.onAccentStrong,
     link: color('--color-link', '#818cf8'),
     danger: color('--color-danger', '#ef4444'),
     warning: '#f59e0b',
@@ -52,7 +53,7 @@ function readPalette() {
       textMuted: color('--color-text-muted', '#a1a1aa'),
       border: color('--color-surface-border', '#3f3f46'),
       link: color('--color-link', '#818cf8'),
-      star: '#facc15',
+      star: theme.star,
       chipBackground: 'rgba(24, 24, 27, 0.92)',
       chipText: '#ffffff',
       placeholder: color('--color-surface-strong', '#3f3f46'),

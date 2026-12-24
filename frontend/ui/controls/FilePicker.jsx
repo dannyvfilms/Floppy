@@ -22,7 +22,6 @@ export function FilePicker({
   accept,
   multiple = false,
   disabled = false,
-  palette = {},
   pickFiles,
   onError,
   testID,
@@ -49,7 +48,7 @@ export function FilePicker({
 
   return <View style={styles.field} testID={testID}>
     <Button label={label} tone="surface" disabled={unavailable} busy={busy} onPress={choose}
-      accessibilityHint={hint} palette={palette} />
+      accessibilityHint={hint} />
   </View>;
 }
 

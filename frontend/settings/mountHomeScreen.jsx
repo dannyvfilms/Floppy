@@ -1,30 +1,22 @@
 import React, { useRef, useState } from 'react';
 import { mountRoot } from './root';
 import { HomeScreenEditor } from './HomeScreenEditor';
+import { themePalette } from '../ui/themePalette';
 
 // Browser adapter for the shared Home screen editor: theme colours, the list and
 // filter-field requests, and the Django form post
 // that has always saved this page.
-const palette = {
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  surfaceHover: 'var(--color-surface-hover)',
-  panel: 'var(--color-panel)',
+const palette = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'surfaceHover', 'panel', 'pageBackground', 'border', 'text',
+  'textSecondary', 'textMuted', 'editorBackground:sidebar', 'accent:link',
+], {
   rowBackground: 'var(--color-hover-dim)',
-  pageBackground: 'var(--color-page-bg)',
-  editorBackground: 'var(--color-sidebar)',
-  border: 'var(--color-surface-border)',
   strongBorder: 'var(--color-gray-600)',
   switchOff: 'var(--color-gray-600)',
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  accent: 'var(--color-link)',
   sectionIcon: 'var(--color-slate-300)',
   trashIcon: 'var(--color-gray-400)',
   radius: 'var(--theme-radius)',
-};
+});
 
 async function getJson(url, params) {
   const response = await fetch(`${url}?${new URLSearchParams(params)}`, { credentials: 'same-origin' });

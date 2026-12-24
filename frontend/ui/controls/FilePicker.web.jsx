@@ -1,10 +1,7 @@
 import React from 'react';
+import { themePalette } from '../themePalette';
 
-const defaultPalette = {
-  background: '#3f3f46',
-  text: '#fafafa',
-  border: '#52525b',
-};
+const defaultPalette = themePalette(['background:surfaceStrong', 'text', 'border']);
 
 /** Browser slot. Keeps a real hidden file input so form submission, browser
  * selection and file-change tests keep working; the wrapping label supplies the

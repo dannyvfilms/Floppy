@@ -237,7 +237,7 @@ function PlaysSheet({ group, startSearching, onClose, onDone, transport, renderS
     primaryPendingLabel={labels.adding} onPrimary={commit} primaryBusy={busy} primaryDisabled={!adding.length && !skipping.length}>
     {error ? <View style={styles.message}>
       <View style={styles.grow}><GroupNote tone="danger" palette={palette}>{error}</GroupNote></View>
-      {!preview && choice ? <Button tone="surface" label={labels.retry} palette={palette} onPress={() => pick(choice)} /> : null}
+      {!preview && choice ? <Button tone="surface" label={labels.retry} onPress={() => pick(choice)} /> : null}
     </View> : null}
     {searching ? <TitlePicker group={group} choice={choice} onPick={show => pick(show)} transport={transport} labels={labels} palette={palette} />
       : <View style={styles.chosen}>
@@ -247,7 +247,7 @@ function PlaysSheet({ group, startSearching, onClose, onDone, transport, renderS
             <Meta palette={palette}>{[choice.mediaType === 'movie' ? labels.movie : labels.tv, choice.year].filter(Boolean).join(' · ')}</Meta>
           </CardRow>
         </View>
-        <Button tone="surface" label={labels.change} palette={palette} onPress={() => setSearching(true)} />
+        <Button tone="surface" label={labels.change} onPress={() => setSearching(true)} />
       </View>}
     {!searching && !error && !(preview && rows) ? <View style={styles.loading} accessibilityLabel={labels.loading}>
       <Spinner size={24} color={palette.accent} />
@@ -297,7 +297,7 @@ function HistorySheet({ onClose, onRestored, transport, renderSheet, labels, pal
     {rows ? <RowGroup palette={palette}>
       {rows.length ? rows.map(row => <GroupedRow key={row.id} label={row.title} palette={palette}
         detail={[outcome(row), formatDay(row.watchedAt)].filter(Boolean).join(' · ')}>
-        {row.skipped ? <Button tone="surface" label={labels.restore} palette={palette}
+        {row.skipped ? <Button tone="surface" label={labels.restore}
           accessibilityLabel={`${labels.restore}: ${row.title}`} onPress={() => restore(row)} /> : null}
       </GroupedRow>) : <GroupedRow label={labels.historyEmpty} palette={palette} />}
     </RowGroup> : null}
@@ -368,7 +368,7 @@ export function NetflixTriage({ transport, labels: suppliedLabels, palette, rend
 
   if (!data) return failed ? <View style={styles.empty}>
     <GroupNote tone="danger" palette={palette}>{labels.failed}</GroupNote>
-    <Button tone="surface" label={labels.retry} palette={palette} onPress={load} />
+    <Button tone="surface" label={labels.retry} onPress={load} />
   </View> : <View style={styles.loading} accessibilityLabel={labels.loading}><Spinner size={24} color={palette.accent} /></View>;
 
   const { likely, needs } = splitGroups(data.groups);
@@ -384,7 +384,7 @@ export function NetflixTriage({ transport, labels: suppliedLabels, palette, rend
         {notice?.text ? <GroupNote tone={notice.tone} palette={palette}>{notice.text}</GroupNote>
           : <Meta palette={palette}>{data.total ? playsText(data.total, labels) : ' '}</Meta>}
       </View>
-      {notice?.undo ? <Button tone="surface" label={labels.undo} palette={palette} onPress={() => undo(notice.undo)} /> : null}
+      {notice?.undo ? <Button tone="surface" label={labels.undo} onPress={() => undo(notice.undo)} /> : null}
       <RowMenu label={labels.more} closeLabel={labels.close} palette={palette} actions={[
         data.total ? { label: labels.rematch, onPress: () => run(async () => { await transport.rematch(); return { text: labels.rematchQueued, tone: 'success' }; }) } : null,
         { label: labels.history, onPress: () => setHistory(true) },
@@ -397,7 +397,7 @@ export function NetflixTriage({ transport, labels: suppliedLabels, palette, rend
       <Meta palette={palette}>{labels.emptyDetail}</Meta>
     </View> : null}
     {likely.length ? <Section title={labels.likely} columns={columns} palette={palette}
-      accessory={<Button palette={palette} busy={Boolean(progress)}
+      accessory={<Button busy={Boolean(progress)}
         label={fill(labels.addAll, { count: ready.length })}
         pendingLabel={progress ? fill(labels.progress, progress) : undefined} onPress={() => add(ready)} />}>
       {entries(likely)}

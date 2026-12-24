@@ -93,7 +93,7 @@ Django apps live under `src/`. Paths below are repository-relative.
 | React UI (web) and Expo (native) | `frontend/` (shared components in `frontend/ui/`), `expo/` | `docs/architecture/ui-modernization.md`, `docs/ui/component-register.md` |
 | Management commands | `src/<app>/management/commands/`; reports keep their checks in a module the command calls (`src/app/preflight.py` for `floppy_preflight`, `src/app/data_invariants.py` for `check_data_invariants`) | `AGENTS.md` (Testing) |
 | Tests | `src/<app>/tests/`; repository scripts' tests in `scripts/tests/` | `docs/architecture/test-suite-cost.md` |
-| Merge train (keeps approved PRs up to date) | `scripts/merge_train.py` (planning), `scripts/merge_train_ui.py` (UI bundle rebuild and publication), `.github/workflows/merge-train.yml`, `.github/workflows/pr-signal.yml` (wakes the train on PR changes) | `docs/architecture/merge-train-throughput.md` |
+| Merge train (keeps approved PRs up to date) | `scripts/merge_train.py` (planning), `scripts/merge_train_groups.py` (optional, tests several PRs as one commit), `scripts/merge_train_ui.py` (UI bundle rebuild and publication), `.github/workflows/merge-train.yml`, `.github/workflows/pr-signal.yml` (wakes the train on PR changes) | `docs/architecture/merge-train-throughput.md` |
 
 ### Names that do not explain themselves
 
@@ -249,6 +249,8 @@ See `docs/deployment-bundled.md`.
 | A user-defined rating scale (named criteria, ranges, weight tiers) and how an entry's criteria become its 0-10 score | `src/users/rating_scales.py` (rules, saving, API payloads); models in `src/users/rating_scale_models.py`; tests `users.tests.test_rating_scales`; UI rules in `frontend/ui/ratingScaleModel.js` | `docs/architecture/rating-sync.md` (final score only leaves Floppy) |
 | A shared UI component | `frontend/ui/` | `docs/architecture/ui-modernization.md`; register it in `docs/ui/component-register.md` |
 | How tall a shared button is, and its touch target | `frontend/ui/buttonSize.js` (web), `frontend/ui/buttonSize.native.js` (iOS and Android), `frontend/ui/controls.css` (draws the web sizes); test `scripts/buttonSize.test.mjs` | C-ACTION.2 in `docs/architecture/ui-design-components.md` |
+| The colours of a shared button | `frontend/ui/buttonTones.js` (iOS and Android, connected to the theme by `expo/app/theme.js`), `frontend/ui/controls.css` (web); test `scripts/buttonTones.test.mjs` | C-ACTION.2 in `docs/architecture/ui-design-components.md` |
+| The colours shared components use | `frontend/ui/themeTokens.js` (the dark theme, shared with `expo/app/themeState.js`), `frontend/ui/theme.js` (apps), `frontend/ui/theme.web.js` (web), `frontend/ui/themePalette.js` (a component names the theme colours it uses); test `scripts/themeSource.test.mjs` | `docs/architecture/theming.md` |
 | Browser-only input behaviour on every page (keyboard shortcut, game controller) | A plain script in `src/static/js/`, loaded from `src/templates/base.html`, with a `scripts/*.test.mjs` for its pure logic | `src/static/js/gamepadNavigation.js`; listed in `docs/ui/component-register.md` (SEARCH) |
 | A test | `src/<app>/tests/test_<subject>.py` | Tag benchmarks and browser tests `slow`: `AGENTS.md`, Testing |
 

@@ -536,8 +536,11 @@ current 24-radius native grouped container is the iOS 26 large-inset look; keep 
 | Variant | Tone | Visual | Use | Limit |
 | --- | --- | --- | --- | --- |
 | Primary | `primary` | `accentStrong` fill, `onAccentStrong` label | The one commit of a decision (Save, Track, Add) | One per view or sheet |
-| Secondary | `surface` | `surfaceStrong` fill, `text` label; Android: outlined (1 px outline, pill) | Alternatives to the primary (Cancel in web footers, Edit) | Up to 2 beside a primary |
-| Tertiary / text | `text` (proposed) | No fill, accent label; web: label + hover fill | Low-stakes actions, "See all", "Clear" | Any |
+| Secondary | `surface` | `surfaceStrong` fill, `text` label, `surfaceBorder` edge | Alternatives to the primary (Cancel in web footers, Edit) | Up to 2 beside a primary |
+| Chosen value | `surface` with `chip` | The platform's neutral fill (iOS: system tertiary fill; elsewhere `surfaceStrong`), no edge | A date or time in a row that opens its picker | Any |
+| Quiet footer | `ghost` | No fill, `textSecondary` label, `border` edge | Cancel beside a full-width primary | One per footer |
+| Tertiary / text | `text` | No fill, no edge, `link` label; hover fill | Low-stakes actions, "See all", "Clear", a sheet's Back, the primary in an Android sheet footer | Any |
+| Quiet text | `text-quiet` | No fill, no edge, `textSecondary` label; hover fill | A sheet's Cancel, so the primary beside it stands out | One per sheet |
 | Destructive | `danger-solid` | Danger fill, white label | Only the confirm button inside a confirmation | Never a page's resting primary |
 | Destructive quiet | `ghost-danger` | Danger label, no fill | Delete/Remove entry points that open a confirmation | Separated from other actions by ≥ 16 or a divider |
 | Icon-only | IconButton | See C-ACTION.4 | Toolbars, cards | Must have a label |
@@ -550,6 +553,12 @@ The shared `Button` sets all of this: `buttonSize.native.js` and `buttonSize.js`
 numbers, `controls.css` draws the web ones, and `scripts/buttonSize.test.mjs` fails if they
 drift or another rule resizes a button. A button that names no size is 36 high everywhere.
 Screens choose a `size`, never a height or padding.
+
+The shared `Button` also owns every tone's colours. `buttonTones.js` holds them for the apps and
+`controls.css` for the web, both read from the theme, and `scripts/buttonTones.test.mjs` fails if a
+screen passes `Button` a palette, style or unknown tone, or if a tone is below 4.5:1 in a built-in
+theme. Primary is indigo in every built-in theme. A custom palette paints it with its own accent and
+"Text on accent" colours, and mixes the other tones from its surface and text.
 
 **C-ACTION.3 Anatomy.** `[icon 16–20] 8 [label]`, centred; padding 10–16 horizontal.
 Pending: keep width (measure or `minWidth`), replace the icon with a spinner of the
@@ -642,6 +651,7 @@ between every item. Width: max(trigger width, 200), max 320.
 - Choose: info, navigation, value, switch, editable, management or expandable row (C-ROW.4).
 - Must: one heading per group. No section title sits over a group label; explanation is a footer under the group.
 - Must: rows are separated by dividers, and a group with nothing in it says so in a row ("No additional settings"), not in a subtitle.
+- Must: a row's subtitle (`detail`) is written to fit one line on a phone at the default text size: about 25 characters beside a value, 45 without one. Never stack facts as lines or clip the text to make it fit (C-ROW.5).
 - Must: explanatory text under a heading, group or row is one line on a phone (about 44 characters, filled-in names and dates included). Longer text needs the maintainer's approval; approved text is cut to two lines with "More".
 - Must: all labels in a group start on the same x; the whole row is the target of a switch or navigation row.
 - Must: no card inside a group.
@@ -667,7 +677,7 @@ standalone fact (just text).
  group label (groupLabel role)                         ← 8 below
 ┌──────────────────────────────────────────────────────┐
 │ [lead 24] 12 Primary label                  value  ›  │  ← single line
-│           secondary line (optional)                   │
+│           subtitle (optional, one line)               │
 ├──────────────────────────────────────────────────────┤  ← divider (inset to text on iOS)
 │ [lead 24] 12 Label                          [switch]  │
 └──────────────────────────────────────────────────────┘
@@ -706,6 +716,11 @@ field above or below the group, not a row.
 **C-ROW.5 Multiline.** Labels wrap; the trailing value wraps under the label when the
 label needs more than 60 % of the width. Leading and trailing items align to the
 first line when the row has more than one line.
+
+A subtitle is one line because of its wording. Drop what the label, the value or the
+group heading already says, or move further facts into their own rows or an expandable
+row. It may still wrap for text a person typed, a longer translation or a larger text
+size. Two lines of explanation belong in the group footer, not under a label.
 
 **C-ROW.6 Pick-and-confirm sheets.** A sheet that picks items and shows what will happen
 (merge, move, replace) is built from rows, not paragraphs:
