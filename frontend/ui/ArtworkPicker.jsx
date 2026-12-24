@@ -10,22 +10,15 @@ import {
 } from 'react-native';
 import { Button } from './Button';
 import { Spinner } from './Spinner';
+import { themePalette } from './themePalette';
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'accent',
+  'accentStrong', 'accentText', 'danger',
+], {
   radius: 8,
   radiusSmall: 6,
-};
+});
 
 const defaultLabels = {
   choose: 'Choose an image',

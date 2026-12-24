@@ -10,13 +10,27 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Docker Hub sometimes refuses a download with "429 Too Many Requests", so wait and ask again.
+image="postgres:16-alpine"
+if ! sudo docker image inspect "$image" >/dev/null 2>&1; then
+  for wait_seconds in 10 30 60 0; do
+    if sudo docker pull --quiet "$image" >/dev/null; then break; fi
+    if [ "$wait_seconds" = 0 ]; then
+      echo "Could not download $image after 4 tries." >&2
+      exit 1
+    fi
+    echo "Could not download $image. Trying again in ${wait_seconds}s." >&2
+    sleep "$wait_seconds"
+  done
+fi
+
 # The database is deleted after the run, so it need not survive a crash.
 sudo docker run --detach --name "$container_name" \
   --publish "127.0.0.1:${postgres_test_port}:5432" \
   --env POSTGRES_DB=floppy_test \
   --env POSTGRES_USER=floppy_test \
   --env POSTGRES_PASSWORD=floppy_test \
-  postgres:16-alpine \
+  "$image" \
   -c fsync=off -c synchronous_commit=off -c full_page_writes=off >/dev/null
 
 until sudo docker exec "$container_name" pg_isready -U floppy_test -d floppy_test >/dev/null 2>&1; do

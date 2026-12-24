@@ -3,23 +3,17 @@ import { View } from 'react-native';
 import { mountRoot } from '../settings/root';
 import { CopyField } from './CopyField';
 import { copyText } from './clipboard.web';
+import { themePalette } from './themePalette';
 
-const palette = {
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  border: 'var(--color-surface-border)',
-  success: 'var(--color-status-clean)',
-  danger: 'var(--color-error-text)',
-  link: 'var(--color-link)',
+const palette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'success',
+  'danger', 'link',
+], {
   // The server control's check is Tailwind `text-emerald-400`.
   copiedIcon: 'var(--color-emerald-400, #34d399)',
   radius: 8,
   focusStyle: {},
-};
+});
 
 // Moves the server-rendered input into the field, like the settings page's
 // ServerContent: the credential stays in that DOM node and never enters props.

@@ -12,30 +12,15 @@ import {
   submitNativeForm,
   formRequest,
 } from './transport.web';
+import { themePalette } from '../ui/themePalette';
 
-const palette = {
-  background: 'var(--color-surface)',
-  surface: 'var(--color-surface)',
-  page: 'var(--color-page-bg)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  border: 'var(--color-surface-border)',
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  link: 'var(--color-link)',
-  accent: 'var(--color-accent)',
-  accentStrong: 'var(--color-accent)',
-  accentText: 'var(--color-accent-contrast)',
-  danger: 'var(--color-error-text)',
-  success: 'var(--color-status-clean)',
-  warning: 'var(--color-warning-text)',
-  focus: 'var(--color-accent)',
+const palette = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted', 'link',
+  'accent', 'accentText', 'danger', 'success', 'warning', 'focus', 'badgeBorder', 'badgeBackground',
+  'badgeText', 'badgeHover', 'background:surface', 'page:background', 'accentStrong:accent',
+  'warningBadgeText:warning',
+], {
   radius: 'var(--theme-radius, .5rem)',
-  badgeBorder: 'var(--color-surface-border)',
-  badgeBackground: 'var(--color-surface-strong)',
-  badgeText: 'var(--color-text-secondary)',
-  badgeHover: 'var(--color-surface-hover)',
   fontFamily: 'inherit',
   interactiveStyle: {
     cursor: 'pointer', textDecorationLine: 'none',
@@ -51,8 +36,7 @@ const palette = {
   warningBackground: 'rgba(245, 158, 11, .1)',
   warningBadgeBorder: 'rgba(245, 158, 11, .4)',
   warningBadgeBackground: 'rgba(245, 158, 11, .2)',
-  warningBadgeText: 'var(--color-warning-text)',
-};
+});
 
 function draftFromFallback(host, model) {
   // Preserve edits made to the fallback while the lazy module was loading.

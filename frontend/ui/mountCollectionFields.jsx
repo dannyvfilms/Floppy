@@ -5,24 +5,14 @@ import {
   CollectionFieldManager,
   CollectionFieldValueInputs,
 } from './CollectionCustomFields';
+import { themePalette } from './themePalette';
 
-const palette = {
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  border: 'var(--color-surface-border)',
-  accent: 'var(--color-accent)',
-  accentStrong: 'var(--color-accent-strong)',
-  accentContrast: 'var(--color-accent-contrast)',
-  danger: 'var(--color-error-text)',
-  success: 'var(--color-status-clean)',
-  warning: 'var(--color-warning-text)',
-  overlay: 'rgba(0, 0, 0, 0.55)',
+const palette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'accent',
+  'accentStrong', 'accentContrast', 'danger', 'success', 'warning', 'overlay',
+], {
   focusStyle: {},
-};
+});
 
 function csrfToken() {
   const input = document.querySelector('input[name=csrfmiddlewaretoken]');

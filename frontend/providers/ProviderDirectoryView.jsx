@@ -6,34 +6,16 @@ import { GroupedRow, GroupSurface, RowGroup } from '../ui/GroupedRows';
 import { StatusMark } from '../ui/controls/Catalog';
 import { IconButton } from '../ui/IconButton';
 import { FilterDropdown } from '../ui/controls/Menu';
+import { themePalette } from '../ui/themePalette';
 
-const DEFAULT_PALETTE = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
-  success: '#10b981',
-  warning: '#f59e0b',
-  card: '#27272a',
-  cardHovered: '#3f3f46',
-  cardPressed: '#3f3f46',
-  focus: '#818cf8',
-  statusNeutral: '#a1a1aa',
-  statusSuccess: '#10b981',
-  statusWarning: '#f59e0b',
+const DEFAULT_PALETTE = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'accentText', 'danger', 'success', 'warning', 'card', 'cardPressed',
+  'focus', 'link', 'statusNeutral', 'statusSuccess', 'statusWarning',
+], {
   attention: '#fbbf24',
-  pin: '#a1a1aa',
-  pinActive: '#818cf8',
   radius: 6,
-};
+});
 
 const DEFAULT_LABELS = {
   setup: 'Run guided setup',
@@ -221,8 +203,8 @@ export function ProviderDirectoryView({
       accessory={canPin ? <IconButton glyph={item.pinned ? '★' : '☆'} toggled={Boolean(item.pinned)}
         label={item.pinned ? (item.unpinLabel || copy.unpin) : (item.pinLabel || copy.pin)}
         disabled={Boolean(pinPending)} dimmed={Boolean(pinPending)} onPress={() => togglePin(item)}
-        palette={{ surface: 'transparent', surfaceHover: colors.cardHovered,
-          text: item.pinned ? colors.pinActive : colors.pin }} /> : null}>
+        palette={{ surface: 'transparent', surfaceHover: colors.surfaceStrong,
+          text: item.pinned ? colors.link : colors.textMuted }} /> : null}>
       {/* A child, not `after`: status marks line up at the row's end. */}
       {item.attention || item.status ? <StatusMark status={item.status} attention={item.attention} palette={colors} /> : null}
     </GroupedRow>;

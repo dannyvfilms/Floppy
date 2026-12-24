@@ -6,26 +6,13 @@ import { FeatureList, MediaIcon } from '../ui/controls/FeatureList';
 import { Chip } from '../settings/Chip';
 import { GroupBody, GroupedSelectRow, GroupedRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
 import { isLightTheme, toneText } from '../settings/statusTones';
+import { themePalette } from '../ui/themePalette';
 
-const DEFAULT_PALETTE = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
-  success: '#10b981',
-  warning: '#f59e0b',
-  badgeBorder: '#3f3f46',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
+const DEFAULT_PALETTE = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'accentText', 'danger', 'success', 'warning', 'badgeBorder', 'badgeBackground',
+  'badgeText', 'badgeHover',
+], {
   infoBorder: 'rgba(99, 102, 241, 0.3)',
   infoBackground: 'rgba(99, 102, 241, 0.1)',
   infoBadgeBorder: 'rgba(99, 102, 241, 0.3)',
@@ -35,7 +22,7 @@ const DEFAULT_PALETTE = {
   warningBadgeBorder: 'rgba(245, 158, 11, 0.4)',
   warningBadgeBackground: 'rgba(245, 158, 11, 0.2)',
   radius: 18,
-};
+});
 
 function chipPalette(colors, tone) {
   if (tone === 'success') {
