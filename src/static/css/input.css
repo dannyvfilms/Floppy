@@ -5282,4 +5282,9 @@ html[data-viewport-inset] {
     width: clamp(210px, calc(25% - 10px), 250px);
     flex: none;
   }
+
+  /* The sidebar no longer shrinks, so the content column must, whatever its rails hold. */
+  .detail-secondary-layout > :not(.detail-secondary-sidebar) {
+    min-width: 0;
+  }
 }
