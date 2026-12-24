@@ -2,13 +2,14 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from app import history_cache
 from app.models import Item, MediaTypes, Movie, Sources, Status
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class HistoryOldDayInvalidationTests(TestCase):
     """A row that moves to another day must drop the day it left from History."""
 

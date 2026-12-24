@@ -1,7 +1,7 @@
 {% load i18n %}
 <div class="relative shrink-0 mr-2" x-data="{ menu: false, menuStyle: '' }" @click.outside="menu = false" @keydown.escape.window="menu = false" @scroll.window.capture="menu = false" @resize.window="menu = false">
   <button type="button"
-          class="p-1 rounded-md text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-hover-dim)] cursor-pointer pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus:opacity-100"
+          class="p-1 ui-corner text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-hover-dim)] cursor-pointer pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus:opacity-100"
           :class="menu && 'pointer-fine:opacity-100'"
           :aria-expanded="menu.toString()"
           aria-label="{% translate 'Navigation options' %}"

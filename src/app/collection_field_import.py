@@ -8,6 +8,10 @@ same row even after the user renames or moves it.
 
 Two rules shape everything here:
 
+A column that has a stable identity in its source (a CLZ user-defined field's
+uuid) is mapped under that identity rather than its name, and never shares a
+destination with another column of the same export.
+
 * nothing is silently lost. A value that cannot live in the resolved field's
   type is preserved verbatim in a source-qualified text companion field and
   reported as a conflict.
@@ -83,7 +87,7 @@ def normalize_source_key(key):
     return normalized or "column"
 
 
-def _stable_suffix(text):
+def stable_suffix(text):
     """Return a short deterministic suffix used to disambiguate labels."""
     return blake2s(text.encode("utf-8"), digest_size=3).hexdigest()
 
@@ -209,6 +213,12 @@ class ImportColumn:
     label: str
     values: list
     media_types: list
+    # The source's own stable id for this column. It must contain ":", which a
+    # normalized column name never does.
+    identity: str = ""
+    # With an identity: the column's name, when it alone has that name, so a
+    # mapping saved under the name can be taken over.
+    name: str = ""
 
 
 @dataclass
@@ -234,6 +244,7 @@ class ResolverReport:
     created_fields: list = dataclass_field(default_factory=list)
     reused_fields: list = dataclass_field(default_factory=list)
     conflicts: list = dataclass_field(default_factory=list)
+    notes: list = dataclass_field(default_factory=list)
 
     def messages(self):
         """Return deduplicated human-readable lines for the import summary."""
@@ -248,6 +259,7 @@ class ResolverReport:
                 f"Reused {len(self.reused_fields)} existing collection field(s): "
                 + ", ".join(sorted(self.reused_fields)),
             )
+        lines.extend(self.notes)
         lines.extend(str(conflict) for conflict in self.conflicts)
         return list(dict.fromkeys(lines))
 
@@ -263,6 +275,11 @@ class ImportedFieldResolver:
         self.report = ResolverReport()
         self._by_key = {}
         self._fallback_by_key = {}
+        self._columns = {}
+        # Field ids taken during this run: all of them, and those held by a
+        # column with an identity.
+        self._claimed = set()
+        self._identity_claimed = set()
         self._group = None
 
     # -- schema ---------------------------------------------------------
@@ -275,7 +292,17 @@ class ImportedFieldResolver:
         with duplicate definitions.
         """
         with transaction.atomic():
+            # Saved identities claim their fields first, then plain names, so
+            # the outcome does not depend on the order of the columns.
             for column in columns:
+                mapping = column.identity and self._mapping(column.identity)
+                if mapping:
+                    self._claim(mapping.field, identity=True)
+            for column in sorted(
+                columns,
+                key=lambda column: (bool(column.identity), column.identity),
+            ):
+                self._columns[column.key] = column
                 self._by_key[column.key] = self._resolve_column(column)
         return self._by_key
 
@@ -301,31 +328,67 @@ class ImportedFieldResolver:
             )
         return self._group
 
-    def _resolve_column(self, column):
-        """Return the CollectionField that *column* should be written to."""
-        source_key = normalize_source_key(column.key)
-
-        mapping = (
+    def _mapping(self, source_key):
+        """Return the saved mapping for *source_key*, if any."""
+        return (
             CollectionFieldSource.objects.select_related("field")
             .filter(user=self.user, source=self.source, source_key=source_key)
             .first()
         )
-        if mapping:
-            self._widen_media_types(mapping.field, column.media_types)
-            self.report.reused_fields.append(mapping.field.label)
-            return mapping.field
+
+    def _claim(self, field, *, identity):
+        """Record that a column of this run writes to *field*."""
+        self._claimed.add(field.id)
+        if identity:
+            self._identity_claimed.add(field.id)
+
+    def _is_free(self, field, column):
+        """Return whether *column* may take *field* without sharing it."""
+        if not column.identity:
+            return field.id not in self._identity_claimed
+        return field.id not in self._claimed and not (
+            CollectionFieldSource.objects.filter(
+                user=self.user,
+                source=self.source,
+                field=field,
+                source_key__contains=":",
+            ).exists()
+        )
+
+    def _resolve_column(self, column):
+        """Return the CollectionField that *column* should be written to."""
+        source_key = column.identity or normalize_source_key(column.key)
+        name_key = normalize_source_key(column.name) if column.name else ""
+
+        mapping = self._mapping(source_key)
+        # A saved identity is final. A saved name can since have been taken by
+        # a column with an identity, and then no longer belongs to this one.
+        if mapping and (column.identity or self._is_free(mapping.field, column)):
+            return self._reuse(mapping.field, column)
+
+        previous = self._mapping(name_key) if name_key else None
+        if previous and self._is_free(previous.field, column):
+            # Saved under the name by an earlier version or a CSV export: keep
+            # the field and its provenance.
+            self._record_mapping(
+                source_key,
+                column,
+                previous.field,
+                created=previous.created_field,
+                previous=previous,
+            )
+            return self._reuse(previous.field, column)
 
         field_type, options = infer_field_type(column.values)
-        existing = self._match_by_label(column.label)
+        existing = self._match_by_label(column)
         if existing:
-            self._widen_media_types(existing, column.media_types)
             self._record_mapping(source_key, column, existing, created=False)
-            self.report.reused_fields.append(existing.label)
-            return existing
+            self._record_name(name_key, column, existing, created=False)
+            return self._reuse(existing, column)
 
         created = CollectionField.objects.create(
             group=self._get_group(),
-            label=self._unique_label(column.label),
+            label=self._unique_label(column.label, column.identity),
             field_type=field_type,
             options=options,
             media_types=list(column.media_types),
@@ -333,8 +396,15 @@ class ImportedFieldResolver:
                 group__user=self.user,
             ).count(),
         )
+        self._claim(created, identity=bool(column.identity))
         self._record_mapping(source_key, column, created, created=True)
+        self._record_name(name_key, column, created, created=True)
         self.report.created_fields.append(created.label)
+        if column.identity and created.label != _truncate_label(column.label.strip()):
+            self.report.notes.append(
+                f"'{column.label}' is already another field, so these values "
+                f"went to '{created.label}'.",
+            )
         logger.info(
             "Created collection field %r for %s column %r",
             created.label,
@@ -343,17 +413,27 @@ class ImportedFieldResolver:
         )
         return created
 
-    def _match_by_label(self, label):
-        """Return an existing field whose label normalizes to the same key."""
-        target = normalize_label(label)
+    def _reuse(self, field, column):
+        """Claim and report an existing *field* for *column*."""
+        self._claim(field, identity=bool(column.identity))
+        self._widen_media_types(field, column.media_types)
+        self.report.reused_fields.append(field.label)
+        return field
+
+    def _match_by_label(self, column):
+        """Return a free field whose label normalizes to the column's."""
+        target = normalize_label(column.label)
         if not target:
             return None
         for candidate in CollectionField.objects.filter(group__user=self.user):
-            if normalize_label(candidate.label) == target:
+            if normalize_label(candidate.label) == target and self._is_free(
+                candidate,
+                column,
+            ):
                 return candidate
         return None
 
-    def _unique_label(self, label):
+    def _unique_label(self, label, identity=""):
         """Return a label that no existing field of this user already uses."""
         base = _truncate_label(str(label or "").strip() or "Imported field")
         taken = {
@@ -362,12 +442,14 @@ class ImportedFieldResolver:
                 group__user=self.user,
             ).values_list("label", flat=True)
         }
-        if normalize_label(base) not in taken:
-            return base
+        candidate = base
         # Deterministic rather than a counter, so a re-run of the same import
         # against the same clash produces the same label.
-        suffix = f" ({_stable_suffix(f'{self.source}:{label}')})"
-        return _truncate_label(base, suffix)
+        seed = identity or f"{self.source}:{label}"
+        while normalize_label(candidate) in taken:
+            candidate = _truncate_label(base, f" ({stable_suffix(seed)})")
+            seed = f"{seed}+"
+        return candidate
 
     def _widen_media_types(self, field, media_types):
         """Add any missing media types so the field renders for this import."""
@@ -381,7 +463,20 @@ class ImportedFieldResolver:
         field.media_types = [*field.media_types, *missing]
         field.save(update_fields=["media_types", "updated_at"])
 
-    def _record_mapping(self, source_key, column, field, *, created):
+    def _record_name(self, name_key, column, field, *, created):
+        """Also map the name, so a CSV export of the column finds the field."""
+        if name_key and not self._mapping(name_key):
+            self._record_mapping(name_key, column, field, created=created)
+
+    def _record_mapping(
+        self,
+        source_key,
+        column,
+        field,
+        *,
+        created,
+        previous=None,
+    ):
         """Persist the source-column-to-field mapping and its provenance."""
         CollectionFieldSource.objects.update_or_create(
             user=self.user,
@@ -391,7 +486,9 @@ class ImportedFieldResolver:
                 "source_label": str(column.label or "")[:MAX_SOURCE_KEY_LENGTH],
                 "field": field,
                 "created_field": created,
-                "created_by_import_run": self.import_run,
+                "created_by_import_run": previous.created_by_import_run
+                if previous
+                else self.import_run,
             },
         )
 
@@ -420,9 +517,10 @@ class ImportedFieldResolver:
                 continue
             fallback = self._fallback_field(key, field, media_type)
             values[str(fallback.id)] = _clean(raw)
+            column = self._columns.get(key)
             self.report.conflicts.append(
                 FieldConflict(
-                    source_label=key,
+                    source_label=column.label if column and column.identity else key,
                     field_label=field.label,
                     value=_clean(raw),
                 ),
@@ -462,12 +560,16 @@ class ImportedFieldResolver:
             self._widen_media_types(cached, [media_type])
             return cached
 
+        source = self._columns.get(key)
         column = ImportColumn(
             key=f"{key}::text",
-            label=_truncate_label(f"{field.label} ({self.source})"),
+            label=_truncate_label(field.label, f" ({self.source})"),
             values=[],
             media_types=[media_type],
         )
+        if source and source.identity:
+            column.identity = f"{source.identity}:text"
+            column.name = f"{source.name}::text" if source.name else ""
         with transaction.atomic():
             fallback = self._resolve_column(column)
         self._fallback_by_key[key] = fallback

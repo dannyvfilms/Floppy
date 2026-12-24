@@ -1,13 +1,18 @@
 import React from 'react';
 import { Icon } from './Icon';
+import { Spinner } from './Spinner';
 
-function buttonClasses({ tone, small, auto, flat, danger, secondary }) {
+// Top alignment keeps an icon or spinner from stretching the line, and so the button.
+const contentRow = { display: 'inline-flex', alignItems: 'center', gap: '0.375em', verticalAlign: 'top' };
+
+function buttonClasses({ tone, size, small, auto, flat, danger, secondary }) {
   let classes = 'ui-button';
   if (flat) classes += ' ui-button-flat';
   if (danger) classes += ' ui-button-danger';
   if (secondary) classes += ' ui-button-secondary';
   if (tone) classes += ` ui-button-tone-${tone}`;
   if (small) classes += ' ui-button-small';
+  if (size === 'sm' || size === 'lg') classes += ` ui-button-${size}`;
   if (auto) classes += ' ui-button-auto';
   return classes;
 }
@@ -31,25 +36,37 @@ export function Button({
   attrs = {},
   onPress,
   busy = false,
+  pendingLabel,
   width,
   size,
   accessibilityLabel,
   palette,
   icon,
+  expanded,
+  iconOnly = false,
+  paddingX,
   ...props
 }) {
   const shared = width !== undefined || size !== undefined || onPress !== undefined || busy;
   const className = buttonClasses({
     tone,
-    small: shared ? size !== 'base' : small,
+    size,
+    small: !shared && small,
     auto: shared ? width !== 'full' : auto,
     flat,
     danger,
     secondary,
   });
   const content = children ?? label;
-  const shown = busy && typeof content === 'string' ? '…' : content;
-  const body = icon ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375em' }}>
+  const classes = iconOnly ? `${className} ui-button-icon-only` : className;
+  // Pending keeps the resting label (or an explicit pending label) beside a
+  // spinner; the accessible name below stays the resting label.
+  const shown = busy && typeof pendingLabel === 'string' ? pendingLabel : content;
+  const spinnerColor = ['primary', 'danger-solid', 'danger-deep'].includes(tone) ? '#ffffff' : 'currentColor';
+  const body = busy ? <span style={contentRow}>
+    <Spinner size={size === 'sm' ? 12 : 14} color={spinnerColor} />
+    {shown}
+  </span> : icon ? <span style={contentRow}>
     <span style={{ display: 'inline-flex', fontSize: '1em' }}><Icon spec={icon} /></span>
     {shown}
   </span> : shown;
@@ -57,19 +74,40 @@ export function Button({
   const { onClick: _legacyClick, ...rest } = props;
   const sharedStyle = shared
     ? {
-      ...(tone === 'surface' ? { borderColor: 'var(--color-surface-border)' } : {}),
-      ...(palette?.radius ? { borderRadius: palette.radius } : {}),
+      ...(tone === 'surface' && !iconOnly ? { borderColor: 'var(--color-surface-border)' } : {}),
+      // The button owns its corner (F-SHAPE); a screen's palette only rounds an icon-only control into a circle.
+      ...(iconOnly ? (palette?.radius ? { borderRadius: palette.radius } : {}) : { borderRadius: 'var(--button-radius, 6px)' }),
+      ...(paddingX === undefined ? {} : { paddingInline: paddingX }),
+      // A surface tone object fills the button with its own colour, as on native.
+      ...(tone === 'surface' && palette?.surface?.background
+        ? { background: palette.surface.background, borderColor: palette.surface.border, color: palette.surface.text } : {}),
+      // A palette's own ghost tokens win over the stylesheet's bordered ghost, as they do on native.
+      ...(tone === 'ghost' && palette?.ghost?.border ? { borderColor: palette.ghost.border } : {}),
+      ...(tone === 'ghost' && palette?.ghost?.text ? { color: palette.ghost.text } : {}),
     }
     : undefined;
   const common = {
-    className,
+    className: classes,
     style: sharedStyle,
-    'aria-label': accessibilityLabel,
+    'aria-label': accessibilityLabel || (busy && typeof content === 'string' ? content : undefined),
     'aria-busy': busy || undefined,
+    'aria-expanded': expanded,
     onClick,
     ...attrs,
     ...rest,
   };
+  // The spinner is visual feedback. Keep the full name available to screen readers.
+  if (busy) {
+    common['aria-busy'] = true;
+    common['aria-label'] ??= typeof content === 'string' ? content : label;
+  }
+  const blocked = disabled || busy || common.disabled;
+  if (href && blocked) {
+    // Anchors have no disabled attribute. Withhold navigation and action
+    // attributes while retaining the link's role and accessible name.
+    return <a role="link" aria-disabled="true" aria-busy={common['aria-busy']}
+      aria-label={common['aria-label']} className={common.className} style={common.style}>{body}</a>;
+  }
   if (href) return <a href={href} {...common}>{body}</a>;
-  return <button type={type} disabled={disabled} {...common}>{body}</button>;
+  return <button type={type} {...common} disabled={blocked} onClick={blocked ? undefined : common.onClick}>{body}</button>;
 }

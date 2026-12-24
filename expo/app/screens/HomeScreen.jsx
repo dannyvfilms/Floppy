@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Button } from '../../../frontend/ui/Button';
 import { HomeView } from '../../../frontend/pages/HomeView';
+import { WatchInvitations } from '../../../frontend/ui/WatchTogether';
+import { createWatchTogether } from '../../../frontend/ui/watchTogetherApi';
 import { Icon } from '../../../frontend/ui/Icon';
 import { MediaCard } from '../../../frontend/ui/MediaCard';
 import { shelfCardWidth } from '../../../frontend/ui/HomeShelves';
@@ -13,7 +15,8 @@ import {
   mergeHomeRowPage,
 } from '../data/homeTransport';
 import { createMeasuredRowWatcher, measureInWindow } from '../data/homeRowWatcherCore';
-import { routeCardHref } from '../data/serverCardCore';
+import { routeCardHref, withActionIdentity } from '../data/serverCardCore';
+import { subscribeMediaCardChange } from '../surfaces/mediaCardEvents';
 import { getActiveAuthSession, subscribeAuthSession } from '../data/authSession';
 import { useMobileGridLayout } from '../data/useMobileGridLayout';
 import { palette, radius, spacing } from '../theme';
@@ -62,10 +65,24 @@ export default function HomeScreen({ navigate }) {
     [session],
   );
   const serverMode = transport.mode === 'server';
+  const together = useMemo(() => session?.request ? createWatchTogether(session.request) : null, [session]);
   const [model, setModel] = useState(emptyModel);
   const [loading, setLoading] = useState(serverMode);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  // A saved episode advances its Up Next card, so those rows are read again.
+  // Changes replayed on subscribe happened before this screen and are skipped.
+  const [refreshSignal, setRefreshSignal] = useState(0);
+  useEffect(() => {
+    let live = false;
+    const stop = subscribeMediaCardChange(change => {
+      if (live && change?.source === 'track' && change.identity?.mediaType === 'episode') {
+        setRefreshSignal(n => n + 1);
+      }
+    });
+    live = true;
+    return stop;
+  }, []);
 
   useEffect(() => {
     if (!serverMode) {
@@ -90,7 +107,7 @@ export default function HomeScreen({ navigate }) {
     return () => { cancelled = true; };
   }, [attempt, serverMode, transport]);
 
-  const loadRow = useCallback(rowId => transport.loadRow({ rowId, limit: PAGE_LIMIT }), [transport]);
+  const loadRow = useCallback((rowId, limit = PAGE_LIMIT) => transport.loadRow({ rowId, limit }), [transport]);
 
   const loadMore = useCallback(async currentRow => {
     try {
@@ -123,17 +140,16 @@ export default function HomeScreen({ navigate }) {
     if (!routeCardHref(card?.href, navigate)) navigate?.('Detail', { item: card });
   }, [navigate]);
 
-  const renderCard = useCallback(item => {
+  const renderCard = useCallback((item, row, handlers) => {
     const card = item.card;
     const identity = card?.quickStatus?.identity;
     if (!identity || model.readOnly) return <MediaCard model={card} palette={palette} width={itemWidth}
       readOnly={model.readOnly} onOpen={() => openCard(card)} onOpenLink={() => openCard(card)}
       onAction={() => openCard(card)} />;
-    const enriched = { ...card, identity, actions: card.actions && {
-      ...card.actions, items: card.actions.items.map(action => ({ ...action, media: identity })),
-    } };
+    const enriched = withActionIdentity(card, identity);
     return <MediaCardSlot items={[{ key: item.key || card.cardKey || card.href, model: enriched }]}
       cardWidth={itemWidth} gridGap={0} onOpenDetail={() => openCard(card)}
+      onRate={handlers?.rate ? (slotItem, score) => handlers.rate(score) : undefined}
       onOpenLink={href => { if (!routeCardHref(href, navigate)) openCard(card); }} />;
   }, [itemWidth, model.readOnly, navigate, openCard]);
 
@@ -141,7 +157,10 @@ export default function HomeScreen({ navigate }) {
   // Web retains its existing in-place controls; the approved native shelf opens Detail.
   return <Screen chrome={false} onScroll={rowWatcher.check} onContentSizeChange={rowWatcher.check}>
     <HomeView
-      notice={serverMode ? null : <View style={[styles.signedOut, { borderColor: palette.border }]}>
+      notice={serverMode ? <WatchInvitations api={together} palette={palette} itemWidth={itemWidth} RailComponent={WindowedRail}
+        renderCard={(card, onAction) => <MediaCard model={card} palette={palette} width={itemWidth} onAction={onAction}
+          onOpen={() => openCard(card)} onOpenLink={() => openCard(card)} />}
+        onAdded={() => setRefreshSignal(n => n + 1)} /> : <View style={[styles.signedOut, { borderColor: palette.border }]}>
         <Text style={[styles.signedOutText, { color: palette.textSecondary }]}>Sign in to your Floppy server to see Home.</Text>
         <Button label="Connect server" tone="surface" palette={palette}
           onPress={() => navigate?.('Auth')} />
@@ -169,6 +188,7 @@ export default function HomeScreen({ navigate }) {
         if (target) navigate?.('Library', target);
       }}
       onLoadRow={loadRow}
+      refreshSignal={refreshSignal}
       watchRow={rowWatcher.watchRow}
       rowHeights={rowHeightMemory}
       onLoadMore={loadMore}

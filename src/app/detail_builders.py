@@ -1,7 +1,9 @@
 import contextlib
 from decimal import ROUND_DOWN, Decimal, InvalidOperation
+from urllib.parse import quote
 
 from django.templatetags.static import static
+from django.urls import reverse
 from django.utils.text import slugify
 
 from app import helpers
@@ -86,7 +88,8 @@ def _build_game_length_card(label, value, count):
 
 def _build_game_lengths_context(detail_item):
     """Return template-ready game-length metadata for a stored item."""
-    if not detail_item:
+    # VNDB's one estimate is the Length fact; nothing fills Time to Beat for it.
+    if not detail_item or detail_item.source == Sources.VNDB.value:
         return None
 
     payload = detail_item.provider_game_lengths or {}
@@ -780,6 +783,12 @@ _DETAIL_LINK_BRANDS = {
         "accent_classes": _DETAIL_LINK_ACCENT_CLASSES,
         "fallback_text": "IGDB",
     },
+    Sources.VNDB.value: {
+        "chip_classes": "border-violet-400/18 bg-violet-500/[0.07]",
+        "badge_classes": "border-violet-400/28 bg-violet-500/14",
+        "accent_classes": _DETAIL_LINK_ACCENT_CLASSES,
+        "fallback_text": "VNDB",
+    },
     Sources.OPENLIBRARY.value: {
         "chip_classes": "border-sky-400/18 bg-sky-500/[0.07]",
         "badge_classes": "border-sky-400/28 bg-sky-500/14",
@@ -938,6 +947,13 @@ _DETAIL_LINK_BRANDS = {
         "accent_classes": _DETAIL_LINK_ACCENT_CLASSES,
         "fallback_text": "WD",
     },
+    "rottentomatoes": {
+        "logo_src": static("img/rottentomatoes-logo.svg"),
+        "chip_classes": "border-red-400/18 bg-red-500/[0.07]",
+        "badge_classes": "border-red-400/28 bg-red-500/14",
+        "accent_classes": _DETAIL_LINK_ACCENT_CLASSES,
+        "fallback_text": "RT",
+    },
     "letterboxd": {
         "logo_src": static("img/letterboxd-logo.png"),
         "chip_classes": "border-emerald-400/18 bg-emerald-500/[0.07]",
@@ -1007,11 +1023,13 @@ def _build_detail_link_entry(label, url, brand_key):
         return None
 
     normalized_brand_key = _normalize_detail_link_brand_key(brand_key)
-    brand_lookup_key = (
-        "imdb"
-        if normalized_brand_key == "imdbparentsguide"
-        else normalized_brand_key
-    )
+    # Aliases that share a provider's branding but must stay distinguishable in
+    # the link sections: Plex's catalog page and the server copy both use the
+    # Plex logo, yet they are different destinations.
+    brand_lookup_key = {
+        "imdbparentsguide": "imdb",
+        "plexdiscover": "plex",
+    }.get(normalized_brand_key, normalized_brand_key)
     brand = _DETAIL_LINK_BRANDS.get(
         brand_lookup_key,
         _DEFAULT_DETAIL_LINK_BRAND,
@@ -1049,10 +1067,19 @@ def build_detail_link_sections(
     display_provider,
     item=None,
     viewer=None,
+    deferred_links=False,
+    *,
+    rt_metadata=None,
+    rt_item=None,
+    rt_season_number=None,
 ):
     """Return grouped source and external link chips for the media detail action row.
 
     Shared by the media, season and music detail pages and the detail API.
+
+    ``deferred_links`` marks pages whose deferred fragment slots (Rotten
+    Tomatoes, Plex Discover) still need to resolve, so the External links
+    section exists even when it has no chips yet; the slot renders inside it.
     """
     if not isinstance(media_metadata, dict):
         return []
@@ -1154,12 +1181,65 @@ def build_detail_link_sections(
     # doesn't provide, and keeps the chips alive when media_metadata is the stored
     # fallback rather than a live payload (#1077). Appended last so payload links
     # keep their order; identical URLs dedupe through seen_urls.
-    if item is not None:
+    if item is not None and media_type != MediaTypes.EPISODE.value:
         from app.providers import tmdb
 
         stored_links = tmdb.get_external_links(item.provider_external_ids or {})
         for name, url in stored_links.items():
             append_entry(external_entries, name, url, name)
+
+        trakt_url = trakt_popularity_service.trakt_page_url(
+            item.provider_external_ids,
+            media_type,
+            season_number=item.season_number,
+        )
+        if trakt_url:
+            append_entry(external_entries, "Trakt", trakt_url, "trakt")
+
+    # Plex Discover page: identity comes from the cached cloud key, either on
+    # the item (persistent) or in the route cache written by the deferred
+    # plex_extras fragment. Cache reads only: no request on the render path.
+    # This is the catalog page, distinct from the server copy under "Players".
+    # A public link like Rotten Tomatoes, so it renders for logged-out views too.
+    if _plex_route_supported(identity_provider, media_type):
+        from integrations.plex_watchlist_push import (
+            cached_cloud_key,
+            item_page_url,
+        )
+
+        plex_cloud_key = (
+            (item.provider_external_ids or {}).get("plex_cloud_key")
+            if item is not None
+            else None
+        )
+        if not plex_cloud_key:
+            plex_cloud_key = cached_cloud_key(
+                identity_provider,
+                media_type,
+                media_metadata.get("media_id"),
+            )
+        if plex_cloud_key:
+            append_entry(
+                external_entries,
+                "Plex",
+                item_page_url(str(plex_cloud_key)),
+                "plexdiscover",
+            )
+
+    # Rotten Tomatoes has no id in provider metadata: the page URL comes from a
+    # lazily-resolved site search (see the rt_extras fragment), so the chip
+    # appears only once the match is already cached. Cache reads only, never a
+    # request on the render path.
+    from app.providers import rottentomatoes
+
+    if media_type in rottentomatoes.LINKED_MEDIA_TYPES:
+        rt_url = rottentomatoes.cached_page_url(
+            media_metadata if rt_metadata is None else rt_metadata,
+            item=rt_item,
+            season_number=rt_season_number,
+        )
+        if rt_url:
+            append_entry(external_entries, "Rotten Tomatoes", rt_url, "rottentomatoes")
 
     sections = []
     if metadata_source_entries:
@@ -1190,7 +1270,7 @@ def build_detail_link_sections(
     for entry in external_entries:
         title = _DETAIL_LINK_GROUP_LABELS.get(entry["label"])
         (grouped[title] if title else other_entries).append(entry)
-    if other_entries:
+    if other_entries or deferred_links:
         sections.append({"title": "External links", "entries": other_entries})
     sections.extend(
         {"title": title, "entries": entries}
@@ -1201,7 +1281,7 @@ def build_detail_link_sections(
         from integrations.arr_library import server_link_groups
 
         for title, links in server_link_groups(
-            viewer, identity_provider, media_type, media_metadata.get("media_id")
+            viewer, identity_provider, media_type, media_metadata.get("media_id"), item=item,
         ):
             entries = []
             for label, url, brand in links:
@@ -1209,6 +1289,47 @@ def build_detail_link_sections(
             if entries:
                 sections.append({"title": title, "entries": entries})
     return sections
+
+
+def _plex_route_supported(source, media_type):
+    """Return whether a detail route can resolve to a Plex catalog title."""
+    from integrations.plex_watchlist_push import PUSH_MEDIA_TYPES
+
+    if source == Sources.TMDB.value:
+        return media_type in PUSH_MEDIA_TYPES
+    # MAL anime rows resolve through Floppy's MAL->TMDB anime mapping.
+    return source == Sources.MAL.value and media_type == MediaTypes.ANIME.value
+
+
+def build_plex_extras_url(
+    user,
+    source,
+    media_type,
+    media_id,
+    *,
+    secondary=False,
+):
+    """Return the deferred Plex-link fragment URL for a detail page, or None.
+
+    The Plex cloud rating key is not part of TMDB metadata, so the link needs a
+    catalog search. Rendering it inline would add that request to every detail
+    page; the fragment resolves it after paint, the same way the Rotten
+    Tomatoes extras warm their match cache. A public catalog link, so it builds
+    for logged-out views too.
+    """
+    if secondary:
+        return None
+    if not _plex_route_supported(source, media_type):
+        return None
+    # The fragment route takes an integer media_id; shared-runtime rows and
+    # other non-integer ids render the chip inline from the route cache only.
+    if not str(media_id).isdigit():
+        return None
+    url = reverse(
+        "plex_extras",
+        kwargs={"media_type": media_type, "media_id": media_id},
+    )
+    return f"{url}?source={quote(str(source), safe='')}"
 
 
 def _build_static_row(
@@ -1420,4 +1541,3 @@ def build_book_formats(user, item):
             },
         )
     return formats
-

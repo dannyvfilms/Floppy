@@ -204,7 +204,7 @@ class LibraryGroupByViewTests(TestCase):
 
 
 class GroupByFilterBarPropsTests(TestCase):
-    """Group By is its own toolbar control, not a section of the Filters menu."""
+    """Group By has its own Filters menu options; it is not a filter section."""
 
     def _props(self, **context):
         request = RequestFactory().get("/")
@@ -216,7 +216,7 @@ class GroupByFilterBarPropsTests(TestCase):
             surface="library",
         )
 
-    def test_group_choices_and_styles_are_toolbar_options(self):
+    def test_group_choices_and_styles_are_menu_options(self):
         props = self._props(
             filter_data={"show_group_by": True},
             group_by_choices=group_by_choices_for(MediaTypes.BOOK.value),

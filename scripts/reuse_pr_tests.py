@@ -35,8 +35,9 @@ Conditions for "reuse" (all of them):
     and ran on refs/pull/N/merge for that same pull request.
  4. The commit that run executed is a merge whose second parent is the pull
     request head, and its tree equals the pushed commit's tree.
- 5. The run's "test (3.12)" job succeeded on the latest attempt, and the run did
-    not change while it was being inspected.
+ 5. The run's "test (3.12)" job succeeded on the latest attempt, its test
+    shards ran and succeeded (a documentation-only run passes "test (3.12)"
+    without them), and the run did not change while it was being inspected.
  6. The run started no more than MAX_AGE ago.
 
 With REUSE_PR_TEST_RESULTS unset the script still evaluates and reports what it
@@ -63,6 +64,8 @@ BASE_BRANCH = "latest"
 WORKFLOW_FILE = "app-tests.yml"
 WORKFLOW_PATH = f".github/workflows/{WORKFLOW_FILE}"
 REQUIRED_JOB = "test (3.12)"
+# "test (unit-1, 3.12)". A skipped matrix reports one unexpanded name instead.
+SHARD_JOB = re.compile(r"test \([a-z0-9-]+, 3\.12\)")
 ENABLE_VARIABLE = "REUSE_PR_TEST_RESULTS"
 
 # A result is a statement about a tree on the runner image, Python patch release
@@ -266,7 +269,7 @@ def tested_tree(api, repo: str, tested: str, head: str) -> str:
 
 
 def check_required_job(api, repo: str, run: dict) -> None:
-    """Require the aggregate test job to have passed on the latest attempt."""
+    """Require the aggregate test job and the shards behind it to have passed."""
     run_id = run["id"]
     listing = api(
         f"/repos/{repo}/actions/runs/{run_id}/jobs",
@@ -293,6 +296,12 @@ def check_required_job(api, repo: str, run: dict) -> None:
         job.get("status") == "completed" and job.get("conclusion") == "success",
         f"{REQUIRED_JOB!r} in run {run_id} is "
         f"{job.get('status')}/{job.get('conclusion')}",
+    )
+    shards = [job for job in jobs if SHARD_JOB.fullmatch(str(job.get("name")))]
+    require(len(shards) > 0, f"run {run_id} did not run the test shards")
+    require(
+        all(job.get("conclusion") == "success" for job in shards),
+        f"a test shard in run {run_id} did not succeed",
     )
 
 

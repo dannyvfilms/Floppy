@@ -45,6 +45,24 @@ before the only lines that could clear it. The account stayed
 and Storyteller also went "disconnected" on timeouts or 5xx responses.
 Koito, Last.fm and MDBList were never re-probed.
 
+## Slow or starting servers
+
+A server the user runs may take a minute to answer (#1592). The rules, with the
+constants in `integrations/imports/helpers.py`:
+
+- **Wait.** Library syncs use `SELF_HOSTED_SYNC_TIMEOUT` (10 s to connect, 60 s
+  to answer). Connect forms and page panels, where a person is waiting, use
+  `SELF_HOSTED_CHECK_TIMEOUT` (20 s) or less.
+- **Say why.** No answer, or 502/503/504, raises `ConnectionUnreachableError`.
+- **Stop early.** A loop that carries on past a failed title uses
+  `UnreachableLimit`, so three unanswered requests in a row end the run. A run
+  that ends this way removes nothing.
+- **Try again later.** Radarr, Sonarr, Mylar3 and Kapowarr syncs queue another
+  run after 2 minutes, then after 10, then wait for the schedule. The countdown
+  holds no worker. Other syncs wait for their schedule.
+
+These are not settings. There is no environment variable or UI control.
+
 ## Recording a failure
 
 ```python

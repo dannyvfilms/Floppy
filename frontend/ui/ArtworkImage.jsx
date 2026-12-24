@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
+import { Icon } from './Icon';
+import { missingArtwork } from './missingArtwork';
 
 const DEFAULT_PALETTE = {
   placeholder: '#3f3f46',
@@ -35,6 +37,9 @@ export function ArtworkImage({
   stale = false,
   style,
   resizeMode = 'cover',
+  // How the missing-artwork picture fills the frame: like the image, unless a
+  // surface says otherwise (the web contains it on video cards).
+  missingFit = resizeMode,
   palette = {},
   labels = {},
   children,
@@ -54,6 +59,7 @@ export function ArtworkImage({
     setStatus(sources.length ? 'loading' : 'unavailable');
   }, [src, fallback]);
 
+  const [frame, setFrame] = useState(null);
   const uri = sources[attempt] || null;
 
   function handleLoad(event) {
@@ -75,18 +81,23 @@ export function ArtworkImage({
     setStatus('unavailable');
   }
 
-  const placeholder = status === 'loaded'
-    ? null
-    : title || (status === 'unavailable' ? copy.unavailable : copy.loading);
-  const accessibilityHint = status === 'unavailable' ? copy.unavailable : undefined;
+  // No words in the frame: cards and rows print their own title, and a second
+  // copy here sat on top of it.
+  const missing = status === 'unavailable';
+  const iconSize = frame
+    ? Math[missingFit === 'contain' ? 'min' : 'max'](frame.width, frame.height)
+    : 0;
 
   return <View style={[styles.root, style, { backgroundColor: colors.placeholder }]}>
     {uri && status !== 'unavailable' ? <ImageComponent source={{ uri }} style={StyleSheet.absoluteFill} resizeMode={resizeMode}
       accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       onLoad={handleLoad} onError={handleError} /> : null}
-    {placeholder ? <Text numberOfLines={2} accessibilityLiveRegion="polite"
-      accessibilityHint={accessibilityHint}
-      style={[styles.placeholder, { color: colors.textMuted }]}>{placeholder}</Text> : null}
+    {missing ? <View accessible accessibilityRole="image" accessibilityLabel={title || copy.unavailable}
+      accessibilityHint={copy.unavailable} pointerEvents="none"
+      // Measured here, not on the root, so a card with artwork renders no extra time.
+      style={styles.missing} onLayout={event => setFrame(event.nativeEvent.layout)}>
+      {iconSize ? <Icon spec={missingArtwork.icon} color={missingArtwork.color} size={iconSize} /> : null}
+    </View> : null}
     {stale ? <View style={[styles.stale, { backgroundColor: colors.staleBackground, borderColor: colors.staleBorder }]}>
       <Text style={[styles.staleText, { color: colors.staleText }]}>{copy.stale}</Text>
     </View> : null}
@@ -96,7 +107,8 @@ export function ArtworkImage({
 
 const styles = StyleSheet.create({
   root: { overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  placeholder: { paddingHorizontal: 8, textAlign: 'center', fontSize: 11, fontWeight: '600' },
+  missing: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0,
+    alignItems: 'center', justifyContent: 'center' },
   stale: {
     position: 'absolute',
     left: 6,

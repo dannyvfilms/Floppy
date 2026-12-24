@@ -1,3 +1,6 @@
+import { clockText } from './clockText.js';
+import { mediaPath } from './detailTransportCore.js';
+
 const STATUS_LABELS = {
   0: 'Planning',
   1: 'In progress',
@@ -77,14 +80,18 @@ function progressText(row, unit) {
   if (unit === 'pages' || unit === 'chapters' || unit === 'issues') {
     return { text: String(progress), maxText: ` ${unit}` };
   }
-  if (unit === 'percent') {
+  // YouTube often reports no position, so a video at zero says nothing here.
+  if (unit === 'seconds') return { text: Number(progress) ? clockText(progress) : '', maxText: '' };
+  if (unit === 'percent' || unit === 'percentage') {
     return { text: `${progress}%`, maxText: '' };
   }
   const left = row.episodes_left;
   if (left != null) {
     return { text: String(progress), maxText: ` / ${Number(progress) + Number(left)} episodes` };
   }
-  return { text: String(progress), maxText: ' episodes' };
+  const mediaType = row.item?.library_media_type || row.item?.media_type;
+  const episodic = unit === 'episodes' || ['tv', 'season', 'anime'].includes(mediaType);
+  return { text: String(progress), maxText: episodic ? ' episodes' : '' };
 }
 
 const MEDIA_TYPE_PLURALS = {
@@ -115,7 +122,8 @@ export function mediaRowFromPayload(row) {
   const progress = progressText(row, row.progress_unit);
   const release = item.release_datetime;
   const genres = Array.isArray(item.genres) ? item.genres : [];
-  const id = row.item_id || String(row.id || '');
+  const itemKey = row.item_id || String(row.id || '');
+  const id = row.entry_id == null ? itemKey : `${itemKey}:${row.entry_id}`;
   const title = item.title || '';
   return {
     id,
@@ -126,6 +134,12 @@ export function mediaRowFromPayload(row) {
       mediaId: item.media_id,
       libraryMediaType: item.library_media_type,
       itemId: row.id,
+      ...(row.entry_id == null ? {} : {
+        instanceId: row.entry_id,
+        trackerItemId: row.id,
+        mediaType: item.media_type,
+      }),
+      ...(item.season_number == null ? {} : { seasonNumber: item.season_number }),
       title,
       image: item.image || null,
     },
@@ -144,7 +158,8 @@ export function mediaRowFromPayload(row) {
       progressLabel: row.progress_unit === 'minutes' ? 'Minutes played'
         : row.progress_unit === 'pages' ? 'Pages read'
           : row.progress_unit === 'plays' ? 'Times watched'
-            : 'Progress',
+            : row.progress_unit === 'seconds' ? 'Watched up to'
+              : 'Progress',
       progressValue: row.progress == null ? '' : String(row.progress),
       progressMax: row.episodes_left != null && row.progress != null
         ? Number(row.progress) + Number(row.episodes_left)
@@ -242,9 +257,10 @@ export function libraryQuery({
     'rating', 'rating_min', 'rating_max', 'collection', 'progress', 'genre',
     'implied_genre', 'year', 'release', 'source', 'media_status', 'language',
     'country', 'platform', 'platform_mode', 'platforms', 'origin', 'format',
+    'video_format',
     'author', 'provider', 'provider_region', 'pinned_providers', 'tags', 'tag_mode',
     'exclude', 'media_type', 'group_by', 'group', 'subview', 'initial',
-    'layout',
+    'layout', 'separate_entries',
   ];
   simpleFilters.forEach(key => {
     if (filters[key] !== undefined && filters[key] !== '' && filters[key] !== null) {
@@ -274,6 +290,7 @@ export function libraryQuery({
   Object.entries(modes).forEach(([key, value]) => {
     if (key === 'tags' && value) query.tag_mode = value;
     if ((key === 'platforms' || key === 'platform') && value) query.platform_mode = value;
+    if (key === 'title' && query.title && value) query.title_mode = value;
   });
   return query;
 }
@@ -328,6 +345,28 @@ export function mediaCardModelFromRow(row) {
     rating: score == null ? null : { label: String(score), value: score, scaleMax: 10, rateLabel: 'Rate' },
     ratingEditable: Boolean(row?.tracked),
     actions: null,
+  };
+}
+
+// The quick -/+ changer props for a TV or Season library row, built from the
+// row already loaded (no extra request): the episode count and its total,
+// the same numbers the card's progress line shows. Other types keep their
+// counters in the tracking dialog, as on the web library.
+export function libraryProgressFromRow(row) {
+  const item = row?.item || {};
+  if (!['tv', 'season'].includes(item.media_type)) return null;
+  const progress = Number(row?.progress);
+  if (row?.progress == null || !Number.isFinite(progress)) return null;
+  const max = row.episodes_left == null ? null : progress + Number(row.episodes_left);
+  return {
+    value: String(progress),
+    max: max == null ? null : String(max),
+    unit: (max ?? progress) === 1 ? 'Episode' : 'Episodes',
+    showMax: max != null,
+    canDecrease: progress > 0,
+    canIncrease: max == null || progress < max,
+    decreaseLabel: 'Decrease progress',
+    increaseLabel: 'Increase progress',
   };
 }
 
@@ -392,6 +431,11 @@ export const FILTER_MODES = [
 export function libraryFilterSections(data) {
   const info = data || {};
   const sections = [staticSection('rating'), staticSection('collection')];
+  if (info.title_modes?.length) {
+    sections.unshift({
+      key: 'title', label: 'Title', type: 'text', modeValue: 'contains', modes: info.title_modes,
+    });
+  }
   if (info.show_progress) sections.push(staticSection('progress'));
   sections.push(
     optionSection('genre', 'Genre', info.genres),
@@ -409,6 +453,7 @@ export function libraryFilterSections(data) {
     }));
   }
   if (info.show_formats) sections.push(optionSection('format', 'Format', info.formats));
+  if (info.show_video_formats) sections.push(optionSection('video_format', 'Format', info.video_formats));
   if (info.show_authors) {
     sections.push(optionSection('author', info.author_is_channel ? 'Channel' : 'Author', info.authors));
   }
@@ -437,6 +482,13 @@ export function libraryPath(mediaType, subview) {
   return mediaType && mediaType !== 'all'
     ? `/api/v1/media/${encodeURIComponent(mediaType)}/`
     : '/api/v1/media/';
+}
+
+export function libraryTrackingPath(identity) {
+  const base = `${mediaPath(identity)}/`;
+  if (identity.trackerItemId == null) return base;
+  const bucket = identity.libraryMediaType ? `&library_media_type=${encodeURIComponent(identity.libraryMediaType)}` : '';
+  return `${base}history/${encodeURIComponent(identity.instanceId)}/?tracker_item_id=${encodeURIComponent(identity.trackerItemId)}${bucket}`;
 }
 
 export function createRemoteLibraryActions(request) {
@@ -501,11 +553,19 @@ export function createRemoteLibraryActions(request) {
     },
     startBulkPlays({ rows, options, dryRun }) {
       return request('/api/v1/library/bulk/plays/', {
-        method: 'POST', json: { item_ids: rows.map(row => row.identity.itemId), options, dry_run: dryRun },
+        method: 'POST', json: { item_ids: [...new Set(rows.map(row => row.identity.itemId))], options, dry_run: dryRun },
       });
     },
     bulkPlaysStatus({ operationId }) {
       return request(`/api/v1/library/bulk/plays/${encodeURIComponent(operationId)}/`);
+    },
+    findBulkVideoGames(query) {
+      return request('/api/v1/library/bulk/video-game/', { query: { q: query } });
+    },
+    bulkAssignVideoGame({ itemIds, gameId }) {
+      return request('/api/v1/library/bulk/video-game/', {
+        method: 'POST', json: { item_ids: itemIds, game_id: gameId },
+      });
     },
     loadLists() {
       return request('/api/v1/lists/', { query: { limit: 200, offset: 0 } });
@@ -518,17 +578,23 @@ export function createRemoteLibraryActions(request) {
     },
     bulkCollection({ rows }) {
       return request('/api/v1/library/bulk/collection/', {
-        method: 'POST', json: { item_ids: rows.map(row => row.identity.itemId) },
+        method: 'POST', json: { item_ids: [...new Set(rows.map(row => row.identity.itemId))] },
+      });
+    },
+    bulkDelete({ rows }) {
+      return request('/api/v1/library/bulk/delete/', {
+        method: 'POST',
+        json: { item_ids: [...new Set(rows.map(row => row.identity.itemId).filter(itemId => itemId != null))] },
       });
     },
     bulkAddToList({ listId, rows }) {
       return request(`/api/v1/lists/${encodeURIComponent(listId)}/items/bulk/`, {
-        method: 'POST', json: { item_ids: rows.map(row => row.identity.itemId) },
+        method: 'POST', json: { item_ids: [...new Set(rows.map(row => row.identity.itemId))] },
       });
     },
     async bulkTag({ rows, tagId, mode }) {
       await Promise.all(rows.map(async row => {
-        const path = `/api/v1/media/${encodeURIComponent(row.identity.mediaType)}/${encodeURIComponent(row.identity.source)}/${encodeURIComponent(row.identity.mediaId)}/tags/`;
+        const path = `${mediaPath(row.identity)}/tags/`;
         const current = await request(path);
         const ids = new Set((current?.results || []).map(tag => tag.id));
         if (mode === 'remove') ids.delete(tagId);
@@ -555,10 +621,7 @@ export function createRemoteLibraryActions(request) {
       if (values.progress !== undefined) body.progress = values.progress === '' ? null : values.progress;
       if (values.start_date !== undefined) body.start_date = values.start_date || null;
       if (values.end_date !== undefined) body.end_date = values.end_date || null;
-      return request(
-        `/api/v1/media/${encodeURIComponent(mediaType)}/${encodeURIComponent(source)}/${encodeURIComponent(mediaId)}/`,
-        { method: 'PATCH', body },
-      );
+      return request(libraryTrackingPath(identity), { method: 'PATCH', body });
     },
     remove({ identity } = {}) {
       const mediaType = identity?.mediaType;
@@ -567,10 +630,7 @@ export function createRemoteLibraryActions(request) {
       if (!mediaType || !source || !mediaId) {
         return Promise.reject(new Error('This row has no provider identity to delete.'));
       }
-      return request(
-        `/api/v1/media/${encodeURIComponent(mediaType)}/${encodeURIComponent(source)}/${encodeURIComponent(mediaId)}/`,
-        { method: 'DELETE' },
-      );
+      return request(libraryTrackingPath(identity), { method: 'DELETE' });
     },
   };
 }
@@ -592,10 +652,13 @@ export function createLocalLibraryActions(reason) {
     reorderSavedViews: async () => ({ local: true, reason }),
     startBulkPlays: async () => ({ local: true, reason }),
     bulkPlaysStatus: async () => ({ local: true, reason }),
+    findBulkVideoGames: async () => [],
+    bulkAssignVideoGame: async () => { throw new Error(reason); },
     loadLists: async () => [],
     loadTags: async () => ({ results: [] }),
     bulkStatus: async () => ({ local: true, reason }),
     bulkCollection: async () => ({ local: true, reason }),
+    bulkDelete: async () => ({ local: true, reason }),
     bulkAddToList: async () => ({ local: true, reason }),
     bulkTag: async () => ({ local: true, reason }),
     update: async () => ({ local: true, reason }),

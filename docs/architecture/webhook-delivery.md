@@ -35,6 +35,20 @@ Each attempt is bounded:
 A worker slot held by a wedged lookup is therefore recoverable, and a retry is
 visible in the worker log rather than looking like a mysterious late event.
 
+Waiting webhooks go ahead of everything else: they alone take priority 0
+(`CELERY_TASK_PRIORITY_WEBHOOK`), ahead of page refreshes and Statistics work.
+Priority does not interrupt a task that is already running.
+
+## The "saving" state
+
+A stop (not a scrobble) from Jellyfin, Plex, Emby or Kodi is noted by the
+receiver with one cache write. Until the task finishes, or fails for good, the
+Home Now Playing card for that title stays visible and reads "Saving to your
+library", even past the film's running time. Only the Home cards show it; the
+public now-playing API and the outgoing playback webhook are unchanged. A card
+Floppy never had (no play event processed) cannot be shown this way, and Plex
+webhook share recipients are not marked.
+
 ## Telemetry
 
 Every playback receiver logs at receipt:
@@ -143,6 +157,18 @@ after 8 starts with `webhook_failed ... error=TooManyDeliveries`. A
 normal event starts at most 4 times (one attempt and three retries). If the
 cache is down the count is skipped, never the webhook.
 
+## Now Playing expiry
+
+For a playing session with a known runtime, Now Playing stops showing the
+card 30 seconds after the estimated end unless a later event changes the state.
+The estimate uses the last play or resume event's time and remaining runtime.
+The web Home fragment and the native Home API read the same cache state.
+
+The estimated end changes card visibility only. The last event stays in the
+cache for event ordering and late stops. The four-hour hard timeout still
+applies. Sessions without a runtime depend on that timeout or a follow-up
+event. Pause, stop, scrobble, and manual Check-in keep their own expiry rules.
+
 ## Ordering
 
 Webhooks are queued, so an older event can be processed after a newer one. The
@@ -219,3 +245,32 @@ Receipt timestamps are currently emitted by the Plex, Jellyfin, Emby and Kodi
 receivers. Plex, Jellyfin and Emby pass the timestamp into the Now Playing
 card and progress writer; the task accepts the same fields for any future
 receiver.
+
+## Jellyfin: more than one server
+
+The receiver URL names the Floppy user, not the server. A user may connect
+several Jellyfin servers (`JellyfinAccount`, one row each), so the processor
+reads `ServerId` from the payload (the current template sends it) and matches it
+to a connection (`integrations.webhooks.jellyfin.attribute_connection`):
+
+- one connection: every event is that server's, so old URLs and templates keep
+  working;
+- several connections: an event whose `ServerId` matches none is ambiguous. It
+  writes no collection ownership, link, or instant push, and logs a warning.
+  Playback and watch events still apply to the user, because history is
+  deduplicated per user;
+- two connections on one server (one per Jellyfin profile): `ServerId` matches
+  both, so the payload's `UserId` (the current template sends it) picks the
+  profile. With no `UserId`, or one that matches neither, the event is
+  ambiguous in the same way.
+
+Collection ownership and detail-page links are keyed per connection; the oldest
+connection keeps the unscoped keys its rows were stored under. Disconnecting a
+connection (`release_connection_sources`) removes its stored records, and when
+it was the oldest, hands the unscoped keys to the next oldest by re-keying that
+connection's records, so ownership never follows whichever row happens to be
+oldest. A lone connection's records are kept on disconnect. Instant pushes
+are debounced per connection. Scheduled push and pull tasks, health checks and
+Playback Reporting cursors all take an `account_id`; Playback Reporting row
+identities are prefixed with the connection's `identity_scope` so equal rowids
+on two servers never collide.

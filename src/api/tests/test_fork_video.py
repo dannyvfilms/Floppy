@@ -9,7 +9,17 @@ from django.utils import timezone
 
 from app import history_cache
 from app.history_cache_day_builder import build_history_day
-from app.models import Item, MediaTypes, Status, Video, VideoPlay
+from app.models import (
+    Item,
+    MediaTypes,
+    Status,
+    Video,
+    VideoGameLink,
+    VideoGameTag,
+    VideoPlay,
+)
+from app.services.youtube_game_watch import cached_watched_for_game
+from integrations.models import IntegrationToken
 
 from .base import FloppyApiTestCase
 
@@ -66,6 +76,54 @@ class VideoPlayApiTests(FloppyApiTestCase):
         payload.update(overrides)
         return self.client.post(url, payload, format="json", **self.auth_headers)
 
+    def test_progress_reads_as_time_everywhere(self):
+        """A 69-minute video says 1:09:05, never a bare 4145 or a wrong unit."""
+        self._post(lengthSeconds=4145, progressSeconds=4145)
+        row = self.client.get(
+            "/api/v1/media/video/", **self.auth_headers,
+        ).data["results"][0]
+        self.assertEqual((row["progress"], row["progress_unit"]), (4145, "seconds"))
+
+        self.client.force_login(self.user1)
+        page = self.client.get(reverse("medialist", args=[MediaTypes.VIDEO.value]))
+        self.assertContains(page, "1:09:05")
+        detail = self.client.get(
+            reverse(
+                "media_details",
+                kwargs={
+                    "source": "youtube",
+                    "media_type": MediaTypes.VIDEO.value,
+                    "media_id": "vid1",
+                    "title": "a-video",
+                },
+            ),
+        )
+        self.assertNotContains(detail, "4145 Second")
+        self.assertNotContains(detail, "1:09:05 Second")
+
+    def test_an_unknown_position_is_a_dash_not_zero(self):
+        """A Short with no reported position was still watched."""
+        self._post(progressSeconds=0)
+        self.assertEqual(Video.objects.get().formatted_progress, "-")
+
+    def test_activity_timeline_leaves_out_facts_about_the_video(self):
+        """The timeline says how far it was watched, not which fields were stored."""
+        self._post(
+            channel="A Channel", url="https://www.youtube.com/watch?v=vid1",
+            lengthSeconds=4145, progressSeconds=600,
+        )
+        self._post(lengthSeconds=4145, progressSeconds=4145)
+        timeline = str(
+            self.client.get(
+                "/api/v1/media/video/youtube/vid1/activity-timeline/",
+                **self.auth_headers,
+            ).data,
+        )
+        self.assertIn("Watched up to 10:00", timeline)
+        self.assertIn("Watched up to 1:09:05", timeline)
+        for technical in ("length seconds", "watch url", "A Channel", "up to second", "seconds"):
+            self.assertNotIn(technical, timeline)
+
     def test_a_completed_video_stays_completed_on_a_later_low_report(self):
         """A rewatch that starts at 10% must not undo the completion."""
         self._post(progressSeconds=900)
@@ -88,6 +146,7 @@ class VideoPlayApiTests(FloppyApiTestCase):
         self.assertEqual(video.progress, 600)
         self.assertEqual(video.end_date, before.end_date)
         self._post(progressSeconds=50, externalId="youtube:vid1:2026-10-03")
+        self._post(progressSeconds=0, externalId="youtube:vid1:2026-10-03")
         self.assertEqual(
             VideoPlay.objects.get(external_id__endswith="10-03").progress, 600
         )
@@ -426,7 +485,7 @@ class VideoGameTagTriggerTests(FloppyApiTestCase):
 class VideoPlayManageApiTests(FloppyApiTestCase):
     """List and delete the plays of a video."""
 
-    def _post(self, day, media_id="vid1"):
+    def _post(self, day, media_id="vid1", progress=100):
         """Post one play on the given day."""
         url = reverse(
             "api_video_play",
@@ -437,7 +496,7 @@ class VideoPlayManageApiTests(FloppyApiTestCase):
             {
                 "title": "A Video",
                 "lengthSeconds": 1000,
-                "progressSeconds": 100,
+                "progressSeconds": progress,
                 "externalId": f"youtube:{media_id}:{day}",
             },
             format="json",
@@ -475,6 +534,30 @@ class VideoPlayManageApiTests(FloppyApiTestCase):
             ["youtube:vid1:2026-10-04", "youtube:vid1:2026-10-02"],
         )
         self.assertEqual(response.data["results"][0]["progress_seconds"], 100)
+        self.assertTrue(response.data["results"][0]["from_progress_report"])
+        self.assertFalse(response.data["results"][0]["from_takeout"])
+
+    def test_measured_zero_takes_precedence_over_position(self):
+        url = self._plays_url()
+        response = self.client.post(
+            url,
+            {
+                "title": "A Video",
+                "externalId": "youtube:vid1:2026-10-02",
+                "lengthSeconds": 1000,
+                "progressSeconds": 800,
+                "observedSeconds": 0,
+                "observedStartedAt": "2026-10-02T13:15:00Z",
+            },
+            format="json",
+            **self.auth_headers,
+        )
+        self.assertEqual(response.status_code, 201)
+        play = self.client.get(url, **self.auth_headers).data["results"][0]
+        self.assertEqual(play["observed_seconds"], 0)
+        self.assertEqual(play["observed_started_at"].isoformat(), "2026-10-02T13:15:00+00:00")
+        self.assertEqual(play["watch_seconds"], 0)
+        self.assertEqual(play["progress_seconds"], 800)
 
     def test_listing_an_unknown_video_is_not_found(self):
         """No video, no list."""
@@ -493,12 +576,23 @@ class VideoPlayManageApiTests(FloppyApiTestCase):
         self.assertEqual(video.status, Status.IN_PROGRESS.value)
 
     def test_deleting_the_last_play_keeps_the_video(self):
-        """The video stays tracked, with no watched date."""
-        self._post("2026-10-02")
-        self.assertEqual(self._delete("youtube:vid1:2026-10-02").status_code, 204)
+        """The video stays completed, with no date or credited game watch time."""
+        self._post("2026-10-02", progress=900)
         video = Video.objects.get()
+        game = Item.objects.create(media_type="game", source="igdb", media_id="19", title="A Game")
+        VideoGameLink.objects.create(video=video, game_item=game)
+        self.assertEqual(cached_watched_for_game(self.user1, game)["seconds"], 900)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self._delete("youtube:vid1:2026-10-02").status_code, 204)
+
+        video.refresh_from_db()
+        self.assertEqual(video.status, Status.COMPLETED.value)
         self.assertIsNone(video.end_date)
         self.assertEqual(VideoPlay.objects.count(), 0)
+        summary = cached_watched_for_game(self.user1, game)
+        self.assertEqual(summary["seconds"], 0)
+        self.assertEqual(summary["videos_without_time"], 0)
 
     def test_deleting_removes_the_day_from_history(self):
         """History no longer shows the deleted play."""
@@ -736,6 +830,21 @@ class VideoGameLinkApiTests(FloppyApiTestCase):
         self.assertIsNone(response.data["game"])
         self.assertEqual(Item.objects.filter(media_type="game").count(), games)
 
+    def test_detail_hides_game_controls_from_public_and_read_only_views(self):
+        """A read-only token or public view never receives personal game controls."""
+        self.client.put(self.video_url, {"source": self.game.source, "mediaId": self.game.media_id},
+                        format="json", **self.auth_headers)
+        url = reverse("api_media_detail_page", kwargs={
+            "media_type": "video", "source": "youtube", "media_id": "dQw4w9WgXcQ",
+        })
+        _, raw = IntegrationToken.generate(user=self.user1, name="reader", scopes=["watchlist:read"])
+        owner = self.client.get(url, **self.auth_headers)
+        self.assertIsNotNone(owner.data["secondary"]["video_game"])
+        for response in (self.client.get(url + "?public_view=1", **self.auth_headers),
+                         self.client.get(url, HTTP_X_API_KEY=raw)):
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertIsNone(response.data["secondary"]["video_game"])
+
     def test_unknown_game_is_not_created(self):
         """A game Floppy has no row for is a 404, not a fabricated item."""
         games = Item.objects.filter(media_type="game").count()
@@ -752,3 +861,39 @@ class VideoGameLinkApiTests(FloppyApiTestCase):
         """Another viewer's video is not reachable."""
         url = reverse("api_video_game", kwargs={"source": "youtube", "media_id": "x"})
         self.assertEqual(self.client.get(url, **self.auth_headers).status_code, 404)
+
+    def test_tag_override_rejection_and_reset(self):
+        """Automatic evidence survives a manual override and explicit rejection."""
+        video = Video.objects.get()
+        VideoGameTag.objects.create(item=video.item, status=VideoGameTag.Status.FOUND,
+                                    game_title=self.game.title, checked_at=timezone.now())
+        result = self.client.get(self.video_url, **self.auth_headers).data
+        self.assertEqual((result["source"], result["game"]["id"]), ("youtube", self.game.pk))
+        VideoGameLink.objects.create(video=video, game_item=self.game, source=VideoGameLink.Source.INFERRED)
+        result = self.client.put(self.video_url, {"source": self.game.source, "media_id": self.game.media_id},
+                                 format="json", **self.auth_headers)
+        self.assertEqual(result.data["source"], "manual")
+        self.assertEqual(VideoGameLink.objects.get(video=video).source, VideoGameLink.Source.MANUAL)
+        result = self.client.delete(self.video_url, **self.auth_headers)
+        self.assertEqual(result.data["lookup_status"], "rejected")
+        result = self.client.patch(self.video_url, {"mode": "auto"}, format="json", **self.auth_headers)
+        self.assertEqual(result.data["source"], "youtube")
+        self.assertFalse(VideoGameLink.objects.filter(video=video).exists())
+
+    def test_conflicting_tags_do_not_attribute_time(self):
+        """Two provider games are not silently treated as one."""
+        VideoGameTag.objects.create(item=Video.objects.get().item, status=VideoGameTag.Status.FOUND,
+            game_title=self.game.title, checked_at=timezone.now(), game_signals=[
+                {"title": "Minecraft", "game_id": "one"}, {"title": "Pong", "game_id": "two"},
+            ])
+        result = self.client.get(self.video_url, **self.auth_headers).data
+        self.assertEqual(result["lookup_status"], "ambiguous")
+        self.assertIsNone(result["game"])
+        self.assertIsNone(cached_watched_for_game(self.user1, self.game))
+
+    def test_private_manual_game_is_not_selectable(self):
+        """A manual catalogue item outside this viewer's library stays private."""
+        Item.objects.create(media_id="private", source="manual", media_type="game", title="Private")
+        result = self.client.put(self.video_url, {"source": "manual", "media_id": "private"},
+                                 format="json", **self.auth_headers)
+        self.assertEqual(result.status_code, 404)

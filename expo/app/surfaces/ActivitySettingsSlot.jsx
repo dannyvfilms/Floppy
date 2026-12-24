@@ -20,7 +20,7 @@ export const surface = {
   note: 'Periodic imports, paged history, import runs and source cleanup use the shared ProviderActivityView model from /api/v1/imports/activity/. The same endpoint supplies per-user MAL mapping tabs and outbound tracker delivery counts and delegates whitelisted actions to their existing web handlers. Browser comparisons are recorded separately; iOS and Android have not been exercised.',
 };
 
-function ActivityForm({ resource }) {
+function ActivityForm({ resource, onNavigate }) {
   const { settingsPalette, buttonPalette } = useSettingsPalettes();
   const activityPalette = { ...settingsPalette, pageCards: true, pageGap: 24,
     importRunCompletedText: palette.importRunCompletedText,
@@ -87,7 +87,8 @@ function ActivityForm({ resource }) {
     return preview.mapping_issues || [];
   }
   return <>
-    <SettingsActivityView trackerActivity={data.tracker_activity} onTrackerAction={async (path, values) => {
+    <SettingsActivityView trackerActivity={data.tracker_activity}
+      onOpenConnections={() => onNavigate?.('Connections')} onOpenReview={() => onNavigate?.('MetadataReview')} onTrackerAction={async (path, values) => {
       const result = await act(path, values); setRefreshKey(value => value + 1); return result;
     }}
       onRefreshMappings={refreshMappings}
@@ -108,10 +109,10 @@ function ActivityForm({ resource }) {
   </>;
 }
 
-export default function ActivitySettingsSlot() {
+export default function ActivitySettingsSlot({ onNavigate }) {
   const resource = useSettingsResource(transport => transport.loadImportActivity());
   if (resource.state !== 'ready') {
     return <SettingsLoadState state={resource.state} message={resource.message} onRetry={resource.reload} />;
   }
-  return <ActivityForm resource={resource} />;
+  return <ActivityForm resource={resource} onNavigate={onNavigate} />;
 }

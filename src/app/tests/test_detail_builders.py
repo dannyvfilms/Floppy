@@ -1,4 +1,7 @@
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import TestCase
+from django.urls import reverse
 
 from app.detail_builders import (
     _build_detail_link_entry,
@@ -6,8 +9,15 @@ from app.detail_builders import (
     _build_mal_rating_context,
     _build_series_graph_data,
     build_detail_link_sections,
+    build_plex_extras_url,
 )
 from app.models import Item, ItemProviderLink, MediaTypes, Sources
+from app.providers import tmdb
+from integrations.models import PlexAccount
+from integrations.plex_watchlist_push import (
+    remember_cached_cloud_key,
+    remember_cloud_key_miss,
+)
 
 
 class SeriesGraphBuilderTests(TestCase):
@@ -228,6 +238,27 @@ class DetailLinkSectionsMalTests(TestCase):
             [("MyAnimeList", "https://myanimelist.net/anime/52991")],
         )
 
+    def test_mal_anime_renders_discover_chip_from_the_route_cache(self):
+        remember_cached_cloud_key(
+            Sources.MAL.value, MediaTypes.ANIME.value, "52991", "cloudmal"
+        )
+        sections = build_detail_link_sections(
+            {"media_id": "52991"},
+            MediaTypes.ANIME.value,
+            Sources.MAL.value,
+            Sources.MAL.value,
+            viewer=get_user_model().objects.create_user(
+                username="mal-viewer", password="pw"
+            ),
+        )
+        external = [
+            entry for section in sections for entry in section["entries"]
+        ]
+        self.assertEqual(
+            [entry["label"] for entry in external], ["Plex"]
+        )
+        self.assertIn("cloudmal", external[0]["url"])
+
     def test_does_not_add_mal_link_for_ambiguous_grouped_anime(self):
         item = Item.objects.create(
             media_id="tv-1",
@@ -254,6 +285,81 @@ class DetailLinkSectionsMalTests(TestCase):
 
         self.assertEqual(len(sections), 1)
         self.assertEqual(sections[0]["title"], "Source")
+
+
+class DetailLinkSectionsRottenTomatoesTests(TestCase):
+    """The Rotten Tomatoes chip rides the lazily-warmed match cache only."""
+
+    def setUp(self):
+        cache.clear()
+
+    def test_adds_rt_link_from_cached_match(self):
+        cache.set(
+            "rt_match_movie_dune_2021",
+            {"title": "Dune", "url": "https://www.rottentomatoes.com/m/dune_2021", "exact": True},
+        )
+
+        sections = build_detail_link_sections(
+            {
+                "media_type": MediaTypes.MOVIE.value,
+                "title": "Dune",
+                "details": {"release_date": "2021-10-22"},
+            },
+            MediaTypes.MOVIE.value,
+            Sources.TMDB.value,
+            Sources.TMDB.value,
+        )
+
+        external_entries = sections[-1]["entries"]
+        self.assertIn(
+            ("Rotten Tomatoes", "https://www.rottentomatoes.com/m/dune_2021"),
+            [(entry["label"], entry["url"]) for entry in external_entries],
+        )
+        self.assertEqual(
+            sections[-1]["entries"][-1]["fallback_text"],
+            "RT",
+        )
+
+    def test_no_rt_link_without_cached_match(self):
+        sections = build_detail_link_sections(
+            {
+                "media_type": MediaTypes.MOVIE.value,
+                "title": "Dune",
+                "details": {"release_date": "2021-10-22"},
+            },
+            MediaTypes.MOVIE.value,
+            Sources.TMDB.value,
+            Sources.TMDB.value,
+        )
+
+        labels = [
+            entry["label"] for section in sections for entry in section["entries"]
+        ]
+        self.assertNotIn("Rotten Tomatoes", labels)
+
+    def test_season_rt_link_appends_season_to_show_url(self):
+        cache.set(
+            "rt_match_tvSeries_dune prophecy_2024",
+            {"title": "Dune: Prophecy", "url": "https://www.rottentomatoes.com/tv/dune_prophecy", "exact": True},
+        )
+
+        sections = build_detail_link_sections(
+            {
+                "media_type": MediaTypes.SEASON.value,
+                "title": "Dune: Prophecy",
+                "season_number": 2,
+                "details": {"first_air_date": "2024-11-17"},
+            },
+            MediaTypes.SEASON.value,
+            Sources.TMDB.value,
+            Sources.TMDB.value,
+        )
+
+        external_entries = sections[-1]["entries"]
+        self.assertIn(
+            ("Rotten Tomatoes", "https://www.rottentomatoes.com/tv/dune_prophecy/s02"),
+            [(entry["label"], entry["url"]) for entry in external_entries],
+        )
 
 
 class DetailExternalLinkBrandTests(TestCase):
@@ -372,6 +478,80 @@ class DetailExternalLinkBrandTests(TestCase):
             "https://steamdb.info/app/1116480/",
         )
 
+class DetailLinkSectionsTraktTests(TestCase):
+    def test_adds_trakt_link_from_stored_ids(self):
+        item = Item.objects.create(
+            media_id="52991",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Frieren",
+            provider_external_ids={
+                "trakt_slug": "frieren-beyond-journey-s-end",
+                "trakt_id": "210970",
+            },
+        )
+
+        sections = build_detail_link_sections(
+            {},
+            MediaTypes.TV.value,
+            Sources.TMDB.value,
+            Sources.TMDB.value,
+            item=item,
+        )
+
+        external_entries = sections[-1]["entries"]
+        self.assertIn(
+            ("Trakt", "https://trakt.tv/shows/frieren-beyond-journey-s-end"),
+            [(entry["label"], entry["url"]) for entry in external_entries],
+        )
+
+    def test_adds_season_trakt_link_through_show_slug(self):
+        item = Item.objects.create(
+            media_id="81723",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.SEASON.value,
+            title="The Gilded Age Season 1",
+            season_number=1,
+            provider_external_ids={"trakt_slug": "the-gilded-age"},
+        )
+
+        sections = build_detail_link_sections(
+            {},
+            MediaTypes.SEASON.value,
+            Sources.TMDB.value,
+            Sources.TMDB.value,
+            item=item,
+        )
+
+        external_entries = sections[-1]["entries"]
+        self.assertIn(
+            ("Trakt", "https://trakt.tv/shows/the-gilded-age/seasons/1"),
+            [(entry["label"], entry["url"]) for entry in external_entries],
+        )
+
+    def test_no_trakt_link_without_stored_ids(self):
+        item = Item.objects.create(
+            media_id="238",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="The Godfather",
+        )
+
+        sections = build_detail_link_sections(
+            {},
+            MediaTypes.MOVIE.value,
+            Sources.TMDB.value,
+            Sources.TMDB.value,
+            item=item,
+        )
+
+        labels = [
+            entry["label"]
+            for section in sections
+            for entry in section["entries"]
+        ]
+        self.assertNotIn("Trakt", labels)
+
 
 class OtherBookFormatsTests(TestCase):
     """Cross-format links between a user's ebook and audiobook of one work."""
@@ -480,3 +660,194 @@ class OtherBookFormatsTests(TestCase):
 
         self.assertEqual(build_book_formats(self.user, ebook), [])
         self.assertEqual(Item.objects.filter(title="Dune").count(), 2)
+
+
+class DetailLinkSectionsPlexDiscoverTests(TestCase):
+    """The catalog chip, distinct from the server copy under Players."""
+
+    def setUp(self):
+        cache.clear()
+        self.viewer = get_user_model().objects.create_user(
+            username="plex-viewer", password="pw"
+        )
+
+    def _labels(self, media_id="603", media_type=MediaTypes.MOVIE.value):
+        sections = build_detail_link_sections(
+            {"media_id": media_id},
+            media_type,
+            Sources.TMDB.value,
+            Sources.TMDB.value,
+            viewer=self.viewer,
+        )
+        return {
+            entry["label"]: entry["url"]
+            for section in sections
+            for entry in section["entries"]
+        }
+
+    def test_adds_discover_link_from_the_route_cache(self):
+        remember_cached_cloud_key(
+            Sources.TMDB.value, MediaTypes.MOVIE.value, "603", "cloud123"
+        )
+        self.assertEqual(
+            self._labels()["Plex"],
+            "https://app.plex.tv/desktop/#!/provider/tv.plex.provider.discover"
+            "/details?key=%2Flibrary%2Fmetadata%2Fcloud123",
+        )
+
+    def test_no_discover_link_without_a_cached_key(self):
+        self.assertNotIn("Plex", self._labels())
+
+    def test_discover_link_renders_for_a_logged_out_view(self):
+        """The catalog chip is a public link, like the Rotten Tomatoes chip."""
+        remember_cached_cloud_key(
+            Sources.TMDB.value, MediaTypes.MOVIE.value, "603", "cloud123"
+        )
+        sections = build_detail_link_sections(
+            {"media_id": "603"},
+            MediaTypes.MOVIE.value,
+            Sources.TMDB.value,
+            Sources.TMDB.value,
+            viewer=None,
+        )
+        labels = {
+            entry["label"]
+            for section in sections
+            for entry in section["entries"]
+        }
+        self.assertIn("Plex", labels)
+
+    def test_a_remembered_miss_renders_nothing(self):
+        remember_cloud_key_miss(Sources.TMDB.value, MediaTypes.MOVIE.value, "603")
+        self.assertNotIn("Plex", self._labels())
+
+    def test_deferred_links_create_an_empty_external_links_section(self):
+        """A pending slot needs the section even with no chips yet."""
+        sections = build_detail_link_sections(
+            {"media_id": "603"},
+            MediaTypes.TV.value,
+            Sources.TMDB.value,
+            Sources.TMDB.value,
+            viewer=self.viewer,
+            deferred_links=True,
+        )
+        external = [s for s in sections if s["title"] == "External links"]
+        self.assertEqual(len(external), 1)
+        self.assertEqual(external[0]["entries"], [])
+
+    def test_no_external_links_section_without_deferred_links(self):
+        sections = build_detail_link_sections(
+            {"media_id": "603"},
+            MediaTypes.TV.value,
+            Sources.TMDB.value,
+            Sources.TMDB.value,
+            viewer=self.viewer,
+        )
+        self.assertEqual(
+            [s for s in sections if s["title"] == "External links"], []
+        )
+
+    def test_discover_brand_is_distinct_from_the_server_copy(self):
+        """The catalog chip must not be hidden by the Players -> Plex link."""
+        discover = _build_detail_link_entry(
+            "Plex", "https://app.plex.tv/x", "plexdiscover"
+        )
+        server = _build_detail_link_entry("Plex", "https://app.plex.tv/y", "plex")
+        self.assertEqual(discover["brand"], "plexdiscover")
+        self.assertEqual(server["brand"], "plex")
+        self.assertEqual(discover["chip_classes"], server["chip_classes"])
+        self.assertEqual(discover["logo_src"], server["logo_src"])
+
+
+class PlexExtrasUrlTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = get_user_model().objects.create_user(
+            username="plex-url-user", password="pw"
+        )
+
+    def test_builds_for_a_tmdb_title_with_a_connected_account(self):
+        PlexAccount.objects.create(user=self.user, plex_token="token")
+        self.assertEqual(
+            build_plex_extras_url(
+                self.user, Sources.TMDB.value, MediaTypes.MOVIE.value, 603
+            ),
+            reverse("plex_extras", kwargs={"media_type": "movie", "media_id": 603})
+            + "?source=tmdb",
+        )
+
+    def test_builds_for_mal_anime_with_a_connected_account(self):
+        PlexAccount.objects.create(user=self.user, plex_token="token")
+        self.assertEqual(
+            build_plex_extras_url(
+                self.user, Sources.MAL.value, MediaTypes.ANIME.value, 52991
+            ),
+            reverse(
+                "plex_extras", kwargs={"media_type": "anime", "media_id": 52991}
+            )
+            + "?source=mal",
+        )
+
+    def test_builds_without_a_plex_account(self):
+        """The chip is a public link, so it builds for account-less visitors."""
+        self.assertEqual(
+            build_plex_extras_url(
+                self.user, Sources.TMDB.value, MediaTypes.MOVIE.value, 603
+            ),
+            reverse("plex_extras", kwargs={"media_type": "movie", "media_id": 603})
+            + "?source=tmdb",
+        )
+
+    def test_builds_for_anonymous_and_public_views(self):
+        """Anonymous views render the chip inline like any other page."""
+        self.assertEqual(
+            build_plex_extras_url(
+                None, Sources.TMDB.value, MediaTypes.MOVIE.value, 603
+            ),
+            reverse("plex_extras", kwargs={"media_type": "movie", "media_id": 603})
+            + "?source=tmdb",
+        )
+
+    def test_skips_secondary_fragments(self):
+        self.assertIsNone(
+            build_plex_extras_url(
+                self.user,
+                Sources.TMDB.value,
+                MediaTypes.MOVIE.value,
+                603,
+                secondary=True,
+            )
+        )
+
+    def test_skips_unsupported_sources_and_media_types(self):
+        PlexAccount.objects.create(user=self.user, plex_token="token")
+        self.assertIsNone(
+            build_plex_extras_url(
+                self.user, Sources.MAL.value, MediaTypes.MOVIE.value, 52991
+            )
+        )
+        self.assertIsNone(
+            build_plex_extras_url(
+                self.user, Sources.TVDB.value, MediaTypes.ANIME.value, 52991
+            )
+        )
+        self.assertIsNone(
+            build_plex_extras_url(
+                self.user, Sources.TMDB.value, MediaTypes.GAME.value, 603
+            )
+        )
+
+
+class DetailLinkSectionsLetterboxdTests(TestCase):
+    def test_provider_and_builder_spell_the_link_alike_so_it_appears_once(self):
+        sections = build_detail_link_sections(
+            {
+                "media_id": "27205",
+                "external_links": tmdb.get_external_links({}, tmdb_id="27205"),
+            },
+            MediaTypes.MOVIE.value,
+            Sources.TMDB.value,
+            Sources.TMDB.value,
+        )
+        labels = [entry["label"] for s in sections for entry in s["entries"]]
+        self.assertEqual(labels.count("Letterboxd"), 1)

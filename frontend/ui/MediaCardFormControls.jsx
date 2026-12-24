@@ -2,6 +2,7 @@ import { ModalCloseButton } from './Modal';
 import { Title } from './Title';
 import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Button } from './Button';
 import { Spinner } from './Spinner';
 
 const DEFAULT_PALETTE = {
@@ -24,6 +25,29 @@ const DEFAULT_PALETTE = {
 
 function resolvePalette(palette) {
   return { ...DEFAULT_PALETTE, ...(palette || {}) };
+}
+
+// Editors own validation and effects. Tracking, nested editors and confirmation
+// steps share the same placement and scale, including when only Add is shown.
+export function EditorActions({ label, cancelLabel, onCancel, onSubmit, busy = false, disabled = false, destructive = false, align = 'stretch', pendingLabel, palette: suppliedPalette }) {
+  const palette = resolvePalette(suppliedPalette);
+  // `end` is the web dialog footer (A-EDITOR): natural widths, right-aligned, the primary rightmost.
+  const end = align === 'end';
+  const size = end ? undefined : 'lg';
+  const width = end ? 'auto' : 'full';
+  return <View style={[styles.editorActions, end && styles.editorActionsEnd]}>
+    {onCancel ? <View style={end ? undefined : styles.actionSlot}>
+      <Button label={cancelLabel} tone="ghost" size={size} width={width} disabled={busy}
+        onPress={onCancel} palette={{ ...palette, ghost: {
+          background: 'transparent', pressed: palette.surfaceStrong, hovered: palette.surfaceStrong,
+          text: palette.textSecondary, border: end ? 'transparent' : palette.border,
+        } }} />
+    </View> : null}
+    <View style={end ? undefined : styles.actionSlot}>
+      <Button label={label} pendingLabel={pendingLabel} tone={destructive ? 'danger-solid' : 'primary'} size={size} width={width}
+        palette={palette} busy={busy} disabled={busy || disabled} onPress={onSubmit} />
+    </View>
+  </View>;
 }
 
 export function FormHeader({ title, closeLabel, onClose, closeRef, palette }) {
@@ -147,6 +171,9 @@ export function FormError({ message, palette }) {
 }
 
 const styles = StyleSheet.create({
+  editorActions: { flexDirection: 'row', width: '100%', gap: 8, paddingTop: 12, paddingBottom: 8 },
+  editorActionsEnd: { justifyContent: 'flex-end', alignItems: 'center', gap: 8, width: '100%' },
+  actionSlot: { flex: 1, minWidth: 0 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 4 },
   headerTitle: { flexShrink: 1 },
   close: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },

@@ -7,6 +7,20 @@ from app.models import CollectionEntry
 from integrations.imports.helpers import retry_on_lock
 from integrations.models import CollectionSourceState, SourcePage
 
+# Link sources of the copies Jellyfin keeps measured: one it created, a blank
+# copy beside a Radarr or Sonarr record that it fills while it has the file,
+# and any other copy it was matched to (whose filled values it never replaces).
+JELLYFIN_CREATED_COPY = "jellyfin"
+JELLYFIN_FILLED_COPY = "jellyfin_filled"
+JELLYFIN_MATCHED_COPY = "jellyfin_matched"
+JELLYFIN_COPY_SOURCES = (
+    JELLYFIN_CREATED_COPY,
+    JELLYFIN_FILLED_COPY,
+    JELLYFIN_MATCHED_COPY,
+)
+# The copies whose values follow the file while Jellyfin links them.
+JELLYFIN_OWNED_COPIES = (JELLYFIN_CREATED_COPY, JELLYFIN_FILLED_COPY)
+
 QUALITY_RANKS = {
     "480p": 1,
     "576p": 2,
@@ -74,6 +88,13 @@ def _entry_is_source_synced_placeholder(entry) -> bool:
             entry.plex_rating_key,
             entry.plex_uri,
             entry.plex_rating_key_updated_at,
+            entry.purchase_price is not None,
+            entry.purchase_location,
+            # The edit form stores an unticked checkbox as False.
+            any(
+                value is not False and value not in (None, "")
+                for value in (entry.custom_field_values or {}).values()
+            ),
         ],
     )
 
@@ -101,7 +122,13 @@ def _reconcile_collection_entry(*, user, item):
     # Kapowarr): it neither blanks nor outranks a resolution set by hand,
     # through the API or by another source.
     best_state = _get_best_state([state for state in states if state.quality_label])
-    if best_state and entry.resolution != best_state.quality_label:
+    # A copy Jellyfin owns keeps the resolution read from the file; a
+    # quality name from Radarr or Sonarr would flip it on every sync.
+    if (
+        best_state
+        and entry.resolution != best_state.quality_label
+        and not entry.source_records.filter(source__in=JELLYFIN_OWNED_COPIES).exists()
+    ):
         entry.resolution = best_state.quality_label
         entry.save(update_fields=["resolution", "updated_at"])
 
@@ -284,12 +311,21 @@ def replace_source_pages(*, user, source, source_instance_id, pages):
     return len(stale) + len(changed) + len(new)
 
 
-def set_source_page(*, user, source, provider, media_type, media_id, path):
-    """Save (or with an empty ``path``, drop) one page of a single-account source."""
+def set_source_page(
+    *,
+    user,
+    source,
+    provider,
+    media_type,
+    media_id,
+    path,
+    source_instance_id=0,
+):
+    """Save (or with an empty ``path``, drop) one page of a source's server."""
     key = {
         "user": user,
         "source": source,
-        "source_instance_id": 0,
+        "source_instance_id": source_instance_id,
         "provider": provider,
         "media_type": media_type,
         "media_id": str(media_id),

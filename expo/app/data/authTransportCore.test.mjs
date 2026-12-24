@@ -452,10 +452,36 @@ test('signup posts the native JSON request and stores only cookies', async () =>
   assert.equal(state.status, 'authenticated');
   const signupCall = calls.find(call => call.url.endsWith('/accounts/signup/') && call.options.method === 'POST');
   assert.equal(signupCall.options.headers['X-Floppy-Client'], 'native');
-  assert.equal(signupCall.options.headers.Accept, 'application/json');
+  assert.equal(signupCall.options.headers.Accept, 'application/json, text/html;q=0.8');
+  assert.equal(signupCall.options.headers['Content-Type'], 'application/x-www-form-urlencoded');
+  assert.equal(signupCall.options.headers['X-CSRFToken'], 'signup-csrf');
+  assert.equal(new URLSearchParams(signupCall.options.body).get('csrfmiddlewaretoken'), 'signup-csrf');
   const stored = [...storage.values.values()].join('\n');
   assert.match(stored, /sessionid=signup-session/);
   assert.equal(stored.includes('signup-secret'), false);
+});
+
+test('signup requires server confirmation and preserves field errors', async () => {
+  for (const [reply, message] of [
+    [{ status: 400, body: { ok: false, errors: { username: ['That username is taken.'] } } }, 'That username is taken.'],
+    [{ body: { form: {}, html: '{"ok":true}' } }, 'Could not create the account.'],
+    [{ status: 403, body: '<html>Registration is closed</html>' }, 'Could not create the account.'],
+  ]) {
+    const storage = createStorage();
+    const { fetchImpl, calls } = createFetch([
+      { match: (url, options) => url.endsWith('/accounts/signup/') && options.method === 'GET',
+        respond: () => response({ setCookie: ['csrftoken=signup-csrf; Path=/'] }) },
+      { match: (url, options) => url.endsWith('/accounts/signup/') && options.method === 'POST',
+        respond: () => response(reply) },
+    ]);
+    const auth = createAuthTransport({ storage, fetchImpl });
+    await assert.rejects(auth.signUp({
+      serverUrl: 'https://floppy.example', username: 'nova', password1: 'example', password2: 'example',
+    }), error => error.code === AUTH_ERROR_CODES.INVALID_CREDENTIALS && error.message.includes(message));
+    assert.equal(auth.getState().status, 'signed_out');
+    assert.equal(storage.values.size, 0);
+    assert.equal(calls.length, 2);
+  }
 });
 
 test('recovery reports server field errors without keeping the password', async () => {
@@ -648,6 +674,75 @@ test('browser sign-out keeps the session when the server logout fails', async ()
   fail = false;
   assert.equal((await transport.signOut()).status, 'signed_out');
   assert.equal(transport.getSession(), null);
+});
+
+test('native logout removes the session before a stalled server responds', async () => {
+  const storage = createStorage();
+  let finishLogout;
+  const { fetchImpl } = createFetch([
+    ...sessionRoutes(),
+    { match: url => url.endsWith('/settings/account'), respond: () => response({ body: { user: { username: 'nova' } } }) },
+    { match: url => url.endsWith('/accounts/logout/'), respond: () => new Promise(resolve => { finishLogout = resolve; }) },
+  ]);
+  const auth = createAuthTransport({ storage, fetchImpl });
+  await auth.signIn({ serverUrl: 'https://floppy.example', username: 'nova', password: 'secret' });
+  const oldSession = auth.getSession();
+  const state = await auth.signOut();
+  assert.equal(state.status, 'signed_out');
+  assert.equal(state.serverUrl, 'https://floppy.example');
+  assert.equal(storage.values.size, 0);
+  await assert.rejects(() => oldSession.request('/api/v1/user/navigation/'), error => error.code === AUTH_ERROR_CODES.SIGNED_OUT);
+  finishLogout(response());
+});
+
+test('network failure preserves restored credentials and retry can recover', async () => {
+  const storage = createStorage();
+  const { fetchImpl } = createFetch(sessionRoutes());
+  const original = createAuthTransport({ storage, fetchImpl });
+  await original.signIn({ serverUrl: 'https://floppy.example', username: 'nova', password: 'secret' });
+  let offline = true;
+  const auth = createAuthTransport({ storage, fetchImpl: async () => {
+    if (offline) throw new Error('Network unavailable');
+    return response({ body: { primary: [], pinKeys: [] } });
+  } });
+  assert.equal((await auth.restore()).status, 'authenticated');
+  await assert.rejects(() => auth.request('/api/v1/user/navigation/'), error => error.code === AUTH_ERROR_CODES.SERVER_UNREACHABLE);
+  assert.equal(auth.getState().status, 'authenticated');
+  assert.equal(storage.values.size, 1);
+  offline = false;
+  assert.deepEqual(await auth.request('/api/v1/user/navigation/'), { primary: [], pinKeys: [] });
+});
+
+test('logout aborts old requests and prevents stale responses from affecting a new account', async () => {
+  const storage = createStorage();
+  let finishRequest;
+  let oldSignal;
+  const calls = [];
+  const auth = createAuthTransport({ storage, fetchImpl: async (url, options) => {
+    calls.push({ url, options });
+    if (url.endsWith('/slow/')) {
+      oldSignal = options.signal;
+      return new Promise(resolve => { finishRequest = resolve; });
+    }
+    if (url.endsWith('/accounts/logout/')) return response();
+    if (url.endsWith('/api/v1/user/sidebar/')) return response({ body: {} });
+    throw new Error('Unexpected request');
+  } });
+  await auth.signInWithToken({ serverUrl: 'https://one.example', token: 'old-token' });
+  const oldSession = auth.getSession();
+  const caller = new AbortController();
+  const pending = oldSession.request('/slow/', { signal: caller.signal });
+  await auth.signOut();
+  assert.equal(oldSignal.aborted, true);
+  assert.equal(caller.signal.aborted, false);
+  await auth.signInWithToken({ serverUrl: 'https://two.example', token: 'new-token' });
+  finishRequest(response({ body: { private: 'old account' } }));
+  await assert.rejects(pending, error => error.name === 'AbortError');
+  await assert.rejects(() => oldSession.request('/slow/'), error => error.code === AUTH_ERROR_CODES.SIGNED_OUT);
+  assert.equal(auth.getState().serverUrl, 'https://two.example');
+  const newCalls = calls.filter(call => new URL(call.url).origin === 'https://two.example');
+  assert.ok(newCalls.length);
+  assert.ok(newCalls.every(call => !JSON.stringify(call.options.headers).includes('old-token')));
 });
 
 test('native session sign-in learns superuser from the account payload', async () => {
@@ -844,4 +939,45 @@ test('a database-busy 503 is retried for a safe request, honouring Retry-After',
 
   await assert.rejects(() => auth.request('/api/v1/write/', { method: 'POST', body: {} }));
   assert.equal(calls.filter(call => call.url.endsWith('/write/')).length, 1);
+});
+
+test('covers the server serves itself get its address natively and lose it when sent back', async () => {
+  const reply = {
+    items: [
+      { image: '/import/audiobookshelf/cover/MTphMQ==:sig' },
+      { image: '/import/plex/cover/abc:sig' },
+      { image: '/covers/0a1b2c.webp' },
+      { image: '/floppy/image-cache/abc:sig', poster: 'https://images.example/p.jpg' },
+    ],
+    path: '/api/v1/home/row/1/',
+    refresh: '/music/artist/1/covers/refresh',
+  };
+  const { fetchImpl, calls } = createFetch([
+    { match: url => url.endsWith('/api/v1/user/sidebar/'), respond: () => response({ body: {} }) },
+    { match: () => true, respond: () => response({ body: reply }) },
+  ]);
+  const auth = createAuthTransport({ storage: createStorage(), fetchImpl });
+  await auth.signInWithToken({ serverUrl: 'http://floppy.local:8000/floppy', token: 'token-1' });
+
+  const data = await auth.request('/api/v1/home/');
+  const root = 'http://floppy.local:8000/floppy';
+  assert.deepEqual(data.items.map(item => item.image), [
+    `${root}/import/audiobookshelf/cover/MTphMQ==:sig`,
+    `${root}/import/plex/cover/abc:sig`,
+    `${root}/covers/0a1b2c.webp`,
+    `${root}/image-cache/abc:sig`,
+  ]);
+  assert.equal(data.items[3].poster, 'https://images.example/p.jpg');
+  assert.equal(data.path, reply.path);
+  assert.equal(data.refresh, reply.refresh);
+
+  // Uploaded covers are stored without the mount path; proxy paths include it.
+  await auth.request('/api/v1/media/', {
+    method: 'PATCH',
+    body: { image_url: data.items[2].image, other: data.items[3].image },
+  });
+  assert.deepEqual(JSON.parse(calls.at(-1).options.body), {
+    image_url: '/covers/0a1b2c.webp',
+    other: '/floppy/image-cache/abc:sig',
+  });
 });

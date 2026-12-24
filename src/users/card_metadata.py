@@ -11,7 +11,7 @@ from functools import cache
 from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
 
-from app.models.choices import MediaTypes
+from app.models.choices import MediaTypes, Status
 
 VERSION = 1
 MAX_LINE_FIELDS = 3
@@ -57,6 +57,7 @@ CARD_FIELDS = {
     "platforms": _field("Platform", metadata="platforms"),
     "runtime": _field("Runtime", _ALL_MEDIA, metadata="runtime"),
     "progress": _field("Progress", _ALL_MEDIA),
+    "time_spent": _field("Time spent", {"game", "book"}),
     "series_position": _field("Series position", {"book"}),
     "status": _field("Status", _ALL_MEDIA, metadata="status"),
     "rating": _field("Score", _ALL_MEDIA),
@@ -561,9 +562,23 @@ def _progress(item, media, user):
             return None
         count = int(count)
         return ngettext("%(count)s play", "%(count)s plays", count) % {"count": count}
-    formatted = _from_obj(media, "formatted_progress")
-    if formatted:
-        return _text(formatted)
+    # A game played in several sessions shows its combined time, not the last
+    # session's. Home and the library sum duplicate entries into this value.
+    if media_type == MediaTypes.GAME.value and _from_obj(media, "aggregated_progress"):
+        return _text(_from_obj(media, "formatted_aggregated_progress"))
+    # TV.progress overcounts shows numbered continuously across seasons, so a
+    # show reports distinct watched episodes instead.
+    episodes = (
+        _from_obj(media, "completed_episode_count")
+        if media_type == MediaTypes.TV.value
+        else None
+    )
+    if episodes is not None:
+        progress = episodes
+    else:
+        formatted = _from_obj(media, "formatted_progress")
+        if formatted:
+            return _text(formatted)
     max_progress = _from_obj(media, "max_progress")
     if progress and max_progress:
         if getattr(user, "book_comic_manga_progress_percentage", False) and media_type in {
@@ -576,6 +591,27 @@ def _progress(item, media, user):
     if progress:
         return _text(progress)
     return None
+
+
+def _time_spent(item, media, user):
+    """Total time on a game, or reading and listening time on a book.
+
+    Empty when nothing is logged, so a card never shows a zero.
+    """
+    if media is None:
+        return None
+    from app import helpers
+
+    media_type = _from_obj(item, "media_type")
+    if media_type == MediaTypes.GAME.value:
+        minutes = _from_obj(media, "aggregated_progress")
+        if minutes is None:
+            minutes = _from_obj(media, "progress")
+    elif _from_obj(item, "format") == "audiobook":
+        minutes = _from_obj(media, "progress")
+    else:
+        minutes = _from_obj(media, "reading_time")
+    return _text(helpers.minutes_to_hhmm(minutes)) if minutes else None
 
 
 def _series_position(item, media, user):
@@ -675,18 +711,25 @@ def _resolve_last_played_dt(item, media):
     if played:
         return played
 
+    # A planned entry with nothing recorded was never played: its progress
+    # time is its creation time, not a last-played date (#1797).
+    progressed_at = _from_obj(media, "progressed_at")
+    status = _from_obj(media, "aggregated_status") or _from_obj(media, "status")
+    if status == Status.PLANNING.value and not _from_obj(media, "progress"):
+        progressed_at = None
+
     if media_type == MediaTypes.SEASON.value:
         return (
             _from_obj(media, "last_watched")
             or _from_obj(media, "aggregated_end_date")
             or _from_obj(media, "end_date")
-            or _from_obj(media, "progressed_at")
+            or progressed_at
         )
 
     return (
         _from_obj(media, "aggregated_end_date")
         or _from_obj(media, "end_date")
-        or _from_obj(media, "progressed_at")
+        or progressed_at
     )
 
 
@@ -848,6 +891,7 @@ _RENDERERS = {
     "status": _status,
     "rating": _rating,
     "episode_code": _episode_code,
+    "time_spent": _time_spent,
     "last_played": _last_played,
     "date_added": _date_added,
     "start_date": _start_date,

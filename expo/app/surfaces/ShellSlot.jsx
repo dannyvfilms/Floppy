@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDevicePose } from '../data/useDevicePose';
@@ -15,10 +15,13 @@ import { Shell } from '../../../frontend/ui/Shell';
 import { Sidebar } from '../../../frontend/ui/Sidebar';
 import { renderNativeIcon } from '../iconRenderer';
 import SearchSlot from './SearchSlot';
-import { getShellPageType, subscribeShellPageType, ShellLayoutContext } from './shellContext';
+import { markCurrentSavedViews, sameViewPath } from '../../../frontend/ui/savedViewHref.mjs';
+import { getShellPageType, subscribeShellPageType, FloatingSearchContext, ShellLayoutContext } from './shellContext';
 import NativeShell from './NativeShell';
 import { horizontalContentPadding } from '../safeAreaSpacing.mjs';
 import { palette, radius } from '../theme';
+import { ScrollEdgeBlur } from '../../../frontend/ui/ScrollEdgeBlur';
+import { useEdgeColor } from '../data/useEdgeColor';
 
 export const surface = {
   id: 'SHELL',
@@ -83,7 +86,7 @@ const GLYPHS = {
   Anime: '\u2726', Manga: '\u25a4', Games: '\u25c6', Books: '\u25a4',
   Comics: '\u25a4', 'Board Games': '\u25c6', Music: '\u266b', Podcasts: '\u25c9',
   'TV Seasons': '\u25a4', Videos: '\u25b6', Calendar: '\u25a6', Collection: '\u25a3',
-  Custom: '\uff0b', History: '\u25f7', Lists: '\u2630', Progress: '\u25d4', Statistics: '\u25a5',
+  Custom: '\uff0b', History: '\u25f7', Lists: '\u2630', Progress: '\u25d4', Ratings: '\u2605', Statistics: '\u25a5',
   Tags: '#', Appearance: '\u263e', Settings: '\u2699', Logout: '\u21e5',
 };
 
@@ -103,12 +106,13 @@ function withGlyphs(model) {
 
 function markActive(model, activeHref) {
   if (!activeHref) return model;
-  const active = href => Boolean(href) && (href === activeHref
-    || (href !== '/' && activeHref.startsWith(href)));
   const mark = item => ({
     ...item,
-    active: active(item.href),
-    views: (item.views || []).map(view => ({ ...view, current: view.href === activeHref })),
+    // Compare pages, not full addresses: a library's parent href carries
+    // ?status=All while the active href carries the open view's filters
+    // (#2294), and the native route drops the web's trailing slash.
+    active: Boolean(item.href) && sameViewPath(item.href, activeHref),
+    views: markCurrentSavedViews(item.views || [], activeHref),
   });
   return {
     ...model,
@@ -131,6 +135,7 @@ function absoluteLogo(model, serverUrl) {
 export default function ShellSlot({
   standalone = false,
   overlaySearch = false,
+  softScrollEdge = false,
   active = 'home',
   activeHref = '/',
   canGoBack = false,
@@ -162,6 +167,9 @@ export default function ShellSlot({
   const pose = useDevicePose();
   const railEdge = useVerticalBarEdgeIOS();
   const insets = useSafeAreaInsets();
+  const edgeColor = useEdgeColor();
+  const [detailScrolled, setDetailScrolled] = useState(false);
+  const onScrollOffset = useCallback(offset => setDetailScrolled(offset > 2), []);
 
   useEffect(() => subscribeAuthSession(setSession), []);
   useEffect(() => subscribeSidebarListPins(state => setListPins(state.pins)), []);
@@ -183,10 +191,11 @@ export default function ShellSlot({
       return undefined;
     }
     let cancelled = false;
+    const controller = new AbortController();
     // Saved views change on other devices, so read them again each time the menu opens;
     // a menu that is already drawn stays up while it refreshes.
     setNavStatus(current => (current === 'ready' ? current : 'loading'));
-    auth.request('/api/v1/user/navigation/')
+    auth.request('/api/v1/user/navigation/', { signal: controller.signal })
       .then(model => {
         if (cancelled) return;
         // A host that is not a Floppy server (for example Metro's own dev page) answers with HTML.
@@ -203,7 +212,7 @@ export default function ShellSlot({
         setNavError(error);
         setNavStatus('error');
       });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; controller.abort(); };
   }, [session, navAttempt, open]);
 
   // Guided setup: the same state the web uses for its "Finish setting up" chip.
@@ -231,7 +240,8 @@ export default function ShellSlot({
     }
   };
 
-  const model = serverModel ? markActive(withGlyphs(serverModel), activeHref) : null;
+  const model = serverModel && modelSession === session
+    ? markActive(withGlyphs(serverModel), activeHref) : null;
   const routeMediaType = activeHref.match(/^\/medialist\/([^/?#]+)/)?.[1];
   // The type the user last picked wins on every screen (as on web); the page's own type is only the fallback.
   const searchType = lastSubmittedType || serverModel?.lastSearchType || pageType || routeMediaType || 'all';
@@ -273,7 +283,8 @@ export default function ShellSlot({
         <Button label="Retry" tone="surface" onPress={() => setNavAttempt(value => value + 1)} />
       </View>
     ) : null}
-    {model ? <Sidebar model={model} pins={pins} palette={adaptivePalette}
+    {/* Logout belongs to the device even before the server supplies navigation. */}
+    <Sidebar model={model} pins={pins} palette={adaptivePalette}
       labels={SIDEBAR_LABELS}
       renderIcon={renderNativeIcon}
       onNavigate={openItem}
@@ -284,9 +295,12 @@ export default function ShellSlot({
       onLogout={() => {
         setOpen(false);
         setSignOutError('');
-        signOut().catch(error => setSignOutError(error?.message || 'Could not sign out. Try again.'));
+        signOut().catch(error => {
+          setSignOutError(error?.message || 'Could not sign out. Try again.');
+          setOpen(true);
+        });
       }}
-      showLogo={false} /> : null}
+      showLogo={false} />
     {signOutError ? <Text accessibilityRole="alert" style={styles.navErrorText}>{signOutError}</Text> : null}
   </>;
   const content = wizardOpen
@@ -309,7 +323,7 @@ export default function ShellSlot({
   if (wizardOpen || standalone) return content;
 
   if (Platform.OS === 'ios') {
-    return <NativeShell open={open} onToggle={() => setOpen(value => !value)} overlaySearch={overlaySearch}
+    return <NativeShell open={open} onToggle={() => setOpen(value => !value)}
       sidebar={sidebar} search={search} labels={labels} palette={shellPalette}
       canGoBack={canGoBack} onBack={() => { setOpen(false); onBack?.(); }}>
       {content}
@@ -334,9 +348,12 @@ export default function ShellSlot({
   if (!overlaySearch) return <>{shell}{content}</>;
   // Android also lets detail artwork continue under search; other pages keep the reviewed shell.
   return <View style={{ flex: 1 }} onLayout={event => setDetailViewport(event.nativeEvent.layout)}>
-    <ShellLayoutContext.Provider value={{ ...detailViewport, insets, headerHeight: detailHeaderHeight }}>
+    <ShellLayoutContext.Provider value={{ ...detailViewport, insets, headerHeight: detailHeaderHeight, onScrollOffset }}>
+      {detailScrolled ? <ScrollEdgeBlur color={edgeColor} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: detailHeaderHeight + 14, zIndex: 20 }} /> : null}
       <View style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30 }}
-        onLayout={event => setDetailHeaderHeight(event.nativeEvent.layout.height)}>{shell}</View>
+        onLayout={event => setDetailHeaderHeight(event.nativeEvent.layout.height)}>
+          <FloatingSearchContext.Provider value>{shell}</FloatingSearchContext.Provider>
+        </View>
       {content}
     </ShellLayoutContext.Provider>
   </View>;

@@ -1,8 +1,9 @@
 # Per-user view caches
 
-Three short-lived caches make the media list, Home and the TV time-left sort fast
-on a repeat visit. They are cleared through one function so every write path
-agrees on what a change can make stale.
+Four short-lived caches make the media list, Home, the detail sidebar's genre
+counts and the TV time-left sort fast on a repeat visit. They are cleared
+through one function so every write path agrees on what a change can make
+stale.
 
 ## The caches
 
@@ -10,7 +11,16 @@ agrees on what a change can make stale.
 |------|---------------|----------|----------|
 | Media list | Rendered list pages and their filter summaries | 60 s (filters 300 s) | `register_media_list_cache_key` |
 | Home rows | Built shelves; ranked shelf order; Up Next membership | 60 s; order 1800 s; Up Next 300 s | `register_home_row_cache_key` |
+| Genre counts | Per-media-type genre tallies for the detail sidebar | 300 s | `register_genre_counts_cache_key` |
 | Time left | The TV list's time-left order | 300 s | `register_time_left_cache_key` |
+
+Genre counts differ from the other three: the request path only reads the
+cache (`app.detail_secondary_props.genre_library_counts`). A miss queues a
+deduplicated `Refresh genre counts` follow-up task that rebuilds the tally in
+one query, so a slow aggregation can never stall a detail render; until it
+lands the sidebar shows the genre without a number. A provider refresh that
+changes only an Item's genres is picked up when the 300 s TTL lapses, the
+same way Home's order cache rides out episode-detail changes.
 
 Each entry is registered per user when it is written, and a clear removes
 everything in that user's registry (`src/app/cache_utils.py`).
@@ -33,7 +43,7 @@ affect:
 
 | Change | Clears | Used by |
 |--------|--------|---------|
-| `LIBRARY_EDIT` (default; pass `media_types`) | Media list and Home, plus Time left when a TV, season or episode changed | Model signals, TV model methods, saves, bulk tracking, check-in, migrations |
+| `LIBRARY_EDIT` (default; pass `media_types`) | Media list, Home and genre counts, plus Time left when a TV, season or episode changed | Model signals, TV model methods, saves, bulk tracking, check-in, migrations |
 | `TAGS` | Media list, plus Home when the user has an enabled Home row filtered by tag | Tag views |
 | `LIST_SETTING` | Media list | List display preferences |
 | `HOME_SETTING` | Home | Enabled media types (web and API) |
@@ -83,6 +93,16 @@ blocks on tracking models, and fails when one is not in
 `app/bulk_write_refresh.py`. Its behaviour tests warm a user's library page,
 Home and Statistics, make a bulk change through its view or service, and check
 that nothing cached from before the change can still be served.
+
+## Game watch-time summaries
+
+The private game detail follow-up caches the viewer's total and channel
+breakdown together for five minutes, including an empty result. It uses a
+viewer generation for video and manual-link changes and a shared generation
+for YouTube tag and runtime updates. Model signals rotate those generations
+after commit so a request still reading old rows cannot populate the new
+generation. The game title and release date also participate in the key.
+Expired summaries are rebuilt on the next watch-time request.
 
 ## Token feeds
 

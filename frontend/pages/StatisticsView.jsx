@@ -45,12 +45,15 @@ export function StatisticsView({
   onRefresh,
   onSelectHighlight,
   onCompareMode,
+  ToolbarMenu,
+  renderToolbarControls,
+  renderRankingSheet,
+  onActivityPreference,
   onRoleSortChange,
-  onStudioSortChange,
-  onTasteSortChange,
   onSelectPerson,
   onOpenPerson,
   onSelectItem,
+  exporter,
 }) {
   const copy = { ...statisticsLabels, ...(labels || {}) };
   const heading = title === undefined ? copy.title : title;
@@ -70,8 +73,13 @@ export function StatisticsView({
       onChangeMediaTypes={onChangeMediaTypes}
       onRefresh={onRefresh}
       comparison={comparison}
+      ToolbarMenu={ToolbarMenu}
+      renderToolbarControls={renderToolbarControls}
+      renderRankingSheet={renderRankingSheet}
       onCompareMode={onCompareMode}
       onSelectHighlight={onSelectHighlight}
+      onActivityPreference={onActivityPreference}
+      exporter={exporter}
       onRetry={onRetry} />) : null}
     {!loading && !error ? <React.Fragment>
       {show('comparison') && comparison ? <StatisticsComparison model={comparison} labels={labels} palette={palette}
@@ -81,8 +89,6 @@ export function StatisticsView({
       {show('talent') ? (talentState === 'ready'
         ? <StatisticsTalentSection model={talent} labels={labels} palette={palette}
           onRoleSortChange={onRoleSortChange}
-          onStudioSortChange={onStudioSortChange}
-          onTasteSortChange={onTasteSortChange}
           onSelectPerson={onSelectPerson} />
         : <StatisticsState kind={talentState === 'error' ? 'error' : 'loading'}
           labels={{ ...copy, loading: copy.loading }}

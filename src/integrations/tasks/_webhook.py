@@ -301,11 +301,19 @@ _JELLYFIN_INSTANT_PUSH_EVENTS = frozenset({"Stop", "MarkPlayed", "MarkUnplayed"}
 
 
 def _queue_jellyfin_instant_push(user, payload):
-    """Queue one delayed push per user, however many events arrive meanwhile."""
-    account = getattr(user, "jellyfin_account", None)
-    if not (account and account.is_connected and account.instant_push_enabled):
-        return
+    """Queue one delayed push for the server an event came from."""
+    from integrations.webhooks.jellyfin import attribute_connection
+
     if payload.get("Event") not in _JELLYFIN_INSTANT_PUSH_EVENTS:
+        return
+    account, ambiguous = attribute_connection(user, payload)
+    if ambiguous:
+        logger.warning(
+            "Jellyfin instant push skipped: the event's server matches none of "
+            "the user's connections.",
+        )
+        return
+    if not (account and account.is_connected and account.instant_push_enabled):
         return
 
     from integrations.tasks._jellyfin_health import (
@@ -316,14 +324,15 @@ def _queue_jellyfin_instant_push(user, payload):
 
     # The push releases this key when it starts, so a pending push absorbs
     # every event until then. The timeout only covers a push that never runs.
+    # The key is per connection, so one server's burst never absorbs another's.
     if not cache_safety.acquire_lock(
-        instant_push_lock_key(user.id),
+        instant_push_lock_key(user.id, account.id),
         timeout=INSTANT_PUSH_DEBOUNCE_SECONDS * 5,
         on_error=cache_safety.ON_ERROR_PROCEED,
     ):
         return
     push_jellyfin_watched.apply_async(
-        kwargs={"user_id": user.id},
+        kwargs={"user_id": user.id, "account_id": account.id},
         countdown=INSTANT_PUSH_DEBOUNCE_SECONDS,
     )
 
@@ -395,6 +404,7 @@ class _WebhookTask(FloppyTask):
     def on_failure(self, exc, task_id, args, kwargs, einfo):
         """Log one WARNING when the final attempt fails (no payload values)."""
         event_id, provider, user_id = self._log_fields(args, kwargs)
+        live_playback.finish_playback_saving(user_id, event_id)
         logger.warning(
             "webhook_failed event_id=%s provider=%s user_id=%s outcome=error "
             "retries=%s error=%s",
@@ -445,7 +455,7 @@ def process_webhook(
     telemetry and to keep a late event from overwriting newer state.
     ``event_id`` ties receipt, worker start and the saved result together.
     """
-    return _process_webhook(
+    result = _process_webhook(
         provider,
         payload,
         user_id,
@@ -453,6 +463,9 @@ def process_webhook(
         received_at=received_at,
         event_id=event_id,
     )
+    # A raise skips this, so the card keeps saying "saving" through retries.
+    live_playback.finish_playback_saving(user_id, event_id)
+    return result
 
 
 def _schedule_verifier(session_id, countdown, revision):

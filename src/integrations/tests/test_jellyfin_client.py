@@ -90,6 +90,31 @@ class JellyfinClientTests(SimpleTestCase):
             self.client.healthcheck()
 
     @patch("integrations.jellyfin_client.send_to_self_hosted_pinned")
+    def test_get_item_reads_its_versions_and_streams(self, mock_request):
+        mock_request.return_value = MagicMock(
+            status_code=200,
+            json=lambda: {"Id": "abc", "MediaSources": []},
+        )
+
+        self.assertEqual(
+            self.client.get_item("abc"),
+            {"Id": "abc", "MediaSources": []},
+        )
+        self.assertTrue(
+            mock_request.call_args.args[1].endswith("/Users/user-1/Items/abc"),
+        )
+        self.assertEqual(
+            mock_request.call_args.kwargs["params"],
+            {"Fields": "MediaSources"},
+        )
+
+    @patch("integrations.jellyfin_client.send_to_self_hosted_pinned")
+    def test_get_item_returns_none_when_the_item_is_gone(self, mock_request):
+        mock_request.return_value = MagicMock(status_code=404, text="")
+
+        self.assertIsNone(self.client.get_item("abc"))
+
+    @patch("integrations.jellyfin_client.send_to_self_hosted_pinned")
     def test_server_error_raises_client_error(self, mock_request):
         """A 500 response should raise JellyfinClientError."""
         mock_request.return_value = MagicMock(status_code=500, text="")
@@ -223,7 +248,7 @@ class JellyfinClientTests(SimpleTestCase):
 
         rows = self.client.fetch_playback_activity(0, 100)
 
-        self.assertEqual([row["rowid"] for row in rows], [999, 2000])
+        self.assertEqual([row["rowid"] for row in rows], [999, 2000, None])
 
     @patch("integrations.jellyfin_client.send_to_self_hosted_pinned")
     def test_fetch_playback_activity_parses_rows(self, mock_request):
@@ -250,20 +275,23 @@ class JellyfinClientTests(SimpleTestCase):
 
         rows = self.client.fetch_playback_activity(2, 100)
 
-        self.assertEqual(rows, [
-            {
-                "rowid": 5,
-                "date_created": "2024-01-02 03:04:05",
-                "user_id": "jf-user",
-                "item_id": "jf-item",
-                "item_type": "Movie",
-                "item_name": "Example",
-                "playback_method": "DirectPlay",
-                "client_name": "Web",
-                "device_name": "Laptop",
-                "play_duration": 120,
-            },
-        ])
+        self.assertEqual(
+            rows,
+            [
+                {
+                    "rowid": 5,
+                    "date_created": "2024-01-02 03:04:05",
+                    "user_id": "jf-user",
+                    "item_id": "jf-item",
+                    "item_type": "Movie",
+                    "item_name": "Example",
+                    "playback_method": "DirectPlay",
+                    "client_name": "Web",
+                    "device_name": "Laptop",
+                    "play_duration": 120,
+                },
+            ],
+        )
         body = mock_request.call_args.kwargs["json"]
         self.assertIn("rowid > 2", body["CustomQueryString"])
         self.assertIn("LIMIT 100", body["CustomQueryString"])
@@ -277,3 +305,84 @@ class JellyfinClientTests(SimpleTestCase):
         )
 
         self.assertEqual(self.client.fetch_max_playback_activity_rowid(), 0)
+
+
+class JellyfinSeriesIdTests(SimpleTestCase):
+    """Cover the episode-to-series lookup (#2108)."""
+
+    def setUp(self):
+        """Create a client pointed at a fake server."""
+        self.client = JellyfinClient("https://jellyfin.local:8096", "api-key")
+
+    @patch("integrations.jellyfin_client.send_to_self_hosted_pinned")
+    def test_get_series_id_returns_the_series(self, mock_request):
+        """The lookup asks for SeriesId and returns it."""
+        mock_request.return_value = MagicMock(
+            status_code=200,
+            json=lambda: {"Items": [{"Id": "ep-1", "SeriesId": "series-9"}]},
+        )
+
+        self.assertEqual(self.client.get_series_id("ep-1"), "series-9")
+        self.assertEqual(mock_request.call_args.kwargs["params"]["Ids"], "ep-1")
+
+    @patch("integrations.jellyfin_client.send_to_self_hosted_pinned")
+    def test_get_series_id_is_none_without_a_match(self, mock_request):
+        """No match means no series, not an error."""
+        mock_request.return_value = MagicMock(
+            status_code=200,
+            json=lambda: {"Items": []},
+        )
+
+        self.assertIsNone(self.client.get_series_id("ep-1"))
+
+
+class JellyfinItemsByIdTests(SimpleTestCase):
+    """Cover the narrow item lookup (#2512)."""
+
+    def setUp(self):
+        """Create a client pointed at a fake server."""
+        self.client = JellyfinClient("https://jellyfin.local:8096", "api-key", "user-1")
+
+    @patch("integrations.jellyfin_client.send_to_self_hosted_pinned")
+    def test_ids_are_deduplicated_and_batched(self, mock_request):
+        """A long list is split so it fits in a query string."""
+        mock_request.return_value = MagicMock(
+            status_code=200, json=lambda: {"Items": []}
+        )
+        ids = [f"{number:032x}" for number in range(150)]
+
+        self.assertEqual(list(self.client.iter_items_by_id([*ids, ids[0]])), [])
+
+        batches = [
+            call.kwargs["params"]["Ids"].split(",")
+            for call in mock_request.call_args_list
+        ]
+        self.assertEqual([len(batch) for batch in batches], [100, 50])
+
+    @patch("integrations.jellyfin_client.send_to_self_hosted_pinned")
+    def test_no_ids_makes_no_request(self, mock_request):
+        """Nothing to look up must not turn into an unfiltered listing."""
+        self.assertEqual(list(self.client.iter_items_by_id([])), [])
+        mock_request.assert_not_called()
+
+    @patch("integrations.jellyfin_client.send_to_self_hosted_pinned")
+    def test_dashed_ids_match_the_servers_spelling(self, mock_request):
+        """Jellyfin answers without dashes whichever way it was asked."""
+        mock_request.return_value = MagicMock(
+            status_code=200,
+            json=lambda: {"Items": [{"Id": "0123456789abcdef"}]},
+        )
+
+        items = list(self.client.iter_items_by_id(["01234567-89ABCDEF"]))
+
+        self.assertEqual(items, [{"Id": "0123456789abcdef"}])
+
+    @patch("integrations.jellyfin_client.send_to_self_hosted_pinned")
+    def test_a_server_that_ignores_the_ids_is_an_error(self, mock_request):
+        """An unfiltered page must not read as "your items are missing"."""
+        mock_request.return_value = MagicMock(
+            status_code=200, json=lambda: {"Items": [{"Id": "something-else"}]}
+        )
+
+        with self.assertRaises(JellyfinClientError):
+            list(self.client.iter_items_by_id(["wanted"]))

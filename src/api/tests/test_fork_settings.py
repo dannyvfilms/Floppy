@@ -259,6 +259,35 @@ class AppearanceCardsHomeTests(SettingsTestCase):
         self.user1.refresh_from_db()
         self.assertTrue(self.user1.home_show_media_type_headers)
 
+    def test_home_screen_flat_rows_round_trip_preserves_global_order(self):
+        data = self.call_api(
+            "get", "api_settings_user_home_screen", headers=self.auth_headers
+        ).json()
+        self.assertIn("rows", data)
+        self.assertIn("media_types", data)
+        self.assertTrue(data["rows"])
+        self.assertTrue(data["media_types"])
+        self.assertIn("viewBox", data["media_types"][0]["icon"])
+
+        rows = data["rows"]
+        reversed_rows = list(reversed(rows))
+        response = self.call_api(
+            "put",
+            "api_settings_user_home_screen",
+            payload={
+                "rows": reversed_rows,
+                "media_types": data["media_types"],
+            },
+            headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        def identify(row):
+            return (row["media_type"], row["row_type"], row["sort_by"])
+        self.assertEqual(
+            [identify(row) for row in response.json()["rows"]],
+            [identify(row) for row in reversed_rows],
+        )
+
     def test_home_screen_rejects_invalid_sections(self):
         response = self.call_api(
             "put",
@@ -277,7 +306,11 @@ class AppearanceCardsHomeTests(SettingsTestCase):
         )
         self.assertEqual(response.status_code, HTTP.BAD_REQUEST)
         self.assertEqual(
-            response.json(), {"detail": "Home Screen settings payload must be a list."}
+            response.json(),
+            {
+                "detail": "Home Screen settings payload must be a list of sections "
+                "or an object with rows."
+            },
         )
 
     def test_filter_fields_unknown_media_type(self):
@@ -522,6 +555,9 @@ class AdvancedAboutTests(SettingsTestCase):
         ).json()
         self.assertTrue(data["isSuperuser"])
         self.assertIn("imageEnabled", data)
+        self.assertIn("imageConfigured", data)
+        self.assertIn("archiveEnabled", data)
+        self.assertIn("archive", data)
         self.assertIn("serverPort", data)
         self.assertNotIn("csrfToken", data["serverPort"])
         self.assertIn("logs", data["icons"])
@@ -532,6 +568,7 @@ class AdvancedAboutTests(SettingsTestCase):
         for method, name in (
             ("put", "api_settings_image_cache"),
             ("delete", "api_settings_image_cache"),
+            ("post", "api_settings_local_archive"),
             ("put", "api_settings_server_port"),
             ("delete", "api_settings_server_port"),
         ):
@@ -568,6 +605,22 @@ class AdvancedAboutTests(SettingsTestCase):
             self.assertEqual(
                 ApplicationSettings.objects.get(pk=1).image_caching_enabled, enabled
             )
+
+    def test_superuser_queues_local_archive_reconcile(self):
+        from django.test import override_settings
+
+        self.make_superuser()
+        with override_settings(LOCAL_ARCHIVE=True):
+            with patch("app.local_archive.request_reconcile", return_value=True) as queue:
+                response = self.call_api(
+                    "post",
+                    "api_settings_local_archive",
+                    payload={},
+                    headers=self.auth_headers,
+                )
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        queue.assert_called_once_with(retry=True)
+        self.assertIn("archive", response.json())
 
     def test_cache_clear(self):
         response = self.call_api(

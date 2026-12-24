@@ -403,11 +403,11 @@ def ensure_item_metadata(
         media_id=media_id,
         source=source,
         media_type=tracking_media_type,
+        library_media_type=resolved_library_media_type,
         season_number=season_number,
         episode_number=episode_number,
         defaults={
             **Item.title_fields_from_metadata(metadata, fallback_title=fallback_title),
-            "library_media_type": resolved_library_media_type,
             "image": metadata.get("image") or settings.IMG_NONE,
             "runtime_minutes": runtime_minutes,
             "number_of_pages": number_of_pages,
@@ -520,6 +520,10 @@ def ensure_item_metadata(
     if item.provider_episode_count is None:
         update_fields.extend(
             metadata_utils.apply_provider_episode_count(item, metadata),
+        )
+    if item.provider_volume_count is None:
+        update_fields.extend(
+            metadata_utils.apply_provider_volume_count(item, metadata),
         )
     if watch_providers and item.watch_providers != watch_providers:
         item.watch_providers = watch_providers
@@ -641,11 +645,11 @@ def ensure_item_metadata_from_discover_seed(
         media_id=media_id,
         source=source,
         media_type=tracking_media_type,
+        library_media_type=resolved_library_media_type,
         season_number=season_number,
         episode_number=episode_number,
         defaults={
             **title_fields,
-            "library_media_type": resolved_library_media_type,
             "image": metadata.get("image") or settings.IMG_NONE,
             "release_datetime": release_datetime,
         },

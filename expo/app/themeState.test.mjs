@@ -103,3 +103,14 @@ test('surfaceMutedSoft follows the web surface-muted at 0.4 per theme', async ()
   assert.equal(surfaceMutedSoft(resolveTheme({ theme: 'system' }, 'light')), 'rgba(233, 236, 239, 0.4)');
   assert.equal(surfaceMutedSoft(resolveTheme({ theme: 'nord' })), 'rgba(76, 86, 106, 0.4)');
 });
+
+test('a translucent bar composites back to its own colour', async () => {
+  const { translucentOver, DARK } = await import('./themeState.js');
+  const mixed = translucentOver(DARK.surface, DARK.background, 0.8).match(/[\d.]+/g).map(Number);
+  const channels = hex => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16));
+  channels(DARK.background).forEach((under, index) => {
+    const shown = mixed[index] * 0.8 + under * 0.2;
+    assert.ok(Math.abs(shown - channels(DARK.surface)[index]) < 1);
+  });
+  assert.equal(translucentOver('rgba(1, 2, 3, 0.5)', DARK.background, 0.8), 'rgba(1, 2, 3, 0.5)');
+});

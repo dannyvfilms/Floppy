@@ -44,7 +44,7 @@ class NuvioContractBaselineTests(FloppyApiTestCase):
                 "action": "pause",
                 "media_type": "movie",
                 "ids": {"tmdb": "603"},
-                "position_seconds": 120,
+                "position_seconds": 30,  # under the skim floor: live card only (#2211),
             },
             headers=self.auth_headers,
         )

@@ -92,6 +92,15 @@ SURFACES = {
         hover_action_mode="discover",
         react_card=True,
     ),
+    # Watched with the viewer by someone else, waiting for a yes on Home. Its
+    # add and remove buttons belong to the invitation, not to the title.
+    "invitation": CardSurface(
+        show_status_chip=False,
+        show_release_year_placeholder=False,
+        hover_action_mode="none",
+        rating_read_only=True,
+        react_card=True,
+    ),
     # The subtitle is the date it was hidden, not the release year.
     "discover_hidden": CardSurface(
         show_status_chip=False,

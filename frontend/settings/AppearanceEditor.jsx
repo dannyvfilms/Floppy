@@ -23,7 +23,6 @@ const defaultPalette = {
 const defaultButtonPalette = {
   primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
   surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  radius: 6,
 };
 
 const defaultLabels = {
@@ -237,7 +236,7 @@ export function AppearanceEditor({
     <View style={[styles.section, colors_.pageCards && { padding: 16, backgroundColor: colors_.surface, borderRadius: 8, gap: 16 }]}>
       <View style={[styles.sectionHeading, colors_.pageCards && { flexDirection: 'row', gap: 12, marginTop: 2.4 }]}>
         {themeIcon ? <View style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 6, overflow: 'hidden' }}>
-          <View style={[StyleSheet.absoluteFillObject, { backgroundColor: colors_.accentStrong, opacity: 0.12 }]} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: colors_.accentStrong, opacity: 0.12 }]} />
           <Icon spec={themeIcon} color={colors_.link} size={20} />
         </View> : null}
         <View style={{ gap: 4, flex: 1 }}>

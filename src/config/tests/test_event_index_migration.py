@@ -106,7 +106,9 @@ class EventIndexMigrationTests(SimpleTestCase):
             self.db.schema_editor() as editor,
         ):
             editor.execute("CREATE TABLE scratch (id integer PRIMARY KEY)")
-        self.assertIn("PRAGMA foreign_key_check", [q["sql"] for q in queries])
+        self.assertTrue(
+            any(q["sql"].startswith("PRAGMA foreign_key_check") for q in queries)
+        )
 
     def test_postgresql_still_generates_normal_index_ddl(self):
         settings_dict = copy.deepcopy(self.db.settings_dict)

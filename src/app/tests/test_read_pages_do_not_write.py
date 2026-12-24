@@ -27,6 +27,7 @@ import requests
 from django.core.cache import cache
 from django.db import connection
 from django.test import TestCase
+from django.urls import reverse
 
 from app.benchmark_data import EPOCH, build_dataset
 from app.models import (
@@ -38,6 +39,7 @@ from app.models import (
     DiscoverTasteProfile,
     Item,
     MediaTypes,
+    Movie,
     Track,
 )
 from app.templatetags.app_tags import (
@@ -144,7 +146,7 @@ class ReadPagesDoNotWriteTests(TestCase):
         cls.row_ids = list(
             HomeScreenRow.objects.filter(user=cls.user).values_list("id", flat=True)
         )
-        cls.movie = Item.objects.filter(media_type=MediaTypes.MOVIE.value).first()
+        cls.movie = Movie.objects.filter(user=cls.user).first().item
 
     def setUp(self):
         """Sign in and start from an empty cache."""
@@ -238,7 +240,8 @@ class ReadPagesDoNotWriteTests(TestCase):
 
     def test_detail(self):
         item = self.movie
-        self._check("detail", f"/details/{item.source}/movie/{item.media_id}/x")
+        address = reverse("floppy_identity_detail", args=["movie", item.floppy_identity.pk])
+        self._check("detail", address)
 
     def _music_pages(self, artist, album, track):
         """Check the web and API pages for one artist, album and track."""

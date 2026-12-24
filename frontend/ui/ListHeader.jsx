@@ -22,9 +22,10 @@ const defaultPalette = {
 };
 
 const defaultLabels = {
-  addItem: 'Add New Item',
+  addItem: 'Add Item',
   more: 'Members',
-  exportCsv: 'Export as CSV',
+  exportCsv: 'Export CSV',
+  info: 'List information',
   menu: 'More list actions',
   public: 'Public',
   unlisted: 'Unlisted',
@@ -41,6 +42,7 @@ export function ListHeader({
   onExport,
   onMore,
   onEdit,
+  onInfo = null,
   menu = null,
   trailing = null,
 }) {
@@ -52,6 +54,10 @@ export function ListHeader({
     <View style={styles.header}>
       <View style={styles.titleRow}>
         <Title size="heading" level={1} color={colors.text}>{list.name}</Title>
+        {onInfo ? <Pressable accessibilityRole="button" accessibilityLabel={text.info}
+          accessibilityHint={text.info} onPress={onInfo} style={styles.infoButton}>
+          <Icon spec={actionIcons.info} size={18} color={colors.textMuted} />
+        </Pressable> : null}
       </View>
       <View style={styles.metaRow}>
         <Text style={[styles.meta, { color: colors.textMuted }]}>
@@ -162,6 +168,7 @@ export function ListHeader({
 const styles = StyleSheet.create({
   header: { gap: 8 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  infoButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   meta: { fontSize: 13 },
   description: { fontSize: 14, lineHeight: 20 },

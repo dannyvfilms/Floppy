@@ -223,7 +223,7 @@ what the user approved, and the settings page names the shortfall as
 | Jellyfin | Yes | Yes — `PlayedItems` is a *set*, so read-first retry is safe | inbound + outbound |
 | Emby | Yes | Unverified here | inbound only |
 | Kodi | Yes, via library id lookup | Unverified; its write assigns a *count* | inbound only |
-| Plex | Existing webhooks and history; manual marks via an opt-in 15-minute history poll (Plex sends no webhook for them) | `/:/scrobble` is undocumented | inbound only |
+| Plex | Existing webhooks and history; manual marks via an opt-in 15-minute history poll (Plex sends no webhook for them) | `/:/scrobble` is undocumented and adds a play per call | inbound only through the engine; a person-confirmed watched-only push outside it, see [Plex](../agents/plex_integration.md#sending-watched-to-plex) |
 | Stremio | Existing bitfield parsing | `datastorePut` is a read-modify-write of an opaque bitfield with no CAS | inbound only |
 | Audiobookshelf | Existing pull | Documented, unverified | inbound only |
 | WeTrakr | No | Batched plays (dated), statuses and ratings with a per-item reply; no unwatch yet | outbound only, see [WeTrakr](../integrations/wetrakr.md) |
@@ -239,9 +239,15 @@ operations.
 - With an identifiable play (`MoviePlay.external_id`,
   `Episode.external_id`, `Episode.watch_operation_id`) exactly that play is
   removed.
-- Without one, an episode retraction drops the latest play and keeps the rest;
-  a movie retraction keeps every play and reverts the row's status. A provider
-  saying "unwatched" is at most evidence about the most recent viewing.
+- Without one, an episode retraction drops the latest play and keeps the rest.
+  A movie retraction can revert an unambiguous tracking row. If the movie has
+  multiple viewing rows or any `MoviePlay` records, a Jellyfin unplayed toggle
+  leaves those viewings and their dates in History.
+- An opted-in Jellyfin movie unplayed toggle is stored for the sending
+  connection when the webhook identifies it. The full-library push and the
+  watched-state outbox honor that decision while the local watch state is
+  unchanged. A later local watch-state change or a Jellyfin played toggle
+  allows push again. Other connections continue their own sync.
 - Episode retraction is scoped to `library_media_type`, so retracting a
   grouped-anime watch cannot touch the TV-bucket row for the same episode.
 

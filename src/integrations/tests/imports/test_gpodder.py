@@ -11,7 +11,9 @@ from app.models import (
     MediaTypes,
     Podcast,
     PodcastEpisode,
+    PodcastPlay,
     PodcastShow,
+    PodcastShowTracker,
     Sources,
     Status,
 )
@@ -913,3 +915,194 @@ class GPodderPrivateFeedTitleTests(TestCase):
         show = PodcastShow.objects.get()
         self.assertEqual(show.title, gpodder_import.UNKNOWN_SHOW_TITLE)
         self.assertEqual(show.slug, "unknown-podcast")
+
+
+FEED = "https://example.com/feed.xml"
+FEED_ALIAS = "https://example.com/other/feed.xml"
+GUID = "e68499bd-e160-486b-a2b4-9f041a25579a"
+OLD_URL = "https://audio.example.com/file/CwypghQEGk/episode.mp3"
+OLDER_URL = "https://audio.example.com/file/XJUWfCCGzG/episode.mp3"
+NEW_URL = "https://audio.example.com/file/UeRZBHmQFv/episode.mp3"
+PUBLISHED = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+def _play(url=OLD_URL, *, feed=FEED, guid=GUID, at="2026-02-01T12:00:00Z"):
+    return {
+        "action": "play",
+        "podcast": feed,
+        "episode": url,
+        "guid": guid,
+        "timestamp": at,
+        "position": 300,
+        "total": 300,
+    }
+
+
+class GPodderEpisodeIdentityTests(TestCase):
+    """Listens attach to the feed's episode by guid, not by exact URL (#2311)."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="listener", password="pass"
+        )
+        GPodderAccount.objects.create(
+            user=self.user,
+            server_url=encrypt("https://gpodder.net"),
+            username=encrypt("listener"),
+            password=encrypt("secret"),
+            device_id=f"yamtrack-{self.user.id}",
+        )
+
+    def _sync(self, actions, *, guid=GUID):
+        feed = (
+            {"title": "Cybernation"},
+            [
+                {
+                    "title": "Real Episode",
+                    "published": PUBLISHED,
+                    "duration": 300,
+                    "audio_url": NEW_URL,
+                    "guid": guid,
+                }
+            ],
+        )
+        base = "integrations.imports.gpodder"
+        GPodderAccount.objects.update(last_full_resync_at=None)
+        with (
+            patch(f"{base}.gpodder_api.verify_login"),
+            patch(f"{base}.gpodder_api.register_device"),
+            patch(
+                f"{base}.gpodder_api.fetch_subscriptions", return_value=[FEED]
+            ),
+            patch(
+                f"{base}.gpodder_api.fetch_episode_actions",
+                return_value=(actions, 1),
+            ),
+            patch(f"{base}.podcast_rss.fetch_feed_from_rss", return_value=feed),
+            patch(f"{base}.events.tasks.reload_calendar.apply_async"),
+        ):
+            gpodder_import.importer(None, self.user, "new")
+
+    def _copy(self, url, *, show=None, at="2026-02-01T12:00:00+00:00"):
+        """Store what the importer used to create for an unmatched listen."""
+        show = show or PodcastShow.objects.get_or_create(
+            podcast_uuid=gpodder_import.show_key_for_feed(FEED),
+            defaults={"source": Sources.GPODDER.value, "title": "Cybernation"},
+        )[0]
+        episode = PodcastEpisode.objects.create(
+            show=show, episode_uuid=url, audio_url=url, title="Unknown Episode"
+        )
+        item = Item.objects.create(
+            media_id=url,
+            source=Sources.GPODDER.value,
+            media_type=MediaTypes.PODCAST.value,
+            title="Unknown Episode",
+        )
+        PodcastShowTracker.objects.get_or_create(user=self.user, show=show)
+        return Podcast.objects.create(
+            user=self.user,
+            item=item,
+            show=show,
+            episode=episode,
+            status=Status.COMPLETED.value,
+            progress=5,
+            played_up_to_seconds=300,
+            end_date=datetime.fromisoformat(at),
+        )
+
+    def assert_one_listen_on_the_real_episode(self):
+        self.assertEqual(
+            list(PodcastEpisode.objects.values_list("title", flat=True)),
+            ["Real Episode"],
+        )
+        self.assertEqual(
+            list(PodcastShow.objects.values_list("title", flat=True)),
+            ["Cybernation"],
+        )
+        self.assertEqual(Item.objects.get().media_id, GUID)
+        self.assertEqual(Podcast.objects.get().episode.episode_uuid, GUID)
+        self.assertEqual(PodcastPlay.objects.count(), 1)
+
+    def test_rotated_enclosure_url_matches_by_guid(self):
+        self._sync([_play()])
+
+        self.assert_one_listen_on_the_real_episode()
+
+    def test_two_apps_reporting_one_listen_count_it_once(self):
+        later = _play(OLDER_URL, at="2026-02-01T12:02:00Z")
+        later["position"] = 298
+
+        self._sync([_play(), later])
+        self._sync([_play(), later])
+
+        self.assert_one_listen_on_the_real_episode()
+
+    def test_another_url_of_a_subscribed_feed_uses_the_subscription(self):
+        gone = _play(
+            "https://audio.example.com/gone.mp3",
+            feed=FEED_ALIAS,
+            guid="11111111-2222-3333-4444-555555555555",
+            at="2026-01-15T12:00:00Z",
+        )
+
+        self._sync([gone, _play(feed=FEED_ALIAS)])
+
+        self.assertEqual(PodcastShow.objects.get().title, "Cybernation")
+        self.assertEqual(Podcast.objects.filter(user=self.user).count(), 2)
+
+    def test_short_guid_alone_does_not_join_another_feed(self):
+        self._sync(
+            [_play(feed="https://elsewhere.example/rss", guid="1")], guid="1"
+        )
+
+        self.assertEqual(PodcastShow.objects.count(), 2)
+
+    def test_resync_folds_existing_copies_without_double_counting(self):
+        self._copy(OLD_URL)
+        self._copy(OLDER_URL, at="2026-02-01T12:02:00+00:00")
+        actions = [_play(), _play(OLDER_URL, at="2026-02-01T12:02:00Z")]
+
+        self._sync(actions)
+        self._sync(actions)
+
+        self.assert_one_listen_on_the_real_episode()
+        self.assertEqual(
+            Podcast.objects.get().end_date, datetime(2026, 2, 1, 12, tzinfo=UTC)
+        )
+
+    def test_resync_keeps_separate_listens_and_notes_from_a_copy(self):
+        copy = self._copy(OLD_URL)
+        Podcast.objects.filter(pk=copy.pk).update(notes="Great one")
+        self._copy(OLDER_URL, at="2026-03-01T12:00:00+00:00")
+
+        self._sync([_play(), _play(OLDER_URL, at="2026-03-01T12:00:00Z")])
+
+        self.assertEqual(PodcastPlay.objects.count(), 2)
+        self.assertEqual(PodcastEpisode.objects.get().title, "Real Episode")
+        self.assertTrue(Podcast.objects.filter(notes="Great one").exists())
+
+    def test_resync_removes_the_placeholder_show(self):
+        placeholder = PodcastShow.objects.create(
+            podcast_uuid=gpodder_import.show_key_for_feed(FEED_ALIAS),
+            source=Sources.GPODDER.value,
+            title="Unknown Podcast",
+        )
+        self._copy(OLD_URL, show=placeholder)
+
+        self._sync([_play(feed=FEED_ALIAS)])
+
+        self.assert_one_listen_on_the_real_episode()
+        self.assertEqual(
+            PodcastShowTracker.objects.get().show.title, "Cybernation"
+        )
+
+    def test_later_action_keeps_a_stored_title_and_date(self):
+        url = "https://audio.example.com/gone.mp3"
+        self._sync([_play(url, guid="")])
+        PodcastEpisode.objects.filter(episode_uuid=url).update(title="My Title")
+
+        self._sync([_play(url, guid="", at="2026-03-01T12:00:00Z")])
+
+        episode = PodcastEpisode.objects.get(episode_uuid=url)
+        self.assertEqual(episode.title, "My Title")
+        self.assertEqual(episode.published, datetime(2026, 2, 1, 12, tzinfo=UTC))

@@ -30,8 +30,12 @@ def card_update_event(item, media, user):
     }
 
 
-def add_card_update(response, item, media, user):
-    """Add the card update to ``response``'s HX-Trigger header."""
+def add_card_update(response, item, media, user, extra=None):
+    """Add the card update to ``response``'s HX-Trigger header.
+
+    ``extra`` carries surface-specific refresh fields (a library card's
+    progress bar and lines) the React card applies over its printed model.
+    """
     existing = response.get("HX-Trigger")
     triggers = {}
     if existing:
@@ -39,6 +43,9 @@ def add_card_update(response, item, media, user):
             triggers = json.loads(existing)
         except ValueError:
             triggers = {existing: {}}
-    triggers["floppyCardUpdate"] = card_update_event(item, media, user)
+    detail = card_update_event(item, media, user)
+    if extra:
+        detail.update(extra)
+    triggers["floppyCardUpdate"] = detail
     response["HX-Trigger"] = json.dumps(triggers)
     return response

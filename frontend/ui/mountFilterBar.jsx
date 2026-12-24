@@ -38,6 +38,9 @@ const menuPalette = {
   accent: 'var(--color-accent)',
   accentStrong: 'var(--color-accent)',
   accentText: 'var(--color-accent-contrast)',
+  // The app's filled buttons (Add New Item, the server toolbar's Done button).
+  primary: 'var(--color-indigo-600)',
+  primaryText: '#fff',
   danger: 'var(--color-danger)',
   disabled: 'var(--color-text-muted)',
   overlay: 'rgba(0, 0, 0, 0.5)',
@@ -89,6 +92,16 @@ function readFilters(host, props) {
   };
 }
 
+// Only a surface the server marks as orderable reads or writes the page's order-editing state.
+function readReorder(host, props) {
+  const data = props.options?.reorder ? window.Alpine?.$data(host) : null;
+  if (!data) {
+    return null;
+  }
+  const available = Boolean(data.canEdit) && data.sort === 'custom' && data.layout !== 'tiers';
+  return { available, editing: available && Boolean(data.isOrderEditing) };
+}
+
 function writeIntent(data, intent, props) {
   if (intent.type === 'toggle') {
     if (intent.key === 'mediaTypes') data.toggleMediaType?.(intent.value);
@@ -113,7 +126,7 @@ function writeIntent(data, intent, props) {
     }
     return;
   }
-  if (intent.type === 'field' || intent.type === 'toggleField' || intent.type === 'clearField' || intent.type === 'fieldMode') {
+  if (['field', 'toggleField', 'clearField', 'fieldMode', 'fieldText'].includes(intent.type)) {
     const section = props.options?.sections?.find((item) => item.key === intent.key);
     if (!section) {
       return;
@@ -122,6 +135,11 @@ function writeIntent(data, intent, props) {
       if (section.modeState) {
         data[section.modeState] = intent.value;
       }
+      return;
+    }
+    if (intent.type === 'fieldText') {
+      data[section.state] = intent.value;
+      data[section.modeState] = intent.mode;
       return;
     }
     if (intent.type === 'clearField') {
@@ -171,8 +189,19 @@ function writeIntent(data, intent, props) {
   }
 }
 
+function csrfToken() {
+  const field = document.querySelector('[name="csrfmiddlewaretoken"]');
+  if (field?.value) return field.value;
+  const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]*)/);
+  return match ? decodeURIComponent(match[1]) : '';
+}
+
 function Adapter({ host, props }) {
   const [filters, setFilters] = useState(() => readFilters(host, props));
+  const [reorder, setReorder] = useState(() => readReorder(host, props));
+  // The server-rendered saved-sort state, refreshed in place after a save so
+  // the Sort menu keeps telling the truth without a page reload (#1761).
+  const [sortDefault, setSortDefault] = useState(() => props.options?.sortDefault || null);
 
   useEffect(() => {
     let runner = null;
@@ -180,7 +209,10 @@ function Adapter({ host, props }) {
       if (!window.Alpine || runner) {
         return;
       }
-      runner = window.Alpine.effect(() => setFilters(readFilters(host, props)));
+      runner = window.Alpine.effect(() => {
+        setFilters(readFilters(host, props));
+        setReorder(readReorder(host, props));
+      });
     };
     if (!window.Alpine) {
       document.addEventListener('alpine:initialized', bind);
@@ -200,6 +232,32 @@ function Adapter({ host, props }) {
   }, [host, props]);
 
   function commit(intent) {
+    // Saving a default sort is not a filter change: persist it and update
+    // the menu state, but never refetch the items already on screen.
+    if (intent.type === 'sortDefault') {
+      const saveUrl = props.options?.sortDefault?.saveUrl;
+      if (!saveUrl) return;
+      fetch(saveUrl, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
+        body: JSON.stringify({ scope: intent.scope, sort: intent.sort, direction: intent.direction }),
+      }).then(async (response) => {
+        if (!response.ok) throw new Error(`Sort default save failed (${response.status})`);
+        const data = await response.json();
+        setSortDefault({
+          saveUrl,
+          saved: data.effective,
+          source: data.source,
+          global: data.global,
+          override: data.override,
+          smartRule: data.smart_rule,
+        });
+      }).catch((error) => {
+        console.error('Could not save the default sort.', error);
+      });
+      return;
+    }
     if (intent.type === 'savedView') {
       writeIntent(null, intent, props);
       return;
@@ -217,7 +275,20 @@ function Adapter({ host, props }) {
       data.setGroupStyle?.(intent.value);
       return;
     }
+    // Entering or leaving order editing is not a filter change: nothing to refetch.
+    if (intent.type === 'reorder') {
+      data.isOrderEditing = intent.value;
+      return;
+    }
     writeIntent(data, intent, props);
+    // A smart list in rule editing autosaves each change; its setSort already does so for the sort.
+    if (intent.key !== 'view' && intent.key !== 'sort') {
+      data.onRuleChange?.();
+    }
+    if (props.options?.sections?.some(section => section.key === 'title') &&
+        (intent.type === 'fieldText' || intent.key === 'author' || intent.type === 'clear')) {
+      window.dispatchEvent(new CustomEvent('bulk-actions-clear'));
+    }
     if (intent.type === 'set' && intent.key === 'view' && typeof data.layoutHref === 'function') {
       window.location.assign(data.layoutHref(intent.value));
       return;
@@ -228,9 +299,9 @@ function Adapter({ host, props }) {
     }, 0);
   }
 
-  return <FilterBar variant="toolbar" showClear={false} filters={filters} options={props.options} labels={props.labels}
+  return <FilterBar variant="toolbar" showClear={false} filters={filters} options={{ ...props.options, sortDefault }} labels={props.labels}
     palette={props.palette || menuPalette} busy={props.busy} disabled={props.disabled}
-    resultCount={props.resultCount} onChange={commit} />;
+    resultCount={props.resultCount} reorder={reorder} onChange={commit} />;
 }
 
 export function mountFilterBar(host, props) {

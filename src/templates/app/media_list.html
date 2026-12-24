@@ -67,7 +67,7 @@
       {% if current_game_group %}
         <div class="flex flex-wrap items-center gap-3 mb-4">
           <a href="{{ group_back_href }}"
-             class="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-[var(--color-surface)] text-sm text-[var(--color-text-secondary)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] transition-colors">
+             class="inline-flex items-center gap-1 px-3 py-1.5 ui-corner bg-[var(--color-surface)] text-sm text-[var(--color-text-secondary)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] transition-colors">
             {% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}
             {% blocktranslate with group_label=group_by_label %}All {{ group_label }}{% endblocktranslate %}
           </a>
@@ -92,7 +92,7 @@
             {% blocktranslate trimmed with value_1=media_type_plural value_2=media_type|media_past_verb %}Start tracking your {{ value_1 }} to keep a record of what you've {{ value_2 }}.{% endblocktranslate %}
           </p>
           <a href="{{ media_type|browse_url }}"
-             class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors">
+             class="px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors">
             {% blocktranslate trimmed with value_1=media_type|media_type_readable_plural %}Browse {{ value_1 }}{% endblocktranslate %}
           </a>
         </div>
@@ -147,6 +147,10 @@
       }
 
       const listPath = '{% url "medialist" media_type %}';
+      // A saved view's URL is authoritative: opening it must not overwrite
+      // the viewer's ordinary stored filters, and no script may rewrite the
+      // query it arrived with (#2294).
+      const isSavedView = new URLSearchParams(window.location.search).has('saved_view');
       const storageKey = 'yamtrack.media.filters.{{ user.id }}.{{ media_type }}';
       const persistedKeys = Array.from(
         new Set(
@@ -186,6 +190,7 @@
         const nextUrl = buildMediaListHref(listPath, filterForm);
         if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
           window.history.replaceState(window.history.state, '', nextUrl);
+          window.dispatchEvent(new CustomEvent('floppy:url-synced'));
         }
       }
 
@@ -214,7 +219,7 @@
         return;
       }
 
-      if (hasPersistedParams()) {
+      if (hasPersistedParams() && !isSavedView) {
         persistFilters(false);
       }
 
@@ -227,6 +232,13 @@
 
         const requestConfig = event && event.detail ? event.detail.requestConfig : null;
         if (!requestConfig) {
+          return;
+        }
+
+        // A boosted navigation already pushed the URL it fetched. Rebuilding
+        // it from the form here can strip the saved view's filters before
+        // Alpine has populated the form (#2294).
+        if (event.detail.boosted || requestConfig.boosted) {
           return;
         }
 

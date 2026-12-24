@@ -8,8 +8,8 @@ shows elapsed time, and what Stop saves depends on the type:
   own entry); Stop adds the elapsed minutes and the end time.
 - A board game records a session or increments its latest entry at Stop,
   according to the user's game logging preference.
-- A book, comic or manga moves its latest entry to In Progress (a finished book
-  or comic starts a new entry; manga reuses its entry) and Stop fills in the end
+- A book, comic or manga moves its current entry to In Progress (a completed or
+  dropped book or comic starts a new entry; manga reuses its entry) and Stop fills in the end
   time, and adds the elapsed minutes to its reading time (an audiobook's progress
   already is its time). Pages and chapters are yours to enter, so the page then
   opens the edit dialog.
@@ -28,7 +28,7 @@ import uuid
 from django.core.cache import cache
 from django.utils import timezone
 
-from app import live_playback
+from app import helpers, live_playback
 from app.checkin import SETTLE_DELAY_SECONDS, SOURCE_LABEL, CheckInError
 from app.models import (
     BoardGame,
@@ -46,6 +46,7 @@ logger = logging.getLogger(__name__)
 
 PHASE_IDLE = "idle"
 PHASE_SESSION = "session"
+PHASE_PAUSED = "paused"
 
 SESSION_TIMEOUT_SECONDS = 4 * 60 * 60
 MODELS = {
@@ -134,10 +135,17 @@ def _begin_game(user, item):
 
 
 def _begin_reading(user, item, media_type):
-    """Move the latest entry to In Progress, or start a re-read of a finished one."""
+    """Move the current entry to In Progress, or start a re-read of a finished one.
+
+    Completed and Dropped reads are history, so they stay as they are.
+    """
     model = MODELS[media_type]
-    latest = model.objects.filter(item=item, user=user).order_by("-created_at").first()
-    if latest.status == Status.COMPLETED.value and media_type != MediaTypes.MANGA.value:
+    latest = max(
+        model.objects.filter(item=item, user=user).select_related("item"),
+        key=helpers.current_entry_key,
+    )
+    finished = latest.status in (Status.COMPLETED.value, Status.DROPPED.value)
+    if finished and media_type != MediaTypes.MANGA.value:
         row = model.objects.create(
             item=item,
             user=user,
@@ -227,6 +235,8 @@ def start(user, source, media_type, media_id):
         slot=media_type,
     )
     cache.set(_key(user.id, media_type), record, timeout=end_ts - now_ts + SETTLE_DELAY_SECONDS * 2)
+    # The playback writer runs before the session record exists.
+    live_playback._queue_system_surfaces(user.id)
 
     from app.tasks import settle_checkin_session
 
@@ -249,7 +259,7 @@ def _is_audiobook(record):
 
 def _save(user, record, media_type):
     """Save what a session measured so far: a game's minutes, a reading end, a video's progress."""
-    elapsed = max(0, _now_ts() - record["started_at_ts"])
+    elapsed = _elapsed(record)
     if media_type == MediaTypes.VIDEO.value:
         length = record["length"]
         _save_video(user, record, min(elapsed, length) if length else elapsed)
@@ -259,11 +269,66 @@ def _save(user, record, media_type):
         return
     minutes = max(1, math.ceil(elapsed / 60))
     if media_type == MediaTypes.GAME.value:
-        row.progress += minutes
+        row.progress += max(0, minutes - record.get("saved_minutes", 0))
     elif media_type in READING and not _is_audiobook(record):
         row.reading_time += minutes
     row.end_date = _now_to_minute()
     row.save()
+
+
+def _elapsed(record):
+    return record.get("elapsed_seconds", 0) + (
+        0 if record.get("paused_at_ts") is not None else max(0, _now_ts() - record["started_at_ts"])
+    )
+
+
+def pause(user, source, media_type, media_id):
+    """Pause a game without ending its entry or counting time spent paused."""
+    if media_type != MediaTypes.GAME.value:
+        msg = "This check-in cannot be paused."
+        raise CheckInError(msg)
+    record = _active_record(user, source, media_type, media_id)
+    if record.get("paused_at_ts") is not None:
+        msg = "This check-in is already paused."
+        raise CheckInError(msg)
+    elapsed = _elapsed(record)
+    minutes = math.ceil(elapsed / 60)
+    row = Game.objects.filter(id=record["row_id"], user=user).first()
+    if row is not None:
+        row.progress += max(0, minutes - record.get("saved_minutes", 0))
+        row.save()
+    record.update(elapsed_seconds=elapsed, saved_minutes=minutes, paused_at_ts=_now_ts())
+    if _owns_card(user.id, record):
+        live_playback.clear_user_playback_state(user.id, media_type)
+    cache.set(_key(user.id, media_type), record, timeout=SESSION_TIMEOUT_SECONDS + SETTLE_DELAY_SECONDS * 2)
+    live_playback._queue_system_surfaces(user.id)
+
+
+def resume(user, source, media_type, media_id):
+    """Resume the same game entry with its previously measured time."""
+    if media_type != MediaTypes.GAME.value:
+        msg = "This check-in cannot be resumed."
+        raise CheckInError(msg)
+    record = _active_record(user, source, media_type, media_id)
+    if record.get("paused_at_ts") is None:
+        msg = "This check-in is already running."
+        raise CheckInError(msg)
+    now = _now_ts()
+    remaining = max(1, SESSION_TIMEOUT_SECONDS - record.get("elapsed_seconds", 0))
+    record.pop("paused_at_ts")
+    record.update(started_at_ts=now, end_ts=now + remaining, token=uuid.uuid4().hex)
+    item = Item.objects.get(id=record["item_id"])
+    live_playback.apply_playback_event(
+        user_id=user.id, event_type="media.play", playback_media_type=media_type,
+        media_id=str(media_id), source=source, title=item.title, image=item.image,
+        view_offset_seconds=record.get("elapsed_seconds", 0), checkin_token=record["token"],
+        ends_at_ts=record["end_ts"], slot=media_type,
+    )
+    cache.set(_key(user.id, media_type), record, timeout=remaining + SETTLE_DELAY_SECONDS * 2)
+    live_playback._queue_system_surfaces(user.id)
+    from app.tasks import settle_checkin_session
+
+    settle_checkin_session.apply_async(args=[user.id], countdown=remaining + SETTLE_DELAY_SECONDS)
 
 
 def stop(user, source, media_type, media_id):
@@ -293,7 +358,7 @@ def cancel(user, source, media_type, media_id):
     rows = MODELS[media_type].objects.filter(id=record["row_id"], user=user)
     if record["created"]:
         # A game entry someone has since edited is theirs now.
-        rows.filter(progress=0, end_date__isnull=True).delete()
+        rows.filter(progress=record.get("saved_minutes", 0), end_date__isnull=True).delete()
         return
     row = rows.first()
     if row is not None and record["previous"]:
@@ -331,7 +396,7 @@ def settle(user_id):
 
 def _settle_slot(user_id, media_type):
     record = _record(user_id, media_type)
-    if not record or _now_ts() < record["end_ts"]:
+    if not record or record.get("paused_at_ts") is not None or _now_ts() < record["end_ts"]:
         return
     owned = _end(user_id, record)
     if owned and record["media_type"] == MediaTypes.VIDEO.value and record["length"]:
@@ -353,7 +418,7 @@ def phase(user, instance):
         and record["source"] == item.source
     ):
         return {
-            "phase": PHASE_SESSION,
+            "phase": PHASE_PAUSED if record.get("paused_at_ts") is not None else PHASE_SESSION,
             "reload_in": None,
             "kind": "session",
             "started_at_ts": record.get("started_at_ts"),

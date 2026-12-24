@@ -133,12 +133,12 @@
                       <button type="button"
                               @click="moveSection(selectedFamily, zoneKey, section.key, -1)"
                               :disabled="!canMove(selectedFamily, zoneKey, section.key, -1)"
-                              class="rounded p-1.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] disabled:opacity-25 cursor-pointer disabled:cursor-default"
+                              class="ui-corner p-1.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] disabled:opacity-25 cursor-pointer disabled:cursor-default"
                               aria-label="{% translate 'Move up' %}">↑</button>
                       <button type="button"
                               @click="moveSection(selectedFamily, zoneKey, section.key, 1)"
                               :disabled="!canMove(selectedFamily, zoneKey, section.key, 1)"
-                              class="rounded p-1.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] disabled:opacity-25 cursor-pointer disabled:cursor-default"
+                              class="ui-corner p-1.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] disabled:opacity-25 cursor-pointer disabled:cursor-default"
                               aria-label="{% translate 'Move down' %}">↓</button>
                     </div>
                   </div>
@@ -156,7 +156,7 @@
         <p class="text-sm text-[var(--color-text-muted)]">{% translate "Changes apply after saving." %}</p>
       </div>
       <button type="submit"
-              class="rounded-lg bg-[var(--color-accent)] px-5 py-2.5 font-medium text-[var(--color-accent-contrast)] transition-[filter] hover:brightness-110 cursor-pointer">
+              class="ui-corner bg-[var(--color-accent)] px-5 py-2.5 font-medium text-[var(--color-accent-contrast)] transition-[filter] hover:brightness-110 cursor-pointer">
         {% translate "Save appearance" %}
       </button>
     </div>

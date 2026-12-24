@@ -4,8 +4,9 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import get_random_string
 
-from app.models import Status
+from app.models import Item, Status
 from app.tests.views import test_time_left_sort as fixtures
+from events.models import Event
 
 
 class ProgressPageApiTests(TestCase):
@@ -50,6 +51,11 @@ class ProgressPageApiTests(TestCase):
             [row["title"] for row in data["results"]], ["Short Show", "Long Show"]
         )
         short = data["results"][0]
+        show = Item.objects.get(media_id="tv-short", media_type="tv")
+        self.assertEqual(
+            short["url"],
+            reverse("floppy_identity_detail", args=["show", show.floppy_identity.pk]),
+        )
         self.assertEqual(
             (short["watched"], short["total"], short["left"], short["percent"]),
             (3, 4, 1, 75),
@@ -57,6 +63,21 @@ class ProgressPageApiTests(TestCase):
         self.assertEqual(data["summary"]["shows"], 2)
         self.assertEqual(data["summary"]["left"], 9)
         self.assertGreater(data["summary"]["minutes_left"], 0)
+
+    def test_next_episode_card_uses_the_permanent_address(self):
+        season = Item.objects.get(
+            media_id="tv-short", media_type="season", season_number=1,
+        )
+        Event.objects.create(item=season, content_number=4, datetime=self.now)
+        episode = Item.objects.get(
+            media_id=season.media_id, media_type="episode", season_number=1,
+            episode_number=4,
+        )
+        row = self._get()["results"][0]
+        self.assertEqual(
+            row["next_episode_card"]["href"],
+            reverse("floppy_identity_detail", args=["episode", episode.floppy_identity.pk]),
+        )
 
     def test_show_finished_and_most_sort(self):
         """Finished shows appear on request and a most-first sort reverses the order."""

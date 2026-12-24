@@ -32,7 +32,6 @@ const buttonPalette = {
   primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
   surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
   'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-  radius: 6,
   focusStyle: {},
 };
 
@@ -394,7 +393,7 @@ const styles = StyleSheet.create({
   passwordField: { marginTop: 16 },
   createAction: { alignSelf: 'flex-start', marginTop: 16 },
   overlay: { flex: 1, justifyContent: 'center', padding: 16 },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0, 0, 0, 0.55)' },
+  backdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0, 0, 0, 0.55)' },
   dialog: { gap: 12, borderWidth: 1, borderRadius: 12, padding: 16 },
   dialogTitle: { fontSize: 16, fontWeight: '600' },
   dialogCopy: { fontSize: 13, lineHeight: 19 },
