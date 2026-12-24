@@ -6,6 +6,7 @@ from unittest.mock import patch
 from django.utils import timezone
 from django_celery_beat.models import PeriodicTask
 
+from app.models import Item, MediaTypes, Sources
 from integrations.imports import helpers
 from integrations.models import (
     ExternalReference,
@@ -14,7 +15,10 @@ from integrations.models import (
     JellyfinAccount,
     MALAccount,
     MangaBakaAccount,
+    StateConflict,
+    StateConflictReason,
     SyncBinding,
+    SyncClientKind,
 )
 
 from .base import FloppyApiTestCase
@@ -710,3 +714,68 @@ class DemoAccountGuardTests(FloppyApiTestCase):
         self.assertEqual(response.status_code, HTTP.FORBIDDEN)
         self.user1.refresh_from_db()
         self.assertNotEqual(self.user1.plex_usernames, "mallory")
+
+
+class WatchedStateFormTests(FloppyApiTestCase):
+    """The app sets direction, pauses and settles a conflict like the web page."""
+
+    def setUp(self):
+        super().setUp()
+        from integrations.state.identity import get_or_create_binding
+
+        JellyfinAccount.objects.create(
+            user=self.user1, base_url="https://jf.example", api_key=helpers.encrypt("secret"), jellyfin_user_id="jf-user",
+        )
+        self.binding, _ = get_or_create_binding(
+            self.user1, SyncClientKind.JELLYFIN.value, instance_key="s", profile_key="jf-user",
+        )
+        item = Item.objects.create(
+            media_id="603", source=Sources.TMDB.value, media_type=MediaTypes.MOVIE.value, title="The Matrix",
+        )
+        self.conflict = StateConflict.objects.create(
+            user=self.user1, item=item, binding=self.binding, reason=StateConflictReason.DIVERGENT_WATCHED.value,
+            local_snapshot={"watched": True}, remote_snapshot={"watched": False},
+        )
+
+    def _save(self, key, values, headers=None, tab="sync"):
+        return self.call_api(
+            "post", "api_provider_form", headers=headers or self.auth_headers, args=("jellyfin", key),
+            payload={"tab": tab, "values": values},
+        )
+
+    def _forms(self, tab="sync"):
+        return self.call_api(
+            "get", "api_provider_detail", headers=self.auth_headers, args=("jellyfin",), params={"tab": tab},
+        ).json()["forms"]
+
+    def test_direction_and_pause_save(self):
+        from integrations.state import settings_view
+
+        pk = self.binding.pk
+        self.assertIn(f"sync_direction_{pk}", self._forms())
+        saved = self._save(f"sync_direction_{pk}", {"direction": settings_view.DIRECTION_BOTH})
+        self.assertEqual(saved.status_code, HTTP.OK, saved.content)
+        self.binding.refresh_from_db()
+        self.assertEqual(len(self.binding.approved_directions), 2)
+        for label, paused in (("Pause", True), ("Resume", False)):
+            self.assertEqual(self._forms()[f"sync_pause_{pk}"]["submit"], label)
+            self.assertEqual(self._save(f"sync_pause_{pk}", {}).status_code, HTTP.OK)
+            self.binding.refresh_from_db()
+            self.assertEqual(self.binding.kill_switch, paused)
+
+    def test_conflict_is_settled_from_sync_and_activity(self):
+        key = f"sync_conflict_{self.conflict.pk}"
+        self.assertIn(key, self._forms("activity"))
+        form = self._forms()[key]
+        self.assertIn("The Matrix", form["title"])
+        saved = self._save(key, {"watched": "false"})
+        self.assertEqual(saved.status_code, HTTP.OK, saved.content)
+        self.conflict.refresh_from_db()
+        self.assertEqual(self.conflict.status, "resolved")
+        self.assertNotIn(key, self._forms())
+
+    def test_another_user_never_sees_the_forms(self):
+        saved = self._save(f"sync_conflict_{self.conflict.pk}", {"watched": "false"}, headers=self.auth_headers2)
+        self.assertEqual(saved.status_code, HTTP.NOT_FOUND)
+        self.conflict.refresh_from_db()
+        self.assertEqual(self.conflict.status, "open")
