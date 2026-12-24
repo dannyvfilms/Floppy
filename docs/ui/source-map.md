@@ -1631,6 +1631,8 @@ Status: `Partial / coexisting` (library panel React-owned on the web; Seerr requ
 
 ## LIVE-UPDATES
 
+Status: `Partial / coexisting`.
+
 - `frontend/ui/poller.mjs`
 - `frontend/ui/usePoller.js`
 - `frontend/ui/pollEnvironment.js`

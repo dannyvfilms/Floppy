@@ -1829,6 +1829,7 @@ when an open page may ask the server again. They draw nothing. Contract:
 - Status: `Partial / coexisting`. The timer is fully shared. Those Django templates keep their server
   markup, whose appearance is unchanged; the adapter retires when the last one
   becomes a React page.
+- Native readiness: `Ready`
 - Platform difference: web reads tab visibility and online state, native reads
   app foreground state.
 
