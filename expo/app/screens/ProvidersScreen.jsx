@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ProvidersView } from '../../../frontend/pages/ProvidersView';
 import { Button } from '../../../frontend/ui/Button';
 import { createProvidersTransport, directoryFromPayload } from '../data/providersTransport';
-import { integrationButtonPalette, integrationPalette } from './integrationPalette';
+import { integrationPalette } from './integrationPalette';
 import { palette } from '../theme';
 import { Text, View } from 'react-native';
 import { SettingsSurface } from './SettingsScreen';
@@ -34,12 +34,11 @@ export default function ProvidersScreen({ onBack, navigate }) {
 
   const fetchItems = useCallback(async ({ filters }) => directoryFromPayload(await transport.directory(filters), transport.serverUrl).items, [transport]);
   const colors = integrationPalette();
-  const buttons = integrationButtonPalette();
 
   let body = null;
   if (state === 'ready') {
     // Connections and Matching review open from Settings > Activity, not from this list.
-    body = <ProvidersView heading={false} palette={colors} buttonPalette={buttons}
+    body = <ProvidersView heading={false} palette={colors}
     directory={{
       model: { ...model, setupUrl: '/setup/restart/' },
       onNavigate: url => { if (url === '/setup/restart/') navigate?.('Onboarding', { restart: true }); },
@@ -56,7 +55,7 @@ export default function ProvidersScreen({ onBack, navigate }) {
       <Text accessibilityRole="alert" style={{ color: palette.danger }}>
         {signedOut ? 'Sign in to your Floppy server to manage providers.' : error}
       </Text>
-      <Button label={signedOut ? 'Sign In' : 'Retry'} tone="surface" palette={buttons}
+      <Button label={signedOut ? 'Sign In' : 'Retry'} tone="surface" size="base"
         onPress={signedOut ? () => navigate?.('Auth') : () => setReload(value => value + 1)} />
     </>;
   }

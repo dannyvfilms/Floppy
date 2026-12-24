@@ -33,25 +33,24 @@ export function SettingsDataView({
   content = null,
   heading = true,
   palette = {},
-  buttonPalette = {},
   labels = {},
 }) {
   const copy = { ...settingsDataCopy, ...(labels || {}) };
   return <View><SettingsPage title={copy.title} copy={copy.copy} palette={palette} heading={heading}>
     {content || <>
-    <ExportScheduleCard {...schedule} palette={palette} buttonPalette={buttonPalette} />
-    {sites ? <ExportOtherSitesCard {...sites} palette={palette} buttonPalette={buttonPalette} /> : null}
-    <ScheduledExportsCard {...scheduled} palette={palette} buttonPalette={buttonPalette} />
+    <ExportScheduleCard {...schedule} palette={palette} />
+    {sites ? <ExportOtherSitesCard {...sites} palette={palette} /> : null}
+    <ScheduledExportsCard {...scheduled} palette={palette} />
     <ExportHistoryCard {...history} palette={palette} />
-    <RestoreBackupCard {...restore} palette={palette} buttonPalette={buttonPalette} />
+    <RestoreBackupCard {...restore} palette={palette} />
     {importSettings ? <ImportSettingsCard {...importSettings} palette={palette} /> : null}
     {onOpenRss ? <Pressable accessibilityRole="link" onPress={onOpenRss}>
       <Text style={{ color: palette.link, fontSize: 16, lineHeight: 24, textDecorationLine: 'underline' }}>RSS feeds</Text>
-    </Pressable> : <RssFeedCard {...rss} palette={palette} buttonPalette={buttonPalette} />}
+    </Pressable> : <RssFeedCard {...rss} palette={palette} />}
     {onDownloadTemplate ? <Pressable accessibilityRole="link" onPress={onDownloadTemplate}>
       <Text style={{ color: palette.link, fontSize: 16, lineHeight: 24, textDecorationLine: 'underline' }}>Download an import template</Text>
     </Pressable> : null}
-    {maintenance ? <LibraryMaintenanceCard {...maintenance} palette={palette} buttonPalette={buttonPalette} /> : null}
+    {maintenance ? <LibraryMaintenanceCard {...maintenance} palette={palette} /> : null}
     </>}
   </SettingsPage></View>;
 }

@@ -61,7 +61,7 @@ export function ListDestinationRows({ lists, loading, error, savingId, palette, 
           accessibilityLabel={saving ? `Adding to ${list.name}` : `Add to ${list.name}`}
           disabled={savingId != null} onPress={() => onChoose(list)} />;
       })}
-    </RowGroup> : onRetry ? <Button label="Retry" tone="surface" palette={palette} onPress={onRetry} /> : null}
+    </RowGroup> : onRetry ? <Button label="Retry" tone="surface" onPress={onRetry} /> : null}
   </View>;
 }
 
@@ -113,36 +113,31 @@ export function ListsForm({
     setCreateBusy(false);
   }
 
-  const ghost = { background: 'transparent', pressed: palette.surfaceStrong, hovered: palette.surfaceStrong,
-    text: palette.textSecondary, border: palette.border };
   // Same footer as the Collection modal: Cancel beside a full-width primary action.
   const createFooter = status === 'ready' && model && onCreate ? creating ? <View style={styles.footerStack}>
     <FormTextField label={labels.createName} value={name} onChangeText={setName}
       placeholder={labels.createPlaceholder} error={createError} palette={palette} />
     <View style={styles.footer}>
       <View style={styles.footerButton}><Button label={labels.cancel} tone="ghost" size="lg" width="full"
-        disabled={createBusy} onPress={() => { setCreating(false); setCreateError(''); }}
-        palette={{ ...palette, ghost }} /></View>
+        disabled={createBusy} onPress={() => { setCreating(false); setCreateError(''); }} /></View>
       <View style={styles.footerButton}><Button label={labels.createSubmit} size="lg" width="full"
-        busy={createBusy} disabled={createBusy || !name.trim()} palette={palette} onPress={submitCreate} /></View>
+        busy={createBusy} disabled={createBusy || !name.trim()} onPress={submitCreate} /></View>
     </View>
   </View> : <View style={styles.footer}>
-    <View style={styles.footerButton}><Button label={labels.create} size="lg" width="full"
-      palette={palette} onPress={() => setCreating(true)} /></View>
+    <View style={styles.footerButton}><Button label={labels.create} size="lg" width="full" onPress={() => setCreating(true)} /></View>
   </View> : null;
 
   // Native sheet: the same structure as the Collection and Tracking sheets. Grouped rows scroll, and the
   // Cancel and primary footer sits below them, outside the scroll (see CollectionCopyDialog `embedded`).
   if (embedded) {
     const ready = status === 'ready' && model;
-    const ghostFooter = { ...palette, ghost };
     return <View nativeID={nativeID} style={styles.embedded}>
       <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll}
         contentContainerStyle={{ gap: sectionSpacing(width), paddingBottom: 8 }}>
         {status === 'loading' ? <FormStatus message={labels.loading} tone="loading" palette={palette} /> : null}
         {status === 'error' ? <View style={styles.stack}>
           <FormError message={text(labels, 'loadFailed')} palette={palette} />
-          <Button label={labels.retry} tone="surface" onPress={onRetry} palette={palette} />
+          <Button label={labels.retry} tone="surface" onPress={onRetry} />
         </View> : null}
         {ready && tagOptions.length ? <FormSelect label={labels.filterByTag} value={tag} options={tagOptions}
           onChange={value => onTagChange?.(value)} palette={palette} /> : null}
@@ -154,8 +149,7 @@ export function ListsForm({
               <GroupedRow label={list.name} palette={palette}>
                 <View style={styles.rowAction}>
                   <Button label={busy ? '' : has ? labels.remove : labels.add} tone={has ? 'primary' : 'surface'}
-                    busy={busy} disabled={busy} accessibilityLabel={has ? text(labels, 'removeFrom', list.name) : text(labels, 'addTo', list.name)}
-                    palette={palette} onPress={() => onToggle?.(list)} />
+                    busy={busy} disabled={busy} accessibilityLabel={has ? text(labels, 'removeFrom', list.name) : text(labels, 'addTo', list.name)} onPress={() => onToggle?.(list)} />
                 </View>
               </GroupedRow>
               {errors[list.id] ? <Text accessibilityRole="alert" style={[styles.rowError, { color: palette.danger }]}>{errors[list.id]}</Text> : null}
@@ -172,10 +166,9 @@ export function ListsForm({
       </ScrollView>
       {ready && onCreate ? <View style={styles.embeddedFooter}>
         <View style={styles.footerButton}><Button label={creating ? labels.cancel : labels.close} tone="ghost" size="lg" width="full"
-          disabled={createBusy} palette={ghostFooter}
+          disabled={createBusy}
           onPress={creating ? () => { setCreating(false); setCreateError(''); } : onClose} /></View>
-        <View style={styles.footerButton}><Button label={creating ? labels.createSubmit : labels.create} size="lg" width="full"
-          palette={palette} busy={createBusy} disabled={createBusy || (creating && !name.trim())}
+        <View style={styles.footerButton}><Button label={creating ? labels.createSubmit : labels.create} size="lg" width="full" busy={createBusy} disabled={createBusy || (creating && !name.trim())}
           onPress={creating ? submitCreate : () => setCreating(true)} /></View>
       </View> : null}
     </View>;
@@ -187,7 +180,7 @@ export function ListsForm({
     {status === 'loading' ? <FormStatus message={labels.loading} tone="loading" palette={palette} /> : null}
     {status === 'error' ? <View style={styles.stack}>
       <FormError message={text(labels, 'loadFailed')} palette={palette} />
-      <Button label={labels.retry} tone="surface" onPress={onRetry} palette={palette} />
+      <Button label={labels.retry} tone="surface" onPress={onRetry} />
     </View> : null}
     {status === 'ready' && model ? <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll}
       contentContainerStyle={styles.stack}>
@@ -206,7 +199,7 @@ export function ListsForm({
           <Text style={[styles.name, { color: palette.text }]}>{list.name}</Text>
           <Button label={busy ? '' : has ? labels.remove : labels.add}
             tone={has ? 'primary' : 'surface'} busy={busy} disabled={busy}
-            accessibilityLabel={actionLabel} palette={palette} onPress={() => onToggle?.(list)} />
+            accessibilityLabel={actionLabel} onPress={() => onToggle?.(list)} />
           {errors[list.id] ? <Text accessibilityRole="alert" style={[styles.rowError, { color: palette.danger }]}>{errors[list.id]}</Text> : null}
         </View>;
       })}

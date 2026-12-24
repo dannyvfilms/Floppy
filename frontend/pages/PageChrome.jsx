@@ -95,8 +95,7 @@ export function PageState({
       <Text style={[styles.stateText, { color: colors.textMuted }]}>
         {copy.body || labels.errorBody || 'Please try again.'}
       </Text>
-      {onRetry ? <Button label={copy.retryLabel || labels.retry || 'Try again'} tone="surface"
-        palette={colors} onPress={onRetry} /> : null}
+      {onRetry ? <Button label={copy.retryLabel || labels.retry || 'Try again'} tone="surface" onPress={onRetry} /> : null}
     </View>;
   }
   if (state === 'empty') {

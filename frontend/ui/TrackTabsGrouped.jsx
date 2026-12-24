@@ -40,7 +40,7 @@ function TagsBody({ tab, palette, labels, onTagToggle, onTagCreate }) {
         onChangeText={value => { setDraft(value); setError(''); }} />
     </RowGroup>
     <View style={styles.actions}>
-      <Button label={labels.addTag} busy={busy} disabled={busy || !draft.trim()} palette={palette} onPress={async () => {
+      <Button label={labels.addTag} busy={busy} disabled={busy || !draft.trim()} onPress={async () => {
         setBusy(true);
         setError('');
         try {
@@ -107,7 +107,7 @@ function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave, onC
       </RowGroup>
       <View style={styles.actions}>
         <Button label={labels.saveArtwork} busy={busy}
-          disabled={busy || !tab.canEditArtwork} palette={palette}
+          disabled={busy || !tab.canEditArtwork}
           onPress={async () => {
             setBusy(true);
             setError('');
@@ -140,11 +140,11 @@ function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave, onC
       </RowGroup>
       {editor.error ? <FormError message={editor.error} palette={palette} /> : null}
       {editor.notice ? <GroupNote tone="success" palette={palette}>{editor.notice}</GroupNote> : null}
-      {onCancel ? <EditorActions palette={palette} label={labels.save || 'Save'} busy={editor.busy}
+      {onCancel ? <EditorActions label={labels.save || 'Save'} busy={editor.busy}
         cancelLabel={labels.cancel || 'Cancel'} onCancel={onCancel} onSubmit={editor.save} />
         : <View style={styles.actions}>
           <Button label={labels.saveMetadata || 'Save metadata'} busy={editor.busy} disabled={editor.busy}
-            palette={palette} onPress={editor.save} />
+            onPress={editor.save} />
         </View>}
     </View> : null}
   </View>;
@@ -187,7 +187,7 @@ function DiscoverBody({ tab, palette, labels, onDiscoverToggle, renderSelectPick
     </RowGroup>
     {labels.discoverHelp ? <GroupNote palette={palette}>{labels.discoverHelp}</GroupNote> : null}
     <View style={styles.actions}>
-      <Button label={labels.save || 'Save'} tone={changed ? 'primary' : 'surface'} busy={busy} palette={palette}
+      <Button label={labels.save || 'Save'} tone={changed ? 'primary' : 'surface'} busy={busy}
         disabled={busy || !tab.canToggle || !changed} onPress={async () => {
           setBusy(true);
           setError('');

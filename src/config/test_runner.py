@@ -70,6 +70,7 @@ from django.test.runner import DiscoverRunner, ParallelTestSuite
 from django.test.utils import iter_test_cases
 
 from config import test_db_template, test_sharding
+from config.test_network import test_network_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -239,11 +240,25 @@ def _leave_history_rebuild_queued():
     return patch
 
 
+def _skip_musicbrainz_spacing():
+    """Start and return a patch that drops the wait between MusicBrainz calls.
+
+    Production spaces calls a second apart to respect the service. Offline runs
+    never reach it, so there the wait only makes the suite slower.
+    """
+    if test_network_enabled():
+        return None
+    patch = mock.patch("app.providers.musicbrainz.MIN_REQUEST_INTERVAL", 0)
+    patch.start()
+    return patch
+
+
 def _init_worker(*args, **kwargs):
     """Set up a worker, including what a spawned one does not inherit."""
     ParallelTestSuite.init_worker(*args, **kwargs)
     if multiprocessing.get_start_method() == "spawn":
         _leave_history_rebuild_queued()
+        _skip_musicbrainz_spacing()
 
 
 class ResilientParallelTestSuite(ParallelTestSuite):
@@ -512,6 +527,7 @@ class ResilientDiscoverRunner(DiscoverRunner):
         self.parallel = _configured_parallel(self.parallel)
         self._sink: _AccountingSink | None = None
         self._history_refresh_patch = None
+        self._musicbrainz_patch = None
         owned = _claim_environment()
         self._shard_spec = owned.get("FLOPPY_TEST_SHARD")
         raw_dir = owned.get("FLOPPY_TEST_ACCOUNTING_DIR")
@@ -610,12 +626,16 @@ class ResilientDiscoverRunner(DiscoverRunner):
         """
         super().setup_test_environment(**kwargs)
         self._history_refresh_patch = _leave_history_rebuild_queued()
+        self._musicbrainz_patch = _skip_musicbrainz_spacing()
 
     def teardown_test_environment(self, **kwargs):
         """Put the real task back."""
         if self._history_refresh_patch is not None:
             self._history_refresh_patch.stop()
             self._history_refresh_patch = None
+        if self._musicbrainz_patch is not None:
+            self._musicbrainz_patch.stop()
+            self._musicbrainz_patch = None
         super().teardown_test_environment(**kwargs)
 
     def setup_databases(self, **kwargs):

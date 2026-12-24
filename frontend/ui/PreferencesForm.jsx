@@ -24,12 +24,6 @@ const defaultPalette = {
   danger: '#ef4444',
 };
 
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-};
-
 const defaultLabels = {
   save: 'Save Preferences',
   saving: 'Saving…',
@@ -56,7 +50,7 @@ function sameValues(left, right) {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
-function AutoPauseField({ field, rules, disabled, error, palette, buttonPalette, labels, onChange }) {
+function AutoPauseField({ field, rules, disabled, error, palette, labels, onChange }) {
   const colors = { ...defaultPalette, ...palette };
   const libraryOptions = field.options || [];
   function update(index, changes) {
@@ -91,7 +85,6 @@ function AutoPauseField({ field, rules, disabled, error, palette, buttonPalette,
       tone="surface"
       disabled={disabled}
       onPress={add}
-      palette={{ ...defaultButtonPalette, ...buttonPalette }}
     />}
     {error ? <Text accessibilityRole="alert" style={[styles.help, { color: colors.danger }]}>{error}</Text> : null}
     {rules.length === 0 && !colors.preferenceCards ? <Text style={[styles.help, { color: colors.textMuted }]}>{field.emptyLabel || labels.noRules}</Text> : null}
@@ -124,7 +117,7 @@ function AutoPauseField({ field, rules, disabled, error, palette, buttonPalette,
         <Text style={[styles.weeks, { color: colors.textMuted }]}>{field.weeksLabel || labels.weeks}</Text>
       </View>
       <Button label={field.removeLabel || labels.removeRule} tone="danger-solid"
-        disabled={disabled} onPress={() => remove(index)} palette={{ ...defaultButtonPalette, ...buttonPalette }} />
+        disabled={disabled} onPress={() => remove(index)} />
     </View>)}
   </View>;
 }
@@ -147,7 +140,6 @@ export function PreferencesForm({
   validate,
   labels,
   palette = {},
-  buttonPalette = {},
   disabled = false,
   csrf,
   fieldErrors = {},
@@ -217,7 +209,6 @@ export function PreferencesForm({
         disabled={fieldDisabled}
         error={errors[field.name]}
         palette={colors}
-        buttonPalette={buttonPalette}
         labels={copy}
         onChange={next => onChange?.(field.name, next)}
       />;
@@ -279,7 +270,6 @@ export function PreferencesForm({
       onSave={save}
       labels={copy}
       palette={colors}
-      buttonPalette={{ ...defaultButtonPalette, ...buttonPalette }}
     />
   </View>;
 }

@@ -22,7 +22,7 @@ function stamp() {
 }
 
 function DataForm({ transport, data, page, onOpenRss }) {
-  const { settingsPalette, buttonPalette } = useSettingsPalettes();
+  const { settingsPalette } = useSettingsPalettes();
   const initialSchedules = schedulesFromPayload(data.schedules);
   const [schedules, setSchedules] = useState(initialSchedules.schedules);
   const [history, setHistory] = useState(() => historyFromPayload(data.history));
@@ -202,7 +202,7 @@ function DataForm({ transport, data, page, onOpenRss }) {
   };
   if (page === 'rss') return <SettingsPage heading={false} palette={settingsPalette}>
     <RssFeedCard {...rssProps} model={{ ...rssModel, labels: { rssTitle: 'RSS' } }}
-      palette={{ ...settingsPalette, pageCards: true }} buttonPalette={buttonPalette} />
+      palette={{ ...settingsPalette, pageCards: true }} />
   </SettingsPage>;
 
   return <SettingsDataView
@@ -233,7 +233,7 @@ function DataForm({ transport, data, page, onOpenRss }) {
         'Library entries deleted.',
       ),
     }}
-    palette={{ ...settingsPalette, pageCards: true }} buttonPalette={buttonPalette} />;
+    palette={{ ...settingsPalette, pageCards: true }} />;
 }
 
 export default function DataSettingsSlot({ page = 'data', onOpenRss }) {

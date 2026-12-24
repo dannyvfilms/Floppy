@@ -21,7 +21,7 @@ import { actionIcons } from './actionIcons';
 // Every shared control as its owner draws it. Examples pass values and the
 // theme, never a look, so changing a component here is changing it everywhere.
 // State is local and nothing is saved.
-const tones = ['primary', 'surface', 'ghost', 'ghost-danger', 'danger-solid'];
+const tones = ['primary', 'surface', 'ghost', 'text', 'text-quiet', 'ghost-danger', 'danger-solid', 'danger-deep'];
 const buttonSizes = [['sm', 'Small'], ['md', 'Medium'], ['lg', 'Large']];
 const buttonStates = [['Ready', {}], ['Busy', { busy: true }], ['Disabled', { disabled: true }]];
 const visibility = [{ label: 'Private', value: 'private' }, { label: 'Followers', value: 'followers' }, { label: 'Public', value: 'public' }];
@@ -38,13 +38,14 @@ function Actions({ palette }) {
   const [saved, setSaved] = useState(false);
   return <>
     <Example name="Tones" palette={palette} wrap>
-      {tones.map(tone => <Button key={tone} tone={tone} label={tone} palette={palette} width="auto" onPress={nothing} />)}
+      {tones.map(tone => <Button key={tone} tone={tone} label={tone} width="auto" onPress={nothing} />)}
+      <Button tone="surface" chip label="chosen value" width="auto" onPress={nothing} />
     </Example>
     <Example name="Sizes" palette={palette} wrap>
-      {buttonSizes.map(([size, label]) => <Button key={size} tone="primary" size={size} label={label} palette={palette} width="auto" onPress={nothing} />)}
+      {buttonSizes.map(([size, label]) => <Button key={size} tone="primary" size={size} label={label} width="auto" onPress={nothing} />)}
     </Example>
     <Example name="States" palette={palette} wrap>
-      {buttonStates.map(([label, state]) => <Button key={label} tone="primary" label={label} palette={palette} width="auto" onPress={nothing} {...state} />)}
+      {buttonStates.map(([label, state]) => <Button key={label} tone="primary" label={label} width="auto" onPress={nothing} {...state} />)}
     </Example>
     <Example name="Settings save bar" palette={palette}>
       <FormSaveBar dirty={!saved} onSave={() => setSaved(true)} palette={palette} />
@@ -57,7 +58,7 @@ function Confirmation({ palette }) {
   const [message, setMessage] = useState('Nothing is deleted here.');
   const close = text => { setOpen(false); setMessage(text); };
   return <Example name="Remove something for good" palette={palette}>
-    <Button tone="ghost-danger" label="Delete list" palette={palette} width="auto" onPress={() => setOpen(true)} />
+    <Button tone="ghost-danger" label="Delete list" width="auto" onPress={() => setOpen(true)} />
     <FormStatus message={message} palette={palette} />
     <ConfirmDialog visible={open} title="Delete Weekend watchlist?" message="Its 12 items stay in your library."
       confirmLabel="Delete list" palette={palette} onCancel={() => close('Kept.')} onConfirm={() => close('Confirmed.')} />
@@ -100,7 +101,7 @@ function Selection({ palette }) {
     </Example>
     <Example name="Menu of commands" palette={palette}>
       <View ref={trigger} collapsable={false} style={styles.trigger}>
-        <Button tone="surface" label="List actions" expanded={Boolean(anchor)} palette={palette} width="auto" onPress={open} />
+        <Button tone="surface" label="List actions" expanded={Boolean(anchor)} width="auto" onPress={open} />
       </View>
       <DropdownMenu open={Boolean(anchor)} anchor={anchor} align="start" closeLabel="Close menu" palette={palette} onClose={close}>
         <DropdownItem label="Rename" palette={palette} onPress={close} />
