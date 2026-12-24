@@ -182,10 +182,10 @@ export function RatingChip({
             </>}
           </Pressable>
           : scale ? <Pressable accessibilityRole="button" accessibilityLabel={text.addRating} onPress={toggle}>
-            <Text numberOfLines={1} style={[styles.cardPrompt, { color: colors.textSecondary }]}>{text.prompt}</Text>
+            <Text numberOfLines={1} style={[styles.cardPrompt, { color: colors.text }]}>{text.prompt}</Text>
           </Pressable>
           : <>
-            <Text numberOfLines={1} style={[styles.cardPrompt, { color: colors.textSecondary }]}>
+            <Text numberOfLines={1} style={[styles.cardPrompt, { color: colors.text }]}>
               {hasDerived ? `${text.derived} ${derived.score} · ${derived.coverage}` : text.prompt}
             </Text>
             <RatingStars scaleMax={scaleMax} value={value} label={text.rate}
