@@ -12,11 +12,13 @@ from app.models import (
     CreditRoleType,
     Item,
     ItemPersonCredit,
+    ItemTag,
     MediaTypes,
     Movie,
     Person,
     Sources,
     Status,
+    Tag,
 )
 from app.providers import services
 
@@ -106,7 +108,7 @@ class OnlineResultsTests(TestCase):
     @patch("app.search_filters.tmdb.search")
     def test_text_search_keeps_the_genre(self, search, _genres):
         search.return_value = listing([title(1, "A"), title(2, "B", genre_ids=[35])])
-        page = search_filters.online_results(MOVIE, "a", filters(genre="Action"), 1)
+        page = search_filters.online_results(MOVIE, "a", filters(q="a", genre="Action"), 1)
         self.assertEqual(ids(page), ["1"])
         self.assertTrue(page["last"])
         self.assertEqual(page["total_results"], 1)
@@ -117,13 +119,31 @@ class OnlineResultsTests(TestCase):
         search.side_effect = lambda _type, _text, number, *_args, **_kwargs: listing(
             misses if number < 5 else [title(99, "hit")], total=81,
         )
-        page = search_filters.online_results(MOVIE, "x", filters(genre="Action"), 1)
+        page = search_filters.online_results(MOVIE, "x", filters(q="x", genre="Action"), 1)
         self.assertEqual(ids(page), ["99"])
         self.assertEqual(page["page"], 5)
 
     @patch("app.search_filters.tmdb.search")
+    def test_sorted_text_search_orders_the_best_matches_across_pages(self, search, _genres):
+        def page_of(_type, _text, number, *_args, **_kwargs):
+            start = (number - 1) * 20
+            return listing(
+                [title(n, f"T{n:03}", popularity=n) for n in range(start, start + 20)],
+                total=1000,
+            )
+
+        search.side_effect = page_of
+        chosen = filters(q="t", sort="popularity")
+        first = search_filters.online_results(MOVIE, "t", chosen, 1)
+        self.assertEqual(ids(first)[:2], ["99", "98"])
+        self.assertEqual(search.call_count, search_filters.SORTED_PAGES)
+        last = search_filters.online_results(MOVIE, "t", chosen, 5)
+        self.assertEqual(ids(last)[-1], "0")
+        self.assertTrue(last["last"])
+
+    @patch("app.search_filters.tmdb.search")
     def test_unknown_genre_matches_nothing(self, search, _genres):
-        page = search_filters.online_results(MOVIE, "a", filters(genre="Nope"), 1)
+        page = search_filters.online_results(MOVIE, "a", filters(q="a", genre="Nope"), 1)
         self.assertEqual(page["results"], [])
         search.assert_not_called()
 
@@ -132,7 +152,7 @@ class OnlineResultsTests(TestCase):
     def test_text_search_checks_each_certification(self, search, certification, _genres):
         search.return_value = listing([title(1, "A"), title(2, "B")])
         certification.side_effect = lambda _type, media_id: "R" if media_id == 2 else "PG"
-        page = search_filters.online_results(MOVIE, "a", filters(certification="R"), 1)
+        page = search_filters.online_results(MOVIE, "a", filters(q="a", certification="R"), 1)
         self.assertEqual(ids(page), ["2"])
 
     @override_settings(TMDB_NSFW=True)
@@ -140,7 +160,7 @@ class OnlineResultsTests(TestCase):
     def test_adult_modes(self, search, _genres):
         search.return_value = listing([title(1, "A"), title(2, "B", adult=True)])
         for mode, expected in (("default", ["1", "2"]), ("no_adult", ["1"]), ("only", ["2"])):
-            page = search_filters.online_results(MOVIE, "a", filters(adult_mode=mode), 1)
+            page = search_filters.online_results(MOVIE, "a", filters(q="a", adult_mode=mode), 1)
             self.assertEqual(ids(page), expected, mode)
 
     @patch("app.search_filters.tmdb.browse")
@@ -280,12 +300,55 @@ class SearchPageFilterTests(TestCase):
         self.assertEqual(row["items"], [])
         self.assertTrue(row["last"])
 
-    def test_filter_bar_names_the_people_and_hides_sort_for_text(self):
+    def test_filter_bar_always_has_filters_status_and_sort(self):
         bar = self._get(q="alpha", people="6384")["filterBar"]
         people = bar["options"]["sections"][0]
         self.assertEqual(people["options"], [{"value": "6384", "label": "Jane Star"}])
-        self.assertEqual(bar["options"]["sorts"], [])
-        self.assertTrue(self._get(q="", people="6384")["filterBar"]["options"]["sorts"])
+        self.assertEqual(bar["filters"]["sort"], "match")
+        self.assertEqual(
+            [option["value"] for option in bar["options"]["sorts"]],
+            ["match", "popularity", "release_date", "title"],
+        )
+        self.assertEqual(
+            [option["value"] for option in bar["options"]["statuses"]],
+            ["no_status", "Completed", "In progress", "Planning", "Paused", "Dropped"],
+        )
+        browsing = self._get(q="")["filterBar"]
+        self.assertEqual(browsing["filters"]["sort"], "popularity")
+        self.assertEqual(len(browsing["options"]["sorts"]), 3)
+
+    def test_status_shows_only_your_library(self):
+        planned = self._track("3", "Alpha Three", ["Action"], 2010, "PG")
+        Movie.objects.filter(item=planned).update(status=Status.PLANNING.value)
+        tag = Tag.objects.create(user=self.user, name="shelf")
+        loose = Item.objects.create(
+            media_id="4", source=Sources.TMDB.value, media_type=MOVIE, title="Alpha Four",
+            image="https://example.com/p.jpg",
+        )
+        for item in (planned, self.action, loose):
+            ItemTag.objects.create(tag=tag, item=item)
+        for query in ("alpha", ""):
+            with self.subTest(query):
+                payload = self._get(q=query, status="Planning")
+                self.assertEqual(self._library(payload), ["Alpha Three"])
+                self.assertEqual(payload["onlineSources"], [])
+                self.assertCountEqual(
+                    self._library(self._get(q=query, status="Completed,Planning,nonsense")),
+                    ["Alpha One", "Alpha Three", "Alpha Two"],
+                )
+                self.assertEqual(
+                    self._library(self._get(q=query, status="no_status")), ["Alpha Four"],
+                )
+
+    def test_sort_orders_the_library(self):
+        for params, expected in (
+            ({}, ["Alpha One", "Alpha Two"]),
+            ({"sort": "title", "direction": "desc"}, ["Alpha Two", "Alpha One"]),
+            ({"sort": "release_date"}, ["Alpha Two", "Alpha One"]),
+            ({"sort": "release_date", "direction": "asc"}, ["Alpha One", "Alpha Two"]),
+        ):
+            with self.subTest(params):
+                self.assertEqual(self._library(self._get(q="alpha", **params)), expected)
 
     def test_other_media_types_have_no_filters(self):
         payload = self._get(q="alpha", media_type=MediaTypes.GAME.value)

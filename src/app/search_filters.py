@@ -5,6 +5,7 @@ read one ``SearchFilters``, so a filter never applies to only part of the page.
 """
 
 import contextvars
+import math
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
@@ -18,9 +19,11 @@ from django.utils.translation import gettext as _
 
 from app import helpers
 from app.filter_bar import _options, _section, adult_section
+from app.media_list_filters import MEDIA_LIST_NO_STATUS
 from app.models import ItemPersonCredit, MediaTypes, Sources
 from app.models.manager import item_ids_with_json_array_value_ci, release_year_q
 from app.providers import services, tmdb
+from users.models import MediaStatusChoices
 
 FILTERABLE_TYPES = (MediaTypes.MOVIE.value, MediaTypes.TV.value)
 ADULT_MODES = ("default", "no_adult", "only")
@@ -34,7 +37,13 @@ PAGE_SIZE = 20
 MIN_MATCHES = 12
 TOP_UP_PAGES = 3
 MAX_SCANNED_PAGES = 10
-CERTIFICATION_WORKERS = 10
+LOOKUP_WORKERS = 10
+# TMDB cannot sort a title search, so another order covers this many pages of its
+# best matches. Further pages barely match the text.
+SORTED_PAGES = 5
+
+# The order of a title search: how well each title matches the text.
+BEST_MATCH = "match"
 
 # The FilterBar sort, and how TMDB names it for (movies, TV).
 SORTS = {
@@ -54,6 +63,7 @@ class SearchFilters:
     year: str = ""
     certification: str = ""
     adult_mode: str = "default"
+    statuses: tuple[str, ...] = ()
     sort: str = "popularity"
     direction: str = "desc"
 
@@ -66,7 +76,13 @@ class SearchFilters:
             or self.year
             or self.certification
             or self.adult_mode != "default"
+            or self.statuses
         )
+
+    @property
+    def needs_tmdb(self):
+        """Return whether only TMDB can answer: its lists can be filtered and sorted."""
+        return self.active or self.sort != BEST_MATCH
 
 
 def find_people(name):
@@ -97,6 +113,18 @@ def supported(media_type, user):
     return media_type in FILTERABLE_TYPES and tmdb.enabled(user)
 
 
+def status_choices():
+    """Return the media list's statuses as ``(value, label)``."""
+    return [
+        (MEDIA_LIST_NO_STATUS, _("No Status")),
+        *(
+            (value, label)
+            for value, label in MediaStatusChoices.choices
+            if value != MediaStatusChoices.ALL
+        ),
+    ]
+
+
 def parse(params):
     """Read the filters from a query string, dropping anything unknown."""
     people = dict.fromkeys(
@@ -105,6 +133,12 @@ def parse(params):
     year = params.get("year", "")
     adult_mode = params.get("adult_mode", "")
     sort = params.get("sort", "")
+    if sort not in SORTS:
+        sort = BEST_MATCH if params.get("q", "").strip() else "popularity"
+    known = {value for value, _label in status_choices()}
+    statuses = dict.fromkeys(
+        value for value in params.get("status", "").split(",") if value in known
+    )
     return SearchFilters(
         people=tuple(people)[:MAX_PEOPLE],
         people_mode="or" if params.get("people_mode") == "or" else "and",
@@ -114,8 +148,13 @@ def parse(params):
         adult_mode=(
             adult_mode if settings.TMDB_NSFW and adult_mode in ADULT_MODES else "default"
         ),
-        sort=sort if sort in SORTS else "popularity",
-        direction="asc" if params.get("direction") == "asc" else "desc",
+        statuses=tuple(statuses),
+        sort=sort,
+        direction=(
+            "asc"
+            if params.get("direction") == "asc" and sort != BEST_MATCH
+            else "desc"
+        ),
     )
 
 
@@ -153,6 +192,16 @@ def library_q(filters):
     return query
 
 
+def library_sort(filters):
+    """Return the library query's ``(key, direction)`` for the chosen sort."""
+    if filters is None or filters.sort == BEST_MATCH:
+        return "title", "asc"
+    if filters.sort == "popularity":
+        # The library orders popularity by rank, so rank 1 first is "descending".
+        return "popularity", "asc" if filters.direction == "desc" else "desc"
+    return filters.sort, filters.direction
+
+
 def _title_matches(entry, text):
     return any(
         text in str(entry.get(field) or "").lower()
@@ -187,6 +236,10 @@ def _credited_titles(media_type, query, filters, language):
     entries = [
         entry for entry in titles.values() if not text or _title_matches(entry, text)
     ]
+    return _sorted_titles(entries, filters)
+
+
+def _sorted_titles(entries, filters):
     keys = {
         # Talk shows are popular, so guest spots (as themselves, or with no role
         # given) would hide a person's own work.
@@ -199,27 +252,53 @@ def _credited_titles(media_type, query, filters, language):
         ),
         "title": lambda entry: str(entry["title"]).lower(),
     }
-    entries.sort(key=keys[filters.sort], reverse=filters.direction == "desc")
-    return entries
+    # Credits have no text ranking, so their best match is the most popular.
+    sort = "popularity" if filters.sort == BEST_MATCH else filters.sort
+    return sorted(entries, key=keys[sort], reverse=filters.direction == "desc")
+
+
+def _in_parallel(lookup, values):
+    """Run one provider lookup per value at the same time, keeping their order."""
+
+    def run(value):
+        try:
+            return lookup(value)
+        finally:
+            connection.close()
+
+    if not values:
+        return []
+    # The user's own provider key and the request's priority travel in the context.
+    contexts = [contextvars.copy_context() for _value in values]
+    with ThreadPoolExecutor(max_workers=LOOKUP_WORKERS) as pool:
+        return list(
+            pool.map(lambda context, value: context.run(run, value), contexts, values),
+        )
+
+
+def _sorted_matches(media_type, text, filters, language):
+    """Return the best matches for the text, in the chosen order."""
+
+    def read(number):
+        return tmdb.search(media_type, text, number, language, year=filters.year)
+
+    first = read(1)
+    pages = min(SORTED_PAGES, math.ceil(first["total_results"] / PAGE_SIZE))
+    rest = _in_parallel(read, range(2, pages + 1))
+    # TMDB can repeat a title when its ranking shifts between pages.
+    titles = {
+        str(entry["media_id"]): entry
+        for data in (first, *rest)
+        for entry in data["results"]
+    }
+    return _sorted_titles(titles.values(), filters)
 
 
 def _certified(media_type, results, certification):
     """Keep the results with this certification; TMDB lists do not carry it."""
-
-    def lookup(result):
-        try:
-            return tmdb.title_certification(media_type, result["media_id"])
-        finally:
-            connection.close()
-
-    if not results:
-        return []
-    # The user's own provider key and the request's priority travel in the context.
-    contexts = [contextvars.copy_context() for _result in results]
-    with ThreadPoolExecutor(max_workers=CERTIFICATION_WORKERS) as pool:
-        found = list(
-            pool.map(lambda context, result: context.run(lookup, result), contexts, results),
-        )
+    found = _in_parallel(
+        lambda result: tmdb.title_certification(media_type, result["media_id"]), results,
+    )
     return [
         result
         for result, value in zip(results, found, strict=True)
@@ -273,13 +352,17 @@ def online_results(media_type, query, filters, page, language=None):
     )
     # Certifications are looked up title by title, so one page of matches is enough.
     top_up_pages = 1 if filters.certification and not browsing else TOP_UP_PAGES
-    if filters.people and not browsing:
-        credited = _credited_titles(media_type, text, filters, language)
+    if not browsing and (filters.people or filters.sort != BEST_MATCH):
+        titles = (
+            _credited_titles(media_type, text, filters, language)
+            if filters.people
+            else _sorted_matches(media_type, text, filters, language)
+        )
 
         def read(number):
             start = (number - 1) * PAGE_SIZE
             return helpers.format_search_response(
-                number, PAGE_SIZE, len(credited), credited[start : start + PAGE_SIZE],
+                number, PAGE_SIZE, len(titles), titles[start : start + PAGE_SIZE],
             )
     elif browsing:
         params = _browse_params(media_type, filters, genre_id)
@@ -368,6 +451,7 @@ def filter_bar(media_type, query, filters, language=None):
         sections.append(adult_section())
     return {
         "filters": {
+            "statuses": list(filters.statuses),
             "sort": filters.sort,
             "direction": filters.direction,
             "fields": {
@@ -380,10 +464,19 @@ def filter_bar(media_type, query, filters, language=None):
             "modes": {"people": filters.people_mode},
         },
         "options": {
-            "statuses": False,
+            "statuses": [
+                {"value": str(value), "label": str(label)}
+                for value, label in status_choices()
+            ],
             "sections": sections,
-            # A title search is ordered by how well it matches.
-            "sorts": [] if query.strip() else [
+            # The first is the default, which the page leaves out of its address.
+            "sorts": [
+                # It has no direction: the best match is always first.
+                *(
+                    [{"value": BEST_MATCH, "label": _("Best match"), "directionless": True}]
+                    if query.strip()
+                    else []
+                ),
                 {"value": "popularity", "label": _("Popularity")},
                 {"value": "release_date", "label": _("Release date")},
                 {"value": "title", "label": _("Title")},
@@ -392,6 +485,9 @@ def filter_bar(media_type, query, filters, language=None):
         "labels": {
             "filters": _("Filters"),
             "allFilters": _("Filters"),
+            "status": _("Status"),
+            "allStatuses": _("Status"),
+            "statuses": _("Statuses"),
             "searchPeople": _("Search people"),
             "searchingPeople": _("Searching…"),
             "noPeople": _("No one by that name"),

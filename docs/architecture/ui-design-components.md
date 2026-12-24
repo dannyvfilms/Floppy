@@ -944,6 +944,9 @@ narrows the results.
 Sort and its direction share one chip and are never marked as selected, because they always
 have a value. The menus, sheets, options and labels are the same in both styles, so a page
 chooses only the position, never a local chip row. Search uses it above its titled rows.
+A page that has chips shows all three controls, as the media list does: a control whose
+choices apply to only part of the page narrows to that part (a status leaves only your
+library) and is not dropped. On a phone the chips stay on one line and slide sideways.
 
 ## C-ARTWORK — Artwork, scrims and placeholders
 

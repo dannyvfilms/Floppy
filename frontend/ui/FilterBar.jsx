@@ -648,18 +648,28 @@ export function FilterBar({
   };
   const filtersValue = filterSummary(filters, options, copy);
   const filtersLabel = filtersValue === copy.filters ? filtersValue : `${copy.filters}: ${filtersValue}`;
+  // A hand-made order, or one like "best match", has no direction: the menu caret replaces the arrow.
+  const directionless = Boolean(reorder?.available
+    || (options.sorts || []).find((item) => item.value === filters.sort)?.directionless);
   // A chip that narrows the results carries a check, so it does not rely on colour.
   const filtersOn = chips && filtersValue !== copy.allFilters;
   const statusOn = chips && options.statuses !== false && statusSummary(filters, options, copy) !== copy.allStatuses;
   const systemTrigger = (label, value, items, { caret = true, selected = false, boxed = chips } = {}) => <View
     style={[chips ? boxed && styles.chip : styles.triggerPlain, selected && styles.chipOn]}>
     <SystemMenu label={label} value={selected ? `✓ ${value}` : value} chip={chips} items={items} caret={caret} isDisabled={isDisabled}
-      maxTextWidth={compact ? 144 : 204}
+      maxTextWidth={compact ? (chips ? 88 : 144) : 204}
       color={colors.textSecondary} />
   </View>;
 
+  // On a phone the chips keep to one line and slide sideways when their names are long.
+  const oneLine = chips && compact;
+  const Triggers = oneLine ? ScrollView : View;
+  const triggersProps = oneLine
+    ? { horizontal: true, showsHorizontalScrollIndicator: false, keyboardShouldPersistTaps: 'handled', style: styles.chipScroller, contentContainerStyle: styles.chipLine }
+    : { style: styles.triggers };
+
   return <View style={styles.bar}>
-    <View style={styles.triggers}>
+    <Triggers {...triggersProps}>
       {options.filters === false ? null : systemMenu ? systemTrigger(filtersLabel,
         filtersValue, filterItems(), { selected: filtersOn }) : <Trigger
         chip={chips} selected={filtersOn}
@@ -693,20 +703,19 @@ export function FilterBar({
         <Text style={styles.doneOrderText}>✓ {copy.doneOrder}</Text>
       </Pressable> : options.sorts && !options.sorts.length ? null : toolbar ? <View style={[styles.sortControl, chips && styles.chip]}>
         {systemMenu ? systemTrigger(`${copy.sort}: ${optionLabel(options.sorts, filters.sort)}`,
-          optionLabel(options.sorts, filters.sort), sortItems(), { caret: Boolean(reorder?.available), boxed: false }) : <Trigger
+          optionLabel(options.sorts, filters.sort), sortItems(), { caret: directionless, boxed: false }) : <Trigger
           chip={chips} boxed={false}
           label={`${copy.sort}: ${optionLabel(options.sorts, filters.sort)}`}
           value={optionLabel(options.sorts, filters.sort)}
           expanded={menu?.key === 'sort'}
           plain
-          caret={Boolean(reorder?.available)}
+          caret={directionless}
           disabled={isDisabled}
           onPress={(anchor) => pressTrigger('sort', anchor)}
           nodeRef={triggerNodes.sort}
           styles={styles} />}
         {/* The arrow is its own control: it flips the direction, so the dropdown has no direction rows. */}
-        {/* A hand-made order has no direction, so it gets the menu caret and no arrow. */}
-        {reorder?.available ? null : <Pressable
+        {directionless ? null : <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${copy.sort} ${filters.direction === 'asc' ? copy.descending : copy.ascending}`}
           accessibilityState={{ disabled: isDisabled }}
@@ -751,7 +760,7 @@ export function FilterBar({
       </Pressable> : null}
 
       {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
-    </View>
+    </Triggers>
 
     {toolbar ? null : <View style={styles.meta} accessibilityLiveRegion="polite">
       {busy ? <><ActivityIndicator size="small" color={colors.accent} />
@@ -1376,8 +1385,11 @@ function createStyles(colors, compact) {
     triggerTextPlain: { fontSize: 16, fontWeight: '400' },
     // C-SELECT.3 chip: 32 high, outlined at rest; filled, with an accent outline and a check, once it narrows the results.
     chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 16 },
+    // The padding leaves room for the focus ring, which the scroller would cut off.
+    chipLine: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 3 },
+    chipScroller: { margin: -3 },
     chipOn: { backgroundColor: colors.surfaceStrong, borderColor: colors.accent },
-    chipBody: { minHeight: 32, paddingHorizontal: 12, gap: 6 },
+    chipBody: { minHeight: 32, paddingHorizontal: 12, gap: 6, maxWidth: compact ? 126 : 240 },
     chipText: { fontSize: 14, lineHeight: 18 },
     chipArrow: { minWidth: 32, minHeight: 32, paddingRight: 4 },
     caret: {

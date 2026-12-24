@@ -80,7 +80,7 @@ export function SearchResults({ props: pageProps }) {
   const [props, setProps] = useState(pageProps);
   const newest = useRef(0);
   const context = useMemo(() => ({
-    query: props.query, mediaType: props.mediaType, filters: searchFilterParams(props.filterBar?.filters),
+    query: props.query, mediaType: props.mediaType, filters: searchFilterParams(props.filterBar),
   }), [props]);
 
   // Changing a filter reloads the rows in place and keeps the URL shareable.

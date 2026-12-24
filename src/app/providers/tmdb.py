@@ -497,6 +497,10 @@ def _title_page(media_type, path, page, params, cache_key):
             "origin_country": media.get("origin_country") or [],
             "genre_ids": media.get("genre_ids") or [],
             "adult": media.get("adult") is True,
+            "popularity": media.get("popularity"),
+            "release_date": get_start_date(
+                media.get("release_date") or media.get("first_air_date"),
+            ),
         }
         for media in response["results"]
     ]
@@ -524,7 +528,7 @@ def search(media_type, query, page, language=None, year=""):
         )
         params[year_param] = year
     cache_key = (
-        f"search_{Sources.TMDB.value}_{media_type}_{query}_{page}_{year}_v2"
+        f"search_{Sources.TMDB.value}_{media_type}_{query}_{page}_{year}_v3"
         f"{_language_suffix(language)}"
     )
     return _title_page(media_type, "search", page, params, cache_key)

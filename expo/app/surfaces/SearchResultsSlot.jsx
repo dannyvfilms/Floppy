@@ -37,7 +37,7 @@ export default function SearchResultsSlot({ query = '', mediaType = 'all', onOpe
   const filterQuery = JSON.stringify(chosenFilters || {});
   const [filterBar, onChangeFilter] = useSearchFilterBar(view.props.filterBar, onChangeFilters);
   // The rows on screen load more with the search they came from, not one still on its way.
-  const loaded = useMemo(() => ({ ...view.search, filters: searchFilterParams(view.props.filterBar?.filters) }),
+  const loaded = useMemo(() => ({ ...view.search, filters: searchFilterParams(view.props.filterBar) }),
     [view.search, view.props.filterBar]);
   const shown = useRef('');
 

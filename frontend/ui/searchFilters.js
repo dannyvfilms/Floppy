@@ -7,12 +7,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 // The media types whose search can be filtered, and so opened with nothing typed.
 export const SEARCH_FILTER_TYPES = ['movie', 'tv'];
 
-const DEFAULT_SORT = 'popularity';
 const emptyFields = { people: [], genre: '', releaseYear: '', certification: '', adultMode: 'default' };
 
 // Only choices go in the URL; the server owns the defaults.
-export function searchFilterParams(filters) {
-  if (!filters) return {};
+export function searchFilterParams(bar) {
+  if (!bar) return {};
+  const { filters, options } = bar;
   const fields = { ...emptyFields, ...filters.fields };
   const params = {};
   if (fields.people.length) params.people = fields.people.join(',');
@@ -21,7 +21,9 @@ export function searchFilterParams(filters) {
   if (fields.releaseYear) params.year = fields.releaseYear;
   if (fields.certification) params.certification = fields.certification;
   if (fields.adultMode !== 'default') params.adult_mode = fields.adultMode;
-  if (filters.sort && filters.sort !== DEFAULT_SORT) params.sort = filters.sort;
+  if (filters.statuses?.length) params.status = filters.statuses.join(',');
+  // The server lists the default sort first.
+  if (filters.sort && filters.sort !== options?.sorts?.[0]?.value) params.sort = filters.sort;
   if (filters.direction === 'asc') params.direction = 'asc';
   return params;
 }
@@ -33,12 +35,17 @@ export function applySearchFilter(bar, intent) {
   const withField = (key, value) => withFilters({ fields: { ...filters.fields, [key]: value } });
   switch (intent.type) {
     case 'clear':
-      return withFilters({ fields: emptyFields, modes: { people: 'and' } });
+      return withFilters({ statuses: [], fields: emptyFields, modes: { people: 'and' } });
     case 'set':
       // A new sort starts the way people expect: A to Z, or the most popular and newest first.
       return withFilters(intent.key === 'sort'
         ? { sort: intent.value, direction: intent.value === 'title' ? 'asc' : 'desc' }
         : { [intent.key]: intent.value });
+    case 'toggle': {
+      const chosen = filters[intent.key] || [];
+      return withFilters({ [intent.key]: chosen.includes(intent.value)
+        ? chosen.filter(value => value !== intent.value) : [...chosen, intent.value] });
+    }
     case 'field':
       return withField(intent.key, intent.value);
     case 'clearField':
@@ -73,7 +80,7 @@ export function useSearchFilterBar(serverBar, onParams) {
     if (next === latest.current) return;
     latest.current = next;
     setBar(next);
-    onParams(searchFilterParams(next.filters));
+    onParams(searchFilterParams(next));
   }, [onParams]);
   return [bar, change];
 }

@@ -24,6 +24,7 @@ from app.library_query.spec import ROUTING_LIBRARY
 from app.library_query.trackers import tracker_sources
 from app.log_safety import exception_summary
 from app.media_list_filters import (
+    MEDIA_LIST_NO_STATUS,
     MediaListEntry,
     MediaListFilters,
     media_list_entries_for_items,
@@ -363,27 +364,30 @@ def _local_media_results(
     *,
     annotate_progress=True,
     count_total=True,
-    narrow=None,
+    chosen=None,
 ):
     """Return ``(results, total)`` for tracked, collected or tagged ``media_type`` items.
 
-    ``narrow`` is an extra item condition, such as the search page's filters.
+    ``chosen`` is the search page's ``SearchFilters``: what to narrow to, and the order.
 
     Only the first ``limit`` items are loaded; the total is counted in SQL
     unless ``count_total`` is false (typeahead, which never shows it).
     """
+    narrow = search_filters.library_q(chosen) if chosen and chosen.active else None
+    statuses = chosen.statuses if chosen else ()
+    sort, direction = search_filters.library_sort(chosen)
     # Every status plus "no status", so an imported rating with no status and
     # a collected-only item both count (the media list's "everything" view).
     filters = MediaListFilters(
         statuses=tuple(
             value
-            for value in MediaStatusChoices.values
-            if value != MediaStatusChoices.ALL
+            for value in statuses or MediaStatusChoices.values
+            if value not in (MediaStatusChoices.ALL, MEDIA_LIST_NO_STATUS)
         ),
-        include_no_status=True,
+        include_no_status=not statuses or MEDIA_LIST_NO_STATUS in statuses,
         search=query,
-        sort="title",
-        direction="asc",
+        sort=sort,
+        direction=direction,
     )
     library_query = from_media_list_filters(filters, (media_type,))
     # Search starts from the owner's item ids. The general collection-only
@@ -425,11 +429,24 @@ def _local_media_results(
         if annotate_progress
         else [MediaListEntry(item=item, media=None) for item in items]
     )
+    # With a status chosen the query leaves out other library items, which must not
+    # come back as "tagged only"; those have no status of their own.
     tagged_only = _tagged_untracked_items(
-        user, media_type, query, executor.matches(), narrow,
+        user, media_type, query, scope if statuses else executor.matches(), narrow,
     )
+    if not filters.include_no_status:
+        tagged_only = tagged_only.none()
     total = library_total + tagged_only.count() if count_total else 0
-    merged = _merge_by_title(entries, tagged_only, limit)
+    if sort == "title" and direction == "asc":
+        merged = _merge_by_title(entries, tagged_only, limit)
+    else:
+        merged = [
+            *entries,
+            *(
+                MediaListEntry(item=item, media=None)
+                for item in tagged_only[: limit - len(entries)]
+            ),
+        ]
 
     if media_type == MediaTypes.ANIME.value:
         for entry in merged:
@@ -657,7 +674,7 @@ def _search_context(request):
                     media_type,
                     query,
                     local_results_limit,
-                    narrow=search_filters.library_q(filters) if narrowed else None,
+                    chosen=filters,
                 )
         except Exception as exc:  # pragma: no cover - defensive
             logger.debug("Local search failed: %s", exception_summary(exc))
@@ -730,8 +747,11 @@ def _search_context(request):
         online_sources = [
             {"source": option.value, "label": option.label} for option in source_options
         ]
-        if narrowed or (filters is not None and not query.strip()):
-            # Only TMDB can filter, or list titles with nothing typed.
+        if filters is not None and filters.statuses:
+            # Only titles in your library have a status.
+            online_sources = []
+        elif filters is not None and filters.needs_tmdb:
+            # Only TMDB can filter, sort, or list titles with nothing typed.
             online_sources = [
                 item for item in online_sources if item["source"] == Sources.TMDB.value
             ]
@@ -803,7 +823,7 @@ def _provider_result_sets(request, media_type, query, sources, page, filters=Non
         # Each provider is its own network call, so they run side by side.
         try:
             with services.interactive_request_scope():
-                if filters is not None and (filters.active or not query.strip()):
+                if filters is not None and filters.needs_tmdb:
                     return search_filters.online_results(
                         media_type, query, filters, page, language,
                     ), None
@@ -1994,9 +2014,7 @@ def _search_row_page(request):
                 media_type,
                 query,
                 offset + SEARCH_ROW_PAGE,
-                narrow=search_filters.library_q(filters)
-                if filters is not None and filters.active
-                else None,
+                chosen=filters,
             )
         cards = _search_cards(results[offset:], user=user, request=request, layout="grid")
         return _search_row(
