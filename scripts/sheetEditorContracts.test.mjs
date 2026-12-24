@@ -20,7 +20,7 @@ async function loadRenderer() {
       export { renderToStaticMarkup } from 'react-dom/server';
       export { Button } from './frontend/ui/Button.native.jsx';
       export { Button as WebButton } from './frontend/ui/Button.web.jsx';
-      export { Spinner } from './frontend/ui/Spinner.jsx';
+      export { Spinner } from './frontend/ui/Spinner';
       export { ListForm } from './frontend/ui/ListFormView.jsx';
       export { CollectionCopyDialog } from './frontend/ui/CollectionCopies.jsx';
       export { ConfirmDialog } from './frontend/settings/ConfirmDialog.jsx';

@@ -872,6 +872,11 @@ urlpatterns = [
         name="api_recommendations",
     ),
     re_path(
+        r"^people/search/?$",
+        fork_views_people.PersonSearchView.as_view(),
+        name="api_people_search",
+    ),
+    re_path(
         r"^people/(?P<source>[^/]+)/(?P<person_id>[^/]+)/?$",
         fork_views_people.PersonView.as_view(),
         name="api_person",
@@ -905,6 +910,11 @@ urlpatterns = [
         r"^studios/(?P<source>[^/]+)/(?P<studio_id>[^/]+)/?$",
         fork_views_people.StudioView.as_view(),
         name="api_studio",
+    ),
+    re_path(
+        r"^discover/anime-seasons/?$",
+        fork_views_discover.AnimeSeasonsView.as_view(),
+        name="api_discover_anime_seasons",
     ),
     re_path(
         r"^franchises/(?P<source>[^/]+)/(?P<group_id>[^/]+)/?$",

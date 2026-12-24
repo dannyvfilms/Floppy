@@ -672,7 +672,7 @@ function LibraryPage({ params, navigate }) {
         </View>)}
       </View> : null}
       filters={<View style={styles.controls}>
-        <FilterBar variant="toolbar" showClear={false} options={filterOptions}
+        <FilterBar variant="toolbar" options={filterOptions}
           filters={{ ...filters, fields: { ...filters.fields, groupBy, subview } }} palette={palette}
           labels={{ filters: 'Filters', status: 'Status', allStatuses: 'Status', statuses: 'Statuses', sort: 'Sort', range: 'Range' }}
           busy={loading || loadingMore} onChange={changeFilter} />

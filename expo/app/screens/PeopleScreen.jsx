@@ -350,7 +350,6 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
     const labels = data.labels || {};
     const toolbar = data.filterBar ? <FilterBar
       variant="toolbar"
-      showClear={false}
       filters={gameGroupFilters}
       options={data.filterBar.options}
       labels={data.filterBar.labels}
