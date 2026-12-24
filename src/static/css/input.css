@@ -2387,6 +2387,15 @@ html.light .theme-toggle-icon-moon {
   }
 }
 
+/* Gap between the React sidebar cards. A card that renders nothing takes none. */
+.detail-sidebar-card--spaced {
+  margin-top: 1.5rem;
+}
+
+.detail-sidebar-card--spaced:empty {
+  margin-top: 0;
+}
+
 @media (min-width: 600px) and (max-width: 767.98px) {
   .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-promoted-content {
     display: grid;
@@ -2550,11 +2559,13 @@ html.light .theme-toggle-icon-moon {
     border-bottom: 1px solid var(--color-border);
   }
 
-  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-studios-heading {
+  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-studios-heading,
+  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-studios > .detail-sidebar-card--spaced {
     margin-top: 0;
   }
 
-  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-genres:not(.detail-sidebar-genres--in-tooltip) ~ .detail-sidebar-studios .detail-sidebar-studios-heading {
+  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-genres:not(.detail-sidebar-genres--in-tooltip) ~ .detail-sidebar-studios .detail-sidebar-studios-heading,
+  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-genres:has(> .detail-sidebar-card--spaced:not(:empty)) ~ .detail-sidebar-studios > .detail-sidebar-card--spaced {
     margin-top: 1.5rem;
   }
 
@@ -5281,5 +5292,10 @@ html[data-viewport-inset] {
   .detail-secondary-layout > .detail-secondary-sidebar {
     width: clamp(210px, calc(25% - 10px), 250px);
     flex: none;
+  }
+
+  /* The sidebar no longer shrinks, so the content column must, whatever its rails hold. */
+  .detail-secondary-layout > :not(.detail-secondary-sidebar) {
+    min-width: 0;
   }
 }
