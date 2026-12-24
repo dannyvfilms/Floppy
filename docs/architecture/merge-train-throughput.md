@@ -52,7 +52,9 @@ running or green never blocks the others. Free slots are filled in this order:
    forward, which would send an overtaken PR to the back each time.
 2. Other approved PRs, oldest approval first.
 3. PRs whose required check failed before `latest` moved get one refresh per new
-   `latest`.
+   `latest`. When lint fails again on a refresh that changed nothing else, the
+   next one waits six hours, or for a new commit. Lint gives the same answer for
+   the same code, and each retry runs the whole suite.
 
 **Migration lane.** Any PR whose diff against `latest` adds, deletes or renames
 anything under `src/*/migrations/` goes here. This includes rename sources, a
@@ -93,8 +95,11 @@ held runners the others were waiting for.
 The train runs on a push to `latest`, on PR events (opened, edited,
 auto-merge on/off, ready/draft, synchronize, reopened, closed), when App
 Tests, Lint or Migration Order finish on a PR, on a 15-minute schedule as a
-safety net, and by hand (dry run by default). CI events for heads that aren't
-a current approved PR are ignored. One run is pending at a time.
+safety net, and by hand (dry run by default). One run is pending at a time, and
+GitHub drops the waiting run when a newer one arrives. So every run plans the
+whole queue, even one woken by a PR that isn't approved: it may have replaced the
+run for a push to `latest`. Such a run stays green when the queue is stuck, so
+unrelated PRs don't repeat the alarm.
 
 ## Rebuilding UI bundles during a refresh
 

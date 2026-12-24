@@ -595,13 +595,54 @@ class MainTests(TestCase):
         code, fake = self.run_train([pr(1), pr(2)], {1: 2, 2: 2}, argv=["--dry-run"])
         self.assertEqual((code, fake.updated), (0, []))
 
-    def test_ci_event_on_obsolete_or_unapproved_head_is_ignored(self):
+    def test_ci_event_on_another_head_still_plans_the_queue(self):
+        """On 2026-12-24 such a run replaced the one for a push, and nothing moved."""
         for head in ("obsolete", "sha2"):
             with self.subTest(head=head):
                 code, fake = self.run_train(
                     [pr(1), pr(2, enabled=None)], {1: 2}, env={"CI_HEAD": head}
                 )
-                self.assertEqual((code, fake.updated), (0, []))
+                self.assertEqual((code, fake.updated), (0, [1]))
+
+    def test_only_a_related_run_is_red_when_the_queue_is_stuck(self):
+        for head, expected in (("obsolete", 0), ("sha1", 1)):
+            with self.subTest(head=head):
+                code, _ = self.run_train(
+                    [pr(1, state="DIRTY")], {1: 2}, env={"CI_HEAD": head}
+                )
+                self.assertEqual(code, expected)
+
+    def refreshed(self, *, before="FAILURE", head="FAILURE", by="GitHub", parents=2, hours=1, name="lint"):
+        """Build a PR whose head is a refresh, with one check result on each commit."""
+        item = pr(1)
+        nodes = []
+        for conclusion, age in ((before, hours + 1), (head, hours)):
+            done = _iso(timedelta(hours=age))
+            commit = pr(1, checks=[(name, "COMPLETED", conclusion, done, done)])["commits"]["nodes"][0]
+            nodes.append(commit)
+        nodes[1]["commit"] |= {"committer": {"name": by}, "parents": {"totalCount": parents}}
+        item["commits"]["nodes"] = nodes
+        item |= {"_latest_oid": LATEST_SHA, "_latest_date": _iso()}
+        return item
+
+    def test_lint_that_fails_again_after_a_refresh_waits(self):
+        """#2500 failed lint five times in three hours, with a full suite each time."""
+        verdict, reason = train.judge(self.refreshed(), 2, NOW)
+        self.assertEqual(verdict, "skip")
+        self.assertIn("failed again after a refresh", reason)
+        self.assertEqual(train.judge(self.refreshed(by="floppy-merge-train"), 2, NOW)[0], "skip")
+
+    def test_repeated_lint_failure_is_retried_when_something_may_have_changed(self):
+        for name, item in {
+            "the pause is over": self.refreshed(hours=7),
+            "first failure": self.refreshed(before="SUCCESS"),
+            "the author pushed a commit": self.refreshed(parents=1),
+            "the author merged latest": self.refreshed(by="Someone"),
+            "a test failed, not lint": self.refreshed(name="test (3.12)"),
+            "lint was cancelled": self.refreshed(head="CANCELLED"),
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(train.judge(item, 2, NOW)[0], "update")
 
     def test_ci_failure_on_current_head_advances_others(self):
         done = _iso(timedelta(minutes=5))
