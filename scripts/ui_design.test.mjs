@@ -193,3 +193,9 @@ test('the proposed sheet navigation and metric contracts are found by the planni
   assert.match(find('C-SHEET-NAV'), /Back pops one level/);
   assert.match(find('sheet'), /C-SHEET-NAV/);
 });
+
+test('one Back per screen is found by search and shown when a stepped page changes', () => {
+  assert.match(find('back'), /PageBack[\s\S]*one visible Back per screen/);
+  assert.match(find('L-NAV.2'), /iPhone Duo with its rail/);
+  assert.match(designReview(loaded, patterns, webAdapters, ['frontend/ui/RatingSession.jsx']).join('\n'), /Accept: one visible Back per screen/);
+});

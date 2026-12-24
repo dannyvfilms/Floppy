@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { DropdownItem, DropdownMenu } from './DropdownMenu';
 import { Icon } from './Icon';
+import { IconButton } from './IconButton';
 import { actionIcons } from './actionIcons';
 
 // The layout switch beside the shared filter bar. Options are { value, label, icon } where icon is an
@@ -43,23 +44,16 @@ export function ViewToggle({ options = [], value, label = 'View', closeLabel = '
   return <View accessibilityLabel={label} style={[styles.group, { backgroundColor: track }]}>
     {options.map(option => {
       const selected = option.value === value;
-      return <Pressable
-        key={option.value}
-        accessibilityRole="button"
-        accessibilityLabel={option.label}
-        accessibilityState={{ selected }}
-        aria-pressed={selected}
-        onPress={() => onChange?.(option.value)}
-        style={[styles.item, selected && { backgroundColor: accent }]}>
-        <Icon spec={actionIcons[option.icon]} size={20} color={selected ? active : idle} />
-      </Pressable>;
+      const color = selected ? active : idle;
+      return <IconButton key={option.value} icon={actionIcons[option.icon]} iconSize={20} label={option.label}
+        toggled={selected} size={36} shape="square" onPress={() => onChange?.(option.value)}
+        palette={{ ...palette, text: color, surface: selected ? accent : track, surfaceHover: selected ? accent : palette.surfaceHover }} />;
     })}
   </View>;
 }
 
 const styles = StyleSheet.create({
   group: { flexDirection: 'row', alignItems: 'center', borderRadius: 8, overflow: 'hidden' },
-  item: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   trigger: { minWidth: 44, height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   pressed: { opacity: 0.72 },
   caret: { width: 0, height: 0, borderLeftWidth: 5, borderRightWidth: 5, borderTopWidth: 6,

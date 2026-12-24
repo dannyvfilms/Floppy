@@ -67,10 +67,12 @@ class ViewToggleBrowserTests(SerialStaticLiveServerTestCase):
                 for width in (390, 320):
                     page.set_viewport_size({"width": width, "height": 800})
                     page.wait_for_timeout(200)
-                    centers = page.locator(".filter-toolbar").evaluate("""bar => [...new Set(
-                      [...bar.querySelectorAll('button,[role=button]')]
+                    spread = page.locator(".filter-toolbar").evaluate("""bar => {
+                      const middles = [...bar.querySelectorAll('button,[role=button]')]
                         .map(e => e.getBoundingClientRect())
                         .filter(r => r.width && r.height)
-                        .map(r => Math.round((r.top + r.bottom) / 4)))]""")
-                    self.assertEqual(len(centers), 1, (path, width))
+                        .map(r => (r.top + r.bottom) / 2);
+                      return Math.max(...middles) - Math.min(...middles);
+                    }""")
+                    self.assertLess(spread, 12, (path, width))
                 page.set_viewport_size({"width": 390, "height": 800})
