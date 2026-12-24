@@ -22,6 +22,7 @@ from app.library_query.spec import (
     LibraryQuery,
     SortSpec,
 )
+from app.models.choices import Status
 
 # Smart-rule JSON records which evaluation semantics it was saved under.
 # Rules without the key predate the shared engine and keep the semantics they
@@ -105,6 +106,7 @@ def filter_values_from_media_list_filters(filters: MediaListFilters) -> FilterVa
         platforms=tuple(filters.platforms),
         platform_mode=filters.platform_mode,
         format=filters.format,
+        video_format=filters.video_format,
         author=filters.author,
         provider=filters.provider,
         tags=tuple(filters.tags),
@@ -124,6 +126,7 @@ def from_media_list_filters(
         filters=filter_values_from_media_list_filters(filters),
         sort=SortSpec(key=filters.sort or "title", direction=filters.direction, seed=seed),
         include_collection_only=filters.include_no_status,
+        dedupe_cross_provider=not filters.separate_entries,
         provider_region=filters.provider_region,
         pinned_providers=tuple(filters.pinned_providers),
     )
@@ -174,6 +177,7 @@ def filter_values_from_rules(
         platforms=platforms,
         platform_mode=str(rules.get("platform_mode") or "or"),
         format=str(rules.get("format") or ""),
+        video_format=str(rules.get("video_format") or ""),
         author=str(rules.get("author") or ""),
         provider=str(rules.get("provider") or ""),
         tags=_values(rules.get("tag")),
@@ -246,6 +250,7 @@ def from_home_row_filters(
                 season_effective_status=True,
             ),
             progress_needs_released=mixed,
+            skip_unresumable_videos=normalized_filters.get("status") == [Status.IN_PROGRESS.value],
         ),
         sort=SortSpec(
             key=last_watched_sort_key(sort_key) or "title",

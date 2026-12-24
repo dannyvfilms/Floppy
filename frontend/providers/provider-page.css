@@ -1,10 +1,8 @@
+/* Layout only (L-SURFACE): each section paints its own surface. */
 .provider-page {
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
-  background: var(--color-surface);
-  border-radius: var(--theme-radius, .5rem);
-  padding: 1.5rem;
   min-width: 0;
   font-size: .875rem;
   line-height: 1.5;
@@ -25,6 +23,16 @@
 .provider-page :where(a) {
   transition-property: background-color, border-color, color, box-shadow;
 }
+.provider-overview-list { padding: 0 1rem; border: 1px solid var(--color-surface-border); border-radius: .5rem; background: var(--color-surface); }
+.provider-page a.provider-overview-row { display: flex; align-items: center; gap: .75rem; min-height: 50px; padding: .5rem 0; color: var(--color-text); text-decoration: none; }
+.provider-overview-row + .provider-overview-row { border-top: 1px solid var(--color-surface-border); }
+.provider-overview-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; margin-right: auto; }
+.provider-overview-text > span { font-size: 1rem; }
+.provider-overview-text > small { font-size: 14px; color: var(--color-text-muted); }
+.provider-overview-badge { border: 1px solid var(--color-surface-border); border-radius: 9999px; padding: 2px 8px; font-size: 12px; color: var(--color-text-secondary); }
+.provider-overview-text > .provider-overview-state { color: var(--color-text-secondary); }
+.provider-overview-row.is-warning .provider-overview-text > .provider-overview-state { color: var(--color-warning-text); }
+.provider-overview-chevron { color: var(--color-text-muted); }
 .provider-name { display: flex; align-items: center; gap: .75rem; }
 .provider-name img { width: 2rem; height: 2rem; object-fit: contain; }
 .provider-identity { min-width: 0; }
@@ -71,11 +79,11 @@
 .ui-backup-line { font-size: .75rem; margin-top: .25rem; color: var(--color-text-muted); }
 .ui-backup-line.ui-backup-warning { color: var(--color-warning-text); }
 .ui-copy-block { display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; margin-top: .5rem; min-width: 0; }
-.ui-copy-block pre { align-self: stretch; margin: 0; padding: .75rem; max-height: 18rem; overflow: auto; border-radius: .5rem; background: var(--color-surface); font-size: .75rem; }
+.ui-copy-block pre { align-self: stretch; margin: 0; padding: .75rem; max-height: 18rem; overflow: auto; border-radius: .5rem; background: var(--color-page-bg); font-size: .75rem; }
 .ui-guide-steps pre { margin: .5rem 0 0; overflow: auto; font-size: .75rem; }
 .ui-guide-primary { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
 .ui-guide-primary-label { font-size: .75rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--color-text-muted); }
-.ui-guide-primary .ui-copy-value { margin-top: 0; padding: .5rem .75rem; border-radius: .5rem; background: var(--color-surface); }
+.ui-guide-primary .ui-copy-value { margin-top: 0; padding: .5rem .75rem; border-radius: .5rem; background: var(--color-page-bg); }
 .ui-guide-stack { display: flex; flex-direction: column; gap: 1rem; }
 [data-setup-guide-root] { margin-bottom: 1rem; }
 .ui-guide-steps li, .ui-guide-steps a, .ui-guide-steps code { overflow-wrap: anywhere; min-width: 0; }

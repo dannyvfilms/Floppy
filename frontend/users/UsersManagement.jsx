@@ -4,37 +4,16 @@ import { Chip } from '../settings/Chip';
 import { Button } from '../ui/Button';
 import { SelectField } from '../ui/SelectField';
 import { TextField } from '../ui/TextField';
+import { themePalette } from '../ui/themePalette';
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  border: '#52525b',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'border', 'surface', 'surfaceStrong', 'surfaceMuted', 'accent',
+  'accentStrong', 'accentText', 'danger', 'success', 'warning', 'overlay', 'badgeBorder', 'badgeBackground',
+  'badgeText', 'badgeHover',
+], {
   background: '#27272a',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
-  success: '#10b981',
-  warning: '#f59e0b',
-  overlay: 'rgba(0, 0, 0, 0.55)',
-  badgeBorder: '#52525b',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
   radius: 8,
-};
-
-const buttonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-  radius: 6,
-  focusStyle: {},
-};
+});
 
 const defaultLabels = {
   accounts: 'Accounts',
@@ -128,8 +107,8 @@ function ConfirmDialog({ open, title, copy, confirmLabel, cancelLabel, busy, err
         <Text style={[styles.dialogCopy, { color: palette.textSecondary }]}>{copy}</Text>
         {error ? <Text accessibilityRole="alert" style={[styles.dialogCopy, { color: palette.danger }]}>{error}</Text> : null}
         <View style={styles.dialogActions}>
-          <Button label={cancelLabel} tone="surface" disabled={busy} onPress={onCancel} palette={buttonPalette} />
-          <Button label={confirmLabel} tone="danger-solid" busy={busy} disabled={busy} onPress={onConfirm} palette={buttonPalette} />
+          <Button label={cancelLabel} tone="surface" disabled={busy} onPress={onCancel} />
+          <Button label={confirmLabel} tone="danger-solid" busy={busy} disabled={busy} onPress={onConfirm} />
         </View>
       </View>
     </View>
@@ -147,8 +126,8 @@ function PasswordDialog({ open, title, copy, value, label, saveLabel, cancelLabe
         <TextField id="managed-user-password" label={label} type="password" value={value}
           onChangeText={onChange} error={error || undefined} autoComplete="new-password" palette={palette} />
         <View style={styles.dialogActions}>
-          <Button label={cancelLabel} tone="surface" disabled={busy} onPress={onCancel} palette={buttonPalette} />
-          <Button label={saveLabel} busy={busy} disabled={busy || !value} onPress={onSave} palette={buttonPalette} />
+          <Button label={cancelLabel} tone="surface" disabled={busy} onPress={onCancel} />
+          <Button label={saveLabel} busy={busy} disabled={busy || !value} onPress={onSave} />
         </View>
       </View>
     </View>
@@ -180,14 +159,14 @@ function UserRow({ member, labels, palette, busy, sessionRequired, onToggle, onP
     <View style={styles.actions}>
       <Button label={member.isActive ? labels.deactivate : labels.activate}
         tone="surface" disabled={sessionRequired || rowBusy || member.isSelf}
-        onPress={() => onToggle(member, 'isActive')} palette={buttonPalette} />
+        onPress={() => onToggle(member, 'isActive')} />
       <Button label={member.isSuperuser ? labels.removeSuperuser : labels.makeSuperuser}
         tone="surface" disabled={sessionRequired || rowBusy || member.isSelf}
-        onPress={() => onToggle(member, 'isSuperuser')} palette={buttonPalette} />
+        onPress={() => onToggle(member, 'isSuperuser')} />
       <Button label={labels.resetPassword} tone="surface" disabled={sessionRequired || rowBusy}
-        onPress={() => onPassword(member)} palette={buttonPalette} />
+        onPress={() => onPassword(member)} />
       <Button label={labels.deleteUser} tone="danger-solid" disabled={rowBusy || !member.canDelete}
-        onPress={() => onDelete(member)} palette={buttonPalette} />
+        onPress={() => onDelete(member)} />
     </View>
     {rowBusy ? <Text accessibilityLiveRegion="polite" style={[styles.meta, { color: palette.textMuted }]}>{'…'}</Text> : null}
   </View>;
@@ -321,7 +300,7 @@ export function UsersManagement({ initialUsers = [], labels: suppliedLabels = {}
       </View>
       <View style={styles.createAction}>
         <Button label={labels.createAction} busy={busy === 'create'} disabled={busy === 'create'}
-          onPress={createUser} palette={buttonPalette} />
+          onPress={createUser} />
       </View>
       </>}
     </Panel>
@@ -394,7 +373,7 @@ const styles = StyleSheet.create({
   passwordField: { marginTop: 16 },
   createAction: { alignSelf: 'flex-start', marginTop: 16 },
   overlay: { flex: 1, justifyContent: 'center', padding: 16 },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0, 0, 0, 0.55)' },
+  backdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0, 0, 0, 0.55)' },
   dialog: { gap: 12, borderWidth: 1, borderRadius: 12, padding: 16 },
   dialogTitle: { fontSize: 16, fontWeight: '600' },
   dialogCopy: { fontSize: 13, lineHeight: 19 },

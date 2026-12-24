@@ -7,33 +7,17 @@ import {
   LogsCard,
   ServerPortCard,
 } from './AdvancedSettings';
+import { themePalette } from '../ui/themePalette';
 
-export const systemPalette = {
-  background: 'var(--color-surface)',
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  surfaceHover: 'var(--color-surface-hover)',
-  border: 'var(--color-surface-border)',
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  accent: 'var(--color-link)',
-  link: 'var(--color-link)',
-  pageBackground: 'var(--color-page-bg)',
-  accentStrong: 'var(--color-accent)',
-  success: 'var(--color-status-clean)',
-  warning: 'var(--color-warning-text)',
-  danger: 'var(--color-error-text)',
-  overlay: 'rgba(0, 0, 0, 0.55)',
-  badgeBorder: 'var(--color-surface-border)',
-  badgeBackground: 'var(--color-surface-strong)',
-  badgeText: 'var(--color-text-secondary)',
-  badgeHover: 'var(--color-surface-hover)',
+export const systemPalette = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'surfaceHover', 'border', 'text', 'textSecondary', 'textMuted',
+  'link', 'pageBackground', 'success', 'warning', 'danger', 'overlay', 'badgeBorder', 'badgeBackground',
+  'badgeText', 'badgeHover', 'background:surface', 'accent:link', 'accentStrong:accent',
+], {
   radius: 'var(--theme-radius, 0.75rem)',
   fontFamily: 'inherit',
   focusStyle: {},
-};
+});
 
 function formBody(fields = {}) {
   const body = new URLSearchParams();
@@ -71,8 +55,17 @@ function AdvancedAdapter({ props }) {
   const [logs, setLogs] = useState({ busy: false, error: '', success: '' });
   const [image, setImage] = useState({
     enabled: Boolean(props.imageEnabled),
+    configured: props.imageConfigured ?? Boolean(props.imageEnabled),
     count: props.imageCount,
     size: props.imageSize,
+    busy: false,
+    error: '',
+    success: '',
+  });
+  const [archive, setArchive] = useState({
+    enabled: Boolean(props.archiveEnabled),
+    data: props.archive || {},
+    size: props.archiveSize || '0 B',
     busy: false,
     error: '',
     success: '',
@@ -110,7 +103,8 @@ function AdvancedAdapter({ props }) {
       setImage(current => ({
         ...current,
         busy: false,
-        enabled: data.imageEnabled ?? enabled,
+        configured: enabled,
+        enabled: Boolean(props.archiveEnabled) || (data.imageEnabled ?? enabled),
         success: data.message || '',
       }));
     } catch (failure) {
@@ -140,6 +134,26 @@ function AdvancedAdapter({ props }) {
     }
   }
 
+  async function reconcileArchive() {
+    setArchive(current => ({ ...current, busy: true, error: '', success: '' }));
+    try {
+      const data = await postJson(props.urls.reconcileArchive, props.csrfToken);
+      setArchive(current => ({
+        ...current,
+        busy: false,
+        data: data.archive || current.data,
+        size: data.archive?.size || current.size,
+        success: data.message || '',
+      }));
+    } catch (failure) {
+      setArchive(current => ({
+        ...current,
+        busy: false,
+        error: failure.message || '',
+      }));
+    }
+  }
+
   async function clearCache(kind) {
     setCache({ busyKind: kind, success: '' });
     try {
@@ -164,8 +178,16 @@ function AdvancedAdapter({ props }) {
       labels={labels.logs} icons={props.icons} />
     <ImageCacheCard isSuperuser={props.isSuperuser}
       enabled={image.enabled}
+      configured={image.configured}
       count={image.count}
       size={image.size}
+      archiveEnabled={archive.enabled}
+      archive={archive.data}
+      archiveSize={archive.size}
+      archiveBusy={archive.busy}
+      archiveError={archive.error}
+      archiveSuccess={archive.success}
+      onReconcile={reconcileArchive}
       busy={image.busy} error={image.error} success={image.success}
       onSave={saveImage}
       onClear={clearImageCache}

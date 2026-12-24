@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% load app_tags %}
+{% load user_tags %}
+{% load ui_tags %}
+
+{% block title %}
+  {% if entity %}{{ entity.name }} - {% if is_franchise %}{% translate "Franchise" %}{% else %}{% translate "Series" %}{% endif %} - Floppy{% else %}{% translate "Franchise" %} - Floppy{% endif %}
+{% endblock title %}
+
+{% block content %}
+  {% if entity %}
+    <div class="mb-6">
+      {% people_hero "game_group" %}
+        <div class="flex flex-col gap-4 mb-10 md:mb-8">
+          <div class="flex flex-col gap-3">
+            <p class="text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-wide">
+              {% if is_franchise %}{% translate "Franchise" %}{% else %}{% translate "Series" %}{% endif %} · {{ source_label }}
+            </p>
+            <h1 class="text-3xl font-bold">{{ entity.name }}</h1>
+            <div class="flex flex-wrap gap-2 mt-1">
+              <span class="px-3 py-1 bg-indigo-600 text-white rounded-full text-sm">
+                {% blocktranslate trimmed with value_1=entity.games_count count count=entity.games_count %}{{ value_1 }} game{% plural %}{{ value_1 }} games{% endblocktranslate %}
+              </span>
+              <span class="px-3 py-1 bg-[var(--color-surface)] text-[var(--color-text-secondary)] rounded-full text-sm">
+                {% blocktranslate trimmed with value_1=entity.library_count count count=entity.library_count %}{{ value_1 }} in your library{% plural %}{{ value_1 }} in your library{% endblocktranslate %}
+              </span>
+            </div>
+            {% if entity.source_url %}
+              <div class="mt-2">
+                <a href="{{ entity.source_url }}" target="_blank" rel="noopener noreferrer"
+                   class="inline-flex min-h-11 items-center justify-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-3 text-sm font-semibold text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface-muted)]">
+                  {% blocktranslate with source_name=source_label %}View on {{ source_name }}{% endblocktranslate %}
+                </a>
+              </div>
+            {% endif %}
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2 max-w-xl">
+              <div class="bg-[var(--color-surface)] rounded-lg p-3">
+                <h3 class="text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-wide">{% translate "Games" %}</h3>
+                <p class="text-sm text-[var(--color-text-secondary)] mt-1">{{ entity.games_count }}</p>
+              </div>
+              <div class="bg-[var(--color-surface)] rounded-lg p-3">
+                <h3 class="text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-wide">{% translate "Source" %}</h3>
+                <p class="text-sm text-[var(--color-text-secondary)] mt-1">{{ source_label }}</p>
+              </div>
+            </div>
+          </div>
+          {% if not catalogue_available %}
+            <p class="text-sm text-[var(--color-text-secondary)]">{{ catalogue_notice }}</p>
+          {% endif %}
+          <nav class="flex flex-wrap items-center gap-2" aria-label="{% translate 'Sort and filter' %}">
+            {% for value, label in sort_choices %}
+              <a href="?sort={{ value }}{% if library_only %}&library_only=1{% endif %}"
+                 {% if sort == value %}aria-current="true"{% endif %}
+                 class="inline-flex min-h-11 items-center ui-corner px-3 text-sm transition-colors {% if sort == value %}bg-indigo-600 text-white{% else %}bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:text-[var(--color-text)]{% endif %}">
+                {{ label }}
+              </a>
+            {% endfor %}
+            <a href="?sort={{ sort }}{% if not library_only %}&library_only=1{% endif %}"
+               {% if library_only %}aria-current="true"{% endif %}
+               class="inline-flex min-h-11 items-center ui-corner px-3 text-sm transition-colors {% if library_only %}bg-indigo-600 text-white{% else %}bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:text-[var(--color-text)]{% endif %}">
+              {% translate "In your library only" %}
+            </a>
+          </nav>
+        </div>
+      {% endpeople_hero %}
+    </div>
+
+    <section>
+      <div class="flex items-end justify-between gap-3 mb-4">
+        <h2 class="text-xl font-bold">{% translate "Games" %}</h2>
+        <p class="text-xs text-[var(--color-text-muted)]">{{ results_label }}</p>
+      </div>
+      {% if entries %}
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4">
+          {% include "app/components/game_group_cards.html" with entries=entries pagination=pagination sort=sort library_only=library_only game_group_url=game_group_url %}
+        </div>
+        <div id="game-group-loading" class="htmx-indicator flex justify-center py-4">{% spinner 24 %}</div>
+      {% else %}
+        <div class="bg-[var(--color-surface)] p-6 rounded-lg text-center">
+          <p class="text-[var(--color-text-muted)]">{{ empty_message }}</p>
+        </div>
+      {% endif %}
+    </section>
+  {% else %}
+    <div class="bg-[var(--color-surface)] p-6 rounded-lg text-center">
+      <h1 class="text-2xl font-bold mb-2">
+        {% if group_kind == "franchise" %}{% translate "Franchise unavailable" %}{% else %}{% translate "Series unavailable" %}{% endif %}
+      </h1>
+      <p class="text-[var(--color-text-secondary)]">{{ error }}</p>
+      {% if provider %}
+        <p class="mt-4">
+          <a class="inline-flex min-h-11 items-center ui-corner px-3 text-sm font-semibold text-indigo-500 transition-colors hover:text-indigo-400" href="{% url 'provider_detail' slug=provider %}">
+            {% blocktranslate with provider_label=provider_label %}Open {{ provider_label }} settings{% endblocktranslate %}
+          </a>
+        </p>
+      {% endif %}
+    </div>
+  {% endif %}
+{% endblock content %}

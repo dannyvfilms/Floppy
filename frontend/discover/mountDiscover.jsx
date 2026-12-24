@@ -1,3 +1,4 @@
+import { useMobileGridLayout } from '../ui/shelfWidth.web';
 import React, { useEffect, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { Icon } from '../ui/Icon';
@@ -11,25 +12,13 @@ import {
   DiscoverState,
   DiscoverTabs,
 } from './DiscoverScreen';
+import { themePalette } from '../ui/themePalette';
 
-const palette = {
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  border: 'var(--color-surface-border)',
-  accent: 'var(--color-accent)',
-  accentText: '#ffffff',
-  warning: 'var(--color-warning-text)',
-  success: 'var(--color-status-clean)',
-  danger: 'var(--color-error-text)',
-  arrow: 'var(--color-text-secondary)',
-  arrowDisabled: 'var(--color-surface-muted)',
-  loading: 'var(--color-accent)',
-  focus: 'var(--color-accent)',
-  star: 'var(--color-warning-text)',
-};
+const palette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'border', 'accent', 'accentText',
+  'warning', 'success', 'danger', 'focus', 'arrow:textSecondary', 'arrowDisabled:surfaceMuted',
+  'loading:accent', 'star:warning',
+]);
 
 function navigate(href) {
   if (href) window.location.assign(href);
@@ -93,16 +82,21 @@ function cardProps(props) {
   };
 }
 
+function DiscoverGrid({ component: Grid, ...props }) {
+  const mobileGridLayout = useMobileGridLayout();
+  return <Grid {...props} mobileGridLayout={mobileGridLayout} />;
+}
+
 export function mountDiscoverRow(host, props) {
   const CardProps = cardProps(props);
-  return mountRoot(host, <DiscoverRow row={props.row} palette={palette}
+  return mountRoot(host, <DiscoverGrid component={DiscoverRow} row={props.row} palette={palette}
     initialGridWidth={host?.clientWidth || 0}
     labels={props.labels} {...CardProps} />);
 }
 
 export function mountDiscoverHidden(host, props) {
   const CardProps = cardProps(props);
-  return mountRoot(host, <DiscoverHidden entries={props.entries}
+  return mountRoot(host, <DiscoverGrid component={DiscoverHidden} entries={props.entries}
     initialGridWidth={host?.clientWidth || 0}
     count={props.count} palette={palette} labels={props.labels} {...CardProps} />);
 }
@@ -166,7 +160,7 @@ function Feedback({ host, props }) {
   }, [host, state]);
   const data = window.Alpine?.$data(host);
   return <DiscoverFeedback {...state} labels={props.labels} palette={palette}
-    toastStyle={{ position: 'fixed', top: 96, left: 0, right: 0, zIndex: 50, marginHorizontal: 16 }}
+    toastStyle={{ position: 'fixed', top: 96, left: 'var(--rail-left, 0px)', right: 'var(--rail-right, 0px)', zIndex: 50, marginHorizontal: 16 }}
     onDismissRefreshStatus={() => data?.dismissRefreshStatus?.()}
     onDismissToast={() => data?.dismissToast?.()}
     onUndo={() => data?.undoAction?.()} />;

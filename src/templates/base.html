@@ -18,6 +18,9 @@
     <meta name="description" content="Search and track media on Floppy.">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-status-bar-style" content="black-translucent">
+    {# iOS reads only the apple- prefixed names for the status bar; without it an installed app keeps a reserved band that rotation re-applies (#2354). #}
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="mobile-web-app-title" content="Floppy">
     <meta name="floppy-base-path" content="{% script_prefix %}">
 
@@ -92,6 +95,8 @@
             // token, so htmx-driven POSTs don't depend on a native form's
             // hidden input surviving DOM insertion/serialization.
             event.detail.headers["X-CSRFToken"] = getCookie("csrftoken");
+            // Lets quick progress buttons date entries by this device's day.
+            event.detail.headers["X-Timezone"] = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
             const path = event.detail && event.detail.path ? event.detail.path : "";
             const needsModalCacheBust = (
@@ -290,10 +295,10 @@
                 {% for item in sidebar_media_types %}
                   {% if item.saved_views %}
                     {% url 'medialist' media_type=item.media_type as media_list_url %}
-                    {% include "app/components/sidebar_saved_views.html" with group_key=item.media_type group_url=media_list_url group_label=item.display_name group_current=media_type|str_equals:item.media_type saved_views=item.saved_views %}
+                    {% include "app/components/sidebar_saved_views.html" with group_key=item.media_type group_url=media_list_url|add:"?status=All" group_label=item.display_name group_current=media_type|str_equals:item.media_type saved_views=item.saved_views %}
                   {% else %}
                     <li>
-                      <a href="{% url 'medialist' media_type=item.media_type %}"
+                      <a href="{% url 'medialist' media_type=item.media_type %}?status=All"
                          class="flex items-center space-x-3 px-4 py-2 rounded-md transition-colors duration-200 text-sm {% if media_type == item.media_type %}text-[var(--color-text)] bg-[var(--color-border)]{% else %}text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-hover-dim)]{% endif %}">
                         {% icon item.media_type is_active=media_type|str_equals:item.media_type %}
                         <span>{{ item.display_name }}</span>
@@ -521,7 +526,7 @@
               {% if user.is_authenticated and user.theme|is_basic_theme %}
                 <button type="button"
                         onclick="floppyToggleTheme()"
-                        class="hidden lg:block absolute right-4 top-1/2 -translate-y-1/2 shrink-0 p-2 rounded-md text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-hover-dim)] transition-colors duration-200 cursor-pointer"
+                        class="hidden lg:block absolute right-4 top-1/2 -translate-y-1/2 shrink-0 p-2 ui-corner text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-hover-dim)] transition-colors duration-200 cursor-pointer"
                         title="{% translate "Toggle theme" %}"
                         aria-label="{% translate "Toggle theme" %}">
                   {% include "app/icons/sun.svg" with classes="w-5 h-5 theme-toggle-icon-sun" %}
@@ -580,7 +585,7 @@
 
               <p class="text-sm font-medium flex-1">{{ message }}</p>
               <button type="button"
-                      class="text-current opacity-70 hover:opacity-100 transition-opacity cursor-pointer p-1 rounded focus:outline-none focus:ring-2 focus:ring-white/50"
+                      class="text-current opacity-70 hover:opacity-100 transition-opacity cursor-pointer p-1 ui-corner focus:outline-none focus:ring-2 focus:ring-white/50"
                       aria-label="{% translate "Dismiss message" %}"
                       title="{% translate "Dismiss message" %}"
                       @click="$el.parentElement.remove()">

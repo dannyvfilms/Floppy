@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import requests
 from django.test import override_settings
+from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -26,6 +27,7 @@ from app.models import (
     Status,
     WatchStateSequence,
 )
+from app.services.floppy_identity import set_relationship
 
 from .base import FloppyApiTestCase
 
@@ -301,6 +303,24 @@ class PlaybackProgressClearTests(FloppyApiTestCase):
         self.assertEqual(response.status_code, HTTP.NO_CONTENT)
         self.assertFalse(PlaybackProgress.objects.filter(id=self.progress.id).exists())
         self.assertFalse(PlaybackProgress.objects.filter(id=other_progress.id).exists())
+
+    def test_delete_clears_linked_position_for_viewer_only(self):
+        source = self.progress.item
+        peer = Item.objects.create(media_type="movie", source="tvdb", media_id="881")
+        PlaybackProgress.objects.create(user=self.user1, item=peer, position_seconds=300)
+        other = PlaybackProgress.objects.create(user=self.user2, item=peer, position_seconds=400)
+        set_relationship(self.user1, source.floppy_identity, peer.floppy_identity, "link")
+
+        response = self.call_api(
+            "delete",
+            "api_playback_progress",
+            payload={"media_type": "movie", "ids": {"tmdb": "701"}},
+            headers=self.auth_headers,
+        )
+
+        self.assertEqual(response.status_code, HTTP.NO_CONTENT)
+        self.assertFalse(PlaybackProgress.objects.filter(user=self.user1).exists())
+        self.assertTrue(PlaybackProgress.objects.filter(pk=other.pk).exists())
 
     def test_delete_does_not_touch_other_users(self):
         """Clearing only affects the requesting user's row."""
@@ -1073,7 +1093,7 @@ class PlaybackWebhookTests(FloppyApiTestCase):
 
         # One state per URL shape the card can link to.
         cases = {
-            "media details": ({}, f"/{movie_item.media_id}/"),
+            "permanent movie details": ({}, f"/floppy/movie/{movie_item.floppy_identity.pk}/"),
             "season details": (
                 {
                     "media_type": MediaTypes.EPISODE.value,
@@ -1107,7 +1127,7 @@ class PlaybackWebhookTests(FloppyApiTestCase):
             self._play(self.user1)
 
         body = json.loads(post.call_args.kwargs["data"])
-        self.assertTrue(body["url"].startswith("/floppy/details/"), body["url"])
+        self.assertTrue(body["url"].startswith("/floppy/floppy/movie/"), body["url"])
 
 
 class NowPlayingTests(FloppyApiTestCase):
@@ -1168,7 +1188,12 @@ class NowPlayingTests(FloppyApiTestCase):
         self.assertEqual(body["title"], movie_item.title)
         self.assertEqual(body["image"], "https://example.com/now-playing.jpg")
         self.assertEqual(body["status"], live_playback.PLAYBACK_STATUS_PLAYING)
-        self.assertIsNotNone(body["url"])
+        self.assertEqual(body["floppy_id"], str(movie_item.floppy_identity.pk))
+        self.assertEqual(body["floppy_kind"], "movie")
+        self.assertEqual(
+            body["url"],
+            reverse("floppy_identity_detail", args=["movie", movie_item.floppy_identity.pk]),
+        )
         self.assertIn("ids", body)
         self.assertIsNotNone(body["updated_at"])
 
@@ -1256,7 +1281,10 @@ class HomePlaybackCardsTests(FloppyApiTestCase):
             "episode_title": None,
             "image": "https://example.test/poster.jpg",
             "status": "playing",
-            "details_url": "/floppy/details/movie/plex/701/",
+            "details_url": "/floppy/movie/00000000-0000-0000-0000-000000000001/",
+            "floppy_reference": {
+                "floppy_id": "00000000-0000-0000-0000-000000000001", "floppy_kind": "movie",
+            },
             "progress_percent": 42.0,
             "offset_seconds": 120,
             "duration_seconds": 1800,
@@ -1274,6 +1302,8 @@ class HomePlaybackCardsTests(FloppyApiTestCase):
         self.assertEqual(len(body["cards"]), 2)
         self.assertEqual(body["cards"][1]["media_type"], "episode")
         self.assertEqual(body["cards"][0]["actions"], ["pause", "finish"])
+        self.assertEqual(body["cards"][0]["floppy_id"], card["floppy_reference"]["floppy_id"])
+        self.assertEqual(body["cards"][0]["floppy_kind"], "movie")
         self.assertNotIn("private-checkin-token", response.content.decode())
         self.assertNotIn("checkin_control", body["cards"][0])
 

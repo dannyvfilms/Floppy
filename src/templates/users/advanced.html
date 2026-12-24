@@ -37,19 +37,19 @@
         <div class="flex flex-wrap gap-3">
           {% if user.is_superuser %}
           <a href="{% url 'export_logs' %}"
-             class="flex items-center px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors text-sm">
+             class="flex items-center px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors text-sm">
             {% include "app/icons/vertical-sliders.svg" with classes="w-4 h-4 mr-2" %}
             {% translate "Download Sanitized Logs" %}
           </a>
           {% endif %}
           <a href="{% url 'export_diagnostics' %}"
-             class="flex items-center px-4 py-2 bg-[var(--color-surface)] border border-gray-600 rounded-md hover:border-indigo-500 transition-colors text-sm">
+             class="flex items-center px-4 py-2 bg-[var(--color-surface)] border border-gray-600 ui-corner hover:border-indigo-500 transition-colors text-sm">
             {% translate "Download Diagnostic Report" %}
           </a>
           <a href="https://github.com/dannyvfilms/Floppy/issues/new?title={{ bug_report_title|urlencode }}&body={{ bug_report_body|urlencode }}"
              target="_blank"
              rel="noopener noreferrer"
-             class="flex items-center px-4 py-2 bg-[var(--color-surface)] border border-gray-600 rounded-md hover:border-indigo-500 transition-colors text-sm">
+             class="flex items-center px-4 py-2 bg-[var(--color-surface)] border border-gray-600 ui-corner hover:border-indigo-500 transition-colors text-sm">
             {% translate "File a Bug Report" %}
           </a>
         </div>
@@ -76,6 +76,34 @@
         <p class="text-xs text-[var(--color-text-muted)] mb-4">
           {% translate "Only known provider image hosts are cached (including TMDB, TVDB, MyAnimeList, IGDB, Open Library, Hardcover, ComicVine, BoardGameGeek, MusicBrainz, Pocket Casts, iTunes, Kitsu, and AniList). Manual URLs, local services, placeholders, and unknown hosts stay unchanged." %}
         </p>
+        {% if archive_enabled %}
+          <div class="rounded-md bg-[var(--color-surface)] px-4 py-3 mb-4 text-sm">
+            <p class="font-medium mb-1">{% translate "Local library archive" %}</p>
+            <p class="text-[var(--color-text-muted)] mb-3">
+              {% translate "Tracked covers and stored metadata are kept under the Floppy data directory. Archived artwork is protected from stale cleanup and Clear Image Cache while the item stays tracked." %}
+            </p>
+            <p class="text-[var(--color-text-muted)] mb-3">
+              {% translate "LOCAL_ARCHIVE is on, so image caching is forced on even if the saved preference is off." %}
+            </p>
+            <div class="grid gap-3 sm:grid-cols-3 mb-3">
+              <div><span class="block text-xs text-[var(--color-text-muted)]">{% translate "Tracked items" %}</span><span class="font-medium">{{ archive_stats.tracked_items }}</span></div>
+              <div><span class="block text-xs text-[var(--color-text-muted)]">{% translate "Archived artwork" %}</span><span class="font-medium">{{ archive_stats.ready_assets }}</span></div>
+              <div><span class="block text-xs text-[var(--color-text-muted)]">{% translate "Pending" %}</span><span class="font-medium">{{ archive_stats.pending_assets }}</span></div>
+              <div><span class="block text-xs text-[var(--color-text-muted)]">{% translate "Unavailable" %}</span><span class="font-medium">{{ archive_stats.unavailable_assets }}</span></div>
+              <div><span class="block text-xs text-[var(--color-text-muted)]">{% translate "Known missing" %}</span><span class="font-medium">{{ archive_stats.missing_assets }}</span></div>
+              <div><span class="block text-xs text-[var(--color-text-muted)]">{% translate "Archive size" %}</span><span class="font-medium">{{ archive_size }}</span></div>
+            </div>
+            {% if not archive_stats.storage_writable %}
+              <p class="text-[var(--color-error-text)] mb-3">{% translate "Archive storage is not writable. Existing good files are kept; new artwork will be retried after storage is repaired." %}</p>
+            {% endif %}
+            {% if request.user.is_superuser %}
+              <form method="post" action="{% url 'reconcile_local_archive' %}">
+                {% csrf_token %}
+                {% button _("Reconcile archive now") "primary" "sm" submit=True %}
+              </form>
+            {% endif %}
+          </div>
+        {% endif %}
         {% if request.user.is_superuser %}
           <div class="flex flex-wrap items-center gap-3">
             <form method="post" action="{% url 'update_image_cache' %}" class="flex items-center gap-3">
@@ -95,7 +123,7 @@
                   onsubmit="return window.confirm(gettext('Clear all cached external images? They will be downloaded again if caching remains enabled.'));">
               {% csrf_token %}
               <button type="submit"
-                      class="px-3 py-2 bg-red-600/10 border border-red-600/40 text-[var(--color-error-text)] rounded-md hover:bg-red-600/20 transition-colors text-sm">
+                      class="px-3 py-2 bg-red-600/10 border border-red-600/40 text-[var(--color-error-text)] ui-corner hover:bg-red-600/20 transition-colors text-sm">
                 {% translate "Clear Image Cache" %}
               </button>
             </form>
@@ -160,7 +188,7 @@
         <div class="mt-4 pt-4 border-t border-gray-700">
           <button type="button"
                   @click="openConfirm('all')"
-                  class="flex items-center px-4 py-2 bg-red-600/10 border border-red-600/40 text-[var(--color-error-text)] rounded-md hover:bg-red-600/20 transition-colors text-sm cursor-pointer">
+                  class="flex items-center px-4 py-2 bg-red-600/10 border border-red-600/40 text-[var(--color-error-text)] ui-corner hover:bg-red-600/20 transition-colors text-sm cursor-pointer">
             {% include "app/icons/warning.svg" with classes="w-4 h-4 mr-2" %}
             {% translate "Clear All Caches" %}
           </button>
@@ -223,12 +251,12 @@
                   <div class="flex justify-end gap-2">
                     <button type="button"
                             @click="closeConfirm()"
-                            class="px-4 py-2 text-sm rounded-md border border-gray-600 hover:border-gray-500 cursor-pointer">
+                            class="px-4 py-2 text-sm ui-corner border border-gray-600 hover:border-gray-500 cursor-pointer">
                       {% translate "Cancel" %}
                     </button>
                     <button type="button"
                             @click="document.getElementById('clear-search-cache-form').submit()"
-                            class="px-4 py-2 text-sm rounded-md bg-red-600 text-white hover:bg-red-700 cursor-pointer">
+                            class="px-4 py-2 text-sm ui-corner bg-red-600 text-white hover:bg-red-700 cursor-pointer">
                       {% translate "Clear Search Cache" %}
                     </button>
                   </div>
@@ -249,12 +277,12 @@
                   <div class="flex justify-end gap-2">
                     <button type="button"
                             @click="closeConfirm()"
-                            class="px-4 py-2 text-sm rounded-md border border-gray-600 hover:border-gray-500 cursor-pointer">
+                            class="px-4 py-2 text-sm ui-corner border border-gray-600 hover:border-gray-500 cursor-pointer">
                       {% translate "Cancel" %}
                     </button>
                     <button type="button"
                             @click="document.getElementById('clear-history-cache-form').submit()"
-                            class="px-4 py-2 text-sm rounded-md bg-red-600 text-white hover:bg-red-700 cursor-pointer">
+                            class="px-4 py-2 text-sm ui-corner bg-red-600 text-white hover:bg-red-700 cursor-pointer">
                       {% translate "Clear History Cache" %}
                     </button>
                   </div>
@@ -278,12 +306,12 @@
                   <div class="flex justify-end gap-2">
                     <button type="button"
                             @click="closeConfirm()"
-                            class="px-4 py-2 text-sm rounded-md border border-gray-600 hover:border-gray-500 cursor-pointer">
+                            class="px-4 py-2 text-sm ui-corner border border-gray-600 hover:border-gray-500 cursor-pointer">
                       {% translate "Cancel" %}
                     </button>
                     <button type="button"
                             @click="document.getElementById('clear-statistics-cache-form').submit()"
-                            class="px-4 py-2 text-sm rounded-md bg-red-600 text-white hover:bg-red-700 cursor-pointer">
+                            class="px-4 py-2 text-sm ui-corner bg-red-600 text-white hover:bg-red-700 cursor-pointer">
                       {% translate "Clear Statistics Cache" %}
                     </button>
                   </div>
@@ -306,12 +334,12 @@
                   <div class="flex justify-end gap-2">
                     <button type="button"
                             @click="closeConfirm()"
-                            class="px-4 py-2 text-sm rounded-md border border-gray-600 hover:border-gray-500 cursor-pointer">
+                            class="px-4 py-2 text-sm ui-corner border border-gray-600 hover:border-gray-500 cursor-pointer">
                       {% translate "Cancel" %}
                     </button>
                     <button type="button"
                             @click="document.getElementById('clear-discover-cache-form').submit()"
-                            class="px-4 py-2 text-sm rounded-md bg-red-600 text-white hover:bg-red-700 cursor-pointer">
+                            class="px-4 py-2 text-sm ui-corner bg-red-600 text-white hover:bg-red-700 cursor-pointer">
                       {% translate "Clear Discover Cache" %}
                     </button>
                   </div>
@@ -343,12 +371,12 @@
                   <div class="flex justify-end gap-2">
                     <button type="button"
                             @click="closeConfirm()"
-                            class="px-4 py-2 text-sm rounded-md border border-gray-600 hover:border-gray-500 cursor-pointer">
+                            class="px-4 py-2 text-sm ui-corner border border-gray-600 hover:border-gray-500 cursor-pointer">
                       {% translate "Cancel" %}
                     </button>
                     <button type="button"
                             @click="document.getElementById('clear-all-caches-form').submit()"
-                            class="px-4 py-2 text-sm rounded-md bg-red-700 text-white hover:bg-red-800 font-medium cursor-pointer">
+                            class="px-4 py-2 text-sm ui-corner bg-red-700 text-white hover:bg-red-800 font-medium cursor-pointer">
                       {% translate "Clear All Caches" %}
                     </button>
                   </div>

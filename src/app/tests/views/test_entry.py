@@ -35,14 +35,10 @@ class CreateEntryViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "app/create_entry.html")
-        self.assertIn("media_types", response.context)
-
-        self.assertEqual(response.context["media_types"], MediaTypes.values)
-        self.assertContains(response, "data-parent-picker-root", count=2)
-        self.assertNotContains(response, "onclick=\"document.getElementById('parent-tv-input')")
         soup = BeautifulSoup(response.content, "html.parser")
-        for host in soup.select("[data-parent-picker-root]"):
-            self.assertIsNotNone(host.parent.find("script", id=host["data-props-id"]))
+        host = soup.select_one("[data-manual-entry-root]")
+        self.assertIsNotNone(host, "the shared Custom Entry island mounts here")
+        self.assertIsNotNone(host.parent.find("script", id=host["data-props-id"]))
 
     def test_create_entry_post_movie(self):
         """Test creating a movie entry."""
@@ -72,6 +68,24 @@ class CreateEntryViewTests(TestCase):
         self.assertEqual(movie.score, 8)
         self.assertEqual(movie.progress, 1)
         self.assertEqual(movie.user, self.user)
+
+    def test_create_entry_score_takes_a_decimal(self):
+        """The score input offers tenths (step/inputmode) and a decimal posts and stores."""
+        response = self.client.post(
+            reverse("create_entry"),
+            {
+                "title": "Decimal Movie",
+                "media_type": MediaTypes.MOVIE.value,
+                "status": Status.COMPLETED.value,
+                "score": "7.5",
+                "progress": 1,
+            },
+            follow=True,
+        )
+
+        self.assertRedirects(response, reverse("create_entry"))
+        movie = Movie.objects.get(item__title="Decimal Movie")
+        self.assertEqual(movie.score, 7.5)
 
     def test_create_entry_post_tv(self):
         """Test creating a TV show entry."""
@@ -262,3 +276,44 @@ class CreateEntryViewTests(TestCase):
             self.client.post(reverse("create_entry"), form_data)
 
         self.assertEqual(Item.objects.count(), initial_count)
+
+
+class CreateEntryImageLinkTests(TestCase):
+    """A custom entry only keeps an image link that is a public web address."""
+
+    def setUp(self):
+        """Sign in."""
+        self.user = get_user_model().objects.create_user(username="imguser", password="12345")
+        self.client.login(username="imguser", password="12345")
+
+    def _create(self, image):
+        return self.client.post(
+            reverse("create_entry"),
+            {
+                "title": "Image Movie",
+                "media_type": MediaTypes.MOVIE.value,
+                "status": Status.PLANNING.value,
+                "image": image,
+            },
+            follow=True,
+        )
+
+    def test_private_and_odd_links_are_refused(self):
+        """Loopback, private, credentialed, ported and non-web links never save."""
+        for image in (
+            "http://127.0.0.1/a.jpg",
+            "http://localhost/a.jpg",
+            "http://192.168.1.5/a.jpg",
+            "http://user:pw@example.com/a.jpg",
+            "http://example.com:8080/a.jpg",
+            "file:///etc/passwd",
+        ):
+            with self.subTest(image=image):
+                self._create(image)
+                self.assertFalse(Item.objects.filter(title="Image Movie").exists())
+
+    def test_public_link_is_kept(self):
+        """An ordinary public image link still saves."""
+        self._create("https://images.example.com/poster.jpg")
+        item = Item.objects.get(title="Image Movie")
+        self.assertEqual(item.image, "https://images.example.com/poster.jpg")

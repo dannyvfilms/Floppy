@@ -46,6 +46,7 @@ from app import (
     cache_utils,
     history_cache,
     image_cache,
+    local_archive,
     signals,
     statistics_cache,
 )
@@ -53,6 +54,7 @@ from app import helpers as app_helpers
 from app.discover.feeds import get_external_row_definitions
 from app.discover.registry import DISCOVER_MEDIA_TYPES
 from app.helpers import wants_json as _wants_json
+from app.icon_specs import icon_spec
 from app.log_safety import exception_summary
 from app.models import (
     Album,
@@ -114,8 +116,9 @@ from users.home_screen import (
     get_home_configurable_media_types,
     save_home_screen_configuration,
     search_home_screen_lists,
+    serialize_settings_editor,
     serialize_settings_filter_fields,
-    serialize_settings_sections,
+    settings_editor_labels,
     toggle_home_row_direction,
 )
 from users.media_type_chips import (
@@ -126,7 +129,6 @@ from users.media_type_chips import (
 )
 from users.models import (
     HISTORY_VIEW_TYPE,
-    ActivityHistoryViewChoices,
     DateFormatChoices,
     DurationFormatChoices,
     GameLoggingStyleChoices,
@@ -326,6 +328,8 @@ def _get_import_data_user(user):
             "pocketcasts_account",
             "lastfm_account",
             "koito_account",
+            "tautulli_account",
+            "youtube_account",
             "mal_account",
         )
         .prefetch_related(
@@ -349,11 +353,7 @@ def _refresh_cached_plex_sections(
         return cached_sections, None
 
     try:
-        account.sections = plex.list_sections(account.plex_token)
-        account.sections_refreshed_at = timezone.now()
-        account.save(
-            update_fields=["sections", "sections_refreshed_at"],
-        )
+        account.store_sections(plex.list_sections(account.plex_token))
     except plex.PlexAuthError:
         return cached_sections, "Plex token expired or revoked. Please reconnect."
     except Exception as exc:
@@ -1203,13 +1203,13 @@ def home_screen(request):
             messages.success(request, "Home screen updated successfully.")
         return redirect("home_screen")
 
-    sections = serialize_settings_sections(request.user)
+    editor = serialize_settings_editor(request.user)
     saved_chip_colors = normalize_media_type_chip_colors(
         request.user.home_media_type_chip_colors
     )
-    for section in sections:
-        media_type = section["media_type"]
-        section["media_type_chip_color"] = (
+    for media_type_entry in editor["media_types"]:
+        media_type = media_type_entry["media_type"]
+        media_type_entry["media_type_chip_color"] = (
             saved_chip_colors.get(
                 media_type,
                 default_media_type_chip_color(media_type),
@@ -1218,23 +1218,33 @@ def home_screen(request):
             else None
         )
 
+    # Resolve lazy translations while the viewer's language is active.
+    editor = json.loads(json.dumps(editor, cls=DjangoJSONEncoder))
+    # The browser draws the media-type icons from parsed specs, as the API sends them.
+    for media_type_entry in editor["media_types"]:
+        media_type_entry["icon"] = icon_spec(media_type_entry.pop("icon_svg"))
+
     context = {
-        "home_screen_sections_json": json.dumps(sections, cls=DjangoJSONEncoder),
-        "show_media_type_headers": request.user.home_show_media_type_headers,
-        "media_type_chip_styles": (
-            ("solid", "Solid"),
-            ("soft", "Soft"),
-            ("outline", "Outline"),
-        ),
-        "home_screen_list_search_url": reverse("home_screen_list_search"),
-        "home_screen_filter_fields_url": reverse("home_screen_filter_fields"),
-        "direction_choices_json": json.dumps(
-            [
-                {"value": "asc", "label": "Ascending"},
-                {"value": "desc", "label": "Descending"},
+        "home_screen_props": {
+            "rows": editor["rows"],
+            "mediaTypes": editor["media_types"],
+            "showMediaTypeHeaders": request.user.home_show_media_type_headers,
+            "mediaTypeChipsEnabled": request.user.home_media_type_chips_enabled,
+            "mediaTypeChipStyle": request.user.home_media_type_chip_style,
+            "mediaTypeChipStyles": [
+                {"value": value, "label": label}
+                for value, label in (
+                    ("solid", "Solid"),
+                    ("soft", "Soft"),
+                    ("outline", "Outline"),
+                )
             ],
-        ),
+            "listSearchUrl": reverse("home_screen_list_search"),
+            "filterFieldsUrl": reverse("home_screen_filter_fields"),
+            "labels": settings_editor_labels(),
+        },
     }
+
     return render(request, "users/home_screen.html", context)
 
 
@@ -1787,7 +1797,6 @@ def preferences(request):
         ui_language = request.POST.get("ui_language")
         logo_style = request.POST.get("logo_style")
         time_format = request.POST.get("time_format")
-        activity_history_view = request.POST.get("activity_history_view")
         game_logging_style = request.POST.get("game_logging_style")
         mobile_grid_layout = request.POST.get("mobile_grid_layout")
         title_display_preference = request.POST.get("title_display_preference")
@@ -1889,15 +1898,6 @@ def preferences(request):
             week_start_day_changed = True
 
         if (
-            activity_history_view
-            and activity_history_view
-            in [choice[0] for choice in ActivityHistoryViewChoices.choices]
-            and request.user.activity_history_view != activity_history_view
-        ):
-            request.user.activity_history_view = activity_history_view
-            fields_to_update.append("activity_history_view")
-
-        if (
             duration_format and duration_format in DurationFormatChoices.values
         ) and request.user.duration_format != duration_format:
             request.user.duration_format = duration_format
@@ -1984,6 +1984,20 @@ def preferences(request):
             if request.user.show_recommendations != show_recommendations:
                 request.user.show_recommendations = show_recommendations
                 fields_to_update.append("show_recommendations")
+
+        show_library_progress_controls_raw = request.POST.get(
+            "show_library_progress_controls"
+        )
+        if show_library_progress_controls_raw is not None:
+            show_library_progress_controls = show_library_progress_controls_raw == "1"
+            if (
+                request.user.show_library_progress_controls
+                != show_library_progress_controls
+            ):
+                request.user.show_library_progress_controls = (
+                    show_library_progress_controls
+                )
+                fields_to_update.append("show_library_progress_controls")
 
         if (
             quick_season_update_mobile is not None
@@ -2320,6 +2334,8 @@ def integrations_context(
         "plex_share_recipients": plex_share_recipients,
         "plex_connected": bool(plex_account and plex_account.plex_token),
         "jellyfin_accounts": jellyfin_accounts,
+        "tautulli_account": getattr(user, "tautulli_account", None),
+        "youtube_account": getattr(user, "youtube_account", None),
         "jellyfin_any_connected": any(row.is_connected for row in jellyfin_accounts),
         "jellyfin_playback_reporting_import": jellyfin_playback_reporting_import,
         "jellyfin_pull_interval_minutes": tasks.JELLYFIN_PULL_INTERVAL_MINUTES,
@@ -2435,6 +2451,7 @@ def import_data_context(request):
     # Get Audiobookshelf account
     audiobookshelf_account = getattr(user, "audiobookshelf_account", None)
 
+    bookorbit_account = getattr(user, "bookorbit_account", None)
     komga_account = getattr(user, "komga_account", None)
     kavita_account = getattr(user, "kavita_account", None)
 
@@ -2458,6 +2475,8 @@ def import_data_context(request):
     # Get MyAnimeList sync account
     mal_account = getattr(user, "mal_account", None)
 
+    tautulli_account = getattr(user, "tautulli_account", None)
+
     # Get Koito account
     koito_account = getattr(user, "koito_account", None)
     koito_history_status_label = "Not started"
@@ -2477,6 +2496,7 @@ def import_data_context(request):
     kapowarr_instances = list(user.kapowarr_instances.order_by("created_at"))
     stremio_account = getattr(user, "stremio_account", None)
     xbox_account = getattr(user, "xbox_account", None)
+    mangabaka_account = getattr(user, "mangabaka_account", None)
     psn_account = getattr(user, "psn_account", None)
 
     audiobookshelf_poll_interval = getattr(
@@ -2550,6 +2570,7 @@ def import_data_context(request):
             ),
         },
         "audiobookshelf_account": audiobookshelf_account,
+        "bookorbit_account": bookorbit_account,
         "komga_account": komga_account,
         "kavita_account": kavita_account,
         "audiobookshelf_poll_interval": audiobookshelf_poll_interval,
@@ -2563,6 +2584,8 @@ def import_data_context(request):
         "mal_account": mal_account,
         "mal_sync_configured": mal_sync.is_sync_configured(user),
         "koito_account": koito_account,
+        "tautulli_account": tautulli_account,
+        "youtube_account": getattr(request.user, "youtube_account", None),
         "radarr_instances": radarr_instances,
         "sonarr_instances": sonarr_instances,
         "mylar_instances": mylar_instances,
@@ -2573,6 +2596,7 @@ def import_data_context(request):
         "kapowarr_connected": any(i.is_connected() for i in kapowarr_instances),
         "stremio_account": stremio_account,
         "xbox_account": xbox_account,
+        "mangabaka_account": mangabaka_account,
         "psn_account": psn_account,
         "psn_sync_hours": psn_import.SYNC_EVERY_HOURS,
         "lastfm_periodic_task": lastfm_periodic_task,
@@ -3405,6 +3429,7 @@ def delete_managed_user(request, user_id):
 def advanced(request):
     """Render the advanced settings page."""
     image_stats = image_cache.cache_stats()
+    archive_stats = local_archive.status()
     log_files = _log_files(Path(settings.LOG_FILE).name)
     bug_report_body = (
         f"**Floppy version:** {settings.VERSION}\n\n"
@@ -3417,8 +3442,12 @@ def advanced(request):
     context = {
         "tmdb_proxy_configured": bool(request.user.tmdb_proxy_url),
         "image_caching_enabled": image_cache.is_enabled(),
+        "image_caching_configured": image_cache.configured_enabled(),
         "image_cache_stats": image_stats,
         "image_cache_size": image_cache.format_bytes(image_stats["bytes"]),
+        "archive_enabled": local_archive.is_enabled(),
+        "archive_stats": archive_stats,
+        "archive_size": image_cache.format_bytes(archive_stats["bytes"]),
         "bug_report_title": "[BUG] ",
         "bug_report_body": bug_report_body,
         "media_types": DELETABLE_MEDIA_TYPES,
@@ -3444,6 +3473,42 @@ def update_image_cache(request):
     if _wants_json(request):
         return JsonResponse({"message": message, "imageEnabled": enabled})
     return redirect("advanced")
+
+
+@require_POST
+def reconcile_local_archive(request):
+    """Queue a bounded archive reconciliation for superusers."""
+    if not request.user.is_superuser:
+        return HttpResponse(status=403)
+    if not local_archive.is_enabled():
+        message = "Local archive is off. Set LOCAL_ARCHIVE=true and restart Floppy."
+        messages.error(request, message)
+        if _wants_json(request):
+            return JsonResponse({"message": message}, status=400)
+        return redirect("advanced")
+    queued = local_archive.request_reconcile(retry=True)
+    message = (
+        "Archive reconciliation queued."
+        if queued
+        else "Archive reconciliation is already queued; retry points were reset."
+    )
+    messages.success(request, message)
+    if _wants_json(request):
+        return JsonResponse({
+            "message": message,
+            "archive": _archive_json(local_archive.status()),
+        })
+    return redirect("advanced")
+
+
+def _archive_json(summary):
+    """Serialize archive status dates for the settings JSON clients."""
+    payload = dict(summary)
+    for key in ("last_scan_at", "last_reconcile_at"):
+        value = payload.get(key)
+        payload[key] = value.isoformat() if value else ""
+    payload["size"] = image_cache.format_bytes(payload.get("bytes", 0))
+    return payload
 
 
 @require_POST
@@ -5129,7 +5194,7 @@ def update_tmdb_proxy(request):
 
 # Form fields that describe the save request itself, not the media list view.
 _SAVED_VIEW_SKIP_PARAMS = frozenset(
-    {"csrfmiddlewaretoken", "edit_smart_rules", "media_type", "name", "page"},
+    {"csrfmiddlewaretoken", "edit_smart_rules", "media_type", "name", "page", "saved_view"},
 )
 
 
@@ -5142,6 +5207,7 @@ _HISTORY_VIEW_PARAMS = (
     "history_mode",
     "genre",
     "implied_genre",
+    "genre_any",
 )
 
 

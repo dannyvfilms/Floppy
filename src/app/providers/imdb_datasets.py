@@ -175,10 +175,10 @@ def download_ratings(tconsts: set[str]) -> dict[str, tuple[float, int]]:
 
 def download_episode_map(
     parent_tconsts: set[str],
-) -> dict[str, dict[tuple[int, int], str]]:
+) -> dict[str, dict[tuple[int, int], str | None]]:
     """Download and parse title.episode.tsv.gz, filtered to parent_tconsts.
 
-    Returns {parentTconst: {(seasonNumber, episodeNumber): tconst}}.
+    A position assigned to distinct titles has a None subject.
     """
     if not parent_tconsts:
         return {}
@@ -188,7 +188,7 @@ def download_episode_map(
         len(parent_tconsts),
         TITLE_EPISODE_URL,
     )
-    result: dict[str, dict[tuple[int, int], str]] = {}
+    result: dict[str, dict[tuple[int, int], str | None]] = {}
 
     with (
         urllib.request.urlopen(TITLE_EPISODE_URL, timeout=_DOWNLOAD_TIMEOUT) as resp,  # noqa: S310
@@ -209,9 +209,12 @@ def download_episode_map(
                 episode_number = int(episode_raw)
             except (ValueError, TypeError):
                 continue
-            result.setdefault(parent_tconst, {})[(season_number, episode_number)] = (
-                tconst
-            )
+            position = (season_number, episode_number)
+            episodes = result.setdefault(parent_tconst, {})
+            if position in episodes and episodes[position] != tconst:
+                episodes[position] = None
+            else:
+                episodes[position] = tconst
 
     logger.info("imdb_datasets: episode map loaded for %d shows", len(result))
     return result

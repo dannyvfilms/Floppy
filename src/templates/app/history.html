@@ -43,6 +43,10 @@
         },
         onUpdate: () => {
           console.log('History page: Update callback called, reloading page');
+          if (document.querySelector('[data-history-feed-root]')?.dataset.reactMounted === 'true') {
+            window.dispatchEvent(new CustomEvent('history-feed-refresh'));
+            return;
+          }
           // Mark that this is a cache-triggered reload with timestamp to prevent loops
           sessionStorage.setItem('history_cache_reload', Date.now().toString());
           // Reload the page to show fresh data
@@ -75,13 +79,13 @@
 <div class="history-page">
   {# Month-based navigation header #}
   {# Left = toward past (older), Right = toward present (newer) #}
-  {% if use_month_view %}
+  {% if use_month_view or use_release_month %}
     <div class="flex items-center justify-between gap-3 sm:gap-6 mb-6" data-history-legacy-chrome>
       {# Left side: Last (back one year) + Older month #}
       <div class="flex items-center gap-1 sm:gap-2">
         {# Last button - go back 1 year from current view #}
         <a hx-boost="true" href="?year={{ view_year|add:'-1' }}&m={{ view_month }}{% if month_nav_query %}&{{ month_nav_query }}{% endif %}"
-           class="max-[24rem]:hidden flex items-center gap-1 px-1.5 sm:px-2.5 py-1.5 rounded-md bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-strong)] transition-colors cursor-pointer text-sm"
+           class="max-[24rem]:hidden flex items-center gap-1 px-1.5 sm:px-2.5 py-1.5 ui-corner bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-strong)] transition-colors cursor-pointer text-sm"
            aria-label="{% translate "Go back one year" %}"
            title="{% translate "Go back one year" %}">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5"><path d="m11 17-5-5 5-5"></path><path d="m18 17-5-5 5-5"></path></svg>
@@ -90,7 +94,7 @@
 
         {# Older month button (toward past) #}
         <a hx-boost="true" href="?year={{ prev_year }}&m={{ prev_month }}{% if month_nav_query %}&{{ month_nav_query }}{% endif %}"
-           class="flex items-center gap-1 px-1.5 sm:px-2.5 py-1.5 rounded-md bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-strong)] transition-colors cursor-pointer text-sm"
+           class="flex items-center gap-1 px-1.5 sm:px-2.5 py-1.5 ui-corner bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-strong)] transition-colors cursor-pointer text-sm"
            aria-label="{% blocktranslate trimmed with value_1=prev_month_name %}Go to {{ value_1 }}{% endblocktranslate %}">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5"><path d="m15 18-6-6 6-6"></path></svg>
           <span>{{ prev_month_name }}</span>
@@ -109,7 +113,7 @@
         {# Newer month button (toward present) #}
         {% if show_next_month %}
           <a hx-boost="true" href="?year={{ next_year }}&m={{ next_month }}{% if month_nav_query %}&{{ month_nav_query }}{% endif %}"
-             class="flex items-center gap-1 px-1.5 sm:px-2.5 py-1.5 rounded-md bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-strong)] transition-colors cursor-pointer text-sm"
+             class="flex items-center gap-1 px-1.5 sm:px-2.5 py-1.5 ui-corner bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-strong)] transition-colors cursor-pointer text-sm"
              aria-label="{% blocktranslate trimmed with value_1=next_month_name %}Go to {{ value_1 }}{% endblocktranslate %}">
             <span>{{ next_month_name }}</span>
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5"><path d="m9 18 6-6-6-6"></path></svg>
@@ -124,7 +128,7 @@
         {# First button - go to current month #}
         {% if not is_current_month %}
           <a hx-boost="true" href="?year={{ current_year }}&m={{ current_month_num }}{% if month_nav_query %}&{{ month_nav_query }}{% endif %}"
-             class="max-[24rem]:hidden flex items-center gap-1 px-1.5 sm:px-2.5 py-1.5 rounded-md bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-strong)] transition-colors cursor-pointer text-sm"
+             class="max-[24rem]:hidden flex items-center gap-1 px-1.5 sm:px-2.5 py-1.5 ui-corner bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-strong)] transition-colors cursor-pointer text-sm"
              aria-label="{% translate "Go to current month" %}"
              title="{% translate "Go to current month" %}">
             <span>{{ current_year }}</span>
@@ -181,7 +185,7 @@
       {% for page_num in pages %}
         {% if page_num %}
           <a href="?{% if active_filters %}{% for key, value in active_filters.items %}{{ key }}={{ value }}{% if not forloop.last %}&{% endif %}{% endfor %}{% if active_filters %}&{% endif %}{% endif %}page={{ page_num }}"
-             class="w-10 h-10 rounded-md {% if current_page == page_num %}bg-indigo-600 text-white{% else %}bg-[var(--color-surface)] hover:bg-[var(--color-surface-strong)] text-[var(--color-text)]{% endif %} flex items-center justify-center cursor-pointer">
+             class="w-10 h-10 ui-corner {% if current_page == page_num %}bg-indigo-600 text-white{% else %}bg-[var(--color-surface)] hover:bg-[var(--color-surface-strong)] text-[var(--color-text)]{% endif %} flex items-center justify-center cursor-pointer">
             {{ page_num }}
           </a>
         {% else %}
@@ -240,14 +244,13 @@
     </div>
   {% endif %}
 
+  {{ history_feed_props|json_script:"history-feed-props" }}
+  <div data-history-feed-root data-props-id="history-feed-props">
   {% if history_days %}
-    {{ history_feed_props|json_script:"history-feed-props" }}
-    <div data-history-feed-root data-props-id="history-feed-props">
-      <div class="space-y-10">
-        {% for day in history_days %}
-          {% include "app/components/history_day.html" with day=day history_mode=history_mode user=user %}
-        {% endfor %}
-      </div>
+    <div class="space-y-10">
+      {% for day in history_days %}
+        {% include "app/components/history_day.html" with day=day history_mode=history_mode user=user %}
+      {% endfor %}
     </div>
     {% if not use_month_view and total_pages|default:0 > 1 %}
       <div class="history-pagination flex flex-wrap items-center justify-center gap-2 sm:gap-3 mt-6" data-history-legacy-chrome>
@@ -289,7 +292,7 @@
         {% for page_num in pages %}
           {% if page_num %}
             <a href="?{% if active_filters %}{% for key, value in active_filters.items %}{{ key }}={{ value }}{% if not forloop.last %}&{% endif %}{% endfor %}{% if active_filters %}&{% endif %}{% endif %}page={{ page_num }}"
-               class="w-10 h-10 rounded-md {% if current_page == page_num %}bg-indigo-600 text-white{% else %}bg-[var(--color-surface)] hover:bg-[var(--color-surface-strong)] text-[var(--color-text)]{% endif %} flex items-center justify-center cursor-pointer">
+               class="w-10 h-10 ui-corner {% if current_page == page_num %}bg-indigo-600 text-white{% else %}bg-[var(--color-surface)] hover:bg-[var(--color-surface-strong)] text-[var(--color-text)]{% endif %} flex items-center justify-center cursor-pointer">
               {{ page_num }}
             </a>
           {% else %}
@@ -370,6 +373,7 @@
     </div>
     {% endif %}
   {% endif %}
+  </div>
   </div>
 </div>
 
@@ -808,15 +812,15 @@
         {# Action buttons #}
         <div class="flex gap-3 mt-6">
           <button @click="clear()"
-                  class="flex-1 px-4 py-2 rounded-md border border-gray-600 text-[var(--color-text-secondary)] hover:text-[var(--color-text)] hover:border-gray-400 text-sm transition-colors cursor-pointer">
+                  class="flex-1 px-4 py-2 ui-corner border border-gray-600 text-[var(--color-text-secondary)] hover:text-[var(--color-text)] hover:border-gray-400 text-sm transition-colors cursor-pointer">
             {% translate "Clear filters" %}
           </button>
           <button @click="saveView()"
-                  class="flex-1 px-4 py-2 rounded-md border border-gray-600 text-[var(--color-text-secondary)] hover:text-[var(--color-text)] hover:border-gray-400 text-sm transition-colors cursor-pointer">
+                  class="flex-1 px-4 py-2 ui-corner border border-gray-600 text-[var(--color-text-secondary)] hover:text-[var(--color-text)] hover:border-gray-400 text-sm transition-colors cursor-pointer">
             {% translate "Save view" %}
           </button>
           <button @click="apply()"
-                  class="flex-1 px-4 py-2 rounded-md bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition-colors cursor-pointer">
+                  class="flex-1 px-4 py-2 ui-corner bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition-colors cursor-pointer">
             {% translate "Apply" %}
           </button>
         </div>

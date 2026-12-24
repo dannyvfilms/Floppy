@@ -1,8 +1,11 @@
 """The game YouTube tags on a video, read from its watch page."""
 
 from datetime import timedelta
+from importlib import import_module
 from unittest.mock import patch
 
+from django.apps import apps
+from django.db import connection
 from django.test import TestCase, override_settings, tag
 from django.utils import timezone
 
@@ -75,9 +78,9 @@ class RefreshGameTagTests(TestCase):
             title="A video",
         )
 
-    def _refresh(self, data=None, error=None):
+    def _refresh(self, data=None, error=None, runtime=600):
         target = "app.services.youtube_game.fetch_watch_page"
-        with patch(target, side_effect=error, return_value=(data, 600)):
+        with patch(target, side_effect=error, return_value=(data, runtime)):
             return youtube_game.refresh_game_tag(self.item.pk)
 
     def test_found(self):
@@ -86,13 +89,89 @@ class RefreshGameTagTests(TestCase):
         self.assertEqual((tag_row.game_title, tag_row.game_id), ("Minecraft", MINECRAFT[2]))
         self.assertEqual(tag_row.runtime_seconds, 600)
 
+    def test_a_short_gets_its_game_from_the_shorts_player(self):
+        reel = {"games": [{"title": "Minecraft", "game_id": "", "year": "2009"}]}
+        with patch(
+            "app.services.youtube_game.fetch_reel_games", return_value=reel["games"]
+        ) as asked:
+            self.assertEqual(self._refresh(_page(), runtime=63), "found")
+        asked.assert_called_once_with(self.item.media_id)
+        row = VideoGameTag.objects.get(item=self.item)
+        self.assertEqual((row.game_title, row.release_year, row.game_id), ("Minecraft", "2009", ""))
+
+    def test_shorts_player_rate_limit_sets_the_cooldown_and_keeps_the_page_result(self):
+        error = youtube_game.WatchPageRateLimitedError(1800)
+        with (
+            patch("app.services.youtube_game.fetch_reel_games", side_effect=error),
+            patch("app.services.youtube_game.cache_add", return_value=True) as cooldown,
+        ):
+            self.assertEqual(self._refresh(_page(), runtime=63), "rate_limited")
+        cooldown.assert_called_once_with(youtube_game.RATE_LIMIT_KEY, timeout=1800)
+        self.assertEqual(VideoGameTag.objects.get(item=self.item).runtime_seconds, 63)
+
+    def test_a_long_video_is_not_sent_to_the_shorts_player(self):
+        with patch("app.services.youtube_game.fetch_reel_games") as asked:
+            self.assertEqual(self._refresh(_page(), runtime=600), "not_found")
+        asked.assert_not_called()
+
+    def test_reel_chip_names_the_game_with_its_year(self):
+        reel = {
+            "metapanel": {
+                "shortsSuggestedActionViewModel": {
+                    "text": {"content": "Minecraft"},
+                    "icon": {"iconType": "GAMING"},
+                }
+            },
+            "panel": {
+                "videoAttributeViewModel": {"title": "Minecraft", "subtitle": "2009"}
+            },
+        }
+        self.assertEqual(
+            youtube_game.extract_reel_games(reel),
+            [{"title": "Minecraft", "game_id": "", "year": "2009"}],
+        )
+        reel["metapanel"]["shortsSuggestedActionViewModel"]["icon"]["iconType"] = "MUSIC"
+        self.assertEqual(youtube_game.extract_reel_games(reel), [])
+
     def test_runtime_is_read_from_the_requested_video(self):
         html = (
             'var ytInitialPlayerResponse = {"videoDetails":'
             '{"videoId":"HQp_b8VHtgI","lengthSeconds":"1394"}};'
         )
         self.assertEqual(youtube_game._runtime_seconds(html, self.item.media_id), 1394)
-        self.assertEqual(youtube_game._runtime_seconds(html, "dQw4w9WgXcQ"), 0)
+        self.assertIsNone(youtube_game._runtime_seconds(html, "dQw4w9WgXcQ"))
+
+    def test_a_page_without_the_video_details_is_asked_again(self):
+        self._refresh(_page(), runtime=None)
+        row = VideoGameTag.objects.get(item=self.item)
+        self.assertEqual((row.runtime_seconds, row.failures, row.content_format), (None, 1, ""))
+
+        self._refresh(_page())
+        row.refresh_from_db()
+        self.assertEqual((row.runtime_seconds, row.failures), (600, 0))
+
+    def test_a_page_without_the_video_details_keeps_a_known_length(self):
+        self._refresh(_page())
+        self._refresh(_page(), runtime=None)
+        row = VideoGameTag.objects.get(item=self.item)
+        self.assertEqual((row.runtime_seconds, row.failures), (600, 0))
+
+    def test_a_video_that_publishes_no_length_is_recorded_as_none(self):
+        self._refresh(_page(), runtime=0)
+        row = VideoGameTag.objects.get(item=self.item)
+        self.assertEqual((row.runtime_seconds, row.failures), (0, 0))
+
+    def test_upgrade_asks_again_for_lengths_saved_as_missing(self):
+        migration = import_module("app.migrations.0242_recheck_youtube_missing_lengths")
+        self._refresh(_page(), runtime=0)
+        migration.recheck_missing_lengths(apps, connection.schema_editor(atomic=False))
+        row = VideoGameTag.objects.get(item=self.item)
+        self.assertIsNone(row.runtime_seconds)
+
+        VideoGameTag.objects.update(runtime_seconds=0, content_format="live")
+        migration.recheck_missing_lengths(apps, connection.schema_editor(atomic=False))
+        row.refresh_from_db()
+        self.assertEqual(row.runtime_seconds, 0)
 
     def test_untagged_video_is_not_found_not_guessed(self):
         self.assertEqual(self._refresh({"contents": []}), "not_found")
@@ -159,6 +238,117 @@ class LookupDueTests(TestCase):
         fetch.assert_called_once()
         self.assertFalse(VideoGameTag.objects.filter(item=self.item).exists())
 
+    def test_runtime_backfill_retries_old_unavailable_watched_video(self):
+        self._play(timedelta(days=400))
+        self._tag("unavailable", timedelta(days=8), failures=youtube_game.MAX_FAILURES)
+        with patch.object(youtube_game, "fetch_watch_page", return_value=({}, 142)):
+            self.assertEqual(youtube_game.backfill_runtime_items(), 1)
+        self.assertEqual(VideoGameTag.objects.get(item=self.item).runtime_seconds, 142)
+
+    def test_runtime_backfill_prioritizes_newest_play_not_item_creation(self):
+        from app.models import Video
+
+        self._play(timedelta(days=1))
+        video = Video.objects.get(item=self.item)
+        video.channel = "Channel"
+        video.save(update_fields=["channel"])
+        old = Item.objects.create(
+            media_id="old-video", source=Sources.YOUTUBE.value,
+            media_type=MediaTypes.VIDEO.value, title="Older video",
+        )
+        older_video = Video.objects.create(user=video.user, item=old, channel="Channel")
+        VideoPlay.objects.create(video=older_video, end_date=timezone.now() - timedelta(days=500), external_id="old")
+        with patch.object(youtube_game, "refresh_due_item", return_value="not_found") as refresh:
+            self.assertEqual(youtube_game.backfill_runtime_items(limit=1), 1)
+        refresh.assert_called_once_with(self.item.pk)
+
+    def test_runtime_backfill_looks_up_repeated_video_once_per_batch(self):
+        self._play(timedelta(days=1))
+        video = VideoPlay.objects.get(video__item=self.item).video
+        VideoPlay.objects.create(video=video, end_date=timezone.now(), external_id="replay")
+        with patch.object(youtube_game, "refresh_due_item", return_value="not_found") as refresh:
+            self.assertEqual(youtube_game.backfill_runtime_items(limit=2), 1)
+        refresh.assert_called_once_with(self.item.pk)
+
+    def test_runtime_backfill_skips_recent_failures_and_known_runtime(self):
+        self._play(timedelta(days=400))
+        self._tag("unavailable", timedelta(minutes=5), failures=1)
+        with patch.object(youtube_game, "fetch_watch_page") as fetch:
+            self.assertEqual(youtube_game.backfill_runtime_items(), 0)
+        fetch.assert_not_called()
+        VideoGameTag.objects.update(runtime_seconds=142)
+        self.assertEqual(youtube_game.backfill_runtime_items(), 0)
+
+    def test_runtime_backfill_continues_without_waiting_for_schedule(self):
+        from django.core.cache import cache
+
+        from app.tasks_youtube_game import backfill_youtube_video_runtimes
+
+        cache.delete("youtube:runtime-backfill:chain")
+        self.addCleanup(cache.delete, "youtube:runtime-backfill:chain")
+        with patch.object(youtube_game, "backfill_runtime_items", return_value=40), \
+             patch.object(backfill_youtube_video_runtimes, "apply_async") as enqueue:
+            self.assertEqual(backfill_youtube_video_runtimes.run(), {"looked_up": 40})
+        self.assertEqual(enqueue.call_count, 1)
+        self.assertEqual(enqueue.call_args.kwargs["countdown"], 1)
+        self.assertTrue(enqueue.call_args.kwargs["args"][0])
+
+    def test_runtime_backfill_does_not_continue_during_provider_cooldown(self):
+        from django.core.cache import cache
+
+        from app.tasks_youtube_game import backfill_youtube_video_runtimes
+
+        cache.set(youtube_game.RATE_LIMIT_KEY, 1, timeout=60)
+        cache.delete("youtube:runtime-backfill:chain")
+        self.addCleanup(cache.delete, youtube_game.RATE_LIMIT_KEY)
+        with patch.object(youtube_game, "backfill_runtime_items", return_value=40), \
+             patch.object(backfill_youtube_video_runtimes, "apply_async") as enqueue:
+            backfill_youtube_video_runtimes.run()
+        enqueue.assert_not_called()
+
+    def test_scheduled_runtime_backfill_does_not_spawn_a_second_chain(self):
+        from django.core.cache import cache
+
+        from app.tasks_youtube_game import backfill_youtube_video_runtimes
+
+        cache.set("youtube:runtime-backfill:chain", "existing", timeout=60)
+        self.addCleanup(cache.delete, "youtube:runtime-backfill:chain")
+        with patch.object(youtube_game, "backfill_runtime_items") as backfill:
+            self.assertEqual(backfill_youtube_video_runtimes.run()["status"], "already_running")
+        backfill.assert_not_called()
+
+    def test_backfill_revisits_old_known_runtime_for_classification_once(self):
+        self._tag("found", timedelta(days=8), runtime_seconds=36000)
+        with patch.object(youtube_game, "fetch_watch_page", return_value=({}, 36000, "archive")) as fetch:
+            self.assertEqual(youtube_game.backfill_due_items(), 1)
+        self.assertEqual(VideoGameTag.objects.get(item=self.item).content_format, "archive")
+        VideoGameTag.objects.update(checked_at=timezone.now() - timedelta(days=8))
+        with patch.object(youtube_game, "fetch_watch_page") as subsequent:
+            self.assertEqual(youtube_game.backfill_due_items(), 0)
+        fetch.assert_called_once()
+        subsequent.assert_not_called()
+
+    def test_runtime_backfill_pauses_on_repeated_provider_failures(self):
+        from django.core.cache import cache
+
+        from app.models import Video
+
+        self._play(timedelta(days=1))
+        user = Video.objects.get(item=self.item).user
+        for index in range(5):
+            item = Item.objects.create(
+                media_id=f"video-{index}", source=Sources.YOUTUBE.value,
+                media_type=MediaTypes.VIDEO.value, title="Video",
+            )
+            video = Video.objects.create(user=user, item=item)
+            VideoPlay.objects.create(video=video, end_date=timezone.now(), external_id=f"p{index}")
+        cache.delete(youtube_game.RATE_LIMIT_KEY)
+        self.addCleanup(cache.delete, youtube_game.RATE_LIMIT_KEY)
+        with patch.object(youtube_game, "refresh_due_item", return_value="unavailable") as refresh:
+            self.assertEqual(youtube_game.backfill_runtime_items(), 5)
+        self.assertEqual(refresh.call_count, 5)
+        self.assertTrue(cache.get(youtube_game.RATE_LIMIT_KEY))
+
     def test_backfill_adds_runtime_without_losing_known_game(self):
         self._tag("found", timedelta(days=8))
         VideoGameTag.objects.update(game_title=MINECRAFT[0], game_id=MINECRAFT[2])
@@ -198,6 +388,8 @@ class LookupDueTests(TestCase):
         """A tag added long after anyone watched is not worth a weekly fetch, forever."""
         self._play(timedelta(days=45))
         self._tag("not_found", timedelta(days=8))
+        # Its one-time category and keyword read has already happened.
+        VideoGameTag.objects.update(metadata_checked_at=timezone.now())
         self.assertFalse(youtube_game.lookup_due(self.item))
         with patch("app.services.youtube_game.fetch_watch_page") as fetch:
             self.assertEqual(youtube_game.backfill_due_items(), 0)
@@ -296,7 +488,7 @@ class WatchedForGameTests(TestCase):
             watch.watched_for_game(self.user, self.game),
             {
                 "videos": 2, "videos_without_time": 0, "seconds": 1600,
-                "reported_position_seconds": 1600, "runtime_estimate_seconds": 0,
+                "reported_position_seconds": 0, "runtime_estimate_seconds": 1600,
                 "hours_label": "26m", "channels": [], "estimated": True,
             },
         )
@@ -306,16 +498,19 @@ class WatchedForGameTests(TestCase):
 
         first = self._video(self.user, "c1", self.game.title, "2023", 750, 1000)
         second = self._video(self.user, "c2", self.game.title, "2023", 250, 1000)
+        third = self._video(self.user, "c3", self.game.title, "2023", 250, 1000)
         first.channel = "Alpha"
         first.save()
         second.channel = "Beta"
         second.save()
+        third.channel = "Alpha"
+        third.save()
         channels = watch.watched_for_game(self.user, self.game)["channels"]
         self.assertEqual(
             channels,
             [
-                {"name": "Alpha", "seconds": 750, "percent": 75},
-                {"name": "Beta", "seconds": 250, "percent": 25},
+                {"name": "Alpha", "seconds": 1000, "percent": 80, "video_count": 2, "videos_without_time": 0},
+                {"name": "Beta", "seconds": 250, "percent": 20, "video_count": 1, "videos_without_time": 0},
             ],
         )
 
@@ -331,21 +526,20 @@ class WatchedForGameTests(TestCase):
         self.assertEqual(summary["videos_without_time"], 1)
         self.assertEqual(
             summary["channels"],
-            [{"name": "History", "seconds": 0, "percent": 0}],
+            [{"name": "History", "seconds": 0, "percent": 0, "video_count": 1, "videos_without_time": 1}],
         )
 
         tracked = self._video(self.user, "tracked", self.game.title, "2023", 30, 0)
         tracked.channel = "Tracked"
         tracked.save(update_fields=["channel"])
         summary = watch.watched_for_game(self.user, self.game)
-        self.assertEqual(summary["seconds"], 30)
-        self.assertEqual(summary["hours_label"], "30s")
-        self.assertEqual(summary["videos_without_time"], 1)
+        self.assertEqual(summary["seconds"], 0)
+        self.assertEqual(summary["videos_without_time"], 2)
         self.assertEqual(
             summary["channels"],
             [
-                {"name": "Tracked", "seconds": 30, "percent": 100},
-                {"name": "History", "seconds": 0, "percent": 0},
+                {"name": "History", "seconds": 0, "percent": 0, "video_count": 1, "videos_without_time": 1},
+                {"name": "Tracked", "seconds": 0, "percent": 0, "video_count": 1, "videos_without_time": 1},
             ],
         )
 
@@ -367,7 +561,7 @@ class WatchedForGameTests(TestCase):
         self.assertTrue(summary["estimated"])
 
     @override_settings(CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "game-watch-plays"}})
-    def test_recorded_plays_use_their_position_or_full_runtime_and_refresh_the_cache(self):
+    def test_uncertain_plays_use_bounded_estimates_and_refresh_the_cache(self):
         from app.services import youtube_game_watch as watch
 
         video = self._video(self.user, "repeat", self.game.title, "2023", 900, 0)
@@ -383,13 +577,13 @@ class WatchedForGameTests(TestCase):
         summary = watch.cached_watched_for_game(self.user, self.game)
         self.assertEqual(summary["videos"], 1)
         self.assertEqual(summary["seconds"], 4900)
-        self.assertEqual(summary["reported_position_seconds"], 1900)
-        self.assertEqual(summary["runtime_estimate_seconds"], 3000)
+        self.assertEqual(summary["reported_position_seconds"], 0)
+        self.assertEqual(summary["runtime_estimate_seconds"], 4900)
         self.assertEqual(summary["videos_without_time"], 0)
 
         VideoGameTag.objects.filter(item=video.item).update(runtime_seconds=None)
         summary = watch.watched_for_game(self.user, self.game)
-        self.assertEqual(summary["seconds"], 2600)
+        self.assertEqual(summary["seconds"], 0)
         self.assertEqual(summary["videos_without_time"], 1)
 
     def test_minecraft_youtube_identity_maps_to_java_edition_once(self):
@@ -466,7 +660,8 @@ class WatchedForGameTests(TestCase):
                 video.channel = "Updated"
                 video.save(update_fields=["channel"])
             summary = watch.cached_watched_for_game(self.user, self.game)
-            self.assertEqual(summary["channels"], [{"name": "Updated", "seconds": 1800, "percent": 100}])
+            self.assertEqual(summary["channels"], [{"name": "Updated", "seconds": 1800, "percent": 100,
+                                                   "video_count": 1, "videos_without_time": 0}])
             self.assertEqual(watch.cached_watched_for_game(self.user, self.game), summary)
             self.assertEqual(calculate.call_count, 4)
 

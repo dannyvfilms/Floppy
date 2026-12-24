@@ -1,26 +1,17 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { mountRoot } from '../settings/root';
-import { CollectionContextCard, CollectionCopyEditor, CollectionEntryGroup, CollectionEpisodeList, CollectionEpisodeToggle, CollectionSectionHeading, CollectionShowMore, collectionSeasonEpisodes } from './CollectionCopies';
+import { GroupSurface, GroupHeading } from './GroupedRows';
+import { CollectionContextCard, CollectionCopyEditor, CollectionEpisodeList, CollectionEpisodeToggle, CollectionShowMore, collectionSeasonEpisodes } from './CollectionCopies';
+import { themePalette } from './themePalette';
 
 // The web theme's CSS variables as a shared-component palette (React Native Web resolves var()).
-export const palette = {
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  border: 'var(--color-surface-border)',
-  accent: 'var(--color-accent)',
-  accentStrong: 'var(--color-accent-strong)',
-  accentContrast: 'var(--color-accent-contrast)',
-  danger: 'var(--color-error-text)',
-  success: 'var(--color-status-clean)',
-  warning: 'var(--color-warning-text)',
-  overlay: 'rgba(0, 0, 0, 0.55)',
+export const palette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'accent',
+  'accentStrong', 'accentContrast', 'danger', 'success', 'warning', 'overlay',
+], {
   focusStyle: {},
-};
+});
 
 function CopyFieldsAdapter({ host, props }) {
   const [values, setValues] = useState(props.values || {});
@@ -118,7 +109,7 @@ function EntryGroupAdapter({ nodes, props }) {
       .catch(error => { if (error.name !== 'AbortError') console.error('Collection episode details could not load', error); });
     return () => { controller.abort(); dispose.forEach(unmount => unmount()); };
   }, [props.url]);
-  return <CollectionEntryGroup palette={palette} variant="web" contentRef={slot}
+  return <GroupSurface palette={palette} variant="web" contentRef={slot}
     footer={entries.length > limit ? <CollectionShowMore expanded={showAll} onPress={() => setShowAll(value => !value)}
       remaining={entries.length - limit} palette={palette} variant="web" /> : null} />;
 }
@@ -129,7 +120,7 @@ export function mountCollectionEntryGroup(host, props) {
   const heading = host.parentElement?.parentElement?.querySelector('[data-collection-section-heading]');
   const headingTitle = heading?.textContent.trim();
   const unmountHeading = heading && headingTitle
-    ? mountRoot(heading, <CollectionSectionHeading title={headingTitle} palette={palette} variant="web" />) : null;
+    ? mountRoot(heading, <GroupHeading title={headingTitle} palette={palette} variant="web" />) : null;
   const fragment = document.createDocumentFragment();
   fragment.append(...nodes);
   const dispose = mountRoot(host, <EntryGroupAdapter nodes={nodes} props={props} />);

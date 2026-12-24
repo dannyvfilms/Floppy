@@ -42,6 +42,7 @@ from app.providers import (
     tmdb,
     tvdb,
 )
+from app.services import media_associations as association_service
 from users.models import MediaSortChoices
 
 logger = __import__("logging").getLogger(__name__)
@@ -266,6 +267,7 @@ def _people_person_contract(context):
         "labels": hero["labels"],
         "historyUrl": hero["historyUrl"],
         "listsModal": hero["listsModal"],
+        "personTags": hero["personTags"],
         "canViewHistory": hero["canViewHistory"],
         "showBiography": hero["showBiography"],
         "isAuthor": bool(context.get("is_author")),
@@ -273,6 +275,7 @@ def _people_person_contract(context):
         "talentPending": bool(context.get("talent_pending")),
         "source": context.get("source"),
         "personId": str(person.get("person_id") or ""),
+        "personalMedia": context.get("personal_media") or [],
         "sourceUrl": context.get("source_url") or "",
         "filters": _people_filters_contract(context),
         "watched": [
@@ -1353,6 +1356,12 @@ def person_detail(request, source, person_id, name):
         "supports_critic_rating_sort": not is_author,
         "person_detail_url": request.path,
         "talent_pending": talent_pending,
+        "personal_media": association_service.personal_media_payloads(
+            association_service.associations_for_target_person(request.user, person),
+            request.user,
+        )
+        if request.user.is_authenticated and not request.user.is_demo
+        else [],
     }
     if request.GET.get("format") == "json":
         return JsonResponse(_people_person_contract(context))

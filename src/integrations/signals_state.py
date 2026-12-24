@@ -10,10 +10,21 @@ to deliver it commit together or not at all.
 import logging
 
 from django.core.exceptions import ObjectDoesNotExist
-from django.db.models.signals import post_save, pre_save
+from django.db.models.signals import post_save, pre_delete, pre_save
 from django.dispatch import receiver
+from django.utils import timezone
 
-from app.models import TV, Movie, Season, WatchState, WatchStateChange
+from app.models import (
+    TV,
+    Anime,
+    Episode,
+    Movie,
+    MoviePlay,
+    Season,
+    WatchState,
+    WatchStateChange,
+)
+from integrations.models import SourcePlaybackEvent
 from integrations.state.outbound import (
     enqueue_deliveries,
     enqueue_status_change,
@@ -21,6 +32,17 @@ from integrations.state.outbound import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+@receiver(pre_delete, sender=Episode)
+@receiver(pre_delete, sender=MoviePlay)
+@receiver(pre_delete, sender=Anime)
+def retain_deleted_source_play(sender, instance, using, **kwargs):
+    """Keep the upstream event closed when its owner removes the concrete play."""
+    field = {Anime: "anime_play_id", Episode: "episode_play_id", MoviePlay: "movie_play_id"}[sender]
+    SourcePlaybackEvent.objects.using(using).filter(
+        **{field: instance.pk}
+    ).update(status="deleted", deleted_at=timezone.now())
 
 
 @receiver(post_save, sender=Season)

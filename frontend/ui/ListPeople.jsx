@@ -1,34 +1,37 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { ArtworkImage } from './ArtworkImage';
+import React, { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { PersonCard } from './People';
+import { theme } from './theme';
 
-/** People saved on a list, shown under its media. Props only: the platform
- * adapter supplies navigation and the remove request. */
+// People under a list's media or a tag's people: the same person cards and the same measured grid as a
+// person's credits (auto-fill columns at least 150 wide, 16 apart), under a heading with the count.
+const MIN_WIDTH = 150;
+const GAP = 16;
+
+/** Props only: the platform adapter supplies navigation. */
 export function ListPeople({ people = [], title = 'People', palette = {}, onOpen }) {
+  const [width, setWidth] = useState(0);
   if (!people.length) return null;
-  const text = palette.text || '#fafafa';
-  const muted = palette.textMuted || '#a1a1aa';
+  const columns = Math.max(1, Math.floor((width + GAP) / (MIN_WIDTH + GAP)));
+  const cardWidth = width ? (width - GAP * (columns - 1)) / columns : 0;
   return <View style={styles.root} accessibilityRole="summary">
-    <Text role="heading" aria-level={2} style={[styles.title, { color: text }]}>{title}</Text>
-    <View style={styles.grid}>
-      {people.map(person => <View key={person.id} style={styles.tile}>
-        <Pressable accessibilityRole="link" accessibilityLabel={person.name} onPress={() => onOpen?.(person)}>
-          <ArtworkImage src={person.imageUrl || person.image} title={person.name} variant="poster" palette={palette}
-            style={[styles.image, { backgroundColor: palette.surface || '#27272a' }]} />
-          <Text numberOfLines={1} style={[styles.name, { color: text }]}>{person.name}</Text>
-          {person.department ? <Text numberOfLines={1} style={[styles.department, { color: muted }]}>{person.department}</Text> : null}
-        </Pressable>
-      </View>)}
+    <View style={styles.heading}>
+      <Text role="heading" aria-level={2} style={[styles.title, { color: palette.text || theme.text }]}>{title}</Text>
+      <Text style={[styles.count, { color: palette.textMuted || theme.textMuted }]}>{people.length}</Text>
+    </View>
+    <View style={styles.grid} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+      {cardWidth ? people.map(person => <View key={person.id} style={{ width: cardWidth }}>
+        <PersonCard person={{ ...person, subtitle: person.department }} palette={palette}
+          onOpen={onOpen ? () => onOpen(person) : undefined} />
+      </View>) : null}
     </View>
   </View>;
 }
 
 const styles = StyleSheet.create({
   root: { marginTop: 32, gap: 16 },
+  heading: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },
   title: { fontSize: 20, fontWeight: '600' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
-  tile: { width: 104 },
-  image: { width: 104, aspectRatio: 2 / 3, borderRadius: 8, overflow: 'hidden' },
-  name: { marginTop: 8, fontSize: 14, fontWeight: '500' },
-  department: { fontSize: 12 },
+  count: { fontSize: 14 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
 });

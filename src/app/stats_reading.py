@@ -1,20 +1,15 @@
-import calendar
 import datetime
-from collections import Counter, defaultdict
+from collections import defaultdict
 
 from django.apps import apps
 from django.core.cache import cache
-from django.db.models import Prefetch, Q, Sum
+from django.db.models import Prefetch, Q
 
-from app import config, helpers
 from app.models import (
-    BookListeningSession,
     CreditRoleType,
     ItemPersonCredit,
-    MediaTypes,
-    Status,
 )
-from app.statistics_cache import STATISTICS_TOP_N
+from app.statistics_talent import STATISTICS_TOP_N
 
 
 def _reading_entry_in_range(entry, start_date, end_date):
@@ -139,6 +134,19 @@ def _extract_cached_item_authors(item):
     return _normalize_item_author_names(cached.get("authors_full"))
 
 
+# Columns the reading rollups read from a fetched item: the author payload,
+# the release date, and the fields the cached-metadata author fallback keys on.
+# Everything else, notably the wide provider JSON, stays out of the query.
+_READING_ITEM_FIELDS = (
+    "id",
+    "authors",
+    "release_datetime",
+    "source",
+    "media_type",
+    "media_id",
+)
+
+
 def _fetch_reading_items_with_authors(item_ids):
     """Fetch Item objects with author credits prefetched for reading rollups."""
     if not item_ids:
@@ -154,9 +162,9 @@ def _fetch_reading_items_with_authors(item_ids):
     )
     return {
         item.id: item
-        for item in Item.objects.filter(id__in=item_ids).prefetch_related(
-            author_credit_prefetch
-        )
+        for item in Item.objects.filter(id__in=item_ids)
+        .only(*_READING_ITEM_FIELDS)
+        .prefetch_related(author_credit_prefetch)
     }
 
 
@@ -269,355 +277,3 @@ def _build_reading_top_authors(item_units, unit_name, limit=STATISTICS_TOP_N):
         }
         for payload in top_authors
     ]
-
-
-def _build_weighted_media_charts(weighted_datetimes, color, dataset_label):
-    """Build grouped chart datasets where each datetime contributes weighted value."""
-    from app.statistics import _build_single_series_chart, _format_hour_label
-
-    empty_chart = {"labels": [], "datasets": []}
-    if not weighted_datetimes:
-        return {
-            "by_year": empty_chart,
-            "by_month": empty_chart,
-            "by_weekday": empty_chart,
-            "by_time_of_day": empty_chart,
-        }
-
-    year_totals = Counter()
-    month_totals = Counter()
-    weekday_totals = Counter()
-    hour_totals = Counter()
-
-    for dt, value in weighted_datetimes:
-        numeric_value = float(value or 0)
-        if numeric_value <= 0:
-            continue
-        year_totals[dt.year] += numeric_value
-        month_totals[dt.month] += numeric_value
-        weekday_totals[dt.weekday()] += numeric_value
-        hour_totals[dt.hour] += numeric_value
-
-    sorted_years = sorted(year_totals.keys())
-    year_labels = [str(year) for year in sorted_years]
-    year_values = [year_totals[year] for year in sorted_years]
-
-    month_labels = [calendar.month_abbr[i] for i in range(1, 13)]
-    month_values = [month_totals.get(i, 0) for i in range(1, 13)]
-
-    weekday_map = {
-        0: "Mon",
-        1: "Tue",
-        2: "Wed",
-        3: "Thu",
-        4: "Fri",
-        5: "Sat",
-        6: "Sun",
-    }
-    weekday_order = [6, 0, 1, 2, 3, 4, 5]
-    weekday_labels = [weekday_map[index] for index in weekday_order]
-    weekday_values = [weekday_totals.get(index, 0) for index in weekday_order]
-
-    hour_labels = [_format_hour_label(hour) for hour in range(24)]
-    hour_values = [hour_totals.get(hour, 0) for hour in range(24)]
-
-    return {
-        "by_year": _build_single_series_chart(
-            year_labels, year_values, color, dataset_label
-        ),
-        "by_month": _build_single_series_chart(
-            month_labels, month_values, color, dataset_label
-        ),
-        "by_weekday": _build_single_series_chart(
-            weekday_labels, weekday_values, color, dataset_label
-        ),
-        "by_time_of_day": _build_single_series_chart(
-            hour_labels, hour_values, color, dataset_label
-        ),
-    }
-
-
-def _is_audiobook_entry(media_type, entry):
-    """Return whether this entry counts minutes, which never join a page total."""
-    return media_type == MediaTypes.BOOK.value and entry.item.format == "audiobook"
-
-
-def _listening_minutes(books, start_date, end_date):
-    """Return audiobook listening time in range, kept apart from page counts."""
-    if not hasattr(books, "values"):
-        return None
-    sessions = BookListeningSession.objects.filter(
-        book__user_id__in=books.values("user_id"),
-    )
-    if start_date:
-        sessions = sessions.filter(started_at__gte=start_date)
-    if end_date:
-        sessions = sessions.filter(started_at__lte=end_date)
-    total = sessions.aggregate(total=Sum("minutes"))["total"] or 0
-    if not total:
-        return None
-    return {"minutes": total, "formatted": helpers.minutes_to_hhmm(total)}
-
-
-def get_reading_consumption_stats(user_media, start_date, end_date, media_type):
-    """Return aggregate metrics and chart/top-list data for book/comic/manga activity."""
-    from app.statistics import (
-        _build_completed_length_distribution_chart,
-        _build_media_charts,
-        _build_release_year_chart,
-        _coerce_genre_list,
-        _compute_metric_breakdown,
-        _get_activity_datetime,
-        _localize_datetime,
-    )
-
-    queryset = (user_media or {}).get(media_type)
-    if queryset is None:
-        queryset = []
-    elif hasattr(queryset, "select_related"):
-        range_filter = _reading_entry_range_filter(start_date, end_date)
-        if range_filter is not None:
-            queryset = queryset.filter(range_filter)
-        queryset = queryset.select_related("item")
-
-    unit_name = config.get_unit(media_type, short=False) or "Unit"
-    media_label_map = {
-        MediaTypes.BOOK.value: "Books Finished",
-        MediaTypes.COMIC.value: "Comics Finished",
-        MediaTypes.MANGA.value: "Manga Finished",
-    }
-    completion_label = media_label_map.get(media_type, "Items Finished")
-    release_label_map = {
-        MediaTypes.BOOK.value: "Books Released",
-        MediaTypes.COMIC.value: "Comics Released",
-        MediaTypes.MANGA.value: "Manga Released",
-    }
-    release_label = release_label_map.get(media_type, "Items Released")
-    chart_label = f"{unit_name}s Read"
-    color = config.get_stats_color(media_type)
-
-    grouped_entries = defaultdict(list)
-    units_by_day = defaultdict(float)
-    release_datetimes = []
-    release_item_ids = set()
-    for entry in list(queryset):
-        if not getattr(entry, "item", None):
-            continue
-        if not _reading_entry_in_range(entry, start_date, end_date):
-            continue
-        grouped_entries[entry.item.id].append(entry)
-
-        release_dt = getattr(entry.item, "release_datetime", None)
-        if release_dt and entry.item.id not in release_item_ids:
-            release_item_ids.add(entry.item.id)
-            release_datetimes.append(release_dt)
-
-        if _is_audiobook_entry(media_type, entry):
-            # Minutes, not pages: counted from listening sessions below.
-            continue
-        total_units = entry.progress or 0
-        if total_units <= 0:
-            continue
-
-        activity_dt = _get_activity_datetime(entry) or entry.created_at
-        start_dt = entry.start_date
-        end_dt = entry.end_date
-        start_local = _localize_datetime(start_dt).date() if start_dt else None
-        end_local = _localize_datetime(end_dt).date() if end_dt else None
-        filter_start = start_date.date() if start_date else None
-        filter_end = end_date.date() if end_date else None
-
-        if start_local and end_local and start_local <= end_local:
-            span_start = start_local
-            span_end = end_local
-            if filter_start and span_start < filter_start:
-                span_start = filter_start
-            if filter_end and span_end > filter_end:
-                span_end = filter_end
-            total_days = (span_end - span_start).days + 1
-            per_day = total_units / total_days if total_days else total_units
-            for offset in range(total_days):
-                day = span_start + datetime.timedelta(days=offset)
-                units_by_day[day.isoformat()] += per_day
-        else:
-            activity_local = _localize_datetime(activity_dt)
-            if activity_local:
-                activity_day = activity_local.date()
-                if filter_start and activity_day < filter_start:
-                    continue
-                if filter_end and activity_day > filter_end:
-                    continue
-                units_by_day[activity_day.isoformat()] += total_units
-
-    weighted_datetimes = []
-    weighted_datetimes_only = []
-    completed_datetimes = []
-    completed_lengths = []
-    top_items = []
-    author_item_units = []
-    genre_stats = defaultdict(lambda: {"units": 0, "title_ids": set(), "name": ""})
-    item_lengths = []
-    scored_items = []
-    longest_item = None
-    shortest_item = None
-    total_units = 0
-    items_with_authors = _fetch_reading_items_with_authors(grouped_entries.keys())
-
-    for item_id, entries in grouped_entries.items():
-        total_item_units = sum(
-            (entry.progress or 0)
-            for entry in entries
-            if not _is_audiobook_entry(media_type, entry)
-        )
-        total_item_units = max(0, total_item_units)
-
-        latest_entry = max(
-            entries,
-            key=lambda entry: _get_activity_datetime(entry) or entry.created_at,
-        )
-        latest_activity = (
-            _get_activity_datetime(latest_entry) or latest_entry.created_at
-        )
-        localized_activity = _localize_datetime(latest_activity)
-
-        if total_item_units > 0:
-            weighted_datetimes.append((localized_activity, total_item_units))
-            weighted_datetimes_only.append(localized_activity)
-            total_units += total_item_units
-            author_item_units.append(
-                (
-                    items_with_authors.get(item_id) or latest_entry.item,
-                    total_item_units,
-                ),
-            )
-
-            top_items.append(
-                {
-                    "media": latest_entry,
-                    "units": total_item_units,
-                    "entry_count": len(entries),
-                    "formatted_units": _format_reading_unit(
-                        total_item_units, unit_name
-                    ),
-                }
-            )
-
-            for genre in _coerce_genre_list(getattr(latest_entry.item, "genres", [])):
-                key = str(genre).title()
-                genre_stats[key]["units"] += total_item_units
-                genre_stats[key]["name"] = key
-                genre_stats[key]["title_ids"].add(item_id)
-
-        completed_candidates = [
-            entry for entry in entries if entry.status == Status.COMPLETED.value
-        ]
-        if completed_candidates:
-            latest_completed = max(
-                completed_candidates,
-                key=lambda entry: _get_activity_datetime(entry) or entry.created_at,
-            )
-            completed_dt = (
-                _get_activity_datetime(latest_completed) or latest_completed.created_at
-            )
-            completed_datetimes.append(_localize_datetime(completed_dt))
-            completed_length = (
-                0
-                if _is_audiobook_entry(media_type, latest_completed)
-                else latest_completed.progress
-                or getattr(latest_completed.item, "number_of_pages", 0)
-                or 0
-            )
-            if completed_length > 0:
-                completed_lengths.append(completed_length)
-
-        pages_value = getattr(latest_entry.item, "number_of_pages", None)
-        if pages_value and pages_value > 0:
-            item_lengths.append(pages_value)
-            if longest_item is None or pages_value > longest_item["value"]:
-                longest_item = {"media": latest_entry, "value": pages_value}
-            if shortest_item is None or pages_value < shortest_item["value"]:
-                shortest_item = {"media": latest_entry, "value": pages_value}
-
-        score_value = getattr(latest_entry, "aggregated_score", None)
-        if score_value is None:
-            score_value = latest_entry.score
-        if score_value is not None:
-            scored_items.append(float(score_value))
-
-    top_items = sorted(top_items, key=lambda item: item["units"], reverse=True)[
-        :STATISTICS_TOP_N
-    ]
-
-    top_genres = [
-        {
-            "name": payload["name"],
-            "units": payload["units"],
-            "titles": len(payload["title_ids"]),
-            "formatted_units": _format_reading_unit(payload["units"], unit_name),
-        }
-        for payload in sorted(
-            genre_stats.values(),
-            key=lambda item: (item["units"], len(item["title_ids"])),
-            reverse=True,
-        )[:STATISTICS_TOP_N]
-    ]
-    top_authors = _build_reading_top_authors(
-        author_item_units, unit_name, limit=STATISTICS_TOP_N
-    )
-
-    avg_length = round(sum(item_lengths) / len(item_lengths), 1) if item_lengths else 0
-    avg_rating = (
-        round(sum(scored_items) / len(scored_items), 2) if scored_items else None
-    )
-
-    charts = _build_weighted_media_charts(weighted_datetimes, color, chart_label)
-    completion_charts = _build_media_charts(
-        completed_datetimes, color, completion_label
-    )
-    completed_length_chart = _build_completed_length_distribution_chart(
-        completed_lengths, unit_name, color
-    )
-    release_chart = _build_release_year_chart(release_datetimes, color, release_label)
-
-    units_breakdown = _compute_metric_breakdown(
-        total_units,
-        weighted_datetimes_only,
-        start_date,
-        end_date,
-    )
-    completion_breakdown = _compute_metric_breakdown(
-        len(completed_datetimes),
-        completed_datetimes,
-        start_date,
-        end_date,
-    )
-
-    listening = None
-    if media_type == MediaTypes.BOOK.value and user_media.get(media_type) is not None:
-        listening = _listening_minutes(user_media[media_type], start_date, end_date)
-
-    return {
-        "units": units_breakdown,
-        "completions": completion_breakdown,
-        "charts": charts,
-        "completion_charts": {
-            "by_year": completion_charts["by_year"],
-            "by_month": completion_charts["by_month"],
-        },
-        "completed_length_chart": completed_length_chart,
-        "release_chart": release_chart,
-        "listening": listening,
-        "has_data": total_units > 0 or len(completed_datetimes) > 0 or bool(listening),
-        "unit_name": unit_name,
-        "unit_label": chart_label,
-        "completion_label": completion_label,
-        "top_items": top_items,
-        "top_authors": top_authors,
-        "top_genres": top_genres,
-        "highlights": {
-            "longest_item": longest_item,
-            "shortest_item": shortest_item,
-            "average_length": avg_length,
-            "average_rating": avg_rating,
-        },
-    }

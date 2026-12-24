@@ -29,6 +29,7 @@ export function ProgressPageView({
   labels,
   palette = {},
   chrome = true,
+  renderSheet,
   onOpenShow,
   onOpenEpisode,
   onOpenSeasonOrEpisode,
@@ -54,10 +55,10 @@ export function ProgressPageView({
         onOpen={page.openDialog} onOpenShow={onOpenShow} onOpenEpisode={onOpenEpisode}
         onToggleSeasons={page.toggleSeasons} />)}
       {page.hasMore ? <View style={styles.more}>
-        <Button label={text.loadMore} tone="surface" palette={palette} busy={page.loadingMore} onPress={page.loadMore} />
+        <Button label={text.loadMore} tone="surface" busy={page.loadingMore} onPress={page.loadMore} />
       </View> : null}
     </View> : null}
-    {dialog && dialog.status === 'ready' ? <ProgressDialog visible title={dialog.row.title}
+    {dialog && dialog.status === 'ready' ? <ProgressDialog renderSheet={renderSheet} visible title={dialog.row.title}
       model={dialog.model} labels={dialog.model?.labels} palette={palette}
       onClose={page.closeDialog}
       onOpenSeason={href => { page.closeDialog(); onOpenSeasonOrEpisode?.(href); }}

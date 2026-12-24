@@ -3,15 +3,20 @@ import { Linking, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../../../frontend/ui/Button';
 import { PeopleView } from '../../../frontend/pages/PeopleView';
 import { LightboxDialog } from '../../../frontend/ui/People';
+import { TagAssignmentDialog } from '../../../frontend/ui/TagManagement';
+import { createPersonTagStore } from '../../../frontend/ui/personTagsCore';
+import { usePersonTags } from '../../../frontend/ui/usePersonTags';
 import { ListsForm } from '../../../frontend/ui/ListsFormView';
 import { applyListToggle, listsMembership, normalizeListsModel } from '../../../frontend/ui/mediaCardForms';
 import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
 import { createListTransport } from '../data/listTransport';
 import { loadPersonLists, togglePersonList } from '../surfaces/mediaCardTransport';
 import { PeopleToolbar } from '../../../frontend/ui/PeopleToolbar';
+import { FilterBar } from '../../../frontend/ui/FilterBar';
+import { applyGameGroupFilterIntent, defaultGameGroupFilters } from '../../../frontend/ui/gameGroupFilters';
 import { Screen, Section } from '../components/Screen';
 import { createPeopleTransport } from '../data/peopleTransport';
-import { appendCreditPage, keepLoadedCredits } from '../data/peopleTransportCore';
+import { appendCreditPage, appendTitlesPage, keepLoadedCredits } from '../data/peopleTransportCore';
 import { enrichServerCard, routeCardHref } from '../data/serverCardCore';
 import { getActiveAuthSession, subscribeAuthSession } from '../data/authSession';
 import MediaCardSlot from '../surfaces/MediaCardSlot';
@@ -22,8 +27,12 @@ export const surface = {
   status: 'in_progress',
   title: 'People, studios and credits',
   where: 'Person and studio pages, watched and filmography credit rails, filter and sort toolbar',
-  note: 'Person and studio pages load /api/v1/people/{source}/{id}/ and /api/v1/studios/{source}/{id}/ (the web profile views as JSON, token or session) and render the shared hero, watched, filmography and studio title rails. The filmography toolbar (sort, direction, rated, collected, adult mode, department, year, genre) re-requests the profile with those filters. Credits arrive 60 at a time; Show more under each grid asks for the next page (section + watched_page / credits_page). Loading, empty, error with retry and signed-out states are real; there is no sample content. Route params: { identity: { kind: "person" | "studio", source, personId | studioId } } (flat params are accepted too). Cast, crew, gallery and extras rails render only when a caller passes them in route params. Browser, iOS and Android runtime passes were not run.',
+  note: 'Person and studio pages load /api/v1/people/{source}/{id}/ and /api/v1/studios/{source}/{id}/ (the web profile views as JSON, token or session) and render the shared hero, watched, filmography and studio title rails. Franchise/collection identities load /api/v1/franchises|collections/{source}/{id}/ on the same screen: the shared StudioHero (name only, no artwork), a catalogue-fallback notice when IGDB is unavailable, the shared FilterBar toolbar (sort, direction, in-your-library) and the full IGDB game catalogue, tracked or not. The filmography toolbar (sort, direction, rated, collected, department, year, genre) re-requests the profile with those filters. Credits arrive 60 at a time; Show more under each grid asks for the next page (section + watched_page / credits_page; game groups send sort, direction and library_only). Loading, empty, error with retry and signed-out states are real; there is no sample content. Route params: { identity: { kind: "person" | "studio" | "franchise" | "collection", source, personId | studioId | groupId } } (flat params are accepted too). Cast, crew, gallery and extras rails render only when a caller passes them in route params. Browser, iOS and Android runtime passes were not run.',
 };
+
+// getState must return the same object every time, or the screen re-renders forever.
+const NO_TAGS = {};
+const noTagStore = { subscribe: () => () => {}, getState: () => NO_TAGS };
 
 // While the server builds play totals (talentPending), ask again this often,
 // for about two minutes, keeping the page on screen.
@@ -40,6 +49,10 @@ function openExternal(url) {
 export function identityFrom(params) {
   if (!params) return null;
   const value = params.identity ? { ...params, ...params.identity } : params;
+  if (value.kind === 'franchise' || value.kind === 'collection' || value.groupId) {
+    if (!value.source || !value.groupId) return null;
+    return { kind: value.kind === 'collection' ? 'collection' : 'franchise', source: value.source, groupId: String(value.groupId) };
+  }
   if (value.kind === 'studio' || value.studioId) {
     if (!value.source || !value.studioId) return null;
     return { kind: 'studio', source: value.source, studioId: String(value.studioId) };
@@ -66,14 +79,20 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
     // The identity is rebuilt from primitive route fields.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [params?.identity?.kind, params?.identity?.source, params?.identity?.personId,
-      params?.identity?.studioId, params?.kind, params?.source, params?.personId, params?.studioId],
+      params?.identity?.studioId, params?.identity?.groupId, params?.kind, params?.source, params?.personId, params?.studioId, params?.groupId],
   );
+  const isGameGroupIdentity = identity?.kind === 'franchise' || identity?.kind === 'collection';
+  const gameGroupKey = isGameGroupIdentity ? `${identity.kind}:${identity.source}:${identity.groupId}` : '';
   const [profile, setProfile] = useState(params?.profile || null);
   const [mode, setMode] = useState(params?.profile ? 'ready' : 'loading');
   // The provider whose missing credentials caused the error, if the server named one.
   const [errorProvider, setErrorProvider] = useState(null);
   const [error, setError] = useState('');
   const [filters, setFilters] = useState({});
+  const [gameGroupFilterState, setGameGroupFilterState] = useState({ key: '', filters: null });
+  const fallbackGameGroupFilters = useMemo(() => defaultGameGroupFilters(), []);
+  const gameGroupFilters = gameGroupFilterState.key === gameGroupKey && gameGroupFilterState.filters
+    ? gameGroupFilterState.filters : fallbackGameGroupFilters;
   const [attempt, setAttempt] = useState(0);
   const [talentPoll, setTalentPoll] = useState(0);
   const pollState = useRef({ key: '', count: 0, quiet: false });
@@ -85,6 +104,17 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
   const [lightbox, setLightbox] = useState({ visible: false, index: 0 });
   // The Add to lists sheet: model, per-list membership, pending and error state.
   const [listsSheet, setListsSheet] = useState(null);
+  // The viewer's favorite and tags on this person. The store outlives profile
+  // refreshes (play totals, filters), so an open tag sheet is not reset by them.
+  const personTagsInfo = profile?.kind === 'person' ? profile.personTags : null;
+  const tagStore = useMemo(() => {
+    if (!personTagsInfo || identity?.kind !== 'person' || !transport.tagActions) return null;
+    return createPersonTagStore(personTagsInfo, transport.tagActions(identity));
+    // Rebuilt only for another person or sign-in, never for a refresh of the same one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [transport, identity, !!personTagsInfo]);
+  useEffect(() => { tagStore?.replaceFromServer(personTagsInfo); }, [tagStore, personTagsInfo]);
+  const tagState = usePersonTags(tagStore || noTagStore);
 
   useEffect(() => {
     if (params?.profile) {
@@ -94,7 +124,7 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
     }
     if (!identity) {
       setMode('error');
-      setError('This link does not identify a person or studio.');
+      setError('This link does not identify a person, studio, franchise or series.');
       return undefined;
     }
     let active = true;
@@ -108,7 +138,9 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
     setErrorProvider(null);
     const request = identity.kind === 'studio'
       ? transport.loadStudio(identity)
-      : transport.loadPerson({ ...identity, filters });
+      : identity.kind === 'franchise' || identity.kind === 'collection'
+        ? transport.loadGameGroup({ ...identity, filters: gameGroupFilters })
+        : transport.loadPerson({ ...identity, filters });
     Promise.resolve(request).then(data => {
       if (!active) return;
       setProfile(current => (quiet ? keepLoadedCredits(current, data) : data));
@@ -122,13 +154,13 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
       setErrorProvider(requestError?.provider || null);
     });
     return () => { active = false; };
-  }, [transport, identity, filters, attempt, talentPoll, params?.profile]);
+  }, [transport, identity, filters, gameGroupFilters, attempt, talentPoll, params?.profile]);
 
   // The server builds play totals in the background on a first visit and says
   // so with talentPending. Ask again a few seconds apart, for about two minutes.
   // talentPoll re-arms the next try as soon as one fires, so a failed quiet
   // request (profile unchanged) still gets its next bounded attempt.
-  const pollKey = identity ? `${identity.kind}:${identity.source}:${identity.personId || identity.studioId}` : '';
+  const pollKey = identity ? `${identity.kind}:${identity.source}:${identity.personId || identity.studioId || identity.groupId}` : '';
   useEffect(() => {
     if (!profile?.talentPending) return undefined;
     const state = pollState.current;
@@ -144,21 +176,25 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
 
   // The next page of one credit grid, added below what is on screen.
   const loadMoreCredits = useCallback(section => {
-    const next = section === 'watched' ? profile?.watchedNextPage : profile?.filmographyNextPage;
-    if (!next || loadingMore || !identity || identity.kind !== 'person') return;
+    const isGameGroup = identity?.kind === 'franchise' || identity?.kind === 'collection';
+    const next = isGameGroup ? profile?.titlesNextPage
+      : section === 'watched' ? profile?.watchedNextPage : profile?.filmographyNextPage;
+    if (!next || loadingMore || !identity || (identity.kind !== 'person' && !isGameGroup)) return;
     const generation = loadGeneration.current;
     setLoadingMore(section);
-    Promise.resolve(transport.loadPerson({ ...identity, filters, page: { section, page: next } }))
+    Promise.resolve(isGameGroup
+      ? transport.loadGameGroup({ ...identity, filters: gameGroupFilters, page: next })
+      : transport.loadPerson({ ...identity, filters, page: { section, page: next } }))
       .then(data => {
         if (generation !== loadGeneration.current) return;
-        setProfile(current => appendCreditPage(current, data, section));
+        setProfile(current => (isGameGroup ? appendTitlesPage(current, data) : appendCreditPage(current, data, section)));
       })
       // The button stays, so the viewer can try again.
       .catch(() => {})
       .finally(() => {
         if (generation === loadGeneration.current) setLoadingMore('');
       });
-  }, [profile, loadingMore, identity, transport, filters]);
+  }, [profile, loadingMore, identity, transport, filters, gameGroupFilters]);
 
   const openCredit = useCallback(entry => {
     navigate?.('Detail', {
@@ -201,7 +237,7 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
   const common = {
     palette: { ...palette, accentContrast: palette.onAccentStrong, placeholder: palette.surfaceStrong },
     gallery,
-    galleryTitle: params?.galleryTitle || profile?.person?.name || profile?.studio?.name || '',
+    galleryTitle: params?.galleryTitle || profile?.person?.name || profile?.studio?.name || profile?.entity?.name || '',
     gameLengths: extras.gameLengths,
     youtubeWatch: extras.youtubeWatch,
     reading: extras.reading,
@@ -263,6 +299,8 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
       labels={labels}
       watched={data.watched || []}
       filmography={data.filmography || []}
+      personalMedia={data.personalMedia || []}
+      onOpenPersonalMedia={item => navigate?.('Detail', { href: item.href })}
       watchedTotal={data.watchedTotal}
       filmographyTotal={data.filmographyTotal}
       loadingMore={loadingMore}
@@ -282,6 +320,10 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
         : undefined}
       // Only a stored person can be saved on a list; the server sends the popup spec for those.
       onAddToLists={data.listsModal ? openLists : undefined}
+      personTags={tagStore ? tagState : null}
+      onToggleFavorite={tagStore ? favorited => tagStore.setFavorite(favorited) : undefined}
+      onOpenTags={tagStore ? () => tagStore.open() : undefined}
+      onOpenTag={entry => navigate?.('TagPeople', { tagId: entry.tagId })}
       onOpenPerson={openPerson} />;
   }
 
@@ -302,26 +344,63 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
       onOpenWebsite={openExternal} />;
   }
 
+  // A franchise/series rides the studio hero: it is a named entity with a
+  // grid of games, and no provider logo, so the hero shows the name alone.
+  function gameGroupPage(data) {
+    const labels = data.labels || {};
+    const toolbar = data.filterBar ? <FilterBar
+      variant="toolbar"
+      showClear={false}
+      filters={gameGroupFilters}
+      options={data.filterBar.options}
+      labels={data.filterBar.labels}
+      palette={common.palette}
+      onChange={intent => setGameGroupFilterState({
+        key: gameGroupKey,
+        filters: applyGameGroupFilterIntent(gameGroupFilters, intent),
+      })} /> : undefined;
+    return <PeopleView
+      {...common}
+      part="full"
+      kind="studio"
+      studio={data.entity?.hero || {}}
+      counts={data.counts}
+      labels={labels}
+      filmography={data.titles || []}
+      filmographyTotal={data.titlesTotal}
+      creditsTitle={data.entity?.hero?.mediaLabel || labels.games || 'Games'}
+      creditsSummary={data.resultsLabel || data.counts?.[0]?.label}
+      sourcePlacement="facts"
+      showBiography={false}
+      hideArtwork
+      notice={data.catalogueAvailable === false ? labels.catalogueUnavailable || '' : ''}
+      toolbar={toolbar}
+      loadingMore={loadingMore}
+      onLoadMoreFilmography={data.titlesNextPage ? () => loadMoreCredits('filmography') : undefined}
+      onOpenWebsite={openExternal} />;
+  }
+
   // Detail passes gallery and medium extras alone when it opens the extras view.
   const extrasOnly = params?.kind === 'extras' && !identity;
 
   return <Screen chrome={false} contentStyle={pageTop}>
     {mode === 'loading' && !extrasOnly ? <Section title="Loading profile…">
       <Text accessibilityLiveRegion="polite" style={[styles.statusText, { color: palette.textSecondary }]}>
-        Loading the person or studio profile from your server.
+        Loading the profile from your server.
       </Text>
     </Section> : null}
     {mode === 'error' && !extrasOnly ? <Section title="The profile could not be loaded.">
       <View style={styles.errorStack}>
         <Text accessibilityLiveRegion="polite" style={[styles.statusText, { color: palette.textSecondary }]}>{error}</Text>
-        {errorProvider ? <Button label={`Open ${errorProvider.label} settings`} palette={palette}
+        {errorProvider ? <Button label={`Open ${errorProvider.label} settings`}
           onPress={() => navigate?.('ProviderDetail', { slug: errorProvider.slug, label: errorProvider.label, tab: 'connection' })} /> : null}
-        {identity ? <Button label="Try again" tone="surface" palette={palette}
+        {identity ? <Button label="Try again" tone="surface"
           onPress={() => setAttempt(current => current + 1)} /> : null}
       </View>
     </Section> : null}
     {live && profile.kind === 'person' ? personPage(profile) : null}
     {live && profile.kind === 'studio' ? studioPage(profile) : null}
+    {live && (profile.kind === 'franchise' || profile.kind === 'collection') ? gameGroupPage(profile) : null}
     {extrasOnly ? <PeopleView {...common} part="extras" labels={params?.labels} /> : null}
     <AdaptivePresentationSheet isPresented={!!listsSheet} onDismiss={() => setListsSheet(null)}
       onClose={() => setListsSheet(null)} title="Lists" titleColor={palette.text} containerColor={palette.sidebar}>
@@ -344,6 +423,15 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
         }}
         onClose={() => setListsSheet(null)}
         onToggle={toggleListMembership} /> : null}
+    </AdaptivePresentationSheet>
+    <AdaptivePresentationSheet isPresented={!!tagStore && !!tagState.open} onDismiss={() => tagStore?.close()}
+      onClose={() => tagStore?.close()} title="Tags" titleColor={palette.text} containerColor={palette.sidebar}>
+      {tagStore ? <TagAssignmentDialog embedded plain showClose={false} target="person"
+        tags={tagState.tags} palette={palette} busy={tagState.busy} error={tagState.error}
+        onToggle={tag => tagStore.setTag(tag)}
+        onCreate={name => tagStore.createTag(name)}
+        onDelete={tag => tagStore.deleteTag(tag)}
+        onClose={() => tagStore.close()} /> : null}
     </AdaptivePresentationSheet>
     <LightboxDialog visible={lightbox.visible} items={gallery} index={lightbox.index}
       palette={palette}

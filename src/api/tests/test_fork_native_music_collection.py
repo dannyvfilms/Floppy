@@ -20,6 +20,7 @@ from app.models import (
     Sources,
     Tag,
 )
+from app.services import podcast_plays
 
 from .base import FloppyApiTestCase
 from .test_fork_music import MusicApiTestCase
@@ -230,6 +231,11 @@ class ManualPodcastEpisodeTests(FloppyApiTestCase):
             headers=self.auth_headers,
         )
         self.assertEqual(len(listed.json()["results"]), 1)
+        play, _ = podcast_plays.create_play(
+            self.user1,
+            self.show,
+            episode=PodcastEpisode.objects.get(pk=episode_id),
+        )
         deleted = self.call_api(
             "delete",
             "api_podcast_episode_detail",
@@ -238,6 +244,8 @@ class ManualPodcastEpisodeTests(FloppyApiTestCase):
         )
         self.assertEqual(deleted.status_code, HTTP.NO_CONTENT)
         self.assertFalse(PodcastEpisode.objects.filter(id=episode_id).exists())
+        play.refresh_from_db()
+        self.assertIsNone(play.podcast.episode_id)
 
     def test_missing_title_is_rejected(self):
         """The form rejects an episode without a title."""
@@ -329,6 +337,30 @@ class CollectionAndTagPayloadTests(FloppyApiTestCase):
         self.assertEqual(listed.json()["groups"][0]["fields"][0]["label"], "Grade")
         self.assertEqual([option["value"] for option in listed.json()["media_types"]], MediaTypes.values)
         self.assertTrue(listed.json()["field_types"])
+
+    def test_fields_payload_carries_known_game_platforms(self):
+        """The Custom platform list is the caller's known platforms only."""
+        game = Item.objects.create(
+            media_id="game-platforms",
+            source=Sources.IGDB.value,
+            media_type=MediaTypes.GAME.value,
+            title="Metal Slug 6",
+            image="http://example.com/game.jpg",
+            platforms=["Dreamcast"],
+        )
+        CollectionEntry.objects.create(
+            user=self.user1, item=game, resolution="NES"
+        )
+        CollectionEntry.objects.create(
+            user=self.user2, item=game, resolution="Atari 2600"
+        )
+        listed = self.call_api("get", "api_collection_fields", headers=self.auth_headers)
+        self.assertEqual(listed.status_code, HTTP.OK)
+        platforms = listed.json()["game_platforms"]
+        self.assertIn("Dreamcast", platforms)
+        self.assertIn("NES", platforms)
+        self.assertIn("PlayStation 5", platforms)
+        self.assertNotIn("Atari 2600", platforms)
 
     def test_default_token_cannot_delete_collection_field_schema(self):
         """Replacing a schema needs user:write; denied writes preserve all data."""

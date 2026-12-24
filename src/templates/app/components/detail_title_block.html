@@ -8,7 +8,7 @@
   <div class="mb-1 text-center md:text-start">
     <div class="inline-flex items-center gap-2 md:flex md:gap-2">
       <h1 class="text-3xl font-bold cursor-pointer hover:text-indigo-500 transition-colors duration-200">
-        <a href="{% url 'media_details' source=media.source media_type=parent_media_type|default:MediaTypes.TV.value media_id=media.media_id title=media.title|slug %}">{{ media|display_title:user }}</a>
+        <a href="{{ carousel_logo_url }}">{{ media|display_title:user }}</a>
       </h1>
       {% if media.season_alternative_title %}
         <div class="relative shrink-0" x-data="{ tooltipOpen: false }">
@@ -39,23 +39,14 @@
     </div>
   </div>
 
-  <div class="mb-3 flex flex-col items-center justify-between gap-y-4 md:mb-1 md:flex-row md:gap-y-0">
+  <div class="detail-season-switcher mb-3 flex flex-col items-center justify-between gap-y-4 md:mb-1 md:flex-row md:gap-y-0">
     <div class="w-full">
       <div class="relative flex flex-col gap-y-4 md:flex-row md:gap-y-0 items-center justify-between mb-1"
-           x-data="{ open: false }"
-           @click.away="open = false"
-           @keydown.escape.window="open = false">
+           x-data>
         <div class="w-full text-center md:w-auto md:text-start">
-          <div class="flex flex-col items-center md:hidden">
-            <button type="button"
-                    aria-haspopup="listbox"
-                    aria-label="{% translate "Select season" %}"
-                    :aria-expanded="open.toString()"
-                    @click="open = !open"
-                    class="inline-flex items-center gap-1 text-sm font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer">
-              <span>{{ media.season_header_title|default:media.title }}</span>
-              <span class="h-4 w-4" :class="{ 'rotate-180': open }">{% include "app/icons/chevron-down.svg" with classes="w-full h-full" %}</span>
-            </button>
+          <div class="detail-season-line flex min-w-0 max-w-full items-center justify-center whitespace-nowrap md:hidden">
+            {% include "app/components/detail_season_picker.html" %}
+            {% if not public_view|default:False and current_instance %}<span class="detail-season-progress-leading-separator mx-2 text-gray-600">•</span>{% endif %}
           {% if not public_view|default:False and current_instance %}
             <button type="button"
                     aria-haspopup="dialog"
@@ -84,17 +75,8 @@
             </button>
           {% endif %}
           </div>
-          <div class="hidden flex-wrap items-center justify-start gap-y-1 text-center text-sm font-medium text-[var(--color-text-muted)] md:flex md:text-start">
-            <button type="button"
-                    aria-haspopup="listbox"
-                    aria-label="{% translate "Select season" %}"
-                    :aria-expanded="open.toString()"
-                    @click="open = !open"
-                    class="inline-flex items-center gap-1 text-sm font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer">
-              <span>{{ media.season_header_title|default:media.title }}</span>
-              <span class="h-4 w-4" :class="{ 'rotate-180': open }">{% include "app/icons/chevron-down.svg" with classes="w-full h-full" %}</span>
-              <span class="ms-1.5 inline-flex shrink-0 opacity-70 group-hover:opacity-100" aria-hidden="true">{% include "app/icons/history.svg" with classes="w-3.5 h-3.5" %}</span>
-            </button>
+          <div class="hidden min-w-0 max-w-full flex-nowrap items-center justify-start whitespace-nowrap text-center text-sm font-medium text-[var(--color-text-muted)] md:flex md:text-start">
+            {% include "app/components/detail_season_picker.html" %}
             {% if not public_view|default:False and current_instance %}
                 <span class="detail-season-progress-leading-separator mx-2 text-gray-600">•</span>
                 <button type="button"
@@ -111,7 +93,7 @@
                   </span>
                   {% if current_instance.start_date or current_instance.end_date %}
                     <span class="detail-season-progress-date-separator mx-2 text-gray-600">•</span>
-                    <span class="text-sm font-medium text-[var(--color-text-muted)]">
+                    <span class="truncate text-sm font-medium text-[var(--color-text-muted)]">
                       {% if current_instance.start_date and current_instance.end_date %}
                         {{ current_instance.start_date|datetime_format:user }} - {{ current_instance.end_date|datetime_format:user }}
                       {% elif current_instance.start_date %}
@@ -139,33 +121,6 @@
                hx-swap="none"></div>
         {% endif %}
 
-        <div x-show="open"
-             x-transition:enter="transition ease-out duration-200"
-             x-transition:enter-start="opacity-0 transform scale-95"
-             x-transition:enter-end="opacity-100 transform scale-100"
-             x-transition:leave="transition ease-in duration-150"
-             x-transition:leave-start="opacity-100 transform scale-100"
-             x-transition:leave-end="opacity-0 transform scale-95"
-             class="absolute left-0 top-full mt-2 w-64 bg-[var(--color-surface)] rounded-md shadow-lg overflow-hidden z-10">
-            <div class="max-h-[300px] overflow-y-auto">
-              {% for tv_season in tv.related.seasons %}
-                <a href="{% if parent_media_type == MediaTypes.ANIME.value %}{% url 'anime_season_details' source=media.source media_id=media.media_id title=media.title|slug season_number=tv_season.season_number %}{% else %}{% url 'season_details' source=media.source media_id=media.media_id title=media.title|slug season_number=tv_season.season_number %}{% endif %}"
-                   hx-boost="true"
-                   class="w-full px-4 py-3 flex items-center space-x-3 hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors duration-200 cursor-pointer {% if tv_season.season_number == media.season_number %}bg-[var(--color-surface-muted)]{% endif %}">
-                  <div class="w-8 h-8 rounded-full flex items-center justify-center bg-indigo-600 text-white">
-                    {{ tv_season.season_number }}
-                  </div>
-                  <div class="flex-1 text-left">
-                    <div class="text-sm font-medium">{{ tv_season.season_title|default:tv_season.title }}</div>
-                    <div class="text-xs text-[var(--color-text-muted)]">
-                      {% if tv_season.max_progress|safe_count %}{% blocktranslate trimmed with value_1=tv_season.max_progress|safe_count count count=tv_season.max_progress|safe_count %}{{ value_1 }} Episode{% plural %}{{ value_1 }} Episodes{% endblocktranslate %}{% else %}{% translate "? episodes" %}{% endif %}
-                      {% if tv_season.first_air_date %}• {{ tv_season.first_air_date|user_date_format:user }}{% endif %}
-                    </div>
-                  </div>
-                </a>
-              {% endfor %}
-            </div>
-        </div>
       </div>
     </div>
   </div>

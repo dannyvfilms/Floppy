@@ -90,7 +90,7 @@ recheck account activity before processing.
    reachable by every scoped token.
 2. `ANY_SCOPE` means any valid token passes. It is for endpoints that carry no
    user data of their own, or that a client needs before it knows its grants
-   (health, info, task status, ListenBrainz token validation).
+   (health, info, capabilities, task status, ListenBrainz token validation).
 3. `NEVER` refuses ordinary scoped tokens, including `"*"`. Sessions, legacy
    account tokens and the Floppy app's full-access token pass.
 4. `SESSION_ONLY` requires `SessionAuthentication`, before any token bypass.
@@ -106,6 +106,13 @@ recheck account activity before processing.
 for anonymous readers. Authenticated requests also receive only that viewer's
 tracking row and require `watchlist:read`; `?public_view=1` suppresses personal
 state and action capabilities even when the request is authenticated.
+
+`GET /api/v1/capabilities/` lets any valid token discover the API contract
+version, the reviewed operations, writable fields per media type and record kind,
+and the import modes each service actually executes. It is a hint about server
+support, not an authorization grant: every endpoint still enforces its own scope,
+account state and item ownership. A missing capability means the server does not
+support it; it never means the caller's request was temporarily denied.
 
 `ScopeMapCoverageTests` fails the build when a routed view or method is missing
 from the map, when a map entry no longer matches a route, or when a mapped scope
@@ -231,12 +238,27 @@ Every routed fork view is listed, generated from the URL resolver and
 additionally requires a session for password/authenticator/recovery actions and
 omits pending credentials for bearer reads. Provider detail responses omit
 protected guide/copy URLs for bearer credentials without denying configuration.
+The IGDB game-group reads (`/franchises/{source}/{group_id}/`,
+`/franchises/{source}/{group_id}/games/`, and the `collections` twins) return
+one provider entity plus a page of its games — tracked and untracked alike,
+with the viewer's card state on tracked rows. Query params: `page` (default 1),
+`limit` (default 60, max 200), `sort` (`release_asc` default, `release_desc`,
+`title`, `title_desc`), and `library_only=true` to keep only tracked games.
+Responses carry `entity` (kind/source/id/name/slug/source_url, catalogue and
+library counts), localized `labels`, the shared `filterBar` state/options,
+`pagination`, and credit-shaped `results` with shared media cards. Unknown
+groups are 404, bad params 400, and an unconfigured/unavailable IGDB is 502
+naming the provider and its settings path. Reads never write trackers.
 
 | Path | Methods | Scope |
 |---|---|---|
 | `/api/v1/admin/users/` | GET POST | GET NEVER; POST SESSION_ONLY |
 | `/api/v1/admin/users/{user_id}/` | DELETE PATCH | DELETE NEVER; PATCH SESSION_ONLY |
 | `/api/v1/admin/users/{user_id}/password/` | POST | SESSION_ONLY |
+| `/api/v1/associations/candidates/` | GET | `watchlist:read` |
+| `/api/v1/associations/media/{media_type}/{source}/{media_id}/` | GET POST | GET `watchlist:read`; POST `watchlist:write` |
+| `/api/v1/associations/media/{media_type}/{source}/{media_id}/{association_id}/` | DELETE | `watchlist:write` |
+| `/api/v1/associations/personal/` | GET | `watchlist:read` |
 | `/api/v1/calendar/links/` | GET | SESSION_ONLY |
 | `/api/v1/calendar/statuses/` | GET | `catalog:read` |
 | `/api/v1/collection/` | GET POST | GET `watchlist:read`; POST `watchlist:write` |
@@ -244,6 +266,8 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/collection/seasons/{season_item_id}/` | DELETE | `watchlist:write` |
 | `/api/v1/collection/status/{item_id}/` | GET | `watchlist:read` |
 | `/api/v1/collection/{entry_id}/` | DELETE GET PATCH | DELETE `watchlist:write`; GET `watchlist:read`; PATCH `watchlist:write` |
+| `/api/v1/collections/{source}/{group_id}/` | GET | `catalog:read` |
+| `/api/v1/collections/{source}/{group_id}/games/` | GET | `catalog:read` |
 | `/api/v1/connections/` | GET | NEVER |
 | `/api/v1/connections/device/` | GET POST | GET NEVER; POST SESSION_ONLY |
 | `/api/v1/connections/{binding_id}/direction/` | POST | NEVER |
@@ -260,6 +284,14 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/exports/backup-status/` | GET | NEVER |
 | `/api/v1/exports/history/` | GET | `exports:read` |
 | `/api/v1/exports/schedules/` | DELETE GET POST | DELETE NEVER; GET `exports:read`; POST NEVER |
+| `/api/v1/floppy/{kind}/{public_id}/` | GET | `watchlist:read` |
+| `/api/v1/floppy/{kind}/{public_id}/fields/{field}/` | DELETE PUT | `metadata:write` |
+| `/api/v1/floppy/{kind}/{public_id}/link/` | POST | `metadata:write` |
+| `/api/v1/floppy/{kind}/{public_id}/unlink/` | POST | `metadata:write` |
+| `/api/v1/floppy/{kind}/{public_id}/watch/` | POST | `watchlist:write` |
+| `/api/v1/floppy/{kind}/{public_id}/watch/{play_type}/{play_id}/` | DELETE PATCH | `watchlist:write` |
+| `/api/v1/franchises/{source}/{group_id}/` | GET | `catalog:read` |
+| `/api/v1/franchises/{source}/{group_id}/games/` | GET | `catalog:read` |
 | `/api/v1/history/` | GET | `watchlist:read` |
 | `/api/v1/history/days/{day_key}/` | GET | `watchlist:read` |
 | `/api/v1/history/entries/{media_type}/{instance_id}/` | DELETE PATCH | `watchlist:write` |
@@ -276,6 +308,7 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/imports/{service}/` | POST | `imports:write` |
 | `/api/v1/library/activity/` | GET | `watchlist:read` |
 | `/api/v1/library/bulk/collection/` | POST | `watchlist:write` |
+| `/api/v1/library/bulk/delete/` | POST | `watchlist:write` |
 | `/api/v1/library/bulk/plays/` | POST | `watchlist:write` |
 | `/api/v1/library/bulk/plays/{operation_id}/` | GET | `watchlist:read` |
 | `/api/v1/library/bulk/status/` | POST | `watchlist:write` |
@@ -303,6 +336,7 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/lists/{list_id}/smart-rules/` | GET PUT | GET `lists:read`; PUT `lists:write` |
 | `/api/v1/lists/{list_id}/smart-rules/options/` | GET | `lists:read` |
 | `/api/v1/lists/{list_id}/smart-sync/` | POST | `lists:write` |
+| `/api/v1/lists/{list_id}/sort-default/` | GET PUT DELETE | GET `lists:read`; PUT/DELETE `lists:write` |
 | `/api/v1/lists/{list_id}/tiers/` | GET PUT | GET `lists:read`; PUT `lists:write` |
 | `/api/v1/lists/{list_id}/tiers/fill/` | POST | `lists:write` |
 | `/api/v1/lists/{list_id}/tiers/fill/undo/` | POST | `lists:write` |
@@ -325,6 +359,7 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/media/{media_type}/{source}/{media_id}/progress/` | POST | `progress:write` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/provider-preference/` | GET PUT | GET `metadata:read`; PUT `metadata:write` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/request/` | GET POST | GET `catalog:read`; POST `catalog:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/rewatch/` | GET POST | GET `watchlist:read`; POST `watchlist:write` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/scores/` | GET | `watchlist:read` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/state/` | GET | `watchlist:read` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/tags/` | GET PUT | GET `watchlist:read`; PUT `watchlist:write` |
@@ -340,6 +375,7 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/metadata/` | GET | `metadata:read` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/progress-card/` | GET | `watchlist:read` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/progress/` | POST | `progress:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/rewatch/` | GET POST | GET `watchlist:read`; POST `watchlist:write` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/scores/` | GET | `watchlist:read` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/state/` | GET | `watchlist:read` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/{episode_number}/activity-timeline/` | GET | `watchlist:read` |
@@ -375,7 +411,6 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/music/tracks/{track_id}/notes/` | PATCH | `music:write` |
 | `/api/v1/music/tracks/{track_id}/plays/` | GET | `music:read` |
 | `/api/v1/music/tracks/{track_id}/plays/{history_id}/` | DELETE | `music:write` |
-| `/api/v1/people/search/` | GET | `catalog:read` |
 | `/api/v1/people/{source}/{person_id}/` | GET | `catalog:read` |
 | `/api/v1/playback/home-cards/` | GET POST | NEVER |
 | `/api/v1/playback/now-playing/` | GET | `progress:read` |
@@ -409,6 +444,7 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/providers/{slug}/test/` | POST | NEVER |
 | `/api/v1/recommendations/` | GET | `catalog:read` |
 | `/api/v1/scrobble/` | POST | `scrobble:write` |
+| `/api/v1/scrobble/completions/v1/` | GET, POST | `scrobble:write` |
 | `/api/v1/search/manual-entry/` | GET POST | GET `catalog:read`; POST NEVER |
 | `/api/v1/search/music/create/` | POST | `music:write` |
 | `/api/v1/search/parents/` | GET | `catalog:read` |
@@ -416,9 +452,11 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/search/sources/` | GET | `catalog:read` |
 | `/api/v1/search/suggestions/` | GET | `catalog:read` |
 | `/api/v1/search/type/` | PUT | `catalog:write` |
+| `/api/v1/statistics/export/` | GET | `statistics:read` |
 | `/api/v1/statistics/featured-person/` | POST | `statistics:write` |
 | `/api/v1/statistics/overview/` | GET | `statistics:read` |
 | `/api/v1/statistics/preferences/` | GET PATCH | GET `statistics:read`; PATCH `statistics:write` |
+| `/api/v1/statistics/refresh/` | GET | `statistics:read` |
 | `/api/v1/statistics/refresh/` | POST | `statistics:write` |
 | `/api/v1/statistics/talent/` | GET | `statistics:read` |
 | `/api/v1/studios/{source}/{studio_id}/` | GET | `catalog:read` |
@@ -451,6 +489,7 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/user/home-screen/lists/` | GET | `user:read` |
 | `/api/v1/user/import-settings/` | GET PUT | GET `user:read`; PUT `user:write` |
 | `/api/v1/user/library-maintenance/` | GET POST | GET `user:read`; POST NEVER |
+| `/api/v1/user/metadata-preferences/` | GET PATCH | GET `user:read`; PATCH `user:write` |
 | `/api/v1/user/navigation/` | GET | `user:read` |
 | `/api/v1/user/notifications/` | GET PATCH | GET `user:read`; PATCH `user:write` |
 | `/api/v1/user/notifications/exclusions/` | DELETE GET POST | DELETE `user:write`; GET `user:read`; POST `user:write` |
@@ -468,7 +507,9 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/user/token/regenerate/` | POST | SESSION_ONLY |
 | `/api/v1/user/tokens/` | GET POST | GET NEVER; POST SESSION_ONLY |
 | `/api/v1/user/tokens/{token_id}/` | DELETE | NEVER |
-| `/api/v1/videos/{source}/{media_id}/game/` | DELETE GET PUT | DELETE `watchlist:write`; GET `watchlist:read`; PUT `watchlist:write` |
+| `/api/v1/videos/{source}/{media_id}/associations/` | GET POST | GET `watchlist:read`; POST `watchlist:write` |
+| `/api/v1/videos/{source}/{media_id}/associations/{association_id}/` | DELETE | `watchlist:write` |
+| `/api/v1/videos/{source}/{media_id}/game/` | DELETE GET PATCH PUT | DELETE `watchlist:write`; GET `watchlist:read`; PATCH `watchlist:write`; PUT `watchlist:write` |
 | `/api/v1/videos/{source}/{media_id}/plays/` | GET POST | GET `watchlist:read`; POST `watchlist:write` |
 | `/api/v1/videos/{source}/{media_id}/plays/{external_id}/` | DELETE | `watchlist:write` |
 
@@ -482,3 +523,19 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 
 If no existing scope fits, add one to `SCOPE_DESCRIPTIONS` and document it here.
 Do not reach for `ANY_SCOPE` to avoid the decision.
+
+### Permanent movie, show, season and episode addresses
+
+Video detail and stored metadata responses include `field_selection` entries with the displayed value, origin, provider and language. A value from a related source can also include its typed Floppy address. `metadata_active_fields` lists the fields to apply over legacy presentation. `provider_ratings` keeps each visible provider's score, scale and vote count together. Public views use public defaults.
+
+Read or PATCH `/api/v1/user/metadata-preferences/` to manage `default_order`, individual `field_orders` and `rating_visibility`. Each submitted field order replaces that field's priority list. An empty list restores the default. The preference and provider keys appear in the verified OpenAPI schema. A viewer with `metadata:write` and an owned record can PUT a single `value` at the supplied `metadata_field_url_template`. An empty string explicitly displays a blank. DELETE the same URL to restore the normal selection. Both operations return the updated private projection.
+
+The existing item metadata PATCH also saves supported display fields privately for an ordinary video catalog record. Manual Items and the viewer's explicit Custom provider retain their shared editing behavior. An archived Floppy address retains its original source label and the viewer's existing overrides. Its owner can clear an existing override while the address remains visible. New overrides require a live, owned Item.
+
+The typed resource is `/api/v1/floppy/{kind}/{uuid}/`. It reads the saved Item and cached provider data without contacting a catalog. Stored public shows and seasons retain the published children in their own library and episode order. Public reads see only public catalogue metadata or an exact item in the supplied public list. A signed-in read uses `watchlist:read`. Detail responses include the original bookmark, the viewer's permitted relationship and edition choices, and action URLs. Links and controls are filtered by both account and token authority. An unavailable source retains its original title and address.
+
+The `link/` and `unlink/` operations require `metadata:write`. Both endpoints of a personal correction must be in the viewer's own records or lists. A shared decision also requires the Django permission `app.manage_floppy_catalog`. Supply the other Floppy UUID in `target`, a `relationship` of `title`, `edition`, `version` or `part`, and a `scope` of `personal` or `shared`. Parts are directional, from the package to its part. An edition link identifies selectable alternatives. A version link states that two provider records refer to the same edition.
+
+Use `relationship: source`, `scope: personal` and an integer `source_reference_id` in place of `target` to attach or detach an imported server record. The caller must own that reference. A detach must name its original or current authorized title.
+
+Use `watchlist:write` and POST `watch/` for an individual movie or episode. Supply `operation_id` to retry the same watch and `played_at` to set its date. An ambiguous edition returns HTTP 409 with `code: edition_required`. Resubmit with an available edition UUID. The play retains its original Floppy address through a later split. PATCH or DELETE the returned `play_url` to change that instance's date or remove it. Its address qualifies the integer play ID with the storage type (`movieplay`, `episode` or `anime`). Each request checks the original viewer's entitlement to the play. Show and season reads can publish the permanent addresses of individually available children.

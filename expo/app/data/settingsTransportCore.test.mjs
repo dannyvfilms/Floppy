@@ -116,6 +116,8 @@ test('cards payload maps profiles and wraps them for saving', () => {
 
 test('home screen payload drops server svg and saves chip settings', () => {
   const mapped = homeFromPayload({
+    rows: [{ media_type: 'movie', row_type: 'library_query' }, { media_type: 'tv', row_type: 'up_next' }],
+    media_types: [{ media_type: 'movie', icon_svg: '<svg/>', media_type_chip_color: '#111111' }],
     sections: [{ media_type: 'movie', icon_svg: '<svg/>', rows: [] }],
     show_media_type_headers: true,
     media_type_chips_enabled: true,
@@ -123,9 +125,24 @@ test('home screen payload drops server svg and saves chip settings', () => {
     media_type_chip_styles: [{ value: 'soft', label: 'Soft' }],
   });
   assert.equal('icon_svg' in mapped.sections[0], false);
+  assert.equal('icon_svg' in mapped.mediaTypes[0], false);
+  assert.deepEqual(mapped.rows.map(row => row.media_type), ['movie', 'tv']);
   const body = homeBody(mapped.values);
+  assert.deepEqual(body.rows.map(row => row.media_type), ['movie', 'tv']);
+  assert.deepEqual(body.media_types, [{ media_type: 'movie', media_type_chip_color: '#111111' }]);
   assert.equal(body.show_media_type_headers, true);
   assert.equal(body.media_type_chip_style, 'soft');
+});
+
+test('home screen payload without rows flattens legacy sections in order', () => {
+  const mapped = homeFromPayload({
+    sections: [
+      { media_type: 'tv', rows: [{ row_type: 'up_next' }] },
+      { media_type: 'movie', rows: [{ row_type: 'library_query' }] },
+    ],
+  });
+  assert.deepEqual(mapped.rows.map(row => row.media_type), ['tv', 'movie']);
+  assert.deepEqual(mapped.mediaTypes.map(entry => entry.media_type), ['tv', 'movie']);
 });
 
 test('schedules map labels and format empty dates safely', () => {

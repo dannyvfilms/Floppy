@@ -230,7 +230,7 @@
        x-init="{% if import_slug == 'plex' %}initPlexStatus();{% endif %} const deepLinkSlug = new URLSearchParams(window.location.search).get('open'); if (deepLinkSlug) { openModal(deepLinkSlug); }">
 
     {% if provider_tab == 'import' %}
-      <h3 class="text-lg font-semibold">{% translate "Import settings" %}</h3>
+      <h3 class="sr-only">{% translate "Import settings" %}</h3>
       <div class="ui-card-grid ui-card-grid-start">
     {% endif %}
     {% if provider_tab != 'connection' %}
@@ -239,20 +239,22 @@
       <div data-import-preferences-root data-props-id="import-preferences-props">
     {% endif %}
     {# Import settings #}
-    {% if provider_tab == 'import' and import_slug in 'radarr,sonarr,mylar,kapowarr,stremio,audiobookshelf,kavita,komga,storyteller,pocketcasts,gpodder,lastfm,koito,psn' %}
+    {% if provider_tab == 'import' and import_slug in 'radarr,sonarr,mylar,kapowarr,stremio,audiobookshelf,kavita,komga,bookorbit,storyteller,pocketcasts,gpodder,lastfm,koito,psn,tautulli' or provider_tab == 'import' and import_slug == 'youtube' and youtube_account %}
     {% translate "Import preferences" as preferences_title %}
     {% translate "Read only" as access_label %}
     {% settings_card title=preferences_title tone="warning" badge=access_label %}
-      <div><h3 class="text-sm text-[var(--color-text-muted)]">{% translate "Import frequency" %}</h3><p>
+      <div class="ui-field"><label>{% translate "Import mode" %}</label><select disabled><option>{% if import_slug == 'kavita' or import_slug == 'komga' or import_slug == 'bookorbit' or import_slug == 'audiobookshelf' %}{% translate "Sync reading progress" %}{% elif import_slug == 'radarr' or import_slug == 'sonarr' or import_slug == 'mylar' or import_slug == 'kapowarr' %}{% translate "Sync owned collection" %}{% else %}{% translate "Only sync new items" %}{% endif %}</option></select></div>
+      <div class="ui-field"><label>{% translate "Import frequency" %}</label><select disabled><option>
         {% if import_slug == 'kavita' %}{% if kavita_account %}{% blocktranslate with minutes=kavita_account.sync_interval_minutes %}Every {{ minutes }} minutes{% endblocktranslate %}{% else %}{% translate "Choose when connecting" %}{% endif %}
         {% elif import_slug == 'komga' %}{% if komga_account %}{% blocktranslate with minutes=komga_account.sync_interval_minutes %}Every {{ minutes }} minutes{% endblocktranslate %}{% else %}{% translate "Choose when connecting" %}{% endif %}
+        {% elif import_slug == 'bookorbit' %}{% if bookorbit_account %}{% blocktranslate with minutes=bookorbit_account.sync_interval_minutes %}Every {{ minutes }} minutes{% endblocktranslate %}{% else %}{% translate "Choose when connecting" %}{% endif %}
         {% elif import_slug == 'audiobookshelf' %}{% blocktranslate with minutes=audiobookshelf_poll_interval %}Every {{ minutes }} minutes{% endblocktranslate %}
         {% elif import_slug == 'lastfm' %}{% blocktranslate with minutes=lastfm_poll_interval %}Every {{ minutes }} minutes{% endblocktranslate %}
-        {% elif import_slug == 'koito' %}{% translate "Every 15 minutes" %}
+        {% elif import_slug == 'koito' or import_slug == 'youtube' %}{% translate "Every 15 minutes" %}
+        {% elif import_slug == 'tautulli' %}{% translate "Every hour" %}
         {% elif import_slug == 'psn' %}{% translate "Every 3 hours" %}
-        {% else %}{% translate "Every 2 hours" %}{% endif %}</p></div>
-      <div><h3 class="text-sm text-[var(--color-text-muted)]">{% translate "Import mode" %}</h3><p>{% if import_slug == 'kavita' or import_slug == 'komga' or import_slug == 'audiobookshelf' %}{% translate "Sync reading progress" %}{% elif import_slug == 'radarr' or import_slug == 'sonarr' or import_slug == 'mylar' or import_slug == 'kapowarr' %}{% translate "Sync owned collection" %}{% else %}{% translate "Only sync new items" %}{% endif %}</p></div>
-      <p class="text-sm text-[var(--color-text-muted)]">{% if import_slug == 'pocketcasts' %}{% translate "Pocket Casts uses a fixed schedule to estimate podcast completion time and imports new items automatically." %}{% elif import_slug == 'kavita' or import_slug == 'komga' %}{% translate "The interval is chosen in Connection. This integration manages its own reading progress sync." %}{% else %}{% translate "This integration manages its own schedule and import behavior." %}{% endif %}</p>
+        {% else %}{% translate "Every 2 hours" %}{% endif %}</option></select></div>
+      <p class="text-sm text-[var(--color-text-muted)]">{% if import_slug == 'pocketcasts' %}{% translate "Pocket Casts uses a fixed schedule to estimate podcast completion time and imports new items automatically." %}{% elif import_slug == 'kavita' or import_slug == 'komga' or import_slug == 'bookorbit' %}{% translate "The interval is chosen in Connection. This integration manages its own reading progress sync." %}{% else %}{% translate "This integration manages its own schedule and import behavior." %}{% endif %}</p>
     {% endsettings_card %}
     {% else %}
     <form hx-post="{% url 'save_import_settings' %}"
@@ -276,7 +278,7 @@
         <div class="grid grid-cols-1 {% if provider_tab != 'import' %}md:grid-cols-2{% endif %} gap-4">
           <div>
             <label class="block text-sm text-[var(--color-text-muted)] mb-2">{% translate "Import Frequency" %}</label>
-            {% if provider_tab == 'import' and import_slug in 'mangabaka,clz,yamtrack_native,hltb,playnite,grouvee,imdb,goodreads,storygraph,youtube,wetrakr,tvtime' %}
+            {% if provider_tab == 'import' and import_slug in 'clz,yamtrack_native,hltb,playnite,grouvee,imdb,goodreads,storygraph,youtube,tvtime,listenbrainz,letterboxd' %}
               <input type="hidden" name="import_frequency" x-model="importFrequency">
               <div class="relative">
                 <select disabled aria-label="{% translate 'Import Frequency' %}" class="w-full py-2 px-3 bg-[var(--color-surface)] rounded-md text-[var(--color-text)] text-sm border border-gray-600 appearance-none">
@@ -353,8 +355,8 @@
     {% if provider_tab == 'import' and import_slug != 'plex' and import_slug != 'clz' and not import_preferences.fixed %}
       <p x-cloak x-show="standardImportsDisabled()" class="text-sm text-[var(--color-text-muted)]">{% translate "This import mode is not supported by this provider." %}</p>
     {% endif %}
-    {% if provider_tab != 'import' and not provider_slug %}<button type="button" @click="openModal('{{ import_slug }}')" class="px-4 py-2 rounded-md bg-indigo-600 text-white cursor-pointer">{% if provider_tab == 'connection' %}{% translate "Open connection setup" %}{% else %}{% translate "Open import options" %}{% endif %}</button>{% endif %}
-    {% if provider_tab == 'import' and not provider.state.account_saved and import_slug in 'radarr,sonarr,mylar,kapowarr,stremio,kavita,komga,storyteller,pocketcasts,gpodder,lastfm,koito,psn' %}
+    {% if provider_tab != 'import' and not provider_slug %}<button type="button" @click="openModal('{{ import_slug }}')" class="px-4 py-2 ui-corner bg-indigo-600 text-white cursor-pointer">{% if provider_tab == 'connection' %}{% translate "Open connection setup" %}{% else %}{% translate "Open import options" %}{% endif %}</button>{% endif %}
+    {% if provider_tab == 'import' and not provider.state.account_saved and import_slug in 'radarr,sonarr,mylar,kapowarr,stremio,kavita,komga,bookorbit,storyteller,pocketcasts,gpodder,lastfm,koito,psn,tautulli' %}
       <div class="rounded-lg border border-[var(--color-surface-border)] bg-[var(--color-surface-strong)] p-4 text-sm text-[var(--color-text-muted)]">
         {% translate "Connect this provider before starting an import." %}
         <a href="{% url 'provider_detail' provider_slug %}?tab=connection" class="text-[var(--color-link)] hover:underline">{% translate "Open Connection" %}</a>
@@ -373,7 +375,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -389,7 +391,7 @@
                   {% csrf_token %}
               {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.GET.next|default:request.get_full_path }}">{% endif %}
                   <button type="submit"
-                          class="px-2 py-1 text-xs rounded bg-slate-500/10 text-slate-200 border border-slate-400/30 hover:bg-slate-500/20 transition-colors cursor-pointer">
+                          class="px-2 py-1 text-xs ui-corner bg-slate-500/10 text-slate-200 border border-slate-400/30 hover:bg-slate-500/20 transition-colors cursor-pointer">
                     {% translate "Disconnect" %}
                   </button>
                 </form>
@@ -439,7 +441,7 @@
               {% csrf_token %}
               {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.GET.next|default:request.get_full_path }}">{% endif %}
               <button type="submit"
-                      class="w-full px-4 py-2 text-sm rounded-md transition-colors cursor-pointer bg-amber-600 text-white hover:bg-amber-700">
+                      class="w-full px-4 py-2 text-sm ui-corner transition-colors cursor-pointer bg-amber-600 text-white hover:bg-amber-700">
                 {% translate "Reconnect Plex" %}
               </button>
             </form>
@@ -456,7 +458,7 @@
                 <label class="block text-sm text-[var(--color-text-secondary)] mb-2">{% translate "Libraries" %}</label>
                 <div class="relative" @click.outside="dropdownOpen = false; contentKindSubmenu = null">
                   <button type="button"
-                          class="w-full py-2 px-3 bg-[var(--color-surface)] rounded-md text-[var(--color-text)] text-sm border border-gray-600 focus:border-indigo-500 focus:outline-none focus:ring focus:ring-indigo-200 focus:ring-opacity-50 flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+                          class="w-full py-2 px-3 bg-[var(--color-surface)] ui-corner text-[var(--color-text)] text-sm border border-gray-600 focus:border-indigo-500 focus:outline-none focus:ring focus:ring-indigo-200 focus:ring-opacity-50 flex items-center gap-2 disabled:opacity-50 cursor-pointer"
                           @click="contentKindSubmenu = null; dropdownOpen = !dropdownOpen"
                           :aria-expanded="dropdownOpen"
                           :disabled="plexSubmitDisabled()">
@@ -494,7 +496,7 @@
                               </span>
                             </button>
                             <button type="button"
-                                    class="shrink-0 p-2 mr-2 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+                                    class="shrink-0 p-2 mr-2 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                                     x-show="section.is_music && isLibrarySelected(libraryKey(section))"
                                     x-cloak
                                     @click="contentKindSubmenu = libraryKey(section)"
@@ -508,7 +510,7 @@
                     <div x-show="!!contentKindSubmenu" x-cloak>
                       <div class="flex items-center gap-2 px-2 py-1 border-b border-gray-700">
                         <button type="button"
-                                class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+                                class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
                                 @click="contentKindSubmenu = null"
                                 aria-label="{% translate "Back to libraries" %}">
                           {% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}
@@ -605,7 +607,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -635,7 +637,7 @@
                     <input type="hidden" name="instance_id" value="{{ instance.pk }}">
                     <button type="submit"
                             title="{% translate "Sync Now" %}"
-                            class="p-1.5 rounded-md text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] cursor-pointer">
+                            class="p-1.5 ui-corner text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] cursor-pointer">
                       {% include "app/icons/repeat.svg" with classes="w-4 h-4" %}
                     </button>
                   </form>
@@ -646,7 +648,7 @@
                     <input type="hidden" name="instance_id" value="{{ instance.pk }}">
                     <button type="submit"
                             title="{% translate "Disconnect" %}"
-                            class="p-1.5 rounded-md text-red-400 hover:text-red-300 cursor-pointer">
+                            class="p-1.5 ui-corner text-red-400 hover:text-red-300 cursor-pointer">
                       {% include "app/icons/trashcan.svg" with classes="w-4 h-4" %}
                     </button>
                   </form>
@@ -676,7 +678,7 @@
                      type="password"
                      required>
               <button type="submit"
-                      class="w-full px-4 py-2 text-sm rounded-md transition-colors cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700">
+                      class="w-full px-4 py-2 text-sm ui-corner transition-colors cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700">
                 {% if radarr_instances %}{% translate "Add Instance" %}{% else %}{% translate "Connect Radarr" %}{% endif %}
               </button>
             </form>
@@ -698,7 +700,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -728,7 +730,7 @@
                     <input type="hidden" name="instance_id" value="{{ instance.pk }}">
                     <button type="submit"
                             title="{% translate "Sync Now" %}"
-                            class="p-1.5 rounded-md text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] cursor-pointer">
+                            class="p-1.5 ui-corner text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] cursor-pointer">
                       {% include "app/icons/repeat.svg" with classes="w-4 h-4" %}
                     </button>
                   </form>
@@ -739,7 +741,7 @@
                     <input type="hidden" name="instance_id" value="{{ instance.pk }}">
                     <button type="submit"
                             title="{% translate "Disconnect" %}"
-                            class="p-1.5 rounded-md text-red-400 hover:text-red-300 cursor-pointer">
+                            class="p-1.5 ui-corner text-red-400 hover:text-red-300 cursor-pointer">
                       {% include "app/icons/trashcan.svg" with classes="w-4 h-4" %}
                     </button>
                   </form>
@@ -769,7 +771,7 @@
                      type="password"
                      required>
               <button type="submit"
-                      class="w-full px-4 py-2 text-sm rounded-md transition-colors cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700">
+                      class="w-full px-4 py-2 text-sm ui-corner transition-colors cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700">
                 {% if mylar_instances %}{% translate "Add Instance" %}{% else %}{% translate "Connect Mylar3" %}{% endif %}
               </button>
             </form>
@@ -791,7 +793,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -821,7 +823,7 @@
                     <input type="hidden" name="instance_id" value="{{ instance.pk }}">
                     <button type="submit"
                             title="{% translate "Sync Now" %}"
-                            class="p-1.5 rounded-md text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] cursor-pointer">
+                            class="p-1.5 ui-corner text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] cursor-pointer">
                       {% include "app/icons/repeat.svg" with classes="w-4 h-4" %}
                     </button>
                   </form>
@@ -832,7 +834,7 @@
                     <input type="hidden" name="instance_id" value="{{ instance.pk }}">
                     <button type="submit"
                             title="{% translate "Disconnect" %}"
-                            class="p-1.5 rounded-md text-red-400 hover:text-red-300 cursor-pointer">
+                            class="p-1.5 ui-corner text-red-400 hover:text-red-300 cursor-pointer">
                       {% include "app/icons/trashcan.svg" with classes="w-4 h-4" %}
                     </button>
                   </form>
@@ -862,7 +864,7 @@
                      type="password"
                      required>
               <button type="submit"
-                      class="w-full px-4 py-2 text-sm rounded-md transition-colors cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700">
+                      class="w-full px-4 py-2 text-sm ui-corner transition-colors cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700">
                 {% if kapowarr_instances %}{% translate "Add Instance" %}{% else %}{% translate "Connect Kapowarr" %}{% endif %}
               </button>
             </form>
@@ -884,7 +886,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -914,7 +916,7 @@
                     <input type="hidden" name="instance_id" value="{{ instance.pk }}">
                     <button type="submit"
                             title="{% translate "Sync Now" %}"
-                            class="p-1.5 rounded-md text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] cursor-pointer">
+                            class="p-1.5 ui-corner text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] cursor-pointer">
                       {% include "app/icons/repeat.svg" with classes="w-4 h-4" %}
                     </button>
                   </form>
@@ -925,7 +927,7 @@
                     <input type="hidden" name="instance_id" value="{{ instance.pk }}">
                     <button type="submit"
                             title="{% translate "Disconnect" %}"
-                            class="p-1.5 rounded-md text-red-400 hover:text-red-300 cursor-pointer">
+                            class="p-1.5 ui-corner text-red-400 hover:text-red-300 cursor-pointer">
                       {% include "app/icons/trashcan.svg" with classes="w-4 h-4" %}
                     </button>
                   </form>
@@ -955,7 +957,7 @@
                      type="password"
                      required>
               <button type="submit"
-                      class="w-full px-4 py-2 text-sm rounded-md transition-colors cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700">
+                      class="w-full px-4 py-2 text-sm ui-corner transition-colors cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700">
                 {% if sonarr_instances %}{% translate "Add Instance" %}{% else %}{% translate "Connect Sonarr" %}{% endif %}
               </button>
             </form>
@@ -977,7 +979,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -989,7 +991,7 @@
                 {% csrf_token %}
               {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.GET.next|default:request.get_full_path }}">{% endif %}
                 <button type="submit"
-                        class="px-2 py-1 text-xs rounded bg-emerald-500/10 text-[var(--color-success-text)] border border-emerald-500/30 hover:bg-emerald-500/20 transition-colors cursor-pointer">
+                        class="px-2 py-1 text-xs ui-corner bg-emerald-500/10 text-[var(--color-success-text)] border border-emerald-500/30 hover:bg-emerald-500/20 transition-colors cursor-pointer">
                   {% translate "Connected" %}
                 </button>
               </form>
@@ -1019,7 +1021,7 @@
                 {% csrf_token %}
               {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.GET.next|default:request.get_full_path }}">{% endif %}
                 <button type="submit"
-                        class="px-4 py-2 text-sm rounded-md bg-slate-500/10 text-slate-200 border border-slate-400/30 hover:bg-slate-500/20 transition-colors cursor-pointer">
+                        class="px-4 py-2 text-sm ui-corner bg-slate-500/10 text-slate-200 border border-slate-400/30 hover:bg-slate-500/20 transition-colors cursor-pointer">
                   {% translate "Disconnect" %}
                 </button>
               </form>
@@ -1079,7 +1081,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -1091,7 +1093,7 @@
                 {% csrf_token %}
               {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.GET.next|default:request.get_full_path }}">{% endif %}
                 <button type="submit"
-                        class="px-2 py-1 text-xs rounded bg-emerald-500/10 text-[var(--color-success-text)] border border-emerald-500/30 hover:bg-emerald-500/20 transition-colors cursor-pointer">
+                        class="px-2 py-1 text-xs ui-corner bg-emerald-500/10 text-[var(--color-success-text)] border border-emerald-500/30 hover:bg-emerald-500/20 transition-colors cursor-pointer">
                   {% translate "Connected" %}
                 </button>
               </form>
@@ -1161,6 +1163,9 @@
         {% include "users/_reading_server_modal.html" with slug="kavita" name="Kavita" account=kavita_account blurb=kavita_blurb help=kavita_help placeholder=kavita_placeholder %}
 
     {% endif %}
+    {% if import_slug == 'bookorbit' and account_import_action %}
+      {% include "users/components/account_import_action.html" %}
+    {% endif %}
     {% if import_slug == 'komga' %}
         {# Komga #}
         {% blocktranslate with minutes=komga_account.sync_interval_minutes asvar komga_blurb %}Sync book and comic reading progress from Komga every {{ minutes }} minutes.{% endblocktranslate %}
@@ -1182,7 +1187,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -1195,7 +1200,7 @@
               {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.GET.next|default:request.get_full_path }}">{% endif %}
                 <button type="submit"
                         title="{{ storyteller_account.server_url }}"
-                        class="px-2 py-1 text-xs rounded bg-emerald-500/10 text-[var(--color-success-text)] border border-emerald-500/30 hover:bg-emerald-500/20 transition-colors cursor-pointer">
+                        class="px-2 py-1 text-xs ui-corner bg-emerald-500/10 text-[var(--color-success-text)] border border-emerald-500/30 hover:bg-emerald-500/20 transition-colors cursor-pointer">
                   {% translate "Connected" %}
                 </button>
               </form>
@@ -1241,17 +1246,17 @@
               {% endif %}
               {% if storyteller_pending.verification_uri_complete %}
                 <a href="{{ storyteller_pending.verification_uri_complete }}" target="_blank" rel="noopener"
-                   class="inline-flex items-center justify-center w-full px-4 py-2 text-sm rounded-md transition-colors cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700">{% translate "Open approval page" %}</a>
+                   class="inline-flex items-center justify-center w-full px-4 py-2 text-sm ui-corner transition-colors cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700">{% translate "Open approval page" %}</a>
               {% elif storyteller_pending.verification_uri %}
                 <a href="{{ storyteller_pending.verification_uri }}" target="_blank" rel="noopener"
-                   class="inline-flex items-center justify-center w-full px-4 py-2 text-sm rounded-md transition-colors cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700">{% translate "Open approval page" %}</a>
+                   class="inline-flex items-center justify-center w-full px-4 py-2 text-sm ui-corner transition-colors cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700">{% translate "Open approval page" %}</a>
               {% endif %}
               <div class="text-xs text-[var(--color-text-muted)]" id="storyteller-poll-status">{% translate "Waiting for approval…" %}</div>
             </div>
             <form method="post" action="{% url 'storyteller_cancel' %}">
               {% csrf_token %}
               {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.GET.next|default:request.get_full_path }}">{% endif %}
-              <button type="submit" class="w-full px-4 py-2 text-sm rounded-md transition-colors cursor-pointer bg-[var(--color-surface-strong)] text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]">
+              <button type="submit" class="w-full px-4 py-2 text-sm ui-corner transition-colors cursor-pointer bg-[var(--color-surface-strong)] text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]">
                 {% translate "Cancel" %}
               </button>
             </form>
@@ -1315,7 +1320,7 @@
                @click.outside="closeModal()">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -1328,7 +1333,7 @@
               {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.GET.next|default:request.get_full_path }}">{% endif %}
                 <button type="submit"
                         title="{{ koreader_account.server_url }}"
-                        class="px-2 py-1 text-xs rounded bg-emerald-500/10 text-[var(--color-success-text)] border border-emerald-500/30 hover:bg-emerald-500/20 transition-colors cursor-pointer">
+                        class="px-2 py-1 text-xs ui-corner bg-emerald-500/10 text-[var(--color-success-text)] border border-emerald-500/30 hover:bg-emerald-500/20 transition-colors cursor-pointer">
                   {% translate "Connected" %}
                 </button>
               </form>
@@ -1405,7 +1410,7 @@
                          class="w-full py-2 px-3 bg-[var(--color-surface)] rounded-md text-[var(--color-text)] text-sm border border-gray-600 focus:border-indigo-500 focus:outline-none focus:ring focus:ring-indigo-200 focus:ring-opacity-50">
                   <p class="text-xs text-[var(--color-text-muted)] mt-1">{% translate "Synced progress at or above this percentage is marked completed." %}</p>
                 </div>
-                <button type="submit" class="w-full px-4 py-2 text-sm rounded-md transition-colors cursor-pointer bg-[var(--color-surface-strong)] text-[var(--color-text)] border border-gray-600 hover:bg-[var(--color-surface-hover)]">
+                <button type="submit" class="w-full px-4 py-2 text-sm ui-corner transition-colors cursor-pointer bg-[var(--color-surface-strong)] text-[var(--color-text)] border border-gray-600 hover:bg-[var(--color-surface-hover)]">
                   {% translate "Save settings" %}
                 </button>
               </form>{% if provider_forms.koreader %}</div>{% endif %}
@@ -1417,7 +1422,7 @@
                 <input type="hidden" name="time" x-model="importTime">
                 <input type="hidden" name="mode" x-model="importMode">
                 <button type="submit"
-                        class="w-full px-4 py-2 text-sm rounded-md transition-colors cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700"
+                        class="w-full px-4 py-2 text-sm ui-corner transition-colors cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700"
                         :disabled="standardImportsDisabled()"
                         :class="standardImportsDisabled() ? 'opacity-50 cursor-not-allowed' : ''">
                   {% translate "Sync now" %}
@@ -1479,7 +1484,7 @@
                 <p class="text-xs text-[var(--color-text-muted)] mt-1">{% translate "Synced progress at or above this percentage is marked completed." %}</p>
               </div>
               <button type="submit"
-                      class="w-full px-4 py-2 text-sm rounded-md transition-colors cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                      class="w-full px-4 py-2 text-sm ui-corner transition-colors cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
                       :disabled="standardImportsDisabled()"
                       :class="standardImportsDisabled() ? 'opacity-50 cursor-not-allowed' : ''">
                 {% translate "Connect & Import" %}
@@ -1503,7 +1508,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -1515,7 +1520,7 @@
                 {% csrf_token %}
               {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.GET.next|default:request.get_full_path }}">{% endif %}
                 <button type="submit"
-                        class="px-2 py-1 text-xs rounded bg-emerald-500/10 text-[var(--color-success-text)] border border-emerald-500/30 hover:bg-emerald-500/20 transition-colors cursor-pointer">
+                        class="px-2 py-1 text-xs ui-corner bg-emerald-500/10 text-[var(--color-success-text)] border border-emerald-500/30 hover:bg-emerald-500/20 transition-colors cursor-pointer">
                   {% translate "Connected" %}
                 </button>
               </form>
@@ -1524,7 +1529,7 @@
             {% endif %}
           </div>
           {% if pocketcasts_account %}
-            <p class="text-sm text-[var(--color-text-muted)]">{% translate "Import podcasts every 2 hours (to estimate completion time)" %}</p>
+            <p class="text-sm text-[var(--color-text-muted)]">{% translate "See what you listened to, checked every 15 minutes" %}</p>
 
             <div class="flex items-center gap-2 text-sm">
               {% if pocketcasts_account.is_connected %}
@@ -1556,7 +1561,7 @@
 
           {% else %}
             <p class="text-sm text-[var(--color-text-muted)] mb-3">
-              {% translate "Import podcasts every 2 hours (to estimate completion time)" %}
+              {% translate "See what you listened to, checked every 15 minutes" %}
             </p>
 
             <form method="post" action="{% url 'pocketcasts_connect' %}" class="space-y-3">
@@ -1606,7 +1611,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -1618,7 +1623,7 @@
                 {% csrf_token %}
               {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.GET.next|default:request.get_full_path }}">{% endif %}
                 <button type="submit"
-                        class="px-2 py-1 text-xs rounded bg-emerald-500/10 text-[var(--color-success-text)] border border-emerald-500/30 hover:bg-emerald-500/20 transition-colors cursor-pointer">
+                        class="px-2 py-1 text-xs ui-corner bg-emerald-500/10 text-[var(--color-success-text)] border border-emerald-500/30 hover:bg-emerald-500/20 transition-colors cursor-pointer">
                   {% translate "Connected" %}
                 </button>
               </form>
@@ -1720,7 +1725,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -1732,7 +1737,7 @@
                 {% csrf_token %}
               {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.GET.next|default:request.get_full_path }}">{% endif %}
                 <button type="submit"
-                        class="px-2 py-1 text-xs rounded bg-emerald-500/10 text-[var(--color-success-text)] border border-emerald-500/30 hover:bg-emerald-500/20 transition-colors cursor-pointer">
+                        class="px-2 py-1 text-xs ui-corner bg-emerald-500/10 text-[var(--color-success-text)] border border-emerald-500/30 hover:bg-emerald-500/20 transition-colors cursor-pointer">
                   {% translate "Connected" %}
                 </button>
               </form>
@@ -1811,7 +1816,7 @@
                   {% csrf_token %}
               {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.GET.next|default:request.get_full_path }}">{% endif %}
                   <button type="submit"
-                          class="w-full px-4 py-2 text-sm rounded-md transition-colors cursor-pointer bg-sky-600 text-white hover:bg-sky-700">
+                          class="w-full px-4 py-2 text-sm ui-corner transition-colors cursor-pointer bg-sky-600 text-white hover:bg-sky-700">
                     {{ lastfm_history_button_label }}
                   </button>
                 </form>
@@ -1849,6 +1854,9 @@
 {% if provider_tab != 'import' %}</div></div>{% endif %}
 
     {% endif %}
+    {% if import_slug == 'tautulli' and file_import %}
+      {% include "users/components/import_sources_island.html" %}
+    {% endif %}
     {% if import_slug == 'koito' %}
         {# Koito #}
         {% if provider_tab != 'import' %}
@@ -1862,7 +1870,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -1874,7 +1882,7 @@
                 {% csrf_token %}
               {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.GET.next|default:request.get_full_path }}">{% endif %}
                 <button type="submit"
-                        class="px-2 py-1 text-xs rounded bg-emerald-500/10 text-[var(--color-success-text)] border border-emerald-500/30 hover:bg-emerald-500/20 transition-colors cursor-pointer">
+                        class="px-2 py-1 text-xs ui-corner bg-emerald-500/10 text-[var(--color-success-text)] border border-emerald-500/30 hover:bg-emerald-500/20 transition-colors cursor-pointer">
                   {% translate "Connected" %}
                 </button>
               </form>
@@ -1941,7 +1949,7 @@
                   {% csrf_token %}
               {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.GET.next|default:request.get_full_path }}">{% endif %}
                   <button type="submit"
-                          class="w-full px-4 py-2 text-sm rounded-md transition-colors cursor-pointer bg-sky-600 text-white hover:bg-sky-700">
+                          class="w-full px-4 py-2 text-sm ui-corner transition-colors cursor-pointer bg-sky-600 text-white hover:bg-sky-700">
                     {{ koito_history_button_label }}
                   </button>
                 </form>
@@ -2001,10 +2009,13 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
+{% if provider_tab == 'import' and file_import %}
+      {% include "users/components/import_sources_island.html" %}
+{% else %}
         <div class="{% if provider_tab != 'import' %}bg-[var(--color-surface-strong)] p-4 rounded-lg{% endif %}"
              x-data="{ traktProfileType: '{% if trakt_configured %}public{% else %}csv{% endif %}' }">
           <div class="flex items-center mb-3">{% if provider_tab != 'import' %}{% source_display "trakt" %}{% endif %}{% include "users/components/import_upload_badge.html" %}</div>
@@ -2091,7 +2102,7 @@
               <input type="hidden" name="mode" x-model="importMode">
 
               <button type="submit"
-                      class="w-full px-4 py-2 text-sm rounded-md transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      class="w-full px-4 py-2 text-sm ui-corner transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       :class="standardImportsDisabled() ? 'bg-gray-600 text-gray-400 cursor-not-allowed' : 'bg-indigo-600 text-white hover:bg-indigo-700'"
                       :disabled="standardImportsDisabled()">
                 {% translate "Connect with Trakt & Import" %}
@@ -2114,7 +2125,7 @@
             {% csrf_token %}
               {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.GET.next|default:request.get_full_path }}">{% endif %}
             <input type="hidden" name="mode" x-model="importMode">
-            <label class="flex items-center justify-center w-full px-4 py-2 text-sm rounded-md transition-colors bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer">
+            <label class="flex items-center justify-center w-full px-4 py-2 text-sm ui-corner transition-colors bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer">
               <input name="trakt_export"
                      accept=".zip,.json,.csv"
                      multiple
@@ -2125,6 +2136,7 @@
             </label>
           </form>
         </div>
+{% endif %}
 {% if provider_tab != 'import' %}</div></div>{% endif %}
 
     {% endif %}
@@ -2141,7 +2153,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -2165,7 +2177,7 @@
             {% if user.mdblist_account.is_connected %}
               <p class="text-xs text-[var(--color-text-muted)] mb-3">{% translate "Using your connected MDBList account." %}</p>
               <button type="submit"
-                      class="w-full px-4 py-2 text-sm rounded-md transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      class="w-full px-4 py-2 text-sm ui-corner transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       :class="standardImportsDisabled() ? 'bg-gray-600 text-gray-400 cursor-not-allowed' : 'bg-indigo-600 text-white hover:bg-indigo-700'"
                       :disabled="standardImportsDisabled()">
                 {% translate "Import" %}
@@ -2210,7 +2222,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -2237,7 +2249,7 @@
                          readonly
                          class="flex-1 text-xs text-[var(--color-link)] font-mono bg-[var(--color-surface-dim)] p-2 rounded border-0 focus:ring-0 focus:outline-none cursor-text">
                   <button type="button"
-                          class="flex items-center justify-center w-8 h-8 shrink-0 text-[var(--color-text-secondary)] hover:text-[var(--color-text)] bg-[var(--color-surface-hover)] rounded transition-colors cursor-pointer"
+                          class="flex items-center justify-center w-8 h-8 shrink-0 text-[var(--color-text-secondary)] hover:text-[var(--color-text)] bg-[var(--color-surface-hover)] ui-corner transition-colors cursor-pointer"
                           data-copy-target="#simkl-redirect-uri"
                           title="{% translate "Copy redirect URI" %}">
                     {% include "app/icons/copy.svg" with classes="w-4 h-4" %}
@@ -2263,7 +2275,7 @@
             <input type="hidden" name="time" x-model="importTime">
             <input type="hidden" name="mode" x-model="importMode">
             <button type="submit"
-                    class="w-full px-4 py-2 text-sm rounded-md transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    class="w-full px-4 py-2 text-sm ui-corner transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     :class="standardImportsDisabled() || !{{ simkl_configured|yesno:'true,false' }} ? 'bg-gray-600 text-gray-400 cursor-not-allowed' : 'bg-indigo-600 text-white hover:bg-indigo-700'"
                     :disabled="standardImportsDisabled() || !{{ simkl_configured|yesno:'true,false' }}">
               {% translate "Connect with Simkl & Import" %}
@@ -2293,7 +2305,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -2355,10 +2367,13 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
+{% if provider_tab == 'import' and file_import %}
+      {% include "users/components/import_sources_island.html" %}
+{% else %}
         <div class="{% if provider_tab != 'import' %}bg-[var(--color-surface-strong)] p-4 rounded-lg{% endif %}"
              x-data="{ usePrivateImport: false }">
           {% if provider_tab != 'import' %}<div class="flex items-center mb-3">{% source_display "anilist" %}</div>{% endif %}
@@ -2393,7 +2408,7 @@
                      required>
             </div>
               <button type="submit"
-                      class="w-full px-4 py-2 rounded-md transition-colors text-sm border cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      class="w-full px-4 py-2 ui-corner transition-colors text-sm border cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       :class="standardImportsDisabled() ? 'bg-gray-600 text-gray-400 border-gray-600 cursor-not-allowed' : 'bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700'"
                       :disabled="standardImportsDisabled()">
                 {% translate "Import" %}
@@ -2412,7 +2427,7 @@
             <input type="hidden" name="mode" value="{{ user.import_mode }}" x-model="importMode">
 
             <button type="submit"
-                    class="w-full px-4 py-2 text-sm rounded-md transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    class="w-full px-4 py-2 text-sm ui-corner transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     :class="standardImportsDisabled() ? 'bg-gray-600 text-gray-400 cursor-not-allowed' : 'bg-indigo-600 text-white hover:bg-indigo-700'"
                     :disabled="standardImportsDisabled()">
               {% translate "Connect with AniList & Import" %}
@@ -2425,6 +2440,7 @@
           </div>
           {% endif %}
         </div>
+{% endif %}
 {% if provider_tab != 'import' %}</div></div>{% endif %}
 
     {% endif %}
@@ -2441,43 +2457,37 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
+{% if provider_tab == 'import' and file_import %}
+      {% include "users/components/import_sources_island.html" %}
+{% else %}
             <div class="{% if provider_tab != 'import' %}bg-[var(--color-surface-strong)] p-4 rounded-lg{% endif %}">
               {% if provider_tab != 'import' %}<div class="flex items-center mb-3">{% source_display "mangabaka" %}</div>{% endif %}
               <p class="text-sm text-[var(--color-text-muted)] mb-3">{% translate "Import manga" %}</p>
-              <p class="text-xs text-[var(--color-text-muted)] mb-3">
-                {% blocktranslate %}MangaBaka has no public profile API, so a personal access token is required. Create one under Settings → API and apps on MangaBaka, then paste it below.{% endblocktranslate %}
-              </p>
-
-              <form class="flex items-center"
-                    method="post"
-                    action="{% url 'import_mangabaka' %}">
+              {% if mangabaka_account %}
+              <form method="post" action="{% url 'import_mangabaka' %}">
                 {% csrf_token %}
-              {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.GET.next|default:request.get_full_path }}">{% endif %}
-                {# MangaBaka imports run once: the token is the only credential. #}
-                <input type="hidden" name="frequency" value="once">
+                {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.GET.next|default:request.get_full_path }}">{% endif %}
+                <input type="hidden" name="frequency" x-model="importFrequency">
+                <input type="hidden" name="time" x-model="importTime">
                 <input type="hidden" name="mode" x-model="importMode">
-
-                <div class="flex w-full">
-                  <input placeholder="mb-..."
-                         name="token"
-                         class="relative w-full py-2 px-3 bg-[var(--color-surface)] rounded-l-md text-[var(--color-text)] text-sm border border-gray-600 focus:border-violet-500 focus:outline-none focus:ring focus:ring-violet-200 focus:ring-opacity-50"
-                         type="password"
-                         autocomplete="off"
-                         spellcheck="false"
-                         required>
-                  <button type="submit"
-                          class="px-3 py-2 rounded-r-md transition-colors text-sm border cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                          :class="standardImportsDisabled() ? 'bg-gray-600 text-gray-400 border-gray-600 cursor-not-allowed' : 'bg-violet-600 text-white border-violet-600 hover:bg-violet-700'"
-                          :disabled="standardImportsDisabled()">
-                    {% translate "Import" %}
-                  </button>
-                </div>
+                <button type="submit"
+                        class="w-full px-4 py-2 text-sm ui-corner bg-violet-600 text-white hover:bg-violet-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        :disabled="standardImportsDisabled()">
+                  {% translate "Import" %}
+                </button>
               </form>
+              {% else %}
+              <a href="{% url 'provider_detail' 'mangabaka' %}?tab=connection"
+                 class="block text-center w-full px-4 py-2 text-sm ui-corner bg-violet-600 text-white hover:bg-violet-700">
+                {% translate "Open Connection" %}
+              </a>
+              {% endif %}
             </div>
+{% endif %}
 {% if provider_tab != 'import' %}</div></div>{% endif %}
 
     {% endif %}
@@ -2494,7 +2504,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -2547,7 +2557,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -2565,7 +2575,7 @@
                class="text-[var(--color-text-muted)] hover:text-[var(--color-link)] transition-colors p-1 rounded-md hover:bg-[var(--color-surface-hover)]"
                title="{% translate "View CSV format documentation" %}">{% include "app/icons/info.svg" with classes="w-4 h-4" %}</a>
           </div>
-          <p class="text-sm text-[var(--color-text-muted)] mb-3">{% translate "Import a Floppy backup (media + lists)" %}</p>
+          <p class="text-sm text-[var(--color-text-muted)] mb-3">{% translate "Import a Floppy backup (media + lists), plain or gzip-compressed" %}</p>
           <form method="post"
                 action="{% url 'import_yamtrack' %}"
                 enctype="multipart/form-data">
@@ -2574,11 +2584,11 @@
             <input type="hidden" name="frequency" x-model="importFrequency">
             <input type="hidden" name="time" x-model="importTime">
             <input type="hidden" name="mode" x-model="importMode">
-            <label class="flex items-center justify-center w-full px-4 py-2 text-sm rounded-md transition-colors"
+            <label class="flex items-center justify-center w-full px-4 py-2 text-sm ui-corner transition-colors"
                    :class="!standardImportsDisabled() ? 'bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer' : 'bg-gray-600 text-gray-400 cursor-not-allowed'"
                    :disabled="standardImportsDisabled()">
               <input name="yamtrack_csv"
-                     accept=".csv"
+                     accept=".csv,.csv.gz,.gz"
                      class="hidden"
                      type="file"
                      :disabled="standardImportsDisabled()"
@@ -2610,7 +2620,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -2669,7 +2679,7 @@
                          aria-label="{% translate "Tag for wishlist items" %}"
                          class="mt-2 w-full py-2 px-3 bg-[var(--color-surface)] rounded-md text-[var(--color-text)] text-sm border border-gray-600 focus:border-indigo-500 focus:outline-none focus:ring focus:ring-indigo-200 focus:ring-opacity-50">
                 </div>
-                <label class="flex items-center justify-center w-full px-4 py-2 text-sm rounded-md transition-colors"
+                <label class="flex items-center justify-center w-full px-4 py-2 text-sm ui-corner transition-colors"
                        :class="!standardImportsDisabled() ? 'bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer' : 'bg-gray-600 text-gray-400 cursor-not-allowed'"
                        :disabled="standardImportsDisabled()">
                   <input name="clz_export"
@@ -2699,7 +2709,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -2717,7 +2727,7 @@
                class="text-[var(--color-text-muted)] hover:text-[var(--color-link)] transition-colors p-1 rounded-md hover:bg-[var(--color-surface-hover)]"
                title="{% translate "View CSV format documentation" %}">{% include "app/icons/info.svg" with classes="w-4 h-4" %}</a>
           </div>
-          <p class="text-sm text-[var(--color-text-muted)] mb-3">{% translate "Import a CSV exported from Yamtrack (media + lists)" %}</p>
+          <p class="text-sm text-[var(--color-text-muted)] mb-3">{% translate "Import a CSV exported from Yamtrack (media + lists), plain or gzip-compressed" %}</p>
           <form method="post"
                 action="{% url 'import_yamtrack' %}"
                 enctype="multipart/form-data">
@@ -2726,11 +2736,11 @@
             <input type="hidden" name="frequency" x-model="importFrequency">
             <input type="hidden" name="time" x-model="importTime">
             <input type="hidden" name="mode" x-model="importMode">
-            <label class="flex items-center justify-center w-full px-4 py-2 text-sm rounded-md transition-colors"
+            <label class="flex items-center justify-center w-full px-4 py-2 text-sm ui-corner transition-colors"
                    :class="!standardImportsDisabled() ? 'bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer' : 'bg-gray-600 text-gray-400 cursor-not-allowed'"
                    :disabled="standardImportsDisabled()">
               <input name="yamtrack_csv"
-                     accept=".csv"
+                     accept=".csv,.csv.gz,.gz"
                      class="hidden"
                      type="file"
                      :disabled="standardImportsDisabled()"
@@ -2756,7 +2766,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -2777,7 +2787,7 @@
             <input type="hidden" name="frequency" x-model="importFrequency">
             <input type="hidden" name="time" x-model="importTime">
             <input type="hidden" name="mode" x-model="importMode">
-            <label class="flex items-center justify-center w-full px-4 py-2 text-sm rounded-md transition-colors"
+            <label class="flex items-center justify-center w-full px-4 py-2 text-sm ui-corner transition-colors"
                    :class="!standardImportsDisabled() ? 'bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer' : 'bg-gray-600 text-gray-400 cursor-not-allowed'"
                    :disabled="standardImportsDisabled()">
               <input name="hltb_csv"
@@ -2807,7 +2817,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -2828,7 +2838,7 @@
             <input type="hidden" name="frequency" x-model="importFrequency">
             <input type="hidden" name="time" x-model="importTime">
             <input type="hidden" name="mode" x-model="importMode">
-            <label class="flex items-center justify-center w-full px-4 py-2 text-sm rounded-md transition-colors"
+            <label class="flex items-center justify-center w-full px-4 py-2 text-sm ui-corner transition-colors"
                    :class="!standardImportsDisabled() ? 'bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer' : 'bg-gray-600 text-gray-400 cursor-not-allowed'"
                    :disabled="standardImportsDisabled()">
               <input name="playnite_csv"
@@ -2858,7 +2868,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -2879,7 +2889,7 @@
             <input type="hidden" name="frequency" x-model="importFrequency">
             <input type="hidden" name="time" x-model="importTime">
             <input type="hidden" name="mode" x-model="importMode">
-            <label class="flex items-center justify-center w-full px-4 py-2 text-sm rounded-md transition-colors"
+            <label class="flex items-center justify-center w-full px-4 py-2 text-sm ui-corner transition-colors"
                    :class="!standardImportsDisabled() ? 'bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer' : 'bg-gray-600 text-gray-400 cursor-not-allowed'"
                    :disabled="standardImportsDisabled()">
               <input name="grouvee_json"
@@ -2909,7 +2919,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -2958,7 +2968,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -3001,7 +3011,7 @@
                 <input type="hidden" name="time" x-model="importTime">
                 <input type="hidden" name="mode" x-model="importMode">
                 <button type="submit"
-                        class="px-4 py-2 text-sm rounded-md bg-indigo-600 text-white hover:bg-indigo-700 transition-colors cursor-pointer"
+                        class="px-4 py-2 text-sm ui-corner bg-indigo-600 text-white hover:bg-indigo-700 transition-colors cursor-pointer"
                         x-text="importFrequency === 'once' ? gettext('Sync Now') : gettext('Schedule Sync')">
                   {% if user.import_frequency == "once" %}{% translate "Sync Now" %}{% else %}{% translate "Schedule Sync" %}{% endif %}
                 </button>
@@ -3011,7 +3021,7 @@
                 {% csrf_token %}
               {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.GET.next|default:request.get_full_path }}">{% endif %}
                 <button type="submit"
-                        class="px-4 py-2 text-sm rounded-md bg-slate-500/10 text-slate-200 border border-slate-400/30 hover:bg-slate-500/20 transition-colors cursor-pointer">
+                        class="px-4 py-2 text-sm ui-corner bg-slate-500/10 text-slate-200 border border-slate-400/30 hover:bg-slate-500/20 transition-colors cursor-pointer">
                   {% translate "Disconnect" %}
                 </button>
               </form>
@@ -3058,7 +3068,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-gray-700/70 bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-gray-700/70 bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -3088,7 +3098,7 @@
             <form method="post" action="{% url 'psn_disconnect' %}">
               {% csrf_token %}
               {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.GET.next|default:request.get_full_path }}">{% endif %}
-              <button type="submit" class="px-4 py-2 text-sm rounded-md bg-slate-500/10 text-slate-200 border border-slate-400/30 hover:bg-slate-500/20 transition-colors cursor-pointer">{% translate "Disconnect" %}</button>
+              <button type="submit" class="px-4 py-2 text-sm ui-corner bg-slate-500/10 text-slate-200 border border-slate-400/30 hover:bg-slate-500/20 transition-colors cursor-pointer">{% translate "Disconnect" %}</button>
             </form>
             {% endif %}
             {% if provider_tab != 'connection' %}
@@ -3103,7 +3113,7 @@
                 {% button _("Sync Now") submit=True %}
                 <button type="submit"
                         formaction="{% url 'psn_disconnect' %}"
-                        class="px-4 py-2 text-sm rounded-md bg-slate-500/10 text-slate-200 border border-slate-400/30 hover:bg-slate-500/20 transition-colors cursor-pointer">
+                        class="px-4 py-2 text-sm ui-corner bg-slate-500/10 text-slate-200 border border-slate-400/30 hover:bg-slate-500/20 transition-colors cursor-pointer">
                   {% translate "Disconnect" %}
                 </button>
               </div>
@@ -3155,7 +3165,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -3178,7 +3188,7 @@
             <input type="hidden" name="frequency" x-model="importFrequency">
             <input type="hidden" name="time" x-model="importTime">
             <input type="hidden" name="mode" x-model="importMode">
-            <label class="flex items-center justify-center w-full px-4 py-2 text-sm rounded-md transition-colors"
+            <label class="flex items-center justify-center w-full px-4 py-2 text-sm ui-corner transition-colors"
                    :class="!standardImportsDisabled() ? 'bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer' : 'bg-gray-600 text-gray-400 cursor-not-allowed'"
                    :disabled="standardImportsDisabled()">
               <input name="imdb_csv"
@@ -3208,7 +3218,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -3229,7 +3239,7 @@
             <input type="hidden" name="frequency" x-model="importFrequency">
             <input type="hidden" name="time" x-model="importTime">
             <input type="hidden" name="mode" x-model="importMode">
-            <label class="flex items-center justify-center w-full px-4 py-2 text-sm rounded-md transition-colors"
+            <label class="flex items-center justify-center w-full px-4 py-2 text-sm ui-corner transition-colors"
                    :class="!standardImportsDisabled() ? 'bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer' : 'bg-gray-600 text-gray-400 cursor-not-allowed'"
                    :disabled="standardImportsDisabled()">
               <input name="goodreads_csv"
@@ -3259,16 +3269,13 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
         <div class="{% if provider_tab != 'import' %}bg-[var(--color-surface-strong)] p-4 rounded-lg{% endif %}">
 {% if provider_tab == 'import' and file_import %}
-      {{ file_import|json_script:"file-import-props" }}
-      <div data-file-import-root data-props-id="file-import-props" x-ignore hx-disable>
-        {% include "users/components/file_import_fallback.html" %}
-      </div>
+      {% include "users/components/import_sources_island.html" %}
 {% else %}
           <div class="flex items-center mb-3">{% if provider_tab != 'import' %}{% source_display "hardcover" %}{% endif %}{% include "users/components/import_upload_badge.html" %}</div>
           <p class="text-sm text-[var(--color-text-muted)] mb-3">{% translate "Import from Hardcover export (Account -> Export Data)" %}</p>
@@ -3286,7 +3293,7 @@
                    placeholder="{% translate "Optional: also settable in Providers > Hardcover > Connection" %}"
                    class="w-full py-2 px-3 mb-3 bg-[var(--color-surface)] rounded-md text-[var(--color-text)] text-sm border border-gray-600 focus:border-indigo-500 focus:outline-none focus:ring focus:ring-indigo-200 focus:ring-opacity-50"
                    :disabled="standardImportsDisabled()">
-            <label class="flex items-center justify-center w-full px-4 py-2 text-sm rounded-md transition-colors mb-3"
+            <label class="flex items-center justify-center w-full px-4 py-2 text-sm ui-corner transition-colors mb-3"
                    :class="!standardImportsDisabled() ? 'bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer' : 'bg-gray-600 text-gray-400 cursor-not-allowed'"
                    :disabled="standardImportsDisabled()">
               <input name="hardcover_csv"
@@ -3297,13 +3304,12 @@
               {% translate "Select CSV File" %}
             </label>
             <button type="submit"
-                    class="w-full px-4 py-2 text-sm rounded-md transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    class="w-full px-4 py-2 text-sm ui-corner transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     :class="standardImportsDisabled() ? 'bg-gray-600 text-gray-400 cursor-not-allowed' : 'bg-indigo-600 text-white hover:bg-indigo-700'"
                     :disabled="standardImportsDisabled()">
               {% translate "Save" %}
             </button>
           </form>
-{% endif %}
           <div class="mt-4 pt-4 border-t border-gray-600">
             <p class="text-sm font-medium text-[var(--color-text)] mb-1">{% translate "Sync from your account" %}</p>
             <p class="text-sm text-[var(--color-text-muted)] mb-3">{% translate "Pull your shelves, ratings and progress using your API key." %}</p>
@@ -3317,7 +3323,7 @@
                 {% include "users/components/import_schedule_fields.html" %}
                 <input type="hidden" name="mode" x-model="importMode">
                 <button type="submit"
-                        class="w-full px-4 py-2 text-sm rounded-md transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        class="w-full px-4 py-2 text-sm ui-corner transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         :class="standardImportsDisabled() ? 'bg-gray-600 text-gray-400 cursor-not-allowed' : 'bg-indigo-600 text-white hover:bg-indigo-700'"
                         :disabled="standardImportsDisabled()">
                   {% translate "Sync now" %}
@@ -3327,7 +3333,59 @@
               <p class="text-sm text-[var(--color-text-muted)]">{% translate "Save a Hardcover API key above to turn this on." %}</p>
             {% endif %}
           </div>
+{% endif %}
         </div>
+{% if provider_tab != 'import' %}</div></div>{% endif %}
+
+    {% endif %}
+    {% if import_slug == 'listenbrainz' %}
+        {# ListenBrainz #}
+        {% if provider_tab != 'import' %}
+<div x-show="activeModal === 'listenbrainz'"
+             x-cloak
+             @keydown.escape.window="closeModal()"
+             x-transition.opacity.duration.150ms
+             class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+             @mousedown.self="closeModal()">
+          <div class="modal-max-height overflow-y-auto w-full"
+               style="width: min(96vw, 32rem);">
+            <button type="button"
+                    @click="closeModal()"
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+              {% include "app/icons/x.svg" with classes="w-4 h-4" %}
+            </button>
+{% endif %}
+{% if provider_tab == 'import' and file_import %}
+      {{ file_import|json_script:"file-import-props" }}
+      <div data-file-import-root data-props-id="file-import-props" x-ignore hx-disable>
+        {% include "users/components/file_import_fallback.html" %}
+      </div>
+{% else %}
+        <div class="{% if provider_tab != 'import' %}bg-[var(--color-surface-strong)] p-4 rounded-lg{% endif %}">
+          <div class="flex items-center mb-3">{% if provider_tab != 'import' %}{% source_display "listenbrainz" %}{% endif %}{% include "users/components/import_upload_badge.html" %}</div>
+          <p class="text-sm text-[var(--color-text-muted)] mb-3">{% translate "Import your ListenBrainz history (Settings -> Export data). Upload the .zip, or a .jsonl or .json file of listens. Plays you already have are skipped." %}</p>
+          <form method="post"
+                action="{% url 'import_listenbrainz' %}"
+                enctype="multipart/form-data">
+            {% csrf_token %}
+              {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.GET.next|default:request.get_full_path }}">{% endif %}
+            <input type="hidden" name="frequency" x-model="importFrequency">
+            <input type="hidden" name="time" x-model="importTime">
+            <input type="hidden" name="mode" x-model="importMode">
+            <label class="flex items-center justify-center w-full px-4 py-2 text-sm ui-corner transition-colors"
+                   :class="!standardImportsDisabled() ? 'bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer' : 'bg-gray-600 text-gray-400 cursor-not-allowed'"
+                   :disabled="standardImportsDisabled()">
+              <input name="listenbrainz_export"
+                     accept=".zip,.jsonl,.json"
+                     class="hidden"
+                     type="file"
+                     :disabled="standardImportsDisabled()"
+                     @change="!standardImportsDisabled() && $el.form.submit()">
+              {% translate "Select File" %}
+            </label>
+          </form>
+        </div>
+{% endif %}
 {% if provider_tab != 'import' %}</div></div>{% endif %}
 
     {% endif %}
@@ -3344,7 +3402,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -3365,7 +3423,7 @@
             <input type="hidden" name="frequency" x-model="importFrequency">
             <input type="hidden" name="time" x-model="importTime">
             <input type="hidden" name="mode" x-model="importMode">
-            <label class="flex items-center justify-center w-full px-4 py-2 text-sm rounded-md transition-colors"
+            <label class="flex items-center justify-center w-full px-4 py-2 text-sm ui-corner transition-colors"
                    :class="!standardImportsDisabled() ? 'bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer' : 'bg-gray-600 text-gray-400 cursor-not-allowed'"
                    :disabled="standardImportsDisabled()">
               <input name="storygraph_csv"
@@ -3395,15 +3453,12 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
 {% if provider_tab == 'import' and file_import %}
-      {{ file_import|json_script:"file-import-props" }}
-      <div data-file-import-root data-props-id="file-import-props" x-ignore hx-disable>
-        {% include "users/components/file_import_fallback.html" %}
-      </div>
+      {% include "users/components/import_sources_island.html" %}
 {% else %}
         <div class="{% if provider_tab != 'import' %}bg-[var(--color-surface-strong)] p-4 rounded-lg{% endif %}">
           <div class="flex items-center mb-3">{% if provider_tab != 'import' %}{% source_display "youtube" %}{% endif %}{% include "users/components/import_upload_badge.html" %}</div>
@@ -3414,7 +3469,7 @@
             {% csrf_token %}
               {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.GET.next|default:request.get_full_path }}">{% endif %}
             <input type="hidden" name="mode" x-model="importMode">
-            <label class="flex items-center justify-center w-full px-4 py-2 text-sm rounded-md transition-colors"
+            <label class="flex items-center justify-center w-full px-4 py-2 text-sm ui-corner transition-colors"
                    :class="!standardImportsDisabled() ? 'bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer' : 'bg-gray-600 text-gray-400 cursor-not-allowed'"
                    :disabled="standardImportsDisabled()">
               <input name="youtube_takeout"
@@ -3444,15 +3499,12 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
 {% if provider_tab == 'import' and file_import %}
-      {{ file_import|json_script:"file-import-props" }}
-      <div data-file-import-root data-props-id="file-import-props" x-ignore hx-disable>
-        {% include "users/components/file_import_fallback.html" %}
-      </div>
+      {% include "users/components/import_sources_island.html" %}
 {% else %}
         <div class="{% if provider_tab != 'import' %}bg-[var(--color-surface-strong)] p-4 rounded-lg{% endif %}">
           <div class="flex items-center mb-3">{% if provider_tab != 'import' %}{% source_display "wetrakr" %}{% endif %}{% include "users/components/import_upload_badge.html" %}</div>
@@ -3463,7 +3515,7 @@
             {% csrf_token %}
               {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.GET.next|default:request.get_full_path }}">{% endif %}
             <input type="hidden" name="mode" x-model="importMode">
-            <label class="flex items-center justify-center w-full px-4 py-2 text-sm rounded-md transition-colors"
+            <label class="flex items-center justify-center w-full px-4 py-2 text-sm ui-corner transition-colors"
                    :class="!standardImportsDisabled() ? 'bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer' : 'bg-gray-600 text-gray-400 cursor-not-allowed'"
                    :disabled="standardImportsDisabled()">
               <input name="wetrakr_export"
@@ -3481,6 +3533,16 @@
 {% if provider_tab != 'import' %}</div></div>{% endif %}
 
     {% endif %}
+    {% if import_slug == 'letterboxd' %}
+        {# Letterboxd: shared ProviderFileImportView island on the Import tab (no legacy modal copy). #}
+{% if provider_tab == 'import' and file_import %}
+      {{ file_import|json_script:"file-import-props" }}
+      <div data-file-import-root data-props-id="file-import-props" x-ignore hx-disable>
+        {% include "users/components/file_import_fallback.html" %}
+      </div>
+{% endif %}
+
+    {% endif %}
     {% if import_slug == 'tvtime' %}
         {# TV Time #}
         {% if provider_tab != 'import' %}
@@ -3494,7 +3556,7 @@
                style="width: min(96vw, 32rem);">
             <button type="button"
                     @click="closeModal()"
-                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 ui-corner hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
               {% include "app/icons/x.svg" with classes="w-4 h-4" %}
             </button>
 {% endif %}
@@ -3516,7 +3578,7 @@
             <input type="hidden" name="time" x-model="importTime">
             <input type="hidden" name="mode" x-model="importMode">
             <label class="block text-sm text-[var(--color-text-muted)] mb-2">{% translate "Shows CSV (tracking-prod-records.csv)" %}</label>
-            <label class="flex items-center justify-center w-full px-4 py-2 text-sm rounded-md transition-colors mb-3"
+            <label class="flex items-center justify-center w-full px-4 py-2 text-sm ui-corner transition-colors mb-3"
                    :class="!standardImportsDisabled() ? 'bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer' : 'bg-gray-600 text-gray-400 cursor-not-allowed'"
                    :disabled="standardImportsDisabled()">
               <input name="tvtime_shows_csv"
@@ -3527,7 +3589,7 @@
               {% translate "Select CSV File" %}
             </label>
             <label class="block text-sm text-[var(--color-text-muted)] mb-2">{% translate "Movies CSV (tracking-prod-records-v2.csv)" %}</label>
-            <label class="flex items-center justify-center w-full px-4 py-2 text-sm rounded-md transition-colors mb-3"
+            <label class="flex items-center justify-center w-full px-4 py-2 text-sm ui-corner transition-colors mb-3"
                    :class="!standardImportsDisabled() ? 'bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer' : 'bg-gray-600 text-gray-400 cursor-not-allowed'"
                    :disabled="standardImportsDisabled()">
               <input name="tvtime_movies_csv"
@@ -3538,7 +3600,7 @@
               {% translate "Select CSV File" %}
             </label>
             <button type="submit"
-                    class="w-full px-4 py-2 text-sm rounded-md transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    class="w-full px-4 py-2 text-sm ui-corner transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     :class="standardImportsDisabled() ? 'bg-gray-600 text-gray-400 cursor-not-allowed' : 'bg-indigo-600 text-white hover:bg-indigo-700'"
                     :disabled="standardImportsDisabled()">
               {% translate "Import" %}

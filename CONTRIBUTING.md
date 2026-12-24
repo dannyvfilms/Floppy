@@ -6,15 +6,22 @@ Our bar is practical: **make changes clean, minimal, safe, and well-understood.*
 
 ---
 
+## Filing GitHub issues
+
+Before filing any issue, including through an AI agent, script or API, follow
+[the issue-filing guide](.github/CONTRIBUTING.md). Use the current issue form's
+exact fields and verify the resulting labels for each created issue. A GitHub
+issue URL alone does not establish that triage succeeded.
+
 ## Quick Reference
 
 | Area | Requirement | Command / Reference |
 |---|---|---|
 | **Branch Target** | Always target `latest` (never `upstream` or `release`) | `git checkout -b feat/my-feature latest` |
-| **PR Template** | Use every section; write in plain language first | [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) |
+| **PR Template** | Explain the change in plain language and show it; delete what does not apply | [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) |
 | **Python Tooling** | Python 3.12 + `uv` | `uv sync --locked` |
 | **Tailwind CSS** | Pinned repo CLI output to `src/static/css/main.css` | `npx @tailwindcss/cli -i ./src/static/css/input.css -o ./src/static/css/main.css` |
-| **Shared React UI** | Incremental components; committed Django static bundles | `npm ci --ignore-scripts`, `npm run build:ui`, `npm run check:ui`; [settings-card pattern](docs/ui/settings-cards.md) |
+| **Shared React UI** | Incremental components; bundles built into Django static files | `npm ci --ignore-scripts`, `npm run build:ui`, `npm run check:ui`; [settings-card pattern](docs/ui/settings-cards.md) |
 | **Fast Tests** | Targeted test runner | `SECRET=test-only scripts/test.sh <dotted.path>` |
 | **Faster Tests** | Skip the 141s migration replay while iterating (not for migration changes) | `FLOPPY_TEST_FAST_DB=1 SECRET=test-only scripts/test.sh <dotted.path>` |
 | **Lint / Style** | Ruff (line length 88, migrations excluded) | `uv run --no-sync ruff check src` |
@@ -28,6 +35,7 @@ git clone https://github.com/dannyvfilms/Floppy.git
 cd Floppy
 docker run -d --name redis -p 127.0.0.1:6379:6379 --restart unless-stopped redis:8-alpine
 uv sync --locked
+scripts/build_ui.sh
 ```
 
 Django/manage.py commands require `SECRET`. Create a `.env` with at least `SECRET`, `DEBUG=True`, and whichever metadata API keys you need (names are listed in [Environment variables](docs/deployment.md#environment-variables)), then:
@@ -49,15 +57,14 @@ PYTHONPATH=src uv run --no-sync celery -A config worker --queues celery --beat -
 npx @tailwindcss/cli -i ./src/static/css/input.css -o ./src/static/css/main.css --watch
 ```
 
-React UI assets are committed, so running the app does not require Node. For
-frontend contributions, install the local hooks with
+React UI bundles are built, not committed. `scripts/build_ui.sh` builds them with
+your Node.js 20 or newer, or fetches a private copy through `uv` when there is none.
+Run it again after pulling changes. For frontend contributions, install the local hooks with
 `uv run --no-sync pre-commit install` (after `uv sync --locked`). Install the
 locked Node dependencies with `npm ci --ignore-scripts`. When editing `frontend/`,
-run `npm run build:ui`, stage the generated `src/static/ui/` files alongside
-the source, and run `npm run check:ui`. The pre-commit hook checks bundle integrity
-when frontend code, generated bundles, build scripts or npm dependencies change.
-The required CI lint check repeats this verification on every pull request, and
-on updates to `latest`. Meaningful component redesigns
+run `npm run build:ui` and reload. Commit only the source: Git ignores
+`src/static/ui/`, and the required CI lint check builds the bundles and fails if any
+are committed. Meaningful component redesigns
 should include an incremental React port where bounded, following the
 [shared card and ownership pattern](docs/ui/settings-cards.md). Django routes and
 server permission checks remain authoritative; native verification is separate.
@@ -169,19 +176,18 @@ Floppy maintains an OpenAPI schema contract verified by automated test suites.
 
 ## 4. Pull Request Requirements & AI Assistance
 
-### Mandatory PR Template
-Every pull request **must use [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md)**. Keep its sections so reviewers can quickly find the summary, explanation, checks, and follow-ups.
+### PR description
+Every pull request **must start from [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md)**. The description is for the maintainer deciding whether to merge: they should understand the change without reading the diff.
 
-The template requires:
-1. **Summary & Linked Issues**: Start with a plain-language explanation of what changed and why. Put technical details after that when useful. Always link related issues in relationship fields (`Fixes #123`, `Refs #456`).
-2. **Bug Fix Explanation** *(post-mortem / root cause analysis)*: For bug fixes, explain what went wrong and how the fix prevents it from happening again.
-3. **AI Assistance & Workflows**: If an AI coding agent or tool generated or shaped the code:
-   - **Disclose the specific model**: Name the exact underlying model identifier (e.g., `claude-3-7-sonnet`, `gemini-2.5-pro`, `gpt-5.1-codex`).
-   - **Disclose workflows used**: State tools and review workflows utilized (e.g., gstack QA, Ponytail review, OpenSpec, manual testing).
-   > Note: A generic tool wrapper name alone ("Cursor", "Claude Code", "Copilot") is **insufficient**. You must state the underlying model.
-4. **Checks Run**: List the exact commands, tests, screenshots, or manual checks completed and their outcomes.
-5. **Screenshots**: Required for all UI, CSS, template, and visual layout changes (before/after for bug fixes, after for new UI). A short screen recording is fine too. If an AI agent did the work, include screenshots of the running app or a link to a published artifact page showing them. If nothing visible changed, tick "No UI change" in the template.
-6. **Engineering, Security, and UX Checklist**: Confirm the plain-language checklist items in the template. The technical terms in parentheses provide context; reviewers should not need to know them in advance.
+1. **What this changes**: what happens today, what changes, who benefits and what stays the same. For bug fixes, include what went wrong and how the fix prevents it from happening again. Link related issues (`Fixes #123`, `Refs #456`).
+2. **Before and after**: show the change. Screenshots are required for all UI, CSS, template and layout changes (before/after for fixes, after for new UI; a short recording is fine). If an AI agent did the work, include screenshots of the running app or a link to a published page showing them. For other changes use whatever demonstrates them: a real example, an API reply, measured timings.
+3. **What was verified**: what was proven, what failed and what was not tested.
+4. **Things to know before merging**: limitations, trade-offs, effect on existing installs and any decision for the maintainer.
+
+Put commands and implementation detail in the folded **Technical details** block. Delete sections that add nothing.
+
+### AI assistance
+If an AI coding agent or tool generated or shaped the code, add one line naming the exact underlying model (e.g. `claude-3-7-sonnet`, `gemini-2.5-pro`, `gpt-5.1-codex`). A tool name alone ("Cursor", "Claude Code", "Copilot") is **insufficient**. Review workflows used go under Technical details.
 
 ---
 
@@ -214,10 +220,10 @@ actual source tree; do not reuse an older green run as a new commit's result.
 
 ### Fast Path to Merge
 - Clean, focused PR targeting `latest`.
-- Completed PR template with clear Problem, Solution, Issue links, and Validation.
-- Post-mortem included for bug fixes.
-- Specific AI model and workflow disclosure (if applicable).
-- Screenshots included for all UI modifications.
+- A description that explains the change in plain language, with issue links.
+- Evidence a maintainer can judge: screenshots for all UI changes, an example or measurement otherwise.
+- For bug fixes, what went wrong and why it will not happen again.
+- The exact AI model named (if applicable).
 - All tests, lint checks, and contract tests passing.
 - Living documentation and OpenAPI spec updated to match code changes.
 

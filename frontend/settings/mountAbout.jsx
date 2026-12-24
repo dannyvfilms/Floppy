@@ -13,25 +13,6 @@ import {
 import { systemPalette } from './mountAdvanced';
 import { getInstallState, openInstallGuide, requestInstall, subscribeInstallState } from '../ui/installPrompt';
 
-const systemButtonPalette = {
-  primary: {
-    background: 'var(--color-accent)',
-    pressed: 'var(--color-accent-strong)',
-    hovered: 'var(--color-accent-strong)',
-    text: '#ffffff',
-    border: 'transparent',
-  },
-  surface: {
-    background: 'var(--color-surface-strong)',
-    pressed: 'var(--color-surface-muted)',
-    hovered: 'var(--color-surface-muted)',
-    text: 'var(--color-text)',
-    border: 'var(--color-surface-border)',
-  },
-  radius: 6,
-  focusStyle: {},
-};
-
 function openUrl(url) {
   if (url) window.open(url, '_blank', 'noopener,noreferrer');
 }
@@ -134,7 +115,7 @@ function InstallAdapter({ props }) {
     installStatus={status} platform={state.platform}
     guideUrl={props.guideUrl} onInstall={install}
     onOpenUrl={openInstallGuide} labels={labels}
-    palette={systemPalette} buttonPalette={systemButtonPalette}
+    palette={systemPalette}
     icons={props.icons} />;
 }
 

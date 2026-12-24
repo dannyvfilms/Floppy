@@ -24,6 +24,8 @@ from app.services import metadata_resolution
 from app.services.item_merge import merge_item
 from integrations import import_progress
 from integrations.imports.helpers import (
+    SELF_HOSTED_CHECK_TIMEOUT,
+    SELF_HOSTED_SYNC_TIMEOUT,
     ConnectionAuthError,
     find_item_across_buckets,
 )
@@ -74,7 +76,7 @@ class KavitaClient:
             **kwargs,
         )
 
-    def _authenticate(self):
+    def _authenticate(self, timeout=SELF_HOSTED_SYNC_TIMEOUT):
         """Exchange the API key for a short-lived token, once per run."""
         if self._token is None:
             payload = request_json(
@@ -82,6 +84,7 @@ class KavitaClient:
                 "post",
                 f"{self.base_url}/api/Plugin/authenticate",
                 params={"apiKey": self.api_key, "pluginName": PLUGIN_NAME},
+                timeout=timeout,
             )
             self._token = (payload or {}).get("token")
             if not self._token:
@@ -91,7 +94,7 @@ class KavitaClient:
 
     def healthcheck(self):
         """Verify the server is reachable and the key is accepted."""
-        self._authenticate()
+        self._authenticate(timeout=SELF_HOSTED_CHECK_TIMEOUT)
 
     def series_with_progress(self):
         """Yield every series the user has started reading."""

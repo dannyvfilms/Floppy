@@ -1,6 +1,6 @@
-import { Modal, ModalCloseButton } from './Modal';
+import { Dialog } from './controls/Dialog';
 import { DropdownBackItem, DropdownField, DropdownHeading, DropdownItem, DropdownMenu, DropdownSeparator } from './DropdownMenu';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, createContext, useContext } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -11,24 +11,16 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { themePalette } from './themePalette';
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceHover: '#52525b',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
-  disabled: '#71717a',
-  overlay: 'rgba(0, 0, 0, 0.55)',
-};
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceHover', 'surfaceMuted', 'border', 'text',
+  'textSecondary', 'textMuted', 'accent', 'accentStrong', 'accentText', 'danger', 'disabled', 'overlay',
+]);
+
+// The platform's own menu for the toolbar triggers, supplied by the app root (iOS: the system Liquid Glass menu).
+// Without one the toolbar draws the shared DropdownMenu.
+export const SystemMenuContext = createContext(null);
 
 const defaultLabels = {
   filters: 'Filters',
@@ -39,6 +31,8 @@ const defaultLabels = {
   allStatuses: 'All statuses',
   statuses: 'statuses',
   sort: 'Sort',
+  group: 'Group By',
+  groupStyle: 'Show as',
   view: 'View',
   savedViews: 'Saved views',
   clear: 'Clear',
@@ -70,6 +64,15 @@ const defaultLabels = {
   all: 'All',
   searchOptions: 'Search options',
   noOptions: 'No options found',
+  editOrder: 'Edit Item Order',
+  doneOrder: 'Done Editing Order',
+  saveAsDefault: 'Save as default',
+  saveForThisList: 'For this list',
+  saveForAllLists: 'For all lists',
+  useGlobalDefault: 'Use global default',
+  defaultSavedHere: 'Saved for this list',
+  defaultInherited: 'Using your global default',
+  defaultFromList: "Own list order",
 };
 
 function mergeLabels(labels) {
@@ -184,7 +187,7 @@ function activeFilterCount(filters, options) {
   if ((filters.mediaTypes || []).length) {
     count += 1;
   }
-  if ((filters.statuses || []).length) {
+  if (options.statuses !== false && (filters.statuses || []).length) {
     count += 1;
   }
   for (const range of options.ranges || []) {
@@ -217,8 +220,10 @@ function filterSummary(filters, options, copy = defaultLabels) {
   return parts.length === 1 ? parts[0] : `${parts[0]} +${parts.length - 1}`;
 }
 
-// The sorts that order by a date (date added, release date, start, end and air dates).
-const isDateSort = (option) => /date/.test(String(option.value));
+// The sorts that order by a date (date added, release date, start, end and air dates,
+// plus Activity & Releases, whose value is the later of activity and release dates).
+const isDateSort = (option) =>
+  /date/.test(String(option.value)) || option.value === 'activity_or_release';
 
 function optionLabel(options, value) {
   const match = (options || []).find((item) => item.value === value);
@@ -236,10 +241,16 @@ export function FilterBar({
   variant = 'full',
   showClear = true,
   trailing = null,
+  // { available, editing } from a surface whose items can be put in order by hand; other surfaces omit it.
+  reorder = null,
   onChange,
   onClear,
 }) {
   const toolbar = variant === 'toolbar';
+  const SystemMenu = useContext(SystemMenuContext);
+  const systemMenu = toolbar && Boolean(SystemMenu);
+  // The platform sheet comes with the platform menu; otherwise the shared Dialog.
+  const Sheet = (systemMenu && SystemMenu.Sheet) || Dialog;
   const { width } = useWindowDimensions();
   const compact = width < 720;
   const copy = mergeLabels(labels);
@@ -263,6 +274,10 @@ export function FilterBar({
   const directionLabel = filters.direction === 'asc' ? '↑' : '↓';
   const sortValue = `${optionLabel(options.sorts, filters.sort)} ${directionLabel}`;
   const viewValue = optionLabel(options.views, filters.view);
+  // Group By lives in the Filters menu; picking a grouping or style reloads the page.
+  const groupChoices = options.groupBy || [];
+  const showGroup = groupChoices.length > 1;
+  const groupBy = filters.groupBy || 'item';
 
   function emit(intent) {
     if (isDisabled) {
@@ -270,6 +285,17 @@ export function FilterBar({
     }
     onChange?.(intent);
   }
+
+  // Starting and finishing swap the Sort control for a Done button, so keyboard focus follows the swap.
+  const ordering = Boolean(reorder?.editing);
+  const doneNode = useRef(null);
+  const wasOrdering = useRef(ordering);
+  useEffect(() => {
+    if (wasOrdering.current === ordering) return undefined;
+    wasOrdering.current = ordering;
+    const timer = setTimeout(() => (ordering ? doneNode : triggerNodes.sort).current?.focus?.(), 0);
+    return () => clearTimeout(timer);
+  }, [ordering]);
 
   function closeSheet() {
     setOpenSheet(null);
@@ -308,7 +334,7 @@ export function FilterBar({
       within: current.within || '',
       unit: current.unit || (range.units && range.units[0] ? range.units[0].value : 'days'),
     });
-    if (toolbar) {
+    if (toolbar && !systemMenu) {
       setMenu(current => ({ ...(current || { key: 'filters', anchor: null }), panel: `range:${range.key}`, parent }));
     } else {
       setOpenSheet(`range:${range.key}`);
@@ -324,7 +350,7 @@ export function FilterBar({
         mode: filters.modes?.[section.key] || section.modeValue,
       });
     }
-    if (toolbar) {
+    if (toolbar && !systemMenu) {
       setMenu(current => ({ ...(current || { key: 'filters', anchor: null }), panel: `section:${section.key}`, parent }));
     } else {
       setOpenSheet(`section:${section.key}`);
@@ -363,6 +389,28 @@ export function FilterBar({
 
   function chooseSavedView(id) {
     emit({ type: 'savedView', value: id });
+    closeSheet();
+  }
+
+  // Opt-in saved sort defaults (#1761): only list surfaces pass this, with
+  // pairs in the same sort vocabulary as options.sorts. Saving never
+  // changes the current view; it only records the displayed order.
+  const sortDefault = options.sortDefault || null;
+  const currentDirection = filters.direction === 'asc' ? 'asc' : 'desc';
+  const pairLabel = (pair) => (pair
+    ? `${optionLabel(options.sorts, pair.sort)} ${pair.direction === 'asc' ? '↑' : '↓'}`
+    : '');
+  const pairMatchesCurrent = (pair) => Boolean(pair)
+    && pair.sort === filters.sort
+    && (pair.direction || currentDirection) === currentDirection;
+  const savedStatusLabel = !sortDefault ? ''
+    : sortDefault.override ? copy.defaultSavedHere
+      : sortDefault.source === 'smart_rule' ? copy.defaultFromList
+        : copy.defaultInherited;
+
+  function saveSortDefault(scope) {
+    emit({ type: 'sortDefault', scope, sort: filters.sort, direction: currentDirection });
+    setMenu(null);
     closeSheet();
   }
 
@@ -426,7 +474,7 @@ export function FilterBar({
         value={textDraft.value} maxLength={120}
         returnKeyType="done" onSubmitEditing={apply} palette={menuPalette}
         onChangeText={value => setTextDraft(current => ({ ...current, value }))} />
-      {section.modes.map(item => <DropdownItem key={item.value} accessibilityRole="radio"
+      {section.modes.map(item => <DropdownItem key={item.value} accessibilityRole="radio" selectionGutter
         label={item.label} checked={textDraft.mode === item.value} palette={menuPalette}
         onPress={() => setTextDraft(current => ({ ...current, mode: item.value }))} />)}
       <DropdownSeparator palette={menuPalette} />
@@ -455,16 +503,16 @@ export function FilterBar({
       if (!isMulti) setMenu(null);
     };
     return <>
-      {(section.modes || []).map((item) => <DropdownItem key={item.value} accessibilityRole="radio"
+      {(section.modes || []).map((item) => <DropdownItem key={item.value} accessibilityRole="radio" selectionGutter
         label={item.label} checked={mode === item.value} palette={menuPalette}
         onPress={() => emit({ type: 'fieldMode', key: section.key, value: item.value })} />)}
       {section.modes?.length ? <DropdownSeparator palette={menuPalette} /> : null}
       {section.searchable && all.length > 8 ? <DropdownField label={copy.searchOptions} value={panelSearch}
         onChangeText={setPanelSearch} placeholder={copy.searchOptions} palette={menuPalette} /> : null}
-      {isMulti ? <DropdownItem accessibilityRole="checkbox" label={copy.all} checked={selectedValues.length === 0}
-        palette={menuPalette} onPress={clear} /> : !hasClearOption ? <DropdownItem accessibilityRole="radio"
+      {isMulti ? <DropdownItem accessibilityRole="checkbox" selectionGutter label={copy.all} checked={selectedValues.length === 0}
+        palette={menuPalette} onPress={clear} /> : !hasClearOption ? <DropdownItem accessibilityRole="radio" selectionGutter
         label={copy.any} checked={!sectionIsActive(section, value)} palette={menuPalette} onPress={clear} /> : null}
-      {visible.map((option) => <DropdownItem key={option.value} accessibilityRole={isMulti ? 'checkbox' : 'radio'}
+      {visible.map((option) => <DropdownItem key={option.value} accessibilityRole={isMulti ? 'checkbox' : 'radio'} selectionGutter
         label={option.label} disabled={option.disabled} palette={menuPalette}
         checked={isMulti ? selectedValues.some((item) => String(item) === String(option.value)) : String(value) === String(option.value)}
         onPress={() => {
@@ -481,7 +529,7 @@ export function FilterBar({
       <DropdownField label={copy.within} value={String(rangeDraft.within || '')} keyboardType="number-pad" placeholder="7"
         accessibilityLabel={`${range.label} ${copy.within}`} onChangeText={(value) => updateDraft('within', value)}
         palette={menuPalette} />
-      {(range.units || []).map((unit) => <DropdownItem key={unit.value} accessibilityRole="radio" label={unit.label}
+      {(range.units || []).map((unit) => <DropdownItem key={unit.value} accessibilityRole="radio" selectionGutter label={unit.label}
         checked={rangeDraft.unit === unit.value} palette={menuPalette} onPress={() => updateDraft('unit', unit.value)} />)}
       <DropdownSeparator palette={menuPalette} />
     </> : null}
@@ -496,9 +544,99 @@ export function FilterBar({
     <DropdownItem label={copy.clearRange} accessibilityRole="button" palette={menuPalette} onPress={() => clearRange(range)} />
   </>;
 
+  // The same rows as the dropdown below, as a system menu (iOS): submenus instead of drill-ins.
+  const separator = (key) => ({ key, separator: true });
+  const multiItems = (key, list) => (list || []).map((option) => ({ key: option.value, label: option.label,
+    checked: (filters[key] || []).includes(option.value), disabled: option.disabled, keepOpen: true,
+    onPress: () => toggleMulti(key, option.value) }));
+  const sectionItems = (section) => {
+    const isMulti = section.type === 'multi';
+    const value = sectionValue(filters, section);
+    const mode = (filters.modes || {})[section.key] || section.modeValue;
+    const all = section.options || [];
+    const clear = () => emit({ type: 'clearField', key: section.key });
+    const hasClearOption = all.some((option) => String(option.value) === String(sectionClearValue(section)));
+    return [
+      ...(section.modes || []).map((item) => ({ key: `mode-${item.value}`, label: item.label, checked: mode === item.value,
+        keepOpen: true, onPress: () => emit({ type: 'fieldMode', key: section.key, value: item.value }) })),
+      ...(section.modes?.length ? [separator('modes')] : []),
+      ...(isMulti ? [{ key: 'all', label: copy.all, checked: !(value || []).length, keepOpen: true, onPress: clear }]
+        : hasClearOption ? [] : [{ key: 'any', label: copy.any, checked: !sectionIsActive(section, value), onPress: clear }]),
+      ...all.map((option) => ({ key: `option-${option.value}`, label: option.label, disabled: option.disabled, keepOpen: isMulti,
+        checked: isMulti ? (value || []).some((item) => String(item) === String(option.value)) : String(value) === String(option.value),
+        onPress: () => emit({ type: isMulti ? 'toggleField' : 'field', key: section.key, value: option.value }) })),
+    ];
+  };
+  const sectionItem = (section, label = section.label) => (section.type === 'text'
+    ? { key: section.key, label, detail: sectionSummary(section, filters) || copy.any, onPress: () => openSection(section) }
+    : { key: section.key, label, detail: sectionSummary(section, filters) || section.idleLabel || copy.any, items: sectionItems(section) });
+  const rangeItem = (range, label = range.label) => ({ key: `range-${range.key}`, label: `${label}…`,
+    detail: rangeText(range) || copy.any, onPress: () => openRange(range) });
+  const filterItems = () => {
+    const types = (options.mediaTypes || []).length
+      ? [{ key: 'mediaTypes', label: copy.mediaType, detail: typeSummary(filters, options, copy), items: multiItems('mediaTypes', options.mediaTypes) }]
+      : [];
+    const dateRow = hasDate ? { key: 'date', label: copy.date, detail: dateDetail, items: [
+      ...(addedRange ? [rangeItem(addedRange, copy.addedDate)] : []),
+      ...(completedRange ? [rangeItem(completedRange, copy.completedDate)] : []),
+      ...(releaseRange ? [rangeItem(releaseRange, copy.releaseDate)] : []),
+      ...(yearSection ? [sectionItem(yearSection)] : []),
+      ...(releaseSection ? [sectionItem(releaseSection, copy.releaseStatus)] : []),
+    ] } : null;
+    let dateShown = false;
+    const rows = [];
+    sections.forEach((section) => {
+      if (!dateKeys.includes(section.key)) rows.push(sectionItem(section));
+      else if (dateRow && !dateShown) { rows.push(dateRow); dateShown = true; }
+    });
+    if (dateRow && !dateShown) rows.push(dateRow);
+    return [
+      ...types, ...(types.length && rows.length ? [separator('types')] : []), ...rows,
+      ...(rootRanges.length ? [separator('ranges')] : []),
+      ...rootRanges.map((range) => rangeItem(range, sections.some((section) => section.label === range.label) ? `${range.label} range` : range.label)),
+      separator('clear'), { key: 'clearAll', label: copy.clearAll, onPress: clearAll },
+    ];
+  };
+  const statusItems = () => [
+    ...multiItems('statuses', options.statuses || []),
+    separator('clear'), { key: 'clearStatus', label: copy.clearStatus, onPress: () => emit({ type: 'set', key: 'statuses', value: [] }) },
+  ];
+  const sortItems = () => {
+    const sortItem = (option) => ({ key: option.value, label: option.label, checked: filters.sort === option.value,
+      disabled: option.disabled, onPress: () => chooseSingle('sort', option.value) });
+    let dateShown = false;
+    const rows = [];
+    (options.sorts || []).forEach((option) => {
+      if (!isDateSort(option)) rows.push(sortItem(option));
+      else if (!dateShown) {
+        dateShown = true;
+        rows.push({ key: 'date', label: copy.date, detail: dateSorts.find((item) => item.value === filters.sort)?.label,
+          items: dateSorts.map(sortItem) });
+      }
+    });
+    if (sortDefault || reorder?.available) rows.push(separator('actions'));
+    if (sortDefault) {
+      rows.push({ key: 'default', label: copy.saveAsDefault, detail: pairLabel(sortDefault.saved), items: [
+        { key: 'list', label: copy.saveForThisList, checked: pairMatchesCurrent(sortDefault.override), onPress: () => saveSortDefault('list') },
+        { key: 'global', label: copy.saveForAllLists, checked: pairMatchesCurrent(sortDefault.global), onPress: () => saveSortDefault('global') },
+        separator('use'),
+        { key: 'clear', label: copy.useGlobalDefault, detail: pairLabel(sortDefault.global), disabled: !sortDefault.override,
+          onPress: () => saveSortDefault('clear') },
+        { key: 'status', label: savedStatusLabel, detail: pairLabel(sortDefault.saved), disabled: true },
+      ] });
+    }
+    if (reorder?.available) rows.push({ key: 'order', label: copy.editOrder, onPress: () => emit({ type: 'reorder', value: true }) });
+    return rows;
+  };
+  const systemTrigger = (label, value, items, caret = true) => <View style={styles.triggerPlain}>
+    <SystemMenu label={label} value={value} items={items} caret={caret} isDisabled={isDisabled}
+      color={colors.textSecondary} />
+  </View>;
+
   return <View style={styles.bar}>
     <View style={styles.triggers}>
-      {options.filters === false ? null : <Trigger
+      {options.filters === false ? null : systemMenu ? systemTrigger(`${copy.filters}: ${filterSummary(filters, options, copy)}`,
+        filterSummary(filters, options, copy), filterItems()) : <Trigger
         label={`${copy.filters}: ${filterSummary(filters, options, copy)}`}
         value={filterSummary(filters, options, copy)}
         expanded={toolbar ? menu?.key === 'filters' : openSheet === 'filters'}
@@ -508,7 +646,8 @@ export function FilterBar({
         nodeRef={triggerNodes.filters}
         styles={styles} />}
 
-      <Trigger
+      {options.statuses === false ? null : systemMenu ? systemTrigger(`${copy.status}: ${statusSummary(filters, options, copy)}`,
+        statusSummary(filters, options, copy), statusItems()) : <Trigger
         label={`${copy.status}: ${statusSummary(filters, options, copy)}`}
         value={statusSummary(filters, options, copy)}
         expanded={toolbar ? menu?.key === 'status' : openSheet === 'status'}
@@ -516,21 +655,30 @@ export function FilterBar({
         disabled={isDisabled}
         onPress={(anchor) => pressTrigger('status', anchor)}
         nodeRef={triggerNodes.status}
-        styles={styles} />
+        styles={styles} />}
 
-      {toolbar ? <View style={styles.sortControl}>
-        <Trigger
+      {toolbar && ordering ? <Pressable
+        ref={doneNode}
+        accessibilityRole="button"
+        accessibilityLabel={copy.doneOrder}
+        onPress={() => emit({ type: 'reorder', value: false })}
+        style={({ pressed }) => [styles.doneOrder, pressed && styles.pressed]}>
+        <Text style={styles.doneOrderText}>✓ {copy.doneOrder}</Text>
+      </Pressable> : toolbar ? <View style={styles.sortControl}>
+        {systemMenu ? systemTrigger(`${copy.sort}: ${optionLabel(options.sorts, filters.sort)}`,
+          optionLabel(options.sorts, filters.sort), sortItems(), Boolean(reorder?.available)) : <Trigger
           label={`${copy.sort}: ${optionLabel(options.sorts, filters.sort)}`}
           value={optionLabel(options.sorts, filters.sort)}
           expanded={menu?.key === 'sort'}
           plain
-          caret={false}
+          caret={Boolean(reorder?.available)}
           disabled={isDisabled}
           onPress={(anchor) => pressTrigger('sort', anchor)}
           nodeRef={triggerNodes.sort}
-          styles={styles} />
+          styles={styles} />}
         {/* The arrow is its own control: it flips the direction, so the dropdown has no direction rows. */}
-        <Pressable
+        {/* A hand-made order has no direction, so it gets the menu caret and no arrow. */}
+        {reorder?.available ? null : <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${copy.sort} ${filters.direction === 'asc' ? copy.descending : copy.ascending}`}
           accessibilityState={{ disabled: isDisabled }}
@@ -538,7 +686,7 @@ export function FilterBar({
           onPress={() => emit({ type: 'set', key: 'direction', value: filters.direction === 'asc' ? 'desc' : 'asc' })}
           style={({ pressed }) => [styles.sortArrow, pressed && styles.pressed]}>
           <View style={filters.direction === 'asc' ? styles.caretUp : styles.caret} />
-        </Pressable>
+        </Pressable>}
       </View> : <Trigger
         label={`${copy.sort}: ${optionLabel(options.sorts, filters.sort)} ${filters.direction === 'asc' ? copy.ascending : copy.descending}`}
         value={sortValue}
@@ -584,17 +732,22 @@ export function FilterBar({
       </Text> : null}
     </View>}
 
-    {toolbar ? <DropdownMenu open={Boolean(menu)} anchor={menu?.anchor} align="start" palette={menuPalette} closeLabel={copy.close}
+    {toolbar && !systemMenu ? <DropdownMenu open={Boolean(menu)} anchor={menu?.anchor} align="start" palette={menuPalette} closeLabel={copy.close}
       estimatedHeight={420} onClose={closeMenu}>
       <ScrollView keyboardShouldPersistTaps="handled">
         {menu?.key === 'filters' && panel === 'mediaTypes' ? <>
           <DropdownBackItem label={copy.mediaType} palette={menuPalette} onPress={goBack} />
           <DropdownSeparator palette={menuPalette} />
-          {(options.mediaTypes || []).map((option) => <DropdownItem key={option.value} accessibilityRole="checkbox"
+          {(options.mediaTypes || []).map((option) => <DropdownItem key={option.value} accessibilityRole="checkbox" selectionGutter
             label={option.label} checked={(filters.mediaTypes || []).includes(option.value)} disabled={option.disabled}
             palette={menuPalette} onPress={() => toggleMulti('mediaTypes', option.value)} />)}
         </> : null}
         {menu?.key === 'filters' && !panel ? <>
+          {showGroup ? <>
+            <DropdownItem label={copy.group} chevron palette={menuPalette} detail={optionLabel(groupChoices, groupBy)}
+              onPress={() => setMenu(current => ({ ...current, panel: 'groupBy' }))} />
+            <DropdownSeparator palette={menuPalette} />
+          </> : null}
           {(options.mediaTypes || []).length ? <DropdownItem label={copy.mediaType} chevron palette={menuPalette}
             detail={typeSummary(filters, options, copy)}
             onPress={() => setMenu(current => ({ ...current, panel: 'mediaTypes' }))} /> : null}
@@ -622,6 +775,20 @@ export function FilterBar({
             chevron detail={rangeSummary(range, (filters.ranges || {})[range.key])} onPress={() => openRange(range)} />)}
           <DropdownSeparator palette={menuPalette} />
           <DropdownItem label={copy.clearAll} palette={menuPalette} onPress={clearAll} />
+        </> : null}
+        {menu?.key === 'filters' && panel === 'groupBy' ? <>
+          <DropdownBackItem label={copy.group} palette={menuPalette} onPress={goBack} />
+          <DropdownSeparator palette={menuPalette} />
+          {groupChoices.map((option) => <DropdownItem key={option.value} accessibilityRole="radio" selectionGutter
+            label={option.label} checked={groupBy === option.value} palette={menuPalette}
+            onPress={() => { emit({ type: 'groupBy', value: option.value }); setMenu(null); }} />)}
+          {groupBy !== 'item' && (options.groupStyles || []).length ? <>
+            <DropdownSeparator palette={menuPalette} />
+            <DropdownHeading palette={menuPalette}>{copy.groupStyle}</DropdownHeading>
+            {options.groupStyles.map((option) => <DropdownItem key={option.value} accessibilityRole="radio" selectionGutter
+              label={option.label} checked={(filters.groupStyle || 'lanes') === option.value} palette={menuPalette}
+              onPress={() => { emit({ type: 'groupStyle', value: option.value }); setMenu(null); }} />)}
+          </> : null}
         </> : null}
         {menu?.key === 'filters' && panel === 'date' ? <>
           <DropdownBackItem label={copy.date} palette={menuPalette} onPress={goBack} />
@@ -654,17 +821,37 @@ export function FilterBar({
           </> : null}
         </> : null}
         {menu?.key === 'status' ? <>
-          {(options.statuses || []).map((option) => <DropdownItem key={option.value} accessibilityRole="checkbox"
+          {(options.statuses || []).map((option) => <DropdownItem key={option.value} accessibilityRole="checkbox" selectionGutter
             label={option.label} checked={(filters.statuses || []).includes(option.value)} disabled={option.disabled}
             palette={menuPalette} onPress={() => toggleMulti('statuses', option.value)} />)}
           <DropdownSeparator palette={menuPalette} />
           <DropdownItem label={copy.clearStatus} palette={menuPalette}
             onPress={() => { emit({ type: 'set', key: 'statuses', value: [] }); setMenu(null); }} />
         </> : null}
+        {menu?.key === 'sort' && panel === 'sortDefault' && sortDefault ? <>
+          <DropdownBackItem label={copy.saveAsDefault} palette={menuPalette} onPress={goBack} />
+          <DropdownSeparator palette={menuPalette} />
+          <DropdownHeading palette={menuPalette}>
+            {`${optionLabel(options.sorts, filters.sort)} · ${currentDirection === 'asc' ? copy.ascending : copy.descending}`}
+          </DropdownHeading>
+          <DropdownItem accessibilityRole="menuitem" selectionGutter label={copy.saveForThisList} palette={menuPalette}
+            checked={pairMatchesCurrent(sortDefault.override)} detail={pairLabel(sortDefault.override)}
+            onPress={() => saveSortDefault('list')} />
+          <DropdownItem accessibilityRole="menuitem" selectionGutter label={copy.saveForAllLists} palette={menuPalette}
+            checked={pairMatchesCurrent(sortDefault.global)} detail={pairLabel(sortDefault.global)}
+            onPress={() => saveSortDefault('global')} />
+          <DropdownSeparator palette={menuPalette} />
+          <DropdownItem accessibilityRole="menuitem" selectionGutter label={copy.useGlobalDefault} palette={menuPalette}
+            disabled={!sortDefault.override} detail={pairLabel(sortDefault.global)}
+            onPress={() => saveSortDefault('clear')} />
+          <DropdownSeparator palette={menuPalette} />
+          <DropdownItem label={savedStatusLabel} disabled palette={menuPalette}
+            detail={pairLabel(sortDefault.saved)} />
+        </> : null}
         {menu?.key === 'sort' && panel === 'sortDate' ? <>
           <DropdownBackItem label={copy.date} palette={menuPalette} onPress={goBack} />
           <DropdownSeparator palette={menuPalette} />
-          {dateSorts.map((option) => <DropdownItem key={option.value} accessibilityRole="radio" label={option.label}
+          {dateSorts.map((option) => <DropdownItem key={option.value} accessibilityRole="radio" selectionGutter label={option.label}
             checked={filters.sort === option.value} disabled={option.disabled} palette={menuPalette}
             onPress={() => { chooseSingle('sort', option.value); setMenu(null); }} />)}
         </> : null}
@@ -682,100 +869,105 @@ export function FilterBar({
               }
               return;
             }
-            rows.push(<DropdownItem key={option.value} accessibilityRole="radio" label={option.label}
+            rows.push(<DropdownItem key={option.value} accessibilityRole="radio" selectionGutter label={option.label}
               checked={filters.sort === option.value} disabled={option.disabled} palette={menuPalette}
               onPress={() => { chooseSingle('sort', option.value); setMenu(null); }} />);
           });
           return rows;
         })() : null}
       </ScrollView>
+      {/* Outside the scroll area: a short screen scrolls the sorts, never these actions out of sight. */}
+      {menu?.key === 'sort' && !panel && (reorder?.available || sortDefault) ? <>
+        <DropdownSeparator palette={menuPalette} />
+        {sortDefault ? <DropdownItem label={copy.saveAsDefault} chevron palette={menuPalette}
+          detail={pairLabel(sortDefault.saved)}
+          onPress={() => setMenu(current => ({ ...current, panel: 'sortDefault' }))} /> : null}
+        {reorder?.available ? <DropdownItem label={copy.editOrder} palette={menuPalette}
+          onPress={() => { setMenu(null); emit({ type: 'reorder', value: true }); }} /> : null}
+      </> : null}
     </DropdownMenu> : null}
 
-    <Modal
-      visible={Boolean(openSheet)}
-      transparent
-      animationType="fade"
-      onRequestClose={closeSheet}>
-      <View style={styles.overlay}>
-        <Pressable accessibilityRole="button" accessibilityLabel={copy.close} style={styles.backdrop} onPress={closeSheet} />
-        <View style={styles.sheet} accessibilityViewIsModal>
-          <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>{sheetTitle}</Text>
-            <ModalCloseButton
-              accessibilityRole="button"
-              accessibilityLabel={copy.close}
-              onPress={closeSheet}
-              style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
-              <Text style={styles.closeText}>×</Text>
-            </ModalCloseButton>
-          </View>
-          <ScrollView style={styles.sheetBody} contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled">
-            {openSheet === 'filters' ? <FiltersSheet
-              filters={filters}
-              options={options}
-              copy={copy}
-              styles={styles}
-              sections={sections}
-              onToggleType={(value) => toggleMulti('mediaTypes', value)}
-              onOpenRange={openRange}
-              onOpenSection={openSection}
-              onClear={clearAll} /> : null}
+    <Sheet
+      open={Boolean(openSheet)}
+      title={sheetTitle}
+      closeLabel={copy.close}
+      onClose={closeSheet}
+      palette={{ ...menuPalette, surfaceBorder: colors.border, surfaceHover: colors.surfaceHover, link: colors.accent, radius: 10 }}>
+      <View style={styles.sheetStack}>
+        {openSheet === 'filters' ? <FiltersSheet
+          filters={filters}
+          options={options}
+          copy={copy}
+          styles={styles}
+          palette={menuPalette}
+          sections={sections}
+          onToggleType={(value) => toggleMulti('mediaTypes', value)}
+          onOpenRange={openRange}
+          onOpenSection={openSection}
+          onClear={clearAll} /> : null}
 
-            {openSheet === 'status' ? <StatusSheet
-              filters={filters}
-              options={options}
-              copy={copy}
-              styles={styles}
-              onToggle={(value) => toggleMulti('statuses', value)}
-              onClear={() => emit({ type: 'set', key: 'statuses', value: [] })} /> : null}
+        {openSheet === 'status' ? <StatusSheet
+          filters={filters}
+          options={options}
+          copy={copy}
+          styles={styles}
+          palette={menuPalette}
+          onToggle={(value) => toggleMulti('statuses', value)}
+          onClear={() => emit({ type: 'set', key: 'statuses', value: [] })} /> : null}
 
-            {openSheet === 'sort' ? <SortSheet
-              filters={filters}
-              options={options}
-              copy={copy}
-              styles={styles}
-              onChoose={(value) => chooseSingle('sort', value)}
-              onDirection={(value) => emit({ type: 'set', key: 'direction', value })} /> : null}
+        {openSheet === 'sort' ? <SortSheet
+          filters={filters}
+          options={options}
+          copy={copy}
+          styles={styles}
+          palette={menuPalette}
+          sortDefault={sortDefault}
+          savedStatusLabel={savedStatusLabel}
+          pairLabel={pairLabel}
+          pairMatchesCurrent={pairMatchesCurrent}
+          onChoose={(value) => chooseSingle('sort', value)}
+          onSortDefault={saveSortDefault}
+          onDirection={(value) => emit({ type: 'set', key: 'direction', value })} /> : null}
 
-            {openSheet === 'view' ? <ViewSheet
-              filters={filters}
-              options={options}
-              copy={copy}
-              styles={styles}
-              savedViews={savedViews}
-              onChoose={(value) => chooseSingle('view', value)}
-              onSavedView={chooseSavedView} /> : null}
+        {openSheet === 'view' ? <ViewSheet
+          filters={filters}
+          options={options}
+          copy={copy}
+          styles={styles}
+          palette={menuPalette}
+          savedViews={savedViews}
+          onChoose={(value) => chooseSingle('view', value)}
+          onSavedView={chooseSavedView} /> : null}
 
-            {activeSection?.type === 'text' ? textSectionRows(activeSection) : activeSection ? <SectionSheet
-              section={activeSection}
-              value={sectionValue(filters, activeSection)}
-              mode={(filters.modes || {})[activeSection.key] || activeSection.modeValue}
-              copy={copy}
-              styles={styles}
-              placeholderColor={colors.textMuted}
-              onSelect={(option) => {
-                emit({ type: activeSection.type === 'multi' ? 'toggleField' : 'field', key: activeSection.key, value: option.value });
-                if (activeSection.type !== 'multi') closeSheet();
-              }}
-              onClear={() => {
-                emit({ type: 'clearField', key: activeSection.key });
-                if (activeSection.type !== 'multi') closeSheet();
-              }}
-              onMode={(mode) => emit({ type: 'fieldMode', key: activeSection.key, value: mode })} /> : null}
+        {activeSection?.type === 'text' ? textSectionRows(activeSection) : activeSection ? <SectionSheet
+          section={activeSection}
+          value={sectionValue(filters, activeSection)}
+          mode={(filters.modes || {})[activeSection.key] || activeSection.modeValue}
+          copy={copy}
+          styles={styles}
+          palette={menuPalette}
+          placeholderColor={colors.textMuted}
+          onSelect={(option) => {
+            emit({ type: activeSection.type === 'multi' ? 'toggleField' : 'field', key: activeSection.key, value: option.value });
+            if (activeSection.type !== 'multi') closeSheet();
+          }}
+          onClear={() => {
+            emit({ type: 'clearField', key: activeSection.key });
+            if (activeSection.type !== 'multi') closeSheet();
+          }}
+          onMode={(mode) => emit({ type: 'fieldMode', key: activeSection.key, value: mode })} /> : null}
 
-            {activeRange && rangeDraft ? <RangeSheet
-              range={activeRange}
-              draft={rangeDraft}
-              copy={copy}
-              styles={styles}
-              placeholderColor={colors.textMuted}
-              onChange={updateDraft}
-              onApply={() => applyRange(activeRange)}
-              onClear={() => clearRange(activeRange)} /> : null}
-          </ScrollView>
-        </View>
+        {activeRange && rangeDraft ? <RangeSheet
+          range={activeRange}
+          draft={rangeDraft}
+          copy={copy}
+          styles={styles}
+          placeholderColor={colors.textMuted}
+          onChange={updateDraft}
+          onApply={() => applyRange(activeRange)}
+          onClear={() => clearRange(activeRange)} /> : null}
       </View>
-    </Modal>
+    </Sheet>
   </View>;
 }
 
@@ -809,20 +1001,12 @@ function Section({ title, children, styles }) {
   </View>;
 }
 
-function OptionRow({ label, selected, disabled, role = 'radio', onPress, styles }) {
-  return <Pressable
-    accessibilityRole={role}
-    accessibilityLabel={label}
-    accessibilityState={{ checked: selected, disabled }}
-    disabled={disabled}
-    onPress={onPress}
-    style={({ pressed }) => [styles.option, selected && styles.optionSelected, pressed && styles.pressed]}>
-    <Text style={[styles.optionText, disabled && styles.disabledText]}>{label}</Text>
-    {selected ? <Text style={styles.check}>✓</Text> : null}
-  </Pressable>;
+function OptionRow({ label, selected, disabled, role = 'radio', onPress, palette }) {
+  return <DropdownItem accessibilityRole={role} selectionGutter label={label} checked={selected}
+    disabled={disabled} onPress={onPress} palette={palette} />;
 }
 
-function FiltersSheet({ filters, options, copy, styles, sections, onToggleType, onOpenRange, onOpenSection, onClear }) {
+function FiltersSheet({ filters, options, copy, styles, palette, sections, onToggleType, onOpenRange, onOpenSection, onClear }) {
   return <View style={styles.sheetStack}>
     <Section title={copy.mediaType} styles={styles}>
       {(options.mediaTypes || []).map((option) => <OptionRow
@@ -832,7 +1016,7 @@ function FiltersSheet({ filters, options, copy, styles, sections, onToggleType, 
         selected={(filters.mediaTypes || []).includes(option.value)}
         disabled={option.disabled}
         onPress={() => onToggleType(option.value)}
-        styles={styles} />)}
+        palette={palette} />)}
     </Section>
 
     {(sections || []).length ? <View style={styles.sheetStack}>
@@ -874,7 +1058,7 @@ function FiltersSheet({ filters, options, copy, styles, sections, onToggleType, 
   </View>;
 }
 
-function SectionSheet({ section, value, mode, copy, styles, placeholderColor, onSelect, onClear, onMode }) {
+function SectionSheet({ section, value, mode, copy, styles, palette, placeholderColor, onSelect, onClear, onMode }) {
   const [search, setSearch] = useState('');
   const options = section.options || [];
   const clearValue = sectionClearValue(section);
@@ -911,12 +1095,12 @@ function SectionSheet({ section, value, mode, copy, styles, placeholderColor, on
       role="checkbox"
       selected={selectedValues.length === 0}
       onPress={onClear}
-      styles={styles} /> : !hasClearOption ? <OptionRow
+      palette={palette} /> : !hasClearOption ? <OptionRow
         label={copy.any}
         role="radio"
         selected={!sectionIsActive(section, value)}
         onPress={onClear}
-        styles={styles} /> : null}
+        palette={palette} /> : null}
 
     {visible.map((option) => {
       const selected = isMulti
@@ -929,7 +1113,7 @@ function SectionSheet({ section, value, mode, copy, styles, placeholderColor, on
         selected={selected}
         disabled={option.disabled}
         onPress={() => onSelect(option)}
-        styles={styles} />;
+        palette={palette} />;
     })}
 
     {!visible.length ? <Text style={styles.metaText}>{copy.noOptions}</Text> : null}
@@ -944,7 +1128,7 @@ function SectionSheet({ section, value, mode, copy, styles, placeholderColor, on
   </View>;
 }
 
-function StatusSheet({ filters, options, copy, styles, onToggle, onClear }) {
+function StatusSheet({ filters, options, copy, styles, palette, onToggle, onClear }) {
   return <View style={styles.sheetStack}>
     {(options.statuses || []).map((option) => <OptionRow
       key={option.value}
@@ -953,7 +1137,7 @@ function StatusSheet({ filters, options, copy, styles, onToggle, onClear }) {
       selected={(filters.statuses || []).includes(option.value)}
       disabled={option.disabled}
       onPress={() => onToggle(option.value)}
-      styles={styles} />)}
+      palette={palette} />)}
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={copy.clearStatus}
@@ -964,7 +1148,7 @@ function StatusSheet({ filters, options, copy, styles, onToggle, onClear }) {
   </View>;
 }
 
-function SortSheet({ filters, options, copy, styles, onChoose, onDirection }) {
+function SortSheet({ filters, options, copy, styles, palette, sortDefault, savedStatusLabel, pairLabel, pairMatchesCurrent, onChoose, onDirection, onSortDefault }) {
   return <View style={styles.sheetStack}>
     {(options.sorts || []).map((option) => <OptionRow
       key={option.value}
@@ -973,7 +1157,7 @@ function SortSheet({ filters, options, copy, styles, onChoose, onDirection }) {
       selected={filters.sort === option.value}
       disabled={option.disabled}
       onPress={() => onChoose(option.value)}
-      styles={styles} />)}
+      palette={palette} />)}
     <Section title={copy.direction} styles={styles}>
       <View style={styles.segments}>
         <Pressable
@@ -994,10 +1178,19 @@ function SortSheet({ filters, options, copy, styles, onChoose, onDirection }) {
         </Pressable>
       </View>
     </Section>
+    {sortDefault ? <Section title={copy.saveAsDefault} styles={styles}>
+      <OptionRow label={copy.saveForThisList} selected={pairMatchesCurrent(sortDefault.override)}
+        disabled={false} palette={palette} onPress={() => onSortDefault('list')} />
+      <OptionRow label={copy.saveForAllLists} selected={pairMatchesCurrent(sortDefault.global)}
+        disabled={false} palette={palette} onPress={() => onSortDefault('global')} />
+      <OptionRow label={copy.useGlobalDefault} selected={false}
+        disabled={!sortDefault.override} palette={palette} onPress={() => onSortDefault('clear')} />
+      <Text style={styles.metaText}>{`${savedStatusLabel}: ${pairLabel(sortDefault.saved)}`}</Text>
+    </Section> : null}
   </View>;
 }
 
-function ViewSheet({ filters, options, copy, styles, savedViews, onChoose, onSavedView }) {
+function ViewSheet({ filters, options, copy, styles, palette, savedViews, onChoose, onSavedView }) {
   return <View style={styles.sheetStack}>
     {(options.views || []).map((option) => <OptionRow
       key={option.value}
@@ -1006,7 +1199,7 @@ function ViewSheet({ filters, options, copy, styles, savedViews, onChoose, onSav
       selected={filters.view === option.value}
       disabled={option.disabled}
       onPress={() => onChoose(option.value)}
-      styles={styles} />)}
+      palette={palette} />)}
     {savedViews.length ? <Section title={copy.savedViews} styles={styles}>
       {savedViews.map((view) => <OptionRow
         key={view.id}
@@ -1015,7 +1208,7 @@ function ViewSheet({ filters, options, copy, styles, savedViews, onChoose, onSav
         selected={view.active}
         disabled={view.disabled}
         onPress={() => onSavedView(view.id)}
-        styles={styles} />)}
+        palette={palette} />)}
     </Section> : null}
   </View>;
 }
@@ -1097,7 +1290,7 @@ function createStyles(colors, compact) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      minHeight: 36,
+      minHeight: 44,
       paddingHorizontal: 12,
       borderRadius: 8,
       borderWidth: 1,
@@ -1118,8 +1311,10 @@ function createStyles(colors, compact) {
       borderRightColor: 'transparent',
       borderTopColor: colors.textSecondary,
     },
+    doneOrder: { height: 40, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 6, backgroundColor: colors.primary || colors.accent },
+    doneOrderText: { color: colors.primaryText || colors.accentText, fontSize: 14 },
     sortControl: { flexDirection: 'row', alignItems: 'center' },
-    sortArrow: { minWidth: 32, minHeight: 36, alignItems: 'center', justifyContent: 'center' },
+    sortArrow: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
     caretUp: {
       width: 0,
       height: 0,
@@ -1135,7 +1330,7 @@ function createStyles(colors, compact) {
     chevron: { color: colors.textMuted, fontSize: 12 },
     pressed: { opacity: 0.72 },
     disabledText: { color: colors.disabled },
-    clear: { minHeight: 36, paddingHorizontal: 12, justifyContent: 'center' },
+    clear: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },
     clearText: { color: colors.accent, fontSize: 13, fontWeight: '600' },
     meta: { minHeight: 20, flexDirection: 'row', alignItems: 'center', gap: 8 },
     metaText: { color: colors.textMuted, fontSize: 12 },
@@ -1172,7 +1367,7 @@ function createStyles(colors, compact) {
     section: { gap: 6 },
     sectionTitle: { color: colors.textMuted, fontSize: 11, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase' },
     option: {
-      minHeight: 42,
+      minHeight: 44,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
@@ -1181,20 +1376,21 @@ function createStyles(colors, compact) {
       backgroundColor: colors.surfaceStrong,
     },
     optionSelected: { backgroundColor: colors.accentStrong },
+    optionGutter: { width: 18, alignItems: 'center', justifyContent: 'center' },
     optionText: { flexShrink: 1, color: colors.textSecondary, fontSize: 14 },
     optionValue: { marginLeft: 'auto', color: colors.textMuted, fontSize: 12 },
-    check: { marginLeft: 'auto', color: colors.accentText, fontSize: 14, fontWeight: '700' },
-    clearAll: { minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: colors.border },
+    check: { color: colors.accentText, fontSize: 14, fontWeight: '700' },
+    clearAll: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: colors.border },
     clearAllText: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
     segments: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-    segment: { minHeight: 36, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: colors.surfaceStrong },
+    segment: { minHeight: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: colors.surfaceStrong },
     segmentSelected: { backgroundColor: colors.accentStrong },
     segmentText: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
     segmentTextSelected: { color: colors.accentText },
     field: { gap: 6 },
     fieldLabel: { color: colors.textMuted, fontSize: 12, fontWeight: '600' },
     input: {
-      minHeight: 40,
+      minHeight: 44,
       paddingHorizontal: 10,
       borderRadius: 8,
       borderWidth: 1,
@@ -1204,9 +1400,9 @@ function createStyles(colors, compact) {
       fontSize: 14,
     },
     rangeActions: { flexDirection: 'row', gap: 8 },
-    apply: { flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: colors.accentStrong },
+    apply: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: colors.accentStrong },
     applyText: { color: colors.accentText, fontSize: 14, fontWeight: '700' },
-    clearRange: { minHeight: 42, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: colors.border },
+    clearRange: { minHeight: 44, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: colors.border },
     clearRangeText: { color: colors.textSecondary, fontSize: 14, fontWeight: '600' },
   });
 }

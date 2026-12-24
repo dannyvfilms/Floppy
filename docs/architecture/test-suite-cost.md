@@ -4,7 +4,7 @@
 ## Balanced shards (November 2026)
 
 [PR #2005](https://github.com/dannyvfilms/Floppy/pull/2005) replaced the
-three app-label shards (`app`, `integrations`, `other`) with six shards of
+three app-label shards (`app`, `integrations`, `other`) with six (now seven) shards of
 roughly equal cost, and made `test (3.12)` prove on every run that each
 required test ran exactly once.
 
@@ -17,15 +17,15 @@ browser failure was reported only at the end of the longest job.
 
 | Shard | Runs | Chromium |
 | --- | --- | --- |
-| `test (browser, 3.12)` | every required Playwright test (`app` and `integrations`, minus `flaky_alphabet_rail` on pull requests) | yes, the only shard that installs it |
-| `test (unit-1 … unit-5, 3.12)` | every other test of every app, split by module with `FLOPPY_TEST_SHARD=<i>/5` | no |
+| `test (browser, 3.12)` | every required Playwright test of every app | yes, the only shard that installs it |
+| `test (unit-1 … unit-6, 3.12)` | every other test of every app, split by module with `FLOPPY_TEST_SHARD=<i>/6` | no |
 
 What must run, per mode (`pr`, `release`, `full`), and how the shards cover it,
-are side by side in `scripts/ci_tests.sh`. The tag rules are unchanged:
-`network` is excluded everywhere, `slow` is included, users/lists/events/api/
-config Playwright stays in the non-blocking `Browser E2E (other, diagnostic)`
-job, and the publish gate runs no Playwright. MCP and `scripts/` tests run once
-per run in `Migration, MCP and script checks`, so they also run when the
+are side by side in `scripts/ci_tests.sh`. A pull request now discovers the
+same non-network tests as a manual full run, and its blocking browser shard
+runs every Playwright test. `network` is excluded everywhere, `slow` is
+included, and the publish gate runs no Playwright. MCP and `scripts/` tests run
+once per run in `Migration, MCP and script checks`, so they also run when the
 publish gate reuses a pull request's result.
 
 **Each shard is its own serial process.** Not Django's `--parallel` pool, which
@@ -39,6 +39,24 @@ shard; a module missing from it goes to `sha256(name) mod n`. The result depends
 only on the sorted module list, the weights file and the count, so every
 module lands in exactly one shard by construction. Stale weights cost balance,
 never completeness.
+
+**Migration tests** that need an older schema call
+`app.tests.migrations.roll_back(self, targets)`. Django spends most of a rollback
+rendering historical models no operation asks for; the helper leaves that out,
+rolls back once per class and target, and on SQLite restores a copy afterwards
+instead of replaying every migration. The seven modules that do this fell from
+1,581 to 529 seconds on one machine, with the same schema at each stop. Use it
+for any new one: `MigrationExecutor(connection).migrate(older)` alone costs
+minutes in CI. Tag the class `migration_replay`.
+
+**Tests tagged `migration_replay` run in their own job,** `Migration replays`, not
+in the shards. They read migrations, models and the rollback helper, and cost
+about 24 runner minutes on SQLite and PostgreSQL together, so a pull request
+runs them only when it changes what an upgrade does: the same rule as the
+upgrade replay (`docs_scope`). `test (3.12)` accepts them as skipped only when
+that rule said so. The publish gate always runs them, even when it reuses the
+shards, so a break the rule missed stops the image, not the merge.
+`scripts/tests/test_reuse_pr_workflow.py` fails if a rollback test lacks the tag.
 
 **Accounting.** With `FLOPPY_TEST_ACCOUNTING_DIR` set, the runner writes:
 
@@ -102,6 +120,54 @@ the cache in `setUp`. Regrouping also surfaced a real bug in
 `config.startup_server`, which ignored SIGTERM when the kernel delivered it to
 the serving thread.
 
+
+## Runner use on pull requests
+
+The account has 20 concurrent runners for everything. When they are full, the
+wait for a runner costs more than the tests do, so a job is judged by what it
+holds up as well as by how long it takes. Measured over 25 hours in December
+2026, all 20 were busy, a shard waited about an hour to start, and 52% of the
+runner minutes tested commits a newer push had already replaced.
+
+* **A newer push cancels the older run** of App Tests and Lint, as Docker Image
+  and CodeQL already did. Pull requests only: any other event gets a
+  concurrency group of its own, so latest, releases and the publish gate are
+  never cancelled.
+* **`Quick checks` come first.** Ruff, the code map and the UI register take
+  under a minute without a database. The shards, OAuth and upgrade jobs wait for
+  them, and `test (3.12)` fails if they do. A mistake that takes seconds to find
+  belongs there, not in a shard.
+* **Checks that cannot block a merge run only where they apply.** On a pull
+  request the image jobs run for changes to the image or its start-up, the
+  upgrade replay for changes to migrations, models, settings or dependencies,
+  and CodeQL for forks. Every push to latest still runs all of them before an
+  image is published.
+* **Dependency audits block the pull requests that change dependencies.** An
+  advisory published today turned every open pull request red. Pushes to latest,
+  the publish gate and a daily Lint run always audit.
+* **Lint re-runs when the pull request description is edited,** because the UI
+  selection check reads it.
+
+More shards do not help while runners are the limit: they only start later.
+`scripts/tests/test_ci_runner_use.py` holds these rules.
+
+## Documentation-only pull requests
+
+`test (3.12)` is a required check, so `app-tests.yml` starts for every pull
+request. It used to ignore `**/*.md` and `docs/**`, which left those pull
+requests blocked: a workflow that never starts never reports its check.
+
+The `Documentation only?` job now reads the pull request's test merge commit.
+If every changed path is Markdown or under `docs/` (a rename counts as both
+paths), the test, migration, OAuth and upgrade jobs are skipped, and
+`Documentation checks` runs the tests that read documents. None needs a
+database. `test (3.12)` passes only if that job passed and the suite was
+skipped for that reason. Pushes, publication and manual runs are never
+documentation-only, and a failed decision runs everything.
+
+Such a run proves nothing about the code, so `scripts/reuse_pr_tests.py` also
+requires the run's test shards to have succeeded. The publish gate after a
+documentation merge therefore runs in full, as it did before.
 
 ## Test mode and eager Celery: the paths the suite skips
 
@@ -280,6 +346,36 @@ was 120s. Fixture creation now runs inside
 `suppress_media_change_side_effects()`; a test that exercises invalidation
 still writes through the API, where the signals run. The same module fell from
 86s to 18.7s on one machine (106 tests).
+
+Since December 2026 the library is built in `setUpTestData`, once per class,
+instead of before each of about 1,800 tests. Django hands every test its own copy
+of the objects and rolls its writes back. The 90 modules that use the base class
+fell from 493 to 219 CPU seconds on one machine. A subclass that adds rows most
+of its tests read should do the same.
+
+### Waiting on requests the guard blocks (December 2026)
+
+The network guard answers a blocked request like a dropped connection, so code
+that retries sleeps first. A recorder around `time.sleep` found about two
+minutes of this per full run, nearly all in Audiobookshelf, Plex and
+MusicBrainz tests. When a test syncs from a service, answer every call the sync
+makes, not only the ones it asserts on. If the failure itself is wanted, patch
+the module's `time.sleep`. The runner sets MusicBrainz's one-second spacing to
+zero, except in `--network` runs.
+
+### The History rebuild runs only where it is tested
+
+Every tracked save schedules a rebuild of the viewer's cached History days.
+Eager Celery ran it on the spot: 15% of CPU time over a random 1,642 tests, 21%
+over the 36 slowest modules. `TEST_RUN_HISTORY_REFRESH` is now `False` in the test
+settings, which leaves the rebuild queued. Tests about History set it to `True`
+with `override_settings`, and `app.tests.test_history_refresh_on_save` checks that
+the rebuild works after a save of each media type. No other task is worth this:
+the rest together took under 1% in the modules measured.
+
+Measured in the same work and not worth more effort: the network guard (1%), and
+moving further `setUp` fixtures to the class (4% over the 36 slowest modules, once
+the rebuild is gone).
 
 Ordinary test settings now guard CPython socket audit events as well as
 requests. External DNS, TCP and UDP fail before I/O, including aiohttp and
@@ -779,11 +875,11 @@ Now:
   `release_quality_gates`) runs the same tests through `scripts/test.sh`,
   with no tracer. The exclusions are unchanged: `network` and `playwright`.
   The timeout and watchdog come from `scripts/test.sh`.
-- `coverage.yml` runs on every push to `latest`: the same three shards under
+- `coverage.yml` runs on `latest` once a day: the same three shards under
   coverage, then the combine step, the `affected-map` artifact and the
   Codecov upload. Its job summary records the number of measured files and
-  test contexts. A newer push cancels a run still in flight, so only the
-  newest commit's map is built.
+  test contexts. It ran on every push until December 2026, when it was 5% of
+  all runner time. Start it by hand for a fresher map.
 - A red coverage run does not block or unpublish an image. It shows as a red
   run on `latest`.
 
@@ -906,15 +1002,14 @@ every event except the publish-gate push to `latest`. That also means a
 reused result can never become the evidence for another reuse, because
 evidence is only ever a `pull_request` run.
 
-Coverage is unaffected: `coverage.yml` runs its own shards on every push to
-`latest`, whether or not the publish gate reused a result.
+Coverage is unaffected: `coverage.yml` runs its own daily shards on `latest`,
+whether or not the publish gate reused a result.
 
 ## Reusing the migrated test database
 
 The migration floor is paid once per set of migration inputs, not once per
 command or per CI job. `scripts/test.sh` sets `FLOPPY_TEST_DB_TEMPLATE=1` for
-local runs, and `app-tests.yml` sets it for the test shards and the diagnostic browser
-job. The
+local runs, and `app-tests.yml` sets it for the test shards. The
 first run replays every migration as before and then saves the result to
 `.floppy/testdb-<key>-<contents>.sqlite3`. Later runs copy that file into the
 in-memory test database and let Django run `migrate` on it, which finds nothing
@@ -1003,7 +1098,7 @@ gap and it should be reported.
 | "Migrated test database" job | once per run when the key is new; otherwise a restore plus a `migrate` that must apply nothing |
 | CI test shards and browser job | only when the saved database is missing, damaged or keyed differently |
 | `Migration, MCP and script checks` (hygiene `--strict`, missing-migration check) | every run |
-| `OAuth (PostgreSQL)` | every run, on PostgreSQL |
+| `PostgreSQL (…)`, two jobs | every run, on PostgreSQL |
 | `coverage.yml` shards | every run (reuse is not set there) |
 | `Upgrade (sqlite)` and `Upgrade (postgres)` | every run, with retained user data |
 | image smoke | every run, cold boot of a real database |

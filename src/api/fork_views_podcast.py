@@ -7,13 +7,14 @@ from http import HTTPStatus as HTTP  # noqa: N814
 from uuid import uuid4
 
 from django.core.cache import cache
+from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
 from app import fork_services_podcast, helpers
-from app.forms import PodcastEpisodeForm, PodcastShowTrackerForm
+from app.forms import PodcastEpisodeForm, PodcastShowTrackerForm, episode_duration_input
 from app.log_safety import safe_url
 from app.models import (
     Podcast,
@@ -64,6 +65,10 @@ def _serialize_show(show, tracker=None):
             "start_date": tracker.start_date,
             "end_date": tracker.end_date,
             "notes": tracker.notes,
+            "review_visibility": getattr(tracker, "review_visibility", "private"),
+            "review_contains_spoilers": bool(
+                getattr(tracker, "review_contains_spoilers", False)
+            ),
             "created_at": tracker.created_at,
             "updated_at": tracker.updated_at,
         }
@@ -413,6 +418,9 @@ class PodcastShowEpisodesView(drf_views.APIView):
 
         return Response(
             {
+                "sort": first_payload.get("sort"),
+                "direction": first_payload.get("direction"),
+                "sorts": first_payload.get("sorts") or [],
                 "pagination": {
                     "total": total_count,
                     "limit": limit,
@@ -616,6 +624,34 @@ class PodcastEpisodePlayView(drf_views.APIView):
         )
 
 
+def _bind_episode_patch_form(data, episode):
+    """Bind PodcastEpisodeForm with PATCH semantics for one episode.
+
+    Fields the caller omits keep the stored value; a field sent blank (or
+    null) clears an optional field, and a blank title is a validation error.
+    The native manager sends every field it gathered in its form, blanks
+    included, so an explicit clear still works while a third-party partial
+    PATCH no longer has to repeat the whole episode.
+    """
+    merged = {}
+    for field in PodcastEpisodeForm.Meta.fields:
+        if field == "duration":
+            merged[field] = episode_duration_input(episode.duration)
+        elif field == "published":
+            published = episode.published
+            if published and timezone.is_aware(published):
+                published = timezone.localtime(published)
+            # Full precision: a minute-only value would drop the stored seconds.
+            merged[field] = published.isoformat() if published else ""
+        else:
+            value = getattr(episode, field)
+            merged[field] = "" if value is None else value
+    for field in PodcastEpisodeForm.Meta.fields:
+        if field in data:
+            merged[field] = data[field] if data[field] is not None else ""
+    return PodcastEpisodeForm(merged, instance=episode)
+
+
 def _episode_form_errors(form):
     return {
         field: [entry["message"] for entry in entries]
@@ -666,7 +702,7 @@ class PodcastEpisodeDetailView(drf_views.APIView):
     def patch(self, request, episode_id):
         """Update an episode (mirrors podcast_episode_edit)."""
         episode = manual_episode_for_user_or_404(request, episode_id)
-        form = PodcastEpisodeForm(request.data, instance=episode)
+        form = _bind_episode_patch_form(request.data, episode)
         if not form.is_valid():
             return Response(
                 {"detail": "Could not update the episode.", "errors": _episode_form_errors(form)},

@@ -3,20 +3,14 @@ import { Button } from './Button';
 import { ActionMenu } from './controls/Menu';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
+import { themePalette } from './themePalette';
 
 // The universal menu takes concrete theme values. These are the same semantic
 // tokens the legacy `.ui-menu` rules read, so it follows the active theme.
-const menuPalette = {
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  border: 'var(--color-surface-border)',
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  accent: 'var(--color-accent)',
-  overlay: 'rgba(0, 0, 0, 0.55)',
-};
+const menuPalette = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted', 'accent',
+  'overlay',
+]);
 
 const Glyph = ({ children }) => <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
   strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{children}</svg>;
@@ -32,6 +26,7 @@ const glyphs = {
     <circle cx="7.5" cy="7.5" r=".5" fill="currentColor" /></Glyph>,
   more: <Glyph><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" />
     <circle cx="5" cy="12" r="1" /></Glyph>,
+  trash: <Icon spec={actionIcons.trash} size={18} color="currentColor" />,
   check: <Glyph><path d="M20 6 9 17l-5-5" /></Glyph>,
   close: <Glyph><path d="M18 6 6 18" /><path d="m6 6 12 12" /></Glyph>,
 };

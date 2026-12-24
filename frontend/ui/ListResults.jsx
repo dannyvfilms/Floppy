@@ -8,24 +8,16 @@ import {
 } from 'react-native';
 import { Button } from './Button';
 import { MediaCard } from './MediaCard';
-import { mediaCardGridWidth } from './mediaCardSizing';
+import { libraryGridLayout } from './mediaCardSizing';
 import { MediaTable } from './MediaTable';
 import { MediaColumnMenu } from './ColumnMenu';
 import { RatingStars } from './RatingStars';
+import { themePalette } from './themePalette';
 
-const FALLBACK_PALETTE = {
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  success: '#10b981',
-  danger: '#ef4444',
-};
+const FALLBACK_PALETTE = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted', 'accent',
+  'accentStrong', 'success', 'danger',
+]);
 
 const defaultLabels = {
   selectItem: 'Select',
@@ -48,7 +40,7 @@ const defaultLabels = {
   noResultsTitle: 'No results found',
   noResultsSearch: "We couldn't find any matches. Try a different search or adjust your filters.",
   noResultsFilters: "We couldn't find any matches with the current filters.",
-  recommend: 'Recommend Item',
+  recommend: 'Add Recommendation',
   emptyTitle: 'No items in this list yet',
   emptyCopy: 'Start adding your favorite media to build your collection.',
   emptyReadOnly: 'This list is empty.',
@@ -147,6 +139,7 @@ function cardModel(item, sort, canEdit) {
 }
 
 export function ListResultGrid({
+  mobileGridLayout,
   items,
   sort,
   palette,
@@ -164,7 +157,8 @@ export function ListResultGrid({
   const colors = mergePalette(palette);
   const copy = mergeLabels(labels);
   const { width } = useWindowDimensions();
-  const cardWidth = mediaCardGridWidth(width);
+  const [available, setAvailable] = useState();
+  const { width: cardWidth, gap } = libraryGridLayout(width, mobileGridLayout, available);
   const ratingRenderer = renderRating || ((props) => <RatingStars
     scaleMax={props.scaleMax}
     value={props.value}
@@ -172,7 +166,8 @@ export function ListResultGrid({
     onSelect={props.onSelect}
     palette={props.palette}
     renderStar={lit => <Text style={[styles.pickerStar, { color: lit ? props.palette.lit : props.palette.unlit }]}>★</Text>} />);
-  return <View style={styles.grid}>
+  return <View style={[styles.grid, { gap }]}
+    onLayout={event => setAvailable(event.nativeEvent.layout.width || undefined)}>
     {items.map(item => <View key={item.id} style={{ width: cardWidth }}>
       <MediaCard
         model={cardModel(item, sort, canEdit)}
@@ -392,6 +387,7 @@ export function ListEmptyState({
 }
 
 export function ListResults({
+  mobileGridLayout,
   items,
   layout = 'grid',
   sort = 'date_added',
@@ -481,6 +477,7 @@ export function ListResults({
             onToggleItem={onToggleItem}
             onOpenItem={onOpenItem} />
         : <ListResultGrid
+            mobileGridLayout={mobileGridLayout}
             items={shownItems}
             sort={sort}
             palette={colors}
@@ -499,7 +496,7 @@ export function ListResults({
 
 const styles = StyleSheet.create({
   results: { gap: 12 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap' },
   pickerStar: { fontSize: 20 },
   sortNote: { fontSize: 12, fontWeight: '600', marginTop: 6 },
   selectRow: { flexDirection: 'row', justifyContent: 'flex-end' },

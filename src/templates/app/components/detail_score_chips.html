@@ -5,7 +5,7 @@
 {% load humanize %}
 {% load static %}
 {# Score chips #}
-{% if media.score_count is not None or trakt_score or imdb_score or mal_score or opencritic_score or rt_extras_url or user_medias and current_instance and not public_view|default:False and user.ratings_enabled %}
+{% if media.score_count is not None or trakt_score or imdb_score or mal_score or opencritic_score or rt_extras_url or rt_scores or observed_rating_chips or user_medias and current_instance and not public_view|default:False and user.ratings_enabled %}
   <div class="detail-score-card-shell order-2 mt-0 mb-5 w-full sm:order-1 sm:mt-4"
        x-data="{ hasOverflow: false, atStart: true, atEnd: true, updateScroll() { const row = this.$refs.scoreRow; this.hasOverflow = row.scrollWidth > row.clientWidth + 2; this.atStart = row.scrollLeft < 2; this.atEnd = row.scrollLeft + row.clientWidth >= row.scrollWidth - 2 } }"
        x-init="$nextTick(() => { updateScroll(); new ResizeObserver(() => updateScroll()).observe($refs.scoreRow) })"
@@ -103,8 +103,8 @@
             <div role="dialog" aria-modal="true" aria-labelledby="trakt-series-graph-title-{{ media.media_id }}" class="max-h-[90dvh] w-full max-w-4xl overflow-auto rounded-2xl border border-[var(--color-surface-border)] bg-[var(--color-page-bg)] p-4 shadow-2xl sm:p-6">
               <div class="mb-2 flex items-center justify-between gap-3">
                 <h2 id="trakt-series-graph-title-{{ media.media_id }}" class="text-lg font-semibold text-[var(--color-text)]">{% translate "Series Graph" %}</h2>
-                {% if trakt_url %}<a href="{{ trakt_url }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 rounded-lg border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-sm font-medium text-[var(--color-text)] hover:bg-rose-500/20"><img src="{% static 'img/trakt-logo.svg' %}" alt="" aria-hidden="true" class="h-4 w-4 object-contain">{% translate "Trakt" %}</a>{% endif %}
-                <button type="button" @click="graphOpen = false" aria-label="{% translate 'Close Series Graph' %}" class="rounded-lg p-2 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]">{% include "app/icons/x.svg" with classes="h-5 w-5" %}</button>
+                {% if trakt_url %}<a href="{{ trakt_url }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 ui-corner border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-sm font-medium text-[var(--color-text)] hover:bg-rose-500/20"><img src="{% static 'img/trakt-logo.svg' %}" alt="" aria-hidden="true" class="h-4 w-4 object-contain">{% translate "Trakt" %}</a>{% endif %}
+                <button type="button" @click="graphOpen = false" aria-label="{% translate 'Close Series Graph' %}" class="ui-corner p-2 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]">{% include "app/icons/x.svg" with classes="h-5 w-5" %}</button>
               </div>
               {# x-if mounts the poller only while open; htmx does not scan Alpine-inserted DOM, so x-init processes it. Closing removes it and stops polling. #}
               <template x-if="graphOpen">
@@ -218,9 +218,13 @@
 
     {# Rotten Tomatoes extras resolve lazily: this span fires rt_extras, whose #}
     {# out-of-band swap replaces it with score cards and fills the links popup. #}
-    {% if rt_extras_url %}
+    {% if rt_scores %}
+      {% include "app/components/rt_extras.html" with inline=True rt_link=None %}
+    {% elif rt_extras_url %}
       <span id="detail-score-rt" hx-get="{{ rt_extras_url }}" hx-trigger="load" hx-swap="none"></span>
     {% endif %}
+
+    {% include "app/components/detail_observed_rating_chips.html" %}
 
     {% include "app/components/detail_score_chip_slot.html" with media=media current_instance=current_instance media_type=media_type user=user user_medias=user_medias public_view=public_view csrf_token=csrf_token only %}
 

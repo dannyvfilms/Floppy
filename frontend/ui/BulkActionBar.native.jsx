@@ -3,18 +3,12 @@ import { Modal } from './Modal';
 import { actionIcons } from './actionIcons';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { themePalette } from './themePalette';
 
-const FALLBACK_PALETTE = {
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  overlay: 'rgba(0, 0, 0, 0.55)',
-};
+const FALLBACK_PALETTE = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted', 'accent',
+  'overlay',
+]);
 
 // The shapes the web toolbar draws for each action.
 const iconFor = {
@@ -23,6 +17,7 @@ const iconFor = {
   collection: 'cube',
   tag: 'tag',
   more: 'ellipsis',
+  trash: 'trash',
 };
 
 export function BulkActionBar({ count, actions = [], disabled = false, deselectDisabled = false, onDeselect,
@@ -109,7 +104,7 @@ const styles = StyleSheet.create({
   deselect: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 6, borderRadius: 6 },
   deselectText: { fontSize: 13, fontWeight: '600' },
   overlay: { flex: 1, justifyContent: 'center', padding: 16 },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: FALLBACK_PALETTE.overlay },
+  backdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: FALLBACK_PALETTE.overlay },
   sheet: { maxHeight: '80%', borderWidth: 1, borderRadius: 12, paddingVertical: 10 },
   sheetTitle: { fontSize: 16, fontWeight: '600', paddingHorizontal: 16, paddingBottom: 8 },
   sheetList: { maxHeight: 420 },

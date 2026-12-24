@@ -57,6 +57,12 @@ class ProviderIntegrationSectionsTests(TestCase):
         )
 
     def _rendered_settings(self, tab):
+        if tab == "import":
+            # The import cards are built by the provider view, not the context alone.
+            response = self.client.get(reverse("provider_detail", args=["jellyfin"]), {"tab": tab})
+            form = _SettingsForm(reverse("jellyfin_settings"))
+            form.feed(response.content.decode())
+            return form.data
         request = RequestFactory().get("/settings/providers/jellyfin")
         request.user = self.user
         request.session = {}

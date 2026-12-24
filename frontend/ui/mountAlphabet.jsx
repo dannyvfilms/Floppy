@@ -1,13 +1,13 @@
 import React from 'react';
 import { mountRoot } from '../settings/root';
 import { AlphabetBar, AlphabetEmpty } from './AlphabetBar';
+import { themePalette } from './themePalette';
 
 
 export function mountAlphabet(host, props) {
   const palette = {
-    badgeBorder: 'var(--color-border)', badgeBackground: 'var(--color-surface)',
-    badgeText: 'var(--color-text)', badgeHover: 'var(--color-surface-hover)', fontFamily: 'inherit',
-    selectedText: 'var(--color-accent)', mutedText: 'var(--color-text-muted)',
+    ...themePalette(['badgeBackground:surface', 'badgeText:text', 'badgeHover', 'selectedText:accent', 'mutedText:textMuted']),
+    badgeBorder: 'var(--color-border)', fontFamily: 'inherit',
     letterSize: 'var(--alphabet-letter-size)', captionSize: 'var(--alphabet-caption-size)',
     focusStyle: { outlineStyle: 'solid', outlineWidth: 1, outlineColor: 'var(--color-accent)', outlineOffset: -1 },
     interactiveStyle: { cursor: 'pointer', textDecorationLine: 'none', textAlign: 'center' },
@@ -34,12 +34,18 @@ export function mountAlphabet(host, props) {
   let results, frame = 0, disposed = false;
   const textMetrics = document.createElement('canvas').getContext('2d');
   const observer = new ResizeObserver(() => schedulePosition());
+  // Card hydration can move the first poster without resizing the grid.
+  const contentObserver = new MutationObserver(() => schedulePosition());
   function position() {
     const next = document.querySelector(props.resultsSelector);
     if (next !== results) {
       if (results) observer.unobserve(results);
+      contentObserver.disconnect();
       results = next;
-      if (results) observer.observe(results);
+      if (results) {
+        observer.observe(results);
+        contentObserver.observe(results, { childList: true, subtree: true });
+      }
     }
     if (!results) return;
     const poster = results.querySelector('img')?.getBoundingClientRect();
@@ -85,6 +91,7 @@ export function mountAlphabet(host, props) {
     disposed = true;
     cancelAnimationFrame(frame);
     observer.disconnect();
+    contentObserver.disconnect();
     window.removeEventListener('resize', schedulePosition);
     document.removeEventListener('scroll', schedulePosition, true);
     document.removeEventListener('htmx:afterSettle', schedulePosition);

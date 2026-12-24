@@ -121,6 +121,9 @@ def invocations(step: dict, *, event: str, shard: dict, release: bool):
         recorder = root / "scripts" / "test.sh"
         recorder.write_text(RECORDER, encoding="utf-8")
         recorder.chmod(0o755)
+        build = root / "scripts" / "build_ui.sh"  # selects no tests
+        build.write_text("#!/usr/bin/env bash\n", encoding="utf-8")
+        build.chmod(0o755)
         log = root / "calls"
         subprocess.run(  # noqa: S603
             ["bash", "-euo", "pipefail", "-c", script],  # noqa: S607
@@ -248,12 +251,25 @@ class PublishGateNeedsNothingThePullRequestSkippedTests(unittest.TestCase):
                             f"requests skip, but the gate excludes none of {tags}",
                         )
 
-    def test_the_tag_scan_sees_the_known_exclusion(self):
+    def test_the_tag_scan_sees_playwright_tests(self):
         # Guards the scan itself: if it found nothing it would pass vacuously.
-        found = dict(tagged_tests("flaky_alphabet_rail"))
-        self.assertTrue(found, "no test is tagged flaky_alphabet_rail any more")
-        for tags in found.values():
-            self.assertIn("playwright", tags)
+        found = dict(tagged_tests("playwright"))
+        self.assertTrue(found, "no test is tagged playwright any more")
+        self.assertIn(
+            "src/app/tests/test_alphabet_filter_browser.py::AlphabetBrowserTests",
+            found,
+        )
+
+    def test_pull_request_selection_matches_full_selection(self):
+        # A pull request now runs the full non-network contract, so an edit
+        # that narrows it again fails here rather than shrinking coverage.
+        job = shard_job()
+        step = selection_step(job)
+        for shard in job["strategy"]["matrix"]["include"]:
+            with self.subTest(suite=shard["suite"]):
+                pull = invocations(step, event="pull_request", shard=shard, release=False)
+                full = invocations(step, event="push", shard=shard, release=False)
+                self.assertEqual(pull, full, shard["suite"])
 
     def test_the_shard_job_reads_nothing_that_differs_by_event(self):
         # Outside the selection step, a shard must behave the same on a pull
@@ -297,7 +313,9 @@ class SkippingIsReachableOnlyThroughTheDecisionTests(unittest.TestCase):
     def test_shards_skip_only_on_a_successful_reuse_decision(self):
         self.assertEqual(
             squash(shard_job()["if"]),
-            "${{ !cancelled() && !(needs.reuse_decision.result == 'success' && "
+            "${{ !cancelled() && needs.quick_checks.result == 'success' && "
+            "needs.docs_scope.outputs.docs_only != 'true' && "
+            "!(needs.reuse_decision.result == 'success' && "
             "needs.reuse_decision.outputs.decision == 'reuse') }}",
         )
 
@@ -323,11 +341,13 @@ class SkippingIsReachableOnlyThroughTheDecisionTests(unittest.TestCase):
         self.assertEqual(len(steps), 1, "one roll-up step reads the shard result")
         step = steps[0]
         other_inputs = set(step["env"]) - {
+            "DOCS_ONLY",
             "DECISION_RESULT",
             "DECISION",
             "SHARD_RESULT",
             "MIGRATION_RESULT",
             "OAUTH_RESULT",
+            "UPGRADE",
         }
         results = ("success", "failure", "skipped", "cancelled")
         always = ("success", "failure", "skipped")
@@ -340,6 +360,8 @@ class SkippingIsReachableOnlyThroughTheDecisionTests(unittest.TestCase):
                             env = dict.fromkeys(other_inputs, "success")
                             env.update(
                                 PATH="/usr/bin:/bin",
+                                DOCS_ONLY="false",
+                                UPGRADE="run",
                                 GITHUB_OUTPUT=str(output),
                                 DECISION_RESULT=decision_result,
                                 DECISION=decision,
@@ -366,6 +388,56 @@ class SkippingIsReachableOnlyThroughTheDecisionTests(unittest.TestCase):
                                 )
                             )
                             self.assertEqual(passed, expected, env)
+
+    def test_skipped_replays_pass_only_when_no_upgrade_changed(self):
+        job = load(APP_TESTS)["jobs"]["test"]
+        self.assertIn("migration_replays", job["needs"])
+        (step,) = [s for s in job["steps"] if "REPLAY_RESULT" in s.get("env", {})]
+        results = ("success", "failure", "skipped", "cancelled")
+        with tempfile.TemporaryDirectory() as scratch:
+            for replay, scope, upgrade in itertools.product(
+                results, ("success", "failure"), ("run", "skip", "")
+            ):
+                env = dict.fromkeys(step["env"], "success")
+                env.update(
+                    PATH="/usr/bin:/bin",
+                    GITHUB_OUTPUT=str(Path(scratch) / "output"),
+                    DOCS_ONLY="false",
+                    DECISION="run",
+                    SCOPE_RESULT=scope,
+                    UPGRADE=upgrade,
+                    REPLAY_RESULT=replay,
+                )
+                passed = (
+                    subprocess.run(  # noqa: S603
+                        ["bash", "-e", "-c", step["run"]],  # noqa: S607
+                        env=env,
+                        capture_output=True,
+                        check=False,
+                        timeout=30,
+                    ).returncode
+                    == 0
+                )
+                expected = replay == "success" or (
+                    replay == "skipped" and scope == "success" and upgrade == "skip"
+                )
+                self.assertEqual(passed, expected, env)
+
+    def test_every_rollback_test_is_in_the_replay_job(self):
+        # The shards leave out this tag, so the job must not be able to go empty,
+        # and a new rollback test must not slip back into a shard.
+        tagged = {where.split("::")[0] for where, _ in tagged_tests("migration_replay")}
+        users = {
+            str(path.relative_to(ROOT))
+            for path in (ROOT / "src").rglob("test_*.py")
+            if re.search(
+                r"^from app\.tests\.migrations import .*\broll_back\b",
+                path.read_text(encoding="utf-8"),
+                re.M,
+            )
+        }
+        self.assertTrue(users)
+        self.assertEqual(tagged, users)
 
     def test_publishing_still_needs_the_smoke_and_the_whole_gate(self):
         build = load(DOCKER_IMAGE)["jobs"]["build"]

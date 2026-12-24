@@ -5,7 +5,7 @@
 # shards' union equals the contract, with no overlap and a result for each.
 #
 # Usage: CI_TEST_MODE=<pr|release|full> FLOPPY_TEST_ACCOUNTING_DIR=<dir> \
-#          scripts/ci_tests.sh <discover|browser|unit>
+#          scripts/ci_tests.sh <discover|browser|unit|replay>
 #
 #   discover  The contract. Lists test IDs only (FLOPPY_TEST_LIST_ONLY=1): no
 #             database, no test runs. Written per app group, independently of
@@ -14,12 +14,13 @@
 #             job that needs Chromium.
 #   unit      Every non-Playwright test of every app, cut by module with
 #             FLOPPY_TEST_SHARD=<i>/<n> (src/config/test_sharding.py).
+#   replay    Every @tag("migration_replay") test, which discover and unit leave
+#             out. A job of its own, run when a change can affect an upgrade.
 #
-# Modes, unchanged from the app-label shards this replaces:
-#   pr       Pull requests. All tests except @tag("network"), the one
-#            flaky_alphabet_rail case, and Playwright in users, lists, events,
-#            api and config; those run in the non-blocking "Browser E2E (other,
-#            diagnostic)" job.
+# Modes:
+#   pr       Pull requests. Every app group and every test except
+#            @tag("network"), the same discovery as full; the browser shard
+#            runs every required Playwright test.
 #   release  The Docker publish gate. Every non-Playwright test.
 #   full     Manual and other calls. Every test except @tag("network").
 #
@@ -30,10 +31,12 @@ cd "$(dirname "$0")/.."
 
 mode="${CI_TEST_MODE:-}"
 role="${1:-}"
-out="${FLOPPY_TEST_ACCOUNTING_DIR:?set FLOPPY_TEST_ACCOUNTING_DIR}"
+out="${FLOPPY_TEST_ACCOUNTING_DIR:-}"
+if [ "$role" != replay ]; then
+  : "${out:?set FLOPPY_TEST_ACCOUNTING_DIR}"
+fi
 
 APPS=(app integrations users lists events api config)
-OTHER=(users lists events api config)
 REPORT=(--timing --durations 30)
 
 list() {
@@ -44,20 +47,18 @@ list() {
 }
 
 case "$mode/$role" in
-  pr/discover)
-    list app app --exclude-tag flaky_alphabet_rail
-    list integrations integrations
-    list other "${OTHER[@]}" --exclude-tag playwright
+  */replay)
+    exec env -u FLOPPY_TEST_ACCOUNTING_DIR scripts/test.sh "${APPS[@]}" --tag migration_replay "${REPORT[@]}"
+    ;;
+  pr/discover | full/discover)
+    list all "${APPS[@]}" --exclude-tag migration_replay
     ;;
   release/discover)
-    list all "${APPS[@]}" --exclude-tag playwright
+    list all "${APPS[@]}" --exclude-tag playwright --exclude-tag migration_replay
     ;;
-  full/discover)
-    list all "${APPS[@]}"
-    ;;
-  pr/browser)
-    exec scripts/test.sh app integrations --tag playwright \
-      --exclude-tag flaky_alphabet_rail "${REPORT[@]}"
+  pr/browser | full/browser)
+    scripts/build_ui.sh  # not in Git; the pages under test load them
+    exec scripts/test.sh "${APPS[@]}" --tag playwright "${REPORT[@]}"
     ;;
   release/browser)
     # The publish gate excludes Playwright. An empty, complete record keeps
@@ -67,12 +68,9 @@ case "$mode/$role" in
     : >"$out/reported.txt"
     echo "::notice::Docker release gate excludes Playwright; pull requests still run it."
     ;;
-  full/browser)
-    exec scripts/test.sh "${APPS[@]}" --tag playwright "${REPORT[@]}"
-    ;;
   pr/unit | release/unit | full/unit)
     : "${FLOPPY_TEST_SHARD:?unit shards need FLOPPY_TEST_SHARD=<i>/<n>}"
-    exec scripts/test.sh "${APPS[@]}" --exclude-tag playwright "${REPORT[@]}"
+    exec scripts/test.sh "${APPS[@]}" --exclude-tag playwright --exclude-tag migration_replay "${REPORT[@]}"
     ;;
   *)
     echo "usage: CI_TEST_MODE=<pr|release|full> $0 <discover|browser|unit>" >&2

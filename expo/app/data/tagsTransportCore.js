@@ -48,6 +48,10 @@ export function createRemoteTagsActions(request) {
     load() {
       return request(TAGS_PATH);
     },
+    // The people one tag is on, for the People destination of the tag index.
+    loadPeople({ tagId }) {
+      return request(`/api/v1/tags/${encodeURIComponent(tagId)}/people/`);
+    },
     remove({ tagId }) {
       return request(`/api/v1/tags/${encodeURIComponent(tagId)}/`, { method: 'DELETE' });
     },
@@ -60,6 +64,7 @@ export function createLocalTagsActions(reason) {
     mode: 'local',
     reason,
     load: local,
+    loadPeople: local,
     remove: local,
   };
 }

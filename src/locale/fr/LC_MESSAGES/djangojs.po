@@ -1460,6 +1460,14 @@ msgid "Item"
 msgstr "Élément"
 
 #: static/js/libraryFilterState.js
+msgid "Livestream"
+msgstr "En direct"
+
+#: static/js/libraryFilterState.js
+msgid "Livestream replay"
+msgstr "Rediffusion"
+
+#: static/js/libraryFilterState.js
 msgid "No Types"
 msgstr "Aucun type"
 
@@ -1486,6 +1494,14 @@ msgstr "Sortie"
 #: static/js/libraryFilterState.js
 msgid "Released"
 msgstr "Sorti"
+
+#: static/js/libraryFilterState.js
+msgid "Regular video"
+msgstr "Vidéo classique"
+
+#: static/js/libraryFilterState.js
+msgid "Short-form"
+msgstr "Format court"
 
 #: static/js/libraryFilterState.js
 msgid "Unknown Year"

@@ -1,5 +1,7 @@
-import { DARK, LIGHT, PRESETS, getTheme, subscribeTheme, surfaceMutedSoft } from './themeState';
+import { DARK, LIGHT, PRESETS, buttonThemeFor, getTheme, subscribeTheme, surfaceMutedSoft, translucent } from './themeState';
 import { themeColor } from './themeColor';
+import { setButtonTheme } from '../../frontend/ui/buttonTones';
+import { setTheme } from '../../frontend/ui/theme';
 
 // Semantic colours. Every token is a getter that reads the active theme
 // (docs/architecture/theming.md) through the platform's colour strategy:
@@ -23,6 +25,7 @@ const FIXED = {
   importRunCompletedBackground: 'rgba(74, 222, 128, 0.1)',
   warning: '#f59e0b',
   danger: '#ef4444',
+  favorite: '#fb7185',
   dangerPressed: '#b91c1c',
   onDanger: '#ffffff',
   dangerSoft: 'rgba(239, 68, 68, 0.18)',
@@ -144,6 +147,25 @@ const makeBadgePalette = () => ({
   outline: { color: palette.textSecondary, borderColor: palette.surfaceMuted, borderWidth: 1 },
 });
 export const badgePalette = liveObject(makeBadgePalette);
+
+// The shared Button's colours and corner. Primary is indigo in every theme but a custom palette, which has its own.
+const buttonTheme = liveObject(() => ({
+  ...palette,
+  action: palette.accentStrong,
+  actionPressed: palette.accentStrongPressed,
+  onAction: palette.onAccentStrong,
+  ...buttonThemeFor(getTheme()),
+  buttonRadius: radius.sm,
+}));
+setButtonTheme(() => buttonTheme);
+
+// What the shared components read when a screen passes them no palette (frontend/ui/theme.js).
+const componentTheme = liveObject(() => ({
+  ...palette,
+  surfaceHover: palette.surfaceMuted,
+  accentSoft: translucent(getTheme().tokens.accent, 0.15),
+}));
+setTheme(() => componentTheme);
 
 const makeProgressPalette = () => ({
   text: palette.textSecondary,
@@ -290,6 +312,7 @@ const makeRailPalette = () => ({
 export const railPalette = liveObject(makeRailPalette);
 
 const makeStatisticsPalette = () => ({
+  light: getTheme().scheme === 'light',
   background: palette.background,
   surface: palette.surface,
   surfaceStrong: palette.surfaceStrong,

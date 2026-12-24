@@ -1,35 +1,44 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { FlatList, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { libraryGridLayout } from '../../../frontend/ui/mediaCardSizing';
 import { MediaCard } from '../../../frontend/ui/MediaCard';
 import { mediaCardPalette, spacing } from '../theme';
-import { cardActionsFor, mediaCardModelFromRow } from '../data/libraryTransportCore';
+import { cardActionsFor, libraryProgressFromRow, mediaCardModelFromRow } from '../data/libraryTransportCore';
 import MediaCardSlot from './MediaCardSlot';
 import { useMobileGridLayout } from '../data/useMobileGridLayout';
+import { useAccountDisplay } from '../data/accountDisplay';
 
 const NO_ROWS = [];
 
 // `header`/`footer` (native Library): the grid is the page's scrolling list
 // and draws the rest of the page above and below it.
 export default function LibraryGrid({
-  rows = NO_ROWS, onOpen, onOpenHistory, onRate, selected = NO_ROWS, selecting = false, onToggle, groupBy = 'item',
+  rows = NO_ROWS, onOpen, onOpenHistory, onRate, onProgressUpdate, showProgress, selected = NO_ROWS, selecting = false, onToggle, groupBy = 'item',
   header, footer, onEndReached, scrollProps,
 }) {
   const { width } = useWindowDimensions();
   const mobileGridLayout = useMobileGridLayout();
+  const [groupWidth, setGroupWidth] = useState();
+  const { libraryQuick } = useAccountDisplay();
+  // The library preference decides; the review preview passes `showProgress`.
+  const progressEnabled = showProgress ?? libraryQuick;
   const scrolls = header !== undefined || footer !== undefined;
   const itemCards = groupBy === 'item' && !rows.some(row => row.identity?.entityType);
   // Built once per row set, so appending a page keeps the existing card models
   // (and their memoized cards) instead of rebuilding every one.
   const built = useRef(new WeakMap());
   const items = useMemo(() => (itemCards ? rows.map(row => {
-    let item = built.current.get(row);
-    if (!item) {
+    let cached = built.current.get(row);
+    if (!cached || cached.libraryQuick !== progressEnabled) {
       const model = mediaCardModelFromRow(row.media || row);
-      item = { key: String(row.id), row, model: { ...model, identity: row.identity, actions: cardActionsFor(model.title, row.identity) } };
-      built.current.set(row, item);
+      // The quick -/+ changer rides on the item when the library preference
+      // is on; MediaCardSlot renders it under the card (never while selecting).
+      const item = { key: String(row.id), row, progress: progressEnabled ? libraryProgressFromRow(row.media || row) : null, model: { ...model, identity: row.identity, actions: cardActionsFor(model.title, row.identity) } };
+      cached = { libraryQuick: progressEnabled, item };
+      built.current.set(row, cached);
     }
-    return item;
-  }) : NO_ROWS), [rows, itemCards]);
+    return cached.item;
+  }) : NO_ROWS), [rows, itemCards, progressEnabled]);
   // Tracked items carry the web card's own actions (tracking, lists, history, rating),
   // so they are handled in place. Artists, albums and shows keep the plain card.
   if (itemCards) {
@@ -41,6 +50,7 @@ export default function LibraryGrid({
       selectedKeys={selected}
       onToggleSelection={onToggle}
       onOpenDetail={onOpen}
+      onProgressUpdate={onProgressUpdate}
       onOpenLink={href => { if (String(href) === '/history') onOpenHistory?.(); }}
       virtualized={scrolls}
       header={header}
@@ -48,9 +58,12 @@ export default function LibraryGrid({
       onEndReached={onEndReached}
       scrollProps={scrollProps} />;
   }
-  const columns = width < 560 ? 2 : Math.min(5, Math.max(3, Math.floor((width + spacing.md) / 196)));
-  const horizontalPadding = spacing.lg * 2;
-  const cardWidth = (width - horizontalPadding - (columns - 1) * spacing.md) / columns;
+  const available = groupWidth || width - spacing.lg * 2;
+  const { width: mobileWidth, gap } = libraryGridLayout(width, mobileGridLayout, available);
+  // Large grouped sections keep their existing full-width, five-column limit.
+  const columns = Math.min(5, Math.max(3, Math.floor((available + spacing.lg * 2 + gap) / 196)));
+  const cardWidth = width <= 768 || available < 600
+    ? mobileWidth : Math.floor((available - (columns - 1) * gap) / columns);
 
   const buckets = new Map();
   rows.forEach(row => {
@@ -63,10 +76,13 @@ export default function LibraryGrid({
   });
   const groups = [...buckets.entries()];
 
-  const grouped = <View style={styles.content}>
+  // Grouped rows (games, artists, albums) keep the plain card; the quick
+  // progress changer rides the item grid through MediaCardSlot above.
+  const grouped = <View style={styles.content}
+    onLayout={event => setGroupWidth(event.nativeEvent.layout.width || undefined)}>
     {groups.map(([groupName, groupRows]) => <View key={groupName} style={styles.section}>
       {groupBy !== 'item' ? <Text style={styles.groupTitle}>{groupName}</Text> : null}
-      <View style={styles.grid}>{groupRows.map(row => {
+      <View style={[styles.grid, { gap }]}>{groupRows.map(row => {
       const model = { ...mediaCardModelFromRow(row.media || row), identity: row.identity,
         ...(row.identity?.entityType === 'show' ? { ratingEditable: false } : {}) };
       const key = String(row.id);
@@ -104,5 +120,5 @@ const styles = StyleSheet.create({
   listContent: { gap: 0, rowGap: 0 },
   section: { gap: spacing.sm },
   groupTitle: { color: mediaCardPalette.text, fontSize: 17, fontWeight: '700' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  grid: { flexDirection: 'row', flexWrap: 'wrap' },
 });
