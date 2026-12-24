@@ -5,22 +5,15 @@ import { DateTimePicker } from './DateTimePicker';
 import { FormError, FormField, FormStatus } from './MediaCardFormControls';
 import { SelectField } from './SelectField';
 import { valueFromDate } from './dateTime';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  accent: '#6366f1',
-  accentContrast: '#ffffff',
-  danger: '#f87171',
-  warning: '#fbbf24',
+const DEFAULT_PALETTE = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'accent',
+  'accentContrast:onAccentStrong', 'danger', 'warning',
+], {
   radius: 8,
   focusStyle: {},
-};
+});
 
 const DEFAULT_LABELS = {
   startDate: 'Start date',

@@ -4,21 +4,15 @@ import { Button } from './Button';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
+import { themePalette } from './themePalette';
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  success: '#10b981',
-  danger: '#ef4444',
-  link: '#818cf8',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'success',
+  'danger', 'link',
+], {
   radius: 8,
   focusStyle: {},
-};
+});
 
 /**
  * Copyable read-only value. The caller supplies the platform clipboard action;

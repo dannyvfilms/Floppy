@@ -23,23 +23,12 @@ import { StatisticsActivity } from './StatisticsActivity';
 import { CARD_GAP, HighlightCard, StatisticsMediaStory, statisticsCardWidth } from './StatisticsMediaStory';
 import { StatisticsRankings, StatisticsSectionHeading } from './StatisticsRankings';
 import { StatisticsToolbar, ToolbarMenu } from './StatisticsToolbar';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentContrast: '#ffffff',
-  link: '#818cf8',
-  danger: '#ef4444',
-  warning: '#f59e0b',
-  success: '#10b981',
+const DEFAULT_PALETTE = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'accentContrast:onAccentStrong', 'link', 'danger', 'warning', 'success',
+], {
   radius: 18,
   radiusSmall: 6,
   menuSurface: '#1f1f23',
@@ -47,7 +36,7 @@ const DEFAULT_PALETTE = {
   ratingStar: '#facc15',
   activeDay: '#34d399',
   streak: '#fb7185',
-};
+});
 
 const DEFAULT_LABELS = {
   spent: "You've spent",

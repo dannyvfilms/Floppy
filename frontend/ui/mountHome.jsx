@@ -10,6 +10,7 @@ import { createWebRequest } from './webRequest.web';
 import { WatchInvitations } from './WatchTogether';
 import { createWatchTogether } from './watchTogetherApi';
 import { rootStyle } from './rootStyle.web';
+import { theme } from './theme';
 
 const canvas = document.createElement('canvas');
 canvas.width = canvas.height = 1;
@@ -53,7 +54,7 @@ function readPalette() {
     loading: color('--color-accent', '#6366f1'),
     focus: color('--color-accent', '#6366f1'),
     card: color('--color-surface', '#27272a'),
-    star: '#facc15',
+    star: theme.star,
     chipBackground: 'rgba(24, 24, 27, 0.92)',
     chipText: '#ffffff',
     placeholder: color('--color-surface-strong', '#3f3f46'),
