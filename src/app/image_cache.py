@@ -233,7 +233,8 @@ def _token_for_url(url):
     return Signer(salt=SIGNER_SALT).sign(payload)
 
 
-def _url_for_token(token):
+def url_for_token(token):
+    """Return the address behind an image-cache token, or None if it was not made here."""
     try:
         payload = Signer(salt=SIGNER_SALT).unsign(token)
         return base64.urlsafe_b64decode(payload.encode("ascii")).decode("utf-8")
@@ -655,7 +656,7 @@ def cover_bytes(url, *, fetch=True):
 
 def serve_cached_image(token, request):
     """Return a cached image, fetching it only when the feature is enabled."""
-    url = _url_for_token(token)
+    url = url_for_token(token)
     if not url or not is_approved_url(url):
         return HttpResponseNotFound()
     data_path, metadata_path = _paths(url)

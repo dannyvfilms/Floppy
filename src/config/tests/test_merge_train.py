@@ -794,12 +794,19 @@ class UiRefreshTests(MainTests):
             (code, fake.updated, self.ui_refresh, fake.comments), (0, [], [], [])
         )
 
-    def test_failed_or_expired_refresh_is_parked_without_api_fallback(self):
-        for kind, minutes in (("failed", 5), ("started", 45)):
-            with self.subTest(kind):
-                prs = [self.ui_pr(comments=[marker(self.HEAD, kind, minutes)])]
+    def test_failed_refresh_is_parked_without_api_fallback(self):
+        for minutes in (5, 45):
+            with self.subTest(minutes):
+                prs = [self.ui_pr(comments=[marker(self.HEAD, "failed", minutes)])]
                 _, fake = self.go(prs)
                 self.assertEqual((fake.updated, self.ui_refresh), ([], []))
+
+    def test_refresh_that_never_reported_is_tried_again(self):
+        """#2591 and #2594 were left "running" by a job that crashed at the start."""
+        prs = [self.ui_pr(comments=[marker(self.HEAD, "started", 45)])]
+        _, fake = self.go(prs)
+        self.assertEqual([r["number"] for r in self.ui_refresh], [1])
+        self.assertEqual(fake.updated, [])
 
     def test_failed_conflicted_refresh_is_parked_like_before(self):
         prs = [self.ui_pr(state="DIRTY", comments=[marker(self.HEAD, "failed")])]
@@ -834,6 +841,11 @@ class UiRefreshTests(MainTests):
         failed["body"] = failed["body"].replace(LATEST_SHA, "e" * 40)
         _, fake = self.go([self.ui_pr(comments=[failed])])
         self.assertEqual((self.ui_refresh, fake.updated, fake.comments), ([], [], []))
+
+
+# The scripts must match the workflow file: a run that began just before a merge once
+# paired the old file with the new script. Safe only while no event runs PR code.
+OWN_COMMIT = "${{ github.workflow_sha }}"
 
 
 class WorkflowTests(TestCase):
@@ -892,12 +904,17 @@ class WorkflowTests(TestCase):
         steps = self.workflow["jobs"]["merge-train"]["steps"]
         for step in steps:
             if str(step.get("uses", "")).startswith("actions/checkout"):
-                self.assertEqual(step.get("with", {}).get("ref"), "latest")
+                self.assertEqual(step.get("with", {}).get("ref"), OWN_COMMIT)
 
     def test_no_batch_mode_left(self):
         env = self.workflow["jobs"]["merge-train"]["steps"][-1]["env"]
         self.assertNotIn("MERGE_TRAIN_BATCH", env)
         self.assertIn("MERGE_TRAIN_DEPTH", env)
+
+    def test_no_event_can_supply_a_pull_requests_version_of_the_scripts(self):
+        events = self.workflow.get("on", self.workflow.get(True))
+        self.assertEqual(set(events), {"push", "workflow_run", "schedule", "workflow_dispatch"})
+        self.assertEqual(events["push"]["branches"], ["latest"])
 
     def test_ui_cleanup_trusts_only_latest_and_runs_no_pull_request_code(self):
         self.assertEqual(set(self.workflow["jobs"]), {"merge-train", "ui-publish"})
@@ -905,7 +922,7 @@ class WorkflowTests(TestCase):
         for step in publish["steps"]:
             if "uses" in step:
                 self.assertTrue(step["uses"].startswith("actions/checkout"), step)
-                self.assertEqual(step["with"]["ref"], "latest")
+                self.assertEqual(step["with"]["ref"], OWN_COMMIT)
                 self.assertIs(step["with"]["persist-credentials"], False)
             self.assertNotIn("npm", step.get("run", ""))
 

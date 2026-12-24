@@ -17,7 +17,6 @@
   {% include "app/components/filter_toolbar_scripts.html" %}
   {% url 'list_detail' custom_list.public_reference as list_filter_endpoint %}
   {# Form CSS lives in the content block so boosted navigation keeps it #}
-  {% if form %}{{ form.media.css }}{% endif %}
   {# Editors' bulk selection spans the header too: its Select Items button lives there. #}
   {% if can_edit %}<div x-data="bulkSelection('list-bulk-action-data', 'bulk-action-refresh')">{% endif %}
   <div data-page-slot="list-detail-header">
@@ -68,7 +67,6 @@
       JSON.parse(document.getElementById('list-filter-data')?.textContent || '{}'),
       { available: [{% for entry in media_type_breakdown %}{ value: '{{ entry.value }}', label: '{{ entry.value|media_type_readable|escapejs }}' }{% if not forloop.last %}, {% endif %}{% endfor %}] },
     ),
-    showModal: false,
     listInfoOpen: false,
     isOrderEditing: false,
     canEdit: {% if can_edit %}true{% else %}false{% endif %},
@@ -143,7 +141,6 @@
          });
          $watch('isOrderEditing', v => v ? initListSortable(layout) : destroyListSortable());
        "
-       @open-list-edit-modal.window="showModal = true"
        @open-list-information.window="listInfoOpen = true">
 
     <div data-list-detail-page-root data-props-id="list-detail-page-model">
@@ -413,41 +410,8 @@
               </div>
             {% endif %}
 
-            <div class="flex rounded-md overflow-hidden border border-gray-700 layout-toggle">
-              <button hx-get="{% url 'list_detail' custom_list.public_reference %}"
-                      hx-target="#items-view"
-                      hx-include="#filter-form"
-                      hx-indicator="#loading-indicator"
-                      class="p-2 cursor-pointer"
-                      :class="layout === 'grid' ? 'bg-indigo-600 text-white' : 'bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)]'"
-                      title="{% translate "Grid View" %}"
-                      @click="layout = 'grid'"
-                      type="button">
-                {% include "app/icons/four-square.svg" with classes="w-5 h-5" %}
-              </button>
-              <button hx-get="{% url 'list_detail' custom_list.public_reference %}"
-                      hx-target="#items-view"
-                      hx-include="#filter-form"
-                      hx-indicator="#loading-indicator"
-                      class="p-2 cursor-pointer"
-                      :class="layout === 'table' ? 'bg-indigo-600 text-white' : 'bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)]'"
-                      title="{% translate "Table View" %}"
-                      @click="layout = 'table'"
-                      type="button">
-                {% include "app/icons/table.svg" with classes="w-5 h-5" %}
-              </button>
-              <button hx-get="{% url 'list_detail' custom_list.public_reference %}"
-                      hx-target="#items-view"
-                      hx-include="#filter-form"
-                      hx-indicator="#loading-indicator"
-                      class="p-2 cursor-pointer"
-                      :class="layout === 'tiers' ? 'bg-indigo-600 text-white' : 'bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)]'"
-                      title="{% translate "Tier View" %}"
-                      @click="layout = 'tiers'; isOrderEditing = false"
-                      type="button">
-                {% include "app/icons/list.svg" with classes="w-5 h-5" %}
-              </button>
-            </div>
+            {% url 'list_detail' custom_list.public_reference as view_toggle_url %}
+            {% view_toggle endpoint=view_toggle_url target="#items-view" form_id="filter-form" indicator="#loading-indicator" value=current_layout tiers=True %}
           </div>
         </div>
       </div>
@@ -563,7 +527,6 @@
 {# djlint:on #}
 
 {% block js %}
-  {% if form %}{{ form.media.js }}{% endif %}
   <script src="{% static 'js/listTiers.js' %}{% get_static_file_mtime 'js/listTiers.js' %}"></script>
 
   <script>

@@ -15,6 +15,7 @@ import { settingsNavIcons } from '../settingsNavIcons';
 import { ListForm } from '../../../frontend/ui/ListFormView';
 import { ListImportDialog } from '../components/ListImportDialog';
 import { palette, radius, spacing } from '../theme';
+import { matchesText } from '../../../frontend/ui/foldText.mjs';
 
 export const surface = {
   id: 'LISTS',
@@ -283,9 +284,7 @@ export default function ListsScreen({ navigate }) {
   );
 
   const filtered = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    if (!query) return lists;
-    return lists.filter(list => list.name.toLowerCase().includes(query));
+    return lists.filter(list => matchesText(list.name, search));
   }, [lists, search]);
 
   const searching = Boolean(search.trim());

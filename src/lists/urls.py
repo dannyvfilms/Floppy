@@ -76,6 +76,11 @@ urlpatterns = [
         name="list_cover_image",
     ),
     path(
+        "list/<int:list_id>/refresh-metadata",
+        views_list_actions.refresh_metadata,
+        name="list_refresh_metadata",
+    ),
+    path(
         "list/<int:list_id>/reorder",
         views_add_reorder.reorder_list_item,
         name="list_reorder_item",
