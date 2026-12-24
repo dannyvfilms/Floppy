@@ -7,7 +7,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
   push:
-    branches: [latest]
+    branches: [latest, merge-train/group]
   # A new advisory appears without any commit. This is where it is reported.
   schedule:
     - cron: "40 6 * * *"
@@ -76,9 +76,15 @@ jobs:
         run: |
           set -euo pipefail
           audit=true
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] \
+          base=""
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            base="HEAD^1"
+          elif [ "$GITHUB_REF" = refs/heads/merge-train/group ]; then
+            base=origin/latest
+          fi
+          if [ -n "$base" ] \
             && git rev-parse -q --verify "HEAD^2" >/dev/null \
-            && git diff --quiet --no-renames HEAD^1 HEAD -- \
+            && git diff --quiet --no-renames "$base" HEAD -- \
               pyproject.toml uv.lock mcp_server/pyproject.toml \
               package.json package-lock.json .npmrc \
               expo/package.json expo/package-lock.json scripts/audit_dependencies.sh \
@@ -100,7 +106,7 @@ jobs:
 
       - name: Verify UI architecture and interaction selection
         env:
-          UI_ARCH_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+          UI_ARCH_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/merge-train/group' && 'origin/latest') || github.event.before || github.sha }}
         run: |
           # Review enforcement changes independently. A feature must pass the
           # existing rules without changing the checker in the same diff.
@@ -120,7 +126,7 @@ jobs:
       # scripts/check_js_tests.py fails first if a test file is in no list.
       - name: JavaScript tests
         env:
-          UI_ARCH_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+          UI_ARCH_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/merge-train/group' && 'origin/latest') || github.event.before || github.sha }}
         run: npm run test:js
 
       - name: Export Expo platform bundles

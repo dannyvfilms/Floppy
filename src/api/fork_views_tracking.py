@@ -21,7 +21,6 @@ from app.history_cache_utils import (
     normalize_history_media_type_tokens,
 )
 from app.models import (
-    BasicMedia,
     Episode,
     Item,
     ItemTag,
@@ -1042,7 +1041,7 @@ class MediaStateView(drf_views.APIView):
             tracked_type = MediaTypes.SEASON.value
         else:
             tracked_type = media_type
-        user_medias = BasicMedia.objects.filter_media(
+        user_medias = fork_helpers.viewer_media(
             request.user,
             media_id,
             tracked_type,

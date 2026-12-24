@@ -4,11 +4,12 @@ from unittest import skipIf
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.db.migrations.recorder import MigrationRecorder
-from django.test import TransactionTestCase
+from django.test import TransactionTestCase, tag
 
 from app.tests.migrations import RollbackExecutor, roll_back
 
 
+@tag("migration_replay")
 @skipIf(os.environ.get("FLOPPY_TEST_FAST_DB") == "1", "Requires migration replay")
 class MetadataObservationUpgradeTests(TransactionTestCase):
     def test_existing_address_and_owner_survive_upgrade_and_rollback(self):
