@@ -1051,12 +1051,10 @@ def update_collection_metadata_from_plex(library, user_id):
         return {"error": "Plex token expired"}
 
     # Get target sections
-    sections = plex_account.sections or []
+    sections = plex_api.use_direct_connections(plex_account, resources)
     if not sections:
         sections = plex_api.list_sections(plex_account.plex_token)
-        plex_account.sections = sections
-        plex_account.sections_refreshed_at = timezone.now()
-        plex_account.save(update_fields=["sections", "sections_refreshed_at"])
+        plex_account.store_sections(sections)
 
     if "all" not in library:
         target_keys = set(library)
