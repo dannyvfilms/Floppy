@@ -39,7 +39,6 @@ COVERED_ROOTS = (
     ("src/templates", {".html", ".txt"}),
     ("src/static/js", {".js", ".mjs"}),
     ("src/static/css", {".css"}),
-    ("src/static/ui", {".js", ".css"}),
     ("frontend", {".js", ".jsx", ".css"}),
 )
 EXTRA_COVERED = ("scripts/build_ui.mjs",)
