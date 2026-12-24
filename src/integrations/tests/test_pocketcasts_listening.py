@@ -54,7 +54,8 @@ class PocketCastsListeningTests(TestCase):
             published=timezone.now() - timedelta(days=3),
         )
         today = timezone.localtime().replace(second=0, microsecond=0)
-        self.morning = today - timedelta(hours=6)
+        # Yesterday at 09:00: every listen in a test then falls on one past day.
+        self.morning = (today - timedelta(days=1)).replace(hour=9, minute=0)
 
     def check(self, listened_at, position, status=2, marker=1):
         """Run one check with Pocket Casts reporting this position and time."""
