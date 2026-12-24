@@ -162,7 +162,11 @@ class PlanTests(TestCase):
         self.assertEqual(sorted(chosen), [1970, 1982])
 
     def test_depth_caps_parallel_refreshes_and_in_flight_prs_count(self):
-        prs = [pr(n, checks=green_at(n)) for n in (1, 2, 3, 4)]
+        # Approved recently, so the earliest green goes first.
+        prs = [
+            pr(n, enabled="2026-10-05T11:30:00Z", checks=green_at(n))
+            for n in (1, 2, 3, 4)
+        ]
         self.assertEqual(len(picks(prs, dict.fromkeys((1, 2, 3, 4), 2))[0]), 3)
         self.assertEqual(picks(prs, {1: 0, 2: 0, 3: 2, 4: 2})[0], [4])
         chosen, result = picks(prs, {1: 0, 2: 0, 3: 0, 4: 2})
