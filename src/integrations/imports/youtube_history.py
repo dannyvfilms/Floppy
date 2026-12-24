@@ -23,6 +23,7 @@ import time
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Max, OuterRef, Subquery
 from django.utils import timezone
 
 from app.helpers import has_real_image
@@ -35,9 +36,11 @@ from app.models import (
     Tag,
     Video,
     VideoPlay,
+    YouTubePositionObservation,
 )
 from app.models.video import COMPLETED_RATIO, DeletedYouTubePlay
 from app.services import video_format as video_format_service
+from app.services.youtube_duration import MAX_SESSION_GAP, reconcile_days
 from app.signals import batch_video_play_changes
 from app.video_helpers import approved_thumbnail_url, set_channel_as_author
 from integrations import connection_health, import_progress, youtube_history_api
@@ -59,6 +62,8 @@ FIRST_RETRY = {
 MAX_RETRY = datetime.timedelta(hours=24)
 MAX_TITLE_LENGTH = 255
 MAX_CHANNEL_LENGTH = 255
+# A video this long whose format is not known yet is treated as a broadcast.
+UNCLASSIFIED_BROADCAST_SECONDS = 3 * 60 * 60
 # Shorts are kept, and tagged so lists and filters can leave them out.
 SHORTS_TAG = "Shorts"
 
@@ -112,6 +117,7 @@ class YouTubeHistorySync:
         self.unreadable = 0
         self.provider_order = 0
         self.window_play_ids = []
+        self.observed_days = set()
 
     def run(self):
         """Sync and record the connection's health either way."""
@@ -122,6 +128,10 @@ class YouTubeHistorySync:
             cookies = self._saved_cookies()
             self.client = client_for(cookies)
             self._sync_recent()
+            # Settle estimates now, so History does not show one number until
+            # the next sweep and another after it.
+            if self.observed_days:
+                reconcile_days(self.user.id, self.observed_days)
             self._sync_backfill()
         except helpers.MediaImportError as error:
             self._record_failure(error)
@@ -277,7 +287,51 @@ class YouTubeHistorySync:
                 if key not in seen:
                     YouTubeSeenPlay.objects.get_or_create(account=self.account, key=key)
                     seen.add(key)
+        if self.recent:
+            self._record_positions(dated)
         return min(day for _entry, day in dated)
+
+    def _record_positions(self, dated):
+        """Retain changed observations from the recent page without creating plays."""
+        entries = {}
+        for entry, day in dated:
+            # Newest first. A repeated row counts only if it adds the position.
+            key = f"youtube:{entry.video_id}:{day}"
+            if key not in entries or entries[key].percent_watched is None:
+                entries[key] = entry
+        plays = list(VideoPlay.objects.filter(
+            video__user=self.user, video__item__source=Sources.YOUTUBE.value,
+            external_id__in=entries, from_history_sync=True,
+        ).select_related("video__item__video_game_tag"))
+        latest_ids = YouTubePositionObservation.objects.filter(
+            play_id=OuterRef("play_id"),
+        ).order_by("-observed_at").values("pk")[:1]
+        latest = {}
+        for play_id, percent, runtime, kind in YouTubePositionObservation.objects.filter(
+            play_id__in=[p.pk for p in plays],
+        ).filter(pk=Subquery(latest_ids)).values_list(
+            "play_id", "percent", "runtime_seconds", "video_format",
+        ):
+            latest.setdefault(play_id, (percent, runtime, kind))
+        newest = dict(VideoPlay.objects.filter(
+            video_id__in=[p.video_id for p in plays],
+        ).values("video_id").annotate(day=Max("history_day"))
+          .values_list("video_id", "day"))
+        samples = []
+        for play in plays:
+            if play.history_day != newest.get(play.video_id):
+                continue
+            entry = entries[play.external_id]
+            kind = _format_now(play.video, entry)
+            sample = (entry.percent_watched, entry.length_seconds or None, kind)
+            if latest.get(play.pk) == sample:
+                continue
+            samples.append(YouTubePositionObservation(
+                play=play, observed_at=self.observed_at, percent=sample[0],
+                runtime_seconds=sample[1], video_format=sample[2],
+            ))
+            self.observed_days.add(play.history_day)
+        YouTubePositionObservation.objects.bulk_create(samples, ignore_conflicts=True)
 
     def _may_have_moved(self, video, entry, day):
         """Whether an already imported day has a further resume position."""
@@ -339,6 +393,11 @@ class YouTubeHistorySync:
                     video.item, video_format_service.SHORT,
                     video_format_service.SOURCE_SHORTS_RENDERER,
                 )
+            elif entry.is_live:
+                video_format_service.record(
+                    video.item, video_format_service.LIVE,
+                    video_format_service.SOURCE_HISTORY_BADGE,
+                )
             if entry.is_short and not already_seen:
                 self._tag_short(video, video_id)
 
@@ -357,6 +416,7 @@ class YouTubeHistorySync:
                 position = 0
 
             changed = self._fill_video(video, entry)
+            before = play.progress if play is not None else 0
             if play is None:
                 # Normally dated above; not if the play vanished meanwhile.
                 when = when or self._viewed_at(day, 0)
@@ -395,11 +455,8 @@ class YouTubeHistorySync:
             if position > video.progress:
                 video.progress = position
                 changed.add("progress")
-            if (
-                position
-                and video.length_seconds
-                and position >= COMPLETED_RATIO * video.length_seconds
-                and video.status != Status.COMPLETED.value
+            if video.status != Status.COMPLETED.value and self._finished(
+                video, play, entry, position, before,
             ):
                 video.status = Status.COMPLETED.value
                 changed.add("status")
@@ -410,6 +467,33 @@ class YouTubeHistorySync:
         elif changed:
             self.changed_videos.add(video.pk)
         return video
+
+    def _finished(self, video, play, entry, position, before):
+        """Whether a reported position shows the video was watched to the end.
+
+        A livestream's bar sits at the broadcast's edge, live or replayed, so
+        for one of those the position must also have been reachable by playing
+        since the last sync.
+        """
+        length = video.length_seconds
+        if not position or not length or position < COMPLETED_RATIO * length:
+            return False
+        kind = _format_now(video, entry)
+        if kind == video_format_service.LIVE or play.position_observations.filter(
+            video_format=video_format_service.LIVE,
+        ).exists():
+            return False
+        # The class arrives minutes after the video. Until then, a runtime this
+        # long is more often a broadcast than an upload.
+        broadcast = (kind == video_format_service.ARCHIVE and length > MAX_SESSION_GAP) or (
+            kind == video_format_service.UNKNOWN and length >= UNCLASSIFIED_BROADCAST_SECONDS
+        )
+        if not broadcast:
+            return True
+        if not self.recent or not self.previous_sync:
+            return False
+        elapsed = (self.observed_at - self.previous_sync).total_seconds()
+        return position - before <= 2 * elapsed
 
     def _create_video(self, entry, viewed_at):
         item, _ = Item.objects.get_or_create(
@@ -559,6 +643,18 @@ class YouTubeHistorySync:
         if self.unreadable:
             warnings = f"{self.unreadable} history entries couldn't be read."
         return counts, warnings
+
+
+def _format_now(video, entry):
+    """Classify a video from what this response shows, then what is stored."""
+    if entry.is_short:
+        return video_format_service.SHORT
+    if entry.is_live:
+        return video_format_service.LIVE
+    tag = getattr(video.item, "video_game_tag", None)
+    return video_format_service.effective_format(
+        video.item, watch_url=video.watch_url, tag_format=tag.content_format if tag else "",
+    )
 
 
 def _watch_url(video_id, *, short=False):
