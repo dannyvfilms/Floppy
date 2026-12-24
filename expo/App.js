@@ -28,6 +28,8 @@ import StatisticsScreen from './app/screens/StatisticsScreen';
 import ShellSlot from './app/surfaces/ShellSlot';
 import { runClaimedBack } from './app/surfaces/shellContext';
 import NativeRoot from './app/surfaces/NativeRoot';
+import SystemToolbarMenu from './app/surfaces/SystemToolbarMenu';
+import { SystemMenuContext } from '../frontend/ui/FilterBar';
 import { statusBarInset } from './app/status-bar-inset';
 import { palette } from './app/theme';
 
@@ -260,12 +262,14 @@ export default function App({ playbackSession }) {
 // Review routes use this same boundary so safe areas, search and modal hosts
 // respond to the device pose exactly as they do on an authenticated page.
 export function AppFrame({ children, ...shell }) {
-  return <NativeRoot style={[styles.root, { paddingTop: statusBarInset }]}>
-    <NativeStatusBar backgroundColor={palette.background} />
-    <ShellSlot {...shell}>
-      <View style={styles.body}>{children}</View>
-    </ShellSlot>
-  </NativeRoot>;
+  return <SystemMenuContext.Provider value={SystemToolbarMenu}>
+    <NativeRoot style={[styles.root, { paddingTop: statusBarInset }]}>
+      <NativeStatusBar backgroundColor={palette.background} />
+      <ShellSlot {...shell}>
+        <View style={styles.body}>{children}</View>
+      </ShellSlot>
+    </NativeRoot>
+  </SystemMenuContext.Provider>;
 }
 
 const styles = StyleSheet.create({
