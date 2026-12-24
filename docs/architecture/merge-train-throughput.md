@@ -115,7 +115,8 @@ train cleans an owner-authored, same-repository, non-draft PR with auto-merge on
 the `ui-publish` job (`scripts/merge_train_ui.py`) merges `latest` into the branch,
 leaves `src/static/ui/` out and pushes one merge commit without force. It runs no PR
 code. Any other conflict stays manual, and a failure is explained in a comment on
-the PR and not retried until a new commit. Everyone else merges `latest` and runs
+the PR and not retried until a new commit. A cleanup that stops without reporting
+is tried again after 30 minutes. Everyone else merges `latest` and runs
 `git rm -r -q --cached src/static/ui`.
 
 Delete the job, the script and the variable once no open PR has files there.
