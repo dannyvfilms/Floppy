@@ -6,6 +6,7 @@ import { DetailBackdrop } from './DetailBackdrop';
 import { DetailActivitySubtitle } from './DetailActivitySubtitle';
 import { detailHeroLayout } from './detailHeroLayout';
 import { SeasonPicker } from './SeasonPicker';
+import { themePalette } from './themePalette';
 
 const defaultLabels = {
   altTitle: 'Show alternative title',
@@ -15,21 +16,10 @@ const defaultLabels = {
   noSynopsis: 'No synopsis available.',
 };
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentContrast: '#ffffff',
-  link: '#818cf8',
-  danger: '#ef4444',
-  placeholder: '#3f3f46',
-};
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'border', 'text', 'textSecondary', 'textMuted', 'accent',
+  'accentStrong', 'accentContrast:onAccentStrong', 'link', 'danger', 'placeholder',
+]);
 
 function resolvePalette(palette) {
   return { ...defaultPalette, ...(palette || {}) };

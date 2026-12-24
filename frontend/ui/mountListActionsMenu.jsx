@@ -7,14 +7,11 @@ import { FilePicker } from './controls/FilePicker';
 import { DropdownItem } from './DropdownMenu';
 import { ListForm } from './ListFormView';
 import { createWebRequest } from './webRequest.web';
-import { webTokens } from './webTokens.web';
+import { themePalette } from './themePalette';
 
 // The web list page's "More list actions" rows. The server draws the dropdown and its links; these rows
 // replace the links once the bundle loads, so without it the list can still be edited and exported.
-const palette = {
-  textSecondary: 'var(--color-text-secondary)', textMuted: 'var(--color-text-muted)',
-  surfaceMuted: 'var(--color-surface-hover)', accent: 'var(--color-accent)', danger: 'var(--color-danger)',
-};
+const palette = themePalette(['textSecondary', 'textMuted', 'surfaceMuted:surfaceHover', 'accent', 'link', 'danger']);
 
 // The pin is owned by savedViews.js, which wraps this menu in its `sidebarListPin` Alpine component.
 const pinOf = host => window.Alpine?.$data(host.closest('[data-list-pin]') || host);
@@ -103,7 +100,7 @@ function Settings({ props, smart, onClose }) {
     }
   }
   return <ListForm mode={props.list.id ? 'edit' : 'create'} list={{ ...props.list, ...(smart ? { isSmart: true } : null) }}
-    labels={props.labels} palette={webTokens} tagSuggestions={props.tagSuggestions} errors={errors} pendingAction={pending}
+    labels={props.labels} palette={palette} tagSuggestions={props.tagSuggestions} errors={errors} pendingAction={pending}
     collaboratorSuggestions={props.collaboratorSuggestions} canDelete={props.canDelete}
     onSubmit={submit} onDelete={remove} onClose={onClose} />;
 }
@@ -163,7 +160,7 @@ function Cover({ props, onClose }) {
   };
   return <><View ref={files} style={{ display: 'none' }}>
     <FilePicker label={props.coverLabels.choose} accept="image/jpeg,image/png,image/webp" onChange={picked} />
-  </View><CoverEditor open palette={webTokens} labels={props.coverLabels} supportsDrag dragActive={dragActive} dropped={dropped}
+  </View><CoverEditor open palette={palette} labels={props.coverLabels} supportsDrag dragActive={dragActive} dropped={dropped}
     load={load} chooseImage={chooseImage}
     save={cover => request(url, { method: 'POST', body: cover.base64 ? { cover_base64: cover.base64 } : { cover_url: cover.url } })}
     remove={custom ? () => request(url, { method: 'DELETE' }) : undefined}

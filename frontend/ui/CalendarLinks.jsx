@@ -12,20 +12,12 @@ import { Button } from './Button';
 import { RowGroup, GroupedRow, GroupedSwitchRow } from './GroupedRows';
 import { SelectField } from './SelectField';
 import { actionIcons } from './actionIcons';
+import { themePalette } from './themePalette';
 
-const FALLBACK_PALETTE = {
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceDim: '#1f1f23',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  link: '#818cf8',
-};
+const FALLBACK_PALETTE = themePalette([
+  'surface', 'surfaceStrong', 'surfaceDim', 'border', 'text', 'textSecondary', 'textMuted', 'accent',
+  'accentStrong', 'accentText', 'link',
+]);
 
 const DEFAULT_LABELS = {
   title: 'Calendar links',

@@ -9,31 +9,23 @@ import {
 } from 'react-native';
 import { DropdownItem, DropdownMenu } from './DropdownMenu';
 import { Reveal } from './Reveal';
+import { themePalette } from './themePalette';
 
 // The signed-in sidebar as shared React Native presentation. The browser
 // adapter supplies links, storage, drag and transport; this file only lays out
 // the logo, media-type groups, pinned lists and bottom actions.
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d1d5db',
-  textMuted: '#adb5bd',
-  surface: '#2a2f35',
-  surfaceStrong: '#343a40',
-  surfaceMuted: '#343a40',
-  surfaceHover: '#3f3f46',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'surfaceHover', 'border',
+  'link', 'danger', 'sidebar', 'overlay',
+], {
   hoverDim: 'rgba(255, 255, 255, 0.05)',
-  border: '#343a40',
-  link: '#818cf8',
-  danger: '#ef4444',
-  sidebar: '#212529',
-  overlay: 'rgba(0, 0, 0, 0.5)',
   focusStyle: {},
   radius: 6,
   navRowHeight: 36,
   navFontSize: 14,
   navIconSize: 20,
-};
+});
 
 const defaultLabels = {
   logo: 'Floppy',

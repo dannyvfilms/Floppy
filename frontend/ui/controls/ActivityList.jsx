@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Spinner } from '../Spinner';
+import { themePalette } from '../themePalette';
 
 /** Bounded, keyboard-focusable activity list. Mirrors the legacy provider
  * activity rows (title/meta, summary, status) while accepting either explicit
@@ -8,19 +9,12 @@ import { Spinner } from '../Spinner';
  * announced; callers own the data, labels and palette.
  */
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceHover: '#3f3f46',
-  border: '#3f3f46',
-  accent: '#6366f1',
-  danger: '#ef4444',
-  warning: '#f59e0b',
-  success: '#10b981',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceHover', 'border', 'accent', 'danger', 'warning',
+  'success',
+], {
   radiusSmall: 6,
-};
+});
 
 const defaultLabels = {
   loading: 'Loading activity…',

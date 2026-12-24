@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { ListItemPreview } from './ListSearchView';
 import { GroupedTextRow, RowGroup } from './GroupedRows';
-import { webTokens } from './webTokens.web';
 
 // The web's preview of a title picked in a list's search. The server sends the form that adds it; this window
 // shows the title and submits that form.
@@ -22,12 +21,12 @@ function Preview({ host, props }) {
     setBusy(true);
     form.requestSubmit();
   }
-  return <ListItemPreview {...props} busy={busy} palette={webTokens} variant="web" onConfirm={confirm} onClose={() => setOpen(false)}>
-    {recommend ? <RowGroup variant="web" palette={webTokens}>
+  return <ListItemPreview {...props} busy={busy} variant="web" onConfirm={confirm} onClose={() => setOpen(false)}>
+    {recommend ? <RowGroup variant="web">
       {props.askName ? <GroupedTextRow label={props.labels.name} help={props.labels.anonymous} value={name}
-        onChangeText={setName} palette={webTokens} /> : null}
+        onChangeText={setName} /> : null}
       <GroupedTextRow label={props.labels.note} placeholder={props.labels.notePlaceholder} value={note}
-        onChangeText={setNote} multiline palette={webTokens} />
+        onChangeText={setNote} multiline />
     </RowGroup> : null}
   </ListItemPreview>;
 }

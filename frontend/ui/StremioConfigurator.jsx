@@ -1,22 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  panel: '#27272a',
-  surfaceDim: '#18181b',
-  surfaceStrong: '#3f3f46',
-  surfaceHover: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
+const DEFAULT_PALETTE = themePalette([
+  'panel', 'surfaceDim', 'surfaceStrong', 'surfaceHover', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'warning',
+], {
   accentContrast: '#18181b',
-  warning: '#f59e0b',
   radius: 8,
   focusStyle: {},
-};
+});
 
 const DEFAULT_LABELS = {
   catalogs: 'Catalogs',
