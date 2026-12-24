@@ -196,7 +196,7 @@ class Groups:
         if pr["isCrossRepository"]:
             return "it comes from a fork"
         if pr.get("_route") == self.train.UI:
-            return "its UI bundles need a rebuild"
+            return "it still has built UI bundles to take out"
         if not self.train._all_required_passed(pr):
             return "its own checks have not passed"
         if (pr["number"], pr["headRefOid"]) in failed:
@@ -223,7 +223,7 @@ class Groups:
 
         The first in the queue has to be one of them. Otherwise groups forming
         behind a pull request that must go alone would keep it waiting forever.
-        At most one changes migrations and at most one changes the UI build.
+        At most one changes migrations.
         """
         ranked = sorted(waiting, key=lambda p: self.train._rank(p, self.train.NORMAL, now))
         if len(ranked) < MIN_SIZE:
@@ -232,18 +232,16 @@ class Groups:
         failed = set(last.members) if last else set()
         chosen: list[dict] = []
         notes: list[str] = []
-        migration = ui = False
+        migration = False
         for pr in ranked:
             files = None if pr["isCrossRepository"] else self._files(latest, pr["headRefOid"])
             why = self._why_alone(pr, files, failed)
             if not why:
-                migrates, builds = self.train._touches_migrations(files), self.train._touches_ui(files)
+                migrates = self.train._touches_migrations(files)
                 if migrates and migration:
                     why = "the group already has a migration"
-                elif builds and ui:
-                    why = "the group already has a UI build change"
                 else:
-                    migration, ui = migration or migrates, ui or builds
+                    migration = migration or migrates
                     chosen.append(pr)
             if why:
                 notes.append(f"#{pr['number']} not grouped: {why}")
