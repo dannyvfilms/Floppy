@@ -49,6 +49,8 @@ class TestPlexHybridImport(TestCase):
     """
 
     def setUp(self):
+        # The section read is refused offline; do not wait between its retries.
+        self.enterContext(patch("integrations.plex.time.sleep"))
         User = get_user_model()
         self.user = User.objects.create_user(username="testuser")
         self.account = PlexAccount.objects.create(

@@ -344,6 +344,16 @@ of the objects and rolls its writes back. The 90 modules that use the base class
 fell from 493 to 219 CPU seconds on one machine. A subclass that adds rows most
 of its tests read should do the same.
 
+### Waiting on requests the guard blocks (December 2026)
+
+The network guard answers a blocked request like a dropped connection, so code
+that retries sleeps first. A recorder around `time.sleep` found about two
+minutes of this per full run, nearly all in Audiobookshelf, Plex and
+MusicBrainz tests. When a test syncs from a service, answer every call the sync
+makes, not only the ones it asserts on. If the failure itself is wanted, patch
+the module's `time.sleep`. The runner sets MusicBrainz's one-second spacing to
+zero, except in `--network` runs.
+
 ### The History rebuild runs only where it is tested
 
 Every tracked save schedules a rebuild of the viewer's cached History days.
