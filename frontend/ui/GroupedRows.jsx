@@ -142,10 +142,11 @@ export function Explanation({ style, moreColor, children, length = typeof childr
 }
 
 // Explanatory text that belongs to a group but sits outside its card.
-export function GroupNote({ children, tone, variant, palette: suppliedPalette }) {
+// `flush` drops the inset for a message that stands on the page instead of under a group.
+export function GroupNote({ children, tone, variant, flush, palette: suppliedPalette }) {
   const palette = groupPalette(suppliedPalette);
   const color = tone === 'danger' ? palette.danger : tone === 'success' ? palette.success : palette.textMuted;
-  const style = [styles.groupNote, groupedVariant(variant) !== 'web' && styles.groupNoteNative, { color }];
+  const style = [styles.groupNote, !flush && groupedVariant(variant) !== 'web' && styles.groupNoteNative, { color }];
   // Messages (tone) are never cut off.
   if (tone) return <Text accessibilityRole={tone === 'danger' ? 'alert' : undefined}
     accessibilityLiveRegion="polite" style={style}>{children}</Text>;

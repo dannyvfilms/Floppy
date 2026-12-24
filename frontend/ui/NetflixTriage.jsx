@@ -247,7 +247,8 @@ function PlaysSheet({ group, startSearching, onClose, onDone, transport, renderS
             <Meta palette={palette}>{[choice.mediaType === 'movie' ? labels.movie : labels.tv, choice.year].filter(Boolean).join(' · ')}</Meta>
           </CardRow>
         </View>
-        <Button tone="surface" label={labels.change} onPress={() => setSearching(true)} />
+        {/* A Button keeps to the top of a row by itself; the View lets the row center it. */}
+        <View><Button tone="surface" label={labels.change} onPress={() => setSearching(true)} /></View>
       </View>}
     {!searching && !error && !(preview && rows) ? <View style={styles.loading} accessibilityLabel={labels.loading}>
       <Spinner size={24} color={palette.accent} />
@@ -367,7 +368,7 @@ export function NetflixTriage({ transport, labels: suppliedLabels, palette, rend
   const undo = ids => run(async () => { await transport.restore(ids); return null; });
 
   if (!data) return failed ? <View style={styles.empty}>
-    <GroupNote tone="danger" palette={palette}>{labels.failed}</GroupNote>
+    <GroupNote flush tone="danger" palette={palette}>{labels.failed}</GroupNote>
     <Button tone="surface" label={labels.retry} onPress={load} />
   </View> : <View style={styles.loading} accessibilityLabel={labels.loading}><Spinner size={24} color={palette.accent} /></View>;
 
@@ -381,25 +382,25 @@ export function NetflixTriage({ transport, labels: suppliedLabels, palette, rend
   return <View key="page" style={styles.page} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
     <View style={styles.summary}>
       <View style={styles.grow}>
-        {notice?.text ? <GroupNote tone={notice.tone} palette={palette}>{notice.text}</GroupNote>
+        {notice?.text ? <GroupNote flush tone={notice.tone} palette={palette}>{notice.text}</GroupNote>
           : <Meta palette={palette}>{data.total ? playsText(data.total, labels) : ' '}</Meta>}
       </View>
-      {notice?.undo ? <Button tone="surface" label={labels.undo} onPress={() => undo(notice.undo)} /> : null}
+      {notice?.undo ? <View><Button tone="surface" label={labels.undo} onPress={() => undo(notice.undo)} /></View> : null}
       <RowMenu label={labels.more} closeLabel={labels.close} palette={palette} actions={[
         data.total ? { label: labels.rematch, onPress: () => run(async () => { await transport.rematch(); return { text: labels.rematchQueued, tone: 'success' }; }) } : null,
         { label: labels.history, onPress: () => setHistory(true) },
       ].filter(Boolean)} />
     </View>
-    {failed ? <GroupNote tone="danger" palette={palette}>{labels.failed}</GroupNote> : null}
+    {failed && notice?.tone !== 'danger' ? <GroupNote flush tone="danger" palette={palette}>{labels.failed}</GroupNote> : null}
     {!data.total ? <View style={styles.empty}>
       <Icon spec={actionIcons.check} size={40} color={palette.textMuted} />
       <Title color={palette.text} style={textRoles.sectionTitle}>{labels.empty}</Title>
       <Meta palette={palette}>{labels.emptyDetail}</Meta>
     </View> : null}
     {likely.length ? <Section title={labels.likely} columns={columns} palette={palette}
-      accessory={<Button busy={Boolean(progress)}
+      accessory={<View><Button busy={Boolean(progress)}
         label={fill(labels.addAll, { count: ready.length })}
-        pendingLabel={progress ? fill(labels.progress, progress) : undefined} onPress={() => add(ready)} />}>
+        pendingLabel={progress ? fill(labels.progress, progress) : undefined} onPress={() => add(ready)} /></View>}>
       {entries(likely)}
     </Section> : null}
     {needs.length ? <Section title={labels.needs} columns={columns} palette={palette}>{entries(needs)}</Section> : null}

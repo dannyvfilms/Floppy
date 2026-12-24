@@ -2056,6 +2056,7 @@ Status: `Web Migrated`
 
 - `frontend/ui/GroupedRows.jsx` owns the fully shared React rows and breakdown cards.
   The Game row uses its single-line value and icon hint for video attribution.
+  `GroupNote` takes `flush` for a message on the page itself (NetflixTriage).
 Consumers include CollectionCopies and mountCollectionCopyFields, CalendarLinks,
 DetailPage, DetailSecondary, mountDetailSidebarCard, People, IntegrationPanels,
 HistoryFeed, ListInformation, ListsFormView, MarkdownNotes, MetadataPanel,
