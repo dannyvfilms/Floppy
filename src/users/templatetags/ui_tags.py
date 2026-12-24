@@ -114,6 +114,27 @@ class FilterBarNode(template.Node):
 
 
 @register.simple_tag
+def view_toggle(*, endpoint, target, form_id, indicator, value="grid", tiers=False):
+    """Render the shared layout switch with its server buttons as the fallback."""
+    from django.utils.translation import gettext as _
+
+    views = [
+        {"value": "grid", "label": str(_("Grid View")), "icon": "fourSquare"},
+        {"value": "table", "label": str(_("Table View")), "icon": "table"},
+    ]
+    if tiers:
+        views.append({"value": "tiers", "label": str(_("Tier View")), "icon": "list"})
+    return render_to_string("app/components/view_toggle.html", {
+        "props": {
+            "views": views, "value": value or "grid", "endpoint": endpoint,
+            "target": target, "formId": form_id, "indicator": indicator,
+            "label": str(_("View")), "closeLabel": str(_("Close")),
+        },
+        "props_id": f"view-toggle-{uuid4().hex}",
+    })
+
+
+@register.simple_tag
 def settings_link_chip(label, url):
     """Render a shared link chip with a usable server fallback."""
     return render_to_string("users/components/settings_link_chip.html", {
@@ -356,8 +377,13 @@ def rating_chip(
 
 
 @register.simple_tag
-def artwork_picker_props(uid, title, current, save_url, candidates_url, next_url):
-    """Build the shared cover picker contract; the server form stays the fallback."""
+def artwork_picker_props(
+    uid, title, current, save_url, candidates_url, next_url, removable=False
+):
+    """Build the shared cover picker contract; the server form stays the fallback.
+
+    ``removable`` offers going back to the automatic cover, which only a list has.
+    """
     from django.utils.translation import gettext as _
 
     from app.templatetags.app_tags import image_url
@@ -372,6 +398,7 @@ def artwork_picker_props(uid, title, current, save_url, candidates_url, next_url
         "new": str(_("New")),
         "save": str(_("Save Changes")),
         "cancel": str(_("Cancel")),
+        "remove": str(_("Use the first title")),
         "retry": str(_("Try again")),
         "candidatesEmpty": str(_("No other covers found.")),
         "candidatesError": str(_("Other covers could not load.")),
@@ -385,6 +412,7 @@ def artwork_picker_props(uid, title, current, save_url, candidates_url, next_url
         "saveUrl": str(save_url),
         "candidatesUrl": str(candidates_url),
         "nextUrl": str(next_url or ""),
+        "removable": bool(removable),
         "accepted": str(_("JPEG, PNG or WebP, up to 10 MB")),
         "labels": labels,
     }

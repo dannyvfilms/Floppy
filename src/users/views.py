@@ -958,7 +958,7 @@ def search_items(request):
     # Search for items that match the query
     items = (
         Item.objects.filter(
-            Q(title__icontains=query),
+            Q(title__folded__contains=query),
         )
         .exclude(
             id__in=request.user.notification_excluded_items.values_list(

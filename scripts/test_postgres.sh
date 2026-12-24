@@ -24,14 +24,17 @@ if ! sudo docker image inspect "$image" >/dev/null 2>&1; then
   done
 fi
 
-# The database is deleted after the run, so it need not survive a crash.
+# The database is deleted after the run, so it need not survive a crash. Autovacuum
+# is off because its table lock blocks the app's LOCK TABLE ... NOWAIT, which failed
+# the provider switch tests at random.
 sudo docker run --detach --name "$container_name" \
   --publish "127.0.0.1:${postgres_test_port}:5432" \
   --env POSTGRES_DB=floppy_test \
   --env POSTGRES_USER=floppy_test \
   --env POSTGRES_PASSWORD=floppy_test \
   "$image" \
-  -c fsync=off -c synchronous_commit=off -c full_page_writes=off >/dev/null
+  -c fsync=off -c synchronous_commit=off -c full_page_writes=off \
+  -c autovacuum=off >/dev/null
 
 until sudo docker exec "$container_name" pg_isready -U floppy_test -d floppy_test >/dev/null 2>&1; do
   sleep 1

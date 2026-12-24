@@ -12,6 +12,7 @@ from rest_framework.permissions import BasePermission
 
 from api.scopes import ANY_SCOPE, NEVER, SESSION_ONLY, resolve_required_scope
 from app.db_retry import brief_writer_wait, is_lock_error
+from app.providers import credentials
 from integrations.models import IntegrationToken
 from integrations.oauth_scope_info import has_full_account_access
 from users.models import User
@@ -69,6 +70,9 @@ def authenticate_token(raw_token: str):
             msg = "Invalid token"
             raise AuthenticationFailed(msg)
         _touch_last_used(integration_token)
+        # Token auth runs after ProviderCredentialUserMiddleware saw an
+        # anonymous request, so publish the user for their personal keys.
+        credentials.publish_user(integration_token.user)
         return (integration_token.user, integration_token)
 
     try:
@@ -76,6 +80,7 @@ def authenticate_token(raw_token: str):
     except User.DoesNotExist:
         msg = "Invalid token"
         raise AuthenticationFailed(msg) from None
+    credentials.publish_user(user)
     return (user, None)
 
 

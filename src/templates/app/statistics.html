@@ -351,7 +351,7 @@
   }">
 
   {# Manual refresh / first-build notice #}
-  <div class="fixed top-24 right-0 left-0 {% block messages_sidebar_offset %}lg:left-64{% endblock messages_sidebar_offset %} z-50 flex justify-center pointer-events-none mb-4">
+  <div class="fixed top-24 right-0 left-0 {% block messages_sidebar_offset %}lg:left-[var(--sidebar-width,16rem)]{% endblock messages_sidebar_offset %} z-50 flex justify-center pointer-events-none mb-4">
     <div class="w-full max-w-xl px-4 pointer-events-auto">
       <div x-show="cacheRefreshing || buildingFirstTime"
            x-cloak
