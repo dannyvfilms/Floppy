@@ -80,7 +80,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: latest
+          ref: ${{ github.workflow_sha }}  # the scripts this file was written for
           persist-credentials: false
 
       - name: Refresh approved pull requests
@@ -101,7 +101,8 @@ jobs:
           fi
           python3 scripts/merge_train.py $([ "$DRY_RUN" = "true" ] && echo --dry-run)
 
-  # Has the token. Runs only the script from latest and never pull request code.
+  # Has the token. Runs only the script from this file's own commit on latest,
+  # and never pull request code.
   ui-publish:
     needs: merge-train
     # A failed merge-train job leaves ui_refresh empty, so require a real plan.
@@ -112,7 +113,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: latest
+          ref: ${{ github.workflow_sha }}  # the scripts this file was written for
           persist-credentials: false
 
       - name: Publish refreshed branches
