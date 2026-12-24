@@ -121,6 +121,9 @@ def invocations(step: dict, *, event: str, shard: dict, release: bool):
         recorder = root / "scripts" / "test.sh"
         recorder.write_text(RECORDER, encoding="utf-8")
         recorder.chmod(0o755)
+        build = root / "scripts" / "build_ui.sh"  # selects no tests
+        build.write_text("#!/usr/bin/env bash\n", encoding="utf-8")
+        build.chmod(0o755)
         log = root / "calls"
         subprocess.run(  # noqa: S603
             ["bash", "-euo", "pipefail", "-c", script],  # noqa: S607
