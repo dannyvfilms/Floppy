@@ -8,8 +8,9 @@ an organization, so the train (`scripts/merge_train.py`, run by
 The train does one thing: it merges `latest` into an approved PR's branch
 (GitHub's "Update branch"). That restarts the PR's own CI, and GitHub's native
 auto-merge lands it when it is green and still up to date. The train never opens
-PRs, creates branches, merges anything or touches `latest`. Every PR merges as
-itself, with its own commits, author and checks.
+PRs. Unless [groups](#testing-several-prs-as-one-commit) are switched on, it also
+never creates branches, merges anything or touches `latest`. Every PR merges as
+itself, with its own commits and author.
 
 ## What wakes it
 
@@ -139,3 +140,57 @@ conflicting PR is parked as before), so each pair is tried once and one PR's
 failure never holds up the others. A refresh still running after 30 minutes
 counts as failed. Only the owner's comments are read.
 
+## Testing several PRs as one commit
+
+Strict mode allows one merge per full CI run. `scripts/merge_train_groups.py`
+raises that to one group per run, without opening a PR for the group. It is off
+unless the repository variable `MERGE_TRAIN_GROUP` is set:
+
+| Value | Effect |
+| --- | --- |
+| unset, or anything else | Off. The script is not loaded. |
+| `dry-run` | The job summary says which PRs would be tested together. Nothing else changes. |
+| `true` | On. |
+
+`MERGE_TRAIN_GROUP_SIZE` sets how many PRs a group may hold: 2 to 4, default 3.
+
+How a group runs:
+
+1. When no PR is in flight, the train merges the PRs at the front of the queue on
+   top of `latest`, one GitHub-made merge commit each, and pushes the result to
+   the branch `merge-train/group`. App Tests, Lint and Migration Order run on it
+   once. (GitHub does not count manually started runs as required checks, so the
+   run has to come from a push.)
+2. While they run, the train refreshes nothing else, so nothing it does moves
+   `latest`. An earlier batching attempt failed because single merges kept
+   overtaking it.
+3. When all three are green, `latest` moves to exactly that commit. Each PR's own
+   head is now on `latest`, so GitHub marks each PR merged, with its own merge
+   commit and its original commits and authors.
+4. When one is red, the group is dropped and its PRs go one at a time. They are
+   not grouped again until they have a new commit or another group has failed.
+   The branch `merge-train/failed` remembers them. A group is also dropped when
+   `latest` moves, or a member gets a new commit or loses its approval.
+
+A PR can be in a group when it is approved, not a draft, not from a fork, and its
+own required checks passed. These go alone: PRs whose UI bundles need a rebuild,
+PRs that change `.github/`, the train or the UI design rules, and PRs whose file
+list GitHub cuts short. A group holds at most one migration PR and one PR that
+changes the UI build. A PR that conflicts with the group is left out. The first PR
+in the queue is always in the group; if it has to go alone, no group starts, so
+groups can't keep it waiting.
+
+The train's token belongs to an administrator, whom the ruleset lets through, so
+**GitHub does not enforce the required checks on step 3; the script does**. It
+accepts only `success` from GitHub Actions for every required check on that exact
+commit, reads approvals and heads again on each run, and moves `latest` only
+forward, so a merge that got there first wins. The built-in workflow token would
+be held to the rules, but its pushes start no workflows, so no image would be
+published. If a required check is added to the ruleset, add it to
+`REQUIRED_CHECKS` in `scripts/merge_train.py`.
+
+Costs: the publish gate cannot reuse a group's test run and runs its tests again
+after the group lands. A dropped group's checks run to the end.
+
+To roll back, unset `MERGE_TRAIN_GROUP` and delete `merge-train/group` if it
+exists.
