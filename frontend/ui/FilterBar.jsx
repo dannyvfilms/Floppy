@@ -1,6 +1,6 @@
 import { Dialog } from './controls/Dialog';
 import { DropdownBackItem, DropdownField, DropdownHeading, DropdownItem, DropdownMenu, DropdownSeparator } from './DropdownMenu';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, createContext, useContext } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -29,6 +29,10 @@ const defaultPalette = {
   disabled: '#71717a',
   overlay: 'rgba(0, 0, 0, 0.55)',
 };
+
+// The platform's own menu for the toolbar triggers, supplied by the app root (iOS: the system Liquid Glass menu).
+// Without one the toolbar draws the shared DropdownMenu.
+export const SystemMenuContext = createContext(null);
 
 const defaultLabels = {
   filters: 'Filters',
@@ -255,6 +259,10 @@ export function FilterBar({
   onClear,
 }) {
   const toolbar = variant === 'toolbar';
+  const SystemMenu = useContext(SystemMenuContext);
+  const systemMenu = toolbar && Boolean(SystemMenu);
+  // The platform sheet comes with the platform menu; otherwise the shared Dialog.
+  const Sheet = (systemMenu && SystemMenu.Sheet) || Dialog;
   const { width } = useWindowDimensions();
   const compact = width < 720;
   const copy = mergeLabels(labels);
@@ -338,7 +346,7 @@ export function FilterBar({
       within: current.within || '',
       unit: current.unit || (range.units && range.units[0] ? range.units[0].value : 'days'),
     });
-    if (toolbar) {
+    if (toolbar && !systemMenu) {
       setMenu(current => ({ ...(current || { key: 'filters', anchor: null }), panel: `range:${range.key}`, parent }));
     } else {
       setOpenSheet(`range:${range.key}`);
@@ -354,7 +362,7 @@ export function FilterBar({
         mode: filters.modes?.[section.key] || section.modeValue,
       });
     }
-    if (toolbar) {
+    if (toolbar && !systemMenu) {
       setMenu(current => ({ ...(current || { key: 'filters', anchor: null }), panel: `section:${section.key}`, parent }));
     } else {
       setOpenSheet(`section:${section.key}`);
@@ -548,9 +556,99 @@ export function FilterBar({
     <DropdownItem label={copy.clearRange} accessibilityRole="button" palette={menuPalette} onPress={() => clearRange(range)} />
   </>;
 
+  // The same rows as the dropdown below, as a system menu (iOS): submenus instead of drill-ins.
+  const separator = (key) => ({ key, separator: true });
+  const multiItems = (key, list) => (list || []).map((option) => ({ key: option.value, label: option.label,
+    checked: (filters[key] || []).includes(option.value), disabled: option.disabled, keepOpen: true,
+    onPress: () => toggleMulti(key, option.value) }));
+  const sectionItems = (section) => {
+    const isMulti = section.type === 'multi';
+    const value = sectionValue(filters, section);
+    const mode = (filters.modes || {})[section.key] || section.modeValue;
+    const all = section.options || [];
+    const clear = () => emit({ type: 'clearField', key: section.key });
+    const hasClearOption = all.some((option) => String(option.value) === String(sectionClearValue(section)));
+    return [
+      ...(section.modes || []).map((item) => ({ key: `mode-${item.value}`, label: item.label, checked: mode === item.value,
+        keepOpen: true, onPress: () => emit({ type: 'fieldMode', key: section.key, value: item.value }) })),
+      ...(section.modes?.length ? [separator('modes')] : []),
+      ...(isMulti ? [{ key: 'all', label: copy.all, checked: !(value || []).length, keepOpen: true, onPress: clear }]
+        : hasClearOption ? [] : [{ key: 'any', label: copy.any, checked: !sectionIsActive(section, value), onPress: clear }]),
+      ...all.map((option) => ({ key: `option-${option.value}`, label: option.label, disabled: option.disabled, keepOpen: isMulti,
+        checked: isMulti ? (value || []).some((item) => String(item) === String(option.value)) : String(value) === String(option.value),
+        onPress: () => emit({ type: isMulti ? 'toggleField' : 'field', key: section.key, value: option.value }) })),
+    ];
+  };
+  const sectionItem = (section, label = section.label) => (section.type === 'text'
+    ? { key: section.key, label, detail: sectionSummary(section, filters) || copy.any, onPress: () => openSection(section) }
+    : { key: section.key, label, detail: sectionSummary(section, filters) || section.idleLabel || copy.any, items: sectionItems(section) });
+  const rangeItem = (range, label = range.label) => ({ key: `range-${range.key}`, label: `${label}…`,
+    detail: rangeText(range) || copy.any, onPress: () => openRange(range) });
+  const filterItems = () => {
+    const types = (options.mediaTypes || []).length
+      ? [{ key: 'mediaTypes', label: copy.mediaType, detail: typeSummary(filters, options, copy), items: multiItems('mediaTypes', options.mediaTypes) }]
+      : [];
+    const dateRow = hasDate ? { key: 'date', label: copy.date, detail: dateDetail, items: [
+      ...(addedRange ? [rangeItem(addedRange, copy.addedDate)] : []),
+      ...(completedRange ? [rangeItem(completedRange, copy.completedDate)] : []),
+      ...(releaseRange ? [rangeItem(releaseRange, copy.releaseDate)] : []),
+      ...(yearSection ? [sectionItem(yearSection)] : []),
+      ...(releaseSection ? [sectionItem(releaseSection, copy.releaseStatus)] : []),
+    ] } : null;
+    let dateShown = false;
+    const rows = [];
+    sections.forEach((section) => {
+      if (!dateKeys.includes(section.key)) rows.push(sectionItem(section));
+      else if (dateRow && !dateShown) { rows.push(dateRow); dateShown = true; }
+    });
+    if (dateRow && !dateShown) rows.push(dateRow);
+    return [
+      ...types, ...(types.length && rows.length ? [separator('types')] : []), ...rows,
+      ...(rootRanges.length ? [separator('ranges')] : []),
+      ...rootRanges.map((range) => rangeItem(range, sections.some((section) => section.label === range.label) ? `${range.label} range` : range.label)),
+      separator('clear'), { key: 'clearAll', label: copy.clearAll, onPress: clearAll },
+    ];
+  };
+  const statusItems = () => [
+    ...multiItems('statuses', options.statuses || []),
+    separator('clear'), { key: 'clearStatus', label: copy.clearStatus, onPress: () => emit({ type: 'set', key: 'statuses', value: [] }) },
+  ];
+  const sortItems = () => {
+    const sortItem = (option) => ({ key: option.value, label: option.label, checked: filters.sort === option.value,
+      disabled: option.disabled, onPress: () => chooseSingle('sort', option.value) });
+    let dateShown = false;
+    const rows = [];
+    (options.sorts || []).forEach((option) => {
+      if (!isDateSort(option)) rows.push(sortItem(option));
+      else if (!dateShown) {
+        dateShown = true;
+        rows.push({ key: 'date', label: copy.date, detail: dateSorts.find((item) => item.value === filters.sort)?.label,
+          items: dateSorts.map(sortItem) });
+      }
+    });
+    if (sortDefault || reorder?.available) rows.push(separator('actions'));
+    if (sortDefault) {
+      rows.push({ key: 'default', label: copy.saveAsDefault, detail: pairLabel(sortDefault.saved), items: [
+        { key: 'list', label: copy.saveForThisList, checked: pairMatchesCurrent(sortDefault.override), onPress: () => saveSortDefault('list') },
+        { key: 'global', label: copy.saveForAllLists, checked: pairMatchesCurrent(sortDefault.global), onPress: () => saveSortDefault('global') },
+        separator('use'),
+        { key: 'clear', label: copy.useGlobalDefault, detail: pairLabel(sortDefault.global), disabled: !sortDefault.override,
+          onPress: () => saveSortDefault('clear') },
+        { key: 'status', label: savedStatusLabel, detail: pairLabel(sortDefault.saved), disabled: true },
+      ] });
+    }
+    if (reorder?.available) rows.push({ key: 'order', label: copy.editOrder, onPress: () => emit({ type: 'reorder', value: true }) });
+    return rows;
+  };
+  const systemTrigger = (label, value, items, caret = true) => <View style={styles.triggerPlain}>
+    <SystemMenu label={label} value={value} items={items} caret={caret} isDisabled={isDisabled}
+      color={colors.textSecondary} />
+  </View>;
+
   return <View style={styles.bar}>
     <View style={styles.triggers}>
-      {options.filters === false ? null : <Trigger
+      {options.filters === false ? null : systemMenu ? systemTrigger(`${copy.filters}: ${filterSummary(filters, options, copy)}`,
+        filterSummary(filters, options, copy), filterItems()) : <Trigger
         label={`${copy.filters}: ${filterSummary(filters, options, copy)}`}
         value={filterSummary(filters, options, copy)}
         expanded={toolbar ? menu?.key === 'filters' : openSheet === 'filters'}
@@ -560,7 +658,8 @@ export function FilterBar({
         nodeRef={triggerNodes.filters}
         styles={styles} />}
 
-      {options.statuses === false ? null : <Trigger
+      {options.statuses === false ? null : systemMenu ? systemTrigger(`${copy.status}: ${statusSummary(filters, options, copy)}`,
+        statusSummary(filters, options, copy), statusItems()) : <Trigger
         label={`${copy.status}: ${statusSummary(filters, options, copy)}`}
         value={statusSummary(filters, options, copy)}
         expanded={toolbar ? menu?.key === 'status' : openSheet === 'status'}
@@ -578,7 +677,8 @@ export function FilterBar({
         style={({ pressed }) => [styles.doneOrder, pressed && styles.pressed]}>
         <Text style={styles.doneOrderText}>✓ {copy.doneOrder}</Text>
       </Pressable> : toolbar ? <View style={styles.sortControl}>
-        <Trigger
+        {systemMenu ? systemTrigger(`${copy.sort}: ${optionLabel(options.sorts, filters.sort)}`,
+          optionLabel(options.sorts, filters.sort), sortItems(), Boolean(reorder?.available)) : <Trigger
           label={`${copy.sort}: ${optionLabel(options.sorts, filters.sort)}`}
           value={optionLabel(options.sorts, filters.sort)}
           expanded={menu?.key === 'sort'}
@@ -587,7 +687,7 @@ export function FilterBar({
           disabled={isDisabled}
           onPress={(anchor) => pressTrigger('sort', anchor)}
           nodeRef={triggerNodes.sort}
-          styles={styles} />
+          styles={styles} />}
         {/* The arrow is its own control: it flips the direction, so the dropdown has no direction rows. */}
         {/* A hand-made order has no direction, so it gets the menu caret and no arrow. */}
         {reorder?.available ? null : <Pressable
@@ -644,7 +744,7 @@ export function FilterBar({
       </Text> : null}
     </View>}
 
-    {toolbar ? <DropdownMenu open={Boolean(menu)} anchor={menu?.anchor} align="start" palette={menuPalette} closeLabel={copy.close}
+    {toolbar && !systemMenu ? <DropdownMenu open={Boolean(menu)} anchor={menu?.anchor} align="start" palette={menuPalette} closeLabel={copy.close}
       estimatedHeight={420} onClose={closeMenu}>
       <ScrollView keyboardShouldPersistTaps="handled">
         {menu?.key === 'filters' && panel === 'mediaTypes' ? <>
@@ -799,7 +899,7 @@ export function FilterBar({
       </> : null}
     </DropdownMenu> : null}
 
-    <Dialog
+    <Sheet
       open={Boolean(openSheet)}
       title={sheetTitle}
       closeLabel={copy.close}
@@ -879,7 +979,7 @@ export function FilterBar({
           onApply={() => applyRange(activeRange)}
           onClear={() => clearRange(activeRange)} /> : null}
       </View>
-    </Dialog>
+    </Sheet>
   </View>;
 }
 
