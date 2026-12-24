@@ -53,10 +53,9 @@ class PocketCastsListeningTests(TestCase):
             duration=DURATION,
             published=timezone.now() - timedelta(days=3),
         )
-        # A fixed hour of a finished day, so the afternoon is always the same day
-        # and never still to come, whatever time the tests run.
+        # A fixed hour, so a run just after midnight keeps both sittings on one day.
         yesterday = timezone.localtime() - timedelta(days=1)
-        self.morning = yesterday.replace(hour=8, minute=0, second=0, microsecond=0)
+        self.morning = yesterday.replace(hour=9, minute=0, second=0, microsecond=0)
 
     def check(self, listened_at, position, status=2, marker=1):
         """Run one check with Pocket Casts reporting this position and time."""

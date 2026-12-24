@@ -35,7 +35,6 @@ from django.utils.translation import get_language_info, gettext, ngettext
 from app import media_concepts
 from app.history_artwork import attach_list_art
 from app.models import Album, MediaTypes, PodcastShow, VideoPlay
-from app.play_duration import is_reported_video_position
 from app.services import youtube_api, youtube_game_inference
 from app.statistics_baselines import (
     baseline_sets,
@@ -885,14 +884,12 @@ def _read_video_playback(user_id, item_ids):
         plays = VideoPlay.objects.filter(
             video__user_id=user_id, video__item_id__in=batch
         ).values_list(
-            "video__item_id", "progress", "observed_seconds", "estimated_seconds", "duration_evidence"
+            "video__item_id", "progress", "observed_seconds", "duration_evidence"
         )
-        for item_id, position, observed, seconds, evidence in plays.iterator():
+        for item_id, position, observed, evidence in plays.iterator():
             if observed is not None:
                 kind = "observed"
-            elif is_reported_video_position(position, seconds, evidence) or (
-                position and (not evidence or "position" in evidence)
-            ):
+            elif position and (not evidence or "position" in evidence):
                 kind = "reported"
             else:
                 kind = "estimated"
