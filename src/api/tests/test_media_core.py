@@ -2962,7 +2962,7 @@ class MediaCoreTests(FloppyApiTestCase):
         self.assertEqual(movie_item.image, "https://example.com/movie-1-synced.jpg")
 
     @patch("app.history_cache.invalidate_history_cache")
-    @patch("api.views.enrich_synced_item", return_value=([], None))
+    @patch("app.services.metadata_sync.enrich_synced_item", return_value=([], None))
     @patch("app.models.Item.fetch_releases")
     @patch("app.providers.tmdb.process_episodes")
     @patch("api.views.services.get_media_metadata")

@@ -11,6 +11,7 @@ import { actionIcons } from './actionIcons';
 import { TextField } from './TextField';
 import { Chip } from '../settings/Chip';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
+import { matchesText } from './foldText.mjs';
 import { themePalette } from './themePalette';
 
 const FALLBACK_PALETTE = themePalette([
@@ -274,8 +275,8 @@ export function TagAssignmentDialog({
   const [pendingId, setPendingId] = useState(null);
   const name = query.trim();
   const needle = name.toLowerCase();
-  const filtered = useMemo(() => (needle ? tags.filter(tag => tag.name.toLowerCase().includes(needle)) : tags),
-    [needle, tags]);
+  const filtered = useMemo(() => tags.filter(tag => matchesText(tag.name, name)),
+    [name, tags]);
   const exists = tags.some(tag => tag.name.toLowerCase() === needle);
   const canCreate = name.length > 0 && !exists && !busy;
 
