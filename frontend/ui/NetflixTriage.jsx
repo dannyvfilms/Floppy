@@ -4,7 +4,7 @@ import { ArtworkImage } from './ArtworkImage';
 import { Button } from './Button';
 import { CardRow } from './CardRow';
 import {
-  DisclosureRow, GroupHeading, GroupNote, GroupedRow, GroupedSelectRow, RowGroup, RowMenu,
+  DisclosureRow, GroupNote, GroupedRow, GroupedSelectRow, RowGroup, RowMenu,
 } from './GroupedRows';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
@@ -16,8 +16,8 @@ import { TrackDateRow } from './TrackDateRow';
 import { actionIcons } from './actionIcons';
 import { textRoles } from './textRoles';
 import {
-  DEFAULT_LABELS, countable, dateSpan, episodeChoices, fill, formatDay, playName, playState, playsText,
-  recordItem, showTitle, slices, splitGroups,
+  DEFAULT_LABELS, countable, dateSpan, episodeChoices, fill, formatDay, openQuestion, playName, playState,
+  playsText, recordItem, showTitle, slices, splitGroups,
 } from './netflixTriageModel';
 
 // The Netflix review: what the import could not settle on its own. One entry is
@@ -59,7 +59,7 @@ function TitleEntry({ group, onOpen, onAdd, onSkip, labels, palette }) {
         <Text numberOfLines={2} style={[textRoles.cardTitle, { color: palette.text }]}>{title}</Text>
         <Meta palette={palette}>{[plays, dateSpan(group)].filter(Boolean).join(' · ')}</Meta>
         {ready.length ? renamed ? <Meta palette={palette}>{`Netflix: ${group.name}`}</Meta> : null
-          : <Meta palette={palette} tone="warning">{labels[`reason_${group.reason}`] || labels.reason_unknown}</Meta>}
+          : <Meta palette={palette} tone="warning">{labels[`reason_${openQuestion(group)}`] || labels.reason_unknown}</Meta>}
       </CardRow>
     </View>
     <RowMenu actions={actions} label={`${labels.more}: ${title}`} closeLabel={labels.close} palette={palette} />
@@ -382,7 +382,7 @@ export function NetflixTriage({ transport, labels: suppliedLabels, palette, rend
     <View style={styles.summary}>
       <View style={styles.grow}>
         {notice?.text ? <GroupNote tone={notice.tone} palette={palette}>{notice.text}</GroupNote>
-          : <GroupHeading title={data.total ? playsText(data.total, labels) : ' '} palette={palette} />}
+          : <Meta palette={palette}>{data.total ? playsText(data.total, labels) : ' '}</Meta>}
       </View>
       {notice?.undo ? <Button tone="surface" label={labels.undo} palette={palette} onPress={() => undo(notice.undo)} /> : null}
       <RowMenu label={labels.more} closeLabel={labels.close} palette={palette} actions={[

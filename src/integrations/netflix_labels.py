@@ -62,7 +62,7 @@ def review_labels():
         "leftHelp": gettext("Plays you leave empty stay here."),
         "reason_ambiguous": gettext("Several titles share this name"),
         "reason_no_match": gettext("No title found"),
-        "reason_no_episode": gettext("No episode given"),
+        "reason_no_episode": gettext("Episode needed"),
         "reason_episode_not_found": gettext("Episode not found"),
         "reason_provider": gettext("TMDB was unavailable"),
         "reason_date": gettext("Date needed"),

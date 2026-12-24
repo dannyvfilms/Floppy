@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
-  DEFAULT_LABELS, SKIP, countable, dateSpan, episodeChoices, fill, playName, playState, recordItem, slices, splitGroups,
+  DEFAULT_LABELS, SKIP, countable, dateSpan, episodeChoices, fill, openQuestion, playName, playState, recordItem, slices, splitGroups,
 } from '../frontend/ui/netflixTriageModel.js';
 
 const show = { id: '2316', title: 'The Office', year: 2005, mediaType: 'tv' };
@@ -15,6 +15,12 @@ test('a found episode is ready and records its season and episode', () => {
   const state = playState(row, show, found);
   assert.equal(state.ok, true);
   assert.deepEqual(recordItem(row, show, state), { row_id: 7, tmdb_id: 2316, media_type: 'tv', season: 3, episode: 9 });
+});
+
+test('a group with a title asks for its episode, not its title', () => {
+  assert.equal(openQuestion({ match: show, reason: 'no_match' }), 'no_episode');
+  assert.equal(openQuestion({ match: null, reason: 'no_match' }), 'no_match');
+  assert.equal(openQuestion({ match: film, reason: 'date' }), 'date');
 });
 
 test('a play is never ready without a title or a preview', () => {
@@ -74,6 +80,9 @@ test('names, dates and slices', () => {
   assert.equal(playName('Heat', 'Heat'), 'Heat');
   assert.equal(dateSpan({ firstWatched: null }), '');
   assert.ok(!dateSpan({ firstWatched: '2023-04-11', lastWatched: '2023-04-11' }).includes('–'));
+  const span = (firstWatched, lastWatched) => dateSpan({ firstWatched, lastWatched });
+  assert.equal(span('2023-04-03', '2023-05-02').match(/2023/g).length, 1);
+  assert.equal(span('2022-12-30', '2023-01-02').match(/202[23]/g).length, 2);
   assert.deepEqual(slices([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
   assert.equal(fill('%(fits)s of %(count)s', { fits: 2, count: 3 }), '2 of 3');
 });

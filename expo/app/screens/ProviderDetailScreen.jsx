@@ -97,11 +97,10 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
   }
 
   return <SettingsSurface navigate={navigate}>
-    {/* The web provider page links to the review under its upload card. */}
-    {slug === 'netflix' ? <View style={{ marginBottom: 12 }}>
-      <Button label={netflixPending ? `Review ${netflixPending} ${netflixPending === 1 ? 'play' : 'plays'}` : 'Netflix review'} tone="surface" palette={buttons} onPress={() => navigate?.('NetflixReview')} />
-    </View> : null}
     <ProviderDetailView detail={detail} tab={tab} palette={colors} buttonPalette={buttons}
+      headerAction={slug === 'netflix' ? <View style={{ alignItems: 'flex-start' }}>
+        <Button label={netflixPending ? `Review ${netflixPending} ${netflixPending === 1 ? 'play' : 'plays'}` : 'Netflix review'} tone="surface" palette={buttons} onPress={() => navigate?.('NetflixReview')} />
+      </View> : null}
       stremioInstallContent={slug === 'stremio' && tab === 'tracking'
         ? <CatalogGrantsSlot palette={colors} buttonPalette={buttons} /> : null}
       onTab={setTab}

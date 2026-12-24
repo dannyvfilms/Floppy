@@ -5063,7 +5063,7 @@
           "navigation"
         ],
         "kind": "composition",
-        "reuse": "CardRow title rows in the two-across grid, GroupHeading, RowGroup with GroupedSelectRow and TrackDateRow, RowMenu, Button, GroupNote and the platform sheet"
+        "reuse": "CardRow title rows in the two-across grid, RowGroup with GroupedSelectRow and TrackDateRow, RowMenu, Button, GroupNote and the platform sheet"
       },
       "verification": {
         "web": {
@@ -5071,8 +5071,8 @@
           "evidence": "Chromium at 1280 and 390px, dark and light, scratch server with live TMDB: likely matches, title search, typed date, skip, undo, history."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Pending the runtime check of the rebuilt page."
+          "status": "verified",
+          "evidence": "iPhone Duo simulator (closed), Expo Go against a scratch server: provider entry, likely matches, title sheet, system episode picker, add."
         },
         "android": {
           "status": "unverified",
@@ -6515,6 +6515,7 @@
     "frontend/ui/netflixTriageModel.js": {
       "components": [
         "splitGroups",
+        "openQuestion",
         "playState",
         "recordItem"
       ],
@@ -6525,8 +6526,8 @@
           "evidence": "Chromium at 1280 and 390px, dark and light, scratch server with live TMDB: likely matches, title search, typed date, skip, undo, history."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Pending the runtime check of the rebuilt page."
+          "status": "verified",
+          "evidence": "iPhone Duo simulator (closed), Expo Go against a scratch server: provider entry, likely matches, title sheet, system episode picker, add."
         },
         "android": {
           "status": "unverified",

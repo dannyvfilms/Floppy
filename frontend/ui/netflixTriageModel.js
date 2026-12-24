@@ -57,7 +57,7 @@ export const DEFAULT_LABELS = {
   leftHelp: 'Plays you leave empty stay here.',
   reason_ambiguous: 'Several titles share this name',
   reason_no_match: 'No title found',
-  reason_no_episode: 'No episode given',
+  reason_no_episode: 'Episode needed',
   reason_episode_not_found: 'Episode not found',
   reason_provider: 'TMDB was unavailable',
   reason_date: 'Date needed',
@@ -80,11 +80,13 @@ export const formatDay = value => {
   return parts ? formatDisplayText(parts, false, false) : '';
 };
 
-/** "Apr 3, 2023" for one day, "Apr 3, 2023 – May 2, 2023" for a span. */
+/** "Apr 3, 2023" for one day, "Apr 3 – May 2, 2023" for a span; the year repeats only when it changes. */
 export function dateSpan({ firstWatched, lastWatched }) {
   if (!firstWatched) return '';
-  return firstWatched === lastWatched ? formatDay(firstWatched)
-    : `${formatDay(firstWatched)} – ${formatDay(lastWatched)}`;
+  const [first, last] = [firstWatched, lastWatched].map(formatDay);
+  if (first === last) return first;
+  const year = `, ${lastWatched.slice(0, 4)}`;
+  return `${last.endsWith(year) && first.endsWith(year) ? first.slice(0, -year.length) : first} – ${last}`;
 }
 
 export function showTitle(show) {
@@ -103,6 +105,11 @@ export function splitGroups(groups) {
     likely: groups.filter(group => group.ready.length),
     needs: groups.filter(group => !group.ready.length),
   };
+}
+
+/** What still stops a group. Once it has a title, the title is no longer the question. */
+export function openQuestion({ match, reason }) {
+  return match && ['ambiguous', 'no_match'].includes(reason) ? 'no_episode' : reason;
 }
 
 const episodeKey = (season, episode) => `${season}:${episode}`;
