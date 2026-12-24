@@ -5083,6 +5083,37 @@
         }
       }
     },
+    "frontend/ui/NetflixTriage.jsx": {
+      "components": [
+        "NetflixTriage"
+      ],
+      "register": "NETFLIX-REVIEW",
+      "design": {
+        "families": [
+          "action",
+          "date",
+          "feedback",
+          "group",
+          "navigation"
+        ],
+        "kind": "composition",
+        "reuse": "CardRow title rows in the two-across grid, RowGroup with GroupedSelectRow and TrackDateRow, RowMenu, Button, GroupNote and the platform sheet"
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280 and 390px, dark and light, scratch server with live TMDB: likely matches, title search, typed date, skip, undo, history."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone Duo simulator (closed), Expo Go against a scratch server: provider entry, likely matches, title sheet, system episode picker, add."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
     "frontend/pages/AnimeSeasonsPageView.jsx": {
       "components": [
         "AnimeSeasonsPageView"
@@ -6763,6 +6794,29 @@
         "android": {
           "status": "unverified",
           "evidence": "Not run."
+        }
+      }
+    },
+    "frontend/ui/netflixTriageModel.js": {
+      "components": [
+        "splitGroups",
+        "openQuestion",
+        "playState",
+        "recordItem"
+      ],
+      "register": "NETFLIX-REVIEW",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280 and 390px, dark and light, scratch server with live TMDB: likely matches, title search, typed date, skip, undo, history."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone Duo simulator (closed), Expo Go against a scratch server: provider entry, likely matches, title sheet, system episode picker, add."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
         }
       }
     },
@@ -9365,6 +9419,10 @@
     "frontend/ui/mountRatingScaleEditor.jsx": {
       "register": "RATING",
       "purpose": "Opens the shared rating scale editor from the Preferences Rating Scale menu and saves through /api/v1/user/rating-scales/."
+    },
+    "frontend/pages/mountNetflixReview.jsx": {
+      "register": "NETFLIX-REVIEW",
+      "purpose": "Browser transport for the Netflix review: JSON requests to the netflix_triage endpoints; the server keeps the routes and permissions."
     },
     "frontend/pages/mountAnimeSeasonsPage.jsx": {
       "register": "DISCOVER",
