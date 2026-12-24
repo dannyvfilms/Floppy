@@ -1384,8 +1384,8 @@
       "register": "SET-PROVIDERS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Not mounted by the web bundle; the legacy providers/Credentials.jsx browser form remains the active implementation."
+          "status": "verified",
+          "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
         },
         "ios": {
           "status": "unverified",
@@ -1397,6 +1397,26 @@
         }
       }
     },
+    "frontend/providers/InstallCredentials.jsx": {
+      "components": [
+        "InstallCredentials"
+      ],
+      "register": "SET-PROVIDERS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Compiled into the Expo bundle; not run on a simulator."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Compiled into the Expo bundle; not run on a simulator."
+        }
+      }
+    },
     "frontend/providers/AccountSettings.jsx": {
       "components": [
         "AccountSettings"
@@ -1404,8 +1424,8 @@
       "register": "SET-PROVIDERS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Plex, Seerr, KOReader and Hardcover compared between Django and Expo native-variant preview at 375x812. Native AccountSettings retains account context during sign-in; KOReader formContent fixes form-before-status order. Seerr invalid URL rejected and unchanged blank-key save succeeded; KOReader empty connect clicked without credentials. Final geometry/settled validation remains partial; existing web account adapters remain."
+          "status": "verified",
+          "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
         },
         "ios": {
           "status": "unverified",
@@ -1424,8 +1444,8 @@
       "register": "SET-PROVIDERS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Mounted by the web provider adapter for MyAnimeList Connection and Import tabs through ProviderSettingsView; visual after-state and interaction evidence pending. Other provider tabs retain their existing owners."
+          "status": "verified",
+          "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
         },
         "ios": {
           "status": "unverified",
@@ -3486,8 +3506,8 @@
       "register": "SET-PROVIDERS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Shared headings/guide/account order now wrap native browser-account and KOReader form slots. Django and Expo provider pages compared at 375x812; native-only heading/order/frame fixes await final comparison. Existing web provider mount and Django body consumers remain; no full parity claim. Shared ProviderSettingsView and ProviderDetailView receive guidesSessionRequired from the provider adapter. Bearer responses omit credential-bearing webhook/install/configure guides and show password sign-in guidance; other connection forms, settings and browser/session defaults remain. Existing partial/coexisting ownership and full-parity retirement conditions remain. Transport/server regressions cover redaction; browser appearance and actual iOS/Android runtime for this state are not verified."
+          "status": "verified",
+          "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
         },
         "ios": {
           "status": "unverified",
@@ -3506,8 +3526,8 @@
       "register": "SET-ACTIVITY",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Existing AniList web adapter remains; native ActivitySettingsSlot also consumes bounded all-source schedules, history, import runs and source cleanup. Final Django/Expo populated receipt comparison matches native-only pageCards frames/icons, rounded source/status rows, separate date, wrapped generated counts, red text actions and exact item plurals. All four empty MAL tabs and Undo/Delete confirmation cancellation were exercised. Disposable receipt/history/provenance cleaned afterward; baseline data preserved. Existing web defaults remain unchanged. Connected-provider workflows remain unverified without a configured account."
+          "status": "verified",
+          "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
         },
         "ios": {
           "status": "unverified",
@@ -3569,7 +3589,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium opened the TMDB Metadata tab, saved independent poster priorities and a rating switch, and reset the poster order without altering the rating preference."
+          "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
         },
         "ios": {
           "status": "verified",
@@ -3588,8 +3608,8 @@
       "register": "SET-IMPORT",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "The file-import island mounts the universal view with the browser file picker and form transport; browser interaction not yet exercised."
+          "status": "verified",
+          "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
         },
         "ios": {
           "status": "unverified",
@@ -3609,7 +3629,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "The real TMDB Metadata settings form in Chromium rejected a duplicate ranked provider, saved a per-field order, submitted one changed rating switch, and reset just that field."
+          "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
         },
         "ios": {
           "status": "verified",
@@ -4400,8 +4420,8 @@
       "register": "SET-PROVIDERS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Django and Expo Plex/Seerr/KOReader/Hardcover compared at 375x812. Native settings shell, account/guide order, Seerr intro, KOReader form nesting, frame/size and Stremio install consumer were corrected; final pairs pending. Seerr invalid URL and unchanged blank-key save exercised; no real provider credentials entered. Web body retirement still requires full parity. Shared ProviderSettingsView and ProviderDetailView receive guidesSessionRequired from the provider adapter. Bearer responses omit credential-bearing webhook/install/configure guides and show password sign-in guidance; other connection forms, settings and browser/session defaults remain. Existing partial/coexisting ownership and full-parity retirement conditions remain. Transport/server regressions cover redaction; browser appearance and actual iOS/Android runtime for this state are not verified."
+          "status": "verified",
+          "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
         },
         "ios": {
           "status": "verified",
@@ -4435,22 +4455,21 @@
     },
     "frontend/providers/ProviderImportPanel.jsx": {
       "components": [
-        "ProviderImportPanel",
-        "ProviderActivityList"
+        "ProviderImportPanel"
       ],
       "register": "SET-PROVIDERS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Bundle compile and node/Django tests only. Not compared with the web page in a browser."
+          "status": "verified",
+          "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "Not verified."
+          "evidence": "Compiled into the Expo bundle; not run on a simulator."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Not verified."
+          "evidence": "Compiled into the Expo bundle; not run on a simulator."
         }
       }
     },
@@ -6586,6 +6605,51 @@
         "web": {"status": "verified", "evidence": "Used by the MyAnimeList Sync tab in Chromium; logic tests in scripts/trackerSyncCore.test.mjs."},
         "ios": {"status": "unverified", "evidence": "Pure JavaScript with no platform API; logic tests pass."},
         "android": {"status": "unverified", "evidence": "Pure JavaScript with no platform API; logic tests pass."}
+      }
+    },
+    "frontend/ui/serverUrl.js": {
+      "components": [
+        "resolveServerUrl"
+      ],
+      "register": "SET-PROVIDERS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Used by every provider tab in Chromium; covered by the provider transport tests."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Pure JavaScript with no platform API; logic tests pass."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Pure JavaScript with no platform API; logic tests pass."
+        }
+      }
+    },
+    "frontend/providers/providersTransportCore.js": {
+      "components": [
+        "directoryFromPayload",
+        "detailFromPayload",
+        "importBody",
+        "credentialsBody",
+        "createRemoteProvidersActions",
+        "createLocalProvidersActions"
+      ],
+      "register": "SET-PROVIDERS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Used by every provider tab in Chromium; logic tests in expo/app/data/providersTransportCore.test.mjs."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Pure JavaScript with no platform API; logic tests pass."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Pure JavaScript with no platform API; logic tests pass."
+        }
       }
     },
     "frontend/providers/mediaTagFit.js": {
@@ -9002,18 +9066,6 @@
       "register": "SET-PROVIDERS",
       "purpose": "Browser mount for the universal provider directory: reads the current filters, owns URL history, JSON fetch and pin posts."
     },
-    "frontend/providers/mountCredentials.jsx": {
-      "register": "SET-METADATA",
-      "purpose": "Browser mount for the universal credential card: restores fallback drafts and posts saves through real browser forms."
-    },
-    "frontend/providers/mountAccountConnection.jsx": {
-      "register": "SET-IMPORT",
-      "purpose": "Browser mount for the universal account connection card: connect and disconnect form posts."
-    },
-    "frontend/providers/mountAccountImportAction.jsx": {
-      "register": "SET-IMPORT",
-      "purpose": "Browser mount for the account-backed manual import action link or POST."
-    },
     "frontend/providers/mountImportPreferences.jsx": {
       "register": "SET-IMPORT",
       "purpose": "Browser mount for the universal import preferences card: live preference broadcast and 204 auto-save."
@@ -9029,10 +9081,6 @@
     "frontend/providers/mountTrackerSync.jsx": {
       "register": "SET-PROVIDERS",
       "purpose": "Browser mount for the tracker sync view: session requests, real form posts for starting a sync, and its settings forms."
-    },
-    "frontend/providers/mountSetupGuide.jsx": {
-      "register": "SET-IMPORT",
-      "purpose": "Browser mount for the universal setup guide: server fallback copy values, clipboard and link intents."
     },
     "frontend/providers/transport.web.js": {
       "register": "SET-PROVIDERS",

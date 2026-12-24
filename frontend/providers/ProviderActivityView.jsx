@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View, useColorScheme } from 'react-native';
+import { actionIcons } from '../ui/actionIcons';
 import { Button } from '../ui/Button';
 import { Chip } from '../settings/Chip';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { Dialog } from '../ui/controls/Dialog';
 import { SelectField } from '../ui/SelectField';
+import { IconButton } from '../ui/IconButton';
 import { GroupBody, GroupNote, GroupedRow, ManagementRow, RowGroup } from '../ui/GroupedRows';
 import { TextField } from '../ui/TextField';
 import { isLightTheme, toneText } from '../settings/statusTones';
@@ -300,11 +302,11 @@ export function ProviderActivityView({
           }) : empty(copy.noHistory)}
         </RowGroup>
         {paging ? <View style={styles.pagination}>
-          <Button label={copy.previous} tone="surface" width="auto"
-            disabled={page === 1} onPress={() => changePage(page - 1)} size="base" />
+          <IconButton icon={actionIcons.chevronLeft} label={copy.previous} size={44} palette={colors}
+            disabled={page === 1} onPress={() => changePage(page - 1)} />
           <Text style={[styles.copy, { color: colors.textSecondary }]}>{page}</Text>
-          <Button label={copy.next} tone="surface" width="auto"
-            disabled={!data.hasMore} onPress={() => changePage(page + 1)} size="base" />
+          <IconButton icon={actionIcons.chevronRight} label={copy.next} size={44} palette={colors}
+            disabled={!data.hasMore} onPress={() => changePage(page + 1)} />
         </View> : null}
       </View>
 

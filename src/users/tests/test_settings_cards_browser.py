@@ -446,11 +446,11 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(1)
         expect(self.select_trigger("Import Mode")).to_contain_text("History")
         expect(self.select_trigger("Override mode")).to_contain_text("New Items Only")
-        expect(self.page.get_by_label(re.compile("username", re.I))).to_be_visible()
+        expect(self.page.get_by_label(re.compile("username", re.IGNORECASE))).to_be_visible()
 
         self.choose_option("Source", "Private list")
 
-        expect(self.page.get_by_label(re.compile("username", re.I))).to_have_count(0)
+        expect(self.page.get_by_label(re.compile("username", re.IGNORECASE))).to_have_count(0)
         expect(self.page.get_by_text(
             "Import preview-account's list, private entries included.",
             exact=True,

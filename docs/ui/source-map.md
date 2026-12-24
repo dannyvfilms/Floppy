@@ -1281,7 +1281,7 @@ Status: `Web Migrated`
 
 ## SET-PROVIDERS
 
-`frontend/ui/SetupGuide.jsx` owns the shared step list. Browser provider pages use `frontend/providers/mountSetupGuide.jsx` over the Django fallback. `ProviderSettingsView`, `ProviderDetailView` and `OnboardingWizard` reuse the guide, including the Expo provider-detail and onboarding screens. The fallback remains for pages served without JavaScript. Chrome verified list semantics on the mounted Jellyfin guide. iOS and Android each displayed the Navidrome Tracking guide. The iOS simulator and Android emulator each rendered the session-authorized Jellyfin template with server ID, profile ID and optional media source ID. Token-only clients continue to show the session sign-in guidance for webhook setup.
+`frontend/ui/SetupGuide.jsx` owns the shared step list. `ProviderSettingsView`, `ProviderDetailView` and `OnboardingWizard` reuse the guide, including the Expo provider-detail and onboarding screens. Chrome verified list semantics on the mounted Jellyfin guide. iOS and Android each displayed the Navidrome Tracking guide. The iOS simulator and Android emulator each rendered the session-authorized Jellyfin template with server ID, profile ID and optional media source ID. Token-only clients continue to show the session sign-in guidance for webhook setup.
 
 Shared ProviderSettingsView and ProviderDetailView receive guidesSessionRequired from the provider adapter. Bearer responses omit credential-bearing webhook/install/configure guides and show password sign-in guidance; other connection forms, settings and browser/session defaults remain. Existing partial/coexisting ownership and full-parity retirement conditions remain. Transport/server regressions cover redaction; browser appearance and actual iOS/Android runtime for this state are not verified.
 
@@ -1289,7 +1289,10 @@ TextField exposes optional input/label styles and a decimal keyboard for native 
 
 Status: `Partial / coexisting`
 
-- `frontend/providers/mountAccountConnection.jsx`
+- `frontend/providers/InstallCredentials.jsx` (Stremio install credentials; web and native)
+- `frontend/providers/providersTransportCore.js` (one description of the provider endpoints; `expo/app/data/providersTransportCore.js` re-exports it)
+- `frontend/ui/serverUrl.js`
+- `src/users/provider_payload.py` (the page model the web page embeds and the API returns)
 - `frontend/providers/ConnectionSettings.jsx`
 - `frontend/providers/ProviderDirectoryView.jsx`
 - `frontend/providers/ImportSettings.jsx`
@@ -1304,13 +1307,8 @@ Status: `Partial / coexisting`
 - `frontend/providers/mount.jsx`
 - `frontend/providers/provider-page.css`
 - `frontend/providers/transport.web.js`
-- `src/templates/users/providers/overview_fallback.html`
 - `src/templates/users/providers/header_fallback.html`
-- `src/templates/users/providers/content_legacy.html`
-- `src/templates/users/providers/provider_legacy.html`
 
-- `src/templates/users/components/account_connection.html`
-- `src/templates/users/components/account_import_action.html`
 - `src/templates/users/components/provider_card.html`
 - `src/templates/users/components/provider_filter_dropdown.html`
 - `src/templates/users/components/provider_results.html`
@@ -1358,13 +1356,11 @@ Status: `Partial / coexisting`
 - `src/templates/users/components/metadata_admin_notice.html`
 - `src/templates/users/components/metadata_library_repair.html`
 - `src/templates/users/components/metadata_source_card.html`
-- `src/templates/users/components/provider_connection.html`
 - `src/templates/users/components/provider_credential_modal.html`
 - `src/templates/users/components/provider_credential_row.html`
 - `src/templates/users/components/provider_credential_status.html`
 - `src/templates/users/components/provider_default_shortcuts.html`
 - `src/templates/users/components/provider_instance_credentials.html`
-- `src/templates/users/components/provider_metadata.html`
 - `src/templates/users/components/provider_personal_credentials.html`
 - `src/templates/users/metadata.html`
 
@@ -1387,26 +1383,13 @@ PR #1878: Provider overview, credential key, and import website hyperlinks recei
 PR #1878: The browser file-import mount now supplies a DOM chooser to the universal picker. Chosen `File` objects flow through the existing form transport; the server fallback remains active when the lazy module is blocked, reflects current preferences, and exposes semantic provider website links.
 
 - `frontend/providers/ProviderFileImportView.jsx`
-- `frontend/providers/mountCredentials.jsx`
-- `frontend/providers/mountSetupGuide.jsx`
 - `frontend/providers/ProviderSettingsFormView.jsx`
 - `src/users/provider_guides.py` (includes the Jellyfin KefinTweaks rating-flag warning)
 - `src/users/provider_forms.py`
-- `src/templates/users/providers/setup_guide.html`
-- `src/templates/users/providers/setup_guide_parts.html`
 - `src/templates/users/components/file_import_fallback.html`
-- `src/templates/users/components/clz_import_fallback.html`
 - `src/templates/users/_reading_server_card.html`
-- `src/templates/users/_reading_server_modal.html`
-- `src/templates/users/components/game_sync_fields.html`
-- `src/templates/users/components/import_schedule_fields.html`
-- `src/templates/users/components/import_upload_badge.html`
-- `src/templates/users/components/plex_library_selector.html`
-- `src/templates/users/components/provider_import.html`
 - `src/templates/users/import_data.html`
 - `src/templates/users/components/file_import_island.html`
-- `src/templates/users/components/import_sources_fallback.html`
-- `src/templates/users/components/import_sources_island.html`
 - `src/templates/users/components/settings_form_island.html`
 
 YouTube Takeout accepts `.tgz`/`.tar.gz` in the shared `ProviderFileImportView.jsx` upload model and the retained Django fallback. A focused Chromium browser check verifies the React-mounted provider picker accept list and description; React owns the provider-page import card, while the server fallback serves legacy import surfaces. Retire the fallback when those surfaces are removed. iOS/Android remain unverified.
@@ -1444,8 +1427,6 @@ Status: `Web Migrated`
 Status: `Partial / coexisting`
 
 - `src/templates/users/components/outbound_service_status.html`
-- `src/templates/users/components/stremio_catalog_status.html`
-- `src/templates/users/components/tmdb_proxy.html`
 - `src/templates/users/components/tmdb_rating_sync.html`
 - `src/templates/users/components/tracker_sync_island.html`
 - `src/templates/users/providers/connect_first.html`
@@ -1455,16 +1436,6 @@ Status: `Partial / coexisting`
 - `src/templates/users/components/push_destination/wetrakr_intro.html`
 - `src/templates/users/components/push_destination_sync.html`
 - `src/templates/users/components/simkl_sync.html`
-- `src/templates/users/integrations.html`
-- `src/templates/users/providers/integration_content.html`
-- `src/templates/users/providers/integrations/emby.html`
-- `src/templates/users/providers/integrations/jellyfin.html`
-- `src/templates/users/providers/integrations/kodi.html`
-- `src/templates/users/providers/integrations/navidrome.html`
-- `src/templates/users/providers/integrations/nuvio.html`
-- `src/templates/users/providers/integrations/plex.html`
-- `src/templates/users/providers/integrations/seerr.html`
-- `src/templates/users/providers/integrations/stremio.html`
 - `src/templates/users/providers/mal_connection.html`
 - `src/templates/users/providers/outbound_sync.html`
 
@@ -1490,14 +1461,12 @@ Shared AccessTokenCard, AppTokensCard and CatalogGrantsCard receive a session-re
 
 Status: `Partial / coexisting`
 
-- `expo/app/surfaces/CatalogGrantsSlot.jsx` (CatalogGrantsCard adapter consumed by Stremio Tracking; Access no longer consumes grants. Ref-held one-time secret survives copy failure/cancel and clears on revocation/unmount. Test-DB lifecycle covered; no live credential created/revoked. Browser final placement and iOS/Android unverified.)
 
 Native `AccessSettingsSlot` consumes shared `AccessSettings.jsx` / `SettingsAccessView`: Access frame, collapsed token form, checkbox scopes, adapter credential slots and Authorized applications navigation. Name/expiry/scope validation browser-verified; creation awaits action-time approval. Install-placement/application geometry incomplete. Browser Access templates remain; `DeviceApproval` owns the approval island with server fallback. iOS/Android not verified, Primitives.
 
 - `src/templates/integrations/oauth_applications.html`
 - `src/templates/integrations/oauth_device.html`
 - `src/templates/users/access_tokens.html` (loads `js/copy-item.js` as the copy fallback)
-- `src/templates/users/components/catalog_grants.html`
 - `src/templates/users/components/integration_tokens.html` (one-time secret copy mounts shared `CopyField` inline variant via `frontend/ui/mountCopyField.jsx`, credential mode; legacy control is the fallback)
 - `src/templates/users/providers/access_tokens.html` (account-token copy mounts shared `CopyField` inline variant via `frontend/ui/mountCopyField.jsx`, credential mode; legacy control is the fallback)
 
@@ -1686,7 +1655,6 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/providers/AccountSettings.jsx`
 - `frontend/providers/ProviderContext.jsx`
 - `frontend/providers/ProviderSettingsView.jsx`
-- `frontend/providers/mountAccountImportAction.jsx`
 - `frontend/providers/mountDirectory.jsx`
 - `frontend/providers/mountFileImport.jsx`
 - `frontend/providers/mountSettingsForm.jsx`
@@ -2014,8 +1982,7 @@ Tautulli (issue #1449, 2026-11-30): `src/users/provider_forms.tautulli_forms`, `
 and `provider_views.ACCOUNT_CONNECTIONS["tautulli"]` feed the shared settings components on web and Expo;
 `src/integrations/tautulli_views.py` handles the posts and `src/static/img/tautulli-logo.svg` is its icon.
 Web: browser checked. iOS and Android: not verified.
-Its Import tab is `provider_ui._tautulli_sources` on the shared Source card. Guide actions are server
-forms kept beside the island (`frontend/providers/mountSetupGuide.jsx`); Expo posts the form named by
+Its Import tab is `provider_ui._tautulli_sources` on the shared Source card. Guide actions are forms; web and Expo post the form named by
 the action key (`ProviderDetailView.jsx`).
 
 BookOrbit: `src/users/provider_views.py` (`ACCOUNT_CONNECTIONS`, `CONNECTION_HELP`, account import action) feeds the shared
@@ -2024,8 +1991,7 @@ YouTube history sync (issue #1553, 2026-11-30): `src/users/provider_forms.youtub
 `provider_ui._youtube_sources` and `provider_views.ACCOUNT_CONNECTIONS["youtube"]` feed the shared
 settings components on web and Expo; `src/integrations/youtube_views.py` handles the posts.
 `provider_guides._youtube_guide` supplies the signed-in guide-request steps to `SetupGuide`
-through `frontend/providers/mountSetupGuide.jsx` and `ProviderSettingsView`. The Django
-`setup_guide.html` remains the web fallback until JavaScript mounts. Web, iOS and Android
+through `ProviderSettingsView`. Web, iOS and Android
 review frames cover the updated shared guide.
 MangaBaka scheduled imports (issue #1635, 2026-12-01): `provider_views.ACCOUNT_CONNECTIONS["mangabaka"]`
 feeds the shared connection card; `provider_ui._mangabaka_sources` and `provider_forms` (`mangabaka_import`)

@@ -245,7 +245,7 @@ class OAuthStateViewTests(TestCase):
         self.assertContains(
             response, "SIMKL needs your own Client ID and Client secret."
         )
-        self.assertContains(response, "SIMKL needs your own API app")
+        self.assertContains(response, "Importing from SIMKL needs your own SIMKL app.")
 
     def test_simkl_rejected_token_exchange_shows_message_not_500(self):
         state_token = self._start_oauth("simkl_oauth")

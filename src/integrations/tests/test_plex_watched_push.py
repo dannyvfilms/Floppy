@@ -489,7 +489,6 @@ class PlexPushViewTests(TestCase):
         # Opening the page never calls plex.tv; the page asks for users itself.
         users.assert_not_called()
         model = page.context["provider_page"]
-        self.assertEqual(model["contentOwner"], "react")
         self.assertEqual(model["send"]["urls"]["targets"], reverse("plex_push_targets"))
         other = self.client.get(url + "?tab=import")
         self.assertNotIn("send", other.context["provider_page"])

@@ -18,10 +18,9 @@ export function FilePicker({
   testID,
   required = false,
 }) {
-  const input = useRef(null);
-  return <div data-testid={testID} style={{ alignSelf: width === 'full' ? 'stretch' : 'flex-start' }}>
+  const root = useRef(null);
+  return <div ref={root} data-testid={testID} style={{ alignSelf: width === 'full' ? 'stretch' : 'flex-start' }}>
     <input
-      ref={input}
       id={id}
       name={name}
       className="ui-sr-only"
@@ -34,6 +33,6 @@ export function FilePicker({
       tabIndex={-1}
       onChange={event => onChange?.(event)}
     />
-    <Button label={label} tone={tone} size={size} width={width} disabled={disabled} onPress={() => input.current?.click()} />
+    <Button label={label} tone={tone} size={size} width={width} disabled={disabled} onPress={() => root.current?.querySelector('input').click()} />
   </div>;
 }
