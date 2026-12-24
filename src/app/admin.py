@@ -124,6 +124,7 @@ SpecialModels = [
     "MoviePlay",
     "PodcastPlay",
     "VideoPlay",
+    "YouTubePositionObservation",
     "VideoGameLink",
     "BookListeningSession",
     "VideoGameTag",

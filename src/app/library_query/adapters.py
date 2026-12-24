@@ -22,6 +22,7 @@ from app.library_query.spec import (
     LibraryQuery,
     SortSpec,
 )
+from app.models.choices import Status
 
 # Smart-rule JSON records which evaluation semantics it was saved under.
 # Rules without the key predate the shared engine and keep the semantics they
@@ -249,6 +250,7 @@ def from_home_row_filters(
                 season_effective_status=True,
             ),
             progress_needs_released=mixed,
+            skip_unresumable_videos=normalized_filters.get("status") == [Status.IN_PROGRESS.value],
         ),
         sort=SortSpec(
             key=last_watched_sort_key(sort_key) or "title",
