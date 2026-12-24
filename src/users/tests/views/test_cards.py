@@ -1,11 +1,23 @@
 """Media Cards settings keep shared behavior and per-type drafts separate."""
 
 import json
+from datetime import UTC, date, datetime
 
 from bs4 import BeautifulSoup
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+
+from app.models import (
+    CreditRoleType,
+    Item,
+    ItemPersonCredit,
+    MediaTypes,
+    Movie,
+    Person,
+    Sources,
+    Status,
+)
 
 
 class MediaCardsSettingsTests(TestCase):
@@ -101,6 +113,38 @@ class MediaCardsSettingsTests(TestCase):
             )
             self.assertContains(response, "Sample Person")
             self.assertEqual("Age at release" in response.content.decode(), expected)
+
+    def test_person_preview_of_a_real_credit_draws_its_age(self):
+        """An account with credits previews a real person, age included."""
+        item = Item.objects.create(
+            media_id="9495",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="The Crow",
+            release_datetime=datetime(1994, 5, 11, tzinfo=UTC),
+        )
+        Movie.objects.bulk_create(
+            [Movie(item=item, user=self.user, status=Status.COMPLETED.value)]
+        )
+        person = Person.objects.create(
+            source=Sources.TMDB.value,
+            source_person_id="57700",
+            name="Brandon Lee",
+            birth_date=date(1965, 2, 1),
+            death_date=date(1993, 3, 31),
+        )
+        ItemPersonCredit.objects.create(
+            item=item, person=person, role_type=CreditRoleType.CAST.value
+        )
+        response = self.client.post(
+            reverse("cards_preview"),
+            {
+                "type": "person",
+                "draft": {"version": 1, "types": {"person": {"fields": ["event_age"]}}},
+            },
+            content_type="application/json",
+        )
+        self.assertContains(response, "29 yo at release")
 
     def test_demo_account_cannot_save_card_behavior(self):
         self.user.is_demo = True

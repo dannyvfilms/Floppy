@@ -51,6 +51,7 @@ from app import (
     statistics_cache,
 )
 from app import helpers as app_helpers
+from app.credit_ages import age_label
 from app.discover.feeds import get_external_row_definitions
 from app.discover.registry import DISCOVER_MEDIA_TYPES
 from app.helpers import wants_json as _wants_json
@@ -1649,6 +1650,11 @@ def _person_preview_sample(user):
         "role": credit.role or person.known_for_department,
         "character": credit.role,
         "department": credit.department,
+        # Stored dates only: a preview must not wait on a provider.
+        "age_label": age_label(
+            person.birth_date, person.death_date, item.release_datetime, "release"
+        )
+        or "Age at release",
     }, SimpleNamespace(
         id=0,
         status="",
