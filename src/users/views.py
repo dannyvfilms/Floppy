@@ -2699,47 +2699,39 @@ def import_data_activity(request):
     return response
 
 
-@require_GET
-def import_data_plex_status(request):
-    """Verify the stored Plex account without blocking the initial page render."""
-    plex_account = _get_stored_plex_account(request.user)
-    if not plex_account:
-        return JsonResponse(
-            {
-                "state": "disconnected",
-                "error": "",
-            },
-        )
-
+def plex_account_error(plex_account):
+    """Ask Plex whether the saved sign-in still works; return what to tell the person, or ""."""
     try:
         account_data = plex.fetch_account(plex_account.plex_token)
     except plex.PlexAuthError:
-        return JsonResponse(
-            {
-                "state": "error",
-                "error": "Plex token expired or revoked. Please reconnect.",
-            },
-        )
+        return "Plex token expired or revoked. Please reconnect."
     except Exception as exc:
         logger.warning("Plex account check failed: %s", exception_summary(exc))
-        return JsonResponse(
-            {
-                "state": "error",
-                "error": "Could not verify the Plex account.",
-            },
-        )
+        return "Could not verify the Plex account."
 
     username = account_data.get("username")
     if username and username != plex_account.plex_username:
         plex_account.plex_username = username
         plex_account.save(update_fields=["plex_username"])
+    return ""
 
-    return JsonResponse(
-        {
-            "state": "connected",
-            "error": "",
-        },
-    )
+
+def check_plex_account(user):
+    """Verify the saved Plex sign-in and refresh stale libraries. Return None without an account."""
+    plex_account = _get_stored_plex_account(user)
+    if not plex_account:
+        return None
+    return plex_account_error(plex_account) or _refresh_cached_plex_sections(plex_account)[1] or ""
+
+
+@require_GET
+def import_data_plex_status(request):
+    """Verify the stored Plex account without blocking the initial page render."""
+    plex_account = _get_stored_plex_account(request.user)
+    if not plex_account:
+        return JsonResponse({"state": "disconnected", "error": ""})
+    error = plex_account_error(plex_account)
+    return JsonResponse({"state": "error" if error else "connected", "error": error})
 
 
 @require_GET

@@ -55,6 +55,8 @@ export function detailFromPayload(payload, serverUrl = '') {
     trackerSync: data.trackerSync || null,
     // Sync now for an import that uses a saved account, with what it last did.
     accountImport: data.accountImport || null,
+    // Ask the service whether the saved sign-in still works once the tab is drawn (Plex).
+    checkOnOpen: Boolean(data.checkOnOpen),
     // Read-only facts an Activity tab leads with.
     statusGroups: array(data.statusGroups),
   };

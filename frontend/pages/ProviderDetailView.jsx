@@ -269,6 +269,20 @@ function TestCard({ copy, onTest, palette }) {
   </View>;
 }
 
+/** Asks the service whether a saved sign-in still works once the tab is drawn, and speaks up only if it does not. */
+function AccountCheck({ copy, onTest, onOpenConnection, palette }) {
+  const [message, setMessage] = useState('');
+  useEffect(() => {
+    let live = true;
+    Promise.resolve(onTest?.()).then(result => { if (live && result?.ok === false) setMessage(result.message || copy.testFailed); }).catch(() => {});
+    return () => { live = false; };
+    // Once per visit: reading the tab again after the check must not start another.
+  }, []);
+  return message ? <RowGroup palette={palette}>
+    <GroupedRow label={message} tone="danger" chevron onPress={onOpenConnection} palette={palette} />
+  </RowGroup> : null;
+}
+
 /**
  * One provider, every tab, on the web and in the app: the page shell with each tab body drawn from the
  * provider detail payload. Handlers return promises so the shared cards show their own saving, error and
@@ -387,6 +401,7 @@ export function ProviderDetailView({
       </> : null}
     </>,
     import: () => <>
+      {detail.checkOnOpen && onTest ? <AccountCheck key={slug} copy={copy} onTest={onTest} onOpenConnection={openTab('connection')} palette={palette} /> : null}
       {guides}
       {detail.importPreferences && onSavePreferences && !detail.fileImports?.some(upload => upload.preferences) ? <ImportPreferencesCard
         model={importPreferencesModel(detail.importPreferences)} onValuesChange={setPreferences} onSave={onSavePreferences} palette={palette} /> : null}

@@ -135,6 +135,8 @@ test('option forms and file imports post to their own routes and details carry t
   assert.deepEqual(Object.keys(detail.forms), ['plex_usernames']);
   assert.equal(detail.fileImport.fileField, 'f');
   assert.deepEqual(detailFromPayload({}).forms, {});
+  assert.equal(detailFromPayload({ checkOnOpen: true }).checkOnOpen, true);
+  assert.equal(detailFromPayload({}).checkOnOpen, false);
 });
 
 

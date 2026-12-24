@@ -576,7 +576,7 @@ class ProviderTestView(drf_views.APIView):
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
     def post(self, request, slug):
-        """Return {"ok": bool, "message": str} for Jellyfin and the *arr servers."""
+        """Return {"ok": bool, "message": str} for Plex, Jellyfin and the *arr servers."""
         from integrations import connection_health
         from integrations.imports import helpers as import_helpers
         from integrations.jellyfin_client import (
@@ -585,6 +585,14 @@ class ProviderTestView(drf_views.APIView):
             JellyfinClientError,
         )
 
+        if slug == "plex":
+            # The Import tab runs this by itself, after it is drawn, so Plex never delays the page.
+            from users.views import check_plex_account
+
+            error = check_plex_account(request.user)
+            if error is None:
+                return Response({"detail": "Connect this provider first."}, status=HTTP.NOT_FOUND)
+            return Response({"ok": not error, "message": error or "Connection is working."})
         if slug not in provider_payload.TESTABLE:
             return Response({"detail": "This provider cannot be tested here."}, status=HTTP.BAD_REQUEST)
         if slug == "jellyfin":

@@ -1428,8 +1428,8 @@
           "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Expo export --platform all compiled the shared account card through the native Settings provider slot; no simulator run was performed."
+          "status": "verified",
+          "evidence": "Real app on an iPhone Duo simulator: the connected Plex account card."
         },
         "android": {
           "status": "unverified",
@@ -3530,8 +3530,8 @@
           "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Expo export --platform all compiled the universal provider modules; no simulator run was performed."
+          "status": "verified",
+          "evidence": "Real app on an iPhone Duo simulator: Jellyfin Activity with no imports."
         },
         "android": {
           "status": "unverified",
@@ -3612,8 +3612,8 @@
           "evidence": "Rendered on every provider tab at 390 px in Chromium with a linked and an empty account (241 tabs, no errors or overflow)."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Expo export --platform all compiled the universal provider modules; no simulator run was performed."
+          "status": "verified",
+          "evidence": "Real app on an iPhone Duo simulator: MyAnimeList Import switched to a private list and hid the public username."
         },
         "android": {
           "status": "unverified",

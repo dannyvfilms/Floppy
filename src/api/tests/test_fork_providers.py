@@ -662,6 +662,51 @@ class ProviderFormActionTests(FloppyApiTestCase):
         self.assertEqual(response.status_code, HTTP.OK, response.content)
 
 
+class PlexAccountCheckTests(FloppyApiTestCase):
+    """The Plex Import tab asks Plex about the saved sign-in after it is drawn."""
+
+    def _account(self):
+        from integrations.models import PlexAccount
+
+        return PlexAccount.objects.create(user=self.user1, plex_token=helpers.encrypt("plex-token"), plex_username="listener")
+
+    def _get(self):
+        return self.call_api("get", "api_provider_detail", args=["plex"], headers=self.auth_headers, params={"tab": "import"})
+
+    def _check(self):
+        return self.call_api("post", "api_provider_test", args=["plex"], headers=self.auth_headers, payload={})
+
+    def test_a_rejected_sign_in_is_reported(self):
+        """The reply says to reconnect and opening the tab itself never calls Plex."""
+        from integrations.plex import PlexAuthError
+
+        self._account()
+        with patch("users.views.plex.fetch_account", side_effect=PlexAuthError("bad")) as fetch:
+            detail = self._get().json()
+            fetch.assert_not_called()
+            reply = self._check().json()
+        self.assertTrue(detail["checkOnOpen"])
+        self.assertEqual(reply, {"ok": False, "message": "Plex token expired or revoked. Please reconnect."})
+
+    def test_a_working_sign_in_refreshes_missing_libraries(self):
+        """A good answer also fills in the libraries the tab offers."""
+        account = self._account()
+        libraries = [{"id": "1", "title": "Movies", "type": "movie", "machine_identifier": "m"}]
+        with (
+            patch("users.views.plex.fetch_account", return_value={"username": "listener"}),
+            patch("users.views.plex.list_sections", return_value=libraries),
+        ):
+            reply = self._check().json()
+        self.assertTrue(reply["ok"])
+        account.refresh_from_db()
+        self.assertEqual(account.sections[0]["title"], "Movies")
+
+    def test_without_an_account_nothing_is_checked(self):
+        """No saved account means no check on open and a clear refusal."""
+        self.assertFalse(self._get().json()["checkOnOpen"])
+        self.assertEqual(self._check().status_code, HTTP.NOT_FOUND)
+
+
 class MangaBakaScheduleTests(FloppyApiTestCase):
     """The native import form schedules a MangaBaka sync."""
 

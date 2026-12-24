@@ -853,8 +853,9 @@ class NavidromeConformanceTests(ListenBrainzTestCase):
         URL plus `submit-listens` / `validate-token` must hit these views.
         """
         self.client.force_login(self.user)
-        page = self.client.get(reverse("provider_detail", args=["navidrome"]) + "?tab=connection").content.decode()
-        match = re.search(r'data-copy-id="webhook"[^>]*value="([^"]+)"', page)
+        page = self.client.get(reverse("provider_detail", args=["navidrome"]) + "?tab=connection")
+        model = json.dumps(page.context["provider_detail"], default=str)
+        match = re.search(r'"(https?://[^"]*/listenbrainz/[^"]*)"', model)
         self.assertIsNotNone(match)
         base_path = urlsplit(match.group(1)).path
 

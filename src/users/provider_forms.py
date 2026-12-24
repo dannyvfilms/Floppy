@@ -373,7 +373,7 @@ def plex_tracking_forms(request, context):
     def share_fields(username="", selected=None):
         return [
             {"name": "plex_webhook_share_username", "type": "text", "label": _("Plex username"), "value": username, "required": True,
-             "help": _("Whose plays go to them. Separate several with commas.")},
+             "placeholder": _("Required"), "help": _("Whose plays go to them. Separate several with commas.")},
             {"name": "plex_webhook_share_all_libraries", "type": "toggle", "label": _("All libraries"), "value": selected is None},
             {**_library_field("plex_webhook_share_libraries", options, everything if selected is None else selected),
              "showWhen": {"name": "plex_webhook_share_all_libraries", "not": True}},

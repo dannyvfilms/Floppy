@@ -332,6 +332,7 @@ def build(request, slug, item, context, *, session, embedded=False):
         "importPreferences": clean(context.get("import_preferences")),
         "fileImport": _short_hints(clean(import_card(request, slug, context))),
         "fileImports": clean(context.get("jellyfin_file_imports") or []),
+        "checkOnOpen": bool(slug == "plex" and tab == "import" and context.get("plex_account") and not request.user.is_demo),
         "accountImport": clean(account_import(request, slug, context)) if tab == "import" else None,
         "statusGroups": clean(status_groups(request, slug, tab, context)),
         **({} if embedded else {"schedules": clean(schedule_rows(data)), "activity": clean(activity_rows(data))}),
