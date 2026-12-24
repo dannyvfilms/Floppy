@@ -214,7 +214,7 @@ export function Rail({
   const keys = itemKeys(items);
 
   return <View style={styles.wrapper} testID={testID}>
-    {(title || summaryInline || viewAll || collapsible || headerAccessory) ? <View style={styles.headingRow}>
+    {(title || summaryInline || viewAll || collapsible || headerAccessory) ? <View style={[styles.headingRow, !summary && styles.headingCentered]}>
       <View style={styles.headingText}>
         <View style={styles.titleRow} onLayout={event => setRowWidth(event.nativeEvent.layout.width)}>
           {onTitlePress ? <Pressable accessibilityRole="link" accessibilityLabel={label}
@@ -287,6 +287,8 @@ export function Rail({
 const styles = StyleSheet.create({
   wrapper: { gap: 8 },
   headingRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
+  // Title, chip and arrows share one centre line; a two-line heading keeps them at the top.
+  headingCentered: { alignItems: 'center' },
   headingText: { flex: 1, minWidth: 0, gap: 2 },
   titleRow: { flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'baseline', columnGap: 8, minWidth: 0 },
   titleLink: { flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'baseline', columnGap: 8, flexShrink: 0, minWidth: 0 },
