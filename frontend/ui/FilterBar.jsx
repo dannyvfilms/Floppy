@@ -11,6 +11,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { matchesText } from './foldText.mjs';
 import { themePalette } from './themePalette';
 
 const MIN_LOOKUP_LENGTH = 2;
@@ -267,7 +268,7 @@ export function FilterBar({
   const compact = width < 720;
   const copy = mergeLabels(labels);
   const colors = { ...defaultPalette, ...(palette || {}) };
-  const styles = useMemo(() => createStyles(colors, compact), [colors, compact]);
+  const styles = useMemo(() => createStyles(colors, compact, width < 360), [colors, compact, width < 360]);
   const menuPalette = { ...colors, surfaceMuted: colors.surfaceMuted || colors.surfaceHover };
   const [openSheet, setOpenSheet] = useState(null);
   // The toolbar's three dropdowns open as the app's standard anchored dropdown; the sheet stays for the
@@ -511,8 +512,7 @@ export function FilterBar({
     const mode = (filters.modes || {})[section.key] || section.modeValue;
     const clearValue = sectionClearValue(section);
     const all = section.options || [];
-    const term = panelSearch.trim().toLowerCase();
-    const visible = term ? all.filter((option) => String(option.label).toLowerCase().includes(term)) : all;
+    const visible = all.filter((option) => matchesText(option.label, panelSearch));
     const hasClearOption = all.some((option) => String(option.value) === String(clearValue));
     const selectedValues = isMulti ? (Array.isArray(value) ? value : []) : [];
     const clear = () => {
@@ -657,19 +657,11 @@ export function FilterBar({
   const systemTrigger = (label, value, items, { caret = true, selected = false, boxed = chips } = {}) => <View
     style={[chips ? boxed && styles.chip : styles.triggerPlain, selected && styles.chipOn]}>
     <SystemMenu label={label} value={selected ? `✓ ${value}` : value} chip={chips} items={items} caret={caret} isDisabled={isDisabled}
-      maxTextWidth={compact ? (chips ? 88 : 144) : 204}
       color={colors.textSecondary} />
   </View>;
 
-  // On a phone the chips keep to one line and slide sideways when their names are long.
-  const oneLine = chips && compact;
-  const Triggers = oneLine ? ScrollView : View;
-  const triggersProps = oneLine
-    ? { horizontal: true, showsHorizontalScrollIndicator: false, keyboardShouldPersistTaps: 'handled', style: styles.chipScroller, contentContainerStyle: styles.chipLine }
-    : { style: styles.triggers };
-
   return <View style={styles.bar}>
-    <Triggers {...triggersProps}>
+    <View style={[styles.triggers, toolbar && styles.triggersToolbar, chips && styles.chipLine]}>
       {options.filters === false ? null : systemMenu ? systemTrigger(filtersLabel,
         filtersValue, filterItems(), { selected: filtersOn }) : <Trigger
         chip={chips} selected={filtersOn}
@@ -760,7 +752,7 @@ export function FilterBar({
       </Pressable> : null}
 
       {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
-    </Triggers>
+    </View>
 
     {toolbar ? null : <View style={styles.meta} accessibilityLiveRegion="polite">
       {busy ? <><ActivityIndicator size="small" color={colors.accent} />
@@ -1144,10 +1136,7 @@ function SectionSheet({ section, value, mode, copy, styles, palette, placeholder
   const options = section.options || [];
   const clearValue = sectionClearValue(section);
   const isMulti = section.type === 'multi';
-  const term = search.trim().toLowerCase();
-  const visible = term
-    ? options.filter((option) => String(option.label).toLowerCase().includes(term))
-    : options;
+  const visible = options.filter((option) => matchesText(option.label, search));
   const hasClearOption = options.some((option) => String(option.value) === String(clearValue));
   const selectedValues = isMulti ? (Array.isArray(value) ? value : []) : [];
   return <View style={styles.sheetStack}>
@@ -1362,11 +1351,13 @@ function RangeSheet({ range, draft, copy, styles, placeholderColor, onChange, on
   </View>;
 }
 
-function createStyles(colors, compact) {
+function createStyles(colors, compact, tiny = false) {
   return StyleSheet.create({
     bar: { gap: 8 },
     triggers: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-    trailing: { marginLeft: 'auto' },
+    // The toolbar never takes a second line: long values shorten first, and the view switch keeps its size.
+    triggersToolbar: { flexWrap: 'nowrap', gap: compact ? 0 : 8 },
+    trailing: { marginLeft: 'auto', flexShrink: 0 },
     trigger: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -1380,19 +1371,17 @@ function createStyles(colors, compact) {
       maxWidth: compact ? '100%' : 240,
     },
     // Toolbar variant: the web's bare text dropdowns, a label and a small triangle.
-    // On a phone a long label is cut short so Sort stays on the same line.
-    triggerPlain: { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 8, gap: 8, maxWidth: compact ? 180 : 240 },
-    triggerTextPlain: { fontSize: 16, fontWeight: '400' },
+    triggerPlain: { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: tiny ? 4 : compact ? 6 : 8, gap: tiny ? 3 : compact ? 6 : 8, flexShrink: 1, minWidth: 0 },
+    triggerTextPlain: { fontSize: tiny ? 14 : 16, fontWeight: '400', flexShrink: 1, minWidth: 0 },
     // C-SELECT.3 chip: 32 high, outlined at rest; filled, with an accent outline and a check, once it narrows the results.
-    chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 16 },
-    // The padding leaves room for the focus ring, which the scroller would cut off.
-    chipLine: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 3 },
-    chipScroller: { margin: -3 },
+    chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 16, flexShrink: 1, minWidth: 0 },
+    chipLine: { gap: compact ? 6 : 8 },
     chipOn: { backgroundColor: colors.surfaceStrong, borderColor: colors.accent },
-    chipBody: { minHeight: 32, paddingHorizontal: 12, gap: 6, maxWidth: compact ? 126 : 240 },
+    chipBody: { minHeight: 32, paddingHorizontal: tiny ? 8 : 12, gap: 6 },
     chipText: { fontSize: 14, lineHeight: 18 },
-    chipArrow: { minWidth: 32, minHeight: 32, paddingRight: 4 },
+    chipArrow: { minWidth: 28, minHeight: 32, paddingRight: 4 },
     caret: {
+      flexShrink: 0,
       width: 0,
       height: 0,
       borderLeftWidth: 5,
@@ -1404,8 +1393,8 @@ function createStyles(colors, compact) {
     },
     doneOrder: { height: 40, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 6, backgroundColor: colors.primary || colors.accent },
     doneOrderText: { color: colors.primaryText || colors.accentText, fontSize: 14 },
-    sortControl: { flexDirection: 'row', alignItems: 'center' },
-    sortArrow: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+    sortControl: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, minWidth: 0 },
+    sortArrow: { minWidth: tiny ? 20 : compact ? 28 : 44, flexShrink: 0, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
     caretUp: {
       width: 0,
       height: 0,

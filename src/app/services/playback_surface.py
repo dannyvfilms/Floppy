@@ -156,7 +156,7 @@ def _surface_image_source(image):
         except Resolver404:
             return ""
         if match.url_name == "image_cache":
-            return image_cache._url_for_token(match.kwargs["token"]) or ""
+            return image_cache.url_for_token(match.kwargs["token"]) or ""
         return ""
     return image
 

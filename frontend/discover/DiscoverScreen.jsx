@@ -7,6 +7,7 @@ import { MediaCard } from '../ui/MediaCard';
 import { RefreshNotice } from '../ui/RefreshNotice';
 import { libraryGridLayout } from '../ui/mediaCardSizing';
 import { Rail } from '../ui/Rail';
+import { Toast } from '../ui/MediaCardFormControls';
 import { themePalette } from '../ui/themePalette';
 
 const defaultPalette = themePalette([
@@ -118,16 +119,11 @@ export function DiscoverFeedback({
       labels={{ dismiss: copy.dismiss }} palette={palette}
       background="rgba(16, 185, 129, 0.12)" border="rgba(16, 185, 129, 0.3)"
       color={palette.success} onDismiss={onDismissRefreshStatus} /> : null}
-    {showToast ? <View accessibilityLiveRegion="polite"
-      style={[styles.toast, { backgroundColor: palette.surface, borderColor: palette.border }, toastStyle]}>
-      <Text style={[styles.toastText, { color: palette.text }]}>{message.message}</Text>
+    {showToast ? <Toast message={message.message} palette={palette} style={toastStyle}
+      dismissLabel={copy.dismiss} onDismiss={onDismissToast}>
       {message.undoToken ? <Badge label={copy.undo} size="sm" onPress={onUndo}
         appearance={{ color: palette.accentText, backgroundColor: palette.accent, borderWidth: 0 }} /> : null}
-      <Pressable accessibilityRole="button" accessibilityLabel={copy.dismiss}
-        onPress={onDismissToast} style={styles.dismissButton}>
-        <Icon spec={actionIcons.x} color={palette.textMuted} size={16} />
-      </Pressable>
-    </View> : null}
+    </Toast> : null}
     {refreshing ? <Text style={styles.srOnly} accessibilityLiveRegion="polite">{copy.refreshing}</Text> : null}
   </View>;
 }
@@ -432,11 +428,7 @@ const styles = StyleSheet.create({
   toolbarText: { fontSize: 13, fontWeight: '600' },
   refreshGlyph: { fontSize: 18, lineHeight: 20 },
   feedbackStack: { gap: 8 },
-  dismissButton: { padding: 4 },
   dismissText: { fontSize: 13, fontWeight: '600' },
-  toast: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10,
-    flexDirection: 'row', alignItems: 'center', gap: 8 },
-  toastText: { flex: 1, fontSize: 13, lineHeight: 18 },
   rows: { gap: 32 },
   row: { gap: 12 },
   rowHeading: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 },

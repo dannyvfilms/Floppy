@@ -1,4 +1,5 @@
 import React from 'react';
+import { StyleSheet, Text as SizerText, View } from 'react-native';
 import { Button, Divider, Host, HStack, Image, Menu, Text, Toggle } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel, buttonStyle, disabled, font, foregroundStyle, frame, lineLimit,
@@ -24,23 +25,37 @@ function row(item) {
   return <Button key={item.key} onPress={item.onPress} modifiers={modifiers} {...(title ? {} : { label: item.label })}>{title}</Button>;
 }
 
-// The host takes the label's natural width, so a long value needs a set width to be cut short
-// (web and Android triggers do this with maxWidth). 8 points is a wide 14-point letter.
-const cutTo = (value, maxTextWidth) => (maxTextWidth && String(value).length * 8 > maxTextWidth
-  ? [frame({ width: maxTextWidth, alignment: 'leading' })] : []);
+const CHIP_PADDING = 12;
 
-export default function SystemToolbarMenu({ value, label, items, color, caret = true, isDisabled = false, maxTextWidth, chip = false }) {
-  return <Host matchContents>
-    <Menu modifiers={[buttonStyle('plain'), menuIndicator('hidden'), menuOrder('fixed'), accessibilityLabel(label),
-      disabled(isDisabled)]}
-      label={<HStack spacing={6} modifiers={[frame({ minHeight: chip ? 32 : 36 }), ...(chip ? [padding({ horizontal: 12 })] : [])]}>
-        <Text modifiers={[font({ size: 14 }), lineLimit(1), foregroundStyle(color), ...cutTo(value, maxTextWidth)]}>{value}</Text>
-        {caret ? <Image systemName="arrowtriangle.down.fill" size={8} color={color} /> : null}
-      </HStack>}>
-      {items.map(row)}
-    </Menu>
-  </Host>;
+// iOS only: a system menu sizes to its own text, so it would run over its neighbours on the one-line toolbar.
+// The hidden label takes the room the row can give, and the menu fills it and shortens its name to fit.
+export default function SystemToolbarMenu({ value, label, items, color, caret = true, isDisabled = false, chip = false }) {
+  return <View style={[styles.trigger, chip && styles.chip]}>
+    <SizerText accessible={false} accessibilityElementsHidden allowFontScaling={false} numberOfLines={1}
+      style={styles.sizer}>{value}</SizerText>
+    {caret ? <View style={styles.caret} /> : null}
+    <Host style={StyleSheet.absoluteFill}>
+      <Menu modifiers={[buttonStyle('plain'), menuIndicator('hidden'), menuOrder('fixed'), accessibilityLabel(label),
+        disabled(isDisabled)]}
+        label={<HStack spacing={6} modifiers={[...(chip ? [padding({ horizontal: CHIP_PADDING })] : []),
+          frame({ maxWidth: Infinity, minHeight: chip ? 32 : 36, alignment: 'leading' })]}>
+          <Text modifiers={[font({ size: 14 }), lineLimit(1), foregroundStyle(color)]}>{value}</Text>
+          {caret ? <Image systemName="arrowtriangle.down.fill" size={8} color={color} /> : null}
+        </HStack>}>
+        {items.map(row)}
+      </Menu>
+    </Host>
+  </View>;
 }
+
+const styles = StyleSheet.create({
+  trigger: { height: 36, flexDirection: 'row', alignItems: 'center', minWidth: 0 },
+  // The menu covers the padding too, so the whole chip opens it.
+  chip: { height: 32, paddingHorizontal: CHIP_PADDING },
+  // Rounded up, so a name that fits is never shortened by a fraction of a point.
+  sizer: { fontSize: 14, flexShrink: 1, minWidth: 0, paddingRight: 2, opacity: 0 },
+  caret: { width: 16, flexShrink: 0 },
+});
 
 // The keyboard fields a system menu cannot host (ranges, text rules) open in the app's native sheet.
 SystemToolbarMenu.Sheet = function FilterSheet({ open, title, onClose, children, palette }) {

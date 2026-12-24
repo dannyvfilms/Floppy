@@ -235,30 +235,8 @@
           {% include "app/components/table_column_menu.html" with table_column_update_url=table_column_update_url table_refresh_url=table_refresh_url table_refresh_target=table_refresh_target table_refresh_include_selector=table_refresh_include_selector table_loading_indicator="#loading-indicator" table_type=table_type table_column_media_type=table_column_media_type %}
         </div>
       {% endif %}
-      <div class="flex rounded-md overflow-hidden border border-gray-700 layout-toggle">
-        <button hx-get="{% url 'list_detail' custom_list.public_reference %}"
-                hx-target="#items-view"
-                hx-include="#smart-filter-form"
-                hx-indicator="#loading-indicator"
-                class="p-2 cursor-pointer"
-                :class="layout === 'grid' ? 'bg-indigo-600 text-white' : 'bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)]'"
-                title="{% translate "Grid View" %}"
-                @click="layout = 'grid'"
-                type="button">
-          {% include "app/icons/four-square.svg" with classes="w-5 h-5" %}
-        </button>
-        <button hx-get="{% url 'list_detail' custom_list.public_reference %}"
-                hx-target="#items-view"
-                hx-include="#smart-filter-form"
-                hx-indicator="#loading-indicator"
-                class="p-2 cursor-pointer"
-                :class="layout === 'table' ? 'bg-indigo-600 text-white' : 'bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)]'"
-                title="{% translate "Table View" %}"
-                @click="layout = 'table'"
-                type="button">
-          {% include "app/icons/table.svg" with classes="w-5 h-5" %}
-        </button>
-      </div>
+      {% url 'list_detail' custom_list.public_reference as view_toggle_url %}
+      {% view_toggle endpoint=view_toggle_url target="#items-view" form_id="smart-filter-form" indicator="#loading-indicator" value=current_layout %}
     </div>
     </div>
   </div>
