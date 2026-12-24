@@ -1090,7 +1090,7 @@ Status: `Legacy`
 
 ## STATISTICS
 
-The shared `StatisticsToolbar` renders a busy indicator from adapter-supplied refresh state. `date-range.js` polls the web status while work is pending, and Expo's Statistics screen polls the scoped refresh-status endpoint; the iOS system rail renders the same state in a toolbar view. Server fallbacks remain until their existing retirement conditions. Chromium and Android Expo Go verified the indicator; iOS runtime verification remains pending.
+The shared `StatisticsToolbar` renders a busy indicator from adapter-supplied refresh state. `date-range.js` polls the web status while work is pending, for this indicator only (it never starts the page's reload wait; Refresh and a never-built range do), and Expo's Statistics screen polls the scoped refresh-status endpoint; the iOS system rail renders the same state in a toolbar view. Server fallbacks remain until their existing retirement conditions. Chromium and Android Expo Go verified the indicator; iOS runtime verification remains pending.
 
 - `StatisticsMediaTypeOverview` is shared by web overview islands and the native Statistics screen; its stacked list panels constrain their width and truncate long titles. Server overview fragments remain fallbacks. Browser phone and desktop layouts and an iOS Expo Go preview were inspected; Android capture did not respond.
 - `frontend/ui/InsightFrame.jsx`, `frontend/ui/InsightFrame.native.jsx` and `frontend/ui/InsightFrame.web.jsx` frame a summary card that opens a sheet; only the web file draws the hover outline.
@@ -2135,3 +2135,11 @@ Statistics streak rankings: `frontend/ui/StatisticsInsights.jsx` (`Streak`, `Str
 ## Toolbar system menu
 
 - `expo/app/surfaces/SystemToolbarMenu.js`, `expo/app/surfaces/SystemToolbarMenu.ios.js` (the menu `FilterBar` toolbar triggers open on iOS; `frontend/ui/FilterBar.jsx` takes it from `SystemMenuContext`, provided in `expo/App.js`).
+
+The Django detail page puts 24px below its Time card wrapper (#2600), so the
+next section no longer touches it. Web only: the Expo screen already spaces its
+sections. Verified on web at desktop and phone width.
+
+`mountDetailSidebarCard.jsx` spaces its cards with a class (#2600): a card that
+renders nothing takes no gap, and with the carousel Studios starts level with the
+right column, as the server-rendered headings did.
