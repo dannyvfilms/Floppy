@@ -1187,12 +1187,12 @@
           "evidence": "2026-12-23 (#2468): Chrome at 320, 390, 768 and 1280 px on a manual list, a smart list and Collection: one line, menu and segmented forms switch layout."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "No simulator run was performed."
+          "status": "verified",
+          "evidence": "2026-12-23 (#2468): Expo Go on an iPhone Duo simulator, list detail: one line, system menu opened, switched to Table."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "No emulator run was performed."
+          "status": "verified",
+          "evidence": "2026-12-23 (#2468): Expo Go on an API 35 emulator, list detail and Collection: one line, menu opened, switched Grid and Table."
         }
       }
     },

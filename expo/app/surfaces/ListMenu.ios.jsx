@@ -23,7 +23,7 @@ export function renderViewMenu({ label, options, value, color, onChange }) {
     <Menu modifiers={[buttonStyle('plain'), accessibilityLabel(label)]}
       label={<HStack spacing={6} modifiers={[frame({ minWidth: 44, minHeight: 44 }), contentShape(shapes.rectangle())]}>
         <Image systemName={VIEW_SYMBOLS[current?.icon]} size={18} color={color} />
-        <Image systemName="arrowtriangle.down.fill" size={8} color={color} />
+        <Image systemName="arrowtriangle.down.fill" size={11} color={color} />
       </HStack>}>
       {options.map(option => <Button key={option.value} label={option.label}
         systemImage={option.value === value ? 'checkmark' : VIEW_SYMBOLS[option.icon]}
