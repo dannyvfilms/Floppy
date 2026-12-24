@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, LayoutAnimation, PanResponder, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Stack } from 'expo-router';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
@@ -12,7 +12,8 @@ import { RailModalHost, RailModalProvider, useRailModal } from '../../../fronten
 import { menuGeometry } from './menuGeometry.mjs';
 import { useDevicePose } from '../data/useDevicePose';
 import { horizontalContentPadding, topRowPadding, usesTopRow } from '../safeAreaSpacing.mjs';
-import { FloatingSearchContext, ShellLayoutContext } from './shellContext';
+import { ShellBackContext } from '../../../frontend/ui/PageBack';
+import { claimBack, FloatingSearchContext, ShellLayoutContext } from './shellContext';
 import { ScrollEdgeBlur } from '../../../frontend/ui/ScrollEdgeBlur';
 import { useEdgeColor } from '../data/useEdgeColor';
 
@@ -149,6 +150,10 @@ function ShellWithRail({ open, onToggle, sidebar, search, children, palette, has
   // A rail dialog is closed from the system bar, so the bar comes back while one is up.
   const topRow = hasRail && !modal && usesTopRow(pose, insets);
   const systemBar = hasRail && !topRow;
+  // Carve-out: only a rail draws Back for the page. The top row pose and phones have the edge swipe
+  // alone, so pages keep their own button there. A dialog's bar is not the page's, so it is ignored.
+  const backShown = Boolean(canGoBack && hasRail && !usesTopRow(pose, insets));
+  const shellBack = useMemo(() => ({ shown: backShown, claim: claimBack }), [backShown]);
   const [reduceMotion, setReduceMotion] = useState(false);
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
@@ -163,7 +168,7 @@ function ShellWithRail({ open, onToggle, sidebar, search, children, palette, has
   };
   const menu = { open, sidebar, search, palette, children, reduceMotion,
     inlineMenu: !hasRail, onToggle: toggle, labels, topRow };
-  return <>
+  return <ShellBackContext.Provider value={shellBack}>
     {/* A phone has no toolbar buttons now, so no native header to swallow touches over the top bar. */}
     <Stack.Screen options={{ headerShown: systemBar, headerTransparent: true, headerShadowVisible: false,
       title: '', headerTitle: '', headerTintColor: palette.text, contentStyle: { backgroundColor: palette.background } }} />
@@ -186,7 +191,7 @@ function ShellWithRail({ open, onToggle, sidebar, search, children, palette, has
       <RailModalHost />
       {!systemBar && canGoBack ? <EdgeSwipeBack onBack={onBack} /> : null}
     </View>
-  </>;
+  </ShellBackContext.Provider>;
 }
 
 const styles = StyleSheet.create({
