@@ -96,19 +96,12 @@ const MUSIC_SUBVIEWS = [['artists', 'Artists'], ['albums', 'Albums'], ['items', 
 const ENTITY_SUBVIEWS = ['artists', 'albums', 'shows'];
 const ALL_MATCHING_LIMIT = 200;
 
-
 function defaultSubview(mediaType) {
   if (mediaType === 'comic') return 'comics';
   if (mediaType === 'music') return 'artists';
   if (mediaType === 'podcast') return 'shows';
   return 'items';
 }
-
-const buttonPalette = {
-  primary: { background: palette.accentStrong, pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: palette.surfaceStrong, pressed: palette.surfaceMuted, hovered: palette.surfaceMuted, text: palette.text, border: palette.border },
-  focusStyle: {},
-};
 
 const labels = {
   loading: 'Loading your library…',
@@ -645,9 +638,8 @@ function LibraryPage({ params, navigate }) {
           <TextInput value={savedViewName} onChangeText={setSavedViewName} placeholder="Name this view"
             placeholderTextColor={palette.textMuted} accessibilityLabel="Saved view name" autoFocus style={styles.nameInput} />
           <Button label="Save view" tone="surface" disabled={!savedViewName.trim()}
-            onPress={saveCurrentView} palette={buttonPalette} />
-          <Button label="Cancel" tone="surface" onPress={() => { setNamingView(false); setSavedViewName(''); }}
-            palette={buttonPalette} />
+            onPress={saveCurrentView} />
+          <Button label="Cancel" tone="surface" onPress={() => { setNamingView(false); setSavedViewName(''); }} />
         </View>
         {savedViews.map(view => <View key={view.id} style={styles.savedViewRow}>
           <Text style={styles.savedViewName}>{view.name}</Text>
@@ -701,7 +693,7 @@ function LibraryPage({ params, navigate }) {
         {!entitySubview && selectionMode ? <View style={styles.modeRow}>
           <Button label={total ? `Select all ${total}` : 'Select all'} tone="surface"
             busy={selectingAll} disabled={selectingAll || allSelected || !rows.length}
-            onPress={selectAllMatching} palette={buttonPalette} />
+            onPress={selectAllMatching} />
         </View> : null}
         {notice ? <Text accessibilityRole="alert" style={styles.inlineError}>{notice}</Text> : null}
       </View>}
@@ -727,7 +719,7 @@ function LibraryPage({ params, navigate }) {
             The button stays for the table and the grouped grids, which have no windowed list, and as
             "Try again" when a page failed, because a failed load does not scroll again. */}
         {hasMore && (!autoLoadsMore || error) ? <Button label={autoLoadsMore ? 'Try again' : 'Load more'} tone="surface"
-          busy={loadingMore} disabled={loadingMore} onPress={loadMore} palette={buttonPalette} /> : null}
+          busy={loadingMore} disabled={loadingMore} onPress={loadMore} /> : null}
         {loadingMore ? <ActivityIndicator color={palette.accent} /> : null}
       </View>}
     />;

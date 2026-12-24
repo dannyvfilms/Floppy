@@ -409,10 +409,9 @@ export function TrackForm({
     disabled={busy} palette={palette} renderPicker={renderSelectPicker} /> : null;
   const deleteButton = model?.deleteAction && onDelete
     ? <Button label={labels.delete} tone="danger-solid" disabled={busy}
-      onPress={() => onDelete(values)} palette={palette} /> : null;
+      onPress={() => onDelete(values)} /> : null;
   const renderSecondary = action => <View key={action.key} style={styles.secondary}>
-    <Button label={action.label} tone={action.tone || 'surface'} disabled={busy || action.disabled}
-      palette={palette} onPress={() => runSecondary(action)} />
+    <Button label={action.label} tone={action.tone || 'surface'} disabled={busy || action.disabled} onPress={() => runSecondary(action)} />
     {action.needsSince ? <View style={styles.since}>
       <Text style={[styles.sinceLabel, { color: palette.textSecondary }]}>{labels.since || 'Since'}</Text>
       <View style={styles.sinceField}>
@@ -425,7 +424,7 @@ export function TrackForm({
   const secondary = secondaryActions.filter(action => action.key !== 'save-as-new').map(renderSecondary);
   const saveAsNew = secondaryActions.filter(action => action.key === 'save-as-new').map(renderSecondary);
   const submitButton = <Button label={busy ? labels.saving : (model?.submitLabel || labels.save)} busy={busy}
-    disabled={busy} onPress={submit} palette={palette} />;
+    disabled={busy} onPress={submit} />;
 
   // Entry actions as grouped rows (Expo's pattern, now also the web's grouped contents): save as a new entry,
   // other repeat actions, delete; then the Cancel / primary footer the Collection modal uses.
@@ -438,7 +437,7 @@ export function TrackForm({
   ] : [];
   const entryActions = entryRows.length ? <RowGroup variant="inset" palette={palette}>{entryRows}</RowGroup> : null;
 
-  const groupedFooter = groupedRows ? <EditorActions palette={palette}
+  const groupedFooter = groupedRows ? <EditorActions
     label={busy ? labels.saving : (model?.submitLabel || labels.save)} busy={busy}
     cancelLabel={labels.cancel || 'Cancel'} onCancel={onClose} onSubmit={submit} /> : null;
 
@@ -482,7 +481,7 @@ export function TrackForm({
       {status === 'loading' ? <FormStatus message={labels.loading} tone="loading" palette={palette} /> : null}
       {status === 'error' ? <View style={styles.stack}>
         <FormError message={labels.loadFailed} palette={palette} />
-        <Button label={labels.retry} tone="surface" onPress={onRetry} palette={palette} />
+        <Button label={labels.retry} tone="surface" onPress={onRetry} />
       </View> : null}
       {status === 'ready' && model ? <>
         {serverError ? <View style={styles.serverError}><FormError message={serverError} palette={palette} /></View> : null}
@@ -502,7 +501,7 @@ export function TrackForm({
     {status === 'loading' ? <FormStatus message={labels.loading} tone="loading" palette={palette} /> : null}
     {status === 'error' ? <View style={styles.stack}>
       <FormError message={labels.loadFailed} palette={palette} />
-      <Button label={labels.retry} tone="surface" onPress={onRetry} palette={palette} />
+      <Button label={labels.retry} tone="surface" onPress={onRetry} />
     </View> : null}
     {status === 'ready' && model ? <ScrollView keyboardShouldPersistTaps="handled" style={grouped ? styles.scrollFill : styles.scroll}
       contentContainerStyle={styles.stack}>

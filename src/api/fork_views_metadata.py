@@ -119,10 +119,14 @@ def _visible_metadata_item(item, viewer, public_list):
 def _metadata_response(request, **lookup):
     """Project one catalog item, adding the viewer's region watch providers."""
     viewer = request.user if request.query_params.get("public_view") != "1" else None
+    library = request.query_params.get("library_media_type")
     rows = filter_item_bucket(
         Item.objects.filter(**lookup), lookup["media_type"],
-        library_media_type=request.query_params.get("library_media_type"),
+        library_media_type=library,
     )
+    # As filter_media does: a show stored only as grouped anime is still this show.
+    if not library and not rows.exists():
+        rows = Item.objects.filter(**lookup)
     item = rows.select_related("floppy_identity").order_by("pk").first()
     if item is None or not _visible_metadata_item(item, viewer, request.query_params.get("public_list")):
         return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)

@@ -26,6 +26,6 @@ export function PageBack({ label = 'Back', onPress, palette, size = 'lg', compac
     </View>;
   }
   return <View style={{ alignItems: 'flex-start' }}>
-    <Button label={label} icon={actionIcons.chevronLeft} tone="surface" size={size} palette={palette} onPress={onPress} />
+    <Button label={label} icon={actionIcons.chevronLeft} tone="surface" size={size} onPress={onPress} />
   </View>;
 }

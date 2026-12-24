@@ -21,7 +21,7 @@ function withFilterFields(mediaTypes, mediaType, fields) {
 }
 
 function HomeForm({ transport, payload }) {
-  const { settingsPalette, buttonPalette } = useSettingsPalettes();
+  const { settingsPalette } = useSettingsPalettes();
   const [model, setModel] = useState(() => homeFromPayload(payload));
   const [values, setValues] = useState(model.values);
 
@@ -65,14 +65,13 @@ function HomeForm({ transport, payload }) {
     palette={{
       ...settingsPalette,
       // The chosen menu option sits on accentStrong, so it takes that colour's text.
-      accentText: buttonPalette.primary.text,
+      accentText: settingsPalette.thumb,
       panel: settingsPalette.surfaceStrong,
       rowBackground: settingsPalette.surface,
       editorBackground: settingsPalette.surface,
       surfaceHover: settingsPalette.surfaceMuted,
       pageBackground: settingsPalette.background || settingsPalette.surface,
     }}
-    buttonPalette={buttonPalette}
   />;
 }
 

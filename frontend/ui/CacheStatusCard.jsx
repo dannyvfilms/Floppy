@@ -23,12 +23,6 @@ const defaultPalette = {
   focusStyle: {},
 };
 
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  focusStyle: {},
-};
-
 const defaultCopy = {
   title: 'Static cache',
   badge: 'Web only',
@@ -64,13 +58,11 @@ export function CacheStatusCard({
   onRefresh,
   busy = false,
   palette = {},
-  buttonPalette = {},
   copy = {},
   section = false,
   icons = {},
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const text = { ...defaultCopy, ...copy, labels: { ...defaultCopy.labels, ...(copy.labels || {}) }, values: { ...defaultCopy.values, ...(copy.values || {}) } };
   const supported = status.supported !== false;
   const unsupportedCopy = status.reason === 'unsupported'
@@ -96,7 +88,7 @@ export function CacheStatusCard({
       </View>)}
     </View> : <Text style={[styles.copy, { color: colors.textMuted }]}>{unsupportedCopy}</Text>}
     {supported && onRefresh ? <View style={styles.action}>
-      <Button label={text.refreshLabel} tone="surface" busy={busy} onPress={onRefresh} palette={buttons} />
+      <Button label={text.refreshLabel} tone="surface" busy={busy} onPress={onRefresh} />
     </View> : null}
   </>;
   if (section) {

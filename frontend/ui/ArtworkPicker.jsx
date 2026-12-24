@@ -26,12 +26,6 @@ const defaultPalette = {
   danger: '#ef4444',
   radius: 8,
   radiusSmall: 6,
-  button: {
-    radius: 6,
-    primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-    surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-    focusStyle: {},
-  },
 };
 
 const defaultLabels = {
@@ -235,11 +229,11 @@ export function ArtworkPicker({
     {error ? <Text accessibilityLiveRegion="polite" role="alert" style={[styles.error, { color: palette.danger }]}>{error}</Text> : null}
 
     {selected && !currentSelected && !actionsInHost ? <View style={styles.actions}>
-      <Button label={copy.cancel} tone="surface" onPress={onReset} palette={palette.button} />
+      <Button label={copy.cancel} tone="surface" onPress={onReset} />
       <Button label={saving ? copy.saving : copy.save} busy={saving} disabled={saving}
-        onPress={onSave} palette={palette.button} />
+        onPress={onSave} />
     </View> : onRemove ? <View style={[styles.actions, actionsInHost && styles.actionsLeading]}>
-      <Button label={copy.remove} tone="surface" busy={saving} disabled={saving} onPress={onRemove} palette={palette.button} />
+      <Button label={copy.remove} tone="surface" busy={saving} disabled={saving} onPress={onRemove} />
     </View> : null}
   </View>;
 }
@@ -306,7 +300,7 @@ export function CoverEditor({ open, load, save, remove, chooseImage, dropped, dr
     primaryLabel={copy.save} primaryPendingLabel={copy.saving} primaryBusy={saving} primaryDisabled={!selected} onPrimary={saveSelected}>
     <ArtworkPicker current={state.current} candidates={state.candidates} candidatesState={state.status}
       selected={selected} url={url} showUrl={showUrl} supportsDrag={supportsDrag} dragActive={dragActive}
-      saving={saving} error={error} labels={copy} palette={{ ...palette, button: palette.button || palette }} actionsInHost
+      saving={saving} error={error} labels={copy} palette={palette} actionsInHost
       onChooseFile={choose} onToggleUrl={() => setShowUrl(value => !value)}
       onUrlChange={value => { setUrl(value); setSelected(value.trim() ? { kind: 'url', uri: value.trim() } : null); }}
       onPickCandidate={candidate => { setUrl(''); setSelected({ kind: 'candidate', id: candidate.id, uri: candidate.uri, image: candidate.image, title: candidate.title }); }}

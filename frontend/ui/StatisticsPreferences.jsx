@@ -66,11 +66,11 @@ export function StatisticsPreferencesModal({ open, values, choices = {}, splitAv
   </View>;
   const footer = <View testID="stats-preferences-footer" style={[styles.footer, { borderColor: palette.border }]}>
     <View style={styles.footerButton}>
-      <Button label={translate('Cancel')} tone="surface" width="full" size="lg" onPress={close} disabled={saving} palette={palette} />
+      <Button label={translate('Cancel')} tone="surface" width="full" size="lg" onPress={close} disabled={saving} />
     </View>
     <View style={styles.footerButton}>
       <Button label={saving ? translate('Saving…') : translate('Save')} width="full" size="lg"
-        disabled={saving || FIELDS.some(field => draft[field.key] == null)} palette={palette}
+        disabled={saving || FIELDS.some(field => draft[field.key] == null)}
         onPress={() => onSave?.({
           ...Object.fromEntries(FIELDS.map(field => [field.key, String(draft[field.key])])),
           ...(splitAvailable ? { stats_split_tv_anime: Boolean(draft.stats_split_tv_anime) } : {}),

@@ -21,24 +21,6 @@ const palette = {
   focusStyle: {},
 };
 
-const buttonPalette = {
-  primary: {
-    background: 'var(--color-accent)',
-    pressed: 'var(--color-accent-strong)',
-    hovered: 'var(--color-accent-strong)',
-    text: '#ffffff',
-    border: 'transparent',
-  },
-  surface: {
-    background: 'var(--color-surface-strong)',
-    pressed: 'var(--color-surface-muted)',
-    hovered: 'var(--color-surface-muted)',
-    text: 'var(--color-text)',
-    border: 'var(--color-surface-border)',
-  },
-  focusStyle: {},
-};
-
 // Moves the server-rendered input into the field, like the settings page's
 // ServerContent: the credential stays in that DOM node and never enters props.
 // Clicking it selects the whole value, as copy-item.js does for the server
@@ -59,14 +41,14 @@ function InputSlot({ node }) {
 function CopyFieldAdapter({ props, input = null }) {
   if (!input) {
     return <CopyField {...props} onCopy={copyText}
-      palette={palette} buttonPalette={buttonPalette} />;
+      palette={palette} />;
   }
   // Credential fields (`credential: true`): the props carry labels only. The
   // value is read from the server input at copy time, so a token or one-time
   // secret is never serialized into the page props or a presentation model.
   return <CopyField {...props} value={undefined} valueSlot={<InputSlot node={input} />}
     disabled={!input.value} onCopy={() => copyText(input.value)}
-    palette={palette} buttonPalette={buttonPalette} />;
+    palette={palette} />;
 }
 
 export function mountCopyField(host, props) {

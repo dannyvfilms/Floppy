@@ -54,6 +54,14 @@ class StatisticsSyncTestCase(TestCase):
 
     def setUp(self):
         cache.clear()
+        # A finished sync is out of date once the day changes, so run every test from
+        # midday: one that crosses the real midnight must not go stale by itself.
+        real_now = timezone.now
+        local = timezone.localtime()
+        shift = local.replace(hour=12, minute=0) - local
+        self.enterContext(
+            patch("django.utils.timezone.now", side_effect=lambda: real_now() + shift)
+        )
         # Non-eager tests must not inspect the developer's live broker queues.
         self.enterContext(
             patch("app.statistics_sync.higher_priority_task_waiting", return_value=False)

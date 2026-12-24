@@ -166,7 +166,7 @@ function UsernameAdder({ role, colors, labels, onAdd }) {
         borderColor: colors.border,
         backgroundColor: colors.surfaceStrong,
       }]} />
-    <Button label={labels.addByUsername} tone="surface" disabled={!name} onPress={add} palette={colors} />
+    <Button label={labels.addByUsername} tone="surface" disabled={!name} onPress={add} />
   </View>;
 }
 
@@ -192,7 +192,7 @@ function MemberRow({ member, colors, badges, copy, onRemove, onChangeRole, rende
           accessibilityLabel={roleName} triggerStyle={styles.roleTrigger}
           triggerTextStyle={[styles.roleTriggerText, { color: colors.textSecondary }]}
           onChange={event => onChangeRole?.(member.id, event.target.value)} />}
-      <Button label={copy.remove} tone="ghost-danger" onPress={() => onRemove?.(member.id)} palette={colors} />
+      <Button label={copy.remove} tone="ghost-danger" onPress={() => onRemove?.(member.id)} />
     </View>
   </GroupedRow>;
 }
@@ -352,7 +352,7 @@ export function ListForm({
   // editor toolbar instead (below), so no second action bar is rendered there.
   const submitLabel = isEdit ? copy.submitEdit : copy.submitCreate;
   const footer = <EditorActions align="end" label={submitLabel} pendingLabel={copy.saving} cancelLabel={copy.cancel}
-    onCancel={requestClose} onSubmit={submit} busy={pendingAction === 'save'} disabled={Boolean(pendingAction)} palette={colors} />;
+    onCancel={requestClose} onSubmit={submit} busy={pendingAction === 'save'} disabled={Boolean(pendingAction)} />;
   // One confirmation mechanism for both hosts: ConfirmDialog renders through
   // the platform Modal, which registers with the sheet host when inside a
   // sheet and presents as a modal on the fallback path.
@@ -462,7 +462,7 @@ export function ListForm({
       <Button label={copy.delete} pendingLabel={copy.deleting} tone="ghost-danger"
         busy={pendingAction === 'delete'} disabled={!canDelete || Boolean(pendingAction)}
         accessibilityLabel={canDelete ? copy.delete : `${copy.delete} (${copy.owner} only)`}
-        onPress={() => setConfirmDelete(true)} palette={colors} />
+        onPress={() => setConfirmDelete(true)} />
     </View> : null}
   </View>;
   // Sheet path: the host toolbar carries Cancel (leading) and the one

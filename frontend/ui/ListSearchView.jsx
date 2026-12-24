@@ -202,7 +202,7 @@ export function ListItemSearch({
           {status === 'ready' && loadingMore ? <FormStatus message={copy.loadingMore} tone="loading" palette={colors} /> : null}
           {status === 'ready' && moreError ? <View style={styles.more}>
             <FormError message={moreError} palette={colors} />
-            <Button label={copy.retry} tone="surface" onPress={onRetryMore} palette={colors} />
+            <Button label={copy.retry} tone="surface" onPress={onRetryMore} />
           </View> : null}
         </ScrollView>
         {preview ? <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}

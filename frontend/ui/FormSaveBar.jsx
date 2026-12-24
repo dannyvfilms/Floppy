@@ -2,11 +2,6 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
 
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-};
-
 const defaultPalette = {
   text: '#fafafa',
   textSecondary: '#d4d4d8',
@@ -41,7 +36,6 @@ export function FormSaveBar({
   saveLabel,
   labels = {},
   palette = {},
-  buttonPalette = {},
 }) {
   const copy = { ...defaultLabels, ...labels };
   const colors = { ...defaultPalette, ...palette };
@@ -59,12 +53,11 @@ export function FormSaveBar({
     <Button
       label={saving ? copy.saving : (saveLabel || copy.save)}
       busy={saving}
-      size={appearance ? 'lg' : undefined}
+      size={appearance ? 'lg' : 'base'}
       disabled={disabled || saving}
       onPress={onSave}
       width="full"
-      palette={{ ...defaultButtonPalette, ...buttonPalette }}
-    >{appearance ? <Text style={{ color: buttonPalette.primary?.text || colors.text, fontSize: 16, lineHeight: 20, fontWeight: '500' }}>{saving ? copy.saving : (saveLabel || copy.save)}</Text> : undefined}</Button>
+    />
   </View>;
 }
 

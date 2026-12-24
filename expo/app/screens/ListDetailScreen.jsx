@@ -248,7 +248,7 @@ function DialogFrame({ title, subtitle, onClose, children }) {
             <Title size="sheet" color={palette.text}>{title}</Title>
             {subtitle ? <Text style={[styles.dialogSubtitle, { color: palette.textMuted }]}>{subtitle}</Text> : null}
           </View>
-          <Button label="Close" tone="surface" onPress={onClose} palette={palette} />
+          <Button label="Close" tone="surface" onPress={onClose} />
         </View>
         {children}
       </View>
