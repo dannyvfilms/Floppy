@@ -53,13 +53,17 @@ class SettingsCardBoundaryTests(SimpleTestCase):
         from users.templatetags.ui_tags import _people_cast_props
 
         user = SimpleNamespace(
+            is_authenticated=True,
             card_metadata=parse_card_metadata(
                 {
                     "version": 1,
                     "types": {
                         "person": {
-                            "fields": ["role"],
-                            "lines": [{"fields": ["role"], "display": "dormant"}],
+                            "fields": ["role", "event_age"],
+                            "lines": [
+                                {"fields": ["role"], "display": "dormant"},
+                                {"fields": ["event_age"], "display": "dormant"},
+                            ],
                             "options": {
                                 "title": {
                                     "overflow": "wrap",
@@ -93,14 +97,13 @@ class SettingsCardBoundaryTests(SimpleTestCase):
         self.assertIn("event_date=2020-01-01", props["items"][0]["ageUrl"])
         self.assertIn("event_label=release", props["items"][0]["ageUrl"])
         self.assertIn("media_type=movie", props["items"][0]["ageUrl"])
-        self.assertTrue(props["items"][0]["showCreditAge"])
+        self.assertTrue(props["items"][0]["ageDormant"])
 
         user.card_metadata = parse_card_metadata({
             "version": 1,
             "types": {
                 "person": {
                     "fields": ["role"],
-                    "options": {"show_credit_age": False},
                 },
             },
         })
@@ -116,5 +119,4 @@ class SettingsCardBoundaryTests(SimpleTestCase):
             "tmdb",
             "",
         )
-        self.assertFalse(hidden_props["items"][0]["showCreditAge"])
         self.assertEqual(hidden_props["items"][0]["ageUrl"], "")

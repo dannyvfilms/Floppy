@@ -368,15 +368,15 @@ class PersonDetailViewTests(TestCase):
             "78 yo at first air",
         )
         credit_models = card_models(response.content)
-        self.assertTrue(
-            any(
-                part.get("text") == "85 yo at release\nDied 2010"
-                and not line.get("dormant")
-                for model in credit_models
-                for line in model["lines"]
-                for part in line.get("parts", [])
-            )
-        )
+        # The card draws the age and the death year as two visible lines.
+        drawn = [
+            (part.get("text"), line.get("dormant"))
+            for model in credit_models
+            for line in model["lines"]
+            for part in line.get("parts", [])
+        ]
+        self.assertIn(("85 yo at release", True), drawn)
+        self.assertIn(("Died 2010", True), drawn)
         json_response = self.client.get(
             reverse(
                 "person_detail",

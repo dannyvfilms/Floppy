@@ -195,21 +195,6 @@
         </div>
       </div>
 
-      <div x-show="active === 'person'" class="mb-4">
-        <label class="block">
-          <span class="cards-opt-label">{% translate "Show age at credit event" %}</span>
-          <span class="cards-select-wrap">
-            <select class="cards-select"
-                    :value="saved.person.options.show_credit_age === false ? 'hide' : 'show'"
-                    @change="saved.person.options.show_credit_age = $event.target.value === 'show'; refreshPreview()">
-              <option value="show">{% translate "Show" %}</option>
-              <option value="hide">{% translate "Hide" %}</option>
-            </select>
-            {% include "app/icons/chevron-down.svg" with classes="cards-select-arrow" %}
-          </span>
-        </label>
-      </div>
-
       <template x-if="current">
         <div class="space-y-4">
             <div class="cards-opts">

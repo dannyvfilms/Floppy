@@ -34,42 +34,19 @@ class MediaCardsSettingsTests(TestCase):
         self.assertContains(response, "Always show")
         self.assertNotContains(response, 'class="cards-seg"')
 
-    def test_person_profile_has_a_separate_age_setting(self):
-        """Age visibility is a separate Person setting, not a role-line replacement."""
+    def test_person_age_is_a_removable_card_property(self):
+        """Age is offered beside Role, and removing it keeps Role."""
         url = reverse("cards_type", kwargs={"media_type": "person"})
-        response = self.client.get(url)
-        self.assertEqual(response.status_code, 200)
-        soup = BeautifulSoup(response.content, "html.parser")
-        age_labels = [
-            label for label in soup.select("label")
-            if (copy := label.select_one(".cards-opt-label"))
-            and copy.get_text(strip=True) == "Show age at credit event"
-        ]
-        self.assertEqual(len(age_labels), 1)
-        age_setting = age_labels[0].select_one("select.cards-select")
-        self.assertIsNotNone(age_setting)
-        self.assertEqual({option["value"] for option in age_setting.select("option")}, {"show", "hide"})
-        saved = json.loads(soup.select_one("#card-saved").string)
-        self.assertTrue(saved["person"]["options"]["show_credit_age"])
+        soup = BeautifulSoup(self.client.get(url).content, "html.parser")
+        catalog = json.loads(soup.select_one("#card-catalog").string)
+        person = next(entry for entry in catalog if entry["id"] == "person")
+        self.assertEqual({field["id"] for field in person["fields"]}, {"role", "event_age"})
 
-    def test_person_age_setting_saves_without_replacing_role(self):
-        """Hiding credit age preserves the Person role configuration."""
-        url = reverse("cards_type", kwargs={"media_type": "person"})
-        profile = {
-            "version": 1,
-            "types": {
-                "person": {
-                    "fields": ["role"],
-                    "options": {"show_credit_age": False},
-                },
-            },
-        }
+        profile = {"version": 1, "types": {"person": {"fields": ["role"]}}}
         response = self.client.post(url, {"card_metadata": json.dumps(profile)})
         self.assertRedirects(response, url)
         self.user.refresh_from_db()
-        saved = self.user.card_metadata["types"]["person"]
-        self.assertEqual(saved["fields"], ["role"])
-        self.assertFalse(saved["options"]["show_credit_age"])
+        self.assertEqual(self.user.card_metadata["types"]["person"]["fields"], ["role"])
 
     def test_save_updates_mobile_behavior_and_preserves_per_type_options(self):
         response = self.client.post(self.url, {
@@ -114,35 +91,16 @@ class MediaCardsSettingsTests(TestCase):
     def test_preview_get_still_works(self):
         self.assertEqual(self.client.get(reverse("cards_preview")).status_code, 200)
 
-    def test_person_preview_obeys_age_visibility_without_changing_role(self):
-        """The age option changes credit metadata while Role remains configured."""
-        profile = {
-            "version": 1,
-            "types": {
-                "person": {
-                    "fields": ["role"],
-                    "options": {"show_credit_age": True},
-                },
-            },
-        }
-        response = self.client.post(
-            reverse("cards_preview"),
-            {"type": "person", "draft": profile},
-            content_type="application/json",
-        )
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Sample Person")
-        self.assertContains(response, "Age at release")
-
-        profile["types"]["person"]["options"]["show_credit_age"] = False
-        response = self.client.post(
-            reverse("cards_preview"),
-            {"type": "person", "draft": profile},
-            content_type="application/json",
-        )
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Sample Person")
-        self.assertNotContains(response, "Age at release")
+    def test_person_preview_draws_the_age_only_while_selected(self):
+        """The live preview follows the draft's Person properties."""
+        for fields, expected in ((["role", "event_age"], True), (["role"], False)):
+            response = self.client.post(
+                reverse("cards_preview"),
+                {"type": "person", "draft": {"version": 1, "types": {"person": {"fields": fields}}}},
+                content_type="application/json",
+            )
+            self.assertContains(response, "Sample Person")
+            self.assertEqual("Age at release" in response.content.decode(), expected)
 
     def test_demo_account_cannot_save_card_behavior(self):
         self.user.is_demo = True

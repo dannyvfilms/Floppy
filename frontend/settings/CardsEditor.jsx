@@ -30,9 +30,6 @@ const defaultLabels = {
   cardActionsHelp: 'Applies to every media type. Desktop hover actions stay available.',
   hoverActions: 'Hover actions on mobile',
   mediaType: 'Media type',
-  showCreditAge: 'Show age at credit event',
-  showCreditAgeValue: 'Show',
-  hideCreditAgeValue: 'Hide',
   copyFrom: 'Copy settings from',
   chooseType: 'Choose a media type',
   settingsActions: 'Settings actions',
@@ -349,13 +346,6 @@ export function CardsEditor({
     setProfile(next);
   }
 
-  function setCreditAge(enabled) {
-    const next = currentProfileBase();
-    ensureTitle(next);
-    next.options.show_credit_age = enabled;
-    setProfile(next);
-  }
-
   function titleLineVisible(count) {
     const lines = profile.options?.title?.lines || 1;
     if (count === 'all') return true;
@@ -546,17 +536,6 @@ export function CardsEditor({
       </View>
 
       <View style={styles.optionGrid}>
-        {currentType === 'person' ? <View style={styles.optionCell}>
-          <SelectField
-            id="cards-credit-age"
-            label={copy.showCreditAge}
-            options={[{ value: 'show', label: copy.showCreditAgeValue }, { value: 'hide', label: copy.hideCreditAgeValue }]}
-            value={profile.options?.show_credit_age === false ? 'hide' : 'show'}
-            disabled={disabled}
-            palette={colors}
-            onChange={event => setCreditAge(event.target.value === 'show')}
-          />
-        </View> : null}
         <View style={styles.optionCell}>
           <SelectField
             id="cards-rating-show"

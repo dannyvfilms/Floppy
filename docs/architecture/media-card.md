@@ -290,8 +290,8 @@ Rows (episode rows, calendar rows) have no hover state, so their hover lines are
 visible. Hand-rolled poster cards add the saved title treatment with `{% card_title_classes %}`,
 and only once the user has changed a title option, so unchanged cards keep their own clamps.
 Person credit cards can also carry age lines ("31 yo at release", "Died 2010"),
-controlled by the Person profile's `show_credit_age` option, independently of the
-role line. They are ordinary subtitle lines.
+drawn by the Person card's `event_age` property, independently of the role. They
+are ordinary subtitle lines.
 
 The poster progress bar follows the `progress` field. A zero score is hidden per type
 via `options.rating.hide_zero`.

@@ -1022,10 +1022,11 @@ def _people_cast_props(context, row, source, collapse_key):
     from app.templatetags.app_tags import slug as slug_value
     from users.card_metadata import (
         DISPLAY_ALWAYS,
+        DISPLAY_DORMANT,
         DISPLAY_HOVER,
         card_lines,
+        event_age_display,
         resolve_profile,
-        show_credit_age,
         subtitle_display,
     )
 
@@ -1034,7 +1035,8 @@ def _people_cast_props(context, row, source, collapse_key):
     user = context.get("user") or getattr(context.get("request"), "user", None)
     profile_lines = resolve_profile(user, "person").get("lines") or []
     # The age lookup is for signed-in viewers; public pages have no route to it.
-    age_enabled = bool(getattr(user, "is_authenticated", False)) and show_credit_age(user)
+    age_display = event_age_display(user)
+    age_enabled = bool(getattr(user, "is_authenticated", False)) and bool(age_display)
     subtitle_always = subtitle_display(user, "person") == DISPLAY_ALWAYS and not any(
         line.get("display") == DISPLAY_HOVER for line in profile_lines
     )
@@ -1084,7 +1086,7 @@ def _people_cast_props(context, row, source, collapse_key):
             "imageFallback": image_url(settings.IMG_NONE),
             "personId": str(person_id) if person_id else "",
             "ageUrl": age_url,
-            "showCreditAge": age_enabled,
+            "ageDormant": age_display == DISPLAY_DORMANT,
             "source": source or "",
             "slug": slug_value(name),
             "href": href,

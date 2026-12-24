@@ -66,7 +66,6 @@ class MediaCardModelTest(TestCase):
             "types": {
                 "person": {
                     "fields": ["role"],
-                    "options": {"show_credit_age": False},
                 },
             },
         })

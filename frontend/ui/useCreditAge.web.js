@@ -4,7 +4,7 @@ import { loadCreditAge } from './creditAgeLoader';
 // A web rail renders every card, so ask only once a card scrolls near.
 export function useCreditAge(person, fetchAge, ref) {
   const [label, setLabel] = useState('');
-  const url = person?.showCreditAge === false ? '' : person?.ageUrl || '';
+  const url = person?.ageUrl || '';
   useEffect(() => {
     const card = ref.current;
     if (!url || !card || !('IntersectionObserver' in window)) return undefined;

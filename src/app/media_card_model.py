@@ -273,7 +273,7 @@ def _subtitle_lines(ctx, media_type):
     lines = _item_lines(ctx, media_type)
     credit = ctx.get("credit")
     if credit:
-        from users.card_metadata import card_lines, show_credit_age
+        from users.card_metadata import card_lines
 
         lines.extend(
             {
@@ -286,11 +286,6 @@ def _subtitle_lines(ctx, media_type):
             }
             for line in card_lines(ctx.get("user"), "person", credit, None)
         )
-        if credit.get("age_label") and show_credit_age(ctx.get("user")):
-            lines.extend(
-                {"clamp": False, "dormant": True, "join": "plain", "parts": [{"text": text}]}
-                for text in credit["age_label"].split("\n")
-            )
     return lines
 
 

@@ -17,8 +17,8 @@ const image = (src, fallback = '') => ({ src: src || null, fallback, source: 'pr
 const line = (text, extra = {}) => (text ? { clamp: true, join: 'plain', parts: [{ text }], ...extra } : null);
 
 // "31 yo at release" and, for a posthumous one, "Died 2010" on its own line.
-export function creditAgeLines(label) {
-  return String(label || '').split('\n').filter(Boolean).map(text => line(text, { dormant: true, clamp: false }));
+export function creditAgeLines(label, dormant = true) {
+  return String(label || '').split('\n').filter(Boolean).map(text => line(text, { dormant, clamp: false }));
 }
 
 // A cast or crew member. The server sends the lines the user's card settings
@@ -40,7 +40,7 @@ export function personCardModel(person = {}) {
     title: person.name || 'Unknown Person',
     lines: [
       ...metaLines.map(entry => line(entry.text, { dormant: entry.dormant, clamp: false })).filter(Boolean),
-      ...(person.showCreditAge === false ? [] : creditAgeLines(person.ageLabel)),
+      ...creditAgeLines(person.ageLabel, person.ageDormant !== false),
     ],
     statusChip: null,
     cornerChips: person.episodeCount

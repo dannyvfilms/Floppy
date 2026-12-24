@@ -72,6 +72,7 @@ CARD_FIELDS = {
     "show_name": _field("Show", {"episode", "season"}, _EXTRA),
     "author": _field("Author", {"book", "comic", "manga"}, _EXTRA, metadata="authors"),
     "role": _field("Role", {PERSON}),
+    "event_age": _field("Age at release", {PERSON}),
 }
 
 
@@ -100,7 +101,7 @@ def field_types(field_id):
 def _default_field_ids(media_type):
     """Return the field ids a type shows before the user edits them."""
     if media_type == PERSON:
-        return ["role"]
+        return ["role", "event_age"]
     if media_type == MediaTypes.MUSIC.value:
         return ["artist", "release_year"]
     if media_type == MediaTypes.BOOK.value:
@@ -113,17 +114,14 @@ def _default_field_ids(media_type):
 def default_profile(media_type):
     """Return the profile that reproduces today's card for ``media_type``."""
     fields = list(_default_field_ids(media_type))
-    options = {
-        "rating": {"hide_zero": False, "show": True},
-        "title": default_title_options(),
-    }
-    if media_type == PERSON:
-        options["show_credit_age"] = True
     return {
         "display": DISPLAY_HOVER,
         "fields": fields,
         "lines": _lines_from_fields(fields, DISPLAY_HOVER, {}),
-        "options": options,
+        "options": {
+            "rating": {"hide_zero": False, "show": True},
+            "title": default_title_options(),
+        },
     }
 
 
@@ -233,9 +231,22 @@ def _resolve_profile_uncached(user, media_type, saved):
                 base["options"],
             )
         return base
-    return parse_card_metadata({"types": {media_type: saved}})["types"].get(
+    profile = parse_card_metadata({"types": {media_type: saved}})["types"].get(
         media_type, default_profile(media_type)
     )
+    if media_type == PERSON and not (saved.get("options") or {}).get("age_offered"):
+        _offer_event_age(profile)
+    return profile
+
+
+def _offer_event_age(profile):
+    """Add the age to Person settings saved before the property existed.
+
+    Saving marks the profile, so removing the age afterwards sticks.
+    """
+    if "event_age" not in profile["fields"]:
+        profile["fields"].append("event_age")
+        profile["lines"].append({"fields": ["event_age"], "display": DISPLAY_DORMANT})
 
 
 def uses_custom_fields(user, media_type):
@@ -281,7 +292,9 @@ def _lines_from_fields(fields, display, options):
         stored = None
         if isinstance(raw, dict):
             stored = _known_field_display(raw.get("display"))
-        lines.append({"fields": [field_id], "display": stored or fallback})
+        # An age is a fact about the credit, so it shows without a hover.
+        default = DISPLAY_DORMANT if field_id == "event_age" else fallback
+        lines.append({"fields": [field_id], "display": stored or default})
     return lines
 
 
@@ -381,8 +394,8 @@ def _clean_options(options, allowed):
         },
         "title": _clean_title_options(options),
     }
-    if "role" in allowed:
-        cleaned["show_credit_age"] = options.get("show_credit_age") is not False
+    if "event_age" in allowed:
+        cleaned["age_offered"] = True
     rating_display = _known_field_display(rating.get("display"))
     if rating_display is not None:
         cleaned["rating"]["display"] = rating_display
@@ -436,11 +449,6 @@ def _legacy_hide_zero(user):
 def subtitle_display(user, media_type):
     """Return ``hover`` or ``always`` for this type."""
     return resolve_profile(user, media_type)["display"]
-
-
-def show_credit_age(user):
-    """Return whether credit cards include the person's event-age line."""
-    return resolve_profile(user, PERSON)["options"].get("show_credit_age", True)
 
 
 def show_progress_field(user, media_type):
@@ -891,6 +899,21 @@ def _role(item, media, user):
     )
 
 
+def _event_age(item, media, user):
+    return _text(_from_obj(item, "age_label"))
+
+
+def event_age_display(user):
+    """Return how person cards show the age line, or None when it is removed."""
+    profile = resolve_profile(user, PERSON)
+    lines = profile.get("lines") or _lines_from_fields(
+        profile["fields"], profile["display"], profile.get("options")
+    )
+    return next(
+        (line.get("display") for line in lines if "event_age" in line["fields"]), None
+    )
+
+
 _RENDERERS = {
     "release_year": _release_year,
     "genres": _genres,
@@ -913,6 +936,7 @@ _RENDERERS = {
     "show_name": _show_name,
     "author": _author,
     "role": _role,
+    "event_age": _event_age,
 }
 
 
@@ -940,7 +964,14 @@ def card_lines(user, media_type, item=None, media=None):
             text = renderer(item, media, user)
             if text:
                 parts.append({"text": text, "score": field_id == "rating"})
-        if parts:
+        # A posthumous age carries "Died YYYY" on a line of its own.
+        if len(parts) == 1 and "\n" in parts[0]["text"]:
+            dormant = line.get("display") == DISPLAY_DORMANT
+            lines.extend(
+                {"text": text, "parts": [{"text": text, "score": False}], "dormant": dormant}
+                for text in parts[0]["text"].split("\n")
+            )
+        elif parts:
             lines.append(
                 {
                     "text": " · ".join(part["text"] for part in parts),

@@ -1,7 +1,6 @@
-"""Touch verification for person-credit cards on the filmography page."""
+"""Credit ages on person pages and cast cards, on a phone."""
 
 import os
-import re
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlsplit
@@ -17,7 +16,7 @@ from app.tests.live_server import SerialStaticLiveServerTestCase
 
 @tag("slow", "playwright")
 class PersonDetailCreditCardBrowserTests(SerialStaticLiveServerTestCase):
-    """A touch tap reveals a hidden role before the title link navigates."""
+    """The age is readable without a tap, and the card still opens its page."""
 
     @classmethod
     def setUpClass(cls):
@@ -67,7 +66,7 @@ class PersonDetailCreditCardBrowserTests(SerialStaticLiveServerTestCase):
             route.continue_()
 
     @patch("app.providers.tmdb.person")
-    def test_touch_reveals_credit_role_before_following_title_link(self, mock_person):
+    def test_filmography_card_shows_age_and_opens_the_title(self, mock_person):
         mock_person.return_value = {
             "person_id": "123",
             "source": Sources.TMDB.value,
@@ -97,14 +96,10 @@ class PersonDetailCreditCardBrowserTests(SerialStaticLiveServerTestCase):
         destination = title_link.get_attribute("href")
         self.assertTrue(destination)
 
-        card.locator("img.media-card-poster").click()
-        self.assertEqual(self.page.url, f"{self.live_server_url}{url}")
-        expect(card.locator(".media-card-year").filter(has_text="Rae of Light")).to_be_visible()
         for text in ("85 yo at release", "Died 2010"):
             expect(card.get_by_text(text, exact=True)).to_be_visible()
-        expect(card).to_have_class(re.compile("media-card-revealed"))
 
-        screenshot = Path(os.environ["TMPDIR"]) / "person-credit-touch-revealed.png"
+        screenshot = Path(os.environ["TMPDIR"]) / "person-credit-filmography.png"
         self.page.screenshot(path=screenshot, full_page=True)
         with self.page.expect_navigation():
             title_link.click(force=True)
@@ -116,10 +111,10 @@ class PersonDetailCreditCardBrowserTests(SerialStaticLiveServerTestCase):
         "app.providers.tmdb.person_dates",
         return_value={"birth_date": "1965-02-01", "death_date": "1993-03-31"},
     )
-    def test_cast_person_card_shows_release_age_and_death_then_reveals_role(
+    def test_cast_card_loads_age_and_death_year_then_opens_the_person(
         self, _mock_person_dates, _mock_person
     ):
-        """Visible cards fetch and persist dates, then touch reveals the role."""
+        """Visible cards fetch and persist dates, and show them at rest."""
         Person.objects.create(
             source=Sources.TMDB.value,
             source_person_id="123",
@@ -174,22 +169,8 @@ class PersonDetailCreditCardBrowserTests(SerialStaticLiveServerTestCase):
         )
         self.assertEqual(persisted_person.death_date.isoformat(), "1993-03-31")
         self.assertIsNotNone(persisted_person.profile_dates_checked_at)
-        role_text = card.get_by_text("Rae of Light", exact=True)
-        self.assertEqual(
-            role_text.evaluate("element => getComputedStyle(element).opacity"),
-            "0",
-        )
-        self.assertNotIn("media-card-revealed", card.get_attribute("class") or "")
-
-        card.locator("img.media-card-poster").click()
-        self.assertEqual(self.page.url, cards_url)
-        expect(card).to_have_class(re.compile("media-card-revealed"))
-        expect(role_text).to_have_css("opacity", "1")
-        screenshot = Path(os.environ["TMPDIR"]) / "person-credit-cast-rail.png"
-        host.screenshot(path=screenshot)
-        person_link = card.get_by_role("link", name="Jane Star", exact=True)
-        expect(person_link).to_be_visible()
+        host.screenshot(path=Path(os.environ["TMPDIR"]) / "person-credit-cast-rail.png")
         with self.page.expect_navigation():
-            card.locator(".media-card-overlay a[href]").click()
+            card.get_by_role("link", name="Jane Star", exact=True).click()
         self.assertIn("/person/tmdb/123/jane-star", self.page.url)
         self.assertEqual(self.page_errors, [])
