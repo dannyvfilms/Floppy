@@ -22,15 +22,13 @@
 {% block content %}
   {% if music_detail_kind == "artist" %}
     {% include "app/components/detail_music_artist.html" %}
-  {% elif music_detail_kind == "album" %}
-    {% include "app/components/detail_music_album.html" %}
   {% elif music_detail_kind == "track" %}
     {% include "app/components/detail_music_track.html" %}
   {% endif %}
   {% if music_repair_poll %}
     {% include "app/components/music_repair_poll.html" with poll=music_repair_poll %}
   {% endif %}
-  {% if not music_detail_kind %}
+  {% if not music_detail_kind or music_detail_kind == "album" %}
     {% if not render_secondary_only %}
       {# Top section #}
       {% if carousel_supported %}
@@ -87,8 +85,11 @@
           <div class="detail-flat-top__info md:w-3/4">
             <div class="detail-flat-top__title">{% include "app/components/detail_title_block.html" %}{% include "app/components/detail_mobile_meta.html" %}</div>
             {% include "app/components/detail_score_and_actions.html" %}
-            <div data-detail-composition-legacy="synopsis">{% include "app/components/detail_synopsis.html" %}</div>
-            {% detail_composition "synopsis" %}
+            {# MusicBrainz has no album synopsis. #}
+            {% if music_detail_kind != "album" %}
+              <div data-detail-composition-legacy="synopsis">{% include "app/components/detail_synopsis.html" %}</div>
+              {% detail_composition "synopsis" %}
+            {% endif %}
           </div>
         </div>
       {% endif %}
@@ -119,7 +120,7 @@
 
   {% endif %}
 
-  {% if music_detail_kind != "album" and music_detail_kind != "track" %}
+  {% if music_detail_kind != "track" %}
     <div x-data="{ sessionHistoryOpen: false }"
          @open-session-history.window="sessionHistoryOpen = true; $nextTick(() => $el.querySelector('[data-session-history-close]')?.focus())"
          @keydown.escape.window="if (!$event.target.closest('[data-session-history-track-modal]')) sessionHistoryOpen = false">

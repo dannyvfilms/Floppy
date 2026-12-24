@@ -46,6 +46,8 @@
                 </div>
               </div>
               </template>
+            {% elif music_detail_kind == "album" %}
+              {% include "app/components/detail_music_album.html" with part="primary" %}
             {% else %}
               {% if user_medias and media_type != MediaTypes.TV.value and media_type != MediaTypes.SEASON.value %}
                 {% include "app/components/detail_track_split.html" with media=media media_type=media_type current_instance=current_instance %}
@@ -167,6 +169,7 @@
 
             </div>
 
+            {% if music_detail_kind != "album" %}
             <button type="button"
                     id="detail-action-history"
                     title="{% translate "View history" %}"
@@ -179,8 +182,12 @@
                     @click="$dispatch('open-session-history')">
               {% include "app/icons/history.svg" with classes="w-4 h-4" %}
             </button>
+            {% endif %}
 
-            {% if row.sync %}
+            {% if music_detail_kind == "album" %}
+              {# Albums sync, clear plays and open History through their own actions. #}
+              {% include "app/components/detail_music_album.html" with part="secondary" %}
+            {% elif row.sync %}
             <form method="post"
                   action="{% media_view_url 'sync_metadata' media %}"
                   class="flex-1 md:flex-none{% if "sync" in row.overflow %} max-[400px]:hidden{% endif %}"
