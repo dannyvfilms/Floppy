@@ -5194,8 +5194,8 @@
           "evidence": "Cast, crew and filmography age lines rendered in Chromium (#1908)."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Pending native capture for #1908."
+          "status": "verified",
+          "evidence": "iPhone 16 simulator, 2026-12-24: cast and crew cards on a movie page showed their age lines (#2614)."
         },
         "android": {
           "status": "unverified",
@@ -5215,8 +5215,8 @@
           "evidence": "Cast, crew and filmography age lines rendered in Chromium (#1908)."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Pending native capture for #1908."
+          "status": "verified",
+          "evidence": "iPhone 16 simulator, 2026-12-24: cast and crew cards on a movie page showed their age lines (#2614)."
         },
         "android": {
           "status": "unverified",
