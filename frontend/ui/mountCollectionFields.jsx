@@ -227,7 +227,6 @@ function ManagerAdapter({ host, props }) {
     <Button
       label={managing ? 'Done managing fields' : 'Manage custom fields'}
       tone="surface"
-      palette={palette}
       onPress={toggleManaging} />
   </>;
 }

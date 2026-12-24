@@ -1458,7 +1458,7 @@ class MediaDetailView(drf_views.APIView):
             )
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 user,
                 media_id,
                 media_type,
@@ -1554,7 +1554,7 @@ class MediaDetailView(drf_views.APIView):
 
         library_media_type = request.query_params.get("library_media_type")
         try:
-            user_medias = BasicMedia.objects.filter_media_prefetch(
+            user_medias = fork_helpers.viewer_media_prefetch(
                 user,
                 media_id,
                 media_type,
@@ -1765,7 +1765,7 @@ class MediaDetailView(drf_views.APIView):
                 )
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 user,
                 media_id,
                 media_type,
@@ -1898,7 +1898,7 @@ class MediaChangesHistoryView(drf_views.APIView):
                 status=HTTP.BAD_REQUEST,
             )
 
-        user_medias = BasicMedia.objects.filter_media(
+        user_medias = fork_helpers.viewer_media(
             request.user,
             media_id,
             media_type,
@@ -2919,7 +2919,7 @@ class MediaSeasonDetailView(drf_views.APIView):
             )
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 user,
                 media_id,
                 "season",
@@ -3029,7 +3029,7 @@ class MediaSeasonDetailView(drf_views.APIView):
 
         library_media_type = request.query_params.get("library_media_type")
         try:
-            user_medias = BasicMedia.objects.filter_media_prefetch(
+            user_medias = fork_helpers.viewer_media_prefetch(
                 user,
                 media_id,
                 "season",
@@ -3149,7 +3149,7 @@ class MediaSeasonDetailView(drf_views.APIView):
         body = request.data or {}
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 user,
                 media_id,
                 "season",
@@ -3274,7 +3274,7 @@ class MediaSeasonChangesHistoryView(drf_views.APIView):
                 status=HTTP.BAD_REQUEST,
             )
 
-        user_medias = BasicMedia.objects.filter_media(
+        user_medias = fork_helpers.viewer_media(
             request.user,
             media_id,
             "season",
@@ -3623,7 +3623,7 @@ class MediaSeasonConsumptionHistoryView(drf_views.APIView):
             )
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 request.user,
                 media_id,
                 "season",
@@ -3702,7 +3702,7 @@ class MediaSeasonConsumptionEntryDetailView(drf_views.APIView):
             )
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 request.user,
                 media_id,
                 "season",
@@ -3759,7 +3759,7 @@ class MediaSeasonConsumptionEntryDetailView(drf_views.APIView):
             )
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 request.user,
                 media_id,
                 "season",
@@ -3827,7 +3827,7 @@ class MediaSeasonConsumptionEntryDetailView(drf_views.APIView):
             )
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 request.user,
                 media_id,
                 "season",
@@ -4353,7 +4353,7 @@ class MediaEpisodeDetailView(drf_views.APIView):
             return coordinate_error
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 user,
                 media_id,
                 "episode",
@@ -4439,7 +4439,7 @@ class MediaEpisodeDetailView(drf_views.APIView):
         episode = coordinate.episode
 
         try:
-            user_medias = BasicMedia.objects.filter_media_prefetch(
+            user_medias = fork_helpers.viewer_media_prefetch(
                 user,
                 media_id,
                 "episode",
@@ -4557,7 +4557,7 @@ class MediaEpisodeDetailView(drf_views.APIView):
         body = request.data or {}
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 user,
                 media_id,
                 "episode",
@@ -4726,7 +4726,7 @@ class MediaEpisodeChangesHistoryView(drf_views.APIView):
         if coordinate_error:
             return coordinate_error
 
-        user_medias = BasicMedia.objects.filter_media(
+        user_medias = fork_helpers.viewer_media(
             request.user,
             media_id,
             "episode",
@@ -4809,7 +4809,7 @@ class MediaEpisodeConsumptionHistoryView(drf_views.APIView):
             return coordinate_error
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 request.user,
                 media_id,
                 "episode",
@@ -4904,7 +4904,7 @@ class MediaEpisodeConsumptionEntryDetailView(drf_views.APIView):
             return coordinate_error
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 request.user,
                 media_id,
                 "episode",
@@ -4983,7 +4983,7 @@ class MediaEpisodeConsumptionEntryDetailView(drf_views.APIView):
             return coordinate_error
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 request.user,
                 media_id,
                 "episode",
@@ -5065,7 +5065,7 @@ class MediaEpisodeConsumptionEntryDetailView(drf_views.APIView):
             return coordinate_error
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.viewer_media(
                 request.user,
                 media_id,
                 "episode",

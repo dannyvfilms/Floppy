@@ -47,7 +47,16 @@ rolls back once per class and target, and on SQLite restores a copy afterwards
 instead of replaying every migration. The seven modules that do this fell from
 1,581 to 529 seconds on one machine, with the same schema at each stop. Use it
 for any new one: `MigrationExecutor(connection).migrate(older)` alone costs
-minutes in CI.
+minutes in CI. Tag the class `migration_replay`.
+
+**Tests tagged `migration_replay` run in their own job,** `Migration replays`, not
+in the shards. They read migrations, models and the rollback helper, and cost
+about 24 runner minutes on SQLite and PostgreSQL together, so a pull request
+runs them only when it changes what an upgrade does: the same rule as the
+upgrade replay (`docs_scope`). `test (3.12)` accepts them as skipped only when
+that rule said so. The publish gate always runs them, even when it reuses the
+shards, so a break the rule missed stops the image, not the merge.
+`scripts/tests/test_reuse_pr_workflow.py` fails if a rollback test lacks the tag.
 
 **Accounting.** With `FLOPPY_TEST_ACCOUNTING_DIR` set, the runner writes:
 
@@ -343,6 +352,16 @@ instead of before each of about 1,800 tests. Django hands every test its own cop
 of the objects and rolls its writes back. The 90 modules that use the base class
 fell from 493 to 219 CPU seconds on one machine. A subclass that adds rows most
 of its tests read should do the same.
+
+### Waiting on requests the guard blocks (December 2026)
+
+The network guard answers a blocked request like a dropped connection, so code
+that retries sleeps first. A recorder around `time.sleep` found about two
+minutes of this per full run, nearly all in Audiobookshelf, Plex and
+MusicBrainz tests. When a test syncs from a service, answer every call the sync
+makes, not only the ones it asserts on. If the failure itself is wanted, patch
+the module's `time.sleep`. The runner sets MusicBrainz's one-second spacing to
+zero, except in `--network` runs.
 
 ### The History rebuild runs only where it is tested
 

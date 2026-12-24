@@ -131,11 +131,10 @@ export function mountProvider(host, model) {
     onOpenUrl={navigate}
     onNavigate={navigate}
     slots={{
-      connection: ({ palette: slotPalette, buttonPalette }) => <ProviderSettingsView
+      connection: ({ palette: slotPalette }) => <ProviderSettingsView
         model={{ ...model, credentials, account, labels: model.labels }}
         tab="connection"
         palette={slotPalette}
-        buttonPalette={buttonPalette}
         onSave={saveCredentials}
         onClear={clearCredentials}
         onOpenLink={onOpenLink}
@@ -147,28 +146,25 @@ export function mountProvider(host, model) {
         onCopy={copyText}
         labels={model.credentials?.labels}
       />,
-      activity: ({ palette: slotPalette, buttonPalette }) => <ProviderActivityView
+      activity: ({ palette: slotPalette }) => <ProviderActivityView
         model={{ labels: model.labels, csrf, next: returnTo }}
         palette={slotPalette}
-        buttonPalette={buttonPalette}
         onFetch={fetchActivity}
         onCopy={copyText}
         onConfirm={confirmAction}
         onSubmit={submitNativeForm}
         t={t}
       />,
-      sync: model.send ? ({ palette: slotPalette, buttonPalette }) => <ProviderSendView
+      sync: model.send ? ({ palette: slotPalette }) => <ProviderSendView
         send={model.send}
         // A crashed server answers with a web page; say the standard line, not the parser error.
         request={(step, values) => formRequest({ url: model.send.urls[step], csrf, values })
           .catch(() => { throw new Error(model.send.labels.failed); })}
         palette={slotPalette}
-        buttonPalette={buttonPalette}
       /> : null,
-      metadata: ({ palette: slotPalette, buttonPalette }) => <ProviderMetadataView
+      metadata: ({ palette: slotPalette }) => <ProviderMetadataView
         model={model}
         palette={slotPalette}
-        buttonPalette={buttonPalette}
         onLoadFieldPreferences={() => linkRequest({ url: model.metadata.fieldPreferencesUrl, method: 'GET', csrf })}
         onSaveFieldPreferences={values => linkRequest({ url: model.metadata.fieldPreferencesUrl, method: 'PATCH', csrf, values })}
         onSaveProxy={saveProxy}

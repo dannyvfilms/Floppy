@@ -15,6 +15,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
+from api import fork_helpers
 from app import carousel, custom_metadata, favorites
 from app import models as app_models
 from app.activity_builders import (
@@ -1841,7 +1842,7 @@ class MediaRewatchView(MediaProgressCardView):
         tracked_type = (
             MediaTypes.SEASON.value if season_number is not None else media_type
         )
-        filters = app_models.BasicMedia.objects.filter_media(
+        filters = fork_helpers.viewer_media(
             request.user,
             media_id,
             tracked_type,
@@ -2021,10 +2022,9 @@ class MediaCheckInView(drf_views.APIView):
 
     def _phase(self, request, media_type, source, media_id):
         from app import checkin, checkin_session, helpers
-        from app.models import BasicMedia
         from app.services.completion import select_preferred_activity_entry
 
-        entries = BasicMedia.objects.filter_media_prefetch(
+        entries = fork_helpers.viewer_media_prefetch(
             request.user, media_id, media_type, source,
         )
         # Session types act on the entry the page shows and Check-in moves.
@@ -2263,7 +2263,7 @@ class MediaAnimeEpisodesView(drf_views.APIView):
             sort_child_dicts,
         )
         from app.metadata_sync_views import _build_flat_anime_episode_preview
-        from app.models import BasicMedia, Episode
+        from app.models import Episode
         from app.providers import services
         from app.services import metadata_resolution
         from users.appearance import resolved_detail_layouts
@@ -2329,7 +2329,7 @@ class MediaAnimeEpisodesView(drf_views.APIView):
                                "rating_season_id": row.get("rating_season_id") or rating.preview_rating_season}
         visible_content = resolved_detail_layouts(request.user.detail_page_layouts).get("series", {}).get("content", [])
         related = display_metadata.get("related") or {} if "related" in visible_content else {}
-        tracked = BasicMedia.objects.filter_media(request.user, media_id, media_type, source).exists()
+        tracked = fork_helpers.viewer_media(request.user, media_id, media_type, source).exists()
         token = request.auth
         can_write = not hasattr(token, "has_scope") or token.has_scope("watchlist:write")
         return Response({"pagination": {"total": total}, "load_more": load_more,
@@ -2518,6 +2518,10 @@ class MediaActivityTimelineView(drf_views.APIView):
     Same ``history_processor`` output (formatted change descriptions per
     record), newest first, grouped by the day of the record in the viewer's
     zone and date format. ``id`` deletes through the ``history`` endpoint.
+
+    A video's plays come as ``watches`` on their day: how long each counts for,
+    why, and the positions YouTube reported. ``entries`` then holds only what the
+    viewer changed, since the plays say what each sync recorded.
     """
 
     @extend_schema(
@@ -2529,7 +2533,7 @@ class MediaActivityTimelineView(drf_views.APIView):
         from django.utils import timezone
 
         from app import history_processor
-        from app.models import BasicMedia
+        from app.templatetags.app_tags import time_format
         from users.templatetags.user_tags import user_datetime_format
 
         lookup_type = media_type
@@ -2538,16 +2542,24 @@ class MediaActivityTimelineView(drf_views.APIView):
                 MediaTypes.EPISODE.value if episode_number is not None else MediaTypes.SEASON.value
             )
         medias = list(
-            BasicMedia.objects.filter_media(
+            fork_helpers.viewer_media(
                 request.user, media_id, lookup_type, source,
                 season_number=season_number, episode_number=episode_number,
             ).order_by("created_at", "pk")
         )
-        entries = []
+        entries, watches = [], []
         for number, media in enumerate(medias, start=1):
             history = media.history.all()
             if lookup_type == MediaTypes.PODCAST.value:
                 history = history.filter(end_date__isnull=False)
+            processed = history_processor.process_history_entries(
+                history, lookup_type, number, request.user,
+            )
+            if lookup_type == MediaTypes.VIDEO.value:
+                plays = history_processor.video_watches(media.plays.all(), request.user)
+                if plays:
+                    processed = history_processor.viewer_changes(processed)
+                    watches.extend(plays)
             entries.extend(
                 {
                     "id": entry["id"],
@@ -2555,19 +2567,23 @@ class MediaActivityTimelineView(drf_views.APIView):
                     "instance": number,
                     "when": entry["date"],
                     "date": user_datetime_format(entry["date"], request.user),
+                    "time": time_format(entry["date"], request.user),
                     "changes": [str(change["description"]) for change in entry["changes"]],
                 }
-                for entry in history_processor.process_history_entries(
-                    history, lookup_type, number, request.user,
-                )
+                for entry in processed
             )
-        entries.sort(key=lambda row: row["when"], reverse=True)
         days = []
-        for row in entries:
+        for kind, row in sorted(
+            [*(("watches", row) for row in watches), *(("entries", row) for row in entries)],
+            key=lambda pair: pair[1]["when"], reverse=True,
+        ):
             day = timezone.localtime(row["when"]).strftime("%Y-%m-%d")
             if not days or days[-1]["day"] != day:
-                days.append({"day": day, "label": user_date_format(row["when"], request.user), "entries": []})
-            days[-1]["entries"].append({**row, "when": row["when"].isoformat()})
+                days.append({
+                    "day": day, "label": user_date_format(row["when"], request.user),
+                    "watches": [], "entries": [],
+                })
+            days[-1][kind].append({**row, "when": row["when"].isoformat()})
         return Response({"multipleInstances": len(medias) > 1, "days": days})
 
 

@@ -162,7 +162,11 @@ class PlanTests(TestCase):
         self.assertEqual(sorted(chosen), [1970, 1982])
 
     def test_depth_caps_parallel_refreshes_and_in_flight_prs_count(self):
-        prs = [pr(n, checks=green_at(n)) for n in (1, 2, 3, 4)]
+        # Approved recently, so the earliest green goes first.
+        prs = [
+            pr(n, enabled="2026-10-05T11:30:00Z", checks=green_at(n))
+            for n in (1, 2, 3, 4)
+        ]
         self.assertEqual(len(picks(prs, dict.fromkeys((1, 2, 3, 4), 2))[0]), 3)
         self.assertEqual(picks(prs, {1: 0, 2: 0, 3: 2, 4: 2})[0], [4])
         chosen, result = picks(prs, {1: 0, 2: 0, 3: 0, 4: 2})
@@ -193,6 +197,15 @@ class PlanTests(TestCase):
             pr(2, enabled="2026-10-05T11:30:00Z", checks=passed()),
         ]
         self.assertEqual(picks(prs, {1: 3, 2: 2}, depth=1)[0], [1])
+
+    def test_a_retest_does_not_cost_an_old_pr_its_place(self):
+        """Overtaken and green again a minute ago, it still goes before newer work."""
+        prs = [
+            pr(1, enabled="2026-10-05T01:00:00Z", checks=green_at(1)),
+            pr(2, enabled="2026-10-05T11:00:00Z", checks=green_at(50)),
+            pr(3, enabled="2026-10-05T11:30:00Z", checks=green_at(25)),
+        ]
+        self.assertEqual(picks(prs, dict.fromkeys((1, 2, 3), 2), depth=2)[0], [1, 2])
 
     def test_old_red_retry_goes_after_green_work(self):
         old = pr(
