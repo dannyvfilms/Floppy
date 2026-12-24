@@ -85,3 +85,9 @@ test('withActionIdentity keeps an action that names its own item', () => {
   assert.equal(out.identity, show);
   assert.equal(withActionIdentity({ title: 'x' }, show).actions, undefined);
 });
+
+test('a person card opens the person page', () => {
+  const calls = [];
+  assert.ok(routeCardHref('/person/tmdb/6384/keanu-reeves', (...args) => calls.push(args)));
+  assert.deepEqual(calls, [['People', { identity: { kind: 'person', source: 'tmdb', personId: '6384' } }]]);
+});

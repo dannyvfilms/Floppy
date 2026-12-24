@@ -18,6 +18,7 @@ import {
   listSummaryFromPayload,
   listsFromPayload,
   recommendationsFromPayload,
+  appendResults,
   searchPaginationFromPayload,
   searchResultsFromPayload,
 } from './listTransportCore.js';
@@ -541,6 +542,16 @@ test('bulk actions use the library bulk endpoints with item ids', async () => {
   assert.deepEqual(calls[3].options.json, { item_ids: [42], tag_id: 3, action: 'add' });
 });
 
+test('a picked search result loads its own details', async () => {
+  const { calls, request } = recordingRequest();
+  const transport = createRemoteListActions(request);
+  await transport.loadItem({ item: { mediaType: 'tv', source: 'tmdb', mediaId: '1855' } });
+  await transport.loadItem({ item: { mediaType: 'anime', source: 'mal', mediaId: '1', libraryMediaType: 'anime' } });
+  assert.equal(calls[0].path, '/api/v1/media/tv/tmdb/1855/');
+  assert.equal(calls[1].path, '/api/v1/media/anime/mal/1/');
+  assert.deepEqual(calls[1].options.query, { library_media_type: 'anime' });
+});
+
 test('add and remove items use the media-scoped list membership routes', async () => {
   const { calls, request } = recordingRequest();
   const transport = createRemoteListActions(request);
@@ -669,8 +680,8 @@ test('local actions never throw and carry the signed-out reason', async () => {
   for (const name of [
     'load', 'loadDetail', 'loadActivity', 'loadRecommendations', 'searchMedia',
     'create', 'update', 'remove', 'updateVisibility', 'setMembers',
-    'loadSmartRules', 'loadSmartOptions', 'saveSmartRules', 'syncSmartList', 'loadTiers', 'bulkList', 'bulkTag', 'loadTags',
-    'addItem', 'removeItem', 'rateItem', 'recommend', 'decideRecommendation',
+    'loadSmartRules', 'loadSmartOptions', 'saveSmartRules', 'syncSmartList', 'syncListMetadata', 'loadListCovers', 'saveListCover', 'removeListCover', 'loadTiers', 'bulkList', 'bulkTag', 'loadTags',
+    'loadItem', 'addItem', 'removeItem', 'rateItem', 'recommend', 'decideRecommendation',
     'reorderItem', 'moveTierItem', 'saveTiers', 'fillFromRatings', 'undoTierFill',
     'bulkStatus', 'bulkCollection',
   ]) {
@@ -709,4 +720,31 @@ test('recorded list answer carries every field the list page reads', () => {
   assert.ok(items.some(item => item.status), 'tracked items show their status');
   assert.ok(items.some(item => item.score != null), 'rated items show their score');
   items.forEach(item => assert.ok(item.title && item.mediaType && item.source && item.mediaId));
+});
+
+test('a list cover is read, set and removed, and its titles are synced, on the list itself', async () => {
+  const calls = [];
+  const transport = createRemoteListActions(async (path, options) => {
+    calls.push([options?.method || 'GET', path, options?.json]);
+    return { current: '/covers/a.jpg', custom: true, candidates: [{ title: 'Heat', image: '/heat.jpg' }] };
+  });
+  assert.deepEqual(await transport.loadListCovers({ listId: 7 }), {
+    current: '/covers/a.jpg', custom: true, candidates: [{ title: 'Heat', image: '/heat.jpg' }],
+  });
+  await transport.saveListCover({ listId: 7, url: '/heat.jpg' });
+  await transport.saveListCover({ listId: 7, base64: 'AAAA' });
+  await transport.removeListCover({ listId: 7 });
+  await transport.syncListMetadata({ listId: 7 });
+  assert.deepEqual(calls, [
+    ['GET', '/api/v1/lists/7/cover/', undefined],
+    ['POST', '/api/v1/lists/7/cover/', { cover_url: '/heat.jpg' }],
+    ['POST', '/api/v1/lists/7/cover/', { cover_base64: 'AAAA' }],
+    ['DELETE', '/api/v1/lists/7/cover/', undefined],
+    ['POST', '/api/v1/lists/7/metadata-sync/', undefined],
+  ]);
+});
+
+test('the next search page is added once, after what is shown', () => {
+  const rows = appendResults([{ id: 'a' }, { id: 'b' }], [{ id: 'b' }, { id: 'c' }]);
+  assert.deepEqual(rows.map(row => row.id), ['a', 'b', 'c']);
 });

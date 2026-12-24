@@ -23,16 +23,18 @@ function CreateEntry() {
   return <ManualEntryView palette={palette} renderPicker={renderSelectRowPicker} {...form.viewProps} />;
 }
 
-export default function SearchScreen({ params, navigate }) {
+export default function SearchScreen({ params, navigate, replaceParams }) {
   return <Screen chrome={false}>
     {params?.createEntry ? <CreateEntry /> : <SearchPageView
       results={<SearchResultsSlot
         query={params?.query || ''}
         mediaType={params?.mediaType || 'all'}
         navigate={navigate}
+        filters={params?.filters}
+        onChangeFilters={filters => replaceParams?.({ filters })}
         focusRowId={params?.gridRow || ''}
         onFocusRow={row => navigate('Search', {
-          query: params?.query || '', mediaType: params?.mediaType || 'all', ...(row ? { gridRow: String(row.rowId) } : {}),
+          query: params?.query || '', mediaType: params?.mediaType || 'all', filters: params?.filters, ...(row ? { gridRow: String(row.rowId) } : {}),
         })}
         onOpenDetail={card => navigate('Detail', { item: card })}
       />}

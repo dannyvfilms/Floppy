@@ -104,6 +104,9 @@ export default function App({ playbackSession }) {
     if (screen === 'Library' && !params?.query && !params?.tag) { openTab('library', params?.mediaType); return; }
     setStack(current => [...current, { screen, params }]);
   };
+  // Keeps a screen's own state (Search's filters) in its history entry, so Back returns to it.
+  const replaceParams = changes => setStack(current => current.map((entry, index) => (
+    index === current.length - 1 ? { ...entry, params: { ...entry.params, ...changes } } : entry)));
   const openTab = (next, mediaType = libraryType, query = '') => {
     // Every Library entry carries its query (the explicit unfiltered parent
     // query or a saved view's) and a fresh nonce, so re-tapping the current
@@ -251,7 +254,7 @@ export default function App({ playbackSession }) {
       onOpenSearch={params => navigate('Search', params)}
       onOpenSuggestion={item => navigate('Detail', { item })}>
     {active
-      ? <ActiveScreen params={active.params} navigate={navigate} onBack={back} />
+      ? <ActiveScreen params={active.params} navigate={navigate} replaceParams={replaceParams} onBack={back} />
       : <ActiveScreen navigate={navigate} params={tabParams} onOpenTab={openTab} />}
   </AppFrame>;
 }
