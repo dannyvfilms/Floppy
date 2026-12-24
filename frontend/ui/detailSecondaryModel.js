@@ -64,32 +64,31 @@ export function detailSecondaryModel(payload = {}, { formatDate = value => Strin
   const authorKeys = new Set(authors.length ? secondary.author_detail_keys || [] : []);
   const studioKeys = new Set(studios.length ? secondary.studio_detail_keys || [] : []);
   const facts = [];
+  // One short value per row, so a narrow sidebar never wraps a fact (C-ROW).
+  const push = (key, label, text, from = key) => facts.push({ key, label, values: factValues(text), promoted: suppressed.has(from) });
 
   for (const [key, raw] of Object.entries(details)) {
     if (HIDDEN_DETAIL_KEYS.has(key) || authorKeys.has(key) || studioKeys.has(key)
       || (formats.length && key === secondary.book_formats_replaces)
       || (key === 'runtime' && details.total_runtime)) continue;
     let label = labelFor(key);
+    const shown = secondary.display_details?.[key];
+    if (key === 'first_air_date') {
+      const [start, end] = shown !== undefined ? display(shown, unknown).split(' \u2013 ')
+        : [dateValue(raw, formatDate, unknown), details.last_air_date ? dateValue(details.last_air_date, formatDate, unknown) : ''];
+      push(key, 'Start', start);
+      if (end) push('last_air_date', 'End', end, key);
+      continue;
+    }
+    if (key === 'runtime' || key === 'total_runtime') {
+      push(key, labels.runtime || 'Runtime', display(shown ?? raw, unknown).split(' · ')[0]);
+      if (details.episodes) push('episodes', 'Episodes', String(details.episodes), key);
+      if (key === 'total_runtime' && details.seasons) push('seasons', 'Seasons', String(details.seasons), key);
+      continue;
+    }
     let values;
-    if (secondary.display_details?.[key] !== undefined) {
-      values = factValues(secondary.display_details[key]);
-      if (key === 'first_air_date') label = labels.airDates || 'Air Dates';
-      if (key === 'runtime' || key === 'total_runtime') {
-        label = labels.runtime || 'Runtime';
-        if (key === 'total_runtime' && details.seasons) label += ` (${details.seasons} ${Number(details.seasons) === 1 ? 'season' : 'seasons'})`;
-      }
-    } else if (key === 'first_air_date') {
-      label = labels.airDates || 'Air Dates';
-      values = factValues([dateValue(raw, formatDate, unknown), details.last_air_date
-        ? dateValue(details.last_air_date, formatDate, unknown) : ''].filter(Boolean).join(' – '));
-    } else if (key === 'runtime' || key === 'total_runtime') {
-      label = labels.runtime || 'Runtime';
-      if (key === 'total_runtime' && details.seasons) {
-        label += ` (${details.seasons} ${Number(details.seasons) === 1 ? 'season' : 'seasons'})`;
-      }
-      const episodes = details.episodes
-        ? `${details.episodes} ${Number(details.episodes) === 1 ? 'episode' : 'episodes'}` : '';
-      values = factValues([display(raw, unknown), episodes].filter(Boolean).join(' · '));
+    if (shown !== undefined) {
+      values = factValues(shown);
     } else if (DATE_KEYS.has(key)) {
       values = factValues(dateValue(raw, formatDate, unknown));
     } else if (key === 'format' && payload.identity?.media_type === 'anime') {
@@ -97,6 +96,9 @@ export function detailSecondaryModel(payload = {}, { formatDate = value => Strin
     } else {
       values = factValues(Array.isArray(raw) ? raw.map(value => display(value, unknown)) : display(raw, unknown));
     }
+    if (key === 'languages' && values.length === 1) label = 'Language';
+    // "Returning Series" is too long for the sidebar, and the row already says Status.
+    if (key === 'status') values = values.map(value => ({ ...value, text: String(value.text).replace(/^Returning Series$/, 'Returning') }));
     facts.push({ key, label, values, promoted: suppressed.has(key) });
   }
 
