@@ -6,6 +6,8 @@ import { DetailRelated } from '../ui/DetailRelated';
 import { RatingStars } from '../ui/RatingStars';
 import { DetailSecondary } from '../ui/DetailSecondary';
 import { PersonCard } from '../ui/People';
+import { personLines } from '../ui/cardModels';
+import { useCreditAge } from '../ui/useCreditAge';
 import { Rail } from '../ui/Rail';
 import { MediaCard } from '../ui/MediaCard';
 import {
@@ -48,18 +50,24 @@ export const detailLabels = {
   error: 'The detail could not be loaded.',
 };
 
-function PeopleSection({ title, people = [], palette, onOpen, cardWidth, RailComponent = Rail }) {
+function PeoplePoster({ person, palette, onOpen, cardWidth, onLoadCreditAge }) {
+  const aged = useCreditAge(person, onLoadCreditAge);
+  const press = onOpen && person.person_id != null ? () => onOpen(person) : undefined;
+  if (!cardWidth) return <PersonCard person={aged} palette={palette} onOpen={press} />;
+  return <MediaCard width={cardWidth} palette={palette.mediaCard || palette}
+    model={{ title: aged.name, image: { src: aged.imageUrl, fallback: aged.imageFallback },
+      // A phone has no hover, so every line the viewer chose shows at rest.
+      lines: personLines(aged).map(line => ({ ...line, dormant: true })) }}
+    onOpen={press} />;
+}
+
+function PeopleSection({ title, people = [], palette, onOpen, cardWidth, onLoadCreditAge, RailComponent = Rail }) {
   if (!people.length) return null;
   // Expo supplies Home's width; web detail casts use their separate media-card adapter.
   return <RailComponent title={title} items={people} itemWidth={cardWidth || 132} itemGap={16}
     windowCards palette={palette}
-    renderItem={person => cardWidth ? <MediaCard width={cardWidth} palette={palette.mediaCard || palette}
-      model={{ title: person.name, image: { src: person.imageUrl, fallback: person.imageFallback },
-        lines: (person.cardLines ? person.cardLines.map(line => line.text) : [person.role]).filter(Boolean)
-          .map(text => ({ parts: [{ text }], dormant: true })) }}
-      onOpen={onOpen && person.person_id != null ? () => onOpen(person) : undefined} />
-      : <PersonCard person={person} palette={palette}
-        onOpen={onOpen && person.person_id != null ? () => onOpen(person) : undefined} />} />;
+    renderItem={person => <PeoplePoster person={person} palette={palette} onOpen={onOpen}
+      cardWidth={cardWidth} onLoadCreditAge={onLoadCreditAge} />} />;
 }
 
 function DetailLinks({ groups = [], palette, onOpen }) {
@@ -122,6 +130,7 @@ export function DetailView({
   headerSlot,
   ratingInScoreRow = false,
   onOpenPerson,
+onLoadCreditAge,
   onOpenStudio,
   onOpenGameGroup,
   onVideoGameSearch,
@@ -169,8 +178,8 @@ export function DetailView({
     ...sectionSlots,
     ...childSlots,
     ...(childContent && !childSlots?.[childSection] ? { [childSection]: childContent } : {}),
-    cast: model.people?.cast?.length ? <PeopleSection title="Cast" people={model.people.cast} palette={palette} onOpen={onOpenPerson} cardWidth={shelfCardWidth} RailComponent={RailComponent} /> : null,
-    crew: model.people?.crew?.length ? <PeopleSection title="Crew" people={model.people.crew} palette={palette} onOpen={onOpenPerson} cardWidth={shelfCardWidth} RailComponent={RailComponent} /> : null,
+    cast: model.people?.cast?.length ? <PeopleSection title="Cast" people={model.people.cast} palette={palette} onOpen={onOpenPerson} onLoadCreditAge={onLoadCreditAge} cardWidth={shelfCardWidth} RailComponent={RailComponent} /> : null,
+    crew: model.people?.crew?.length ? <PeopleSection title="Crew" people={model.people.crew} palette={palette} onOpen={onOpenPerson} onLoadCreditAge={onLoadCreditAge} cardWidth={shelfCardWidth} RailComponent={RailComponent} /> : null,
     related: related.length || model.steamDlcs?.length ? <DetailRelated
       model={{ sections: related, steamDlcs: model.steamDlcs || [],
         mediaType: model.identity?.mediaType || model.mediaType || '',

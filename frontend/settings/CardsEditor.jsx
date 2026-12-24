@@ -1,7 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { actionIcons } from '../ui/actionIcons';
 import { FormSaveBar } from '../ui/FormSaveBar';
-import { SelectField } from '../ui/SelectField';
+import {
+  GroupColumns, GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupNote, RowDivider, RowGroup,
+} from '../ui/GroupedRows';
+import { Icon } from '../ui/Icon';
+import { IconButton } from '../ui/IconButton';
+import { ReorderList } from '../ui/ReorderList';
 import { themePalette } from '../ui/themePalette';
 
 const defaultPalette = themePalette([
@@ -10,54 +16,48 @@ const defaultPalette = themePalette([
 ]);
 
 const defaultLabels = {
-  mediaCards: 'Media Cards',
-  cardActions: 'Card actions',
-  cardActionsHelp: 'Applies to every media type. Desktop hover actions stay available.',
-  hoverActions: 'Hover actions on mobile',
   mediaType: 'Media type',
-  copyFrom: 'Copy settings from',
-  chooseType: 'Choose a media type',
-  settingsActions: 'Settings actions',
-  chooseAction: 'Choose an action',
-  resetType: 'Reset type',
-  useDefaults: 'Use defaults',
-  allHover: 'Show all lines on hover',
-  allAlways: 'Always show all lines',
+  copyFrom: 'Copy from',
+  choose: 'Choose',
   preview: 'Preview',
-  sampleTitle: 'Sample title',
-  ratingDisplay: 'Rating display',
-  showRating: 'Show rating',
-  hideRating: 'Hide rating',
-  zeroRatings: 'Zero ratings',
-  showZeros: 'Show zero ratings',
-  hideZeros: 'Hide zero ratings',
-  titleOverflow: 'Title overflow',
-  ellipsis: 'Shorten with ellipsis',
-  wrap: 'Wrap onto multiple lines',
-  clip: 'Clip at the edge',
-  titleLines: 'Title lines',
+  lines: 'Lines',
+  previewFailed: 'Preview unavailable',
+  lineHelp: 'Tap the line to edit it.',
+  linesHelp: 'Tap a line to edit it. Drag to reorder.',
+  allLinesShow: 'Show lines',
+  mixed: 'Custom',
+  noLines: 'No lines',
+  show: 'Show',
+  always: 'Always',
+  onHover: 'On hover',
+  addLine: 'Add line',
+  addProperty: 'Add property',
+  remove: 'Remove',
+  unmatched: 'Not on this type',
+  titleGroup: 'Title',
+  overflow: 'Overflow',
+  ellipsis: 'Shorten',
+  wrap: 'Wrap',
+  clip: 'Clip',
+  length: 'Length',
   oneLine: '1 line',
   twoLines: '2 lines',
   threeLines: '3 lines',
   allLines: 'All lines',
-  titleHover: 'Title on hover',
-  expandTitle: 'Expand title',
-  keepTitle: 'Keep title unchanged',
-  titleHoverLines: 'Title lines on hover',
-  addLine: 'Add a line',
-  chooseProperty: 'Choose a property',
-  onCard: 'On card',
-  noProperties: 'No properties yet. Choose a property above to add a line.',
-  lineVisibility: 'Line visibility',
-  showOnHover: 'Show on hover',
-  alwaysShow: 'Always show',
-  addToLine: 'Add to this line',
-  remove: 'Remove',
-  moveFieldLeft: 'Move property left',
-  moveFieldRight: 'Move property right',
-  moveLineUp: 'Move line up',
-  moveLineDown: 'Move line down',
-  unmatched: 'Not available on this media type',
+  hover: 'On hover',
+  expandTitle: 'Expand',
+  keepTitle: 'Stay the same',
+  hoverLength: 'Hover length',
+  rating: 'Rating',
+  showRating: 'Show rating',
+  showZeros: 'Show zero ratings',
+  reset: 'Reset',
+  useDefaults: 'Use defaults',
+  removeLines: 'Remove all lines',
+  everyType: 'All media types',
+  touchActions: 'Actions on touch',
+  touchActionsHelp: 'Desktop keeps them on hover.',
+  preferences: 'Title language and progress',
   save: 'Save',
   saving: 'Saving…',
   savedTitle: 'All changes saved',
@@ -67,7 +67,7 @@ const defaultLabels = {
   savingTitle: 'Saving card layouts',
   savingCopy: 'Applying your card layouts…',
   errorTitle: 'Could not save card layouts',
-  saveError: 'Check the highlighted settings and try again.',
+  saveError: 'Check your settings and try again.',
   validationError: 'Some card settings need attention.',
   lineError: 'Each line needs one to three properties.',
   progressError: 'Progress must be on its own line.',
@@ -105,16 +105,19 @@ function ensureTitle(profile) {
   title.hover_lines = raiseHoverLines(clampTitleLines(title.hover_lines), title.lines);
 }
 
+// Progress never shares a line. A line that is only progress stays where the viewer put it.
 function isolateProgress(lines) {
   const next = [];
-  let progressMode = null;
+  let split = null;
   (lines || []).forEach(line => {
+    const display = line.display || 'hover';
     const fields = (line.fields || []).filter(fieldId => fieldId !== 'progress');
-    if ((line.fields || []).includes('progress')) progressMode = line.display || 'hover';
-    if (fields.length) next.push({ fields, display: line.display || 'hover' });
+    const progress = fields.length < (line.fields || []).length;
+    if (fields.length) next.push({ fields, display });
+    if (progress && fields.length) split = { fields: ['progress'], display };
+    else if (progress) next.push({ fields: ['progress'], display });
   });
-  if (progressMode) next.push({ fields: ['progress'], display: progressMode });
-  return next;
+  return split ? [...next, split] : next;
 }
 
 function flatten(profile) {
@@ -136,9 +139,49 @@ function sameValues(left, right) {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
+// One line of the card as one row: its properties, when it shows, and its own controls beneath it.
+function LineRow({ line, handle, open, onToggle, fieldLabel, addOptions, copy, colors, disabled, renderPicker,
+  onMode, onAdd, onRemove, onMoveField }) {
+  const name = line.fields.map(fieldLabel).join(' · ');
+  const mode = line.display === 'dormant' ? copy.always : copy.onHover;
+  return <View>
+    <View style={styles.lineRow}>
+      {handle}
+      <View style={styles.lineBody}>
+        <GroupedRow label={name} expanded={open} onPress={onToggle} palette={colors} accessibilityLabel={`${name}, ${mode}`}>
+          <View style={styles.lineEnd}>
+            <Text style={[styles.lineMode, { color: colors.textSecondary }]}>{mode}</Text>
+            <View style={open ? styles.turned : undefined}>
+              <Icon spec={actionIcons.chevronDown} size={16} color={colors.textMuted} />
+            </View>
+          </View>
+        </GroupedRow>
+      </View>
+    </View>
+    {open ? <View style={styles.lineControls}>
+      <GroupedSelectRow label={copy.show} palette={colors} disabled={disabled} renderPicker={renderPicker} popover
+        options={[{ value: 'dormant', label: copy.always }, { value: 'hover', label: copy.onHover }]}
+        value={line.display || 'hover'} onChange={event => onMode(event.target.value)} />
+      <ReorderList items={line.fields} keyForItem={fieldId => fieldId} labelForItem={fieldLabel} gap={0}
+        icon={line.fields.length > 1 ? actionIcons.grip : null} palette={colors} disabled={disabled} onMove={onMoveField}
+        renderItem={(fieldId, _index, fieldHandle) => <View style={styles.lineRow}>
+          {fieldHandle}
+          <View style={styles.lineBody}>
+            <GroupedRow label={fieldLabel(fieldId)} palette={colors}
+              accessory={<IconButton icon={actionIcons.x} label={`${copy.remove} ${fieldLabel(fieldId)}`} size={32}
+                disabled={disabled} onPress={() => onRemove(fieldId)}
+                palette={{ ...colors, surface: 'transparent', surfaceHover: colors.surfaceStrong, text: colors.textMuted }} />} />
+          </View>
+        </View>} />
+      {addOptions.length ? <GroupedSelectRow label={copy.addProperty} placeholder={copy.choose} options={addOptions} value="" popover
+        disabled={disabled} palette={colors} renderPicker={renderPicker} onChange={event => onAdd(event.target.value)} /> : null}
+    </View> : null}
+  </View>;
+}
+
 /**
- * Shared per-media-type card layout editor with a data-driven live preview.
- * The caller owns the saved profiles and touch behaviour plus persistence.
+ * Shared per-media-type card layout editor: the card on one side, its settings as grouped rows on the
+ * other. The caller owns the saved profiles, the touch behaviour, the preview card and persistence.
  */
 export function CardsEditor({
   catalog = [],
@@ -154,11 +197,17 @@ export function CardsEditor({
   palette = {},
   disabled = false,
   renderPreview,
+  renderPicker, // iOS supplies the system menu
+  onTypeChange, // web keeps one address per media type
+  preferencesLink, // { onPress } or { linkProps: { href } }
+  SaveBar = FormSaveBar,
 }) {
   const copy = { ...defaultLabels, ...labels };
   const colors = { ...defaultPalette, ...palette };
   const typeIds = catalog.map(entry => entry.id);
   const [currentType, setCurrentType] = useState(typeIds.includes(active) ? active : (typeIds[0] || 'movie'));
+  const [openLine, setOpenLine] = useState(null);
+  const [narrow, setNarrow] = useState(false);
   const [unmatched, setUnmatched] = useState({});
   const [saving, setSaving] = useState(false);
   const [localErrors, setLocalErrors] = useState({});
@@ -174,6 +223,16 @@ export function CardsEditor({
     setLocalError('');
     setLocalErrors({});
   }, [serialized]);
+
+  // The Back button changes the address, and the address names the type.
+  useEffect(() => {
+    if (typeIds.includes(active)) showType(active);
+  }, [active]);
+
+  function showType(type) {
+    setCurrentType(type);
+    setOpenLine(null);
+  }
 
   function update(nextSaved, nextTouch = touchActions) {
     onChange?.({ saved: nextSaved, touchActions: Boolean(nextTouch) });
@@ -202,11 +261,9 @@ export function CardsEditor({
     return used;
   }
 
-  function poolFields(nextProfile = profile) {
-    const used = usedFields(nextProfile);
-    const fields = (current?.fields || []).filter(field => !used.has(field.id));
-    const extras = (unmatched[currentType] || []).filter(field => !used.has(field.id));
-    return fields.concat(extras.map(field => ({ ...field, unmatched: true })));
+  function poolFields() {
+    const used = usedFields(profile);
+    return (current?.fields || []).filter(field => !used.has(field.id));
   }
 
   function copySources() {
@@ -268,30 +325,22 @@ export function CardsEditor({
     const line = next.lines[lineIndex];
     if (!line) return;
     line.fields = line.fields.filter(id => id !== fieldId);
+    if (!line.fields.length) setOpenLine(null);
     next.lines = next.lines.filter(entry => entry.fields.length > 0);
     setProfile(next);
   }
 
-  function moveField(lineIndex, fieldId, direction) {
+  function moveField(lineIndex, from, to) {
     const next = currentProfileBase();
-    const line = next.lines[lineIndex];
-    if (!line) return;
-    const index = line.fields.indexOf(fieldId);
-    const target = index + direction;
-    if (index < 0 || target < 0 || target >= line.fields.length) return;
-    const fields = [...line.fields];
-    [fields[index], fields[target]] = [fields[target], fields[index]];
-    line.fields = fields;
+    const fields = next.lines[lineIndex].fields;
+    fields.splice(to, 0, ...fields.splice(from, 1));
     setProfile(next);
   }
 
-  function reorderLine(index, direction) {
+  function reorderLine(from, to) {
     const next = currentProfileBase();
-    const target = index + direction;
-    if (target < 0 || target >= next.lines.length) return;
-    const lines = [...next.lines];
-    [lines[index], lines[target]] = [lines[target], lines[index]];
-    next.lines = lines;
+    next.lines.splice(to, 0, ...next.lines.splice(from, 1));
+    setOpenLine(null);
     setProfile(next);
   }
 
@@ -336,14 +385,16 @@ export function CardsEditor({
     return lines !== 'all' && Number(count) >= lines;
   }
 
-  function resetType() {
+  function removeLines() {
+    setOpenLine(null);
     setUnmatched(current => ({ ...current, [currentType]: [] }));
     writeLines([]);
   }
 
   function useDefaults() {
-    const base = initialSaved?.[currentType];
+    const base = current?.default;
     if (!base) return;
+    setOpenLine(null);
     setUnmatched(current => ({ ...current, [currentType]: [] }));
     const nextSaved = { ...saved, [currentType]: normalizeProfile(base) };
     update(nextSaved);
@@ -372,6 +423,7 @@ export function CardsEditor({
     if (source.options?.title) next.options.title = clone(source.options.title);
     if (source.options?.rating) next.options.rating = clone(source.options.rating);
     ensureTitle(next);
+    setOpenLine(null);
     setUnmatched(current => ({ ...current, [currentType]: extras }));
     setProfile(next);
   }
@@ -413,344 +465,111 @@ export function CardsEditor({
     }
   }
 
-  const typeOptions = catalog.map(entry => ({ value: entry.id, label: entry.label }));
-  const actionOptions = [
-    { value: 'reset', label: copy.resetType },
-    { value: 'defaults', label: copy.useDefaults },
-    { value: 'hover', label: copy.allHover },
-    { value: 'dormant', label: copy.allAlways },
-  ];
-  const lineOptions = [
-    { value: 'hover', label: copy.showOnHover },
-    { value: 'dormant', label: copy.alwaysShow },
-  ];
-  const titleLineOptions = [
-    { value: '1', label: copy.oneLine },
-    { value: '2', label: copy.twoLines },
-    { value: '3', label: copy.threeLines },
-    { value: 'all', label: copy.allLines },
-  ];
-  const hoverLineOptions = titleLineOptions.map(option => ({ ...option, disabled: option.value !== 'all' && !titleLineVisible(option.value) }));
-  const available = poolFields(profile);
-  const addOptions = available.filter(field => !field.unmatched).map(field => ({ value: field.id, label: field.label }));
-  const extras = (unmatched[currentType] || []);
+  const choice = (value, label) => ({ value, label });
+  const lengths = [choice('1', copy.oneLine), choice('2', copy.twoLines), choice('3', copy.threeLines), choice('all', copy.allLines)];
+  const { title, rating } = profile.options;
+  const available = poolFields().map(field => choice(field.id, field.label));
+  const lineFields = available.filter(option => option.value !== 'progress');
+  const extras = unmatched[currentType] || [];
+  const modes = new Set(profile.lines.map(line => line.display || 'hover'));
+  const rated = (current?.fields || []).some(field => field.id === 'rating');
+  const select = { palette: colors, disabled, renderPicker, popover: true };
+  const group = { palette: colors, headingLevel: 3 };
 
   return <View style={styles.form}>
-    <View style={styles.section}>
-      <View style={styles.sectionHeading}>
-        <Text role="heading" aria-level={3} style={[styles.sectionTitle, { color: colors.text }]}>{copy.cardActions}</Text>
-        <Text style={[styles.help, { color: colors.textMuted }]}>{copy.cardActionsHelp}</Text>
-      </View>
-      <SelectField
-        id="cards-touch-actions"
-        label={copy.hoverActions}
-        options={[
-          { value: 'off', label: 'Show actions on touch devices' },
-          { value: 'on', label: 'Hide actions on touch devices' },
-        ]}
-        value={touchActions ? 'on' : 'off'}
-        disabled={disabled}
-        palette={colors}
-        onChange={event => update(saved, event.target.value === 'on')}
-      />
-    </View>
-
-    <View style={styles.section}>
-      <View style={styles.sectionHeading}>
-        <Text role="heading" aria-level={3} style={[styles.sectionTitle, { color: colors.text }]}>{copy.mediaCards}</Text>
-        <Text style={[styles.help, { color: colors.textMuted }]}>Choose how cards look for each media type. Add properties below; up to three can share a line.</Text>
-      </View>
-      <SelectField
-        id="cards-media-type"
-        label={copy.mediaType}
-        options={typeOptions}
-        value={currentType}
-        disabled={disabled}
-        palette={colors}
-        onChange={event => setCurrentType(event.target.value)}
-      />
-      <View style={styles.toolbarRow}>
-        <View style={styles.toolbarField}>
-          <SelectField
-            id="cards-copy"
-            label={copy.copyFrom}
-            placeholder={copy.chooseType}
-            options={copySources().map(entry => ({ value: entry.id, label: entry.label }))}
-            value=""
-            disabled={disabled}
-            palette={colors}
-            onChange={event => copyFrom(event.target.value)}
-          />
-        </View>
-        <View style={styles.toolbarField}>
-          <SelectField
-            id="cards-actions"
-            label={copy.settingsActions}
-            placeholder={copy.chooseAction}
-            options={actionOptions}
-            value=""
-            disabled={disabled}
-            palette={colors}
-            onChange={event => {
-              const action = event.target.value;
-              if (action === 'reset') resetType();
-              else if (action === 'defaults') useDefaults();
-              else if (action) setAllLinesMode(action);
-            }}
-          />
-        </View>
-      </View>
-
-      <View style={[styles.preview, { borderColor: colors.border, backgroundColor: colors.background }]}>
-        <Text style={[styles.label, { color: colors.textMuted }]}>{copy.preview}</Text>
-        {renderPreview ? renderPreview({ type: currentType, saved }) : <View style={[styles.previewCard, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-          <View style={[styles.previewPoster, { backgroundColor: colors.surfaceStrong }]}>
-            <Text style={[styles.previewPosterText, { color: colors.textMuted }]}>Floppy</Text>
-          </View>
-          <Text
-            numberOfLines={profile.options?.title?.lines === 'all' ? undefined : Number(profile.options?.title?.lines || 1)}
-            style={[styles.previewTitle, { color: colors.text }]}>
-            {copy.sampleTitle}
-          </Text>
-          {profile.options?.rating?.show === false ? null : <Text style={[styles.previewRating, { color: colors.warning }]}>★★★★☆</Text>}
-          {profile.lines.map((line, index) => <Text key={`preview-${index}`} style={[styles.previewLine, { color: line.display === 'dormant' ? colors.textSecondary : colors.textMuted }]}>
-            {line.display === 'dormant' ? '' : '⋯ '}{line.fields.map(fieldLabel).join(' · ')}
-          </Text>)}
-        </View>}
-      </View>
-
-      <View style={styles.optionGrid}>
-        <View style={styles.optionCell}>
-          <SelectField
-            id="cards-rating-show"
-            label={copy.ratingDisplay}
-            options={[{ value: 'show', label: copy.showRating }, { value: 'hide', label: copy.hideRating }]}
-            value={profile.options?.rating?.show === false ? 'hide' : 'show'}
-            disabled={disabled}
-            palette={colors}
-            onChange={event => setOption('rating', 'show', event.target.value === 'show')}
-          />
-        </View>
-        <View style={styles.optionCell}>
-          <SelectField
-            id="cards-rating-zero"
-            label={copy.zeroRatings}
-            options={[{ value: 'show', label: copy.showZeros }, { value: 'hide', label: copy.hideZeros }]}
-            value={profile.options?.rating?.hide_zero ? 'hide' : 'show'}
-            disabled={disabled || profile.options?.rating?.show === false}
-            palette={colors}
-            onChange={event => setOption('rating', 'hide_zero', event.target.value === 'hide')}
-          />
-        </View>
-        <View style={styles.optionCell}>
-          <SelectField
-            id="cards-title-overflow"
-            label={copy.titleOverflow}
-            options={[
-              { value: 'ellipsis', label: copy.ellipsis },
-              { value: 'wrap', label: copy.wrap },
-              { value: 'clip', label: copy.clip },
-            ]}
-            value={profile.options?.title?.overflow || 'ellipsis'}
-            disabled={disabled}
-            palette={colors}
-            onChange={event => setOption('title', 'overflow', event.target.value)}
-          />
-        </View>
-        <View style={styles.optionCell}>
-          <SelectField
-            id="cards-title-lines"
-            label={copy.titleLines}
-            options={titleLineOptions}
-            value={String(profile.options?.title?.lines || 1)}
-            disabled={disabled}
-            palette={colors}
-            onChange={event => setTitleLines('lines', event.target.value)}
-          />
-        </View>
-        <View style={styles.optionCell}>
-          <SelectField
-            id="cards-title-hover"
-            label={copy.titleHover}
-            options={[{ value: 'bleed', label: copy.expandTitle }, { value: 'stay', label: copy.keepTitle }]}
-            value={profile.options?.title?.hover || 'bleed'}
-            disabled={disabled}
-            palette={colors}
-            onChange={event => setTitleHover(event.target.value)}
-          />
-        </View>
-        {profile.options?.title?.hover === 'bleed' ? <View style={styles.optionCell}>
-          <SelectField
-            id="cards-title-hover-lines"
-            label={copy.titleHoverLines}
-            options={hoverLineOptions}
-            value={String(profile.options?.title?.hover_lines || 3)}
-            disabled={disabled}
-            palette={colors}
-            onChange={event => setTitleLines('hover_lines', event.target.value)}
-          />
-        </View> : null}
-      </View>
-
-      {localErrors.lines ? <Text accessibilityRole="alert" style={[styles.help, { color: colors.danger }]}>{localErrors.lines}</Text> : null}
-
-      {addOptions.length ? <SelectField
-        id="cards-add-line"
-        label={copy.addLine}
-        placeholder={copy.chooseProperty}
-        options={addOptions}
-        value=""
-        disabled={disabled}
-        palette={colors}
-        onChange={event => addField(event.target.value)}
-      /> : null}
-
-      {extras.length ? <View style={styles.extras}>
-        <Text style={[styles.label, { color: colors.textMuted }]}>{copy.unmatched}</Text>
-        <View style={styles.chipRow}>
-          {extras.map(field => <Pressable
-            key={field.id}
-            accessibilityRole="button"
-            accessibilityLabel={`${copy.remove}: ${field.label}`}
-            onPress={() => setUnmatched(current => ({ ...current, [currentType]: (current[currentType] || []).filter(item => item.id !== field.id) }))}
-            style={({ pressed }) => [styles.chip, { borderColor: colors.border, backgroundColor: colors.surface }, pressed && { backgroundColor: colors.surfaceStrong }]}>
-            <Text style={[styles.chipText, { color: colors.textSecondary }]}>{field.label} ×</Text>
-          </Pressable>)}
-        </View>
+    <View style={[styles.columns, narrow && styles.stacked]} onLayout={event => setNarrow(event.nativeEvent.layout.width < 540)}>
+      {renderPreview ? <View accessibilityLabel={copy.preview} style={styles.preview}>
+        {renderPreview({ type: currentType, saved, palette: colors, labels: copy })}
       </View> : null}
-
-      <View>
-        <Text style={[styles.label, { color: colors.textMuted }]}>{copy.onCard}</Text>
-        <View style={[styles.linesPanel, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-          {profile.lines.length === 0 ? <Text style={[styles.empty, { color: colors.textMuted }]}>{copy.noProperties}</Text> : null}
-          {profile.lines.map((line, lineIndex) => {
-            const lineAvailable = available.filter(field => !field.unmatched && field.id !== 'progress' && !line.fields.includes(field.id) && !line.fields.includes('progress') && line.fields.length < 3);
-            return <View key={`line-${lineIndex}`} style={[styles.line, { borderColor: colors.border, backgroundColor: colors.background }]}>
-              <View style={styles.lineHeader}>
-                <Text style={[styles.lineTitle, { color: colors.text }]}>{`Line ${lineIndex + 1}`}</Text>
-                <View style={styles.moveRow}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${copy.moveLineUp} ${lineIndex + 1}`}
-                    disabled={disabled || lineIndex === 0}
-                    onPress={() => reorderLine(lineIndex, -1)}
-                    style={({ pressed }) => [styles.moveButton, { borderColor: colors.border }, pressed && { backgroundColor: colors.surfaceStrong }]}>
-                    <Text style={[styles.moveText, { color: colors.textMuted }]}>↑</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${copy.moveLineDown} ${lineIndex + 1}`}
-                    disabled={disabled || lineIndex === profile.lines.length - 1}
-                    onPress={() => reorderLine(lineIndex, 1)}
-                    style={({ pressed }) => [styles.moveButton, { borderColor: colors.border }, pressed && { backgroundColor: colors.surfaceStrong }]}>
-                    <Text style={[styles.moveText, { color: colors.textMuted }]}>↓</Text>
-                  </Pressable>
-                </View>
-              </View>
-              <View style={styles.chipRow}>
-                {line.fields.map((fieldId, fieldIndex) => <View key={fieldId} style={[styles.fieldChip, { borderColor: colors.border, backgroundColor: colors.surfaceStrong }]}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${copy.moveFieldLeft}: ${fieldLabel(fieldId)}`}
-                    disabled={disabled || fieldIndex === 0}
-                    onPress={() => moveField(lineIndex, fieldId, -1)}
-                    style={styles.fieldArrow}>
-                    <Text style={[styles.fieldArrowText, { color: colors.textMuted }]}>‹</Text>
-                  </Pressable>
-                  <Text style={[styles.fieldChipText, { color: colors.text }]}>{fieldLabel(fieldId)}</Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${copy.moveFieldRight}: ${fieldLabel(fieldId)}`}
-                    disabled={disabled || fieldIndex === line.fields.length - 1}
-                    onPress={() => moveField(lineIndex, fieldId, 1)}
-                    style={styles.fieldArrow}>
-                    <Text style={[styles.fieldArrowText, { color: colors.textMuted }]}>›</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${copy.remove}: ${fieldLabel(fieldId)}`}
-                    disabled={disabled}
-                    onPress={() => removeField(lineIndex, fieldId)}
-                    style={styles.fieldRemove}>
-                    <Text style={[styles.fieldRemoveText, { color: colors.textSecondary }]}>×</Text>
-                  </Pressable>
-                </View>)}
-              </View>
-              <SelectField
-                id={`cards-line-${lineIndex}-display`}
-                label={copy.lineVisibility}
-                options={lineOptions}
-                value={line.display || 'hover'}
-                disabled={disabled}
-                palette={colors}
-                onChange={event => setLineMode(lineIndex, event.target.value)}
-              />
-              {lineAvailable.length ? <SelectField
-                id={`cards-line-${lineIndex}-add`}
-                label={copy.addToLine}
-                placeholder={copy.chooseProperty}
-                options={lineAvailable.map(field => ({ value: field.id, label: field.label }))}
-                value=""
-                disabled={disabled}
-                palette={colors}
-                onChange={event => addField(event.target.value, lineIndex)}
-              /> : null}
-            </View>;
-          })}
-        </View>
+      <View style={[styles.settings, narrow && styles.settingsStacked]}>
+        <RowGroup {...group}>
+          <GroupedSelectRow key="type" {...select} label={copy.mediaType} value={currentType}
+            options={catalog.map(entry => choice(entry.id, entry.label))}
+            onChange={event => { showType(event.target.value); onTypeChange?.(event.target.value); }} />
+          <GroupedSelectRow key="copy" {...select} label={copy.copyFrom} placeholder={copy.choose} value=""
+            options={copySources().map(entry => choice(entry.id, entry.label))}
+            onChange={event => copyFrom(event.target.value)} />
+        </RowGroup>
+        <RowGroup {...group} title={copy.lines} note={profile.lines.length > 1 ? copy.linesHelp : profile.lines.length ? copy.lineHelp : undefined}>
+          {profile.lines.length > 1 ? <GroupedSelectRow key="all" {...select} label={copy.allLinesShow}
+            value={modes.size > 1 ? 'mixed' : [...modes][0]}
+            options={[...(modes.size > 1 ? [choice('mixed', copy.mixed)] : []), choice('dormant', copy.always), choice('hover', copy.onHover)]}
+            onChange={event => { if (event.target.value !== 'mixed') setAllLinesMode(event.target.value); }} /> : null}
+          {profile.lines.length ? <View key="lines">
+            <ReorderList items={profile.lines} keyForItem={line => line.fields.join()} labelForItem={line => line.fields.map(fieldLabel).join(' · ')}
+              icon={profile.lines.length > 1 ? actionIcons.grip : null} palette={colors} gap={0} disabled={disabled} onMove={reorderLine}
+              renderItem={(line, index, handle) => <View>
+                {index ? <RowDivider palette={colors} /> : null}
+                <LineRow line={line} handle={handle} open={openLine === index} copy={copy} colors={colors} disabled={disabled}
+                  renderPicker={renderPicker} fieldLabel={fieldLabel}
+                  addOptions={line.fields.length < 3 && !line.fields.includes('progress') ? lineFields : []}
+                  onToggle={() => setOpenLine(openLine === index ? null : index)}
+                  onMode={mode => setLineMode(index, mode)} onAdd={fieldId => addField(fieldId, index)}
+                  onRemove={fieldId => removeField(index, fieldId)} onMoveField={(from, to) => moveField(index, from, to)} />
+              </View>} />
+          </View> : <GroupedRow key="none" label={copy.noLines} palette={colors} />}
+          {available.length ? <GroupedSelectRow key="add" {...select} label={copy.addLine} placeholder={copy.choose} value=""
+            options={available} onChange={event => addField(event.target.value)} /> : null}
+        </RowGroup>
+        {extras.length ? <GroupNote palette={colors}>{`${copy.unmatched}: ${extras.map(field => field.label).join(', ')}`}</GroupNote> : null}
+        {localErrors.lines ? <GroupNote tone="danger" palette={colors}>{localErrors.lines}</GroupNote> : null}
       </View>
     </View>
 
-    {copy.footnote ? <Text style={[styles.footnote, { color: colors.textMuted }]}>{copy.footnote}</Text> : null}
+    <GroupColumns>
+      <RowGroup {...group} title={copy.titleGroup}>
+        <GroupedSelectRow key="overflow" {...select} label={copy.overflow} value={title.overflow}
+          options={[choice('ellipsis', copy.ellipsis), choice('wrap', copy.wrap), choice('clip', copy.clip)]}
+          onChange={event => setOption('title', 'overflow', event.target.value)} />
+        <GroupedSelectRow key="length" {...select} label={copy.length} value={String(title.lines)} options={lengths}
+          onChange={event => setTitleLines('lines', event.target.value)} />
+        <GroupedSelectRow key="hover" {...select} label={copy.hover} value={title.hover}
+          options={[choice('bleed', copy.expandTitle), choice('stay', copy.keepTitle)]}
+          onChange={event => setTitleHover(event.target.value)} />
+        {title.hover === 'bleed' ? <GroupedSelectRow key="hoverLength" {...select} label={copy.hoverLength} value={String(title.hover_lines)}
+          options={lengths.filter(option => titleLineVisible(option.value))}
+          onChange={event => setTitleLines('hover_lines', event.target.value)} /> : null}
+      </RowGroup>
+      <View style={styles.stack}>
+        {rated ? <RowGroup {...group} title={copy.rating}>
+          <GroupedSwitchRow key="show" label={copy.showRating} value={rating.show !== false} disabled={disabled} palette={colors}
+            onValueChange={value => setOption('rating', 'show', value)} />
+          <GroupedSwitchRow key="zero" label={copy.showZeros} value={rating.show !== false && !rating.hide_zero}
+            disabled={disabled || rating.show === false} palette={colors}
+            onValueChange={value => setOption('rating', 'hide_zero', !value)} />
+        </RowGroup> : null}
+        <RowGroup key="reset" {...group} title={copy.reset}>
+          <GroupedRow key="defaults" label={copy.useDefaults} tone="accent" disabled={disabled} palette={colors} onPress={useDefaults} />
+          <GroupedRow key="remove" label={copy.removeLines} tone="danger" disabled={disabled || !profile.lines.length} palette={colors}
+            onPress={removeLines} />
+        </RowGroup>
+      </View>
+    </GroupColumns>
+    <RowGroup key="every" {...group} title={copy.everyType}>
+      <GroupedSwitchRow key="touch" label={copy.touchActions} help={copy.touchActionsHelp} value={!touchActions} disabled={disabled}
+        palette={colors} onValueChange={value => update(saved, !value)} />
+      {preferencesLink ? <GroupedRow key="preferences" label={copy.preferences} chevron palette={colors} {...preferencesLink} /> : null}
+    </RowGroup>
 
-    <FormSaveBar
-      dirty={dirty}
-      saving={saving}
-      disabled={disabled}
-      error={localError}
-      onSave={save}
-      saveLabel={copy.save}
-      labels={copy}
-      palette={colors}
-    />
+    <SaveBar dirty={dirty} saving={saving} disabled={disabled} error={localError} onSave={save}
+      saveLabel={copy.save} labels={copy} palette={colors} />
   </View>;
 }
 
 const styles = StyleSheet.create({
-  form: { gap: 20 },
-  section: { gap: 12 },
-  sectionHeading: { gap: 2 },
-  sectionTitle: { fontSize: 15, fontWeight: '700' },
-  help: { fontSize: 12, lineHeight: 17 },
-  label: { fontSize: 12, fontWeight: '600' },
-  toolbarRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  toolbarField: { flexGrow: 1, flexBasis: 180, minWidth: 0 },
-  optionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  optionCell: { flexGrow: 1, flexBasis: 150, minWidth: 0 },
-  footnote: { fontSize: 12, lineHeight: 17 },
-  preview: { gap: 8, borderWidth: 1, borderRadius: 10, padding: 12 },
-  previewCard: { alignSelf: 'center', width: 160, gap: 5, borderWidth: 1, borderRadius: 10, padding: 8 },
-  previewPoster: { width: '100%', aspectRatio: 2 / 3, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
-  previewPosterText: { fontSize: 12, fontWeight: '600' },
-  previewTitle: { fontSize: 13, fontWeight: '700' },
-  previewRating: { fontSize: 12 },
-  previewLine: { fontSize: 11, lineHeight: 15 },
-  extras: { gap: 6 },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 },
-  chipText: { fontSize: 12 },
-  linesPanel: { gap: 8, borderWidth: 1, borderRadius: 10, padding: 10 },
-  empty: { fontSize: 12, paddingVertical: 8, textAlign: 'center' },
-  line: { gap: 8, borderWidth: 1, borderRadius: 8, padding: 8 },
-  lineHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  lineTitle: { fontSize: 12, fontWeight: '600' },
-  moveRow: { flexDirection: 'row', gap: 6 },
-  moveButton: { width: 30, height: 28, borderWidth: 1, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
-  moveText: { fontSize: 13, fontWeight: '700' },
-  fieldChip: { flexDirection: 'row', alignItems: 'center', gap: 2, borderWidth: 1, borderRadius: 6, paddingHorizontal: 4, paddingVertical: 3 },
-  fieldChipText: { fontSize: 12 },
-  fieldArrow: { paddingHorizontal: 2 },
-  fieldArrowText: { fontSize: 13, fontWeight: '700' },
-  fieldRemove: { paddingHorizontal: 3 },
-  fieldRemoveText: { fontSize: 13, fontWeight: '700' },
+  form: { gap: 24, minWidth: 0, width: '100%', maxWidth: 960 },
+  // The preview sits beside the rows while both fit, and above them on a phone.
+  columns: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 24 },
+  // Native does not wrap a growing column, so the measured width stacks them on every platform.
+  stacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'center' },
+  settingsStacked: { flexGrow: 0, flexBasis: 'auto', width: '100%' },
+  preview: { width: 176 },
+  settings: { flexGrow: 1, flexShrink: 1, flexBasis: 340, minWidth: 0, maxWidth: 720, gap: 24 },
+  stack: { gap: 24 },
+  lineRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  lineBody: { flex: 1, minWidth: 0 },
+  lineEnd: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
+  lineMode: { fontSize: 15 },
+  turned: { transform: [{ rotate: '180deg' }] },
+  lineControls: { paddingLeft: 26 },
 });

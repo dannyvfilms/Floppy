@@ -1,4 +1,5 @@
 import { theme } from './theme';
+import { darkTokens } from './themeTokens';
 
 // Names a component uses for a theme colour.
 const aliases = {
@@ -23,3 +24,6 @@ export function themePalette(names, own = {}) {
   });
   return Object.defineProperties(palette, Object.getOwnPropertyDescriptors(own));
 }
+
+/** Text over darkened artwork: the dark theme's text in every theme, because the artwork behind it stays dark. */
+export const onArtwork = { text: darkTokens.text, textSecondary: darkTokens.textSecondary, textMuted: darkTokens.textSecondary };

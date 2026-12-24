@@ -993,6 +993,10 @@ The `people_cast` web adapter supplies the episode route's provider to its legac
 - `src/templates/app/components/game_lengths_section.html`
 - `src/templates/app/components/person_card_inline.html` (pre-mount fallback for the cast/crew `PeopleView` rail on media detail and episode pages; links come from `_people_cast_props`, #1953)
 - `src/templates/app/components/person_filmography_card.html`
+- `frontend/ui/useCreditAge.js`
+- `frontend/ui/useCreditAge.web.js`
+- `frontend/ui/creditAgeLoader.js`
+- Age at a credit (#1908): `src/app/credit_ages.py`, `src/app/detail_builders.py`, `src/users/card_metadata.py`, `frontend/ui/cardModels.js`
 - `src/templates/app/components/person_filmography_fragment.html`
 - `src/templates/app/components/person_credit_cards.html` (one page of a person credit grid; the last card loads the next page on scroll, prompt 49-A)
 - `src/templates/app/components/person_hero.html` (person hero island and its fallback, shared by the page and the talent fill-in)
@@ -1263,11 +1267,12 @@ Status: `Partial / coexisting`
 
 ## SET-CARDS
 
-Status: `Partial / coexisting`
+Status: `Web Migrated`
 
-- `src/templates/users/cards.html`
-- `src/templates/users/cards_preview.html`
-- `frontend/pages/SettingsCardsView.jsx`, `frontend/settings/CardsEditor.jsx`, `expo/app/surfaces/CardsSettingsSlot.jsx`, `expo/app/data/settingsTransport.js` (native touch action setting uses the account preference API; per-type native profiles remain local demo state)
+- `src/templates/users/cards.html`: island root, props and the form it posts
+- `frontend/settings/mountCards.jsx`: browser adapter (theme colours, preview request, address per type, form post)
+- `frontend/pages/SettingsCardsView.jsx`, `frontend/settings/CardsEditor.jsx`, `frontend/settings/CardPreview.jsx`: shared page, web and native
+- `expo/app/surfaces/CardsSettingsSlot.jsx`, `expo/app/data/settingsTransport.js`: native adapter (`/api/v1/user/cards/`)
 
 ## SET-HOME
 

@@ -280,7 +280,12 @@ def _subtitle_lines(ctx, media_type):
                 "clamp": True,
                 "dormant": bool(line.get("dormant")),
                 "parts": [
-                    {"text": part["text"], **({"score": True} if part.get("score") else {})}
+                    {
+                        "text": part["text"],
+                        **({"score": True} if part.get("score") else {}),
+                        # The role shortens before the age does.
+                        **({"keep": True} if part.get("age") else {}),
+                    }
                     for part in line["parts"]
                 ],
             }

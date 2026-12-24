@@ -1,5 +1,6 @@
 """Server-owned content slots for the incremental React settings-card pilot."""
 
+from urllib.parse import urlencode
 from uuid import uuid4
 
 from django import template
@@ -1058,7 +1059,12 @@ def _people_cast_props(context, row, source, collapse_key):
     # The release person card followed the user's card settings: which lines
     # show, and whether they wait for hover or stay visible at rest.
     user = context.get("user") or getattr(context.get("request"), "user", None)
-    profile_lines = resolve_profile(user, "person").get("lines") or []
+    profile = resolve_profile(user, "person")
+    profile_lines = profile.get("lines") or []
+    # The age lookup is for signed-in viewers; public pages have no route to it.
+    age_enabled = (
+        bool(getattr(user, "is_authenticated", False)) and "event_age" in profile["fields"]
+    )
     subtitle_always = subtitle_display(user, "person") == DISPLAY_ALWAYS and not any(
         line.get("display") == DISPLAY_HOVER for line in profile_lines
     )
@@ -1070,6 +1076,7 @@ def _people_cast_props(context, row, source, collapse_key):
         role = person.get("role") or ""
         department = person.get("department") or ""
         href = ""
+        age_url = ""
         if person_id and source:
             href = reverse(
                 "person_detail",
@@ -1079,19 +1086,36 @@ def _people_cast_props(context, row, source, collapse_key):
                     "name": slug_value(name),
                 },
             )
+            if age_enabled:
+                age_url = reverse(
+                    "person_credit_facts",
+                    kwargs={"source": source, "person_id": person_id},
+                )
+                if row.get("credit_event_date"):
+                    age_url += "?" + urlencode({"event_date": row["credit_event_date"]})
         items.append({
             "id": f"{source}:{person_id}" if person_id else name,
             "name": name,
             "subtitle": role,
             "lines": [department] if department and department != role else [],
             "cardLines": [
-                {"text": line["text"], "dormant": bool(line.get("dormant"))}
-                for line in card_lines(user, "person", person, None)
+                {
+                    # The card fills an `age` part once it has asked for it.
+                    "parts": [
+                        {"age": True} if part.get("age") else {"text": part["text"]}
+                        for part in line["parts"]
+                    ],
+                    "dormant": bool(line.get("dormant")),
+                }
+                for line in card_lines(
+                    user, "person", person, None, age_slot=bool(age_url)
+                )
             ],
             "subtitleAlways": subtitle_always,
             "imageUrl": image_url(person.get("image") or settings.IMG_NONE),
             "imageFallback": image_url(settings.IMG_NONE),
             "personId": str(person_id) if person_id else "",
+            "ageUrl": age_url,
             "source": source or "",
             "slug": slug_value(name),
             "href": href,

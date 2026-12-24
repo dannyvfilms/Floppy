@@ -35,6 +35,32 @@ class CardMetadataTests(SimpleTestCase):
         self.assertEqual(profile["display"], "hover")
         self.assertFalse(profile["options"]["rating"]["hide_zero"])
 
+    def test_person_cards_show_role_and_age_by_default(self):
+        """The role and the age share one line that shows without a hover."""
+        from users.card_metadata import PERSON
+
+        self.assertEqual(
+            default_profile(PERSON)["lines"],
+            [{"fields": ["role", "event_age"], "display": "dormant"}],
+        )
+
+    def test_earlier_person_settings_gain_the_age_until_it_is_removed(self):
+        """Settings saved before the age existed show it; a later removal sticks."""
+        from types import SimpleNamespace
+
+        from users.card_metadata import PERSON, resolve_profile
+
+        earlier = SimpleNamespace(card_metadata={"types": {PERSON: {"fields": ["role"]}}})
+        self.assertEqual(
+            resolve_profile(earlier, PERSON)["lines"],
+            [{"fields": ["role", "event_age"], "display": "dormant"}],
+        )
+
+        removed = SimpleNamespace(
+            card_metadata=parse_card_metadata({"types": {PERSON: {"fields": ["role"]}}})
+        )
+        self.assertEqual(resolve_profile(removed, PERSON)["fields"], ["role"])
+
     def test_parser_drops_unknown_fields(self):
         """A stale field id cannot land in the stored profile."""
         parsed = parse_card_metadata(

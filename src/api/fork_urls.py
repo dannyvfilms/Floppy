@@ -883,6 +883,11 @@ urlpatterns = [
         name="api_person",
     ),
     re_path(
+        r"^people/(?P<source>[^/]+)/(?P<person_id>[^/]+)/credit-age/?$",
+        fork_views_people.PersonCreditAgeView.as_view(),
+        name="api_person_credit_age",
+    ),
+    re_path(
         r"^people/(?P<source>[^/]+)/(?P<person_id>[^/]+)/favorite/?$",
         fork_views_people.PersonFavoriteView.as_view(),
         name="api_person_favorite",

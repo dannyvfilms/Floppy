@@ -2231,23 +2231,42 @@
         }
       }
     },
-    "frontend/settings/CardsEditor.jsx": {
+    "frontend/settings/CardPreview.jsx": {
+      "components": [
+        "CardPreview"
+      ],
+      "register": "SET-CARDS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Django page in Chromium at 1280 and 390, light and dark: opened a line, added a property, reordered by drag and by keyboard, copied from another type, changed type and went Back, reset to defaults, and checked the posted form (2026-12-24)."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16, Expo Go, signed in to a local server: page inspected at every scroll position, a line opened, a line reordered by drag, type changed with the system picker (2026-12-24)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run: no Android device was available for this revision."
+        }
+      }
+    },    "frontend/settings/CardsEditor.jsx": {
       "components": [
         "CardsEditor"
       ],
       "register": "SET-CARDS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "The browser cards page remains Django/Alpine-owned; the native editor's touch-action dirty baseline is updated. Browser runtime was not checked."
+          "status": "verified",
+          "evidence": "Django page in Chromium at 1280 and 390, light and dark: opened a line, added a property, reordered by drag and by keyboard, copied from another type, changed type and went Back, reset to defaults, and checked the posted form (2026-12-24)."
         },
         "ios": {
           "status": "verified",
-          "evidence": "Device Hub iOS 27.2 / Expo Go rendered Settings > Media Cards and both touch-action choices. The proof session had no server account, so preference load/save, save-error display and touch-action persistence were not exercised there; transport tests cover preference load/save and failure propagation."
+          "evidence": "iPhone 16, Expo Go, signed in to a local server: page inspected at every scroll position, a line opened, a line reordered by drag, type changed with the system picker (2026-12-24)."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Expo export compiles the native editor; transport tests cover preference load, save and failure propagation. Touch-action dirty state and Android settings interaction were not exercised for this revision."
+          "evidence": "Not run: no Android device was available for this revision."
         }
       }
     },
@@ -4026,16 +4045,16 @@
       "register": "SET-CARDS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "This revision passes the saved touch-action baseline into CardsEditor; the browser cards page remains server-owned and was not runtime-checked."
+          "status": "verified",
+          "evidence": "Django page in Chromium at 1280 and 390, light and dark: opened a line, added a property, reordered by drag and by keyboard, copied from another type, changed type and went Back, reset to defaults, and checked the posted form (2026-12-24)."
         },
         "ios": {
           "status": "verified",
-          "evidence": "Device Hub iOS 27.2 / Expo Go opened the native Media Cards settings screen and rendered both touch-action choices. The proof session had no server account, so server preference load/save and save-error handling were not exercised there; transport tests cover these paths."
+          "evidence": "iPhone 16, Expo Go, signed in to a local server: page inspected at every scroll position, a line opened, a line reordered by drag, type changed with the system picker (2026-12-24)."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Expo export compiles the settings view and CardsEditor; Android settings interaction was not exercised for this revision."
+          "evidence": "Not run: no Android device was available for this revision."
         }
       }
     },
@@ -5163,6 +5182,48 @@
   },
   "legacy": {},
   "logic": {
+    "frontend/ui/useCreditAge.js": {
+      "components": [
+        "useCreditAge"
+      ],
+      "register": "PEOPLE",
+      "purpose": "Native cast cards ask for their age label on mount; the rail mounts only nearby cards.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Cast, crew and filmography age lines rendered in Chromium (#1908)."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16 simulator, 2026-12-24: cast and crew cards on a movie page showed their age lines (#2614)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No Android run for #1908."
+        }
+      }
+    },
+    "frontend/ui/creditAgeLoader.js": {
+      "components": [
+        "loadCreditAge"
+      ],
+      "register": "PEOPLE",
+      "purpose": "One age-label request per card address, shared by web and native cast cards.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Cast, crew and filmography age lines rendered in Chromium (#1908)."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16 simulator, 2026-12-24: cast and crew cards on a movie page showed their age lines (#2614)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No Android run for #1908."
+        }
+      }
+    },
     "frontend/ui/poller.mjs": {
       "components": [
         "createPoller",
@@ -8822,6 +8883,10 @@
     }
   },
   "web_adapters": {
+    "frontend/ui/useCreditAge.web.js": {
+      "register": "PEOPLE",
+      "purpose": "Web cast cards ask for their age label when they scroll near (IntersectionObserver)."
+    },
     "frontend/ui/livePoll.web.js": {
       "register": "LIVE-UPDATES",
       "purpose": "Runs the shared poller for Django templates marked data-live-poll by triggering their htmx request and repeating the server's change stamp. Web-only because native has no htmx; it uses usePoller directly."
@@ -8842,6 +8907,10 @@
     "frontend/ui/mountReviews.js": {
       "register": "REVIEWS",
       "purpose": "Django/browser integration for the review list and review page controls: theme tokens, sharing and in-place saving."
+    },
+    "frontend/settings/mountCards.jsx": {
+      "register": "SET-CARDS",
+      "purpose": "Browser adapter for the shared card layout editor: theme colours, the server-drawn preview card, one address per media type with Back support, and the Django form post that saves the page."
     },
     "frontend/settings/mountHomeScreen.jsx": {
       "register": "SET-HOME",

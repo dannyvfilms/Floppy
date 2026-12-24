@@ -17,7 +17,7 @@ async function load(platform) {
   });
   return import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
 }
-const { setTheme, theme, themePalette } = await load('native');
+const { setTheme, theme, themePalette, onArtwork } = await load('native');
 const { theme: webTheme } = await load('web');
 
 test('the apps and the shared components read one set of dark colours', () => {
@@ -42,6 +42,13 @@ test('a palette follows the theme and keeps what is its own', () => {
   assert.equal({ ...palette }.text, tokens.text, 'a new theme reaches a palette made before it');
   setTheme(() => darkTokens);
   assert.throws(() => themePalette(['nope']), /Unknown theme colour/);
+});
+
+test('text over artwork stays light in the light theme', () => {
+  setTheme(() => resolveTheme({ theme: 'light' }).tokens);
+  assert.equal(onArtwork.text, darkTokens.text);
+  assert.equal(onArtwork.textMuted, darkTokens.textSecondary);
+  setTheme(() => darkTokens);
 });
 
 test('text on an accent fill is the colour that goes with that fill', () => {
