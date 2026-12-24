@@ -119,7 +119,7 @@ class PersonDetailCreditCardBrowserTests(SerialStaticLiveServerTestCase):
         person_url = f"{self.live_server_url}{reverse('person_detail', kwargs={'source': Sources.TMDB.value, 'person_id': '123', 'name': 'jane-star'})}"
         age_url = (
             f"{reverse('person_credit_facts', kwargs={'source': Sources.TMDB.value, 'person_id': '123'})}"
-            "?event_date=1994-05-11&media_type=movie"
+            "?event_date=1994-05-11"
         )
         props = {
             "kind": "cast",
@@ -128,7 +128,10 @@ class PersonDetailCreditCardBrowserTests(SerialStaticLiveServerTestCase):
                 "id": "tmdb:123",
                 "name": "Jane Star",
                 "subtitle": "Rae of Light",
-                "cardLines": [{"text": "Rae of Light", "dormant": False}],
+                "cardLines": [{
+                    "parts": [{"text": "Rae of Light"}, {"age": True}],
+                    "dormant": True,
+                }],
                 "imageUrl": "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=",
                 "href": person_url,
                 "ageUrl": age_url,
