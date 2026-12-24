@@ -142,3 +142,26 @@ class JellyfinTemplateFieldsTests(TestCase):
             field = f'"{name}": "{{{{{name}}}}}"'
             self.assertIn(field, JELLYFIN_TEMPLATE)
             self.assertIn(field, fallback)
+
+    def test_both_copies_guard_the_season_and_episode_numbers(self):
+        """An episode deleted with its season has no season number: send null."""
+        import re
+        from pathlib import Path
+
+        from django.conf import settings
+
+        from users.provider_guides import JELLYFIN_TEMPLATE
+
+        html = (
+            Path(settings.BASE_DIR)
+            / "templates/users/providers/integrations/jellyfin.html"
+        ).read_text()
+        fallback = re.search(r"{% verbatim %}(.*){% endverbatim %}", html, re.DOTALL)
+        self.assertEqual(fallback.group(1), JELLYFIN_TEMPLATE)
+        for guarded in (
+            '"ParentIndexNumber": {{#if_exist SeasonNumber}}{{SeasonNumber}}'
+            "{{else}}null{{/if_exist}},",
+            '"IndexNumber": {{#if_exist EpisodeNumber}}{{EpisodeNumber}}'
+            "{{else}}null{{/if_exist}}\n",
+        ):
+            self.assertIn(guarded, JELLYFIN_TEMPLATE)

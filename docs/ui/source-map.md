@@ -95,6 +95,8 @@ Status: `Partial / coexisting`
 
 - `src/static/js/libraries/alpinejs-3.14.9.min.js`
 - `src/static/js/libraries/htmx-2.0.4.min.js`
+- `src/static/js/fold-text.js`
+- `frontend/ui/useSidebarEdge.web.js`
 - `src/static/js/safari-rail.js`
 - `src/templates/app/components/sidebar_navigation_items.html`
 - `src/templates/app/components/sidebar_pin_menu.html`
@@ -942,7 +944,8 @@ The artist relation and album grids are React islands over server-rendered fallb
 - `src/templates/app/components/artist_grid_items.html`
 - `src/templates/app/components/artist_relation_grid.html`
 - `src/templates/app/components/artist_relations_container.html`
-- `src/templates/app/components/detail_music_album.html` (renders the first 50 track rows; totals cover every track)
+- `src/templates/app/components/detail_music_album.html` (an album's own controls inside the shared action row)
+- `src/templates/app/components/detail_music_album_tracks.html` (the Tracks section of the shared details page for an album: the first 50 track rows; totals cover every track)
 - `src/templates/app/components/detail_music_album_track_rows.html` (one page of album track rows plus the scroll trigger that loads the next page from `music_album_track_rows`; links in later pages return to the album page)
 - `src/templates/app/components/music_repair_poll.html` (hidden poller on an artist, album or track page while its background repair runs; reloads the page when `music_repair_status` reports it finished, or follows a merge to the surviving album or artist)
 - `src/templates/app/components/detail_music_album_activity_subtitle.html`
@@ -959,6 +962,8 @@ The artist relation and album grids are React islands over server-rendered fallb
 - `frontend/ui/MusicParts.jsx` (shared ArtistPage, AlbumPage, TrackPage and ShowPage imported by MusicScreen. Expo MusicParts supplies row and editor adapters only.)
 - `frontend/ui/MusicRelationCard.jsx`
 - `frontend/ui/mountMusicAlbums.jsx`
+- `frontend/ui/mountListActionsMenu.jsx`
+- `frontend/ui/mountListItemPreview.jsx`
 - `frontend/ui/mountMusicRelations.jsx`
 
 ## PODCAST-EPISODES
@@ -1015,6 +1020,7 @@ Status: `Legacy`
 Status: `Partial / coexisting`. Web mounts `TvProviderSwitch` over the server form. The form remains the no-JavaScript fallback. Expo submits bulk moves from provider settings.
 
 - `frontend/ui/MetadataReview.jsx` owns `TvProviderSwitch` and `FloppyIdentityControls` (the Floppy ID and Metadata fields disclosures are the shared `DisclosureRow` card rows from `frontend/ui/GroupedRows.jsx`). The identity disclosure presents a permanent link, authorized record corrections, personal integration source records, retained relationships and edition-specific watches. Ambiguous provider bookmarks list the visible original records. A removed movie or episode shows the original title and the viewing account’s retained watches, with dates from the shared watch summary.
+- The Details and Collection sidebar cards (`DetailSecondary.jsx`, `mountDetailSidebarCard.jsx`) draw one-line rows with `GroupedRow singleLine`.
 - `frontend/ui/floppyIdentity.js` owns pure permanent-address parsing, Floppy action-path validation, metadata-field request building, edition choice formatting, and metadata field/provider label constants shared across `MetadataReview.jsx`, `TrackForm.jsx`, `MetadataFields.jsx`, `mountMetadataReview.jsx`, and Expo transports.
 - `frontend/ui/mountMetadataReview.jsx` posts Django's signed CSRF-protected forms (reusing `submitNativeForm` and `readThemePalette` from `frontend/providers/transport.web.js`), observes `document.documentElement` theme attribute changes via `MutationObserver` so live theme switches repaint mounted islands without reload, and opens provider-bookmark choices. The web provider-switch confirmation uses the resolved theme palette (`--color-accent`, `--color-warning-text`, `--color-error-text`, `--color-status-clean`) and shared `Button`, and submits the signed `switch_revision` from the Django view.
 - `expo/app/screens/DetailScreen.jsx` mounts the same identity controls only for archived records, which have no Track sheet; Expo Track sheets add them in the Metadata tab through `TrackIdentityFooter.jsx`. Actions dispatch through `expo/app/data/detailTransport.js`. `src/app/services/floppy_identity.py` supplies the server-authorized capabilities to both transports.
@@ -1082,7 +1088,7 @@ Status: `Legacy`
 
 ## STATISTICS
 
-The shared `StatisticsToolbar` renders a busy indicator from adapter-supplied refresh state. `date-range.js` polls the web status while work is pending, and Expo's Statistics screen polls the scoped refresh-status endpoint; the iOS system rail renders the same state in a toolbar view. Server fallbacks remain until their existing retirement conditions. Chromium and Android Expo Go verified the indicator; iOS runtime verification remains pending.
+The shared `StatisticsToolbar` renders a busy indicator from adapter-supplied refresh state. `date-range.js` polls the web status while work is pending, for this indicator only (it never starts the page's reload wait; Refresh and a never-built range do), and Expo's Statistics screen polls the scoped refresh-status endpoint; the iOS system rail renders the same state in a toolbar view. Server fallbacks remain until their existing retirement conditions. Chromium and Android Expo Go verified the indicator; iOS runtime verification remains pending.
 
 - `StatisticsMediaTypeOverview` is shared by web overview islands and the native Statistics screen; its stacked list panels constrain their width and truncate long titles. Server overview fragments remain fallbacks. Browser phone and desktop layouts and an iOS Expo Go preview were inspected; Android capture did not respond.
 - `frontend/ui/InsightFrame.jsx`, `frontend/ui/InsightFrame.native.jsx` and `frontend/ui/InsightFrame.web.jsx` frame a summary card that opens a sheet; only the web file draws the hover outline.
@@ -1171,6 +1177,7 @@ Native ListsPageView/ListCard hide metadata through an opt-in prop, and ListDeta
 - `src/templates/lists/components/list_toggle_refresh_handler.html`
 - `src/templates/lists/components/list_visibility_chips.html`
 - `src/templates/lists/components/list_actions.html`
+- `src/templates/lists/components/search_result_cards.html`
 - `src/templates/lists/components/list_actions_menu.html`
 - `src/templates/lists/components/list_information.html`
 - `src/templates/lists/components/list_information_trigger.html`
@@ -1846,7 +1853,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/TextField.jsx`
 - `frontend/ui/TierBoard.jsx`
 - `frontend/ui/ToggleChip.jsx`
-- `frontend/ui/ViewToggle.jsx`
+- `frontend/ui/ViewToggle.jsx` (each wide-screen icon passes its name as `IconButton` `hint`, shown on mouse hover)
 - `frontend/ui/TrackDialog.jsx`
 - `frontend/ui/TrackForm.jsx`
 - 2026-11-26 Track form score in tenths: `frontend/ui/TrackForm.jsx` (`ScoreRow`), `frontend/ui/mediaCardForms.js` (`scoreInputToStored`). 2026-12-12 (#2233): the non-grouped `NumberStepper` in the same file requests the decimal pad for fractional steps, and the coexisting `src/templates/app/create_entry.html` score input takes `step="0.1"`/`inputmode="decimal"`; consumers unchanged (Expo library table quick-track, desktop web form, manual create-entry page).
@@ -1904,6 +1911,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/mountDetailRelated.jsx`
 - `frontend/ui/mountDeviceApproval.jsx`
 - `frontend/ui/mountDeviceConnect.jsx`
+- `src/templates/app/components/view_toggle.html` (island host for the shared `ViewToggle` on manual lists, smart lists and Collection; plain layout links are the fallback)
 - `src/templates/app/components/filter_bar.html` (island host for the toolbar's Filters, Status and Sort dropdowns; props from `src/app/filter_bar.py`)
 - `frontend/ui/mountSettingsMenu.jsx`
 - `frontend/ui/mountHistoryFeed.jsx`
@@ -2128,6 +2136,8 @@ Statistics streak rankings: `frontend/ui/StatisticsInsights.jsx` (`Streak`, `Str
 - `expo/app/components/AdaptivePresentationSheet.jsx`: editor toolbar line geometry fixed (44 pt line, 20 pt top inset, regular `Button` primary).
 - `expo/app/components/AdaptivePresentationSheet.jsx`: Android editor layout (left title, footer text buttons).
 - 2026-12-22 `frontend/ui/controls/Navigation.jsx` (`ScrollRow`, `Tabs`): a row appears already at its selected item; only choosing another item animates. `frontend/settings/mountSettingsView.jsx` keeps the scroll positions of the page content it moves into the settings frame.
+- 2026-12-23 (#2468) `frontend/ui/sidebarWidth.mjs` (consumer `useSidebarEdge.web.js`), `frontend/ui/mountListActionsMenu.jsx` (web list menu rows), `frontend/ui/useSidebarEdge.web.js` (web-only; consumer `mountSidebar.jsx`), `frontend/ui/NumberPickerRow.jsx` and `IconButton.jsx` (hold to repeat), `frontend/ui/ArtworkPicker.jsx` (remove action; consumers: item covers, list covers), `expo/app/surfaces/CoverDialog.jsx` (Expo cover sheet; consumers `DetailFeatures.jsx`, `ListDetailScreen.jsx`), `frontend/ui/foldText.mjs` (accent and case folding for client filters).
+- 2026-12-23 (#2468) `frontend/ui/ArtworkPicker.jsx` (`CoverEditor`; consumers `mountListActionsMenu.jsx`, `CoverDialog.jsx`), `frontend/ui/MediaCardFormControls.jsx` (`Toast`; consumers `DiscoverScreen.jsx`, `ListDetailScreen.jsx`), `frontend/ui/mountListActionsMenu.jsx` (`list_form.html`), `frontend/ui/mountListItemPreview.jsx` (`add_item_preview_modal.html`, `recommend_preview_modal.html`), `expo/app/surfaces/ListMenu.jsx` and `expo/app/surfaces/ListMenu.ios.jsx` (consumer `ListDetailScreen.jsx`), `src/lists/editor.py` (props for the web windows).
 - 2026-12-23, Pocket Casts listening sittings (#2519): no component changed. History rows use the existing time-range line, and the provider copy now says listening is checked every 15 minutes (`users/provider_ui.py` view model for the shared provider page; `users/components/provider_import.html` server fallback, text only). Web and Expo read the same data; no carve-out. Follow-up: the History grid merges an episode's sittings for a day into one card (server projection), and History List rows (web `_history_feed_entry`, Expo `HistoryScreen` and `historyTransportCore`) show each sitting's time range and minutes (`HistoryRow` lets a podcast date line wrap to two lines, on web and Expo). Grid cards for sittings count "N sessions" (web card model and `history_card.html`, Expo captions); "plays" stays for completions. Web checked in Chromium; iOS and Android not yet run.
 - 2026-12-24 `frontend/settings/mountSettingsView.jsx` (every Settings page): the same adapter also brings a selected tab back into its row when the row scrolled while the frame was mounting (web only; browser verified, iOS and Android not affected and not checked).
 
@@ -2135,3 +2145,11 @@ Statistics streak rankings: `frontend/ui/StatisticsInsights.jsx` (`Streak`, `Str
 ## Toolbar system menu
 
 - `expo/app/surfaces/SystemToolbarMenu.js`, `expo/app/surfaces/SystemToolbarMenu.ios.js` (the menu `FilterBar` toolbar triggers open on iOS; `frontend/ui/FilterBar.jsx` takes it from `SystemMenuContext`, provided in `expo/App.js`).
+
+The Django detail page puts 24px below its Time card wrapper (#2600), so the
+next section no longer touches it. Web only: the Expo screen already spaces its
+sections. Verified on web at desktop and phone width.
+
+`mountDetailSidebarCard.jsx` spaces its cards with a class (#2600): a card that
+renders nothing takes no gap, and with the carousel Studios starts level with the
+right column, as the server-rendered headings did.

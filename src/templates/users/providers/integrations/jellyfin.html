@@ -79,8 +79,8 @@
     }{{#if_equals ItemType 'Episode'}},
     "SeriesName": "{{SeriesName}}",
     "SeriesId": "{{SeriesId}}",
-    "ParentIndexNumber": {{SeasonNumber}},
-    "IndexNumber": {{EpisodeNumber}}
+    "ParentIndexNumber": {{#if_exist SeasonNumber}}{{SeasonNumber}}{{else}}null{{/if_exist}},
+    "IndexNumber": {{#if_exist EpisodeNumber}}{{EpisodeNumber}}{{else}}null{{/if_exist}}
     {{/if_equals}}
   }
 }{% endverbatim %}</textarea>

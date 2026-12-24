@@ -86,7 +86,7 @@ function Card({ props }) {
     case 'collection':
       return <RowGroup palette={palette} variant="web">
         {props.payload.collection_rows.map(row => <GroupedRow key={row.key} icon={row.key === 'seasons' ? actionIcons.fourSquare : actionIcons.list}
-          label={row.label} value={row.value} palette={palette} />)}
+          label={row.label} value={row.value} palette={palette} singleLine />)}
       </RowGroup>;
     default:
       return null;
@@ -102,7 +102,7 @@ export function mountDetailSidebarCard(host, props) {
   hooks.forEach(name => wrapper.classList.remove(name));
   // The replaced headings carried the gap between sidebar cards (mt-6).
   const spaced = ['genres', 'studios', 'game_groups'].includes(props.kind);
-  if (spaced) host.style.marginTop = '1.5rem';
+  if (spaced) host.classList.add('detail-sidebar-card--spaced');
   const dispose = mountRoot(host, <Card props={props} />);
-  return () => { dispose(); hooks.forEach(name => wrapper.classList.add(name)); if (spaced) host.style.marginTop = ''; };
+  return () => { dispose(); hooks.forEach(name => wrapper.classList.add(name)); if (spaced) host.classList.remove('detail-sidebar-card--spaced'); };
 }
