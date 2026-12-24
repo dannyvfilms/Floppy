@@ -1,7 +1,6 @@
 """Credit ages on person pages and cast cards, on a phone."""
 
 import os
-from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
@@ -37,7 +36,7 @@ class PersonDetailCreditCardBrowserTests(SerialStaticLiveServerTestCase):
         self.user = get_user_model().objects.create_user(
             username="person-credit-touch",
             theme="system",
-            clickable_media_cards=False,
+            clickable_media_cards=True,  # one tap opens; the age shows without one
         )
         self.client.force_login(self.user)
         self.context = self.browser.new_context(
@@ -99,8 +98,6 @@ class PersonDetailCreditCardBrowserTests(SerialStaticLiveServerTestCase):
         for text in ("85 yo at release", "Died 2010"):
             expect(card.get_by_text(text, exact=True)).to_be_visible()
 
-        screenshot = Path(os.environ["TMPDIR"]) / "person-credit-filmography.png"
-        self.page.screenshot(path=screenshot, full_page=True)
         with self.page.expect_navigation():
             title_link.click(force=True)
         self.assertIn(destination, self.page.url)
@@ -169,7 +166,6 @@ class PersonDetailCreditCardBrowserTests(SerialStaticLiveServerTestCase):
         )
         self.assertEqual(persisted_person.death_date.isoformat(), "1993-03-31")
         self.assertIsNotNone(persisted_person.profile_dates_checked_at)
-        host.screenshot(path=Path(os.environ["TMPDIR"]) / "person-credit-cast-rail.png")
         with self.page.expect_navigation():
             card.get_by_role("link", name="Jane Star", exact=True).click()
         self.assertIn("/person/tmdb/123/jane-star", self.page.url)
