@@ -10,29 +10,20 @@ import { ProviderLogo } from './ProviderLogo';
 import { SelectField } from './SelectField';
 import { systemSeparatorColor } from './separatorColor';
 import { groupedVariant } from './groupedVariant';
+import { themePalette } from './themePalette';
 
 // Module constant: the platform never changes, and rows take no variant of their own.
 const ANDROID = groupedVariant() === 'android';
 
-const DEFAULT_PALETTE = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentContrast: '#ffffff',
-  danger: '#f87171',
-  success: '#34d399',
-  warning: '#fbbf24',
+const DEFAULT_PALETTE = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'accent',
+  'accentStrong', 'accentContrast:onAccentStrong', 'danger', 'success', 'warning',
+], {
   radius: 10,
   radiusSmall: 6,
   overlay: 'rgba(9, 9, 11, 0.72)',
   focusStyle: {},
-};
+});
 
 export function groupPalette(palette) {
   return { ...DEFAULT_PALETTE, ...(palette || {}) };

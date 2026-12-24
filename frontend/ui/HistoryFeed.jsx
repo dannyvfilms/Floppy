@@ -18,41 +18,22 @@ import { libraryGridLayout } from './mediaCardSizing';
 import { RatingStars } from './RatingStars';
 import { RefreshNotice } from './RefreshNotice';
 import { TrackDateRow } from './TrackDateRow';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentContrast: '#ffffff',
-  link: '#818cf8',
-  danger: '#ef4444',
-  warning: '#f59e0b',
-  success: '#10b981',
+const DEFAULT_PALETTE = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'accentContrast:onAccentStrong', 'link', 'danger', 'warning', 'success'
+], {
   radius: 8,
   radiusSmall: 6,
-  mediaCard: {
-    card: '#27272a',
-    text: '#fafafa',
-    textSecondary: '#d4d4d8',
-    textMuted: '#a1a1aa',
-    border: '#3f3f46',
-    link: '#818cf8',
-    star: '#facc15',
+  mediaCard: themePalette(['card', 'text', 'textSecondary', 'textMuted', 'border', 'link', 'star', 'placeholder'], {
     chipBackground: 'rgba(24, 24, 27, 0.92)',
     chipText: '#ffffff',
-    placeholder: '#3f3f46',
     progressTrack: 'rgba(24, 24, 27, 0.6)',
     progressFill: '#6366f1',
     progressPaused: 'rgba(99, 102, 241, 0.4)',
-  },
-};
+  }),
+});
 
 const DEFAULT_LABELS = {
   history: 'History',

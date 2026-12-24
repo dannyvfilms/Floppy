@@ -5,24 +5,14 @@ import { FilePicker } from '../ui/controls/FilePicker';
 import { Form, useForm } from '../ui/controls/Form';
 import { Chip } from '../settings/Chip';
 import { Explanation, GroupBody, GroupedSelectRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
+import { themePalette } from '../ui/themePalette';
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  link: '#818cf8',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  danger: '#ef4444',
-  success: '#10b981',
-  warning: '#f59e0b',
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'link', 'accent', 'accentStrong', 'danger', 'success', 'warning',
+], {
   radius: 6,
-};
+});
 
 const defaultLabels = {
   submit: 'Import',

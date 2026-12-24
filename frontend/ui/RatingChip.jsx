@@ -5,16 +5,14 @@ import { RatingStars } from './RatingStars';
 import { FavoriteButton, favoriteColor, favoriteLabel } from './FavoriteButton';
 import { IconButton } from './IconButton';
 import { actionIcons } from './actionIcons';
+import { themePalette } from './themePalette';
 
-const fallbackPalette = {
+const fallbackPalette = themePalette([
+  'muted', 'text', 'textSecondary', 'surface', 'border', 'textMuted', 'surfaceMuted', 'overlay', 'danger',
+], {
   lit: '#facc15',
   unlit: '#4b5563',
   cardUnlit: '#a1a1aa',
-  muted: '#a1a1aa',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  surface: '#27272a',
-  border: '#3f3f46',
   chipBackground: 'rgba(245, 158, 11, 0.07)',
   chipBorder: 'rgba(251, 191, 36, 0.18)',
   chipHoverBackground: 'rgba(245, 158, 11, 0.11)',
@@ -33,10 +31,6 @@ const fallbackPalette = {
   compactFontSize: 12,
   compactIconSize: 14,
   favorite: '#fb7185',
-  textMuted: '#a1a1aa',
-  surfaceMuted: '#3f3f46',
-  overlay: 'rgba(0, 0, 0, 0.5)',
-  danger: '#f87171',
   focusStyle: {},
   fontSize: 14,
   chipHeight: 32,
@@ -47,7 +41,7 @@ const fallbackPalette = {
   popupWidth: 250,
   popupRadius: 8,
   popupPadding: 12,
-};
+});
 
 const defaultLabels = {
   yourScore: 'Your score',

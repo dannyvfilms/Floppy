@@ -7,13 +7,15 @@ import { toggleListPin, useListPinned } from './sidebarPins.web';
 import { RatingStars } from './RatingStars';
 import { DropdownItem, DropdownMenu } from './DropdownMenu';
 import { saveQuickStatus } from './mediaCardQuickStatus.web';
+import { themePalette } from './themePalette';
 
 const quickStatuses = ['Planning', 'In progress', 'Paused', 'Completed', 'Dropped'];
 const quickStatusColors = { Planning: 'text-sky-400', 'In progress': 'text-indigo-400',
   Paused: 'text-orange-400', Completed: 'text-emerald-400', Dropped: 'text-red-400' };
-const quickPalette = { surface: 'var(--color-surface)', surfaceStrong: 'var(--color-surface)',
-  surfaceMuted: 'var(--color-surface-alt)', border: 'var(--color-border)', text: 'var(--color-text)',
-  textSecondary: 'var(--color-text)', overlay: 'rgba(0,0,0,.55)' };
+const quickPalette = themePalette(['surface', 'text', 'overlay', 'surfaceStrong:surface', 'textSecondary:text'], {
+  surfaceMuted: 'var(--color-surface-alt)',
+  border: 'var(--color-border)',
+});
 
 // The shared media card body. It renders the same class names the Django card
 // used, so every existing theme and layout rule keeps applying. Only the Search

@@ -1,1 +1,0 @@
-import{a as o,c as i}from"./chunk-TFHLQ7R6.js";import{b as r}from"./chunk-SQE76S5B.js";var p=r(o()),t=r(i());function h({size:n=16,color:e="#6366f1"}){return(0,t.jsx)("span",{"aria-hidden":"true",className:n<=12?"ui-spinner ui-spinner-thin":"ui-spinner",style:{width:n,height:n,borderBottomColor:e}})}export{h as a};

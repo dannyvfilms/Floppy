@@ -3,8 +3,11 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { actionIcons } from './actionIcons';
 import { DropdownItem, DropdownMenu } from './DropdownMenu';
 import { Icon } from './Icon';
+import { themePalette } from './themePalette';
 
-const menuColors = { surfaceMuted: '#52525b', overlay: 'rgba(0, 0, 0, 0.4)' };
+const menuColors = themePalette(['surfaceMuted'], {
+  overlay: 'rgba(0, 0, 0, 0.4)',
+});
 
 /**
  * A season page's "Season N" title that opens the show's other seasons.

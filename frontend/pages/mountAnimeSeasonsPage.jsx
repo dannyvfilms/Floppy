@@ -3,8 +3,12 @@ import { mountRoot } from '../settings/root';
 import { AnimeSeasonsPageView } from './AnimeSeasonsPageView';
 import { animeSeasonsParams, applyAnimeSeasonsIntent } from './useAnimeSeasonsPage';
 import { PageSlot, collectPageSlots } from '../ui/PageSlot.web';
-import { usePalette } from '../ui/ProgressDetailTheme.web';
-import { rootStyle } from '../ui/rootStyle.web';
+import { themePalette } from '../ui/themePalette';
+
+const palette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'surfaceHover', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong:accent', 'accentText', 'danger', 'disabled', 'overlay', 'border:surfaceBorder',
+]);
 
 // The server renders the page model and the media cards. The shared view owns
 // the heading, filters and states; the cards stay server media cards
@@ -13,19 +17,6 @@ import { rootStyle } from '../ui/rootStyle.web';
 function AnimeSeasonsPageAdapter({ host, props }) {
   const slots = useMemo(() => collectPageSlots(host), [host]);
   const [busy, setBusy] = useState(false);
-  const base = usePalette();
-  const palette = useMemo(() => {
-    const css = rootStyle();
-    const token = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
-    return {
-      ...base,
-      border: base.surfaceBorder,
-      accent: token('--color-accent', '#6366f1'),
-      accentStrong: token('--color-accent', '#4f46e5'),
-      accentText: token('--color-accent-contrast', '#ffffff'),
-      danger: token('--color-error-text', '#ef4444'),
-    };
-  }, [base]);
 
   function go(intent) {
     const next = applyAnimeSeasonsIntent(props.query, intent);

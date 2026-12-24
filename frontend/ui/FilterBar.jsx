@@ -11,24 +11,12 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { themePalette } from './themePalette';
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceHover: '#52525b',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
-  disabled: '#71717a',
-  overlay: 'rgba(0, 0, 0, 0.55)',
-};
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceHover', 'surfaceMuted', 'border', 'text',
+  'textSecondary', 'textMuted', 'accent', 'accentStrong', 'accentText', 'danger', 'disabled', 'overlay',
+]);
 
 // The platform's own menu for the toolbar triggers, supplied by the app root (iOS: the system Liquid Glass menu).
 // Without one the toolbar draws the shared DropdownMenu.

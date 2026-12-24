@@ -6,21 +6,15 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { hasSystemConfirm, systemConfirm } from '../ui/systemConfirm';
+import { themePalette } from '../ui/themePalette';
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  danger: '#ef4444',
-  warning: '#f59e0b',
-  overlay: 'rgba(0, 0, 0, 0.6)',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'danger',
+  'warning', 'overlay',
+], {
   radius: 10,
   focusStyle: {},
-};
+});
 
 export function ConfirmDialog({
   visible = false,

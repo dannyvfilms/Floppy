@@ -3,6 +3,7 @@ import { RailTitle } from './RailTitle';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Spinner } from './Spinner';
+import { themePalette } from './themePalette';
 
 // Native loads every mounted image at once, a few at a time in order, so a row
 // of 14 covers keeps the ones a person is waiting for in a queue. Mount only the
@@ -14,19 +15,13 @@ const INITIAL_WINDOW = 7;
 
 const sortHitSlop = { top: 14, bottom: 14, left: 10, right: 12 };
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceHover: '#3f3f46',
-  border: '#3f3f46',
-  accent: '#6366f1',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceHover', 'border', 'accent', 'focus',
+], {
   arrow: '#d4d4d8',
   arrowDisabled: '#52525b',
   loading: '#6366f1',
-  focus: '#6366f1',
-};
+});
 
 // A row can hold one item twice (two plays of an episode, which share the item's
 // id), so a repeat gets a numbered key. Appending a page keeps earlier keys.

@@ -5,6 +5,7 @@ import { Rail } from './Rail';
 import { createFetchGate } from './fetchGate.js';
 import { isUpNextRow, ROW_WATCH_FALLBACK_MS, rowPriority, rowsToStart } from './homeRowLoading.js';
 import { sectionSpacing } from './sectionSpacing.js';
+import { themePalette } from './themePalette';
 
 // Web and native shelves must pick the same card width. Web computes it from
 // the phone breakpoint in mountHome; native passes the same value from here.
@@ -21,20 +22,10 @@ export function shelfCardWidth(viewportWidth, mobileGridLayout = 'compact') {
   return SHELF_CARD_WIDTHS.phone;
 }
 
-const DEFAULT_PALETTE = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceHover: '#3f3f46',
-  border: '#3f3f46',
-  accent: '#6366f1',
-  arrow: '#d4d4d8',
-  arrowDisabled: '#52525b',
-  loading: '#6366f1',
-  focus: '#6366f1',
-};
+const DEFAULT_PALETTE = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceHover', 'border', 'accent',
+  'focus', 'arrow:textSecondary', 'arrowDisabled:surfaceBorder', 'loading:accent',
+]);
 
 const DEFAULT_LABELS = {
   scrollLeft: 'Scroll left',

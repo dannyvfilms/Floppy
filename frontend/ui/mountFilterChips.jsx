@@ -2,15 +2,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { watchAlpine } from './alpineScope.web';
 import { DiscoverTabs } from '../discover/DiscoverScreen';
+import { theme } from './theme';
+import { themePalette } from './themePalette';
 
-const palette = {
-  textSecondary: 'var(--color-text-secondary)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  border: 'var(--color-surface-border)',
-  accent: 'var(--color-accent)',
-  link: 'var(--color-link)',
-  focusStyle: { outlineStyle: 'solid', outlineWidth: 2, outlineColor: 'var(--color-accent)', outlineOffset: -2 },
-};
+const palette = themePalette(['textSecondary', 'surfaceStrong', 'border', 'accent', 'link'], {
+  focusStyle: { outlineStyle: 'solid', outlineWidth: 2, outlineColor: theme.accent, outlineOffset: -2 },
+});
 
 // The page's Alpine scope owns the selection (selectedMedia) and the switch
 // (switchMedia); mirror it instead of keeping a second copy. The host is a
