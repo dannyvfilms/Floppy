@@ -137,6 +137,7 @@ class HistoryEntry:
     length_seconds: int = 0
     percent_watched: int | None = None
     is_short: bool = False
+    is_live: bool = False
 
 
 @dataclass
@@ -556,6 +557,19 @@ def _opens_as_short(endpoint):
     return any(str(url).startswith("/shorts/") for url in _find_all(endpoint, "url"))
 
 
+def _shows_live_badge(renderer):
+    """Whether YouTube marks a row as broadcasting now.
+
+    Read from the badge's style, because its text is translated.
+    """
+    styles = [badge.get("badgeStyle") for badge in _find_all(renderer, "thumbnailBadgeViewModel")]
+    styles += [
+        overlay.get("style")
+        for overlay in _find_all(renderer, "thumbnailOverlayTimeStatusRenderer")
+    ]
+    return "THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE" in styles or "LIVE" in styles
+
+
 def _from_video_renderer(renderer, day_label):
     overlay = _find_first(renderer, "thumbnailOverlayResumePlaybackRenderer") or {}
     return HistoryEntry(
@@ -567,6 +581,7 @@ def _from_video_renderer(renderer, day_label):
         percent_watched=_percent(overlay.get("percentDurationWatched")),
         day_label=day_label,
         is_short=_opens_as_short(renderer.get("navigationEndpoint")),
+        is_live=_shows_live_badge(renderer),
     )
 
 
@@ -592,6 +607,7 @@ def _from_lockup(lockup, day_label):
         percent_watched=_percent(bar.get("startPercent")),
         day_label=day_label,
         is_short=_opens_as_short(lockup.get("rendererContext")),
+        is_live=_shows_live_badge(image),
     )
 
 
