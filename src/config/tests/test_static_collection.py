@@ -41,7 +41,8 @@ class StaticCollectionTests(SimpleTestCase):
                 _RECORD=self.record,
                 _STATIC_ROOT=self.output,
                 _SETTINGS=self.settings_file,
-                _OWNER=(os.getuid(), os.getgid()),
+                # macOS gives new files their folder's group, not the user's.
+                _OWNER=(self.root.stat().st_uid, self.root.stat().st_gid),
             ),
         )
         self.enterContext(
