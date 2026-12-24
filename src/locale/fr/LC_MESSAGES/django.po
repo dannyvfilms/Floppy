@@ -4883,12 +4883,8 @@ msgid "Discover - Floppy"
 msgstr "Découvrir - Floppy"
 
 #: templates/app/discover.html:18
-msgid ""
-"[UNDER CONSTRUCTION] Recommendations powered by global trends and your local "
-"activity."
-msgstr ""
-"[EN CONSTRUCTION] Recommandations basées sur les tendances mondiales et "
-"votre activité locale."
+msgid "What to try next, based on what you track and what's popular"
+msgstr "Quoi découvrir ensuite, selon votre activité et les tendances"
 
 #: templates/app/discover.html:21
 msgid "Show Fewer Rows"

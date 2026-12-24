@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 import { openModal } from './ModalHost';
+import { watchAlpine } from './alpineScope.web';
 import { toggleListPin, useListPinned } from './sidebarPins.web';
 import { RatingStars } from './RatingStars';
 import { DropdownItem, DropdownMenu } from './DropdownMenu';
@@ -318,12 +319,7 @@ const orderClass = 'min-w-9 h-9 px-2 bg-indigo-600 text-white rounded-md hover:b
 // Read one value from the page's Alpine scope (list order editing, bulk select) and keep it live.
 function usePageValue(host, read) {
   const [value, setValue] = useState(false);
-  useEffect(() => {
-    const Alpine = window.Alpine;
-    if (!host || !Alpine) return undefined;
-    const runner = Alpine.effect(() => setValue(!!read(Alpine.$data(host))));
-    return () => Alpine.release(runner);
-  }, [host]);
+  useEffect(() => (host ? watchAlpine(host, scope => setValue(!!read(scope))) : undefined), [host]);
   return value;
 }
 
