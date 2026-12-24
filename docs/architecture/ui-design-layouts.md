@@ -165,6 +165,7 @@ Bad: provider page card, holding tabs and section cards.
 - Must: navigation sits at the scope it controls and outside every surface whose content it replaces.
 - Must: the selected item is visible without scrolling by hand, has a non-colour indicator and is announced as selected.
 - Must: every destination keeps its URL, deep link and back behaviour.
+- Must: one visible Back per screen. Where the rail or bar shows Back (iPhone Duo), neither the page nor a step inside it draws another, and the rail's Back leaves the step first (L-NAV.2).
 - Default: a row that does not fit scrolls sideways and fades at the clipped edge; nothing is hidden behind "More".
 - Review: tabs inside the card they switch, a segmented control with five or more segments or unequal long labels, the current tab off screen.
 
@@ -180,6 +181,21 @@ Bad: provider page card, holding tabs and section cards.
 Provider pages have up to six destinations with long labels, so they use `Tabs` at
 every width, including providers with fewer, so that all providers behave alike.
 Floppy has no shared segmented navigation control; do not build a local one.
+
+**L-NAV.2 Back.** The shell owns Back. A step inside a page (rating one title at a
+time, a wizard step) uses `PageBack`, which knows the device:
+
+| Device | Who shows Back | What it does inside a step |
+| --- | --- | --- |
+| iPhone Duo with its rail | the rail; `PageBack` draws nothing | ends the step, then leaves the page |
+| iPhone Duo top row pose, other iPhones | `PageBack` in the page; the edge swipe also works | the same |
+| Android | `PageBack` in the page; the system Back also works | the same |
+| Web | `PageBack` in the page; the adapter handles browser Back | the same |
+
+`Screen` applies the same rule to its header Back. Sheets follow C-SHEET-NAV.
+Beside tabs, `PageBack compact` is the chevron alone at the start of their row.
+Do not leave a row behind when Back is hidden: a counter or status that shared the
+row belongs beside the tabs or the control it describes.
 
 ## L-SPACE — Spatial rhythm
 

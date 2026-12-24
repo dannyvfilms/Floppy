@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { BackHandler } from 'react-native';
+import React, { useCallback, useContext, useMemo } from 'react';
+import { ShellBackContext } from '../../../frontend/ui/PageBack';
 import { RatingsPageView } from '../../../frontend/pages/RatingsPageView';
 import { useRatingsPage } from '../../../frontend/pages/useRatingsPage';
 import { useRatingSession } from '../../../frontend/pages/useRatingSession';
@@ -7,6 +7,7 @@ import { RatingStarIcon } from '../../../frontend/ui/RatingStarIcon.native';
 import { Screen } from '../components/Screen';
 import { getActiveAuthSession } from '../data/authSession';
 import { useMobileGridLayout } from '../data/useMobileGridLayout';
+import { useCalendarRail } from '../surfaces/CalendarRailControls';
 import StatisticsMenu from '../surfaces/StatisticsMenu';
 import { renderNumberWheel } from '../surfaces/TrackDatePanels';
 import WindowedRail from '../surfaces/WindowedRail';
@@ -26,13 +27,6 @@ export const surface = {
 // the detail screen would replace this one and end the session.
 function Session({ page, request, themed }) {
   const state = useRatingSession({ request, session: page.session, onEnd: page.endSession });
-  const end = useRef(state.end);
-  end.current = state.end;
-  useEffect(() => {
-    // Android's back leaves the session before it leaves the page.
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => { end.current(); return true; });
-    return () => subscription.remove();
-  }, []);
   return <RatingsPageView page={page} session={state} palette={themed} Rail={WindowedRail}
     renderWheel={renderNumberWheel} renderStar={RatingStarIcon} />;
 }
@@ -45,9 +39,14 @@ export default function RatingsScreen({ params }) {
   const initial = useMemo(() => Object.fromEntries(new URLSearchParams(params?.query || '')), [params?.query]);
   const page = useRatingsPage({ request, initial });
   const mobileGridLayout = useMobileGridLayout();
+  // Carve-out: the floating search on the iPhone Duo's rail already leaves space under it, as in History.
+  // A session there starts with its tabs, which carry their own padding, so it moves up a little more.
+  const rail = useCalendarRail();
+  const railBack = useContext(ShellBackContext)?.shown;
+  const paddingTop = !rail ? 24 : page.session && railBack ? -20 : -12;
   // The theme palettes are live objects, so they are read on every render.
   const themed = { ...palette, ...statisticsPalette, accentText: palette.accentContrast };
-  return <Screen chrome={false} contentStyle={{ paddingTop: 24 }}>
+  return <Screen chrome={false} contentStyle={{ paddingTop }}>
     {page.session ? <Session page={page} request={request} themed={themed} />
       : <RatingsPageView page={page} palette={themed} mobileGridLayout={mobileGridLayout}
         Menu={StatisticsMenu} Rail={WindowedRail} />}
