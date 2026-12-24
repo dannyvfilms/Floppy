@@ -1,6 +1,7 @@
 from django.urls import path, register_converter
 
 from app import (
+    anime_seasons_views,
     checkin_views,
     converters,
     cover_views,
@@ -21,14 +22,28 @@ register_converter(converters.SourceChecker, "source")
 
 
 urlpatterns = [
-    path("floppy/<str:kind>/<uuid:public_id>/", floppy_identity_views.detail, name="floppy_identity_detail"),
-    path("floppy/<str:kind>/<uuid:public_id>/action/", floppy_identity_views.action, name="floppy_identity_action"),
-    path("reviews/<uuid:review_uuid>/", review_views.review_detail, name="review_detail"),
+    path(
+        "floppy/<str:kind>/<uuid:public_id>/",
+        floppy_identity_views.detail,
+        name="floppy_identity_detail",
+    ),
+    path(
+        "floppy/<str:kind>/<uuid:public_id>/action/",
+        floppy_identity_views.action,
+        name="floppy_identity_action",
+    ),
+    path(
+        "reviews/<uuid:review_uuid>/", review_views.review_detail, name="review_detail"
+    ),
     path("user/<str:username>/reviews", review_views.user_reviews, name="user_reviews"),
     path("youtube-player", media_details_views.youtube_player, name="youtube_player"),
     path("ratings/", ratings_views.ratings_page, name="ratings"),
     path("progress/", progress_views.progress_page, name="progress"),
-    path("progress/cancel-rewatch/", progress_views.cancel_progress_rewatch, name="cancel_progress_rewatch"),
+    path(
+        "progress/cancel-rewatch/",
+        progress_views.cancel_progress_rewatch,
+        name="cancel_progress_rewatch",
+    ),
     path(
         "tv/<int:tv_id>/episode-ordering/",
         episode_order_views.episode_ordering_settings,
@@ -61,6 +76,16 @@ urlpatterns = [
     ),
     path("", views.home, name="home"),
     path("discover", views.discover_page, name="discover"),
+    path(
+        "discover/anime-seasons/row",
+        anime_seasons_views.anime_season_row_fragment,
+        name="anime_season_row",
+    ),
+    path(
+        "discover/anime-seasons",
+        anime_seasons_views.anime_seasons_page,
+        name="anime_seasons",
+    ),
     path("discover/rows", views.discover_rows, name="discover_rows"),
     path("discover/refresh", views.refresh_discover, name="refresh_discover"),
     path("discover/action", views.discover_action, name="discover_action"),

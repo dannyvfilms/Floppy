@@ -50,7 +50,9 @@ export function PeopleRow({ icon, label, people = [], onChange, onSearch, disabl
         palette={tagPalette} onPress={() => toggle(person)} />)}
       <Pressable ref={trigger} accessibilityRole="button" accessibilityLabel={`${label}: ${labels.add || 'Add someone'}`}
         accessibilityState={{ expanded: open, disabled }} aria-expanded={open} disabled={disabled} hitSlop={8}
-        onPress={() => trigger.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }))}
+        onPress={() => trigger.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height,
+          // The search field opens the keyboard over the space below, so ask for room for the whole menu.
+          minHeight: SEARCH_HEIGHT + RESULTS_HEIGHT }))}
         style={({ pressed }) => [styles.add, pressed && { opacity: 0.7 }]}>
         <Text style={[columns ? styles.addCompact : styles.addText, { color: palette.textMuted }]}>{people.length
           ? (labels.addAnother || 'Add') : (labels.add || 'Add someone')}</Text>

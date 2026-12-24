@@ -39,11 +39,12 @@ def surface_labels():
         "showMore": str(_("Show More Rows")),
         "showFewer": str(_("Show Fewer Rows")),
         "refresh": str(_("Refresh recommendations")),
-        "refreshing": str(_("Refreshing…")),
         "refreshBackground": str(_("Refreshing recommendations in background...")),
         "refreshDone": str(_("Recommendations refreshed.")),
         "undo": str(_("Undo")),
         "dismiss": str(_("Dismiss")),
+        "scrollLeft": str(_("Scroll left")),
+        "scrollRight": str(_("Scroll right")),
         "hiddenTitle": str(_("Hidden From Discover")),
         "hiddenBody": str(
             _("Most recently changed first, so forgotten hides are easy to find again."),
