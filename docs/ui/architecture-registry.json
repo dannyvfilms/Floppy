@@ -5163,6 +5163,67 @@
   },
   "legacy": {},
   "logic": {
+    "frontend/ui/poller.mjs": {
+      "components": [
+        "createPoller",
+        "MAX_BACKOFF_MS"
+      ],
+      "register": "LIVE-UPDATES",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium, 2026-12-24: an open season page answered 204 while nothing changed, showed an outside season and episode rating within one 15 second check, sent nothing during 20 seconds hidden and caught up on return."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16 Pro simulator, 2026-12-24: an open show page changed from 8.7 to 6.5 after an outside rating, sent nothing for 22 seconds in the background and checked on return."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator. Same JavaScript as iOS; React Native AppState reports the foreground on both."
+        }
+      }
+    },
+    "frontend/ui/usePoller.js": {
+      "components": [
+        "usePoller"
+      ],
+      "register": "LIVE-UPDATES",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium, 2026-12-24: an open season page answered 204 while nothing changed, showed an outside season and episode rating within one 15 second check, sent nothing during 20 seconds hidden and caught up on return."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16 Pro simulator, 2026-12-24: an open show page changed from 8.7 to 6.5 after an outside rating, sent nothing for 22 seconds in the background and checked on return."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator. Same JavaScript as iOS; React Native AppState reports the foreground on both."
+        }
+      }
+    },
+    "frontend/ui/pollEnvironment.js": {
+      "components": [
+        "pollEnvironment"
+      ],
+      "register": "LIVE-UPDATES",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Default for tests only; each platform uses its own file."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Default for tests only; each platform uses its own file."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Default for tests only; each platform uses its own file."
+        }
+      }
+    },
     "frontend/ui/historyRecycling.js": {
       "components": [
         "ROWS_PER_BLOCK",
@@ -6777,6 +6838,50 @@
     }
   },
   "platform": {
+    "frontend/ui/pollEnvironment.web.js": {
+      "kind": "adapter",
+      "components": [
+        "pollEnvironment"
+      ],
+      "register": "LIVE-UPDATES",
+      "purpose": "Tell the shared poller whether the tab is visible and online.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium, 2026-12-24: an open season page answered 204 while nothing changed, showed an outside season and episode rating within one 15 second check, sent nothing during 20 seconds hidden and caught up on return."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on iOS."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on Android."
+        }
+      }
+    },
+    "frontend/ui/pollEnvironment.native.js": {
+      "kind": "adapter",
+      "components": [
+        "pollEnvironment"
+      ],
+      "register": "LIVE-UPDATES",
+      "purpose": "Tell the shared poller whether the app is in the foreground.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16 Pro simulator, 2026-12-24: an open show page changed from 8.7 to 6.5 after an outside rating, sent nothing for 22 seconds in the background and checked on return."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator. Same JavaScript as iOS; React Native AppState reports the foreground on both."
+        }
+      }
+    },
     "frontend/ui/systemConfirm.web.js": {
       "kind": "adapter",
       "register": "REVIEWS",
@@ -8717,6 +8822,10 @@
     }
   },
   "web_adapters": {
+    "frontend/ui/livePoll.web.js": {
+      "register": "LIVE-UPDATES",
+      "purpose": "Runs the shared poller for Django templates marked data-live-poll by triggering their htmx request and repeating the server's change stamp. Web-only because native has no htmx; it uses usePoller directly."
+    },
     "frontend/ui/mountInteractionGallery.web.js": {
       "register": "FORM-CONTROLS",
       "purpose": "Mount one family's live examples in the Expo dashboard with browser theme tokens, icons and Markdown preview."
