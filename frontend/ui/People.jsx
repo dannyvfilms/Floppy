@@ -178,14 +178,7 @@ export function StudioHero({
 
   const website = studio.websiteUrl && onOpenWebsite
     ? <Button label={studio.websiteLabel || copy.visitWebsite} tone={hideArtwork ? 'surface' : 'primary'}
-      width={hideArtwork ? 'auto' : 'full'} onPress={() => onOpenWebsite(studio.websiteUrl)}
-      palette={hideArtwork ? {
-        radius: colors.radiusSmall,
-        surfaceStrong: colors.surfaceStrong,
-        surfaceMuted: colors.surfaceMuted,
-        text: colors.text,
-        border: colors.border,
-      } : { radius: colors.radiusSmall }} />
+      width={hideArtwork ? 'auto' : 'full'} onPress={() => onOpenWebsite(studio.websiteUrl)} />
     : null;
   return <View style={[styles.hero, wide && !hideArtwork && styles.heroWide]}>
     {hideArtwork ? null : <View style={[styles.heroMedia, wide && styles.heroMediaWide]}>

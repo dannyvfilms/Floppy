@@ -219,7 +219,7 @@ onLoadCreditAge,
   return <View style={styles.root}>
     {error ? <View style={[styles.notice, { borderColor: palette.danger }]}>
       <Text accessibilityLiveRegion="polite" style={[styles.noticeText, { color: palette.danger }]}>{error || copy.error}</Text>
-      {onRetry ? <Button label={copy.retry} tone="surface" palette={palette} onPress={onRetry} /> : null}
+      {onRetry ? <Button label={copy.retry} tone="surface" onPress={onRetry} /> : null}
     </View> : null}
     {loading ? <View accessibilityLiveRegion="polite" style={styles.loading}>
       <ActivityIndicator color={palette.accent || '#6366f1'} />

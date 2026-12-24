@@ -39,8 +39,7 @@ export function SettingsMenu({ label = 'View settings', items, palette, closeLab
 
   return <View testID={testID}>
     <View ref={trigger} collapsable={false}>
-      <Button tone="surface" iconOnly accessibilityLabel={label} expanded={open} onPress={show}
-        palette={{ ...colors, radius: 6 }}>
+      <Button tone="surface" iconOnly accessibilityLabel={label} expanded={open} onPress={show}>
         <Icon spec={icon} size={20} color={colors.textSecondary} />
       </Button>
     </View>

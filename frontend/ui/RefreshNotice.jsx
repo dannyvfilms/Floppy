@@ -35,19 +35,6 @@ const TONES = {
   complete: 'success',
 };
 
-function buttonPalette(colors) {
-  return {
-    surface: {
-      background: colors.surfaceStrong,
-      pressed: colors.surface,
-      hovered: colors.surface,
-      text: colors.text,
-      border: colors.border,
-    },
-    focusStyle: {},
-  };
-}
-
 /** Shared cache/refresh notice for loading, stale, error and completed
  * refreshes. The browser pollers and lifecycle stay in the existing adapters;
  * this component renders the state they report on web and native.
@@ -88,8 +75,7 @@ export function RefreshNotice({
       <Text style={[styles.message, { color: textColor }]}>{message || copy[state] || copy.loading}</Text>
       {note ? <Text style={[styles.note, { color: colors.textMuted }]}>{note}</Text> : null}
     </View>
-    {onRetry ? <Button label={copy.retry} size="sm" tone="surface"
-      palette={buttonPalette(colors)} onPress={onRetry} /> : null}
+    {onRetry ? <Button label={copy.retry} size="sm" tone="surface" onPress={onRetry} /> : null}
     {onDismiss ? <Pressable accessibilityRole="button" accessibilityLabel={copy.dismiss}
       onPress={onDismiss} style={styles.dismiss}>
       <Icon spec={actionIcons.x} size={16} color={textColor} />

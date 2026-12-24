@@ -247,7 +247,7 @@ export function PodcastEpisodeManager({
     {status === 'error' ? <View style={styles.stack}>
       <FormError message={loadError || text(labels, 'loadFailed')} palette={palette} />
       <View style={styles.actionRow}>
-        <Button label={text(labels, 'retry')} tone="surface" palette={palette} onPress={onRetry} />
+        <Button label={text(labels, 'retry')} tone="surface" onPress={onRetry} />
       </View>
     </View> : null}
     {status === 'ready' ? <EpisodeList {...listProps}>
@@ -275,7 +275,7 @@ export function PodcastEpisodeManager({
   const title = text(labels, 'title');
   if (renderSheet) return renderSheet({ open, title, onClose, children: body });
   return <View>
-    <Button label={text(labels, 'trigger')} tone="primary" palette={palette} onPress={onOpen} />
+    <Button label={text(labels, 'trigger')} tone="primary" onPress={onOpen} />
     {open ? <Dialog open title={title} closeLabel={text(labels, 'close')} onClose={onClose}
       palette={palette}>{body}</Dialog> : null}
   </View>;

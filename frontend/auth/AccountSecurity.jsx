@@ -29,14 +29,6 @@ const defaultPalette = {
   focusStyle: {},
 };
 
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-  'danger-deep': { background: '#b91c1c', pressed: '#991b1b', hovered: '#991b1b', text: '#ffffff', border: 'transparent' },
-  focusStyle: {},
-};
-
 const defaultLabels = {
   profileTitle: 'Profile Information',
   username: 'Username',
@@ -100,13 +92,11 @@ export function ProfileCard({
   busy = false,
   disabled = false,
   palette = {},
-  buttonPalette = {},
   labels = {},
   onChangeUsername,
   onSave,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const copy = { ...defaultLabels, ...labels };
   return <SettingsCard title={copy.profileTitle} palette={colors}>
     <TextField id="account-username" name="username" label={copy.username} value={username}
@@ -114,7 +104,7 @@ export function ProfileCard({
       palette={colors} onChangeText={onChangeUsername} />
     {success ? <StateMessage tone="success" palette={colors}>{success}</StateMessage> : null}
     <Button label={busy ? copy.saving : copy.saveChanges} tone="primary" busy={busy}
-      disabled={disabled || busy} onPress={onSave} palette={buttons} />
+      disabled={disabled || busy} onPress={onSave} />
   </SettingsCard>;
 }
 
@@ -145,13 +135,11 @@ export function PasswordCard({
   disabled = false,
   sessionRequired = false,
   palette = {},
-  buttonPalette = {},
   labels = {},
   onChange,
   onSubmit,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const copy = { ...defaultLabels, ...labels };
   const update = (name, value) => onChange?.(name, value);
   if (sessionRequired) return <SettingsCard title={copy.passwordTitle} palette={colors}>
@@ -173,7 +161,7 @@ export function PasswordCard({
     {error ? <StateMessage palette={colors}>{error}</StateMessage> : null}
     {success ? <StateMessage tone="success" palette={colors}>{success}</StateMessage> : null}
     <Button label={busy ? copy.saving : copy.updatePassword} tone="primary" busy={busy}
-      disabled={disabled || busy} onPress={onSubmit} palette={buttons} />
+      disabled={disabled || busy} onPress={onSubmit} />
   </SettingsCard>;
 }
 
@@ -192,7 +180,6 @@ export function AuthenticatorCard({
   qrSlot,
   secretSlot,
   palette = {},
-  buttonPalette = {},
   labels = {},
   onChange,
   onStartSetup,
@@ -200,7 +187,6 @@ export function AuthenticatorCard({
   onDisable,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const copy = { ...defaultLabels, ...labels };
   const update = (name, value) => onChange?.(name, value);
   if (sessionRequired) return <SettingsCard title={copy.authenticatorTitle} palette={colors}>
@@ -231,7 +217,7 @@ export function AuthenticatorCard({
         value={values.code} placeholder="123456" maxLength={6} disabled={disabled || busy}
         error={errors.code} palette={colors} onChangeText={value => update('code', value)} />
       <Button label={copy.verifyAuthenticator} tone="primary" busy={busy}
-        disabled={disabled || busy} onPress={onEnable} palette={buttons} />
+        disabled={disabled || busy} onPress={onEnable} />
     </View> : null}
 
     {!demo && !setup ? <View style={styles.setup}>
@@ -243,9 +229,9 @@ export function AuthenticatorCard({
         onChangeText={value => update('currentPassword', value)} />
       <View style={styles.actionRow}>
         <Button label={copy.addAuthenticator} tone="surface" disabled={disabled || busy}
-          onPress={onStartSetup} palette={buttons} />
+          onPress={onStartSetup} />
         <Button label={copy.deactivateAuthenticator} tone="danger-deep" disabled={disabled || busy}
-          onPress={onDisable} palette={buttons} />
+          onPress={onDisable} />
       </View>
     </View> : null}
 
@@ -268,13 +254,11 @@ export function RecoveryCodesCard({
   sessionRequired = false,
   demo = false,
   palette = {},
-  buttonPalette = {},
   labels = {},
   onChange,
   onRegenerate,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const copy = { ...defaultLabels, ...labels };
   if (sessionRequired) return <SettingsCard title={embedded ? undefined : copy.recoveryTitle} framed={!embedded} palette={colors}>
     <Text style={[styles.copy, { color: colors.textMuted }]}>{copy.sessionRequired}</Text>
@@ -300,7 +284,7 @@ export function RecoveryCodesCard({
       {error ? <StateMessage palette={colors}>{error}</StateMessage> : null}
       {success ? <StateMessage tone="success" palette={colors}>{success}</StateMessage> : null}
       <Button label={copy.regenerate} tone="primary" busy={busy} disabled={disabled || busy}
-        onPress={onRegenerate} palette={buttons} />
+        onPress={onRegenerate} />
     </View>}
   </SettingsCard>;
 }
@@ -309,21 +293,19 @@ export function ConnectionsCard({
   providerCount = 0,
   disabled = false,
   palette = {},
-  buttonPalette = {},
   labels = {},
   onManageConnections,
   onApproveDevice,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const copy = { ...defaultLabels, ...labels };
   return <SettingsCard title={copy.connectionsTitle} palette={colors}>
     <Text style={[styles.copy, { color: colors.textMuted }]}>{copy.connectionsCopy}</Text>
     <View style={styles.actionRow}>
       <Button label={copy.manageConnections} tone="primary" disabled={disabled}
-        onPress={onManageConnections} palette={buttons} />
+        onPress={onManageConnections} />
       <Button label={copy.approveDevice} tone="surface" disabled={disabled}
-        onPress={onApproveDevice} palette={buttons} />
+        onPress={onApproveDevice} />
     </View>
     <Text style={[styles.help, { color: colors.textMuted }]}>
       {`${providerCount} connected provider${providerCount === 1 ? '' : 's'} available.`}
@@ -336,12 +318,10 @@ export function DeleteAccountCard({
   error,
   busy = false,
   palette = {},
-  buttonPalette = {},
   labels = {},
   onDelete,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const copy = { ...defaultLabels, ...labels };
   const [currentPassword, setCurrentPassword] = useState('');
   const [confirmUsername, setConfirmUsername] = useState('');
@@ -379,12 +359,12 @@ export function DeleteAccountCard({
         onChange={setConfirmDelete} />
       {error ? <StateMessage palette={colors}>{error}</StateMessage> : null}
       <Button label={copy.deleteButton} tone="danger-solid" busy={busy}
-        disabled={busy || !ready} onPress={() => setDialogOpen(true)} palette={buttons} />
+        disabled={busy || !ready} onPress={() => setDialogOpen(true)} />
     </View>}
     <ConfirmDialog visible={dialogOpen} title={copy.dialogTitle} message={copy.dialogMessage}
       warning={account.username ? `Deleting ${account.username}` : undefined}
       confirmLabel={copy.dialogConfirm} cancelLabel={copy.cancel}
-      busy={busy} palette={colors} buttonPalette={buttons}
+      busy={busy} palette={colors}
       onCancel={() => setDialogOpen(false)} onConfirm={submit} />
   </SettingsCard>;
 }
