@@ -26,6 +26,7 @@ import ProgressScreen from './app/screens/ProgressScreen';
 import RatingsScreen from './app/screens/RatingsScreen';
 import StatisticsScreen from './app/screens/StatisticsScreen';
 import ShellSlot from './app/surfaces/ShellSlot';
+import { runClaimedBack } from './app/surfaces/shellContext';
 import NativeRoot from './app/surfaces/NativeRoot';
 import { statusBarInset } from './app/status-bar-inset';
 import { palette } from './app/theme';
@@ -120,6 +121,7 @@ export default function App({ playbackSession }) {
     setTab(next);
   };
   const back = () => {
+    if (runClaimedBack()) return;
     if (stack.length) { setStack(current => current.slice(0, -1)); return; }
     const previous = tabHistory[tabHistory.length - 1];
     setTabHistory(current => current.slice(0, -1));
