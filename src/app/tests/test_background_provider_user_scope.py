@@ -106,3 +106,8 @@ class BackgroundProviderUserScopeTests(TestCase):
             self.assertEqual(credentials.active_user(), self.user)
 
         self.assertIsNone(credentials.active_user())
+
+    def test_publishing_outside_a_request_leaves_nobody_published(self):
+        credentials.publish_user(self.user)
+
+        self.assertIsNone(credentials.active_user_id())

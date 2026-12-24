@@ -626,25 +626,32 @@ _current_user: contextvars.ContextVar = contextvars.ContextVar(
     "_provider_credential_user",
     default=None,
 )
+_scope_open: contextvars.ContextVar = contextvars.ContextVar(
+    "_provider_credential_scope",
+    default=False,
+)
 
 
 @contextlib.contextmanager
 def current_user_scope(user):
     """Publish the user whose personal keys apply for the duration of a request."""
     token = _current_user.set(user if getattr(user, "is_authenticated", False) else None)
+    opened = _scope_open.set(True)
     try:
         yield
     finally:
+        _scope_open.reset(opened)
         _current_user.reset(token)
 
 
 def publish_user(user):
     """Set the request's user once authentication happens after the middleware.
 
-    Only call this inside ``current_user_scope`` (every request has one): its
-    reset is what clears the value again.
+    Does nothing outside ``current_user_scope`` (every request has one): with
+    no reset to clear it, the user would stay published on the thread.
     """
-    _current_user.set(user)
+    if _scope_open.get():
+        _current_user.set(user)
 
 
 @contextlib.contextmanager
