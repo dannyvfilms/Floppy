@@ -39,9 +39,14 @@ function factIcon(key) {
 }
 
 // The server labels some facts in capitals (RUNTIME); rows read better in title case.
-// A count in brackets ("RUNTIME (1 season)") is left as written.
-const factLabel = label => (label || '').replace(/^[^(]+/, head => (head === head.toUpperCase()
-  ? head.toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase()) : head));
+// A count in brackets ("RUNTIME (1 season)") is left as written. Rows are one line each, so the
+// longest detail names get a shorter form.
+const SHORT_LABELS = { 'Release Date': 'Released', 'First Air Date': 'Premiered', 'Last Air Date': 'Ended', 'Original Language': 'Language' };
+const factLabel = label => {
+  const text = (label || '').replace(/^[^(]+/, head => (head === head.toUpperCase()
+    ? head.toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase()) : head));
+  return SHORT_LABELS[text] || text;
+};
 
 // Platform opens the Summary-style breakdown: each platform with how many of the viewer's other
 // games are collected on it. The collected platform for this game leads the list.
@@ -78,7 +83,7 @@ export function DetailMetadata({ facts = [], title = 'Details', emptyLabel = 'No
         : FOLDED_FACTS[fact.key] && (fact.values || []).length
           ? <FoldedRow key={fact.key} fact={fact} palette={palette} onOpenLink={onOpenLink} onOpenPerson={onOpenPerson} />
           : <GroupedRow key={fact.key} icon={factIcon(fact.key)} label={factLabel(fact.label)}
-        palette={palette} multiline>
+        palette={palette} multiline singleLine>
         <View style={styles.factValues}>
           {(fact.values || []).map((value, index) => <Value key={`${fact.key}-${index}`} value={value}
             palette={palette} variant={variant} onOpenLink={onOpenLink} onOpenPerson={onOpenPerson} />)}
@@ -177,7 +182,7 @@ function VideoGameRow({ initial, palette, onSearch, onChange, onOpenGame }) {
   const open = game.game && onOpenGame ? () => onOpenGame(game.game.href, game.game) : undefined;
   const manage = onChange && onSearch ? () => { setError(''); setDialog('manage'); } : undefined;
   return <>
-    <GroupedRow icon={actionIcons.info} iconHint={detail} label="Game" value={game.game?.title || 'Not linked'} singleLineValue
+    <GroupedRow icon={actionIcons.info} iconHint={detail} label="Game" value={game.game?.title || 'Not linked'} singleLine
       palette={palette} onPress={manage || open} accessibilityLabel={['Game', game.game?.title || 'Not linked', detail].filter(Boolean).join(', ')} />
     {dialog === 'manage' ? <Dialog open title="Game" palette={palette} onClose={busy ? undefined : () => setDialog('')}>
       <RowGroup palette={palette}>
