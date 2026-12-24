@@ -3,8 +3,10 @@ import datetime
 from http import HTTPStatus as HTTP  # noqa: N814
 from unittest.mock import patch
 
+from app import custom_metadata
 from app.models import (
     TV,
+    Comic,
     Episode,
     Item,
     MediaTypes,
@@ -14,8 +16,70 @@ from app.models import (
     Sources,
     Status,
 )
+from app.providers.services import ProviderAPIError
 
 from .base import FloppyApiTestCase
+
+
+class EpisodeRuntimeTests(FloppyApiTestCase):
+    """Episode runtime resolution also works before an item has been tracked."""
+
+    @patch("app.providers.tmdb.episode", return_value={"runtime_minutes": 42})
+    def test_resolves_and_persists_existing_episode(self, provider):
+        item = Item.objects.create(media_id="runtime-show", source="tmdb", media_type="episode",
+                                   season_number=9, episode_number=11, title="Episode")
+        response = self.call_api("post", "api_media_episode_runtime",
+                                 args=("tv", "tmdb", "runtime-show", 9, 11),
+                                 payload={}, headers=self.auth_headers)
+        self.assertEqual(response.status_code, HTTP.OK)
+        self.assertEqual(response.json()["runtime_minutes"], 42)
+        item.refresh_from_db()
+        self.assertEqual(item.runtime_minutes, 42)
+        self.call_api("post", "api_media_episode_runtime",
+                      args=("tv", "tmdb", "runtime-show", 9, 11),
+                      payload={}, headers=self.auth_headers)
+        provider.assert_called_once()
+
+    @patch("app.providers.services.get_media_metadata", return_value={})
+    @patch("app.providers.tmdb.episode", return_value={"runtime_minutes": None})
+    def test_untracked_missing_runtime_is_safe(self, provider, _season):
+        response = self.call_api("post", "api_media_episode_runtime",
+                                 args=("tv", "tmdb", "unknown-show", 9, 11),
+                                 payload={}, headers=self.auth_headers)
+        self.assertEqual(response.status_code, HTTP.OK)
+        self.assertIsNone(response.json()["runtime_minutes"])
+        self.assertFalse(Item.objects.filter(media_id="unknown-show").exists())
+        provider.assert_called_once()
+
+    @patch("app.providers.services.get_media_metadata", return_value={
+        "season/9": {"episodes": [{"episode_number": 11, "runtime": 75}]},
+    })
+    @patch("app.providers.tmdb.episode", return_value={"runtime_minutes": None})
+    def test_uses_episode_runtime_from_season(self, _episode, _season):
+        response = self.call_api("post", "api_media_episode_runtime",
+                                 args=("tv", "tmdb", "runtime-show", 9, 11),
+                                 payload={}, headers=self.auth_headers)
+        self.assertEqual(response.status_code, HTTP.OK)
+        self.assertEqual(response.json()["runtime_minutes"], 75)
+
+    @patch("app.providers.services.get_media_metadata", return_value={})
+    @patch("app.providers.tmdb.episode", side_effect=ProviderAPIError("tmdb", "unavailable"))
+    def test_provider_failure_keeps_runtime_unknown(self, _episode, _season):
+        response = self.call_api("post", "api_media_episode_runtime",
+                                 args=("tv", "tmdb", "runtime-show", 9, 11),
+                                 payload={}, headers=self.auth_headers)
+        self.assertEqual(response.status_code, HTTP.OK)
+        self.assertIsNone(response.json()["runtime_minutes"])
+
+    @patch("app.providers.services.get_media_metadata", return_value={
+        "season/9": {"episodes": [{"episode_number": 11, "runtime": 75}]},
+    })
+    @patch("app.providers.tmdb.episode", side_effect=ProviderAPIError("tmdb", "not found"))
+    def test_episode_lookup_failure_falls_back_to_season(self, _episode, _season):
+        response = self.call_api("post", "api_media_episode_runtime",
+                                 args=("tv", "tmdb", "runtime-show", 9, 11),
+                                 payload={}, headers=self.auth_headers)
+        self.assertEqual(response.json()["runtime_minutes"], 75)
 
 
 class ItemImageTests(FloppyApiTestCase):
@@ -87,6 +151,47 @@ class ItemMetadataTests(FloppyApiTestCase):
         self.assertEqual(response.status_code, HTTP.OK)
         self.manual_item.refresh_from_db()
         self.assertEqual(self.manual_item.title, "Renamed Movie")
+
+    def test_editor_payload_and_patch_mark_provider_edits(self):
+        """Tracked provider items expose editable specs and PATCH marks edits."""
+        comic = Item.objects.create(
+            media_id="editor-comic-1",
+            source=Sources.COMICVINE.value,
+            media_type=MediaTypes.COMIC.value,
+            title="Fabulas",
+            synopsis="Spanish publication.",
+        )
+        Comic.objects.create(item=comic, user=self.user1, status=Status.PLANNING.value)
+        response = self.client.get(
+            f"/api/v1/metadata/items/{comic.id}/", **self.auth_headers
+        )
+        self.assertEqual(response.status_code, HTTP.OK)
+        editor = response.json()["editor"]
+        fields = {row["name"]: row for row in editor["fields"]}
+        self.assertEqual(fields["title"]["value"], "Fabulas")
+        self.assertEqual(fields["synopsis"]["value"], "Spanish publication.")
+        self.assertIn("genres", fields)
+
+        public = self.client.get(
+            f"/api/v1/metadata/items/{comic.id}/?public_view=1", **self.auth_headers
+        )
+        self.assertEqual(public.status_code, HTTP.OK)
+        self.assertNotIn("editor", public.json())
+
+        patched = self.call_api(
+            "patch",
+            "api_item_metadata",
+            args=(comic.id,),
+            payload={"title": "Fables: Deluxe"},
+            headers=self.auth_headers,
+        )
+        self.assertEqual(patched.status_code, HTTP.OK)
+        comic.refresh_from_db()
+        self.assertEqual(comic.title, "Fables: Deluxe")
+        self.assertEqual(
+            comic.manual_metadata[custom_metadata.LOCKED_FIELDS_KEY],
+            ["title"],
+        )
 
     def test_unsupported_item_rejected(self):
         """Provider-sourced items without custom support return 400."""

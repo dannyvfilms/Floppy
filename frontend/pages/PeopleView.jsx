@@ -1,15 +1,25 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from '../ui/Button';
 import { Rail } from '../ui/Rail';
+import { DetailQuickRow } from '../ui/DetailPage';
+import { DetailSynopsis } from '../ui/DetailComposition';
+import { favoriteAction, favoriteColor } from '../ui/FavoriteButton';
+import { GroupedRow, RowGroup } from '../ui/GroupedRows';
+import { RefreshNotice } from '../ui/RefreshNotice';
+import { TagPreview } from '../ui/TagManagement';
+import { personTagPreview } from '../ui/personTagsCore';
 import {
   CreditCard,
   MediaGallery,
   MediumExtras,
+  PersonalMediaList,
   PersonCard,
-  PersonHero,
   StudioHero,
+  mergeLabels,
+  mergePalette,
 } from '../ui/People';
+import { DetailView } from './DetailView';
 
 // One People/studio composition for web and native. Section order is shared:
 // hero, watched credits, filmography/bibliography, cast, crew, gallery and
@@ -39,6 +49,62 @@ export const peopleLabels = {
   showMore: 'Show more',
 };
 
+// A person is a media detail page without tracking: the same header (portrait
+// beside name and facts), quick actions and synopsis the media page uses, fed
+// from the person. Favorite, Tags, Lists and History are the only actions.
+function PersonIntro({ person, labels, palette, variant, showBiography, canViewHistory, headingLevel,
+  personTags, onToggleFavorite, onOpenTags, onOpenTag, onAddToLists, onViewHistory, onOpenSource }) {
+  const copy = mergeLabels(labels);
+  const colors = mergePalette(palette);
+  const wide = useWindowDimensions().width >= 768;
+  const favorited = Boolean(personTags?.favorited);
+  const actions = [
+    personTags && onToggleFavorite ? favoriteAction({ favorited, labels: copy, pending: Boolean(personTags?.busy), onToggle: onToggleFavorite }) : null,
+    personTags && onOpenTags ? { key: 'tags', label: copy.tags, icon: 'tag', onPress: onOpenTags } : null,
+    onAddToLists ? { key: 'lists', label: copy.addToLists, icon: 'listAdd', onPress: onAddToLists } : null,
+    onViewHistory && canViewHistory
+      ? { key: 'history', label: person.isAuthor ? copy.viewReads : copy.viewPlays, icon: 'history', onPress: onViewHistory }
+      : null,
+  ].filter(Boolean);
+  const model = {
+    title: person.name,
+    artwork: { src: person.imageUrl, fallback: person.imageFallback, aspect: 'poster' },
+    facts: [
+      person.knownForDepartment ? { label: copy.knownFor, value: person.knownForDepartment } : null,
+      person.birthDate ? { label: copy.born, value: person.birthDate } : null,
+      person.deathDate ? { label: copy.died, value: person.deathDate } : null,
+      person.placeOfBirth ? { label: copy.placeOfBirth, value: person.placeOfBirth } : null,
+    ].filter(Boolean),
+    synopsis: { text: text(person.biography), previewLines: 4 },
+  };
+  // The heart already shows Favorites, so the chips list only the viewer's other tags.
+  const ordinaryTags = (personTags?.tags || []).filter(tag => !tag.reserved);
+  const assigned = ordinaryTags.filter(tag => tag.hasTag);
+  const showSource = person.sourceUrl && onOpenSource;
+  // Wide screens put actions and biography beside the portrait, as the media page does.
+  const quick = actions.length ? <DetailQuickRow items={actions}
+    palette={{ ...colors, surfaceBorder: colors.border, accent: favoriteColor(colors) }} /> : null;
+  const synopsis = showBiography ? <DetailSynopsis model={model} palette={colors} hideWhenEmpty
+    labels={{ readMore: copy.showMore, showLess: copy.showLess, noSynopsis: copy.noBiography }} /> : null;
+  return <DetailView model={model} palette={colors}
+    labels={{ readMore: copy.showMore, showLess: copy.showLess, noSynopsis: copy.noBiography }}
+    headerSlot={wide ? <>{quick}{synopsis}</> : null}
+    actionsSlot={wide ? <></> : quick || <></>}
+    renderSynopsis={wide ? () => null : () => synopsis}
+    sectionsSlot={<>
+      {assigned.length && onOpenTag ? <TagPreview sections={personTagPreview(ordinaryTags, { title: copy.yourTags, empty: copy.addTags })}
+        palette={colors} onOpen={onOpenTags} onOpenEntry={onOpenTag} /> : null}
+      {showSource ? <RowGroup palette={colors} variant={variant}>
+        <GroupedRow label={copy.source} value={person.sourceLabel || copy.source} chevron
+          onPress={() => onOpenSource(person.sourceUrl)} palette={colors} />
+      </RowGroup> : null}
+    </>} />;
+}
+
+function text(value) {
+  return value === null || value === undefined ? '' : String(value);
+}
+
 function countLabel(count, singular, plural) {
   return count === 1 ? `1 ${singular}` : `${count} ${plural}`;
 }
@@ -65,7 +131,7 @@ function CreditGrid({ items, title, summary, emptyLabel, renderItem, renderGrid,
       <Text style={[styles.creditEmptyText, { color: palette.textMuted || '#a1a1aa' }]}>{emptyLabel}</Text>
     </View>}
     {items.length && onLoadMore ? <View style={styles.creditMore}>
-      <Button label={moreLabel} tone="surface" palette={palette} busy={loadingMore}
+      <Button label={moreLabel} tone="surface" busy={loadingMore}
         disabled={loadingMore} onPress={onLoadMore} />
     </View> : null}
   </View>;
@@ -105,6 +171,8 @@ export function PeopleView({
   canViewHistory = true,
   headingLevel = 1,
   sourcePlacement = 'facts',
+  hideArtwork = false,
+  notice = '',
   actionPalette,
   actionSize,
   web = false,
@@ -122,6 +190,10 @@ export function PeopleView({
   onOpenWebsite,
   onViewHistory,
   onAddToLists,
+  personTags,
+  onToggleFavorite,
+  onOpenTags,
+  onOpenTag,
   onOpenCredit,
   renderCreditGrid,
   renderPersonCard,
@@ -129,6 +201,10 @@ export function PeopleView({
   onPlayGallery,
   onOpenLightbox,
   onOpenExtra,
+  onOpenVideo,
+  onRejectVideo,
+  personalMedia = [],
+  onOpenPersonalMedia,
   toolbar,
   children,
 }) {
@@ -148,20 +224,23 @@ export function PeopleView({
       headingLevel={headingLevel}
       sourcePlacement={sourcePlacement}
       showBiography={showBiography}
+      hideArtwork={hideArtwork}
       onOpenWebsite={onOpenWebsite} />
-    : <PersonHero
+    : <PersonIntro
       person={person}
-      counts={counts}
       labels={labels}
       palette={colors}
+      variant={variant}
       headingLevel={headingLevel}
       showBiography={showBiography}
       canViewHistory={canViewHistory}
-      actionPalette={actionPalette}
-      actionSize={actionSize}
-      onOpenSource={onOpenSource}
+      personTags={personTags}
+      onToggleFavorite={onToggleFavorite}
+      onOpenTags={onOpenTags}
+      onOpenTag={onOpenTag}
+      onAddToLists={onAddToLists}
       onViewHistory={onViewHistory}
-      onAddToLists={onAddToLists} />;
+      onOpenSource={onOpenSource} />;
 
   const watchedHeading = watchedTitle || (isAuthor ? copy.readContent : copy.watchedContent);
   const creditsHeading = creditsTitle || (isAuthor ? copy.bibliography : copy.filmography);
@@ -176,14 +255,17 @@ export function PeopleView({
   return <View style={styles.root}>
     {error ? <View style={[styles.notice, { borderColor: colors.danger || '#ef4444' }]}>
       <Text accessibilityLiveRegion="polite" style={[styles.noticeText, { color: colors.danger || '#ef4444' }]}>{error || copy.error}</Text>
-      {onRetry ? <Button label={copy.retry} tone="surface" palette={colors} onPress={onRetry} /> : null}
+      {onRetry ? <Button label={copy.retry} tone="surface" onPress={onRetry} /> : null}
     </View> : null}
     {loading ? <View accessibilityLiveRegion="polite" style={styles.loading}>
       <ActivityIndicator color={colors.accent || '#6366f1'} />
       <Text style={[styles.loadingText, { color: colors.textMuted || '#a1a1aa' }]}>{copy.loading}</Text>
     </View> : null}
-    {!loading && showHero ? hero : null}
-    {!loading && showCredits && toolbar ? toolbar : null}
+    {!loading && showHero ? (part === 'hero' && kind !== 'studio' ? <View style={styles.heroGap}>{hero}</View> : hero) : null}
+    {!loading && notice && (part === 'full' || part === 'hero')
+      ? <RefreshNotice state="stale" message={notice} palette={colors}
+        color={colors.textSecondary} background={colors.surfaceStrong} border={colors.border} /> : null}
+    {!loading && (showCredits || part === 'hero') && toolbar ? toolbar : null}
     {!loading && showCredits && (watched.length || kind !== 'studio') ? <CreditGrid items={watched}
       renderGrid={renderCreditGrid}
       renderItem={entry => <CreditCard entry={entry} labels={labels} palette={colors} onOpen={onOpenCredit} />}
@@ -229,6 +311,8 @@ export function PeopleView({
       collapsed={collapsed}
       onCollapsedChange={onCollapsedChange}
       palette={railPalette} /> : null}
+    {!loading && showExtras && personalMedia.length ? <PersonalMediaList items={personalMedia} palette={colors}
+      variant={variant} onOpen={onOpenPersonalMedia} /> : null}
     {!loading && showExtras && gallery.length ? <View style={styles.section}>
       <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.text || '#fafafa' }]}>{copy.trailers}</Text>
       {galleryTitle ? <Text style={[styles.sectionCopy, { color: colors.textMuted || '#a1a1aa' }]}>{galleryTitle}</Text> : null}
@@ -239,7 +323,7 @@ export function PeopleView({
       {/* Each extras card carries its own grouped heading. */}
       <MediumExtras gameLengths={gameLengths} youtubeWatch={youtubeWatch} reading={reading} variant={variant} playedLabel={playedLabel}
         labels={labels} palette={colors}
-        onOpenSource={onOpenSource} onOpenItem={onOpenExtra} />
+        onOpenSource={onOpenSource} onOpenItem={onOpenVideo || onOpenExtra} onRejectVideo={onRejectVideo} />
     </View> : null}
     {children || null}
   </View>;
@@ -247,6 +331,8 @@ export function PeopleView({
 
 const styles = StyleSheet.create({
   root: { gap: 24, minWidth: 0 },
+  // A hero mounted alone has no sibling gap below it, so it keeps its own.
+  heroGap: { marginBottom: 24 },
   studioCredits: { marginTop: -24 },
   section: { gap: 10 },
   creditSection: { gap: 16 },

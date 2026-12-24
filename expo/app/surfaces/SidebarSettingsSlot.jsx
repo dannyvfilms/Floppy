@@ -22,7 +22,7 @@ const chevron = d => ({
 const arrows = { up: chevron('m18 15-6-6-6 6'), down: chevron('m6 9 6 6 6-6') };
 
 function SidebarForm({ transport, payload }) {
-  const { settingsPalette, buttonPalette } = useSettingsPalettes();
+  const { settingsPalette } = useSettingsPalettes();
   const [state, setState] = useState(() => ({
     order: payload.order || [],
     enabled: payload.media_types || {},
@@ -63,7 +63,7 @@ function SidebarForm({ transport, payload }) {
     arrows={arrows} titleIcon={settingsNavIcons.sidebar} typesIcon={payload.discover_icon} saving={saving} error={error} success={success}
     onToggle={value => change({ enabled: { ...state.enabled, [value]: !state.enabled[value] } })}
     onMove={move} onToggleDiscover={value => change({ showDiscover: value })} onSave={save}
-    palette={settingsPalette} buttonPalette={buttonPalette} />;
+    palette={settingsPalette} />;
 }
 
 export default function SidebarSettingsSlot() {

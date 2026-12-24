@@ -6,6 +6,7 @@ from .endpoints import EndpointCase
 def get_fork_endpoint_cases() -> list[EndpointCase]:
     """Return endpoint cases for every fork-only route and method."""
     return [
+        EndpointCase("get", "api_capabilities"),
         EndpointCase(
             "post",
             "api_media_progress",
@@ -157,6 +158,7 @@ def get_fork_endpoint_cases() -> list[EndpointCase]:
             payload={"media_type": "movie", "ids": {"tmdb": "603"}},
         ),
         EndpointCase("get", "api_statistics_overview"),
+        EndpointCase("get", "api_statistics_export"),
         EndpointCase(
             "post",
             "api_statistics_refresh",

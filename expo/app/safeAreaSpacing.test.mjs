@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { horizontalContentPadding } from './safeAreaSpacing.mjs';
+import { horizontalContentPadding, topRowPadding, usesTopRow } from './safeAreaSpacing.mjs';
 
 test('content margins mirror as the system rail changes sides', () => {
   for (const minimum of [16, 22]) {
@@ -15,4 +15,21 @@ test('content margins mirror as the system rail changes sides', () => {
     assert.deepEqual(horizontalContentPadding({ left: 10, right: 4 }, minimum),
       { paddingLeft: minimum - 10, paddingRight: minimum - 4 });
   }
+});
+
+test('only an open, upright Duo shares its top row with the top bar', () => {
+  const duo = { hasHinge: true, key: 'open-vertical' };
+  const insets = { top: 61, left: 0, right: 0 };
+  assert.equal(usesTopRow(duo, insets), true);
+  assert.equal(usesTopRow({ ...duo, hasHinge: false }, insets), false);
+  for (const key of ['open-horizontal', 'closed-vertical', 'closed-horizontal', 'partial-vertical']) {
+    assert.equal(usesTopRow({ ...duo, key }, insets), false);
+  }
+  assert.equal(usesTopRow(duo, { top: 0, left: 0, right: 84 }), false);
+});
+
+test('the top bar stays beside the clock only where there is room', () => {
+  const insets = { top: 61 };
+  assert.deepEqual(topRowPadding(insets, 669), { paddingTop: 16, paddingLeft: 16, paddingRight: 132, paddingBottom: 16 });
+  assert.deepEqual(topRowPadding(insets, 380), { paddingTop: 61, paddingLeft: 16, paddingRight: 16, paddingBottom: 16 });
 });

@@ -40,6 +40,44 @@ Android reports the settled keyboard frame and applies it immediately; web uses 
 visual viewport. Verify opening and dismissal on each applicable platform, including
 short and scrollable content, and report runtime evidence separately.
 
+## Liquid Glass multi-select in a grouped row
+
+Reuse `renderMultiSelectRowPicker` from
+`expo/app/surfaces/SelectRowPicker.ios.jsx` through the feature’s Expo adapter.
+Place it in `CollectionSelectRow` or in the trailing slot of `CollectionRow`.
+Supply the closed `summary`, the theme `palette`, the controlled `selected`
+set, and an `onToggle(value, label)` callback. Pass flat `options` with stable
+`value` and `label` properties, or `groups` with a stable `key`, a `label`,
+`options`, and `reset: { label, onPress }`. History’s Media type and Genres
+rows are the reference implementations in `frontend/ui/HistoryFeed.jsx`.
+
+- Use SwiftUI `Menu` with controlled `Toggle` items. The
+  `menuActionDismissBehavior('disabled')` modifier keeps the menu open through
+  successive selections. Use `renderSelectRowPicker` for a single choice.
+- Keep the trigger width fixed and the summary trailing-aligned. The menu
+  anchor stays in place when the summary changes from a default to a label
+  or a selection count.
+- Give an empty selection a meaningful default, such as **All types**.
+  Mark that item checked when no explicit choice is active, and let it reset
+  the selection. With a native checkmark present in every state, the system
+  keeps the label column aligned. A genre subgroup’s reset applies to that
+  subgroup. Keep nesting to one level.
+- Keep draft values and Apply/Cancel handling in the shared form. Android
+  and web use the shared `SelectField` with `multiple` or checked rows with the
+  same choices and reset actions.
+
+[Apple’s menu guidelines](https://developer.apple.com/design/human-interface-guidelines/menus)
+and [SwiftUI menu controls](https://developer.apple.com/documentation/SwiftUI/Populating-SwiftUI-menus-with-adaptive-controls)
+describe native checkmarks, reset items and stay-open actions.
+
+For a native `AdaptivePresentationSheet`, keep the host mounted and toggle
+`isPresented` so the system runs the dismissal animation. Use `onDismissed`
+for work that must wait until the presented content has left the screen.
+Keep the existing content mounted while replacement data loads.
+
+An inline nested overlay follows the sheet’s bounds. On Android, use
+`hostNestedOverlays={false}` when a half-height sheet would clip the menu.
+
 ## Writing a component so it can reach native
 
 Only `AlphabetBar`, `RatingStars`, `SettingsCard` and `Chip` (in `frontend/settings`)

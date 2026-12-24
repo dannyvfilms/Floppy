@@ -147,6 +147,17 @@ class KodiWebhookProcessor(BaseWebhookProcessor):
             for provider, name in fields
         }
 
+    def _show_ids_confirm(self, show_ids, metadata):
+        """Whether Kodi's TVDB or IMDb show ID matches TMDB's record."""
+        known = {
+            "tvdb": metadata.get("tvdb_id"),
+            "imdb": (metadata.get("provider_external_ids") or {}).get("imdb_id"),
+        }
+        return any(
+            show_ids.get(provider) and str(show_ids[provider]) == str(value)
+            for provider, value in known.items()
+        )
+
     def _process_tv(self, payload, user, ids, season_number=None, episode_number=None):
         """Resolve and verify the series before any episode write."""
         show_ids = payload.get("tvShowUniqueIds")
@@ -186,7 +197,11 @@ class KodiWebhookProcessor(BaseWebhookProcessor):
             logger.warning("Ignoring Kodi episode with invalid show ID %s", media_id)
             return None
 
-        if title:
+        # Kodi's scraper (often TVDB) may name a show differently from TMDB, so
+        # a second show ID that TMDB agrees with outweighs the title (#2525).
+        if title and not (
+            has_series_id and self._show_ids_confirm(show_ids, metadata)
+        ):
             expected = self._normalize_series_title(title)
             candidate_titles = {
                 self._normalize_series_title(metadata.get(field))

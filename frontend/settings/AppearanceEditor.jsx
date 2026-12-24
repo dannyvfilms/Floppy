@@ -4,27 +4,12 @@ import { Icon } from '../ui/Icon';
 import { FormSaveBar } from '../ui/FormSaveBar';
 import { SelectField } from '../ui/SelectField';
 import { ToggleChip } from '../ui/ToggleChip';
+import { themePalette } from '../ui/themePalette';
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
-};
-
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  radius: 6,
-};
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'accentText', 'danger',
+]);
 
 const defaultLabels = {
   title: 'Appearance',
@@ -118,7 +103,6 @@ export function AppearanceEditor({
   validate,
   labels,
   palette = {},
-  buttonPalette = {},
   disabled = false,
 }) {
   const copy = { ...defaultLabels, ...labels };
@@ -237,7 +221,7 @@ export function AppearanceEditor({
     <View style={[styles.section, colors_.pageCards && { padding: 16, backgroundColor: colors_.surface, borderRadius: 8, gap: 16 }]}>
       <View style={[styles.sectionHeading, colors_.pageCards && { flexDirection: 'row', gap: 12, marginTop: 2.4 }]}>
         {themeIcon ? <View style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 6, overflow: 'hidden' }}>
-          <View style={[StyleSheet.absoluteFillObject, { backgroundColor: colors_.accentStrong, opacity: 0.12 }]} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: colors_.accentStrong, opacity: 0.12 }]} />
           <Icon spec={themeIcon} color={colors_.link} size={20} />
         </View> : null}
         <View style={{ gap: 4, flex: 1 }}>
@@ -400,7 +384,6 @@ export function AppearanceEditor({
       saveLabel={copy.save}
       labels={copy}
       palette={colors_}
-      buttonPalette={{ ...defaultButtonPalette, ...buttonPalette }}
     />
   </View>;
 }

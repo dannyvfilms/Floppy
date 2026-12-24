@@ -148,6 +148,17 @@ class PhoneLayoutCssContractTests(SimpleTestCase):
             r"\.detail-carousel-grid:has\(\.detail-mobile-hero\) "
             r"\.detail-carousel-grid__actions \{\s+z-index: 3;"
         ),
+        "header drops only the top rail from its safe-area padding (#2354)": (
+            r"--header-safe-top:\s*calc\(var\(--safe-top\) - var\(--rail-top\)\)"
+        ),
+        "detail carousel header leaves room above the secondary content on phones": (
+            r'grid-template-areas: "poster" "header" "chips" "synopsis";'
+            r'\s+(?:/\*[\s\S]*?\*/\s+)?margin-bottom: 0\.5rem;'
+        ),
+        "desktop detail carousel header matches the flat-top bottom margin": (
+            r'grid-template-areas: "poster header" "poster chips" "poster synopsis";'
+            r'\s+margin-bottom: 2rem;'
+        ),
     }
 
     def test_rules_are_in_source_and_build(self):

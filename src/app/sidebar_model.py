@@ -14,7 +14,7 @@ from django.utils.translation import pgettext
 from app.icon_specs import ICON_DIR, file_icon, icon_spec, type_icon  # noqa: F401
 from app.templatetags import app_tags
 
-PIN_KEYS = ["calendar", "collection", "custom", "history", "lists", "progress", "statistics", "tags"]
+PIN_KEYS = ["calendar", "collection", "custom", "history", "lists", "progress", "ratings", "statistics", "tags"]
 SETTINGS_URLS = [
     "account",
     "notifications",
@@ -42,6 +42,21 @@ def _link(label, href, icon, *, active, pin_key=None):
 
 def _group(key, label, href, icon, views, *, active, request, pin_key=None):
     full_path = request.get_full_path()
+    claimed = False
+    view_models = []
+    for view in views:
+        # Only the first of several identical views is the current one.
+        current = not claimed and view.matches_full_path(full_path)
+        claimed = claimed or current
+        view_models.append(
+            {
+                "id": view.id,
+                "name": view.name,
+                "href": view.get_absolute_url(),
+                "current": current,
+                "deleteUrl": reverse("saved_view_delete", args=[view.id]),
+            }
+        )
     return {
         "type": "group",
         "key": key,
@@ -50,16 +65,7 @@ def _group(key, label, href, icon, views, *, active, request, pin_key=None):
         "icon": icon,
         "active": bool(active),
         "pinKey": pin_key,
-        "views": [
-            {
-                "id": view.id,
-                "name": view.name,
-                "href": view.get_absolute_url(),
-                "current": full_path == view.get_absolute_url(),
-                "deleteUrl": reverse("saved_view_delete", args=[view.id]),
-            }
-            for view in views
-        ],
+        "views": view_models,
     }
 
 
@@ -72,9 +78,12 @@ def sidebar_model(request, user, media_type):
         primary.append(
             _link(_("Discover"), discover, file_icon("four-square"), active=path == discover),
         )
-    for item in app_tags.get_sidebar_media_types(user):
+    for item in app_tags.get_sidebar_media_types({"request": request}, user):
         kind = item["media_type"]
-        href = reverse("medialist", kwargs={"media_type": kind})
+        # Explicitly unfiltered: the parent resets restrictive filters (and
+        # the persisted status fallback) while ordinary presentation
+        # preferences still apply (#2294).
+        href = f"{reverse('medialist', kwargs={'media_type': kind})}?status=All"
         active = media_type == kind
         icon = type_icon(kind)
         if item["saved_views"]:
@@ -89,7 +98,7 @@ def sidebar_model(request, user, media_type):
         return _link(label, href, icon, active=path == href, pin_key=key)
 
     history_url = reverse("history")
-    history_views = app_tags.get_history_saved_views(user)
+    history_views = app_tags.get_history_saved_views({"request": request}, user)
     history = (
         _group("history", _("History"), history_url, type_icon("history"), history_views,
                active=path == history_url, request=request, pin_key="history")
@@ -107,6 +116,7 @@ def sidebar_model(request, user, media_type):
             "type": "lists",
         },
         secondary_link("progress", _("Progress"), "progress", file_icon("clock")),
+        secondary_link("ratings", _("Ratings"), "ratings", file_icon("star")),
         secondary_link("statistics", _("Statistics"), "statistics", file_icon("bars-pyramid")),
         secondary_link("tags", _("Tags"), "tag_index", file_icon("tag")),
     ]

@@ -29,7 +29,7 @@ class PullJellyfinHistoryTaskTests(TestCase):
         "integrations.tasks._jellyfin_pull.decrypt_or_raise",
         return_value="api-key",
     )
-    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
     @patch("integrations.jellyfin_client.JellyfinClient.fetch_playback_activity")
     @patch("integrations.jellyfin_client.JellyfinClient.probe_playback_reporting")
     def test_uses_playback_reporting_tier_when_available(
@@ -60,7 +60,7 @@ class PullJellyfinHistoryTaskTests(TestCase):
         "integrations.tasks._jellyfin_pull.decrypt_or_raise",
         return_value="api-key",
     )
-    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
     @patch("integrations.jellyfin_client.JellyfinClient._submit_custom_query")
     @patch("integrations.jellyfin_client.JellyfinClient.probe_playback_reporting")
     def test_cursor_advances_when_plugin_returns_string_rowids(
@@ -99,7 +99,7 @@ class PullJellyfinHistoryTaskTests(TestCase):
         "integrations.tasks._jellyfin_pull.decrypt_or_raise",
         return_value="api-key",
     )
-    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
     @patch("integrations.jellyfin_client.JellyfinClient.fetch_playback_activity")
     @patch("integrations.jellyfin_client.JellyfinClient.probe_playback_reporting")
     def test_reprobes_after_a_prior_unavailable_result(
@@ -245,11 +245,11 @@ class PullJellyfinHistoryTaskTests(TestCase):
         "integrations.tasks._jellyfin_pull.decrypt_or_raise",
         return_value="api-key",
     )
-    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
     @patch("integrations.jellyfin_client.JellyfinClient.fetch_max_playback_activity_rowid")
     @patch("integrations.jellyfin_client.JellyfinClient.fetch_playback_activity")
     @patch("integrations.jellyfin_client.JellyfinClient.probe_playback_reporting")
-    def test_skips_full_backfill_after_prior_manual_import(
+    def test_first_pull_reads_each_server_after_prior_manual_import(
         self,
         mock_probe,
         mock_fetch,
@@ -258,7 +258,6 @@ class PullJellyfinHistoryTaskTests(TestCase):
         mock_decrypt_task,
         mock_decrypt_importer,
     ):
-        """A prior manual TSV import means the first API pull starts fresh, not from 0."""
         ImportRun.objects.create(
             user=self.user,
             source="jellyfin_playback_reporting",
@@ -271,8 +270,8 @@ class PullJellyfinHistoryTaskTests(TestCase):
 
         pull_jellyfin_history(self.user.id)
 
-        mock_max_rowid.assert_called_once()
-        mock_fetch.assert_called_once_with(42, 2000)
+        mock_max_rowid.assert_not_called()
+        mock_fetch.assert_called_once_with(0, 2000)
 
     @patch(
         "integrations.imports.jellyfin_playback_reporting.decrypt_or_raise",
@@ -362,7 +361,7 @@ class PullJellyfinConnectionHealthTests(TestCase):
         self.assertFalse(self.account.connection_broken)
         self.assertIsNotNone(self.account.last_pull_at)
 
-    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
     @patch("integrations.jellyfin_client.JellyfinClient.healthcheck")
     def test_broken_account_stays_broken_when_probe_is_rejected(
         self,

@@ -180,8 +180,13 @@ class RequestTimingBreakdownTests(TestCase):
         """Keep TCP work distinct from Redis DNS without counting it twice."""
         from redis.connection import Connection
 
+        elapsed = [0.0]
+
+        def connect(*_args):
+            elapsed[0] += 0.02
+
         network = mock.Mock()
-        network.connect.side_effect = lambda *_args: time.sleep(0.02)
+        network.connect.side_effect = connect
 
         def view(_request):
             with request_timing.boundary("cache"):
@@ -190,7 +195,10 @@ class RequestTimingBreakdownTests(TestCase):
             socket.getaddrinfo("127.0.0.1", 80)
             return HttpResponse("ok")
 
-        with mock.patch("redis.connection.socket.socket", return_value=network):
+        with (
+            mock.patch.object(request_timing, "time", mock.Mock(perf_counter=lambda: elapsed[0])),
+            mock.patch("redis.connection.socket.socket", return_value=network),
+        ):
             response, line = self._run(view, self.user)
         self.assertGreaterEqual(self._field(line, "redis_connect_ms"), 19)
         self.assertLess(self._field(line, "cache_ms"), 15)

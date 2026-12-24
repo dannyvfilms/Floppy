@@ -9,31 +9,23 @@ import {
 } from 'react-native';
 import { DropdownItem, DropdownMenu } from './DropdownMenu';
 import { Reveal } from './Reveal';
+import { themePalette } from './themePalette';
 
 // The signed-in sidebar as shared React Native presentation. The browser
 // adapter supplies links, storage, drag and transport; this file only lays out
 // the logo, media-type groups, pinned lists and bottom actions.
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d1d5db',
-  textMuted: '#adb5bd',
-  surface: '#2a2f35',
-  surfaceStrong: '#343a40',
-  surfaceMuted: '#343a40',
-  surfaceHover: '#3f3f46',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'surfaceHover', 'border',
+  'link', 'danger', 'sidebar', 'overlay',
+], {
   hoverDim: 'rgba(255, 255, 255, 0.05)',
-  border: '#343a40',
-  link: '#818cf8',
-  danger: '#ef4444',
-  sidebar: '#212529',
-  overlay: 'rgba(0, 0, 0, 0.5)',
   focusStyle: {},
   radius: 6,
   navRowHeight: 36,
   navFontSize: 14,
   navIconSize: 20,
-};
+});
 
 const defaultLabels = {
   logo: 'Floppy',
@@ -200,6 +192,12 @@ function SavedViewGroup({
   const [menuAnchor, setMenuAnchor] = useState(null);
   const list = useRef(null);
 
+  // The sidebar survives in-place navigation and refreshes its model when the
+  // menu opens, so the current view's filters arrive after mount. The rows keep
+  // their local order (a reorder is saved asynchronously) and take the
+  // highlight from the latest model (#2294).
+  const currentViewId = item.views?.find(view => view.current)?.id;
+
   const toggle = () => {
     const next = !open;
     setOpen(next);
@@ -249,7 +247,8 @@ function SavedViewGroup({
       </Pressable>
     </HoverRow>
     {open ? <View ref={list} style={styles.savedViewList}>
-      {views.map(view => <SavedViewRow key={view.id} view={view} reordering={reordering}
+      {views.map(view => <SavedViewRow key={view.id} view={{ ...view, current: view.id === currentViewId }}
+        reordering={reordering}
         palette={palette} labels={labels} rowActions={rowActions} icons={icons}
         renderIcon={renderIcon} onNavigate={onNavigate}
         onMenu={rect => { setMenuAnchor(rect); setMenuFor(view.id); }} />)}
@@ -411,9 +410,9 @@ export function Sidebar({
   const [rootHeight, setRootHeight] = useState(0);
   const [bottomHeight, setBottomHeight] = useState(0);
   const [exploreContentHeight, setExploreContentHeight] = useState(0);
-  const hasUnpinned = model.pinKeys.some(key => !pins.isPinned(key));
-  const unpinned = model.secondary.filter(item => !pins.isPinned(item.pinKey));
-  const pinned = model.secondary.filter(item => pins.isPinned(item.pinKey));
+  const hasUnpinned = model?.pinKeys.some(key => !pins.isPinned(key)) || false;
+  const unpinned = (model?.secondary || []).filter(item => !pins.isPinned(item.pinKey));
+  const pinned = (model?.secondary || []).filter(item => pins.isPinned(item.pinKey));
   const secondaryVisible = pinned.length > 0;
 
   useEffect(() => {
@@ -441,7 +440,7 @@ export function Sidebar({
         palette={palette} labels={labels} icons={model.icons} renderIcon={renderIcon} /> : null} />;
   };
 
-  const logo = model.logo || {};
+  const logo = model?.logo || {};
 
   const overlayTop = showLogo ? 64 : 0;
   const overlayHeight = Math.max(rootHeight - bottomHeight - overlayTop, 0);
@@ -455,7 +454,7 @@ export function Sidebar({
           style={logo.mono ? styles.logoMono : styles.logo} />
         : <Text style={[styles.logoText, { color: palette.text }]}>{logo.text || labels.logo}</Text>}
     </View> : null}
-    <ScrollView style={styles.primary}
+    {model ? <><ScrollView style={styles.primary}
       aria-hidden={navOpen}
       accessibilityElementsHidden={navOpen}
       importantForAccessibility={navOpen ? 'no-hide-descendants' : 'auto'}
@@ -488,10 +487,10 @@ export function Sidebar({
           </ScrollView>
         </View>
       </Reveal>
-    </View>
+    </View></> : <View style={styles.primary} />}
     <View onLayout={event => setBottomHeight(event.nativeEvent.layout.height)}>
       <View style={[styles.bottom, { borderTopColor: palette.border }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={labels.explore}
+        {model ? <><Pressable accessibilityRole="button" accessibilityLabel={labels.explore}
           aria-expanded={navOpen}
           accessibilityState={{ expanded: navOpen, disabled: !hasUnpinned }}
           onPress={hasUnpinned ? toggleNav : undefined}
@@ -505,15 +504,15 @@ export function Sidebar({
           <Text style={[styles.linkText, { color: palette.textMuted, fontSize: palette.navFontSize }]}>{labels.explore}</Text>
         </Pressable>
         <BottomLink item={model.bottom.settings} palette={palette}
-          renderIcon={renderIcon} onNavigate={onNavigate} />
-        <Pressable {...(model.bottom.logoutPlatformProps || {})}
-          accessibilityRole={model.bottom.logoutPlatformProps?.href ? 'link' : 'button'}
+          renderIcon={renderIcon} onNavigate={onNavigate} /></> : null}
+        <Pressable {...(model?.bottom?.logoutPlatformProps || {})}
+          accessibilityRole={model?.bottom?.logoutPlatformProps?.href ? 'link' : 'button'}
           accessibilityLabel={labels.logout} onPress={onLogout}
           style={({ pressed, hovered, focused }) => [styles.bottomLink, { borderTopLeftRadius: palette.radius, borderTopRightRadius: palette.radius,
           borderBottomLeftRadius: palette.radius, borderBottomRightRadius: palette.radius, minHeight: palette.navRowHeight },
             (pressed || hovered) && { backgroundColor: palette.hoverDim },
             focused && palette.focusStyle]}>
-          <IconSlot spec={model.bottom.logoutIcon} glyph={model.bottom.logoutGlyph}
+          <IconSlot spec={model?.bottom?.logoutIcon} glyph={model?.bottom?.logoutGlyph || '\u21e5'}
             renderIcon={renderIcon} size={palette.navIconSize} color={palette.textMuted} />
           <Text style={[styles.linkText, { color: palette.textMuted, fontSize: palette.navFontSize }]}>{labels.logout}</Text>
         </Pressable>

@@ -15,6 +15,7 @@ class CacheUpdater {
     constructor(cacheType, options = {}) {
         this.cacheType = cacheType;
         this.rangeName = options.rangeName || null;
+        this.statusUrl = options.statusUrl || '/api/cache-status/';
         this.loggingStyle = options.loggingStyle || 'repeats';
         this.mediaType = options.mediaType || null;
         this.showMore = Boolean(options.showMore);
@@ -253,7 +254,7 @@ class CacheUpdater {
                 params.append('show_more', this.showMore ? '1' : '0');
             }
 
-            const response = await fetch(`/api/cache-status/?${params.toString()}`, {
+            const response = await fetch(`${this.statusUrl}?${params.toString()}`, {
                 signal: controller.signal,
             });
 

@@ -9,13 +9,10 @@ test('Details preserves structured values, air dates and the combined runtime/co
     first_air_date: '2020-01-01', last_air_date: '2021-03-04', total_runtime: '12h 30min',
     runtime: '30 min', seasons: 2, episodes: 25, languages: ['English', 'French'], themes: ['Drama'], status: null,
   } } }, { formatDate: dates });
-  assert.deepEqual(model.facts.map(row => row.key), ['first_air_date', 'total_runtime', 'languages', 'status']);
-  assert.equal(model.facts[0].label, 'Air Dates');
-  assert.deepEqual(model.facts[0].values, [{ text: 'Jan. 1, 2020 – March 4, 2021' }]);
-  assert.equal(model.facts[1].label, 'Runtime (2 seasons)');
-  assert.equal(model.facts[1].values[0].text, '12h 30min · 25 episodes');
-  assert.deepEqual(model.facts[2].values, [{ text: 'English' }, { text: 'French' }]);
-  assert.equal(model.facts[3].values[0].text, 'Unknown');
+  assert.deepEqual(model.facts.map(row => [row.label, row.values.map(value => value.text).join()]), [
+    ['Start', 'Jan. 1, 2020'], ['End', 'March 4, 2021'], ['Runtime', '12h 30min'], ['Episodes', '25'], ['Seasons', '2'],
+    ['Languages', 'English,French'], ['Status', 'Unknown'],
+  ]);
 });
 
 test('linked authors and book formats replace raw duplicated metadata without losing navigation', () => {
@@ -68,6 +65,8 @@ test('game and YouTube data retain the existing shared MediumExtras contract', (
     sourceUrl: 'https://howlongtobeat.com/game/1', cards: [{ label: 'Main Story', value: '12h', count: 6, glyph: '◷' }] });
   assert.deepEqual(model.youtubeWatch, { seconds: 3600, hoursLabel: '1h', videos: 2, videosWithoutTime: 1,
     channels: [{ name: 'Archive', seconds: 0, percent: 0 }] });
+  const items = [{ source: 'youtube', media_id: 'video-1', title: 'A video' }];
+  assert.deepEqual(detailSecondaryModel({ youtube_watch: { items } }).youtubeWatch.items, items);
   assert.deepEqual(detailSecondaryModel({ identity: { media_type: 'game' } }).gameLengths,
     { available: false, pending: false, sourceLabel: '', sourceUrl: '', cards: [] });
   assert.equal(detailSecondaryModel({ identity: { media_type: 'movie' } }).gameLengths, null);
@@ -87,11 +86,47 @@ test('the unconfigured YouTube estimate retains its PWA order-zero placement', (
     ['game_lengths', 'youtube_watch'], 'content'), ['youtube_watch', 'game_lengths']);
 });
 
+test('personal media stays in the sidebar after details on existing layouts', () => {
+  const layout = { zones: { sidebar: ['details', 'genres'], content: ['personal_media', 'notes'] } };
+  const available = ['details', 'genres', 'personal_media', 'notes'];
+  assert.deepEqual(detailSecondaryOrder(layout, available, 'sidebar'), ['details', 'personal_media', 'genres']);
+  assert.deepEqual(detailSecondaryOrder(layout, available, 'content'), ['notes']);
+  assert.deepEqual(detailSecondaryOrder({ zones: { sidebar: [] } }, available, 'sidebar'), ['personal_media']);
+});
+
 
 test('server-formatted detail values are not formatted a second time', () => {
   const model = detailSecondaryModel({ secondary: {
     details: { release_date: '2020-01-01', languages: ['en'], first_air_date: '2020-01-01' },
     display_details: { release_date: 'Jan 01, 2020', languages: 'English', first_air_date: 'Jan 01, 2020 – Ongoing' },
   } }, { formatDate: () => { throw new Error('already formatted'); } });
-  assert.deepEqual(model.facts.map(fact => fact.values[0].text), ['Jan 01, 2020', 'English', 'Jan 01, 2020 – Ongoing']);
+  assert.deepEqual(model.facts.map(fact => fact.values[0].text), ['Jan 01, 2020', 'English', 'Jan 01, 2020', 'Ongoing']);
+});
+
+test('franchise and collection refs keep kind, id and href for the browse link', () => {
+  const model = detailSecondaryModel({ secondary: {
+    franchises_linked: [
+      { kind: 'franchise', source: 'igdb', id: 1021, name: 'Grand Theft Auto', href: '/franchise/igdb/1021/grand-theft-auto' },
+      { kind: 'franchise', source: 'igdb', id: '777', name: '', href: '/franchise/igdb/777/777' },
+    ],
+    collections_linked: [
+      { kind: 'collection', source: 'igdb', id: '888', name: 'Grand Theft Auto Series', href: '/collection/igdb/888/grand-theft-auto-series' },
+    ],
+  } });
+  assert.deepEqual(model.franchises, [
+    { kind: 'franchise', source: 'igdb', id: '1021', name: 'Grand Theft Auto', label: 'Grand Theft Auto', href: '/franchise/igdb/1021/grand-theft-auto' },
+    { kind: 'franchise', source: 'igdb', id: '777', name: '', label: 'Unknown', href: '/franchise/igdb/777/777' },
+  ]);
+  assert.deepEqual(model.collections, [
+    { kind: 'collection', source: 'igdb', id: '888', name: 'Grand Theft Auto Series', label: 'Grand Theft Auto Series', href: '/collection/igdb/888/grand-theft-auto-series' },
+  ]);
+  assert.deepEqual(detailSecondaryOrder(undefined, ['game_groups', 'studios', 'collection'], 'sidebar'),
+    ['studios', 'game_groups', 'collection']);
+  assert.deepEqual(detailSecondaryModel({}).franchises, []);
+  assert.deepEqual(detailSecondaryModel({}).collections, []);
+});
+
+test('a VNDB game has no Time to Beat row; its one estimate is a Details fact', () => {
+  assert.equal(detailSecondaryModel({ identity: { media_type: 'game', source: 'vndb' } }).gameLengths, null);
+  assert.ok(detailSecondaryModel({ identity: { media_type: 'game', source: 'igdb' } }).gameLengths);
 });

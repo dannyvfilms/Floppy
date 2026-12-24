@@ -1,44 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
-import { ActivityList } from '../ui/controls/ActivityList';
 import { Button } from '../ui/Button';
 import { Chip } from '../settings/Chip';
 import { Dialog } from '../ui/controls/Dialog';
 import { Form, useForm } from '../ui/controls/Form';
 import { SelectField } from '../ui/SelectField';
 import { SettingsCard } from '../settings/SettingsCard';
+import { RowGroup } from '../ui/GroupedRows';
 import { TextField } from '../ui/TextField';
 import { Icon } from '../ui/Icon';
 import { isLightTheme, toneText } from '../settings/statusTones';
+import { themePalette } from '../ui/themePalette';
 
-const DEFAULT_PALETTE = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
-  success: '#10b981',
-  warning: '#f59e0b',
-  badgeBorder: '#3f3f46',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
+const DEFAULT_PALETTE = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'accentText', 'danger', 'success', 'warning', 'badgeBorder', 'badgeBackground',
+  'badgeText', 'badgeHover',
+], {
   radius: 6,
-};
-
-const DEFAULT_BUTTON_PALETTE = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-  radius: 6,
-};
+});
 
 const DEFAULT_LABELS = {
   loading: 'Loading import activity…',
@@ -115,6 +95,9 @@ function progressPercent(current, total) {
 }
 
 function Section({ title, description, colors, children, headingLevel, icon }) {
+  // On a provider tab each section is a grouped list; the Settings Activity page keeps its cards.
+  if (!colors.pageCards) return <RowGroup title={title} intro={description || null} palette={colors}
+    headingLevel={headingLevel}>{children}</RowGroup>;
   return <SettingsCard title={title} palette={colors} headingLevel={headingLevel}
     icon={icon ? <Icon spec={icon} color={colors.link || colors.accent} size={24} /> : null}>
     {description ? <Text style={[styles.description, { color: colors.textMuted }, colors.pageCards && { fontSize: 14, lineHeight: 20, marginBottom: 4 }]}>{description}</Text> : null}
@@ -139,14 +122,14 @@ function SubmitButton({ label, tone, palette, textOnly = false }) {
     <Text style={{ color: palette['ghost-danger']?.text || palette['danger-solid']?.background,
       fontSize: 12, lineHeight: 16 }}>{label}</Text>
   </Pressable>;
-  return <Button label={label} tone={tone} palette={palette}
+  return <Button label={label} tone={tone}
     busy={form.isSubmitting} disabled={form.isSubmitting}
     onPress={() => form.submit()} />;
 }
 
 const DAY_FREQUENCIES = new Set(['daily', '2days', 'weekly']);
 
-function ScheduleEditDialog({ schedule, frequencies, csrf, returnTo, copy, colors, buttons, onSubmit, onClose, onSaved }) {
+function ScheduleEditDialog({ schedule, frequencies, csrf, returnTo, copy, colors, onSubmit, onClose, onSaved }) {
   const [frequency, setFrequency] = useState(schedule.edit?.frequency || '');
   const [time, setTime] = useState(schedule.edit?.time || '00:00');
   const [busy, setBusy] = useState(false);
@@ -178,8 +161,8 @@ function ScheduleEditDialog({ schedule, frequencies, csrf, returnTo, copy, color
         onChangeText={setTime} type="time" palette={colors} /> : null}
       {error ? <Text accessibilityRole="alert" style={[styles.copy, { color: colors.danger }]}>{error}</Text> : null}
       <View style={styles.actions}>
-        <Button label={copy.saveSchedule} busy={busy} disabled={busy || !frequency} onPress={save} palette={buttons} />
-        <Button label={copy.close} tone="surface" disabled={busy} onPress={onClose} palette={buttons} />
+        <Button label={copy.saveSchedule} busy={busy} disabled={busy || !frequency} onPress={save} size="base" />
+        <Button label={copy.close} tone="surface" disabled={busy} onPress={onClose} size="base" />
       </View>
     </View>
   </Dialog>;
@@ -199,7 +182,6 @@ export function ProviderActivityView({
   t,
   labels,
   palette = {},
-  buttonPalette = {},
   page: pageProp,
   initialData = null,
   pollInterval = 5000,
@@ -215,7 +197,6 @@ export function ProviderActivityView({
 }) {
   const light = isLightTheme(palette, useColorScheme());
   const colors = { ...DEFAULT_PALETTE, ...palette, isLight: light };
-  const buttons = { ...DEFAULT_BUTTON_PALETTE, ...buttonPalette };
   const copy = resolveLabels(DEFAULT_LABELS, model, labels, t);
   const [data, setData] = useState(initialData);
   const [internalPage, setInternalPage] = useState(1);
@@ -314,15 +295,14 @@ export function ProviderActivityView({
   const cleanup = data?.cleanup || [];
   const paging = page > 1 || Boolean(data?.hasMore);
   const pagingLocked = openDetails.size > 0;
-  const List = colors.pageCards ? View : ActivityList;
-  const listProps = colors.pageCards ? { role: 'list', style: { gap: 12 } } : { palette: colors };
+  const list = rows => colors.pageCards ? <View role="list" style={{ gap: 12 }}>{rows}</View> : rows;
   const nativeRow = colors.pageCards ? { paddingVertical: 16, paddingHorizontal: 16, gap: 4, backgroundColor: colors.surfaceStrong, borderRadius: colors.radius } : null;
-  const nativeEmpty = colors.pageCards ? { padding: 24, gap: 4, backgroundColor: colors.surfaceStrong, borderRadius: colors.radius, alignItems: 'center' } : { gap: 4 };
+  const nativeEmpty = colors.pageCards ? { padding: 24, gap: 4, backgroundColor: colors.surfaceStrong, borderRadius: colors.radius, alignItems: 'center' } : { gap: 4, paddingVertical: 14 };
 
   return <View testID="provider-activity" style={[styles.container, colors.pageCards && { gap: 24 }]}>
     {error ? <View accessibilityRole="alert" style={[styles.alert, { borderColor: colors.danger }]}>
       <Text style={[styles.copy, { color: colors.textSecondary }]}>{copy.loadError}</Text>
-      <Button label={copy.retry} tone="surface" onPress={retryLoad} palette={buttons} />
+      <Button label={copy.retry} tone="surface" onPress={retryLoad} size="base" />
     </View> : null}
     {!data && !error ? <Text accessibilityLiveRegion="polite" style={[styles.copy, { color: colors.textMuted }]}>
       {copy.loading}
@@ -330,19 +310,19 @@ export function ProviderActivityView({
 
     {data ? <>
       <Section title={copy.schedulesTitle} description={copy.schedulesCopy} colors={colors} headingLevel={headingLevel} icon={icons.schedules}>
-        {schedules.length ? <List {...listProps}>
-          {schedules.map((schedule, index) => <View key={schedule.id}
-            style={[styles.row, nativeRow, !colors.pageCards && index > 0 && { borderTopWidth: 1, borderTopColor: colors.border }]}>
+        {schedules.length ? list(
+          schedules.map((schedule, index) => <View key={schedule.id}
+            style={[styles.row, nativeRow]}>
             <View style={styles.rowHeading}>
               {showSources ? <Source row={schedule} colors={colors} /> : null}
               <Text style={[styles.rowTitle, { color: colors.text }]}>{schedule.schedule}</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 {schedule.edit ? <Button label={copy.editSchedule} tone="surface"
-                  onPress={() => setEditingSchedule(schedule)} palette={buttons} /> : null}
+                  onPress={() => setEditingSchedule(schedule)} size="base" /> : null}
                 <Form key={schedule.name} action={schedule.action} csrf={model.csrf} returnTo={model.next}
                   defaultValues={{ task_name: schedule.name }}
                   onSubmit={onSubmit} onConfirm={onConfirm}>
-                  <SubmitButton label={copy.removeSchedule} tone="danger-solid" palette={buttons} />
+                  <SubmitButton label={copy.removeSchedule} tone="danger-solid" />
                 </Form>
               </View>
             </View>
@@ -352,17 +332,16 @@ export function ProviderActivityView({
             <Text style={[styles.copy, { color: colors.textMuted }]}>{copy.mode}: {schedule.mode}</Text>
             <Text style={[styles.copy, { color: colors.textMuted }]}>{copy.lastImport}: {schedule.lastRun || '-'}</Text>
             <Text style={[styles.copy, { color: colors.textMuted }]}>{copy.nextImport}: {schedule.nextRun || '-'}</Text>
-          </View>)}
-        </List> : <View style={nativeEmpty}>
+          </View>)) : <View style={nativeEmpty}>
           <Text style={[styles.copy, { color: colors.textMuted }, colors.pageCards && { fontSize: 14, lineHeight: 20, textAlign: 'center' }]}>{copy.noSchedules}</Text>
           {copy.noSchedulesHint ? <Text style={[styles.meta, { color: colors.textMuted }, colors.pageCards && { lineHeight: 16, textAlign: 'center' }]}>{copy.noSchedulesHint}</Text> : null}
         </View>}
       </Section>
 
       <Section title={copy.historyTitle} description={copy.historyWindow} colors={colors} headingLevel={headingLevel} icon={icons.history}>
-        {results.length ? <List {...listProps}>
-          {results.map((result, index) => <View key={result.id}
-            style={[styles.row, nativeRow, !colors.pageCards && index > 0 && { borderTopWidth: 1, borderTopColor: colors.border }]}>
+        {results.length ? list(
+          results.map((result, index) => <View key={result.id}
+            style={[styles.row, nativeRow]}>
             <View style={styles.rowHeading}>
               <Chip label={result.statusLabel} palette={chipPalette(colors, statusTone(result.status))} />
               {showSources ? <Source row={result} colors={colors} /> : null}
@@ -385,14 +364,13 @@ export function ProviderActivityView({
             </View> : null}
             {result.cancelAction ? <Form action={result.cancelAction} csrf={model.csrf} returnTo={model.next}
               confirm={copy.cancelConfirm} onSubmit={onSubmit} onConfirm={onConfirm}>
-              <SubmitButton label={copy.cancelImport} tone="danger-solid" palette={buttons} />
+              <SubmitButton label={copy.cancelImport} tone="danger-solid" />
             </Form> : null}
             {result.errors ? <View style={styles.actions}>
               <Button label={result.status === 'FAILURE' ? copy.showTraceback : copy.showDetails}
-                tone="surface" onPress={() => openDetail(result)} palette={buttons} />
+                tone="surface" onPress={() => openDetail(result)} size="base" />
             </View> : null}
-          </View>)}
-        </List> : <View style={nativeEmpty}>
+          </View>)) : <View style={nativeEmpty}>
           <Text style={[styles.copy, { color: colors.textMuted }, colors.pageCards && { fontSize: 14, lineHeight: 20, textAlign: 'center' }]}>{copy.noHistory}</Text>
           {copy.noHistoryHint ? <Text style={[styles.meta, { color: colors.textMuted }, colors.pageCards && { lineHeight: 16, textAlign: 'center' }]}>{copy.noHistoryHint}</Text> : null}
         </View>}
@@ -401,17 +379,16 @@ export function ProviderActivityView({
         </Text> : null}
         {paging ? <View style={styles.pagination}>
           <Button label={copy.previous} tone="surface"
-            disabled={page === 1 || pagingLocked} onPress={() => changePage(page - 1)} palette={buttons} />
+            disabled={page === 1 || pagingLocked} onPress={() => changePage(page - 1)} size="base" />
           <Text style={[styles.pageLabel, { color: colors.textSecondary }]}>{page}</Text>
           <Button label={copy.next} tone="surface"
-            disabled={!data.hasMore || pagingLocked} onPress={() => changePage(page + 1)} palette={buttons} />
+            disabled={!data.hasMore || pagingLocked} onPress={() => changePage(page + 1)} size="base" />
         </View> : null}
       </Section>
 
       {runs.length ? <Section title={copy.runsTitle} description={copy.runsWindow} colors={colors} headingLevel={headingLevel} icon={icons.runs}>
-        <List {...listProps}>
-          {runs.map((run, index) => <View key={run.id}
-            style={[styles.row, nativeRow, colors.pageCards && { gap: 0 }, !colors.pageCards && index > 0 && { borderTopWidth: 1, borderTopColor: colors.border }]}>
+        {list(runs.map((run, index) => <View key={run.id}
+            style={[styles.row, nativeRow, colors.pageCards && { gap: 0 }]}>
             <View style={colors.pageCards ? { gap: 8, marginBottom: 8 } : undefined}>
             <View style={[styles.rowHeading, colors.pageCards && { justifyContent: 'flex-start', gap: 12 }]}>
               {colors.pageCards && run.status === 'completed' ? <Text style={{ color: colors.importRunCompletedText,
@@ -431,16 +408,14 @@ export function ProviderActivityView({
               confirm={run.status === 'running' ? copy.cancelConfirm : copy.removeItemsConfirm}
               onSubmit={onSubmit} onConfirm={onConfirm}>
               <SubmitButton label={run.status === 'running' ? copy.cancelImport : copy.undoImport}
-                tone="danger-solid" palette={buttons} textOnly={Boolean(colors.pageCards)} />
+                tone="danger-solid" textOnly={Boolean(colors.pageCards)} />
             </Form></View>
-          </View>)}
-        </List>
+          </View>))}
       </Section> : null}
 
       {cleanup.length ? <Section title={copy.cleanupTitle} description={copy.cleanupWindow} colors={colors} headingLevel={headingLevel} icon={icons.cleanup}>
-        <List {...listProps}>
-          {cleanup.map((row, index) => <View key={`${row.source || ''}-${row.mediaType}`}
-            style={[styles.cleanupRow, nativeRow, colors.pageCards && { gap: 12 }, !colors.pageCards && index > 0 && { borderTopWidth: 1, borderTopColor: colors.border }]}>
+        {list(cleanup.map((row, index) => <View key={`${row.source || ''}-${row.mediaType}`}
+            style={[styles.cleanupRow, nativeRow, colors.pageCards && { gap: 12 }]}>
             {colors.pageCards ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1 }}>
               {showSources ? <Source row={row} colors={colors} /> : null}
               <Text style={{ color: colors.textSecondary, fontSize: 14, lineHeight: 20 }}>{row.mediaLabel} · {row.count} {row.count === 1 ? 'item' : 'items'}</Text>
@@ -450,16 +425,15 @@ export function ProviderActivityView({
             </>}
             <Form action={row.action} csrf={model.csrf} returnTo={model.next}
               confirm={row.confirm || copy.deleteAllConfirm} onSubmit={onSubmit} onConfirm={onConfirm}>
-              <SubmitButton label={copy.deleteAll} tone="danger-solid" palette={buttons} textOnly={Boolean(colors.pageCards)} />
+              <SubmitButton label={copy.deleteAll} tone="danger-solid" textOnly={Boolean(colors.pageCards)} />
             </Form>
-          </View>)}
-        </List>
+          </View>))}
       </Section> : null}
     </> : null}
 
     {editingSchedule ? <ScheduleEditDialog schedule={editingSchedule}
       frequencies={data?.scheduleFrequencies || []} csrf={model.csrf} returnTo={model.next}
-      copy={copy} colors={colors} buttons={buttons} onSubmit={onSubmit}
+      copy={copy} colors={colors} onSubmit={onSubmit}
       onClose={() => setEditingSchedule(null)}
       onSaved={() => setRetry(value => value + 1)} /> : null}
 
@@ -467,8 +441,8 @@ export function ProviderActivityView({
       closeLabel={copy.close} onClose={closeDetail} palette={colors}
       actions={detail ? [
         <Button key="copy" label={copied === detail.id ? copy.copied : copy.copy} tone="surface"
-          onPress={() => copyDetails(detail)} palette={buttons} />,
-        <Button key="close" label={copy.close} onPress={closeDetail} palette={buttons} />,
+          onPress={() => copyDetails(detail)} size="base" />,
+        <Button key="close" label={copy.close} onPress={closeDetail} size="base" />,
       ] : null}>
       {detail?.errors ? <Text selectable style={[styles.errorText, { color: colors.textSecondary }]}>
         {detail.errors}
@@ -486,7 +460,7 @@ const styles = StyleSheet.create({
   description: { fontSize: 12, lineHeight: 17 },
   copy: { fontSize: 12, lineHeight: 17 },
   meta: { fontSize: 12, lineHeight: 17 },
-  row: { gap: 4, paddingVertical: 10, paddingHorizontal: 4 },
+  row: { gap: 4, paddingVertical: 12 },
   rowHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   rowTitle: { flexShrink: 1, fontSize: 14, fontWeight: '600' },
   progressBlock: { gap: 4, paddingTop: 2 },
@@ -495,6 +469,6 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 2 },
   pagination: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, paddingTop: 4 },
   pageLabel: { fontSize: 12 },
-  cleanupRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingVertical: 10, paddingHorizontal: 4 },
+  cleanupRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingVertical: 12 },
   errorText: { fontSize: 12, lineHeight: 18 },
 });

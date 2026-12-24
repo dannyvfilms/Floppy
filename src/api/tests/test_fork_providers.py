@@ -3,13 +3,15 @@ from http import HTTPStatus as HTTP  # noqa: N814
 from unittest.mock import patch
 
 from django.utils import timezone
+from django_celery_beat.models import PeriodicTask
 
+from integrations.imports import helpers
 from integrations.models import (
     ExternalReference,
     ExternalReferenceReviewStatus,
     IntegrationToken,
     JellyfinAccount,
-    MALAccount,
+    MangaBakaAccount,
     SyncBinding,
 )
 
@@ -33,23 +35,6 @@ class ProvidersTests(FloppyApiTestCase):
             "get", "api_providers", headers=self.auth_headers, params={"q": "jellyfin"}
         ).json()
         self.assertEqual({row["slug"] for row in data["items"]}, {"jellyfin"})
-
-    def test_private_import_is_available_with_outgoing_sync_off(self):
-        MALAccount.objects.create(
-            user=self.user1,
-            access_token="access-token",
-            refresh_token="refresh-token",
-            token_expires_at=timezone.now(),
-            sync_enabled=False,
-        )
-
-        data = self.call_api(
-            "get", "api_provider_detail", headers=self.auth_headers,
-            args=("mal",), params={"tab": "connection"},
-        ).json()
-
-        self.assertTrue(data["connection"]["privateImportAvailable"])
-        self.assertIn("Outgoing sync is off.", data["connection"]["account"]["messages"]["connected"])
 
     def test_option_form_saves_toggles_and_text(self):
         url = "api_provider_form"
@@ -184,11 +169,14 @@ class ProvidersTests(FloppyApiTestCase):
         imports = detail("import")
         self.assertIn(f"jellyfin_history_{first.id}", imports["forms"])
         self.assertEqual(
-            [upload["hidden"]["account_id"] for upload in imports["fileImports"]],
+            [card["accountId"] for card in imports["fileImports"]],
             [first.id, second.id],
         )
-        self.assertEqual(imports["fileImports"][0]["fileField"], "playback_reporting_file")
-        self.assertFalse(imports["fileImports"][0]["autoSubmit"])
+        server, upload = imports["fileImports"][0]["sources"]
+        self.assertEqual(server["model"]["native"], {"type": "form", "key": f"jellyfin_pull_{first.id}"})
+        self.assertEqual(upload["model"]["fileField"], "playback_reporting_file")
+        self.assertEqual(upload["model"]["hidden"]["account_id"], first.id)
+        self.assertFalse(upload["model"]["autoSubmit"])
         self.assertEqual(detail("connection")["fileImports"], [])
 
     def test_jellyfin_connection_form_saves_only_that_connection(self):
@@ -233,8 +221,32 @@ class ProvidersTests(FloppyApiTestCase):
         data = self.call_api(
             "get", "api_provider_detail", headers=self.auth_headers, args=("trakt",), params={"tab": "import"},
         ).json()
-        self.assertEqual(data["fileImport"]["accept"], ".zip,.json,.csv")
-        self.assertTrue(data["fileImport"]["binary"])
+        export = data["fileImport"]["sources"][-1]["model"]
+        self.assertEqual(export["accept"], ".zip,.json,.csv")
+        self.assertTrue(export["binary"])
+
+    def test_yamtrack_import_accepts_gzip_compressed_backups(self):
+        import base64
+        import gzip
+
+        url = "api_provider_file_import"
+        call = lambda payload: self.call_api(  # noqa: E731
+            "post", url, headers=self.auth_headers, args=("yamtrack",), payload=payload,
+        )
+        with patch("integrations.upload_staging.enqueue_staged_task") as queued:
+            queued.return_value.id = "gzip-task"
+            ok = call({
+                "name": "floppy_backup.csv.gz",
+                "contentBase64": base64.b64encode(gzip.compress(b"Title\nA\n")).decode(),
+                "mode": "new",
+            })
+        self.assertEqual(ok.status_code, HTTP.ACCEPTED, ok.content)
+        self.assertEqual(ok.json()["task_id"], "gzip-task")
+        not_gzip = call({
+            "name": "floppy_backup.csv.gz",
+            "contentBase64": base64.b64encode(b"not gzip").decode(),
+        })
+        self.assertEqual(not_gzip.status_code, HTTP.UNSUPPORTED_MEDIA_TYPE)
 
     def test_playnite_upload_queues_the_existing_importer(self):
         with patch("integrations.upload_staging.enqueue_staged_task") as queued:
@@ -359,7 +371,8 @@ class ProvidersTests(FloppyApiTestCase):
 
     def test_sync_now_reaches_each_web_sync_route_without_an_account(self):
         """Every sync-now provider resolves its web view; with no account it says so (400), never 500/404."""
-        for slug in ("stremio", "storyteller", "koreader", "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito"):
+        for slug in ("stremio", "storyteller", "koreader", "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito",
+                     "kavita", "komga", "bookorbit"):
             with self.subTest(slug=slug):
                 response = self.call_api(
                     "post", "api_provider_sync", headers=self.auth_headers, args=(slug,), payload={},
@@ -584,6 +597,25 @@ class ProviderFormActionTests(FloppyApiTestCase):
                 payload={"tab": "tracking", "values": {"plex_usernames": "ann"}},
             )
         self.assertEqual(response.status_code, HTTP.OK, response.content)
+
+
+class MangaBakaScheduleTests(FloppyApiTestCase):
+    """The native import form schedules a MangaBaka sync."""
+
+    def test_form_creates_a_listed_schedule(self):
+        MangaBakaAccount.objects.create(user=self.user1, api_token=helpers.encrypt("mb-secret"))
+        response = self.call_api(
+            "post", "api_provider_form", headers=self.auth_headers, args=("mangabaka", "mangabaka_import"),
+            payload={"tab": "import", "values": {"frequency": "daily", "time": "04:30"}},
+        )
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        task = PeriodicTask.objects.get(task="Import from MangaBaka")
+        self.assertNotIn("mb-secret", task.kwargs)
+        detail = self.call_api(
+            "get", "api_provider_detail", headers=self.auth_headers, args=("mangabaka",), params={"tab": "import"},
+        )
+        self.assertEqual([row["source"] for row in detail.json()["schedules"]], ["mangabaka"])
+        self.assertNotIn("mb-secret", detail.content.decode())
 
 
 class DemoAccountGuardTests(FloppyApiTestCase):

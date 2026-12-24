@@ -22,6 +22,7 @@ Run: .venv/bin/python -m unittest scripts/tests/test_reuse_pr_workflow.py
 
 import ast
 import itertools
+import os
 import re
 import shutil
 import subprocess
@@ -120,6 +121,9 @@ def invocations(step: dict, *, event: str, shard: dict, release: bool):
         recorder = root / "scripts" / "test.sh"
         recorder.write_text(RECORDER, encoding="utf-8")
         recorder.chmod(0o755)
+        build = root / "scripts" / "build_ui.sh"  # selects no tests
+        build.write_text("#!/usr/bin/env bash\n", encoding="utf-8")
+        build.chmod(0o755)
         log = root / "calls"
         subprocess.run(  # noqa: S603
             ["bash", "-euo", "pipefail", "-c", script],  # noqa: S607
@@ -247,12 +251,25 @@ class PublishGateNeedsNothingThePullRequestSkippedTests(unittest.TestCase):
                             f"requests skip, but the gate excludes none of {tags}",
                         )
 
-    def test_the_tag_scan_sees_the_known_exclusion(self):
+    def test_the_tag_scan_sees_playwright_tests(self):
         # Guards the scan itself: if it found nothing it would pass vacuously.
-        found = dict(tagged_tests("flaky_alphabet_rail"))
-        self.assertTrue(found, "no test is tagged flaky_alphabet_rail any more")
-        for tags in found.values():
-            self.assertIn("playwright", tags)
+        found = dict(tagged_tests("playwright"))
+        self.assertTrue(found, "no test is tagged playwright any more")
+        self.assertIn(
+            "src/app/tests/test_alphabet_filter_browser.py::AlphabetBrowserTests",
+            found,
+        )
+
+    def test_pull_request_selection_matches_full_selection(self):
+        # A pull request now runs the full non-network contract, so an edit
+        # that narrows it again fails here rather than shrinking coverage.
+        job = shard_job()
+        step = selection_step(job)
+        for shard in job["strategy"]["matrix"]["include"]:
+            with self.subTest(suite=shard["suite"]):
+                pull = invocations(step, event="pull_request", shard=shard, release=False)
+                full = invocations(step, event="push", shard=shard, release=False)
+                self.assertEqual(pull, full, shard["suite"])
 
     def test_the_shard_job_reads_nothing_that_differs_by_event(self):
         # Outside the selection step, a shard must behave the same on a pull
@@ -296,7 +313,9 @@ class SkippingIsReachableOnlyThroughTheDecisionTests(unittest.TestCase):
     def test_shards_skip_only_on_a_successful_reuse_decision(self):
         self.assertEqual(
             squash(shard_job()["if"]),
-            "${{ !cancelled() && !(needs.reuse_decision.result == 'success' && "
+            "${{ !cancelled() && needs.quick_checks.result == 'success' && "
+            "needs.docs_scope.outputs.docs_only != 'true' && "
+            "!(needs.reuse_decision.result == 'success' && "
             "needs.reuse_decision.outputs.decision == 'reuse') }}",
         )
 
@@ -322,11 +341,13 @@ class SkippingIsReachableOnlyThroughTheDecisionTests(unittest.TestCase):
         self.assertEqual(len(steps), 1, "one roll-up step reads the shard result")
         step = steps[0]
         other_inputs = set(step["env"]) - {
+            "DOCS_ONLY",
             "DECISION_RESULT",
             "DECISION",
             "SHARD_RESULT",
             "MIGRATION_RESULT",
             "OAUTH_RESULT",
+            "UPGRADE",
         }
         results = ("success", "failure", "skipped", "cancelled")
         always = ("success", "failure", "skipped")
@@ -339,6 +360,8 @@ class SkippingIsReachableOnlyThroughTheDecisionTests(unittest.TestCase):
                             env = dict.fromkeys(other_inputs, "success")
                             env.update(
                                 PATH="/usr/bin:/bin",
+                                DOCS_ONLY="false",
+                                UPGRADE="run",
                                 GITHUB_OUTPUT=str(output),
                                 DECISION_RESULT=decision_result,
                                 DECISION=decision,
@@ -366,6 +389,56 @@ class SkippingIsReachableOnlyThroughTheDecisionTests(unittest.TestCase):
                             )
                             self.assertEqual(passed, expected, env)
 
+    def test_skipped_replays_pass_only_when_no_upgrade_changed(self):
+        job = load(APP_TESTS)["jobs"]["test"]
+        self.assertIn("migration_replays", job["needs"])
+        (step,) = [s for s in job["steps"] if "REPLAY_RESULT" in s.get("env", {})]
+        results = ("success", "failure", "skipped", "cancelled")
+        with tempfile.TemporaryDirectory() as scratch:
+            for replay, scope, upgrade in itertools.product(
+                results, ("success", "failure"), ("run", "skip", "")
+            ):
+                env = dict.fromkeys(step["env"], "success")
+                env.update(
+                    PATH="/usr/bin:/bin",
+                    GITHUB_OUTPUT=str(Path(scratch) / "output"),
+                    DOCS_ONLY="false",
+                    DECISION="run",
+                    SCOPE_RESULT=scope,
+                    UPGRADE=upgrade,
+                    REPLAY_RESULT=replay,
+                )
+                passed = (
+                    subprocess.run(  # noqa: S603
+                        ["bash", "-e", "-c", step["run"]],  # noqa: S607
+                        env=env,
+                        capture_output=True,
+                        check=False,
+                        timeout=30,
+                    ).returncode
+                    == 0
+                )
+                expected = replay == "success" or (
+                    replay == "skipped" and scope == "success" and upgrade == "skip"
+                )
+                self.assertEqual(passed, expected, env)
+
+    def test_every_rollback_test_is_in_the_replay_job(self):
+        # The shards leave out this tag, so the job must not be able to go empty,
+        # and a new rollback test must not slip back into a shard.
+        tagged = {where.split("::")[0] for where, _ in tagged_tests("migration_replay")}
+        users = {
+            str(path.relative_to(ROOT))
+            for path in (ROOT / "src").rglob("test_*.py")
+            if re.search(
+                r"^from app\.tests\.migrations import .*\broll_back\b",
+                path.read_text(encoding="utf-8"),
+                re.M,
+            )
+        }
+        self.assertTrue(users)
+        self.assertEqual(tagged, users)
+
     def test_publishing_still_needs_the_smoke_and_the_whole_gate(self):
         build = load(DOCKER_IMAGE)["jobs"]["build"]
         self.assertEqual(set(build["needs"]), {"test", "quality"})
@@ -375,6 +448,82 @@ class SkippingIsReachableOnlyThroughTheDecisionTests(unittest.TestCase):
         quality = load(DOCKER_IMAGE)["jobs"]["quality"]
         self.assertEqual(quality["uses"], "./.github/workflows/app-tests.yml")
         self.assertIs(quality["with"]["release_quality_gates"], True)
+
+
+class DockerPublishingTests(unittest.TestCase):
+    def test_tag_verification_consumes_inspection_output_and_detects_mismatch(self):
+        jobs = load(DOCKER_IMAGE)["jobs"]
+        step = next(s for s in jobs["verify-image"]["steps"] if s.get("name") == "Verify published tag references")
+        with tempfile.TemporaryDirectory() as directory:
+            docker = Path(directory) / "docker"
+            docker.write_text(
+                '#!/bin/bash\n'
+                'case "$4" in *-bundled) digest=bundled ;; *) digest=standard ;; esac\n'
+                'printf "Digest: %s\\n" "$digest"\n'
+                'for ((i=0; i<10000; i++)); do printf "manifest details\\n"; done\n',
+                encoding="utf-8",
+            )
+            docker.chmod(0o755)
+            env = {**os.environ, "PATH": f"{directory}:{os.environ['PATH']}",
+                   "STANDARD_TAGS": "image:latest\nlegacy:latest", "DIGEST": "standard",
+                   "BUNDLED_TAGS": "image:latest-bundled", "BUNDLED_DIGEST": "bundled"}
+            for expected, valid in [("bundled", True), ("wrong", False)]:
+                env["BUNDLED_DIGEST"] = expected
+                result = subprocess.run(  # noqa: S603 - executes the checked-in workflow step
+                    ["/bin/bash", "-c", step["run"]], env=env, capture_output=True, check=False,
+                )
+                self.assertEqual(result.returncode == 0, valid, result.stderr)
+
+    def test_metadata_rules_and_post_publish_verification(self):
+        jobs = load(DOCKER_IMAGE)["jobs"]
+        standard = next(s for s in jobs["build"]["steps"] if s.get("id") == "meta")
+        bundled = next(s for s in jobs["bundled"]["steps"] if s.get("id") == "meta")
+        self.assertEqual(bundled["with"]["flavor"], "latest=false")
+        self.assertIn("type=semver,pattern={{version}}", standard["with"]["tags"])
+        self.assertIn("type=raw,value=latest,enable=${{ github.ref == 'refs/heads/latest' }}", standard["with"]["tags"])
+        self.assertEqual(bundled["with"]["tags"].count("-bundled"), 4)
+        self.assertEqual(set(jobs["verify-image"]["needs"]), {"build", "bundled"})
+        verify = next(s for s in jobs["verify-image"]["steps"] if s.get("name") == "Verify published tag references")
+        self.assertIn('check_tags "$STANDARD_TAGS" "$DIGEST"', verify["run"])
+        self.assertIn('check_tags "$BUNDLED_TAGS" "$BUNDLED_DIGEST"', verify["run"])
+
+    def test_tag_guard_rejects_overlap_and_unsuffixed_tags(self):
+        jobs = load(DOCKER_IMAGE)["jobs"]
+        guard = next(s for s in jobs["bundled"]["steps"] if s.get("name") == "Check publication tag separation")
+        cases = [
+            ("ghcr.io/a:latest", "ghcr.io/a:latest-bundled", True),
+            ("ghcr.io/a:latest", "ghcr.io/a:latest", False),
+            ("ghcr.io/a:release", "ghcr.io/a:latest", False),
+            ("ghcr.io/a:release", "", False),
+        ]
+        for standard, bundled, valid in cases:
+            with self.subTest(standard=standard, bundled=bundled):
+                result = subprocess.run(  # noqa: S603 - executes the checked-in workflow step
+                    ["/bin/bash", "-c", guard["run"]],
+                    env={**os.environ, "STANDARD_TAGS": standard, "BUNDLED_TAGS": bundled},
+                    capture_output=True, check=False,
+                )
+                self.assertEqual(result.returncode == 0, valid, result.stderr)
+
+    def test_manual_publish_ref_guard(self):
+        jobs = load(DOCKER_IMAGE)["jobs"]
+        guard = next(s for s in jobs["build"]["steps"] if s.get("name") == "Validate publication ref")
+        for ref, valid in [("refs/heads/latest", True), ("refs/heads/release", True),
+                           ("refs/tags/v26.11.26", True), ("refs/heads/feature", False)]:
+            with self.subTest(ref=ref):
+                result = subprocess.run(  # noqa: S603 - executes the checked-in workflow step
+                    ["/bin/bash", "-c", guard["run"]],
+                    env={**os.environ, "PUBLISH_REF": ref, "PUBLISH_TAGS": "ghcr.io/a:tag"},
+                    capture_output=True, check=False,
+                )
+                self.assertEqual(result.returncode == 0, valid, result.stderr)
+
+        result = subprocess.run(  # noqa: S603 - executes the checked-in workflow step
+            ["/bin/bash", "-c", guard["run"]],
+            env={**os.environ, "PUBLISH_REF": "refs/tags/v1.2.3-bundled", "PUBLISH_TAGS": "ghcr.io/a:1.2.3-bundled"},
+            capture_output=True, check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
 
 
 if __name__ == "__main__":

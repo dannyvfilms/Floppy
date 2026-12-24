@@ -1,10 +1,13 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { CollectionRow, separatorStyle } from './CollectionCopies';
+import React, { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { Button } from './Button';
+import { IconButton } from './IconButton';
+import { GroupedRow, separatorStyle } from './GroupedRows';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
 import { systemFillColor } from './separatorColor';
 import { TrackCalendar } from './TrackCalendar';
+import { dateRowLayout, numericDateText } from './dateRowLayout';
 import { formatDisplayText, pad2, parseDateValue, valueFromDate } from './dateTime';
 
 // A date row modelled on iOS Calendar's: at rest two buttons show the chosen date and, when the form
@@ -33,34 +36,42 @@ export function TrackDateRow({
   const emit = next => onChange(valueFromDate(next, trackTime), { source: 'picker' });
   // One picker is open at a time; the form owns which, so opening another row closes this one.
   const toggle = which => onModeChange(mode === which ? null : which);
+  const [width, setWidth] = useState(0);
+  const dateText = parts ? formatDisplayText(parts, false, false) : (labels.notSet || 'Not set');
+  const layout = dateRowLayout({
+    width, label, icon: Boolean(icon), dateText,
+    numericText: parts ? numericDateText(parts) : dateText,
+    time: parts && trackTime ? timeText(parts) : null,
+    clearable: Boolean(mode && parts),
+  });
   // The time button sets AM or PM smaller than the clock, as iOS Calendar does.
-  const pill = (which, text, muted) => <Pressable accessibilityRole="button"
-    accessibilityLabel={`${label}: ${typeof text === 'string' ? text : `${text.clock} ${text.meridiem}`}`}
-    accessibilityState={{ expanded: mode === which }} onPress={() => toggle(which)}
-    style={({ pressed }) => [styles.pill, { backgroundColor: systemFillColor() || palette.surfaceStrong, opacity: pressed ? 0.72 : 1 }]}>
-    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.pillText, { color: muted ? palette.textMuted : palette.text }]}>{typeof text === 'string' ? text
-      : <>{text.clock}<Text style={styles.meridiem}> {text.meridiem}</Text></>}</Text>
-  </Pressable>;
+  const fill = systemFillColor() || palette.surfaceStrong;
+  const pill = (which, text, muted, spoken) => <Button tone="surface" chip paddingX={layout.padding - 1} expanded={mode === which}
+    accessibilityLabel={`${label}: ${spoken || (typeof text === 'string' ? text : `${text.clock} ${text.meridiem}`)}`}
+    onPress={() => toggle(which)}>
+    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: layout.fontSize, color: muted ? palette.textMuted : palette.text }}>{typeof text === 'string' ? text
+      : <>{text.clock}<Text style={{ fontSize: layout.meridiemSize }}> {text.meridiem}</Text></>}</Text>
+  </Button>;
   const args = { date, onChange: emit, onValue: onChange, trackTime, palette };
   let panel = null;
   if (mode === 'date') panel = <TrackCalendar date={date} onSelect={emit} palette={palette} renderMonthYear={renderMonthYear} />;
   else if (mode === 'time') panel = renderTime?.(args) ?? null;
   // The group's hairline, indented past the icon like its other dividers, between the row and its panel.
   const divider = <View style={[separatorStyle(palette), { marginLeft: icon ? 28 : 0 }]} />;
-  return <View>
-    <CollectionRow icon={icon} label={label} palette={palette}>
-      <View style={styles.pills}>
-        {mode && parts ? <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${labels.clear || 'Clear'}`}
-          onPress={() => { onChange('', { source: 'picker' }); onModeChange(null); }}
-          style={({ pressed }) => [styles.clearButton, { backgroundColor: systemFillColor() || palette.surfaceStrong, opacity: pressed ? 0.72 : 1 }]}>
-          <Icon spec={actionIcons.x} size={14} color={palette.textMuted} />
-        </Pressable> : null}
-        {pill('date', parts ? formatDisplayText(parts, false, false) : (labels.notSet || 'Not set'), !parts)}
+  const clear = mode && parts ? <IconButton icon={actionIcons.x} iconSize={14} size={30}
+    label={`${label}: ${labels.clear || 'Clear'}`} onPress={() => { onChange('', { source: 'picker' }); onModeChange(null); }}
+    palette={{ ...palette, surface: fill, surfaceHover: palette.surfaceStrong, text: palette.textMuted }} /> : null;
+  return <View onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+    <GroupedRow icon={icon} label={label} palette={palette}>
+      <View style={[styles.pills, { gap: layout.gap }]}>
+        {layout.clearInPanel ? null : clear}
+        {pill('date', parts && layout.numeric ? numericDateText(parts) : dateText, !parts, dateText)}
         {parts && trackTime ? pill('time', timeText(parts)) : null}
       </View>
-    </CollectionRow>
+    </GroupedRow>
     {mode ? <View style={styles.panel}>
       {divider}
+      {layout.clearInPanel ? <View style={styles.panelClear}>{clear}</View> : null}
       {panel ? <View style={styles.centered}>{panel}</View> : null}
     </View> : null}
     {error ? <Text accessibilityLiveRegion="polite" style={[styles.error, { color: palette.danger }]}>{error}</Text> : null}
@@ -68,13 +79,10 @@ export function TrackDateRow({
 }
 
 const styles = StyleSheet.create({
-  pills: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, minWidth: 0 },
-  pill: { borderRadius: 17, paddingHorizontal: 12, paddingVertical: 6, flexShrink: 1, minWidth: 0 },
-  pillText: { fontSize: 17 },
-  meridiem: { fontSize: 14 },
+  pills: { flexDirection: 'row', alignItems: 'center', flexShrink: 0, marginLeft: 'auto' },
   panel: { paddingBottom: 4 },
+  panelClear: { alignItems: 'flex-end', paddingTop: 8, paddingHorizontal: 16 },
   // Spacing measured from iOS Calendar: 44pt from the divider to the month header, 41pt from the last week to the next divider.
   centered: { alignItems: 'center', paddingTop: 20, paddingBottom: 24 },
-  clearButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   error: { fontSize: 13, lineHeight: 18, paddingHorizontal: 16, paddingBottom: 10 },
 });

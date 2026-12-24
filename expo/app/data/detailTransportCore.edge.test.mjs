@@ -136,7 +136,7 @@ test('episodesFromPayload tolerates empty payloads and missing artwork', () => {
   });
   assert.equal(episodes[1].watched, true);
   assert.equal(episodes[1].endedLabel, 'Ended: Feb. 1, 2026');
-  assert.equal(episodes[1].playsLabel, '1\u00d7 watched');
+  assert.equal(episodes[1].playsLabel, 'Watched');
   assert.equal(episodes[1].score, null);
 });
 
@@ -154,10 +154,12 @@ test('trackingFromState maps the state consumptions and rejects untracked items'
     {
       id: 9, status: 'Paused', score: 8, progress: 12,
       startDate: 'Jan. 1, 2026', endDate: 'Feb. 1, 2026', notes: 'n',
+      reviewVisibility: 'private', reviewContainsSpoilers: false, reviewUrl: '',
     },
   );
   assert.deepEqual(trackingFromState({ tracked: true }), {
     id: null, status: '', score: null, progress: null, startDate: '', endDate: '', notes: '',
+    reviewVisibility: 'private', reviewContainsSpoilers: false, reviewUrl: '',
   });
 });
 
@@ -165,7 +167,7 @@ test('notes drop blank rows and keep the consumption id as a string', () => {
   assert.deepEqual(notesFromConsumptions(undefined), []);
   assert.deepEqual(
     notesFromConsumptions([null, { notes: '   ', consumption_id: 2 }, { notes: 'hi', consumption_id: 3, end_date: '2026-02-01' }]),
-    [{ id: '3', text: 'hi', date: 'Feb. 1, 2026' }],
+    [{ id: '3', text: 'hi', date: 'Feb. 1, 2026', reviewVisibility: 'private', reviewContainsSpoilers: false, reviewUrl: '' }],
   );
 });
 
@@ -180,6 +182,10 @@ test('history rows survive consumptions without progress or score', () => {
   assert.equal(rows[0].date, 'Jan. 1, 2026 - Jan. 2, 2026');
   assert.equal(rows[1].title, 'Play');
   assert.equal(rows[1].detail, '');
+  const [video] = historyFromConsumptions([
+    { consumption_id: 6, status: 3, progress: 4145, score: '9' },
+  ], 'video');
+  assert.equal(video.detail, 'Score 9', 'a position in seconds is not shown as a bare number');
 });
 
 test('activityLine prints tracked progress for seasoned types and plays otherwise', () => {

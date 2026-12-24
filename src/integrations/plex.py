@@ -2,6 +2,7 @@
 
 import logging
 import time
+from concurrent.futures import ThreadPoolExecutor
 from http import HTTPStatus
 from typing import Any
 from urllib.parse import quote_plus
@@ -12,7 +13,7 @@ from django.conf import settings
 from requests import RequestException
 
 from app.helpers import coerce_int as _coerce_int
-from app.log_safety import exception_summary
+from app.log_safety import exception_summary, safe_url
 from integrations.safe_fetch import send_to_self_hosted
 
 logger = logging.getLogger(__name__)
@@ -210,43 +211,117 @@ def list_sections(token: str) -> list[dict[str, Any]]:
     deadline = time.monotonic() + settings.PLEX_SECTIONS_TIMEOUT_BUDGET
 
     for server in list_resources(token):
-        server_token = server.get("access_token") or token
-        for connection in _sorted_connections(server.get("connections", [])):
-            if time.monotonic() >= deadline:
-                logger.info(
-                    "Plex section refresh time budget exceeded; stopping early",
-                )
-                return sections
-            uri = connection.get("uri")
-            if not uri:
+        if time.monotonic() >= deadline:
+            logger.info(
+                "Plex section refresh time budget exceeded; stopping early",
+            )
+            break
+
+        for section in _sections_from_best_connection(server, token, deadline):
+            key = (section.get("id"), section.get("machine_identifier"))
+            if key in seen:
                 continue
-            try:
-                server_sections = _fetch_sections_from_connection(
+            seen.add(key)
+            sections.append(section)
+
+    return sections
+
+
+def _sections_from_best_connection(
+    server: dict[str, Any],
+    token: str,
+    deadline: float,
+) -> list[dict[str, Any]]:
+    """Return a server's sections over the most direct connection that answers.
+
+    Every connection is tried at once and read in preference order, so an
+    unreachable local address costs one connect timeout and cannot use up the
+    budget before the remote and relay addresses have had their turn.
+    """
+    connections = [
+        connection
+        for connection in _sorted_connections(server.get("connections", []))
+        if connection.get("uri")
+    ]
+    if not connections:
+        return []
+
+    server_token = server.get("access_token") or token
+    pool = ThreadPoolExecutor(max_workers=len(connections))
+    try:
+        attempts = [
+            (
+                connection["uri"],
+                pool.submit(
+                    _fetch_sections_from_connection,
                     connection,
                     server,
                     server_token,
+                ),
+            )
+            for connection in connections
+        ]
+        for uri, attempt in attempts:
+            try:
+                sections = attempt.result(
+                    timeout=max(0, deadline - time.monotonic()),
                 )
-            except PlexClientError as exc:
+            except (PlexClientError, TimeoutError) as exc:
                 logger.info(
                     "Skipping Plex connection %s for %s: %s",
-                    uri,
+                    safe_url(uri),
                     server.get("name"),
-                    exc,
+                    exception_summary(exc),
                 )
                 continue
+            if sections:
+                return sections
+        return []
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
-            for section in server_sections:
-                key = (section.get("id"), section.get("machine_identifier"))
-                if key in seen:
-                    continue
-                seen.add(key)
-                sections.append(section)
 
-            # Break once we've successfully pulled sections for this server
-            if server_sections:
-                break
+def use_direct_connections(account, resources) -> list[dict[str, Any]]:
+    """Move an account's cached sections off a less direct connection.
 
-    return sections
+    Sections keep the address they were listed through, so an account stored on
+    a relay or internet address stays there until it is listed again. That only
+    happens when plex.tv advertises something more direct for that server.
+    """
+    sections = account.sections or []
+    ranks = {}
+    best = {}
+    for resource in resources:
+        machine = resource.get("machine_identifier")
+        for connection in resource.get("connections") or []:
+            rank = _connection_rank(connection)[:2]
+            ranks[(machine, connection.get("uri"))] = rank
+            best[machine] = min(rank, best.get(machine, rank))
+
+    def is_indirect(section):
+        machine = section.get("machine_identifier")
+        rank = ranks.get((machine, section.get("uri")))
+        return rank is not None and rank > best[machine]
+
+    if not any(is_indirect(section) for section in sections):
+        return sections
+
+    try:
+        fresh = list_sections(account.plex_token)
+    except PlexClientError as exc:
+        logger.info("Keeping cached Plex connections: %s", exception_summary(exc))
+        return sections
+
+    # A server that did not answer keeps what was cached for it.
+    answered = {section.get("machine_identifier") for section in fresh}
+    merged = fresh + [
+        section
+        for section in sections
+        if section.get("machine_identifier") not in answered
+    ]
+    if merged != sections:
+        account.store_sections(merged)
+    return account.sections
 
 
 def fetch_watchlist(
@@ -319,6 +394,129 @@ def fetch_watchlist_metadata(token: str, rating_key: str) -> dict[str, Any]:
     return metadata[0]
 
 
+def fetch_cloud_metadata(token: str, rating_key: str) -> dict[str, Any]:
+    """Fetch a catalog title's full metadata, including its external GUIDs.
+
+    Catalog *search* results carry only a ``plex://`` guid, so the external
+    ids needed to identify a title without guessing live here. This is the
+    same endpoint the watchlist importer already uses, under a name that does
+    not imply the item is watchlisted.
+    """
+    return fetch_watchlist_metadata(token, rating_key)
+
+
+WATCHLIST_ACTIONS_URL = "https://discover.provider.plex.tv/actions"
+METADATA_PROVIDER_URL = "https://metadata.provider.plex.tv"
+
+
+CLOUD_SEARCH_URL = "https://discover.provider.plex.tv/library/search"
+CLOUD_SEARCH_TYPES = {"movie": "movies", "show": "tv"}
+
+
+def search_cloud_items(
+    token: str, query: str, *, kind: str = "", limit: int = 10
+) -> list[dict[str, Any]]:
+    """Search the Plex catalog (Discover) by title.
+
+    ``kind`` is a Plex push type (``movie``/``show``) mapped to the required
+    ``searchTypes`` param; without it Plex rejects the request. Rows arrive
+    nested as ``SearchResults[].SearchResult[].Metadata``. A title the user's
+    servers do not own still resolves here, because this is Plex's cloud
+    catalog, not a library section. Plex will happily answer a query with
+    loosely related titles, so callers must match candidates themselves.
+    """
+    params: dict[str, Any] = {
+        "query": query,
+        "limit": limit,
+        "searchProviders": "discover",
+        "includeMetadata": 1,
+    }
+    if kind:
+        params["searchTypes"] = CLOUD_SEARCH_TYPES.get(kind, kind)
+    try:
+        response = requests.get(
+            CLOUD_SEARCH_URL,
+            params=params,
+            headers=_headers(token),
+            timeout=10,
+            verify=settings.PLEX_SSL_VERIFY,
+        )
+    except RequestException as exc:
+        raise PlexClientError(str(exc)) from exc
+    _raise_for_auth(response)
+
+    if response.status_code != HTTPStatus.OK:
+        msg = f"Plex catalog search failed with HTTP {response.status_code}"
+        raise PlexClientError(msg)
+
+    container = _parse_response(response).get("MediaContainer") or {}
+    entries: list[dict[str, Any]] = []
+    for group in container.get("SearchResults") or []:
+        if not isinstance(group, dict):
+            continue
+        for result in group.get("SearchResult") or []:
+            if not isinstance(result, dict):
+                continue
+            metadata = result.get("Metadata")
+            if isinstance(metadata, dict):
+                entries.append(metadata)
+            elif isinstance(metadata, list):
+                entries.extend(m for m in metadata if isinstance(m, dict))
+    return entries
+
+
+WATCHLIST_PAGE_SIZE = 100
+WATCHLIST_MAX_PAGES = 20
+
+
+def watchlisted_at(token: str, rating_key: str) -> str | None:
+    """Return when the account watchlisted the cloud item, or None if not on it.
+
+    Membership is read from Plex's cloud watchlist section itself, the same
+    endpoint Floppy's watchlist import uses; a rating key present there is
+    the account's own watchlist state.
+    """
+    for page in range(WATCHLIST_MAX_PAGES):
+        entries, total = fetch_watchlist(
+            token, start=page * WATCHLIST_PAGE_SIZE, size=WATCHLIST_PAGE_SIZE
+        )
+        for entry in entries:
+            if str(entry.get("ratingKey") or "") == rating_key:
+                stamp = entry.get("watchlistedAt") or entry.get("addedAt")
+                return str(stamp) if stamp else "yes"
+        if not entries or (page + 1) * WATCHLIST_PAGE_SIZE >= total:
+            return None
+    return None
+
+
+def _watchlist_action(token: str, action: str, rating_key: str) -> None:
+    try:
+        response = requests.put(
+            f"{WATCHLIST_ACTIONS_URL}/{action}",
+            params={"ratingKey": rating_key},
+            headers=_headers(token),
+            timeout=10,
+            verify=settings.PLEX_SSL_VERIFY,
+        )
+    except RequestException as exc:
+        raise PlexClientError(str(exc)) from exc
+    _raise_for_auth(response)
+
+    if response.status_code not in (200, 201, 204):
+        msg = f"Plex watchlist '{action}' failed with HTTP {response.status_code}"
+        raise PlexClientError(msg)
+
+
+def add_to_watchlist(token: str, rating_key: str) -> None:
+    """Add the cloud item to the connected account's Plex watchlist."""
+    _watchlist_action(token, "addToWatchlist", rating_key)
+
+
+def remove_from_watchlist(token: str, rating_key: str) -> None:
+    """Remove the cloud item from the connected account's Plex watchlist."""
+    _watchlist_action(token, "removeFromWatchlist", rating_key)
+
+
 def fetch_history(
     token: str,
     uri: str,
@@ -355,6 +553,10 @@ def fetch_history(
         raise PlexClientError(str(exc)) from exc
     _raise_for_auth(response)
 
+    if response.status_code != HTTPStatus.OK:
+        msg = f"Plex history read failed with HTTP {response.status_code}"
+        raise PlexClientError(msg)
+
     content_type = response.headers.get("Content-Type", "")
     if "json" in content_type:
         payload = response.json()
@@ -378,6 +580,7 @@ def fetch_section_all_items(
     start: int = 0,
     size: int | None = None,
     max_retries: int = 3,
+    item_type: int | None = None,
     extra_params: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     """Fetch all items from a Plex library section.
@@ -389,6 +592,8 @@ def fetch_section_all_items(
         start: Starting offset for pagination
         size: Number of items to fetch per page
         max_retries: Maximum number of retry attempts for network errors
+        item_type: Plex metadata type to list instead of the section's
+            top-level items, e.g. 4 for every episode of a TV section
         extra_params: Extra query parameters (e.g. ``type`` and ``sort``)
 
     Returns:
@@ -407,12 +612,13 @@ def fetch_section_all_items(
         "includeGuids": 1,
         **(extra_params or {}),
     }
+    if item_type is not None:
+        params["type"] = item_type
 
     # Ensure section_key is numeric (section ID) or use it as-is if it's already a path
     if not section_key.startswith("/"):
         section_key = f"/library/sections/{section_key}"
 
-    last_exc = None
     for attempt in range(max_retries):
         try:
             response = send_to_self_hosted(
@@ -426,7 +632,6 @@ def fetch_section_all_items(
             _raise_for_auth(response)
             break  # Success, exit retry loop
         except (RequestException, TimeoutError, ConnectionError) as exc:
-            last_exc = exc
             if attempt < max_retries - 1:
                 # Exponential backoff: 1s, 2s, 4s
                 wait_time = 2**attempt
@@ -448,8 +653,9 @@ def fetch_section_all_items(
                 msg = f"Failed after {max_retries} attempts: {exc}"
                 raise PlexClientError(msg) from exc
 
-    if last_exc:
-        raise PlexClientError(str(last_exc)) from last_exc
+    if response.status_code != HTTPStatus.OK:
+        msg = f"Plex library read failed with HTTP {response.status_code}"
+        raise PlexClientError(msg)
 
     content_type = response.headers.get("Content-Type", "")
     if "json" in content_type:
@@ -505,6 +711,91 @@ def fetch_metadata(
         msg = f"Could not parse Plex metadata: {exc}"
         raise PlexClientError(msg) from exc
     return entries[0] if entries else None
+
+
+def list_home_users(token: str) -> list[dict[str, Any]]:
+    """Return the Plex Home users of the account, the owner included.
+
+    Unlike ``list_users`` this raises on failure, for callers that must not
+    mistake an outage for an empty Home.
+    """
+    try:
+        response = requests.get(
+            "https://plex.tv/api/v2/home/users",
+            headers=_headers(token),
+            timeout=10,
+        )
+    except RequestException as exc:
+        raise PlexClientError(exception_summary(exc)) from exc
+    _raise_for_auth(response)
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        msg = "Could not parse Plex Home users"
+        raise PlexClientError(msg) from exc
+    return [user for user in _extract_users_payload(payload) if isinstance(user, dict)]
+
+
+def switch_home_user(token: str, user_uuid: str, pin: str | None = None) -> str:
+    """Return an auth token for one Plex Home user of the owner's account.
+
+    The token acts as that user, so it is meant for the request at hand and
+    must not be stored. A protected Home user needs their PIN. A response
+    naming a different user is refused rather than trusted.
+    """
+    params = {"pin": pin} if pin else {}
+    try:
+        response = requests.post(
+            f"https://plex.tv/api/v2/home/users/{quote_plus(user_uuid)}/switch",
+            headers=_headers(token),
+            params=params,
+            timeout=15,
+        )
+    except RequestException as exc:
+        raise PlexClientError(exception_summary(exc)) from exc
+    if response.status_code == HTTPStatus.FORBIDDEN:
+        msg = "Plex rejected the Home user PIN"
+        raise PlexAuthError(msg)
+    _raise_for_auth(response)
+
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        msg = "Could not parse the Plex Home user switch response"
+        raise PlexClientError(msg) from exc
+    returned_uuid = payload.get("uuid")
+    if returned_uuid and returned_uuid != user_uuid:
+        msg = "Plex switched to a different Home user than requested"
+        raise PlexClientError(msg)
+    auth_token = payload.get("authToken")
+    if not auth_token:
+        msg = "Plex did not return a token for the Home user"
+        raise PlexClientError(msg)
+    return auth_token
+
+
+def mark_watched(token: str, uri: str, rating_key: str) -> None:
+    """Mark one movie or episode watched for the user the token belongs to.
+
+    ``/:/scrobble`` is undocumented and adds a play rather than setting a flag,
+    so callers must confirm the item is unwatched first or every call becomes
+    another play in that user's Plex history.
+    """
+    try:
+        response = send_to_self_hosted(
+            requests.get,
+            f"{uri}/:/scrobble",
+            headers=_headers(token),
+            params={
+                "key": rating_key,
+                "identifier": "com.plexapp.plugins.library",
+            },
+            timeout=15,
+            verify=settings.PLEX_SSL_VERIFY,
+        )
+    except RequestException as exc:
+        raise PlexClientError(exception_summary(exc)) from exc
+    _raise_for_auth(response)
 
 
 def find_cached_section(
@@ -610,7 +901,9 @@ def _fetch_sections_from_connection(
             f"{uri}/library/sections",
             headers=_headers(token),
             params={"X-Plex-Token": token},
-            timeout=10,
+            # Short connect: an address this install cannot route to must not
+            # hold up the next one.
+            timeout=(3, 10),
             verify=settings.PLEX_SSL_VERIFY,
         )
     except RequestException as exc:
@@ -661,26 +954,19 @@ def _fetch_sections_from_connection(
     return sections
 
 
+def _connection_rank(conn: dict[str, Any]) -> tuple[bool, bool, bool]:
+    """Rank a connection, lowest first: local, then remote, then relay."""
+    uri = conn.get("uri", "")
+    protocol = (conn.get("protocol") or "").lower()
+    is_https = uri.startswith("https://") or protocol == "https"
+    is_relay = str(conn.get("relay", "")).lower() in ("1", "true")
+    is_local = str(conn.get("local", "")).lower() in ("1", "true")
+    return (is_relay, not is_local, not is_https)
+
+
 def _sorted_connections(connections: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Sort connections to prefer relay/HTTPS endpoints over local ones."""
-
-    def score(conn: dict[str, Any]):
-        uri = conn.get("uri", "")
-        protocol = (conn.get("protocol") or "").lower()
-        is_https = uri.startswith("https://") or protocol == "https"
-        is_relay = str(conn.get("relay", "")).lower() in ("1", "true")
-        is_local = str(conn.get("local", "")).lower() in ("1", "true")
-        # Lower scores first: relay > non-local > https > local
-        return (
-            0 if is_relay else 1,
-            0 if not is_local else 1,
-            0 if is_https else 1,
-        )
-
-    try:
-        return sorted(connections, key=score)
-    except Exception:  # pragma: no cover - defensive
-        return connections
+    """Sort connections from most to least direct, HTTPS first within each."""
+    return sorted(connections, key=_connection_rank)
 
 
 def _parse_sections_xml(xml_text: str) -> list[dict[str, Any]]:

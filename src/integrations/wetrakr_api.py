@@ -112,7 +112,16 @@ def _headers(client_id, access_token=""):
     return headers
 
 
-def _send(method, path, *, client_id, access_token="", json=None, extra_headers=None):
+def _send(
+    method,
+    path,
+    *,
+    client_id,
+    access_token="",
+    json=None,
+    params=None,
+    extra_headers=None,
+):
     """Make one request and return the response, or raise a transient error."""
     headers = _headers(client_id, access_token)
     headers.update(extra_headers or {})
@@ -122,6 +131,7 @@ def _send(method, path, *, client_id, access_token="", json=None, extra_headers=
             f"{BASE_URL}{path}",
             headers=headers,
             json=json,
+            params=params,
             timeout=TIMEOUT,
             allow_redirects=False,
         )
@@ -329,7 +339,31 @@ class WeTrakrClient(DeviceLoginClient):
             missing_ok=missing_ok,
         )
 
-    def _call(self, method, path, access_token, *, json=None, idempotency_key=None, **_):
+    def get(self, path, params=None):
+        """Read one page; returns ``(body, headers)``.
+
+        Reads answer with arrays and carry their paging state in headers, which
+        the write routes' dict-only handling does not need.
+        """
+        return DeviceLoginClient.request(
+            self,
+            "GET",
+            path,
+            params=params,
+            paged=True,
+        )
+
+    def _call(
+        self,
+        method,
+        path,
+        access_token,
+        *,
+        json=None,
+        params=None,
+        idempotency_key=None,
+        **_,
+    ):
         extra = {"Idempotency-Key": idempotency_key} if idempotency_key else None
         return _send(
             method,
@@ -337,13 +371,20 @@ class WeTrakrClient(DeviceLoginClient):
             client_id=self.account.client_id,
             access_token=access_token,
             json=json,
+            params=params,
             extra_headers=extra,
         )
 
-    def _read(self, response, *, missing_ok=False, **_):
+    def _read(self, response, *, missing_ok=False, paged=False, **_):
         if missing_ok and response.status_code == HTTPStatus.NOT_FOUND:
             return {"missing": True}
         raise_for_status(response)
+        if paged:
+            try:
+                return response.json(), response.headers
+            except ValueError as error:
+                message = "WeTrakr returned an invalid response."
+                raise TransientAdapterError(message) from error
         if not response.content:
             return {}
         return _json(response)

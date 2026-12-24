@@ -2,6 +2,7 @@ import { RailTitle } from './RailTitle';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Spinner } from './Spinner';
+import { themePalette } from './themePalette';
 
 // Native loads every mounted image at once, a few at a time in order, so a row
 // of 14 covers keeps the ones a person is waiting for in a queue. Mount only the
@@ -13,19 +14,25 @@ const INITIAL_WINDOW = 7;
 
 const sortHitSlop = { top: 14, bottom: 14, left: 10, right: 12 };
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceHover: '#3f3f46',
-  border: '#3f3f46',
-  accent: '#6366f1',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceHover', 'border', 'accent', 'focus',
+], {
   arrow: '#d4d4d8',
   arrowDisabled: '#52525b',
   loading: '#6366f1',
-  focus: '#6366f1',
-};
+});
+
+// A row can hold one item twice (two plays of an episode, which share the item's
+// id), so a repeat gets a numbered key. Appending a page keeps earlier keys.
+function itemKeys(items) {
+  const seen = new Map();
+  return items.map((item, index) => {
+    const id = item?.id ?? index;
+    const repeat = seen.get(id) || 0;
+    seen.set(id, repeat + 1);
+    return repeat ? `${id}#${repeat}` : id;
+  });
+}
 
 export function Rail({
   items = [],
@@ -45,6 +52,10 @@ export function Rail({
   itemWidth = 176,
   getItemWidth,
   itemGap = 16,
+  endPadding = 8,
+  // Card index to scroll into view once on mount (parent remounts via key
+  // to re-apply it for a new scope).
+  initialScrollIndex = 0,
   viewAll,
   onSort,
   sortLabel,
@@ -131,15 +142,31 @@ export function Rail({
     }
   }
 
+  const initialScrollDone = useRef(false);
+  const applyInitialScroll = useCallback(() => {
+    if (initialScrollDone.current || !(initialScrollIndex > 0)) return;
+    const { width: viewportWidth, content } = metricsRef.current;
+    if (!content || !viewportWidth) return;
+    const widths = getItemWidth
+      ? items.slice(0, initialScrollIndex).reduce((sum, item) => sum + getItemWidth(item) + itemGap, 0)
+      : initialScrollIndex * (itemWidth + itemGap);
+    const node = resolvedScrollRef.current;
+    if (node?.scrollTo) node.scrollTo({ x: widths, y: 0, animated: false });
+    else if (node?.scrollToOffset) node.scrollToOffset({ offset: widths, animated: false });
+    initialScrollDone.current = true;
+  }, [initialScrollIndex, itemWidth, itemGap, getItemWidth, items, resolvedScrollRef]);
+
   function handleContentSizeChange(content) {
     const next = { ...metricsRef.current, content };
     updateMetrics(next);
+    applyInitialScroll();
     if (content <= next.width + 1) requestMore();
   }
 
   function handleLayout(event) {
     const next = { ...metricsRef.current, width: event.nativeEvent.layout.width };
     updateMetrics(next);
+    applyInitialScroll();
     if (next.content <= next.width + 1) requestMore();
   }
 
@@ -176,6 +203,8 @@ export function Rail({
       <Text role="heading" aria-level={3} numberOfLines={1} style={[styles.detail, compact && styles.titleCompact, { color: palette.text }]}>{titleDetail}</Text>
     </> : null}
   </>;
+
+  const keys = itemKeys(items);
 
   return <View style={styles.wrapper} testID={testID}>
     {(title || summaryInline || viewAll || collapsible) ? <View style={styles.headingRow}>
@@ -229,8 +258,8 @@ export function Rail({
         onScroll={handleScroll}
         onContentSizeChange={handleContentSizeChange}
         onLayout={handleLayout}
-        contentContainerStyle={[styles.scroller, { gap: itemGap }]}>
-        {items.map((item, index) => <View key={item?.id ?? index} style={[styles.item, { width: getItemWidth ? getItemWidth(item) : itemWidth }]}>
+        contentContainerStyle={[styles.scroller, { gap: itemGap, paddingRight: endPadding }]}>
+        {items.map((item, index) => <View key={keys[index]} style={[styles.item, { width: getItemWidth ? getItemWidth(item) : itemWidth }]}>
           {index < mountedCards ? renderItem?.(item, index) : null}
         </View>)}
         {loadingMore ? <View style={styles.loading}>
@@ -267,7 +296,7 @@ const styles = StyleSheet.create({
   hiddenControl: { opacity: 0 },
   arrow: { fontSize: 20, lineHeight: 20 },
   chevron: { fontSize: 16, lineHeight: 16 },
-  scroller: { paddingBottom: 8, paddingRight: 8, alignItems: 'flex-start' },
+  scroller: { paddingBottom: 8, alignItems: 'flex-start' },
   item: { flexShrink: 0 },
   loading: { width: 56, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: 4 },
   loadingText: { fontSize: 10 },

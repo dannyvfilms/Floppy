@@ -1,4 +1,5 @@
 import datetime
+import json
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
@@ -470,6 +471,97 @@ class ProgressEditTV(TestCase):
         )
 
 
+    def _library_post(self, operation="increase", media_type=None, instance_id=None):
+        return self.client.post(
+            reverse(
+                "progress_edit",
+                kwargs={
+                    "media_type": media_type or MediaTypes.TV.value,
+                    "instance_id": instance_id or self.tv.id,
+                },
+            ),
+            {"operation": operation, "library_card": "1"},
+        )
+
+    def test_library_page_shows_changer_only_when_preference_on(self):
+        """The TV and Season library grids carry the changer behind the opt-in."""
+        off = self.client.get(reverse("medialist", args=[MediaTypes.TV.value]))
+        self.assertEqual(off.status_code, 200)
+        self.assertNotContains(off, "data-library-progress")
+
+        self.user.show_library_progress_controls = True
+        self.user.save(update_fields=["show_library_progress_controls"])
+
+        on = self.client.get(reverse("medialist", args=[MediaTypes.TV.value]))
+        self.assertContains(on, "data-library-progress")
+        self.assertContains(on, f'id="progress-tv-{self.tv.id}"')
+        self.assertContains(on, '"libraryCard": true')
+
+        seasons = self.client.get(reverse("medialist", args=[MediaTypes.SEASON.value]))
+        self.assertContains(seasons, f'id="progress-season-{self.season.id}"')
+
+    def test_library_increase_sends_card_update_for_completed_card(self):
+        """Completing the final episode reports the new status, bar and lines."""
+        response = self._library_post(
+            media_type=MediaTypes.SEASON.value, instance_id=self.season.id,
+        )
+        self.assertEqual(response.status_code, 200)
+        detail = json.loads(response["HX-Trigger"])["floppyCardUpdate"]
+        self.assertEqual(detail["status"], Status.COMPLETED.value)
+        self.assertIn("progressBar", detail)
+        self.assertIn("lines", detail)
+        self.assertTrue(
+            Episode.objects.filter(
+                related_season=self.season,
+                item__episode_number=2,
+            ).exists(),
+        )
+
+    def test_non_library_increase_omits_card_lines(self):
+        """Home keeps the lighter update: status only, no library lines."""
+        response = self.client.post(
+            reverse(
+                "progress_edit",
+                kwargs={
+                    "media_type": MediaTypes.TV.value,
+                    "instance_id": self.tv.id,
+                },
+            ),
+            {"operation": "increase"},
+        )
+        detail = json.loads(response["HX-Trigger"])["floppyCardUpdate"]
+        self.assertNotIn("lines", detail)
+        self.assertNotIn("progressBar", detail)
+
+    def test_completed_card_leaves_the_in_progress_library_filter(self):
+        """After completion the filtered Seasons library no longer lists it."""
+        self.user.show_library_progress_controls = True
+        self.user.save(update_fields=["show_library_progress_controls"])
+        self._library_post(
+            media_type=MediaTypes.SEASON.value, instance_id=self.season.id,
+        )
+
+        listing = self.client.get(
+            reverse("medialist", args=[MediaTypes.SEASON.value]),
+            {"status": Status.IN_PROGRESS.value},
+        )
+        self.assertNotContains(listing, f'id="progress-season-{self.season.id}"')
+
+    def test_library_increase_logs_rewatch_episode(self):
+        """An open rewatch pass logs its first episode again from the library."""
+        self._library_post()
+        self.tv.start_rewatch()
+
+        response = self._library_post()
+        self.assertEqual(response.status_code, 200)
+        detail = json.loads(response["HX-Trigger"])["floppyCardUpdate"]
+        self.assertEqual(detail["status"], Status.IN_PROGRESS.value)
+        self.assertEqual(
+            Episode.objects.filter(related_season=self.season).count(),
+            3,
+        )
+
+
 class ProgressEditAnime(TestCase):
     """Test for editing an anime progress through views."""
 
@@ -533,6 +625,12 @@ class ProgressEditBook(TestCase):
 
     def setUp(self):
         """Prepare the database with a 200-page book in progress."""
+        self.enterContext(
+            patch(
+                "app.models.providers.services.get_media_metadata",
+                return_value={"max_progress": 200},
+            ),
+        )
         self.credentials = {"username": "test", "password": "12345"}
         self.user = get_user_model().objects.create_user(**self.credentials)
         self.client.login(**self.credentials)
@@ -569,10 +667,30 @@ class ProgressEditBook(TestCase):
         self._post("increase")
         self.assertEqual(Book.objects.get(id=self.book.id).progress, 51)
 
+    def test_quick_increase_preserves_existing_start(self):
+        """Later progress must not reset a manually entered start."""
+        start = datetime.datetime(2025, 6, 1, tzinfo=datetime.UTC)
+        self.book.start_date = start
+        self.book.save()
+        self._post("increase")
+        self.book.refresh_from_db()
+        self.assertEqual(self.book.start_date, start)
+
+    def test_increase_does_not_start_after_an_existing_end(self):
+        """An earlier end date must not acquire a later start."""
+        self.book.end_date = datetime.datetime(2025, 6, 1, tzinfo=datetime.UTC)
+        self.book.save()
+        self._post("increase")
+        self.book.refresh_from_db()
+        self.assertEqual(self.book.progress, 51)
+        self.assertIsNone(self.book.start_date)
+
     def test_progress_decrease_by_page(self):
         """Without the percentage preference, decrease steps by 1 page."""
         self._post("decrease")
-        self.assertEqual(Book.objects.get(id=self.book.id).progress, 49)
+        self.book.refresh_from_db()
+        self.assertEqual(self.book.progress, 49)
+        self.assertIsNone(self.book.start_date)
 
     def test_progress_increase_by_percentage(self):
         """With the percentage preference, increase steps by 1% of the page count."""
@@ -583,6 +701,7 @@ class ProgressEditBook(TestCase):
 
         updated_book = Book.objects.get(id=self.book.id)
         self.assertEqual(updated_book.progress, 52)
+        self.assertIsNotNone(updated_book.start_date)
         self.assertIn("26%", response.content.decode())
 
     def test_progress_decrease_by_percentage(self):

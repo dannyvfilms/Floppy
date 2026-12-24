@@ -147,6 +147,12 @@ the presets from `html.<preset>`, custom) into native colour tokens and
 user's theme: CSS variables on the web, dynamic colours on iOS for system, light
 and dark, and a remount elsewhere. Only `system` follows the operating system.
 
+Shared components in `frontend/` never write these colours down. A component names the
+ones it uses, `themePalette(['text', 'surface', 'badgeText'])`, and reads them from the
+page's CSS variables on the web (`frontend/ui/theme.web.js`) or the registered app theme
+(`frontend/ui/theme.js`). `'background:surfaceStrong'` gives a theme colour the
+component's own name. `scripts/themeSource.test.mjs` enforces this.
+
 Surface borders, dim backgrounds and panels use separate `surfaceBorder`,
 `surfaceDim` and `panel` tokens, matching the corresponding web theme variables.
 A custom theme resolves its validated opacity into the surface and panel colours;

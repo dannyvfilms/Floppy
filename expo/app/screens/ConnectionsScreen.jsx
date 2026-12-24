@@ -3,7 +3,7 @@ import { ConnectionsView } from '../../../frontend/pages/ConnectionsView';
 import { Button } from '../../../frontend/ui/Button';
 import { Text } from 'react-native';
 import { connectionsFromPayload, createConnectionsTransport, deviceFromPayload } from '../data/connectionsTransport';
-import { integrationButtonPalette, integrationPalette } from './integrationPalette';
+import { integrationPalette } from './integrationPalette';
 import { palette } from '../theme';
 import { SettingsSurface } from './SettingsScreen';
 import { createSettingsTransport } from '../data/settingsTransport';
@@ -39,16 +39,15 @@ export default function ConnectionsScreen({ onBack, navigate }) {
     return result;
   };
   const colors = integrationPalette();
-  const buttons = integrationButtonPalette();
 
   if (state === 'signedOut') {
     return <SettingsSurface navigate={navigate}>
       <Text accessibilityRole="alert" style={{ color: palette.danger }}>Sign in to your Floppy server to see your connections.</Text>
-      <Button label="Sign In" tone="surface" palette={buttons} onPress={() => navigate?.('Auth')} />
+      <Button label="Sign In" tone="surface" size="base" onPress={() => navigate?.('Auth')} />
     </SettingsSurface>;
   }
   return <SettingsSurface navigate={navigate}>
-    <ConnectionsView data={data} state={state} error={error} palette={colors} buttonPalette={buttons}
+    <ConnectionsView data={data} state={state} error={error} palette={colors}
       onRetry={() => { setState('loading'); refresh(); }}
       onOpenProvider={slug => navigate?.('ProviderDetail', { slug, tab: 'connection' })}
       onDirection={write((row, direction) => transport.setDirection(row.id, direction))}

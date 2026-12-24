@@ -160,19 +160,21 @@ class SeerrRequestViewTests(TestCase):
         self.user.save()
         self.client.force_login(self.user)
 
+    def url(self, media_type, media_id):
+        return reverse("api_media_seerr_request", args=[media_type, "tmdb", media_id])
+
     @patch("integrations.seerr_api.send_to_self_hosted_pinned")
-    def test_get_renders_state(self, mock_request):
+    def test_get_returns_state(self, mock_request):
         mock_request.return_value = _response(200, TV_PAYLOAD)
-        response = self.client.get(reverse("seerr_request", args=["tv", 1399]))
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["summary"]["seasons"][2]["number"], 3)
-        self.assertContains(response, "http://seerr:5055/tv/1399")
+        body = self.client.get(self.url("tv", 1399)).json()
+        self.assertEqual(body["seasons"][2]["number"], 3)
+        self.assertEqual(body["seerr_url"], "http://seerr:5055/tv/1399")
 
     @patch("integrations.seerr_api.send_to_self_hosted_pinned")
     def test_post_requests_season_then_refreshes(self, mock_request):
         mock_request.side_effect = [_response(201), _response(200, TV_PAYLOAD)]
         response = self.client.post(
-            reverse("seerr_request", args=["tv", 1399]), {"season": "3"}
+            self.url("tv", 1399), {"seasons": [3]}, content_type="application/json"
         )
         self.assertEqual(response.status_code, 200)
         post_call = mock_request.call_args_list[0]
@@ -182,34 +184,26 @@ class SeerrRequestViewTests(TestCase):
         )
 
     @patch("integrations.seerr_api.send_to_self_hosted_pinned")
-    def test_error_is_shown_not_raised(self, mock_request):
+    def test_error_is_reported_not_raised(self, mock_request):
         mock_request.side_effect = requests.ConnectionError("refused")
-        response = self.client.get(reverse("seerr_request", args=["movie", 603]))
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Could not reach Seerr")
+        response = self.client.get(self.url("movie", 603))
+        self.assertEqual(response.status_code, 502)
+        self.assertIn("Could not reach Seerr", response.json()["detail"])
 
-    def test_unreadable_key_shows_a_short_theme_aware_banner(self):
+    def test_unreadable_key_reports_how_to_fix_it(self):
         self.user.seerr_api_key = "not-a-fernet-token"
         self.user.save()
-        response = self.client.get(reverse("seerr_request", args=["movie", 603]))
-        self.assertContains(
-            response,
-            "Saved credentials can&#x27;t be read. Reconnect this integration.",
+        response = self.client.get(self.url("movie", 603))
+        self.assertEqual(
+            response.json()["detail"],
+            "Saved credentials can't be read. Reconnect this integration.",
         )
-        self.assertContains(response, "text-[var(--color-error-text)]")
-        self.assertNotContains(response, "text-red-300")
 
     def test_not_found_without_settings_or_for_other_types(self):
-        self.assertEqual(
-            self.client.get(reverse("seerr_request", args=["anime", 1])).status_code,
-            404,
-        )
+        self.assertEqual(self.client.get(self.url("anime", 1)).status_code, 404)
         self.user.seerr_user_id = None
         self.user.save()
-        self.assertEqual(
-            self.client.get(reverse("seerr_request", args=["movie", 603])).status_code,
-            404,
-        )
+        self.assertEqual(self.client.get(self.url("movie", 603)).status_code, 404)
 
 
 class SeerrSettingsTests(TestCase):

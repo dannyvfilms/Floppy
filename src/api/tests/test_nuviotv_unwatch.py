@@ -186,3 +186,84 @@ class UnwatchTests(FloppyApiTestCase):
 
         self.assertEqual(response.status_code, HTTP.OK)
         self.assertFalse(self._movies().exists())
+
+    def _rewatch_pair(self):
+        """A manual mark and a later, independent rewatch of the same movie."""
+        self._send({**MOVIE_MARK, "played_at": "2026-01-01T12:00:00Z"})
+        self._send(
+            {
+                **MOVIE_MARK,
+                "manual": False,
+                "played_at": "2026-03-01T12:00:00Z",
+            },
+        )
+        self.assertEqual(self._movies().count(), 2)
+
+    def test_unwatch_without_a_target_keeps_every_rewatch(self, *_mocks):
+        """Two completed viewings cannot be told apart, so none is touched (#2210)."""
+        self._rewatch_pair()
+
+        response = self._send(MOVIE_UNWATCH)
+
+        self.assertEqual(response.status_code, HTTP.OK)
+        self.assertFalse(response.json()["retracted"])
+        rows = self._movies()
+        self.assertEqual(rows.count(), 2)
+        self.assertTrue(all(r.status == Status.COMPLETED.value for r in rows))
+        self.assertTrue(all(r.end_date is not None for r in rows))
+
+    def test_unwatch_with_played_at_retracts_only_that_viewing(self, *_mocks):
+        """The mark's own timestamp names the viewing; the rewatch survives."""
+        self._rewatch_pair()
+
+        response = self._send({**MOVIE_UNWATCH, "played_at": "2026-01-01T12:00:00Z"})
+
+        self.assertTrue(response.json()["retracted"])
+        kept = self._movies().filter(status=Status.COMPLETED.value)
+        self.assertEqual(kept.count(), 1)
+        self.assertEqual(kept.get().end_date.month, 3)
+        reverted = self._movies().exclude(status=Status.COMPLETED.value).get()
+        self.assertIsNone(reverted.end_date)
+
+    def test_repeating_a_targeted_unwatch_removes_nothing_else(self, *_mocks):
+        """A retry with a new event id must not eat the other viewing."""
+        self._rewatch_pair()
+        payload = {**MOVIE_UNWATCH, "played_at": "2026-01-01T12:00:00Z"}
+        self._send(payload)
+
+        response = self._send(payload)
+
+        self.assertFalse(response.json()["retracted"])
+        self.assertEqual(
+            self._movies().filter(status=Status.COMPLETED.value).count(),
+            1,
+        )
+
+    def test_unwatch_with_unmatched_played_at_changes_nothing(self, *_mocks):
+        """A timestamp that names no viewing is not a licence to guess."""
+        self._rewatch_pair()
+
+        response = self._send({**MOVIE_UNWATCH, "played_at": "2026-02-01T12:00:00Z"})
+
+        self.assertFalse(response.json()["retracted"])
+        self.assertEqual(
+            self._movies().filter(status=Status.COMPLETED.value).count(),
+            2,
+        )
+
+    def test_unwatch_keeps_resume_point_while_a_viewing_remains(self, *_mocks):
+        """An unmark that leaves a watched viewing leaves its resume state."""
+        self._rewatch_pair()
+        item = self._movies().first().item
+        PlaybackProgress.objects.create(
+            user=self.user1,
+            item=item,
+            position_seconds=600,
+            duration_seconds=8160,
+        )
+
+        self._send(MOVIE_UNWATCH)
+
+        self.assertTrue(
+            PlaybackProgress.objects.filter(user=self.user1, item=item).exists(),
+        )

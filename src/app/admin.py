@@ -13,6 +13,7 @@ from app.models import (
     MetadataProviderPreference,
     MoviePlay,
     PlaybackProgress,
+    PodcastListenSession,
     PodcastPlay,
     VideoPlay,
 )
@@ -57,6 +58,13 @@ class PodcastPlayAdmin(admin.ModelAdmin):
 
     search_fields = ["podcast__item__title", "external_id"]
     list_display = ["__str__", "status", "start_date", "end_date", "external_id"]
+
+
+@admin.register(PodcastListenSession)
+class PodcastListenSessionAdmin(admin.ModelAdmin):
+    """Custom admin for one sitting of a podcast listen."""
+
+    list_display = ["__str__", "started_at", "ended_at", "seconds"]
 
 
 @admin.register(VideoPlay)
@@ -116,13 +124,17 @@ SpecialModels = [
     "MoviePlay",
     "PodcastPlay",
     "VideoPlay",
+    "YouTubePositionObservation",
     "VideoGameLink",
     "BookListeningSession",
     "VideoGameTag",
+    "YouTubeApiMetadata",
+    "MediaAssociation",
     "BasicMedia",
     "Artist",
     "Album",
     "AlbumArtist",
+    "AlbumMergeAlias",
     "ArtistMember",
     "Track",
     "ArtistTracker",
@@ -137,6 +149,8 @@ SpecialModels = [
     "BackfillReconcileState",
     "ItemProviderLink",
     "MetadataProviderPreference",
+    "MetadataObservation",
+    "MetadataFieldOverride",
     "HardcoverEditionPreference",
     "MusicReleasePreference",
     "CollectionEntry",
@@ -146,14 +160,17 @@ SpecialModels = [
     "CollectionFieldSource",
     "Tag",
     "ItemTag",
+    "PersonTag",
     "DiscoverFeedback",
     "DiscoverApiCache",
     "DiscoverTasteProfile",
     "DiscoverRowCache",
     "DeletedMedia",
     "DeletedEntry",
+    "DeletedYouTubePlay",
     "ConsumptionBatchItem",
     "PlaybackProgress",
+    "PlaybackSurfaceDevice",
     "ApplicationSettings",
     "InstanceProviderCredential",
     "UserProviderCredential",
@@ -162,12 +179,22 @@ SpecialModels = [
     "WatchStateChange",
     "WatchStateSequence",
     "EpisodeOrder",
+    "FloppyIdentity",
+    "FloppyIdentityDecision",
+    "FloppyIdentityMembership",
+    "EpisodeEvidence",
+    "EpisodeEvidenceManifest",
     "EpisodeOrderChange",
     "StatisticsDirtyDay",
     "StatisticsSnapshot",
     "StatisticsSyncState",
     "GameArtwork",
     "RewatchCancellation",
+    "ArchiveEntry",
+    "ArchiveAsset",
+    "ArchiveAssetUrl",
+    "SharedWatch",
+    "TrustedWatcher",
 ]
 for model in app_models:
     if (
@@ -392,10 +419,19 @@ class ItemTagAdmin(admin.ModelAdmin):
     raw_id_fields = ["tag", "item"]
 
 
-from app.models import ItemTag, Tag  # noqa: E402
+class PersonTagAdmin(admin.ModelAdmin):
+    """Admin for PersonTag model."""
+
+    search_fields = ["tag__name", "person__name"]
+    list_display = ["tag", "person", "created_at"]
+    raw_id_fields = ["tag", "person"]
+
+
+from app.models import ItemTag, PersonTag, Tag  # noqa: E402
 
 admin.site.register(Tag, TagAdmin)
 admin.site.register(ItemTag, ItemTagAdmin)
+admin.site.register(PersonTag, PersonTagAdmin)
 
 
 class DiscoverApiCacheAdmin(admin.ModelAdmin):
@@ -548,6 +584,8 @@ class WatchStateSequenceAdmin(SyncProjectionAdmin):
 
 
 from app.models import (  # noqa: E402
+    SharedWatch,
+    TrustedWatcher,
     WatchState,
     WatchStateChange,
     WatchStateSequence,
@@ -556,3 +594,21 @@ from app.models import (  # noqa: E402
 admin.site.register(WatchState, WatchStateAdmin)
 admin.site.register(WatchStateChange, WatchStateChangeAdmin)
 admin.site.register(WatchStateSequence, WatchStateSequenceAdmin)
+
+
+@admin.register(SharedWatch)
+class SharedWatchAdmin(admin.ModelAdmin):
+    """Admin for entries logged with someone else."""
+
+    list_display = ["sender", "recipient", "item", "status", "state", "created_at"]
+    list_filter = ["state"]
+    search_fields = ["sender__username", "recipient__username", "item__title"]
+    raw_id_fields = ["sender", "recipient", "item", "library_item"]
+
+
+@admin.register(TrustedWatcher)
+class TrustedWatcherAdmin(admin.ModelAdmin):
+    """Admin for people who may add watches without asking."""
+
+    list_display = ["user", "person"]
+    raw_id_fields = ["user", "person"]

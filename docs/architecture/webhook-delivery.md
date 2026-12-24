@@ -35,6 +35,20 @@ Each attempt is bounded:
 A worker slot held by a wedged lookup is therefore recoverable, and a retry is
 visible in the worker log rather than looking like a mysterious late event.
 
+Waiting webhooks go ahead of everything else: they alone take priority 0
+(`CELERY_TASK_PRIORITY_WEBHOOK`), ahead of page refreshes and Statistics work.
+Priority does not interrupt a task that is already running.
+
+## The "saving" state
+
+A stop (not a scrobble) from Jellyfin, Plex, Emby or Kodi is noted by the
+receiver with one cache write. Until the task finishes, or fails for good, the
+Home Now Playing card for that title stays visible and reads "Saving to your
+library", even past the film's running time. Only the Home cards show it; the
+public now-playing API and the outgoing playback webhook are unchanged. A card
+Floppy never had (no play event processed) cannot be shown this way, and Plex
+webhook share recipients are not marked.
+
 ## Telemetry
 
 Every playback receiver logs at receipt:
@@ -142,6 +156,18 @@ which a redelivery and a retry keep, in the cache for six hours) and drops it
 after 8 starts with `webhook_failed ... error=TooManyDeliveries`. A
 normal event starts at most 4 times (one attempt and three retries). If the
 cache is down the count is skipped, never the webhook.
+
+## Now Playing expiry
+
+For a playing session with a known runtime, Now Playing stops showing the
+card 30 seconds after the estimated end unless a later event changes the state.
+The estimate uses the last play or resume event's time and remaining runtime.
+The web Home fragment and the native Home API read the same cache state.
+
+The estimated end changes card visibility only. The last event stays in the
+cache for event ordering and late stops. The four-hour hard timeout still
+applies. Sessions without a runtime depend on that timeout or a follow-up
+event. Pause, stop, scrobble, and manual Check-in keep their own expiry rules.
 
 ## Ordering
 

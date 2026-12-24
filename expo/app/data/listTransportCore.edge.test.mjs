@@ -65,7 +65,7 @@ test('listItemsFromPayload maps rows and falls back for missing items', () => {
   assert.equal(rows[2].cardShape, 'square');
   assert.equal(rows[3].cardShape, 'poster');
   assert.equal(rows[3].mediaTypeLabel, 'banana');
-  assert.equal(rows[4].cardShape, 'landscape');
+  assert.equal(rows[4].cardShape, 'poster');
 });
 
 test('listItemsFromPayload ranks by offset unless the entry carries a rank', () => {
@@ -81,6 +81,8 @@ test('progressLabel reads every unit the web prints', () => {
   assert.equal(label({ progress: 130, progress_unit: 'minutes' }), '2h 10m played');
   assert.equal(label({ progress: 'abc', progress_unit: 'minutes' }), 'abc');
   assert.equal(label({ progress: 1, progress_unit: 'plays' }), '1 play');
+  assert.equal(label({ progress: 4145, progress_unit: 'seconds' }), '1:09:05');
+  assert.equal(label({ progress: 0, progress_unit: 'seconds' }), '');
   assert.equal(label({ progress: 3, progress_unit: 'plays' }), '3 plays');
   assert.equal(label({ progress: 120, progress_unit: 'pages' }), '120 pages');
   assert.equal(label({ progress: 5, progress_unit: 'chapters' }), '5 chapters');

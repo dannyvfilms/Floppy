@@ -575,6 +575,124 @@ class MusicScrobbleServiceTests(TestCase):
         self.assertEqual(music.artist.musicbrainz_id, "artist-wb")
         mock_sync_discog.assert_called_once_with(music.artist, force=True)
 
+    def _name_only_listen(self, **overrides):
+        """Record a listen carrying names but no artist MBID, as Koito polls do."""
+        values = {
+            "user": self.user,
+            "artist_name": "Filter",
+            "album_title": "Short Bus",
+            "track_title": "Hey Man Nice Shot",
+            "external_ids": {},
+            "completed": True,
+            "played_at": timezone.now().replace(second=0, microsecond=0),
+        }
+        values.update(overrides)
+        return record_music_playback(MusicPlaybackEvent(**values))
+
+    def test_listen_without_artist_id_reuses_tracked_artist_and_album(self):
+        """A rated artist and album are not duplicated by a name-only listen."""
+        artist = Artist.objects.create(name="Filter", musicbrainz_id="artist-filter")
+        album = Album.objects.create(title="Short Bus", artist=artist)
+        ArtistTracker.objects.create(user=self.user, artist=artist, score=9)
+
+        music = self._name_only_listen()
+
+        self.assertEqual(music.artist, artist)
+        self.assertEqual(music.album, album)
+        self.assertEqual(Artist.objects.count(), 1)
+        self.assertEqual(Album.objects.count(), 1)
+        self.assertEqual(ArtistTracker.objects.get().score, 9)
+
+    def test_listen_without_artist_id_picks_the_homonym_with_the_album(self):
+        """The album settles which of two same-name artists was played."""
+        Artist.objects.create(name="Filter", musicbrainz_id="artist-other")
+        artist = Artist.objects.create(name="Filter", musicbrainz_id="artist-filter")
+        Album.objects.create(title="Short Bus", artist=artist)
+
+        self.assertEqual(self._name_only_listen().artist, artist)
+        self.assertEqual(Artist.objects.count(), 2)
+
+    def test_listen_without_artist_id_ignores_an_earlier_empty_duplicate(self):
+        """New listens return to the real artist on an already affected library."""
+        artist = Artist.objects.create(name="Filter", musicbrainz_id="artist-filter")
+        Album.objects.create(title="Short Bus", artist=artist)
+        duplicate = Artist.objects.create(name="Filter")
+        Album.objects.create(title="Short Bus", artist=duplicate)
+
+        self.assertEqual(self._name_only_listen().artist, artist)
+
+    def test_listen_without_artist_id_does_not_claim_an_unrelated_namesake(self):
+        """Name alone is not enough for an artist this user has no link to."""
+        namesake = Artist.objects.create(name="Filter", musicbrainz_id="artist-other")
+
+        self.assertNotEqual(self._name_only_listen().artist, namesake)
+
+    @patch("app.services.music_scrobble.musicbrainz.search_artists")
+    def test_name_search_does_not_override_the_tracked_artist(self, mock_artists):
+        """A first-hit name search may be a namesake of the artist in the library."""
+        mock_artists.return_value = {
+            "results": [{"name": "Filter", "media_id": "artist-other"}],
+        }
+        artist = Artist.objects.create(name="Filter", musicbrainz_id="artist-filter")
+        ArtistTracker.objects.create(user=self.user, artist=artist)
+
+        self.assertEqual(self._name_only_listen().artist, artist)
+        self.assertEqual(Artist.objects.count(), 1)
+
+    @patch("app.services.music_scrobble.musicbrainz.recording")
+    def test_recording_already_on_another_position_is_still_logged(
+        self, mock_recording
+    ):
+        """A different recording ID at a taken track number keeps the listen."""
+        mock_recording.return_value = {"title": "Bang Gang"}
+        artist = Artist.objects.create(name="NOFX")
+        album = Album.objects.create(title="Punk in Drublic", artist=artist)
+        existing = album.tracklist.create(
+            title="Bang Gang",
+            track_number=3,
+            musicbrainz_recording_id="recording-original-pressing-0000000",
+        )
+
+        music = self._name_only_listen(
+            artist_name="NOFX",
+            album_title="Punk in Drublic",
+            track_title="Bang Gang",
+            track_number=3,
+            external_ids={
+                "musicbrainz_recording": "recording-reissue-pressing-00000000",
+            },
+        )
+
+        self.assertEqual(music.track, existing)
+        self.assertEqual(album.tracklist.count(), 1)
+
+    @patch("app.services.music_scrobble.musicbrainz.recording")
+    def test_recording_stored_twice_on_an_album_is_still_logged(self, mock_recording):
+        """Two tracklist rows with one recording ID do not lose the listen."""
+        recording_id = "recording-listed-twice-000000000000"
+        mock_recording.return_value = {"title": "Bloodstains"}
+        artist = Artist.objects.create(name="Agent Orange")
+        album = Album.objects.create(title="Living in Darkness", artist=artist)
+        first = album.tracklist.create(
+            title="Bloodstains",
+            track_number=1,
+            musicbrainz_recording_id=recording_id,
+        )
+        album.tracklist.create(
+            title="Bloodstains",
+            track_number=9,
+            musicbrainz_recording_id=recording_id,
+        )
+
+        music = self._name_only_listen(
+            artist_name="Agent Orange",
+            album_title="Living in Darkness",
+            track_title="Bloodstains",
+            external_ids={"musicbrainz_recording": recording_id},
+        )
+
+        self.assertEqual(music.track, first)
+
     def test_reuses_existing_album_tracklist_entry(self):
         """When album already has tracklist, reuse matching track instead of creating duplicates."""
         artist = Artist.objects.create(name="Walter Beasley")

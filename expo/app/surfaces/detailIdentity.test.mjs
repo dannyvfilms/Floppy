@@ -11,7 +11,15 @@ test('provider links resolve identity and public-view state', () => {
     href: 'https://floppy.test/details/tmdb/movie/42/title?public_view=1', publicView: true,
   });
   assert.equal(detailEndpoint(identity), '/api/v1/media/movie/tmdb/42/detail/?public_view=1');
-  assert.equal(detailGalleryEndpoint(identity), '/api/v1/media/movie/tmdb/42/detail/gallery/');
+  assert.equal(detailGalleryEndpoint(identity), '/api/v1/media/movie/tmdb/42/detail/gallery/?public_view=1');
+});
+
+test('gallery keeps the public list, concrete anime edition and episode coordinates', () => {
+  const identity = identityFromDetailItem({ href: '/details/tvdb/anime/42/show/season/0/episode/1?public_view=1&public_list=7' });
+  const query = new URL(detailGalleryEndpoint(identity), 'https://floppy.invalid').searchParams;
+  assert.deepEqual(Object.fromEntries(query), {
+    public_view: '1', public_list: '7', detail_type: 'episode', season_number: '0', episode_number: '1', library_media_type: 'anime',
+  });
 });
 
 test('music artist, album, and track routes resolve their native API identity', () => {
@@ -59,4 +67,23 @@ test('deferred watch mode is added to the existing game detail query', () => {
     detailEndpoint(identity, { youtubeWatch: 'deferred' }),
     '/api/v1/media/game/igdb/99/detail/?detail_type=game&youtube_watch=deferred',
   );
+});
+
+test('a public list bookmark retains its selected list on the permanent API route', () => {
+  const id = 'a6d29bd9-ac67-40fd-9e6d-f41e31731848';
+  const identity = identityFromDetailItem({ href: `/floppy/movie/${id}/?public_view=1&public_list=42` });
+  assert.deepEqual(identity, { floppyKind: 'movie', floppyId: id, publicView: true, publicList: '42' });
+  assert.equal(detailEndpoint(identity), `/api/v1/floppy/movie/${id}/?public_view=1&public_list=42`);
+  assert.equal(identityFromDetailItem({ floppy_kind: 'episode', floppy_id: id }).floppyId, id);
+});
+
+test('deployment base prefixes are tolerated on provider and permanent detail paths', () => {
+  const id = 'a6d29bd9-ac67-40fd-9e6d-f41e31731848';
+  assert.deepEqual(identityFromDetailItem({ href: `/dw/floppy/show/${id}/` }), {
+    floppyKind: 'show', floppyId: id, publicView: false,
+  });
+  const prefixed = identityFromDetailItem({ href: '/dw/details/tmdb/movie/42/title' });
+  assert.equal(prefixed.source, 'tmdb');
+  assert.equal(prefixed.mediaType, 'movie');
+  assert.equal(prefixed.mediaId, '42');
 });

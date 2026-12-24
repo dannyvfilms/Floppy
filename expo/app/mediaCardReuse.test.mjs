@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 // A component that draws a poster with its own title gradient is a second media card. Build the card
 // from a model (frontend/ui/cardModels.js) instead; MediaCard owns the gradient (CardScrim).
-const root = new URL('../../', import.meta.url).pathname;
+const root = fileURLToPath(new URL('../../', import.meta.url));
 const SCAN = ['frontend', 'expo/app'];
 
 // Pieces that are deliberately not the media card, each with its reason. Anything else that draws its

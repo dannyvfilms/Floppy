@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SettingsCard } from '../settings/SettingsCard';
+import { GroupedRow, RowGroup } from '../ui/GroupedRows';
 import { Button } from '../ui/Button';
 import { Tabs } from '../ui/controls/Navigation';
 import { Dialog } from '../ui/controls/Dialog';
@@ -8,7 +9,7 @@ import { TextField } from '../ui/TextField';
 import { SelectField } from '../ui/SelectField';
 import { MetadataMatchResults } from '../ui/MetadataReview';
 
-function MappingDialog({ mapping, actions, onAction, onSearch, onEpisodes, onClose, onSaved, palette, buttonPalette }) {
+function MappingDialog({ mapping, actions, onAction, onSearch, onEpisodes, onClose, onSaved, palette }) {
   const [query, setQuery] = useState(mapping.entry.title || '');
   const [results, setResults] = useState([]);
   const [selected, setSelected] = useState(null);
@@ -26,7 +27,7 @@ function MappingDialog({ mapping, actions, onAction, onSearch, onEpisodes, onClo
       <Text style={[styles.strong, { color: palette.text }]}>{mapping.entry.title}</Text>
       {!selected ? <>
         <TextField label="Search MyAnimeList" value={query} onChangeText={setQuery} palette={palette} />
-        <Button label="Search" disabled={busy || query.trim().length < 3} busy={busy} palette={buttonPalette}
+        <Button label="Search" disabled={busy || query.trim().length < 3} busy={busy}
           onPress={() => run(async () => setResults((await onSearch(query)).results || []))} />
         <MetadataMatchResults model={{ results: results.map(row => ({ id: String(row.media_id), title: row.title,
           image: row.image, meta: row.year ? `${row.year} · MAL ${row.media_id}` : `MAL ${row.media_id}`, actionLabel: 'Select' })) }}
@@ -44,8 +45,8 @@ function MappingDialog({ mapping, actions, onAction, onSearch, onEpisodes, onClo
         {!episodes.length ? <Text style={[styles.copy, { color: palette.warning }]}>MyAnimeList does not report an episode count for this title, so it cannot be selected for episode mapping.</Text> : null}
         {mapping.scope === 'season' ? <Text style={[styles.copy, { color: palette.textMuted }]}>Episodes are mapped sequentially from the selected first MAL episode.</Text> : null}
         <View style={styles.actions}>
-          <Button label="Back" tone="surface" palette={buttonPalette} disabled={busy} onPress={() => setSelected(null)} />
-          <Button label="Save mapping" palette={buttonPalette} disabled={busy || !episode} busy={busy}
+          <Button label="Back" tone="surface" disabled={busy} onPress={() => setSelected(null)} />
+          <Button label="Save mapping" disabled={busy || !episode} busy={busy}
             onPress={() => run(async () => {
               await onAction(actions.mal_episode_mapping_save, { item_id: mapping.entry.item_id,
                 season: mapping.season.season, episode: mapping.episode, scope: mapping.scope,
@@ -60,7 +61,7 @@ function MappingDialog({ mapping, actions, onAction, onSearch, onEpisodes, onClo
   </Dialog>;
 }
 
-function TrackerActivity({ data, onAction, onRefreshMappings, onMappingSearch, onMappingEpisodes, palette, buttonPalette }) {
+function TrackerActivity({ data, onAction, onRefreshMappings, onMappingSearch, onMappingEpisodes, palette }) {
   const [tab, setTab] = useState('sync');
   const [previewIssues, setPreviewIssues] = useState(null);
   const [mapping, setMapping] = useState(null);
@@ -100,7 +101,7 @@ function TrackerActivity({ data, onAction, onRefreshMappings, onMappingSearch, o
         </View> : null}
         {report.processed ? <Text style={[styles.copy, { color: palette.textSecondary }]}>{report.succeeded || 0} succeeded, {report.failed || 0} failed</Text> : null}
         {!report.is_active && report.retryable > 0 ? <Button label="Retry failed" tone="surface" disabled={busy} busy={busy}
-          onPress={() => run(() => onAction(actions.mal_full_sync_retry_failed, {}))} palette={buttonPalette} /> : null}
+          onPress={() => run(() => onAction(actions.mal_full_sync_retry_failed, {}))} /> : null}
         <Text style={[styles.copy, { color: palette.textMuted }]}>{results.length} results</Text>
         {results.map((row, index) => <View key={index} style={styles.stack}>
           <Text style={[styles.strong, { color: row.outcome === 'succeeded' ? palette.success : palette.danger }]}>{row.title}</Text>
@@ -111,19 +112,19 @@ function TrackerActivity({ data, onAction, onRefreshMappings, onMappingSearch, o
     {tab === 'mapping' ? <View style={styles.stack}>
       <Text role="heading" aria-level={2} style={[styles.sectionTitle, { color: palette.text }]}>Anime with mapping issues</Text>
       {mal.connected && mal.sync_enabled ? <Button label="Refresh" tone="surface" busy={busy} disabled={busy}
-        onPress={() => run(async () => setPreviewIssues(await onRefreshMappings()))} palette={buttonPalette} /> : null}
+        onPress={() => run(async () => setPreviewIssues(await onRefreshMappings()))} /> : null}
       {!issues.length ? <Text style={[styles.copy, { color: palette.textMuted }]}>No mapping issues reported.</Text> : null}
       {issues.map((entry, index) => <View key={entry.item_id || index} style={styles.stack}>
         <Text style={[styles.strong, { color: palette.text }]}>{entry.title}</Text>
-        <Button label="Ignore" tone="surface" disabled={busy} palette={buttonPalette}
+        <Button label="Ignore" tone="surface" disabled={busy}
           onPress={() => run(async () => { await onAction(actions.mal_mapping_ignore, { item_id: entry.item_id, ignored: true }); setPreviewIssues(current => (current || issues).filter(row => row.item_id !== entry.item_id)); })} />
         <Text style={[styles.copy, { color: palette.warning }]}>{entry.reason}</Text>
         {(entry.seasons || []).map(season => <View key={season.season} style={styles.stack}>
           <Text style={[styles.copy, { color: palette.text }]}>Season {season.season}</Text>
-          {season.all_unmapped ? <Button label="Fix whole season" disabled={busy} palette={buttonPalette}
+          {season.all_unmapped ? <Button label="Fix whole season" disabled={busy}
             onPress={() => setMapping({ entry, season, episode: season.episodes[0], scope: 'season' })} /> : null}
           <View style={styles.actions}>{(season.episodes || []).map(episode => <Button key={episode} label={`E${String(episode).padStart(2, '0')} Fix mapping`}
-            tone="surface" disabled={busy} palette={buttonPalette} onPress={() => setMapping({ entry, season, episode, scope: 'episode' })} />)}</View>
+            tone="surface" disabled={busy} onPress={() => setMapping({ entry, season, episode, scope: 'episode' })} />)}</View>
         </View>)}
       </View>)}
     </View> : null}
@@ -133,7 +134,7 @@ function TrackerActivity({ data, onAction, onRefreshMappings, onMappingSearch, o
       {(mal.manual || []).map(entry => <View key={entry.key} style={styles.stack}>
         <Text style={[styles.strong, { color: palette.text }]}>{entry.title}</Text>
         <Text style={[styles.copy, { color: palette.textMuted }]}>{`S${entry.season} E${entry.episodes.join(', ')} → MAL ${entry.mal_id} E${entry.mal_episodes.join(', ')}`}</Text>
-        <Button label="Revert" tone="surface" disabled={busy} palette={buttonPalette}
+        <Button label="Revert" tone="surface" disabled={busy}
           onPress={() => run(() => onAction(actions.mal_episode_mapping_revert, { reference_id: entry.reference_ids }))} />
       </View>)}
     </View> : null}
@@ -142,7 +143,7 @@ function TrackerActivity({ data, onAction, onRefreshMappings, onMappingSearch, o
       {!(mal.ignored || []).length ? <Text style={[styles.copy, { color: palette.textMuted }]}>No anime has been ignored.</Text> : null}
       {(mal.ignored || []).map(entry => <View key={entry.item_id} style={styles.stack}>
         <Text style={[styles.strong, { color: palette.text }]}>{entry.title}</Text>
-        <Button label="Move back" disabled={busy} palette={buttonPalette}
+        <Button label="Move back" disabled={busy}
           onPress={() => run(() => onAction(actions.mal_mapping_ignore, { item_id: entry.item_id, ignored: false }))} />
       </View>)}
     </View> : null}
@@ -159,14 +160,14 @@ function TrackerActivity({ data, onAction, onRefreshMappings, onMappingSearch, o
         <Text key={key} style={[styles.copy, { color: service.counts?.failed && key === 'failed' ? palette.warning : palette.textMuted }]}>{label} {service.counts?.[key] || 0}</Text>)}</View>
       {service.last_sent_label ? <Text style={[styles.copy, { color: palette.textMuted }]}>Last sent: {service.last_sent_label}</Text> : null}
       {service.recent?.length ? <>
-        <Button label="Recent results" tone="surface" palette={buttonPalette} onPress={() => setExpanded(current => ({ ...current, [service.slug]: !current[service.slug] }))} />
+        <Button label="Recent results" tone="surface" onPress={() => setExpanded(current => ({ ...current, [service.slug]: !current[service.slug] }))} />
         {expanded[service.slug] ? service.recent.map(row => <Text key={row.id} style={[styles.copy, { color: palette.textMuted }]}>{row.title}{row.operation ? ` (${row.operation})` : ''}: {row.status}{row.error ? ` (${row.error})` : ''}</Text>) : null}
       </> : null}
     </SettingsCard>)}
     {mapping ? <MappingDialog mapping={mapping} actions={actions} onAction={onAction} onSearch={onMappingSearch}
       onEpisodes={onMappingEpisodes} onClose={() => setMapping(null)}
       onSaved={() => run(async () => setPreviewIssues(await onRefreshMappings()))}
-      palette={palette} buttonPalette={buttonPalette} /> : null}
+      palette={palette} /> : null}
   </View>;
 }
 
@@ -201,7 +202,7 @@ function Block({ children, palette }) {
 /** Settings > Activity: periodic imports, import history and sync/mapping entry points. Props only. */
 export function SettingsActivityView({
   schedules = [], results = [], formatDate = value => value, onOpenConnections, onOpenReview,
-  labels = {}, palette = {}, buttonPalette = {},
+  labels = {}, palette = {}, 
   importsContent,
   trackerActivity,
   onTrackerAction,
@@ -248,14 +249,19 @@ export function SettingsActivityView({
     </SettingsCard>
     </>}
     {trackerActivity ? <TrackerActivity data={trackerActivity} onAction={onTrackerAction} onRefreshMappings={onRefreshMappings}
-      onMappingSearch={onMappingSearch} onMappingEpisodes={onMappingEpisodes} palette={palette} buttonPalette={buttonPalette} />
+      onMappingSearch={onMappingSearch} onMappingEpisodes={onMappingEpisodes} palette={palette} />
       : <SettingsCard title={copy.syncTitle} palette={palette}>
       <Text style={[styles.copy, { color: palette.textMuted }]}>{copy.syncCopy}</Text>
       <View style={styles.actions}>
-        <Button label={copy.connections} tone="surface" onPress={onOpenConnections} palette={buttonPalette} />
-        <Button label={copy.review} tone="surface" onPress={onOpenReview} palette={buttonPalette} />
+        <Button label={copy.connections} tone="surface" onPress={onOpenConnections} />
+        <Button label={copy.review} tone="surface" onPress={onOpenReview} />
       </View>
     </SettingsCard>}
+    {/* Native has no other way into these two screens; web reaches them from its own pages. */}
+    {trackerActivity && onOpenConnections && onOpenReview ? <RowGroup title={copy.syncTitle} palette={palette}>
+      <GroupedRow label={copy.connections} chevron palette={palette} onPress={onOpenConnections} />
+      <GroupedRow label={copy.review} chevron palette={palette} onPress={onOpenReview} />
+    </RowGroup> : null}
   </View>;
 }
 

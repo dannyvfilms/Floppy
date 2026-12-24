@@ -1,3 +1,4 @@
+import { darkTokens } from '../../frontend/ui/themeTokens.js';
 // Theme resolution shared by every platform. Pure JavaScript: no react-native
 // import, so it is unit tested. The six states of docs/architecture/theming.md
 // are `system`, `light`, `dark`, the ten presets and `custom`; only `system`
@@ -7,25 +8,7 @@
 // blocks). Glass is translucent on the web; native has no backdrop blur, so its
 // page colour is the opaque navy the glass overlay sits on.
 
-export const DARK = {
-  background: '#212529',
-  // The side menu's own colour: --color-sidebar on the web.
-  sidebar: '#1a1d20',
-  surface: '#2a2f35',
-  surfaceStrong: '#39404b',
-  surfaceDim: '#262a2f',
-  panel: '#272c31',
-  surfaceMuted: '#3e454d',
-  border: '#2c3136',
-  surfaceBorder: '#454d59',
-  text: '#f3f4f6',
-  textSecondary: '#d1d5db',
-  textMuted: '#adb5bd',
-  accent: '#4a9eff',
-  accentContrast: '#111827',
-  link: '#a5b4fc',
-  dangerText: '#f87171',
-};
+export const DARK = darkTokens;
 
 export const LIGHT = {
   background: '#f8f9fa',
@@ -190,9 +173,51 @@ function hexToRgb(hex) {
   const value = parseInt(match[1], 16);
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
 }
+// `amount` of `over` mixed into `base`, as an opaque colour. Either may be #rrggbb or rgb()/rgba().
+export function mixColors(base, over, amount) {
+  const read = value => hexToRgb(value) || (String(value).match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+  const top = read(over);
+  return `#${read(base).map((channel, index) => Math.round(channel * (1 - amount) + top[index] * amount)
+    .toString(16).padStart(2, '0')).join('')}`;
+}
+
+// What a theme changes about the shared Button beyond its own tokens. Same mixes as frontend/ui/controls.css.
+// Nord's and Gruvbox's link colours are too dim for a label, so they move towards the text colour. A custom palette
+// sets only a few colours, so its buttons are mixed from those, never from the dark theme's leftover greys.
+export function buttonThemeFor({ theme, tokens }) {
+  const { surface, text, accent, accentContrast, link } = tokens;
+  if (theme === 'nord' || theme === 'gruvbox') return { link: mixColors(link, text, 0.35) };
+  if (theme !== 'custom') return null;
+  const border = mixColors(surface, text, 0.25);
+  return {
+    action: accent, actionPressed: mixColors(accent, '#000000', 0.15), onAction: accentContrast,
+    surfaceStrong: mixColors(surface, text, 0.12), surfaceMuted: mixColors(surface, text, 0.23),
+    surfaceBorder: border, border, textSecondary: text, link: accent,
+    dangerText: mixColors(text, '#ef4444', 0.5),
+  };
+}
+
+export function translucent(color, alpha) {
+  const rgb = hexToRgb(color);
+  return rgb ? `rgba(${rgb.join(', ')}, ${alpha})` : color;
+}
+
 export function surfaceMutedSoft(resolved, alpha = 0.4) {
   const basic = ['light', 'dark', 'system'].includes(resolved.theme);
   const builtIn = basic ? WEB_SURFACE_MUTED[resolved.scheme === 'light' ? 'light' : 'dark'] : null;
   const rgb = builtIn || hexToRgb(resolved.tokens.surfaceMuted) || WEB_SURFACE_MUTED.dark;
   return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha})`;
+}
+
+// A see-through version of `surface` that, over `background`, composites back to
+// `surface`: the floating search bar looks unchanged until content passes under
+// it. Anything but two #rrggbb colours (an already translucent theme) is left alone.
+export function translucentOver(surface, background, alpha) {
+  const channels = value => /^#[0-9a-f]{6}$/i.exec(value || '')
+    && [1, 3, 5].map(at => parseInt(value.slice(at, at + 2), 16));
+  const top = channels(surface);
+  const base = channels(background);
+  if (!top || !base) return surface;
+  const mixed = top.map((channel, index) => Math.round(Math.min(255, Math.max(0, (channel - (1 - alpha) * base[index]) / alpha))));
+  return `rgba(${mixed.join(', ')}, ${alpha})`;
 }

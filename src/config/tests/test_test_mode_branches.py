@@ -210,6 +210,9 @@ def _production_files():
             continue
         if path.name.startswith("test_") or path.name == "conftest.py":
             continue
+        # A developer's own serve settings: git ignores it, so it never ships.
+        if relative.as_posix() == "local_serve.py":
+            continue
         yield relative, path
 
 

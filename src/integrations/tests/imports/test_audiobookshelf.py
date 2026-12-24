@@ -34,6 +34,23 @@ from integrations.imports.audiobookshelf import (
 )
 from integrations.imports.helpers import MediaImportError
 from integrations.models import AudiobookshelfAccount
+from lists.models import CustomList
+
+
+def _empty_history_and_shelves(test):
+    """Answer the two calls every sync also makes, so none waits out a retry."""
+    client = "integrations.imports.audiobookshelf.AudiobookshelfClient"
+    return (
+        test.enterContext(
+            patch(
+                f"{client}.get_listening_sessions",
+                return_value={"sessions": [], "numPages": 0},
+            ),
+        ),
+        test.enterContext(
+            patch(f"{client}.get_libraries", return_value={"libraries": []}),
+        ),
+    )
 
 
 def cover_proxy_target(image_url):
@@ -112,13 +129,98 @@ class AudiobookshelfImporterTests(TestCase):
             base_url="https://abs.example.com",
             api_token=helpers.encrypt("token"),
         )
-        patcher = patch(
-            "integrations.imports.audiobookshelf.AudiobookshelfClient"
-            ".get_listening_sessions",
-            return_value={"sessions": [], "numPages": 0},
+        self.mock_sessions, self.mock_libraries = _empty_history_and_shelves(self)
+
+    def _continue_series_list(self):
+        return CustomList.objects.filter(
+            owner=self.user,
+            source="audiobookshelf",
+            source_id="continue-series",
+        ).first()
+
+    @patch(
+        "integrations.imports.audiobookshelf.AudiobookshelfClient"
+        ".get_personalized_shelves",
+    )
+    @patch("integrations.imports.audiobookshelf.AudiobookshelfClient.get_library_item")
+    @patch("integrations.imports.audiobookshelf.AudiobookshelfClient.get_me")
+    def test_continue_series_shelf_is_mirrored_into_a_list(
+        self, mock_me, mock_item, mock_shelves,
+    ):
+        """The next books ABS suggests land in a list without being tracked."""
+        mock_me.return_value = {"mediaProgress": []}
+        self.mock_libraries.return_value = {
+            "libraries": [
+                {"id": "lib-books", "mediaType": "book"},
+                {"id": "lib-pods", "mediaType": "podcast"},
+            ],
+        }
+        shelf = {
+            "id": "continue-series",
+            "entities": [{"id": "next-1"}, {"id": "next-2"}],
+        }
+        mock_shelves.return_value = [
+            {"id": "continue-listening", "entities": [{"id": "other"}]},
+            shelf,
+        ]
+        mock_item.side_effect = lambda library_item_id: {
+            "media": {
+                "duration": 3600,
+                "metadata": {
+                    "title": f"Book {library_item_id}",
+                    "seriesName": "Saga",
+                    "seriesSequence": "2",
+                },
+            },
+        }
+
+        AudiobookshelfImporter(self.user).import_data()
+
+        mock_shelves.assert_called_once_with("lib-books")
+        custom_list = self._continue_series_list()
+        self.assertEqual(custom_list.name, "Continue Series")
+        self.assertEqual(
+            sorted(
+                custom_list.items.values_list(
+                    "title", "series_name", "series_position",
+                ),
+            ),
+            [("Book next-1", "Saga", 2.0), ("Book next-2", "Saga", 2.0)],
         )
-        self.mock_sessions = patcher.start()
-        self.addCleanup(patcher.stop)
+        self.assertFalse(Book.objects.filter(user=self.user).exists())
+
+        # A book that left the shelf leaves the list; a known one is not refetched.
+        mock_item.reset_mock()
+        shelf["entities"] = [{"id": "next-2"}]
+        AudiobookshelfImporter(self.user).import_data()
+
+        mock_item.assert_not_called()
+        self.assertEqual(
+            list(custom_list.items.values_list("title", flat=True)),
+            ["Book next-2"],
+        )
+
+    @patch("integrations.imports.audiobookshelf.AudiobookshelfClient.get_me")
+    def test_empty_continue_series_shelf_creates_no_list(self, mock_me):
+        """An account with nothing on the shelf gets no empty list."""
+        mock_me.return_value = {"mediaProgress": []}
+
+        AudiobookshelfImporter(self.user).import_data()
+
+        self.assertIsNone(self._continue_series_list())
+
+    @patch("integrations.imports.audiobookshelf.AudiobookshelfClient.get_me")
+    def test_unreadable_continue_series_shelf_does_not_fail_the_sync(self, mock_me):
+        """The shelf is optional; a failure to read it keeps the sync going."""
+        mock_me.return_value = {"mediaProgress": []}
+        self.mock_libraries.side_effect = AudiobookshelfClientError("nope")
+
+        AudiobookshelfImporter(self.user).import_data()
+
+        self.assertIsNone(self._continue_series_list())
+        self.assertIsNotNone(
+            AudiobookshelfAccount.objects.get(user=self.user).last_sync_at,
+        )
 
     @patch("integrations.imports.audiobookshelf.AudiobookshelfClient.get_library_item")
     @patch("integrations.imports.audiobookshelf.AudiobookshelfClient.get_me")
@@ -1982,13 +2084,13 @@ class AudiobookshelfClientRetryTests(TestCase):
     @patch("integrations.imports.audiobookshelf.time.sleep")
     @patch("integrations.imports.audiobookshelf.requests.get")
     def test_raises_after_exhausting_retries(self, mock_get, mock_sleep):
-        """Persistent timeouts should still raise once retries are exhausted."""
+        """A read timeout gets one more try, then raises."""
         mock_get.side_effect = requests.exceptions.ReadTimeout("handshake timed out")
 
         with self.assertRaises(requests.exceptions.ReadTimeout):
             self.client._request("/api/me")
 
-        self.assertEqual(mock_get.call_count, 3)
+        self.assertEqual(mock_get.call_count, 2)
 
 
 def _ms(moment):
@@ -2003,6 +2105,7 @@ class AudiobookshelfHeldStatusTests(TestCase):
 
     def setUp(self):
         """Create a logged-in user with an ABS account."""
+        _empty_history_and_shelves(self)
         self.credentials = {"username": "abs-held", "password": "pass"}
         self.user = get_user_model().objects.create_user(**self.credentials)
         self.client.login(**self.credentials)
@@ -2133,3 +2236,89 @@ class AudiobookshelfHeldStatusTests(TestCase):
 
         mock_item.assert_called_once()
         self.assertEqual(book.status, Status.PAUSED.value)
+
+
+@patch("integrations.imports.audiobookshelf.AudiobookshelfClient.get_library_item")
+@patch("integrations.imports.audiobookshelf.AudiobookshelfClient.get_me")
+class AudiobookshelfNotesTests(TestCase):
+    """Notes the user writes on an ABS book survive later syncs."""
+
+    FORMAT_NOTE = "Format: Audiobook (Audiobookshelf)"
+
+    def setUp(self):
+        """Create a user with an ABS account."""
+        _empty_history_and_shelves(self)
+        self.user = get_user_model().objects.create_user(
+            username="abs-notes",
+            password="pass",
+        )
+        AudiobookshelfAccount.objects.create(
+            user=self.user,
+            base_url="https://abs.example.com",
+            api_token=helpers.encrypt("token"),
+        )
+
+    def _sync(self, mock_me, mock_item, **entry):
+        mock_me.return_value = {
+            "mediaProgress": [
+                {
+                    "libraryItemId": "item-1",
+                    "currentTime": 3600,
+                    "duration": 7200,
+                    "progress": 0.5,
+                    "isFinished": False,
+                    "lastUpdate": 1000,
+                    **entry,
+                },
+            ],
+        }
+        mock_item.return_value = {
+            "media": {"duration": 7200, "metadata": {"title": "The Hobbit"}},
+        }
+        AudiobookshelfImporter(self.user).import_data()
+        return Book.objects.get(user=self.user)
+
+    def test_new_book_gets_format_note(self, mock_me, mock_item):
+        """A book first seen by the sync is labelled as an ABS audiobook."""
+        book = self._sync(mock_me, mock_item)
+
+        self.assertEqual(book.notes, self.FORMAT_NOTE)
+
+    def test_user_notes_survive_next_sync(self, mock_me, mock_item):
+        """Listening further updates progress without replacing the notes."""
+        book = self._sync(mock_me, mock_item)
+        notes = f"{self.FORMAT_NOTE}\n\nSafe through: chapter 12. Loved the riddles."
+        Book.objects.filter(pk=book.pk).update(notes=notes)
+
+        book = self._sync(mock_me, mock_item, currentTime=4800, lastUpdate=2000)
+
+        self.assertEqual(book.progress, 80)
+        self.assertEqual(book.notes, notes)
+
+    def test_cleared_notes_stay_cleared(self, mock_me, mock_item):
+        """Removing the format note is not undone by the next sync."""
+        book = self._sync(mock_me, mock_item)
+        Book.objects.filter(pk=book.pk).update(notes="")
+
+        book = self._sync(mock_me, mock_item, currentTime=4800, lastUpdate=2000)
+
+        self.assertEqual(book.progress, 80)
+        self.assertEqual(book.notes, "")
+
+    def test_finishing_keeps_notes(self, mock_me, mock_item):
+        """Completing the book in ABS keeps the notes too."""
+        book = self._sync(mock_me, mock_item)
+        Book.objects.filter(pk=book.pk).update(notes="Great narrator.")
+
+        book = self._sync(
+            mock_me,
+            mock_item,
+            currentTime=7200,
+            progress=1,
+            isFinished=True,
+            lastUpdate=3000,
+            finishedAt=1_700_000_000_000,
+        )
+
+        self.assertEqual(book.status, Status.COMPLETED.value)
+        self.assertEqual(book.notes, "Great narrator.")

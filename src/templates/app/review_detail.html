@@ -1,0 +1,83 @@
+{% extends base_template %}
+{% load i18n %}
+{% load static %}
+{% load app_tags %}
+{% load user_tags %}
+
+{% block title %}
+  {{ review.title }} {% translate "review by" %} {{ review.author_username }} - Floppy
+{% endblock title %}
+
+{% block extra_head %}
+  <meta name="description" content="{{ og_description }}">
+  <meta property="og:type" content="article">
+  <meta property="og:title"
+        content="{{ review.title }} — {{ review.author_username }}">
+  <meta property="og:description" content="{{ og_description }}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  {% if og_image %}<meta property="og:image" content="{{ og_image }}">{% endif %}
+  <meta name="twitter:card"
+        content="{% if og_image %}summary_large_image{% else %}summary{% endif %}">
+{% endblock extra_head %}
+
+{% block content %}
+  <article class="max-w-4xl mx-auto">
+    <div class="mb-4 flex items-start justify-between gap-3">
+      <a href="{{ reviews_url }}"
+         class="flex min-h-10 items-center text-sm text-[var(--color-link)] hover:text-[var(--color-link-hover)]">← {% blocktranslate with username=review.author_username %}{{ username }}’s reviews{% endblocktranslate %}</a>
+      {{ panel_props|json_script:"review-panel-props" }}
+      <div class="min-h-10" data-review-panel-root data-props-id="review-panel-props"></div>
+    </div>
+
+    <header class="flex gap-4 mb-6">
+      {% if review.image %}
+        <img src="{{ review.image|image_url }}"
+             alt=""
+             class="w-24 aspect-[2/3] object-cover rounded-lg bg-[var(--color-surface)] shrink-0">
+      {% endif %}
+      <div>
+        <p class="text-xs uppercase tracking-wide text-[var(--color-text-muted)]">{{ review.kind_label }}</p>
+        <h1 class="text-2xl font-bold text-[var(--color-text)] mb-2">{{ review.title }}</h1>
+        <p class="text-sm text-[var(--color-text-muted)]">
+          {% translate "Review by" %} <a href="{% url 'user_profile' username=review.author_username %}"
+    class="text-[var(--color-link)] hover:text-[var(--color-link-hover)]">{{ review.author_username }}</a>
+          {% if review.date %}· {{ review.date|user_date_format:user }}{% endif %}
+          {% if review.score_display %}· ★ {{ review.score_display }}{% endif %}
+        </p>
+        {% if review.contains_spoilers %}
+          <p class="mt-2 inline-block rounded bg-[var(--color-surface-strong)] px-2 py-1 text-xs font-semibold text-[var(--color-text)]">
+            {% translate "Contains spoilers" %}
+          </p>
+        {% endif %}
+      </div>
+    </header>
+
+    {% if show_body %}
+      {{ review.notes|json_script:"review-notes-content" }}
+      {# The island renders the shared .floppy-article prose; the body flows on the page background with no card. #}
+      <div data-markdown-preview data-markdown-source="review-notes-content"></div>
+      <noscript>
+        <div class="floppy-article whitespace-pre-wrap">{{ review.notes }}</div>
+      </noscript>
+    {% else %}
+      <div class="rounded-lg border border-gray-700 bg-[var(--color-surface)] p-6 text-center">
+        <p class="font-semibold text-[var(--color-text)] mb-2">{% translate "This review contains spoilers" %}</p>
+        <p class="text-sm text-[var(--color-text-muted)] mb-4">
+          {% translate "The review text is hidden until you choose to reveal it." %}
+        </p>
+        <a href="?spoilers=1"
+           class="inline-block ui-corner bg-[var(--color-surface-strong)] px-4 py-2 text-sm font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]">
+          {% translate "Reveal spoilers" %}
+        </a>
+      </div>
+    {% endif %}
+  </article>
+{% endblock content %}
+
+{% block js %}
+  {% if public_view %}
+    <script src="{% static 'js/libraries/marked-12.0.2.min.js' %}"></script>
+    <script type="module"
+            src="{% static 'ui/markdown-islands.js' %}{% get_static_file_mtime 'ui/markdown-islands.js' %}"></script>
+  {% endif %}
+{% endblock js %}

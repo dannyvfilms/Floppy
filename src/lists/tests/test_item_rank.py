@@ -97,4 +97,6 @@ class SortButtonTests(TestCase):
 
         self.assertNotIn("Custom sort options", html)
         self.assertNotIn("rounded-l-md bg-indigo-600", html)
-        self.assertEqual(html.count("Edit Item Order"), 1)
+        # The React toolbar's labels travel as JSON; count the markup only.
+        markup = re.sub(r"<script[^>]*application/json.*?</script>", "", html, flags=re.DOTALL)
+        self.assertEqual(markup.count("Edit Item Order"), 1)

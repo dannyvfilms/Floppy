@@ -8,7 +8,7 @@ export function TrackTimeSteppers({ date, onValue, trackTime, palette }) {
   const pad = number => String(number).padStart(2, '0');
   const value = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
     + (trackTime ? `T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}` : '');
-  return <View><DateTimePicker inline open value={value} onChange={onValue} trackTime={trackTime}
+  return <View style={{ alignSelf: 'stretch', maxWidth: 420, width: '100%', marginHorizontal: 'auto' }}><DateTimePicker inline timeOnly open value={value} onChange={onValue} trackTime={trackTime}
     palette={palette?.dateTime || {}} /></View>;
 }
 

@@ -1,15 +1,9 @@
+import { resolveServerUrl } from './detailTransportCore.js';
+
 const BASE = '/api/v1/providers/';
 const slugPath = (slug, suffix = '') => `${BASE}${encodeURIComponent(slug)}/${suffix}`;
 
 const array = value => (Array.isArray(value) ? value : []);
-
-// The server sends logos as site-relative paths (/static/...). Native has no
-// site to resolve them against, so they are joined to the server address.
-function absoluteLogo(serverUrl, path) {
-  if (!path || typeof path !== 'string') return path;
-  if (/^(https?:|data:)/i.test(path)) return path;
-  return `${String(serverUrl || '').replace(/\/+$/, '')}${path.startsWith('/') ? '' : '/'}${path}`;
-}
 
 // The directory endpoint returns the shared directory model (filters, options,
 // items). Each item carries its connection status so the list shows health.
@@ -22,7 +16,7 @@ export function directoryFromPayload(payload, serverUrl = '') {
     media: array(model.media),
     items: array(model.items)
       .filter(item => item && item.slug)
-      .map(item => (item.logo ? { ...item, logo: absoluteLogo(serverUrl, item.logo) } : item)),
+      .map(item => (item.logo ? { ...item, logo: resolveServerUrl(item.logo, serverUrl) } : item)),
     canPin: model.canPin !== false,
   };
 }
@@ -33,7 +27,7 @@ export function directoryFromPayload(payload, serverUrl = '') {
 export function detailFromPayload(payload, serverUrl = '') {
   const data = payload && typeof payload === 'object' ? payload : {};
   const page = { ...(data.page || {}), contentOwner: 'react' };
-  if (page.provider?.logo) page.provider = { ...page.provider, logo: absoluteLogo(serverUrl, page.provider.logo) };
+  if (page.provider?.logo) page.provider = { ...page.provider, logo: resolveServerUrl(page.provider.logo, serverUrl) };
   const connection = data.connection || {};
   return {
     slug: data.slug || '',
@@ -58,6 +52,8 @@ export function detailFromPayload(payload, serverUrl = '') {
     // One upload per saved connection, for providers that hold several.
     fileImports: array(data.fileImports),
     forms: data.forms && typeof data.forms === 'object' ? data.forms : {},
+    // "Connect first" or "Sync now" for an import that uses a saved account.
+    accountImportAction: data.accountImportAction || null,
     canImport: Boolean(connection.canSchedule),
   };
 }
@@ -88,6 +84,8 @@ export function createRemoteProvidersActions(request, serverUrl = '') {
     pin: (slug, pinned) => send('POST', `${BASE}pin/`, { provider: slug, pinned: Boolean(pinned) }),
     connect: (slug, values) => send('POST', slugPath(slug, 'connect/'), values || {}),
     disconnect: (slug, body) => send('POST', slugPath(slug, 'disconnect/'), body || {}),
+    loadFieldPreferences: () => request('/api/v1/user/metadata-preferences/'),
+    saveFieldPreferences: values => send('PATCH', '/api/v1/user/metadata-preferences/', values),
     metadataAction: (slug, body) => send('POST', slugPath(slug, 'metadata/'), body),
     startLink: (slug, body) => send('POST', slugPath(slug, 'connect/start/'), body || {}),
     pollLink: slug => request(slugPath(slug, 'connect/poll/')),
@@ -99,6 +97,10 @@ export function createRemoteProvidersActions(request, serverUrl = '') {
     }),
     saveForm: (slug, key, values, tab) => send('POST', slugPath(slug, `forms/${encodeURIComponent(key)}/`), { tab, values }),
     test: (slug, instanceId) => send('POST', slugPath(slug, 'test/'), instanceId ? { instance_id: instanceId } : {}),
+    // Targets and status read; preview and send post their values.
+    sendStep: (slug, step, values) => (values
+      ? send('POST', slugPath(slug, `send/${step}/`), values)
+      : request(slugPath(slug, `send/${step}/`))),
     sync: (slug, instanceId) => send('POST', slugPath(slug, 'sync/'), instanceId ? { instance_id: instanceId } : {}),
     importNow: (slug, form) => send('POST', slugPath(slug, 'import/'), importBody(form)),
     deleteSchedule: (slug, taskName) => send('DELETE', slugPath(slug, 'schedules/'), { task_name: taskName }),
@@ -116,9 +118,12 @@ export function createLocalProvidersActions(reason) {
     connect: local,
     disconnect: local,
     metadataAction: local,
+    loadFieldPreferences: local,
+    saveFieldPreferences: local,
     startLink: local,
     pollLink: local,
     cancelLink: local,
+    sendStep: local,
     saveCredentials: local,
     clearCredentials: local,
     saveForm: local,

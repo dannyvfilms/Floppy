@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { detailYoutubeWatchModel } from './detailSecondaryModel';
 
 const pending = { pending: true };
@@ -8,30 +8,33 @@ const unavailable = {};
 // changes from applying an older game's answer.
 export function useDeferredYoutubeWatch(path, request) {
   const [response, setResponse] = useState(null);
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => setRevision(value => value + 1), []);
   useEffect(() => {
     if (!path || !request) return undefined;
     const controller = new AbortController();
     let retry;
+    let timeout;
     let latest;
-    const timeout = setTimeout(() => {
-      setResponse({ path, request, watch: latest ?? unavailable });
-      controller.abort();
-    }, 300000);
     async function load() {
+      timeout = setTimeout(() => {
+        setResponse({ path, request, watch: latest ?? unavailable });
+        controller.abort();
+      }, 30000);
       try {
         const result = await request(path, { query: { youtube_watch: 'only' }, signal: controller.signal });
         if (controller.signal.aborted) return;
         latest = detailYoutubeWatchModel(result.youtube_watch);
         if (result.youtube_watch_pending) {
-          setResponse({ path, request, watch: latest?.seconds ? latest : pending });
+          setResponse({ path, request, watch: latest?.seconds ? { ...latest, pending: true } : pending });
           retry = setTimeout(load, 5000);
         } else {
-          clearTimeout(timeout);
           setResponse({ path, request, watch: latest });
         }
       } catch {
-        clearTimeout(timeout);
         if (!controller.signal.aborted) setResponse({ path, request, watch: latest ?? unavailable });
+      } finally {
+        clearTimeout(timeout);
       }
     }
     load();
@@ -40,8 +43,9 @@ export function useDeferredYoutubeWatch(path, request) {
       clearTimeout(retry);
       controller.abort();
     };
-  }, [path, request]);
+  }, [path, request, revision]);
   if (!path) return null;
   if (!request) return unavailable;
-  return response?.path === path && response.request === request ? response.watch : pending;
+  const watch = response?.path === path && response.request === request ? response.watch : pending;
+  return watch ? { ...watch, refresh } : watch;
 }

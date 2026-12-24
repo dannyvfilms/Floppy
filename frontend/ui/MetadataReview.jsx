@@ -1,32 +1,26 @@
 import React, { useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
+import { CopyField } from './CopyField';
 import { SelectField } from './SelectField';
+import { MetadataFieldDetails } from '../providers/MetadataFields';
+import { actionIcons } from './actionIcons';
+import { DisclosureRow, RowGroup, GroupedRow, GroupHeading, GroupedSelectRow, GroupedTextRow } from './GroupedRows';
+import { floppyEditionOptions, parseFloppyRef } from './floppyIdentity';
 import { TextField } from './TextField';
+import { themePalette } from './themePalette';
 
-const FALLBACK_PALETTE = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  success: '#34d399',
+const FALLBACK_PALETTE = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'accentText', 'success', 'warning', 'danger', 'overlay',
+], {
   successSoft: 'rgba(52, 211, 153, 0.2)',
-  warning: '#fbbf24',
   warningSoft: 'rgba(251, 191, 36, 0.2)',
   accentSoft: 'rgba(99, 102, 241, 0.2)',
-  danger: '#f87171',
   dangerSoft: 'rgba(248, 113, 113, 0.2)',
-  overlay: 'rgba(0, 0, 0, 0.6)',
   radius: 8,
   focusStyle: {},
-};
+});
 
 const DEFAULT_LABELS = {
   title: 'Episode ordering',
@@ -74,8 +68,8 @@ const DEFAULT_LABELS = {
   matchedOn: 'Matched on',
   trackedSeasons: 'Tracked seasons',
   watchedEpisodes: 'Watched episodes',
-  missingTitle: 'The destination is missing some of what you track, so this show cannot be moved yet.',
-  missing: 'Missing:',
+  missingTitle: 'This show cannot be moved yet.',
+  missing: 'Reason:',
   moveTo: 'Move',
   back: 'Back',
   useMatch: 'Use this match',
@@ -126,34 +120,6 @@ function SectionHeading({ children, palette, level = 2 }) {
   return <Text accessibilityRole="header" aria-level={level} style={[styles.heading, { color: palette.text }]}>
     {children}
   </Text>;
-}
-
-function buttonPalette(palette) {
-  return {
-    primary: {
-      background: palette.accentStrong,
-      pressed: palette.accent,
-      hovered: palette.accent,
-      text: palette.accentText,
-      border: palette.accentStrong,
-    },
-    surface: {
-      background: palette.surface,
-      pressed: palette.surfaceMuted,
-      hovered: palette.surfaceMuted,
-      text: palette.text,
-      border: palette.border,
-    },
-    'ghost-danger': {
-      background: 'transparent',
-      pressed: palette.dangerSoft,
-      hovered: palette.dangerSoft,
-      text: palette.danger,
-      border: 'transparent',
-    },
-    radius: palette.radius,
-    focusStyle: palette.focusStyle,
-  };
 }
 
 function choiceRows(watches) {
@@ -330,7 +296,7 @@ function WatchRow({
             </View>;
           })}
           <Button label={row.selected.length ? labels.addOrChange : labels.chooseEpisode}
-            tone="surface" onPress={togglePicker} palette={buttonPalette(palette)} />
+            tone="surface" onPress={togglePicker} />
           {row.pending && !row.selected.length ? <Pressable accessibilityRole="button" onPress={acceptSuggestion}
             style={({ pressed }) => pressed && { opacity: 0.7 }}>
             <Text style={[styles.link, { color: palette.accent }]}>
@@ -469,9 +435,9 @@ function EpisodeReview({ model, labels, palette, onApply, onRevert, onCancel }) 
           </Pressable>
         </View>
         {pendingCount > 0 ? <Button label={`${labels.acceptAll} (${pendingCount})`} tone="surface"
-          onPress={acceptAll} palette={buttonPalette(palette)} /> : null}
+          onPress={acceptAll} /> : null}
         {model.canRevert ? <Button label={labels.undo} tone="surface"
-          onPress={onRevert} palette={buttonPalette(palette)} /> : null}
+          onPress={onRevert} /> : null}
       </View>
       {pendingCount > 0 ? <Warning palette={palette}>{labels.suggestionWarning}</Warning> : null}
     </View>
@@ -485,8 +451,8 @@ function EpisodeReview({ model, labels, palette, onApply, onRevert, onCancel }) 
     </View>) : <Text style={[styles.empty, { color: palette.textMuted }]}>{labels.emptyViewings}</Text>}
 
     <View style={styles.actions}>
-      <Button label={labels.apply} disabled={needsCount > 0} onPress={apply} palette={buttonPalette(palette)} />
-      <Button label={labels.cancel} tone="surface" onPress={onCancel} palette={buttonPalette(palette)} />
+      <Button label={labels.apply} disabled={needsCount > 0} onPress={apply} />
+      <Button label={labels.cancel} tone="surface" onPress={onCancel} />
       {needsCount > 0 ? <Text style={[styles.copy, { color: palette.textSecondary }]}>
         {`${needsCount} ${labels.needsRemaining}`}
       </Text> : null}
@@ -526,8 +492,7 @@ export function EpisodeOrdering({
           {model.canRevert ? copy.revertHelp : copy.revertBlocked}
         </Text>
       </View>
-      {model.canRevert ? <Button label={copy.undo} tone="surface" onPress={onRevert}
-        palette={buttonPalette(colors)} /> : null}
+      {model.canRevert ? <Button label={copy.undo} tone="surface" onPress={onRevert} /> : null}
     </View> : null}
     {(model.orderGroups || []).length ? model.orderGroups.map(group => <View key={group.provider} style={styles.stack}>
       <SectionHeading palette={colors}>{group.provider}</SectionHeading>
@@ -537,8 +502,7 @@ export function EpisodeOrdering({
           <Text style={[styles.watchTitle, { color: colors.text }]}>{choice.label}</Text>
           {choice.current ? <StatusPill label={copy.current} tone="matched" palette={colors} /> : null}
         </View>
-        <Button label={copy.reviewChanges} tone="surface" onPress={() => onReview?.(choice)}
-          palette={buttonPalette(colors)} />
+        <Button label={copy.reviewChanges} tone="surface" onPress={() => onReview?.(choice)} />
       </View>)}
     </View>) : <Text style={[styles.empty, { color: colors.textMuted }]}>{copy.noOrders}</Text>}
   </View>;
@@ -558,6 +522,128 @@ function EpisodeHeader({ model, labels, palette, onOpenItem }) {
   </View>;
 }
 
+export function FloppyIdentityControls({ model, palette, onCopy, onAction, onSaveField, linkProps, onOpen, heading, variant }) {
+  const colors = mergePalette(palette);
+  const [open, setOpen] = useState(false);
+  const [target, setTarget] = useState('');
+  const [reference, setReference] = useState('');
+  const [relationship, setRelationship] = useState('title');
+  const [scope, setScope] = useState(model.identity_actions?.personal_link ? 'personal' : 'shared');
+  const [edition, setEdition] = useState('');
+  const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const actions = model.identity_actions || {};
+  const archived = model.metadata_archived || !!model.unavailable_title;
+  const archivedTitle = model.field_selection?.title?.origin === 'manual'
+    ? model.field_selection.title.value : model.unavailable_title;
+  const editions = model.editions || [];
+  const scopes = [
+    ...(actions.personal_link ? [{ value: 'personal', label: 'Only me' }] : []),
+    ...(actions.shared_link ? [{ value: 'shared', label: 'Shared catalog' }] : []),
+  ];
+  const relationOptions = [{ value: 'title', label: 'Same title' }, { value: 'edition', label: 'Edition' },
+    { value: 'version', label: 'Same edition' }, { value: 'part', label: 'Part' }];
+  const targetId = parseFloppyRef(target);
+  const needsEdition = editions.length > 1;
+  const selectedEdition = needsEdition && editions.some(row => row.floppy_id === edition) ? edition : '';
+
+  async function submit(command, payload) {
+    if (!onAction || pending) return;
+    setPending(true);
+    setError('');
+    setNotice('');
+    try {
+      await onAction(command, payload);
+      setNotice(command === 'watch' ? 'Watch recorded.' : payload.relationship === 'source' ? 'Source record updated.' : 'Record links updated.');
+    } catch (cause) {
+      setError(cause?.message || 'The change could not be saved.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (model.record_choices?.length) return <View style={styles.identityGroup}>
+    <SectionHeading level={1} palette={colors}>Choose a record</SectionHeading>
+    <View role="list" style={styles.identityGroup}>
+      {model.record_choices.map(choice => <View role="listitem" key={choice.floppy_id}>
+        <Pressable role="link" {...linkProps?.(choice.url)} onPress={() => onOpen?.(choice.url)}>
+          <Text style={{ color: colors.text }}>{choice.title} ({choice.source}, {choice.floppy_id})</Text>
+        </Pressable>
+      </View>)}
+    </View>
+  </View>;
+  return <View style={styles.identityRoot} testID="floppy-identity-controls">
+    {archived ? <>
+      {archivedTitle ? <SectionHeading level={1} palette={colors}>{archivedTitle}</SectionHeading> : null}
+      <Text style={{ color: colors.textSecondary }}>The original catalog record is no longer available.</Text>
+      {model.unavailable_title && archivedTitle !== model.unavailable_title
+        ? <Text style={{ color: colors.textSecondary }}>Original title: {model.unavailable_title}</Text> : null}
+      {model.watches?.length ? <View style={styles.identityGroup}>
+        <SectionHeading level={2} palette={colors}>Your watches ({model.watch_count})</SectionHeading>
+        <View role="list" style={styles.identityGroup}>
+          {model.watches.map(watch => <View key={`${watch.play_type}-${watch.play_id}`} role="listitem">
+            <Text style={{ color: colors.text }}>Watch #{watch.play_id} · {watch.date_label || 'Date unavailable'}</Text>
+          </View>)}
+        </View>
+        {model.watches.length < model.watch_count ? <Text style={{ color: colors.textSecondary }}>
+          Showing the most recent {model.watches.length}.
+        </Text> : null}
+      </View> : null}
+    </> : null}
+    {heading ? <GroupHeading title={heading} palette={colors} variant={variant} /> : null}
+    <RowGroup palette={colors} variant={variant}>
+      <DisclosureRow icon={actionIcons.link} label="Floppy ID" open={open}
+        onPress={() => setOpen(!open)} palette={colors}>
+        <CopyField label="Permanent link" value={model.canonical_url} palette={colors} onCopy={onCopy} />
+        {actions.watch ? <View style={styles.identityGroup}>
+          {needsEdition ? <GroupedSelectRow label="Edition" value={selectedEdition} filter popover
+            options={floppyEditionOptions(editions)} onChange={({ target: input }) => setEdition(input.value)} palette={colors} /> : null}
+          <View style={styles.identityActions}>
+            <Button label="Record a watch" disabled={pending || (needsEdition && !selectedEdition)}
+              onPress={() => submit('watch', { ...(selectedEdition ? { edition: selectedEdition } : {}), operation_id: model.watch_operation_id })} />
+          </View>
+        </View> : null}
+        {model.relationships?.map(row => <GroupedRow key={`${row.scope}-${row.relationship}-${row.target}`} multiline
+          label={row.title} palette={colors}
+          value={`${relationOptions.find(option => option.value === row.relationship)?.label} · ${row.scope === 'shared' ? 'Shared catalog' : 'Only me'}`} />)}
+        {scopes.length ? <View style={styles.identityGroup}>
+          <GroupHeading title="Link records" palette={colors} variant={variant} />
+          <GroupedTextRow label="Other Floppy link or ID" value={target} onChangeText={setTarget} placeholder="Paste here" palette={colors} />
+          <GroupedSelectRow label="Relationship" value={relationship} options={relationOptions} filter popover
+            onChange={({ target: input }) => setRelationship(input.value)} palette={colors} />
+          {scopes.length > 1 ? <GroupedSelectRow label="Applies to" value={scope} options={scopes} filter popover
+            onChange={({ target: input }) => setScope(input.value)} palette={colors} />
+            : <GroupedRow label="Applies to" value={scopes[0].label} palette={colors} />}
+          <View style={styles.identityActions}>
+            {actions.unlink ? <Button label="Unlink" tone="surface" disabled={!targetId || pending}
+              onPress={() => submit('unlink', { target: targetId, relationship, scope })} /> : null}
+            <Button label="Link" disabled={!targetId || pending}
+              onPress={() => submit('link', { target: targetId, relationship, scope })} />
+          </View>
+        </View> : null}
+        {actions.source_link ? <View style={styles.identityGroup}>
+          <GroupHeading title="Source records" palette={colors} variant={variant} />
+          {(model.source_records || []).map(row => <GroupedRow key={row.id} label={`${row.integration} · #${row.id}`}
+            value={row.review_status} palette={colors} />)}
+          {model.source_records_more ? <Text style={{ color: colors.textMuted }}>Showing the first 50 source records.</Text> : null}
+          <GroupedTextRow label="Source record number" keyboardType="number-pad" value={reference}
+            onChangeText={setReference} placeholder="Number" palette={colors} />
+          <View style={styles.identityActions}>
+            {['link', ...(actions.source_unlink ? ['unlink'] : [])].reverse().map(command => <Button key={command}
+              label={command === 'link' ? 'Attach source' : 'Detach source'} tone={command === 'link' ? undefined : 'surface'} disabled={pending || !/^[1-9]\d*$/.test(reference.trim())}
+              onPress={() => submit(command, { relationship: 'source', scope: 'personal', source_reference_id: Number(reference) })} />)}
+          </View>
+        </View> : null}
+        {error ? <Text role="alert" style={{ color: colors.danger }}>{error}</Text> : null}
+        {notice ? <Text accessibilityLiveRegion="polite" style={{ color: colors.text }}>{notice}</Text> : null}
+      </DisclosureRow>
+    </RowGroup>
+    <MetadataFieldDetails model={model} colors={colors} onSave={onSaveField} variant={variant} />
+  </View>;
+}
+
+// Web confirms single-show moves here. Expo uses the bulk library move.
 export function TvProviderSwitch({ model = {}, labels, palette, onMove, onCancel, onBack }) {
   const colors = mergePalette(palette);
   const copy = mergeLabels(labels);
@@ -571,7 +657,7 @@ export function TvProviderSwitch({ model = {}, labels, palette, onMove, onCancel
       <View accessibilityRole="alert" style={[styles.card, { backgroundColor: colors.dangerSoft, borderColor: colors.danger }]}>
         <Text style={[styles.copy, { color: colors.text }]}>{model.error}</Text>
       </View>
-      <Button label={copy.back} tone="surface" onPress={onBack} palette={buttonPalette(colors)} />
+      <Button label={copy.back} tone="surface" onPress={onBack} />
     </View> : <View style={styles.stack}>
       <Text style={[styles.copy, { color: colors.textSecondary }]}>{model.copy || copy.moveCopy}</Text>
       <View style={[styles.summary, { backgroundColor: colors.surfaceStrong, borderColor: colors.border }]}>
@@ -594,14 +680,14 @@ export function TvProviderSwitch({ model = {}, labels, palette, onMove, onCancel
         backgroundColor: colors.warningSoft, borderColor: colors.warning,
       }]}>
         <Text style={[styles.summaryValue, { color: colors.text }]}>
-          {model.missingTitle || `${model.targetLabel || ''} ${copy.missingTitle}`}
+          {model.missingTitle || copy.missingTitle}
         </Text>
         <Text style={[styles.copy, { color: colors.textSecondary }]}>{`${copy.missing} ${missing.join(', ')}`}</Text>
       </View> : null}
       <View style={styles.actions}>
         <Button label={model.moveLabel || copy.moveTo} disabled={missing.length > 0}
-          onPress={onMove} palette={buttonPalette(colors)} />
-        <Button label={copy.cancel} tone="surface" onPress={onCancel} palette={buttonPalette(colors)} />
+          onPress={onMove} />
+        <Button label={copy.cancel} tone="surface" onPress={onCancel} />
       </View>
     </View>}
   </View>;
@@ -651,8 +737,7 @@ export function MetadataMatchResults({
           <Button label={busy
             ? (model.variant === 'libraryMove' ? copy.moving : copy.saving)
             : (result.actionLabel || (model.variant === 'libraryMove' ? copy.moveTo : copy.useMatch))}
-            busy={busy} disabled={!!busy} onPress={() => onChoose?.(result)}
-            palette={buttonPalette(colors)} />
+            busy={busy} disabled={!!busy} onPress={() => onChoose?.(result)} />
         </View>;
       })}
     </View>
@@ -660,6 +745,9 @@ export function MetadataMatchResults({
 }
 
 const styles = StyleSheet.create({
+  identityRoot: { gap: 8, width: '100%' },
+  identityGroup: { gap: 10, width: '100%' },
+  identityActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 },
   stack: { gap: 12 },
   header: { gap: 6 },
   heading: { fontSize: 18, fontWeight: '700' },

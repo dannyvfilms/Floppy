@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { themePalette } from '../themePalette';
 
 // Universal replacements for the frozen web helpers in `controls.jsx`:
 // `ScrollRow`, `Tabs` and `FilterToolbar`. They keep the legacy call shapes
@@ -8,18 +9,10 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 // Browser-only concerns (navigation URLs, htmx, forms, className) stay in the
 // platform adapter that supplies `onSelect` and the surrounding page.
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceHover: '#3f3f46',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentText: '#ffffff',
-  focus: '#6366f1',
-};
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceHover', 'border', 'text', 'textSecondary', 'textMuted', 'accent',
+  'accentText', 'focus',
+]);
 
 const defaultGap = 8;
 const defaultHintWidth = 28;
@@ -90,6 +83,7 @@ export function ScrollRow({
   const localRef = useRef(null);
   const layoutRef = useRef({});
   const metricsRef = useRef({ x: 0, width: 0, content: 0 });
+  const centredRef = useRef(null);
   const [layoutVersion, setLayoutVersion] = useState(0);
   const [metrics, setMetrics] = useState(metricsRef.current);
 
@@ -150,11 +144,17 @@ export function ScrollRow({
     if (!target || metrics.width <= 0) return;
     const max = Math.max(0, metrics.content - metrics.width);
     const desired = Math.max(0, Math.min(max, target.x + target.width / 2 - metrics.width / 2));
-    if (Math.abs(desired - metrics.x) < 1) return;
+    // A row appears already showing its selected item, and stays there while it is
+    // still being laid out. Only choosing another item slides to it.
+    const animated = centredRef.current !== null && centredRef.current !== targetKey;
+    centredRef.current = targetKey;
+    if (Math.abs(desired - metricsRef.current.x) < 1) return;
     const node = localRef.current;
-    if (node?.scrollTo) node.scrollTo({ x: desired, y: 0, animated: true });
-    else if (node?.scrollToOffset) node.scrollToOffset({ offset: desired, animated: true });
-  }, [centerSelected, horizontal, layoutVersion, metrics.content, metrics.width, metrics.x, selectedIndex, selectedKey]);
+    if (node?.scrollTo) node.scrollTo({ x: desired, y: 0, animated });
+    else if (node?.scrollToOffset) node.scrollToOffset({ offset: desired, animated });
+    // metrics.x is left out on purpose: re-centring on scroll would pull the row
+    // back while someone is swiping it.
+  }, [centerSelected, horizontal, layoutVersion, metrics.content, metrics.width, selectedIndex, selectedKey]);
 
   const atStart = metrics.x > 1;
   const atEnd = metrics.content > metrics.width + 1 && metrics.x + metrics.width < metrics.content - 1;
@@ -227,7 +227,10 @@ export function Tabs({
     return { item, index, key, isSelected, press, disabled };
   });
 
-  return <ScrollRow {...rest} scrollRef={scrollRef} selectedKey={selected == null ? undefined : String(selected)}
+  const selectedIndex = tabs.findIndex(tab => tab.isSelected);
+
+  // By index: the row's child keys carry the position, so a key never matches.
+  return <ScrollRow {...rest} scrollRef={scrollRef} selectedIndex={selectedIndex < 0 ? undefined : selectedIndex}
     edgeHints={edgeHints} hintColor={hintColor || colors.surface} palette={colors} gap={20}
     accessibilityLabel={accessibilityLabel || label} role={rest.role || rest.accessibilityRole || 'tablist'}
     style={[styles.tabs, { borderBottomColor: colors.border }, style]}>

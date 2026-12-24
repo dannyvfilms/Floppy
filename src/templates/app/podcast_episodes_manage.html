@@ -39,11 +39,11 @@
         {% endfor %}
         <div class="flex flex-wrap gap-3 pt-2">
           <button type="submit"
-                  class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
+                  class="px-4 py-2 bg-indigo-600 text-white ui-corner hover:bg-indigo-700 transition-colors text-sm cursor-pointer">
             {% translate "Save" %}
           </button>
           {% if edit_episode %}
-            <a class="px-4 py-2 border border-[var(--color-surface-border)] rounded-md text-sm"
+            <a class="px-4 py-2 border border-[var(--color-surface-border)] ui-corner text-sm"
                href="{% url 'podcast_episodes_manage' show.id %}">{% translate "Cancel" %}</a>
           {% endif %}
         </div>
@@ -73,14 +73,14 @@
               </p>
             </div>
             <div class="flex gap-2">
-              <a class="px-3 py-1.5 border border-[var(--color-surface-border)] rounded-md text-sm"
+              <a class="px-3 py-1.5 border border-[var(--color-surface-border)] ui-corner text-sm"
                  href="{% url 'podcast_episodes_manage' show.id %}?episode={{ episode.id }}">{% translate "Edit" %}</a>
               <form method="post"
                     action="{% url 'podcast_episode_delete' episode.id %}"
                     onsubmit="return confirm('{% translate "Delete this episode?" %}');">
                 {% csrf_token %}
                 <button type="submit"
-                        class="px-3 py-1.5 border border-red-500 text-red-400 rounded-md text-sm cursor-pointer">
+                        class="px-3 py-1.5 border border-red-500 text-red-400 ui-corner text-sm cursor-pointer">
                   {% translate "Delete" %}
                 </button>
               </form>

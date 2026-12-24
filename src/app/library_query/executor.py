@@ -24,16 +24,17 @@ from functools import cached_property
 from itertools import batched, islice
 from typing import TYPE_CHECKING
 
-from django.db.models import Exists, F, OuterRef, Q
-from django.db.models.functions import Coalesce
+from django.db.models import Case, Exists, F, OuterRef, Q, Value, When, Window
+from django.db.models.functions import Coalesce, RowNumber
 from django.utils import timezone
 
 from app.library_query import filters as filter_registry
 from app.library_query import sorts as sort_registry
 from app.library_query.spec import ROUTING_MODEL, STATUS_MATCH_LATEST
 from app.library_query.trackers import episode_media_for_items, tracker_sources
-from app.models.choices import MediaTypes, Sources
+from app.models.choices import MediaTypes
 from app.models.item import Item
+from app.query_hints import off_index_int
 from app.title_sort import title_sort_expr, title_sort_key
 
 # Only grouped shows (anime/seasons stored on TV rows) set library_media_type
@@ -46,6 +47,35 @@ _LIBRARY_BUCKET_TYPES = frozenset(
 if TYPE_CHECKING:
     from app.library_query.spec import LibraryQuery
 
+# ``watch_providers`` averages about 40 KiB a title, and SQLite walks the whole
+# value to reach any column stored after it. Ranking reads none of these, so a
+# scan that leaves them all behind reads a tenth of the pages. The franchise
+# columns come last and are kept for game series grouping.
+_UNRANKED_ITEM_COLUMNS = (
+    "watch_providers",
+    "calendar_checked_at",
+    "synopsis",
+    "imdb_rating",
+    "imdb_rating_count",
+    "mal_rating",
+    "mal_rating_count",
+    "source_url",
+    "metadata_refreshed_at",
+    "provider_episode_count",
+    "provider_episode_id",
+    "episode_order_id",
+    "opencritic_checked_at",
+    "opencritic_id",
+    "opencritic_percent_recommended",
+    "opencritic_review_count",
+    "opencritic_score",
+    "opencritic_tier",
+    "opencritic_url",
+    "provider_franchise_id",
+    "provider_franchise_name",
+    "narrators",
+)
+_GROUPING_COLUMNS = ("provider_franchise_id", "provider_franchise_name")
 DEFAULT_BATCH_SIZE = 256
 ASC = "asc"
 DESC = "desc"
@@ -257,9 +287,6 @@ class LibraryQueryExecutor:
             queryset = Item.objects.filter(
                 filter_registry.any_q([self._item_q(ctx) for ctx in self.contexts]),
             )
-        hidden_ids = self._cross_provider_hidden_ids(queryset)
-        if hidden_ids:
-            queryset = queryset.exclude(pk__in=hidden_ids)
         if self.query.union_list_ids:
             queryset = Item.objects.filter(
                 Q(pk__in=queryset.values("pk")) | Q(pk__in=self._union_ids()),
@@ -325,7 +352,7 @@ class LibraryQueryExecutor:
             return expressions[0]
         return Coalesce(*expressions)
 
-    def _ordered(self, queryset):
+    def _physical_order(self, queryset):
         if self._sql_order_keys is not None:
             annotations, keys = self._sql_order_keys
             return queryset.annotate(**annotations).order_by(
@@ -341,47 +368,33 @@ class LibraryQueryExecutor:
             *tie_breakers(descending=self.tie_descending),
         )
 
-    # -- cross-provider aliases -----------------------------------------------
+    @cached_property
+    def _group_key(self):
+        from app.services.floppy_identity import identity_group_expression
 
-    def _cross_provider_hidden_ids(self, queryset) -> set[int]:
-        """Return TMDB items hidden because their TVDB alias is also listed (#639)."""
-        if not self.query.dedupe_cross_provider:
-            return set()
-        show_types = {
-            MediaTypes.TV.value,
-            MediaTypes.ANIME.value,
-            MediaTypes.SEASON.value,
-        }
-        if not show_types.intersection(self.query.media_types):
-            return set()
-        from app.services.item_merge import dedupe_cross_provider_items
+        if self.query.dedupe_cross_provider and set(self.query.media_types).intersection(
+            {MediaTypes.MOVIE.value, MediaTypes.TV.value, MediaTypes.SEASON.value,
+             MediaTypes.EPISODE.value, MediaTypes.ANIME.value},
+        ):
+            return identity_group_expression(self.user)
+        return None
 
-        rows = queryset.filter(
-            media_type__in=(MediaTypes.TV.value, MediaTypes.SEASON.value),
-            source__in=(Sources.TMDB.value, Sources.TVDB.value),
-        ).only(
-            "id",
-            "media_id",
-            "media_type",
-            "season_number",
-            "source",
-            "provider_external_ids",
-        )
-        if not rows.filter(source=Sources.TVDB.value).exists():
-            return set()
-        items = list(rows)
-        kept = dedupe_cross_provider_items(
-            items,
-            getattr(self.user, "tv_metadata_source_default", Sources.TMDB.value),
-        )
-        return {item.id for item in items} - {item.id for item in kept}
+    def _ordered(self, queryset):
+        ordered = self._physical_order(queryset)
+        if self._group_key is None:
+            return ordered
+        return ordered.alias(_group_rank=Window(
+            RowNumber(), partition_by=self._group_key, order_by=ordered.query.order_by,
+        )).filter(_group_rank=1)
 
     # -- evaluation -----------------------------------------------------------
 
     def count(self) -> int:
         """Return how many items match."""
         if not self._needs_scan:
-            return self.filtered.count()
+            if self._group_key is None:
+                return self.filtered.count()
+            return self.filtered.order_by().values(_group=self._group_key).distinct().count()
         # A count is nearly always followed by ``page``; share its scan.
         return len(self._scan_ranked)
 
@@ -404,9 +417,8 @@ class LibraryQueryExecutor:
         rows either way is cheap, so flipping a shelf's direction can be served
         from the order cached with the first one.
         """
-        rows = self._scan(self.filtered, with_sort=True)
         return {
-            direction: [row[-1] for row in order_rows(rows, descending=direction == DESC)]
+            direction: [row[-1] for row in self._ordered_scan(direction == DESC)]
             for direction in (ASC, DESC)
         }
 
@@ -416,7 +428,7 @@ class LibraryQueryExecutor:
         Uses the same SQL values or batched scan as page(), without decorating
         cards or retaining hydrated candidates.
         """
-        return self._scan(self.filtered, with_sort=True)
+        return self._scan_ranked
 
     def matches(self):
         """Return the matches as a scope for another query's ``within``.
@@ -438,8 +450,7 @@ class LibraryQueryExecutor:
     def matching_among(self, item_ids, *, chunk_size: int) -> set[int]:
         """Return which of ``item_ids`` match, asking once per ``chunk_size`` ids.
 
-        The set form of ``contains``: the same conditions, Python filters and
-        cross-provider hiding, so each id gets the answer ``contains`` gives.
+        The set form of ``contains``: the same conditions, Python filters so each id gets the answer ``contains`` gives.
         """
         matched = set()
         for chunk in batched(dict.fromkeys(item_ids), max(1, chunk_size)):
@@ -467,19 +478,19 @@ class LibraryQueryExecutor:
         if self.uses_sql:
             ordered = self._ordered(self.filtered)
             if total is None:
-                total = ordered.count()
+                total = self.count()
             # Sort on ids alone, then load the window: ordering a library
             # would otherwise drag every candidate's wide row through the sort.
             window = list(ordered.values_list("pk", flat=True)[offset : offset + limit])
-            by_id = Item.objects.defer(*defer).in_bulk(window)
+            by_id = Item.objects.select_related("floppy_identity").defer(*defer).in_bulk(window)
             return Page([by_id[i] for i in window if i in by_id], total, used_sql=True)
 
         ranked = self._scan_ranked
         selected_ids = [pk for *_rest, pk in ranked[offset : offset + limit]]
-        by_id = Item.objects.defer(*defer).in_bulk(selected_ids)
+        by_id = Item.objects.select_related("floppy_identity").defer(*defer).in_bulk(selected_ids)
         return Page([by_id[i] for i in selected_ids if i in by_id], len(ranked), False)
 
-    def entry_page(self, offset: int, limit: int | None):
+    def entry_page(self, offset: int, limit: int | None, *, defer: tuple[str, ...] = ()):
         """Page individual tracker rows, retaining compact ranks between batches.
 
         Item predicates use the same registry as grouped lists. Status, rating
@@ -489,10 +500,40 @@ class LibraryQueryExecutor:
         from app.media_list_filters import MediaListEntry
         from app.models import BasicMedia
 
+        ranked, sources = self._entry_ranks()
+        ranked = order_rows(ranked, descending=self.direction == DESC, ties_descending=self.tie_descending)
+        window = ranked[max(0, offset):None if limit is None else max(0, offset) + limit]
+        hydrated = {}
+        for index, source in enumerate(sources):
+            ids = [row[-1] for row in window if row[-2] == index]
+            rows = source.rows(self.user).filter(pk__in=ids).select_related("item__floppy_identity")
+            if defer:
+                rows = rows.defer(*(f"item__{column}" for column in defer))
+            rows = BasicMedia.objects._apply_prefetch_related(rows, source.model._meta.model_name, list_mode=True, compact_episodes=True, light_rows=True)
+            hydrated.update({(index, row.pk): row for row in rows})
+        untracked_items = Item.objects.select_related("floppy_identity").defer(*defer).in_bulk(
+            row[-1] for row in window if row[-2] == -1
+        )
+        return [
+            MediaListEntry(item=untracked_items[row[-1]]) if row[-2] == -1
+            else MediaListEntry(item=hydrated[row[-2:]].item, media=hydrated[row[-2:]])
+            for row in window
+        ], len(ranked)
+
+    def bulk_item_ids(self, *, separate=False):
+        """Return original Item IDs represented by this view's select-all action."""
+        if separate:
+            ranked, _sources = self._entry_ranks()
+            return sorted({row[-3] for row in ranked})
+        return sorted(self.ranked_ids()) if self._group_key is not None else sorted(self.ids())
+
+    def _entry_ranks(self):
+        from app.models import BasicMedia
+
         values = self.query.filters
         item_values = replace(values, statuses=(), rating="all", rating_min="", rating_max="",
                               date_added_from="", date_added_to="", completed_date_from="", completed_date_to="")
-        narrowed = LibraryQueryExecutor(self.user, replace(self.query, filters=item_values))
+        narrowed = LibraryQueryExecutor(self.user, replace(self.query, filters=item_values, dedupe_cross_provider=False))
         ranked = []
         sources = []
         needs = set(self.sort.needs)
@@ -556,32 +597,55 @@ class LibraryQueryExecutor:
                 filter_registry.any_row(ctx) for ctx in self.contexts
             ]))
             ranked.extend((*row, -1, row[-1]) for row in self._scan(untracked, with_sort=True))
-        ranked = order_rows(ranked, descending=self.direction == DESC, ties_descending=self.tie_descending)
-        window = ranked[max(0, offset):None if limit is None else max(0, offset) + limit]
-        hydrated = {}
-        for index, source in enumerate(sources):
-            ids = [row[-1] for row in window if row[-2] == index]
-            rows = source.rows(self.user).filter(pk__in=ids).select_related("item")
-            rows = BasicMedia.objects._apply_prefetch_related(rows, source.model._meta.model_name, list_mode=True, compact_episodes=True, light_rows=True)
-            hydrated.update({(index, row.pk): row for row in rows})
-        untracked_items = Item.objects.in_bulk(row[-1] for row in window if row[-2] == -1)
-        return [
-            MediaListEntry(item=untracked_items[row[-1]]) if row[-2] == -1
-            else MediaListEntry(item=hydrated[row[-2:]].item, media=hydrated[row[-2:]])
-            for row in window
-        ], len(ranked)
+        return ranked, sources
 
     @cached_property
     def _scan_ranked(self) -> list[tuple]:
         """Return a ``rank_row`` for every match, in order."""
-        return order_rows(
-            self._scan(self.filtered, with_sort=True),
-            descending=self.direction == DESC,
-            ties_descending=self.tie_descending,
-        )
+        return self._ordered_scan(self.direction == DESC, ties_descending=self.tie_descending)
 
-    def _scan(self, queryset, *, with_sort: bool) -> list[tuple]:
+    @cached_property
+    def _scan_candidates(self):
+        groups = {} if self._group_key is not None else None
+        rows = self._scan(self.filtered, with_sort=True, groups=groups)
+        return rows, groups
+
+    def _ordered_scan(self, descending, *, ties_descending=None):
+        rows, groups = self._scan_candidates
+        ordered = order_rows(rows, descending=descending, ties_descending=ties_descending)
+        if groups is None:
+            return ordered
+        return first_in_groups(ordered, groups, lambda row: row[-1])
+
+    def _sql_values_by_type(self) -> dict:
+        """Return the sort values the database can give during a Python ranking.
+
+        One type without an SQL form (a show's dates come from its episodes)
+        used to rank every type in Python, loading each movie's and podcast's
+        tracker rows. A type whose value compiles, and whose filters read no
+        tracker row, takes it from SQL: the same expression that orders a shelf
+        of that type alone.
+        """
+        if self.sort.sql is None or not self.sort.tracker:
+            return {}
+        values = {}
+        for ctx in self.contexts:
+            if any(
+                filter_registry.NEEDS_MEDIA in definition.needs
+                for definition in self._predicates(ctx)
+            ):
+                continue
+            expression = self.sort.sql(ctx, self.query.sort.seed)
+            # An untyped NULL says the type has no value to give (episode
+            # progress); the annotation cannot type it, so Python ranks it.
+            if expression is not None and expression != Value(None):
+                values[ctx.media_type] = expression
+        return values
+
+    def _scan(self, queryset, *, with_sort: bool, groups=None) -> list[tuple]:
         """Read candidates in batches; keep a compact ``rank_row`` per match."""
+        if groups is not None:
+            queryset = queryset.annotate(_identity_group=self._group_key)
         sql_sort = with_sort and bool(self.contexts) and self._sort_expressions is not None
         if sql_sort:
             queryset = queryset.annotate(_library_sort=self._sort_expression())
@@ -594,11 +658,24 @@ class LibraryQueryExecutor:
         for ctx in self.contexts:
             for definition in self._predicates(ctx):
                 needs |= definition.needs
-        if filter_registry.NEEDS_WATCH_PROVIDERS not in needs:
-            queryset = queryset.defer("watch_providers")
+        queryset = queryset.defer(*_unranked_columns(needs, self.query.media_types))
         contexts_by_type = {ctx.media_type: ctx for ctx in self.contexts}
         python_key = None
         batch_values = self.sort.batch_values if with_sort and not sql_sort else None
+        sql_values = {}
+        if with_sort and not sql_sort and batch_values is None:
+            sql_values = self._sql_values_by_type()
+        if sql_values:
+            queryset = queryset.annotate(
+                **{
+                    f"_library_sort_{media_type}": Case(
+                        When(media_type=media_type, then=expression),
+                        default=Value(None),
+                        output_field=expression.output_field,
+                    )
+                    for media_type, expression in sql_values.items()
+                },
+            )
         if with_sort and not sql_sort and batch_values is None:
             python_key = sort_registry.python_key(self.query.sort.key)
             if not self.sort.item_only:
@@ -640,7 +717,7 @@ class LibraryQueryExecutor:
             if filter_registry.NEEDS_MEDIA in needs:
                 _attach_media(
                     self.user,
-                    batch,
+                    [c for c in batch if c.item.media_type not in sql_values],
                     needs,
                     show_facts=show_facts,
                     light_movies=light_movies,
@@ -665,6 +742,8 @@ class LibraryQueryExecutor:
                     ):
                         continue
                 kept.append(candidate)
+            if groups is not None:
+                groups.update((c.item.pk, c.item._identity_group) for c in kept)
             if batch_values is not None:
                 values = batch_values(self.user, kept, requested_direction)
                 rows.extend(rank_row(value, c.item) for value, c in zip(values, kept, strict=True))
@@ -674,6 +753,11 @@ class LibraryQueryExecutor:
                     value = None
                 elif python_key is None:
                     value = candidate.item._library_sort
+                elif candidate.item.media_type in sql_values:
+                    value = getattr(
+                        candidate.item,
+                        f"_library_sort_{candidate.item.media_type}",
+                    )
                 elif candidate.media is None and self.sort.tracker:
                     # No tracker row, so no tracker value (not zero progress).
                     value = None
@@ -683,6 +767,30 @@ class LibraryQueryExecutor:
         if shared is not None:
             shared.save()
         return rows
+
+
+def first_in_groups(rows, groups, item_id):
+    """Keep the first eligible physical record in the requested order for each root."""
+    seen = set()
+    result = []
+    for row in rows:
+        key = groups.get(item_id(row))
+        if key is not None and key not in seen:
+            seen.add(key)
+            result.append(row)
+    return result
+
+
+def _unranked_columns(needs, media_types, prefix: str = "") -> tuple[str, ...]:
+    """Return the ``Item`` columns a scan with ``needs`` never reads."""
+    if filter_registry.NEEDS_WATCH_PROVIDERS in needs:
+        return ()
+    kept = _GROUPING_COLUMNS if MediaTypes.GAME.value in media_types else ()
+    return tuple(
+        f"{prefix}{column}"
+        for column in _UNRANKED_ITEM_COLUMNS
+        if column not in kept
+    )
 
 
 def tie_breakers(*, descending: bool) -> list:
@@ -793,14 +901,21 @@ def _attach_media(
             for candidate in candidates:
                 candidate.media = movies.get(candidate.item.pk)
             continue
-        rows = model.objects.filter(
-            user=user,
-            item_id__in=[candidate.item.pk for candidate in candidates],
-        ).select_related("item")
-        if filter_registry.NEEDS_WATCH_PROVIDERS not in needs:
-            # The scan's candidate queryset defers this blob; the tracker rows
-            # must not bring it back through their own select_related.
-            rows = rows.defer("item__watch_providers")
+        # Seek by item: filtering on user_id directly reads every one of the
+        # user's rows for each batch.
+        rows = (
+            model.objects.alias(_owner=off_index_int("user_id"))
+            .filter(
+                _owner=user.id,
+                item_id__in=[candidate.item.pk for candidate in candidates],
+            )
+            .select_related("item")
+        )
+        # The scan's candidate queryset leaves these behind; the tracker rows
+        # must not bring them back through their own select_related.
+        columns = _unranked_columns(needs, (media_type,), prefix="item__")
+        if columns:
+            rows = rows.defer(*columns)
         if media_type == MediaTypes.SEASON.value:
             # The season graph joins each row's show item, and with it a copy
             # of the show's provider blob per season. Ranking never reads the

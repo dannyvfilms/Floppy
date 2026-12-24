@@ -33,6 +33,7 @@ function FileImportHost({ host, model }) {
     onSubmit={submitNativeForm}
     pickFiles={pickBrowserFiles}
     onOpenUrl={url => { if (url) window.open(url, '_blank', 'noopener'); }}
+    onOpenHref={url => { if (url) window.location.assign(url); }}
     onConfirm={confirmAction}
     onPickError={error => window.alert(error?.message || 'Could not read the selected file.')}
     onSubmitError={error => window.alert(error?.message || 'Could not start the import.')}

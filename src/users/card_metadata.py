@@ -11,7 +11,7 @@ from functools import cache
 from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
 
-from app.models.choices import MediaTypes
+from app.models.choices import MediaTypes, Status
 
 VERSION = 1
 MAX_LINE_FIELDS = 3
@@ -566,9 +566,19 @@ def _progress(item, media, user):
     # session's. Home and the library sum duplicate entries into this value.
     if media_type == MediaTypes.GAME.value and _from_obj(media, "aggregated_progress"):
         return _text(_from_obj(media, "formatted_aggregated_progress"))
-    formatted = _from_obj(media, "formatted_progress")
-    if formatted:
-        return _text(formatted)
+    # TV.progress overcounts shows numbered continuously across seasons, so a
+    # show reports distinct watched episodes instead.
+    episodes = (
+        _from_obj(media, "completed_episode_count")
+        if media_type == MediaTypes.TV.value
+        else None
+    )
+    if episodes is not None:
+        progress = episodes
+    else:
+        formatted = _from_obj(media, "formatted_progress")
+        if formatted:
+            return _text(formatted)
     max_progress = _from_obj(media, "max_progress")
     if progress and max_progress:
         if getattr(user, "book_comic_manga_progress_percentage", False) and media_type in {
@@ -701,18 +711,25 @@ def _resolve_last_played_dt(item, media):
     if played:
         return played
 
+    # A planned entry with nothing recorded was never played: its progress
+    # time is its creation time, not a last-played date (#1797).
+    progressed_at = _from_obj(media, "progressed_at")
+    status = _from_obj(media, "aggregated_status") or _from_obj(media, "status")
+    if status == Status.PLANNING.value and not _from_obj(media, "progress"):
+        progressed_at = None
+
     if media_type == MediaTypes.SEASON.value:
         return (
             _from_obj(media, "last_watched")
             or _from_obj(media, "aggregated_end_date")
             or _from_obj(media, "end_date")
-            or _from_obj(media, "progressed_at")
+            or progressed_at
         )
 
     return (
         _from_obj(media, "aggregated_end_date")
         or _from_obj(media, "end_date")
-        or _from_obj(media, "progressed_at")
+        or progressed_at
     )
 
 

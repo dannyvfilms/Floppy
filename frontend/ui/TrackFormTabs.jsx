@@ -5,6 +5,7 @@ import { Button } from './Button';
 import { FormError, FormStatus, FormTextField } from './MediaCardFormControls';
 import { SelectField } from './SelectField';
 import { GroupedTabBody } from './TrackTabsGrouped';
+import { themePalette } from './themePalette';
 
 const DEFAULT_LABELS = {
   general: 'General',
@@ -23,6 +24,11 @@ const DEFAULT_LABELS = {
   saveArtwork: 'Save artwork',
   artworkFailed: "Couldn't save the artwork.",
   artworkUnavailable: 'Save this item before changing its artwork.',
+  editMetadata: 'Edit metadata',
+  editMetadataHelp: 'Tap a field icon to lock it.',
+  saveMetadata: 'Save metadata',
+  metadataSaved: 'Metadata saved.',
+  metadataFailed: "Couldn't save metadata.",
   collection: 'Collection',
   noCollection: 'No owned copies recorded.',
   plays: 'Plays',
@@ -39,20 +45,13 @@ const DEFAULT_LABELS = {
   discoverFailed: "Couldn't update Discover.",
 };
 
-const DEFAULT_PALETTE = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  accent: '#6366f1',
-  accentContrast: '#ffffff',
-  danger: '#f87171',
+const DEFAULT_PALETTE = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'accent',
+  'accentContrast:onAccentStrong', 'danger',
+], {
   radius: 8,
   focusStyle: {},
-};
+});
 
 function resolvePalette(palette) {
   return { ...DEFAULT_PALETTE, ...(palette || {}) };
@@ -142,7 +141,7 @@ function TagsBody({ tab, palette, labels, onTagToggle, onTagCreate }) {
           setError(failure.message || labels.tagFailed);
         }
         setBusy(false);
-      }} palette={palette} />
+      }} />
     </View>
     {error ? <FormError message={error} palette={palette} /> : null}
   </View>;
@@ -163,7 +162,8 @@ function MetadataBody({ tab, palette, labels, onArtworkSave }) {
         <FormTextField label={labels.artwork} value={imageUrl} editable={Boolean(tab.canEditArtwork)}
           onChangeText={value => { setImageUrl(value); setError(''); }} palette={palette} />
       </View>
-      <Button label={labels.saveArtwork} busy={busy} disabled={busy || !tab.canEditArtwork}
+      <Button label={labels.saveArtwork} busy={busy}
+        disabled={busy || !tab.canEditArtwork}
         onPress={async () => {
           setBusy(true);
           setError('');
@@ -173,7 +173,7 @@ function MetadataBody({ tab, palette, labels, onArtworkSave }) {
             setError(failure.message || labels.artworkFailed);
           }
           setBusy(false);
-        }} palette={palette} />
+        }} />
     </View>
     {!tab.canEditArtwork ? <Text style={[styles.help, { color: palette.textMuted }]}>{labels.artworkUnavailable}</Text> : null}
     {error ? <FormError message={error} palette={palette} /> : null}
@@ -269,20 +269,27 @@ function DiscoverBody({ tab, palette, labels, onDiscoverToggle }) {
             setError(failure.message || labels.discoverFailed);
           }
           setBusy(false);
-        }} palette={palette} />
+        }} />
     </View>
     {error ? <FormError message={error} palette={palette} /> : null}
   </View>;
 }
 
-function TabBody({ tab, palette, labels, handlers }) {
+function TabBody(props) {
+  const body = TabContent(props);
+  // A host may add its own controls under a loaded tab (Expo's record identity).
+  if (!props.tab?.footer || props.tab.status !== 'ready') return body;
+  return <View style={styles.stack}>{body}{props.tab.footer}</View>;
+}
+
+function TabContent({ tab, palette, labels, handlers }) {
   if (!tab || tab.id === 'general') return handlers.generalContent || null;
   if (tab.content) return tab.content;
   if (tab.status === 'loading') return <FormStatus message={labels.loading} tone="loading" palette={palette} />;
   if (tab.status === 'error') {
     return <View style={styles.stack}>
       <FormError message={tab.error || labels.loadFailed} palette={palette} />
-      <Button label={labels.retry} tone="surface" onPress={() => handlers.onRetry?.(tab.id)} palette={palette} />
+      <Button label={labels.retry} tone="surface" onPress={() => handlers.onRetry?.(tab.id)} />
     </View>;
   }
   const grouped = handlers.grouped && GroupedTabBody({ tab, palette, labels, handlers });
@@ -310,6 +317,8 @@ export function TrackTabs({
   onTagToggle,
   onTagCreate,
   onArtworkSave,
+  onMetadataSave,
+  onCancel,
   onDiscoverToggle,
   sidebar = false,
   grouped = false,
@@ -323,7 +332,7 @@ export function TrackTabs({
     ? tabs : [{ id: 'general', label: labels.general }, ...tabs];
   const active = allTabs.find(tab => tab.id === activeId) || allTabs[0];
   const body = <TabBody tab={active} palette={palette} labels={labels} handlers={{
-    generalContent, onRetry, onTagToggle, onTagCreate, onArtworkSave, onDiscoverToggle,
+    generalContent, onRetry, onTagToggle, onTagCreate, onArtworkSave, onMetadataSave, onCancel, onDiscoverToggle,
     grouped, renderSelectPicker,
   }} />;
   if (sidebar) {

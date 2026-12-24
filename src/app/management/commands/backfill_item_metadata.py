@@ -33,6 +33,14 @@ class Command(BaseCommand):
             action="store_true",
             help="Force re-fetch metadata even if already fetched before",
         )
+        parser.add_argument(
+            "--tracked-only",
+            action="store_true",
+            help=(
+                "Only process Items in the local-archive tracked scope, including "
+                "stored seasons and episodes"
+            ),
+        )
 
     def handle(self, *args, **options):
         """Execute the command."""
@@ -44,6 +52,11 @@ class Command(BaseCommand):
         else:
             queryset = Item.objects.filter(metadata_fetched_at__isnull=True)
             self.stdout.write("Only fetching metadata for items never checked before")
+
+        if options["tracked_only"]:
+            from app import local_archive
+
+            queryset = queryset.filter(id__in=local_archive.tracked_item_ids())
 
         if options["media_type"]:
             queryset = queryset.filter(media_type=options["media_type"])

@@ -1,24 +1,18 @@
 import React, { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { applyMarkdownAction, normalizeSelection } from './markdown';
-import { CollectionGroup, CollectionSectionHeading } from './CollectionCopies';
+import { RowGroup, GroupHeading } from './GroupedRows';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
 import { systemFillColor } from './separatorColor';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  link: '#818cf8',
-  danger: '#f87171',
+const DEFAULT_PALETTE = themePalette([
+  'background', 'surface', 'surfaceStrong', 'border', 'text', 'textSecondary', 'textMuted', 'accent', 'link',
+  'danger',
+], {
   codeBackground: '#1f2328',
-};
+});
 
 const DEFAULT_LABELS = {
   write: 'Write',
@@ -168,7 +162,7 @@ export function MarkdownNotes({
     return <View style={styles.root} testID={testID}>
       {!labelHidden ? <View style={styles.groupedHeadingWrap}>
         <View style={styles.groupedHeading}>
-          <CollectionSectionHeading title={label} palette={palette} />
+          <GroupHeading variant="inset" title={label} palette={palette} />
           <Pressable accessibilityRole="button" accessibilityLabel={hint || labels.hint} hitSlop={10}
             accessibilityState={{ expanded: tipOpen }} onPress={() => setTipPinned(open => !open)}
             onHoverIn={() => setTipHover(true)} onHoverOut={() => setTipHover(false)}>
@@ -179,7 +173,7 @@ export function MarkdownNotes({
           <Text style={[styles.tipText, { color: palette.textSecondary }]}>{hint || labels.hint}</Text>
         </View> : null}
       </View> : null}
-      <CollectionGroup palette={palette}>
+      <RowGroup variant="inset" palette={palette}>
         <View key="controls" style={styles.groupedControls}>
           <View style={[styles.segments, { backgroundColor: fill }]}>
             {['write', 'preview'].map(key => {
@@ -201,7 +195,7 @@ export function MarkdownNotes({
           </ScrollView>
         </View>
         <View key="body">{input_}</View>
-      </CollectionGroup>
+      </RowGroup>
       {message ? <Text accessibilityRole="alert" style={[styles.error, { color: palette.danger }]}>{message}</Text> : null}
     </View>;
   }

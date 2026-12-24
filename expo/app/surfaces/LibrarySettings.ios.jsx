@@ -18,7 +18,8 @@ export default function LibrarySettings({ items, palette }) {
     else if (item.heading) rows.push({ title: item.heading, actions: [] });
     else rows[rows.length - 1].actions.push(item);
   });
-  const action = item => <Stack.Toolbar.MenuAction key={item.key || item.label} icon={item.symbol} onPress={item.onSelect}>
+  const action = item => <Stack.Toolbar.MenuAction key={item.key || item.label} icon={item.symbol}
+    isOn={item.selected} onPress={item.onSelect}>
     {item.label}
   </Stack.Toolbar.MenuAction>;
   return <Stack.Toolbar placement="bottom">

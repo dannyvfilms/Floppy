@@ -1,5 +1,8 @@
 ARG PYTHON_IMAGE=python:3.12-alpine3.24@sha256:b658b05ce9c4eb97ec6fc19424818a1f31993659c2b505a532f470e83807815d
 
+# Must match the Node.js major version CI uses (.github/workflows/lint.yml).
+ARG NODE_IMAGE=node:22-alpine3.24@sha256:c61d3350ca158f233d0089b94230c2225bbad04cf25d7c7b9f7dd1a113ff8a75
+
 FROM ${PYTHON_IMAGE} AS repo_meta
 
 WORKDIR /repo
@@ -57,6 +60,19 @@ COPY ./mcp_server ./mcp_server
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-default-groups --no-editable
 
+# The React UI bundles are not in Git. They are plain JavaScript and CSS, the same
+# for every platform, so a multi-platform build makes them once, natively.
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS ui
+
+WORKDIR /ui
+COPY ./package.json ./package-lock.json ./.npmrc ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY ./scripts/build_ui.mjs ./scripts/build_ui.mjs
+COPY ./frontend ./frontend
+# The only file the bundles use from the Expo project (config.tests.test_ui_build).
+COPY ./expo/app/data/musicTransportCore.js ./expo/app/data/musicTransportCore.js
+RUN node scripts/build_ui.mjs
+
 FROM ${PYTHON_IMAGE}
 
 # https://stackoverflow.com/questions/58701233/docker-logs-erroneously-appears-empty-until-container-stops
@@ -87,6 +103,7 @@ ENV FLOPPY_CELERY_ROLE=background
 ENV FLOPPY_CELERY_QUEUES=celery
 ENV FLOPPY_START_INTERACTIVE_WORKER=true
 ENV FLOPPY_START_DISCOVER_WORKER=true
+ENV FLOPPY_MCP_HTTP_ENABLED=false
 ENV FLOPPY_SUPERVISORD_LOG=AUTO
 
 COPY ./runtime-entrypoint.sh /runtime-entrypoint.sh
@@ -103,7 +120,7 @@ WORKDIR /floppy
 # silently creates an empty database.
 RUN ln -s /floppy /yamtrack
 
-RUN apk add --no-cache --upgrade krb5-libs nginx shadow zlib\
+RUN apk add --no-cache --upgrade busybox busybox-binsh ssl_client krb5-libs nginx shadow sqlite-libs zlib\
     # Dependency installation happens in builder; do not ship a second,
     # unused installer (or ensurepip's bundled copy) from the Python base.
     && python -m pip uninstall --yes pip \
@@ -121,6 +138,7 @@ RUN ln -s /opt/venv /floppy/.venv
 
 # Django app
 COPY src ./
+COPY --from=ui /ui/src/static/ui ./static/ui
 RUN SECRET=build-time-placeholder python manage.py collectstatic --noinput \
     && chown -R 1000:1000 /floppy/staticfiles \
     && SECRET=build-time-placeholder python config/static_collection.py --record

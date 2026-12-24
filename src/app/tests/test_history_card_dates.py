@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from app import history_cache
@@ -30,6 +30,7 @@ from app.models import (
 from users.card_metadata import card_lines, parse_card_metadata
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class HistoryCardDateTests(TestCase):
     """The entry carries created_at, start_date and end_date for card_lines."""
 
@@ -175,7 +176,7 @@ class HistoryCardDateTests(TestCase):
             self.assertEqual([line["text"] for line in lines], [self._expected(record)])
 
     def test_music_and_podcast_history_cards_show_the_dates(self):
-        """Grouped music uses its latest play record; podcasts read the history row."""
+        """Music and podcast history cards use their play dates."""
         self._add_music_and_podcast()
         for media_type, record in (
             (MediaTypes.MUSIC.value, self.music),

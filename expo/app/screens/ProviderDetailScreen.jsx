@@ -6,7 +6,7 @@ import { Button } from '../../../frontend/ui/Button';
 import { copyText, pickImportFile } from '../data/fileFlows';
 import { createProvidersTransport, detailFromPayload } from '../data/providersTransport';
 import { createSettingsTransport } from '../data/settingsTransport';
-import { integrationButtonPalette, integrationPalette } from './integrationPalette';
+import { integrationPalette } from './integrationPalette';
 import { palette } from '../theme';
 import CatalogGrantsSlot from '../surfaces/CatalogGrantsSlot';
 import { SettingsSurface } from './SettingsScreen';
@@ -70,23 +70,22 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
   }, [refresh]);
 
   const colors = integrationPalette();
-  const buttons = integrationButtonPalette();
 
   if (state !== 'ready') {
     const signedOut = state === 'signedOut';
     return <SettingsSurface navigate={navigate}>
       {state === 'loading' ? <Text style={{ color: palette.textMuted }}>Loading provider…</Text> : <>
         <Text accessibilityRole="alert" style={{ color: palette.danger }}>{signedOut ? SIGNED_OUT : error}</Text>
-        <Button label={signedOut ? 'Sign In' : 'Retry'} tone="surface" palette={buttons}
+        <Button label={signedOut ? 'Sign In' : 'Retry'} tone="surface" size="base"
           onPress={signedOut ? () => navigate?.('Auth') : refresh} />
       </>}
     </SettingsSurface>;
   }
 
   return <SettingsSurface navigate={navigate}>
-    <ProviderDetailView detail={detail} tab={tab} palette={colors} buttonPalette={buttons}
+    <ProviderDetailView detail={detail} tab={tab} palette={colors}
       stremioInstallContent={slug === 'stremio' && tab === 'tracking'
-        ? <CatalogGrantsSlot palette={colors} buttonPalette={buttons} /> : null}
+        ? <CatalogGrantsSlot palette={colors} /> : null}
       onTab={setTab}
       onOpenUrl={url => { if (url) Linking.openURL(url).catch(() => {}); }}
       onCopy={text => copyText(text)}
@@ -107,11 +106,14 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
       }).filter(([, value]) => value)))}
       onImportFile={write(({ name, content, contentBase64, mode, accountId }) => transport.importFile(slug, { name, content, contentBase64, mode, accountId }))}
       onSaveForm={write((key, values) => transport.saveForm(slug, key, values, tab))}
+      onLoadFieldPreferences={transport.loadFieldPreferences}
+      onSaveFieldPreferences={transport.saveFieldPreferences}
       onSaveSource={write(({ key, source, animeMode }) => transport.metadataAction(slug, { action: 'source', key, source, ...(animeMode ? { animeMode } : {}) }))}
       onMove={write(({ key }) => transport.metadataAction(slug, { action: 'move', key }))}
       onSaveProxy={write(proxyUrl => transport.metadataAction(slug, { action: 'proxy', proxyUrl }))}
       onTest={write(() => transport.test(slug))}
       onSync={write(() => transport.sync(slug))}
+      onSendStep={(step, values) => transport.sendStep(slug, step, values)}
       onImport={write(form => transport.importNow(slug, form))}
       onDeleteSchedule={write(taskName => transport.deleteSchedule(slug, taskName))} />
   </SettingsSurface>;

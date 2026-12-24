@@ -4,7 +4,7 @@ from unittest.mock import patch
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -28,6 +28,7 @@ from app.models import (
 )
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class HistoryMonthCacheTests(TestCase):
     def setUp(self):
         """Create a user with one history entry and a cold cache."""
@@ -520,6 +521,7 @@ class HistoryRefreshSchedulingTests(TestCase):
         mock_apply_async.assert_not_called()
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class MusicHistoryOwnershipTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -584,7 +586,8 @@ class MusicHistoryOwnershipTests(TestCase):
             if entry["media_type"] == MediaTypes.MUSIC.value
         ]
         self.assertEqual(len(music_entries), 1)
-        self.assertEqual(music_entries[0]["title"], "History Album")
+        self.assertEqual(music_entries[0]["title"], "Owned Music")
+        self.assertEqual(music_entries[0]["album"]["title"], "History Album")
         self.assertEqual(music_entries[0]["play_count"], 1)
         self.assertIn(
             self.day_key, history_cache.build_history_index(self.user, "repeats")
@@ -819,6 +822,7 @@ class HistoryEpisodeTitleBucketCollisionTests(TestCase):
         self.assertEqual(episode_entries[0]["display_title"], "The Real Episode Title")
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class BookListeningSessionHistoryTests(TestCase):
     """An audiobook's listening sessions are dated entries in activity history."""
 
@@ -898,6 +902,7 @@ class BookListeningSessionHistoryTests(TestCase):
         self.assertEqual(minutes, [20, 47, 84])
 
 
+@override_settings(TEST_RUN_HISTORY_REFRESH=True)
 class BookPageHistoryTests(TestCase):
     """Page-based books get dated entries from their change log, never from a
     current page alone.

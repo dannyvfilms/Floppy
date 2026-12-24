@@ -16,6 +16,7 @@ from integrations import tasks
 from integrations.imports import helpers
 from integrations.models import (
     AudiobookshelfAccount,
+    BookOrbitAccount,
     GPodderAccount,
     KapowarrInstance,
     KavitaAccount,
@@ -261,6 +262,31 @@ class KomgaScenario(SyncScenario):
         return tasks.import_komga_recurring(user.id)
 
 
+class BookOrbitScenario(SyncScenario):
+    name = "bookorbit"
+
+    def connect(self, user):
+        BookOrbitAccount.objects.create(
+            user=user,
+            base_url="https://orbit.local/",
+            api_key=helpers.encrypt("bok_key"),
+        )
+
+    def patches(self):
+        from integrations.tests.imports.test_bookorbit import _book
+
+        payload = {"items": [_book(1, "reading", progress=25)], "total": 1}
+        return [
+            patch(
+                "integrations.imports.reading_server.requests.post",
+                side_effect=lambda *_a, **_k: _response(payload),
+            ),
+        ]
+
+    def run(self, user):
+        return tasks.import_bookorbit_recurring(user.id)
+
+
 class KavitaScenario(SyncScenario):
     name = "kavita"
 
@@ -469,6 +495,7 @@ class AudiobookshelfScenario(SyncScenario):
             patch(f"{base}.get_me", return_value=me),
             patch(f"{base}.get_library_item", side_effect=library_item),
             patch(f"{base}.get_listening_sessions", return_value=sessions),
+            patch(f"{base}.get_libraries", return_value={"libraries": []}),
         ]
 
     def change(self):
@@ -649,6 +676,8 @@ class PlexMarkWatchedScenario(SyncScenario):
             patch(
                 "integrations.imports.plex.PlexHistoryImporter._import_ratings_from_library",
             ),
+            # The section read is refused offline; do not wait between retries.
+            patch("integrations.plex.time.sleep"),
             patch("integrations.imports.plex.plex_api.list_users", return_value=[]),
             patch("integrations.imports.plex.services.get_media_metadata", _movie_metadata),
             patch(
@@ -678,6 +707,7 @@ SCENARIOS = (
     MylarScenario,
     KapowarrScenario,
     KomgaScenario,
+    BookOrbitScenario,
     KavitaScenario,
     HardcoverScenario,
     GPodderScenario,

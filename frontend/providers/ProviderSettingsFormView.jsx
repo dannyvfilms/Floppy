@@ -1,34 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Button } from '../ui/Button';
 import { Form, useForm } from '../ui/controls/Form';
-import { SelectField } from '../ui/SelectField';
-import { TextField } from '../ui/TextField';
-import { SettingsCard } from '../settings/SettingsCard';
+import { GroupNote, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
+import { themePalette } from '../ui/themePalette';
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  danger: '#ef4444',
-  success: '#10b981',
-  warning: '#f59e0b',
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'danger', 'success', 'warning',
+], {
   radius: 6,
-};
-
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-  radius: 6,
-};
+});
 
 const defaultLabels = {
   submit: 'Save Changes',
@@ -68,47 +50,30 @@ function submittedValues(values, fields) {
   return next;
 }
 
-function SwitchField({ id, field, checked, onChange, colors }) {
-  const tone = field.tone === 'warning' ? colors.warning : field.tone === 'danger' ? colors.danger : colors.text;
-  return <View style={[styles.toggleRow, { backgroundColor: colors.surfaceStrong, opacity: field.disabled ? 0.5 : 1 }]}>
-    <View style={styles.toggleCopy}>
-      <Text style={[styles.toggleLabel, { color: tone }]}>{field.label}</Text>
-      {field.help ? <Text style={[styles.help, { color: colors.textMuted }]}>{field.help}</Text> : null}
-    </View>
-    <Switch
-      nativeID={id}
-      accessibilityLabel={field.label}
-      accessibilityHint={field.help}
-      accessibilityState={{ disabled: Boolean(field.disabled) }}
-      disabled={Boolean(field.disabled)}
-      value={checked}
-      onValueChange={onChange}
-      trackColor={{ false: colors.surfaceMuted, true: colors.accentStrong }}
-      thumbColor={colors.text} />
-  </View>;
-}
-
-function SettingsFormField({ field, formId, values, setValue, colors }) {
+// Called, not rendered, so a hidden field leaves no empty row behind.
+function fieldRow({ field, formId, values, setValue, colors }) {
   const id = `${formId}-${field.name}`;
   if (field.showWhen && values[field.showWhen.name] === field.showWhen.not) return null;
   if (field.type === 'toggle') {
-    return <SwitchField id={id} field={field} checked={Boolean(values[field.name])}
-      onChange={next => setValue(field.name, next)} colors={colors} />;
+    return <GroupedSwitchRow key={field.name} id={id} label={field.label} help={field.help} tone={field.tone === 'danger' ? 'danger' : undefined}
+      value={Boolean(values[field.name])} disabled={Boolean(field.disabled)} palette={colors}
+      onValueChange={next => setValue(field.name, next)} />;
   }
   if (field.type === 'select') {
-    return <SelectField id={id} name={field.name} label={field.label}
+    return <GroupedSelectRow key={field.name} id={id} name={field.name} label={field.label}
       value={values[field.name] ?? ''} options={field.options || []}
       help={field.help} disabled={field.disabled} palette={colors}
       onChange={event => setValue(field.name, event.target.value)} />;
   }
-  return <TextField id={id} name={field.name} label={field.label} type={field.type || 'text'}
-    placeholder={field.placeholder} required={field.required} disabled={field.disabled}
-    autoComplete={field.autoComplete || 'off'} maxLength={field.attrs?.maxLength}
+  return <GroupedTextRow key={field.name} id={id} label={field.label} secure={field.type === 'password'}
+    keyboardType={field.type === 'url' ? 'url' : field.type === 'number' ? 'number-pad' : undefined}
+    placeholder={field.placeholder} editable={!field.disabled}
+    autoComplete={field.autoComplete || 'off'} autoCapitalize="none" maxLength={field.attrs?.maxLength}
     value={values[field.name] ?? ''} help={field.help} palette={colors}
     onChangeText={next => setValue(field.name, next)} />;
 }
 
-function SettingsFormBody({ form, mode, blocked, copy, colors, buttons, onSubmitError }) {
+function SettingsFormBody({ form, title, mode, blocked, copy, colors, onSubmitError }) {
   const runtime = useForm();
   const fields = form.fields || [];
   const hasHiddenMode = Object.prototype.hasOwnProperty.call(form.hidden || {}, 'mode');
@@ -124,16 +89,15 @@ function SettingsFormBody({ form, mode, blocked, copy, colors, buttons, onSubmit
   }
 
   return <View style={styles.body}>
-    {form.intro ? <Text style={[styles.copy, { color: colors.textSecondary }]}>{form.intro}</Text> : null}
-    {fields.map(field => <SettingsFormField key={field.name} field={field} formId={form.id}
-      values={runtime.values} setValue={runtime.setValue} colors={colors} />)}
+    <RowGroup title={title} intro={form.intro || null} palette={colors}>
+      {fields.map(field => fieldRow({ field, formId: form.id, values: runtime.values,
+        setValue: runtime.setValue, colors }))}
+    </RowGroup>
     <View style={styles.actions}>
       <Button label={form.submit || copy.submit} width="full" disabled={blocked || runtime.isSubmitting}
-        busy={runtime.isSubmitting} onPress={submit} palette={buttons} />
+        busy={runtime.isSubmitting} onPress={submit} size="base" />
     </View>
-    {blocked ? <Text accessibilityRole="alert" style={[styles.copy, { color: colors.textMuted }]}>
-      {form.blockedLabel || copy.blocked}
-    </Text> : null}
+    {blocked ? <GroupNote tone="danger" palette={colors}>{form.blockedLabel || copy.blocked}</GroupNote> : null}
   </View>;
 }
 
@@ -154,13 +118,11 @@ export function ProviderSettingsFormView({
   onConfirm,
   onSubmitError,
   palette = {},
-  buttonPalette = {},
   labels = {},
   title,
   testID,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const copy = { ...defaultLabels, ...(form.labels || {}), ...labels };
   const [mode, setMode] = useState(() => (
     form.followPreferences ? (preferences?.mode ?? form.hidden?.mode) : form.hidden?.mode
@@ -175,7 +137,7 @@ export function ProviderSettingsFormView({
   const handleSubmit = onSubmit
     ? payload => onSubmit({ ...payload, values: submittedValues(payload.values, form.fields) })
     : undefined;
-  const content = <Form
+  return <Form
     key={form.id}
     id={form.id}
     action={form.action}
@@ -186,23 +148,12 @@ export function ProviderSettingsFormView({
     onConfirm={onConfirm}
     testID={testID}
     accessibilityLabel={form.intro}>
-    <SettingsFormBody form={form} mode={mode} blocked={blocked}
-      copy={copy} colors={colors} buttons={buttons} onSubmitError={onSubmitError} />
+    <SettingsFormBody form={form} title={title || form.title} mode={mode} blocked={blocked}
+      copy={copy} colors={colors} onSubmitError={onSubmitError} />
   </Form>;
-
-  const heading = title || form.title;
-  return heading
-    ? <View style={styles.stack}><SettingsCard title={heading} palette={colors}>{content}</SettingsCard></View>
-    : content;
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: 12 },
-  body: { gap: 12 },
-  copy: { fontSize: 12, lineHeight: 17 },
-  help: { fontSize: 12, lineHeight: 17 },
-  toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 8, padding: 10 },
-  toggleCopy: { flex: 1, minWidth: 0, gap: 2 },
-  toggleLabel: { fontSize: 14, fontWeight: '600' },
+  body: { gap: 10, minWidth: 0 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });
