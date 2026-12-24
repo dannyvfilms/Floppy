@@ -719,7 +719,7 @@ def build_statistics_days_task(user_id: int, start_token: str, end_token: str):
 
 @shared_task(name="Refresh item game lengths")
 def refresh_item_game_lengths(
-    item_id: int, force: bool = False, fetch_hltb: bool = True
+    item_id: int, force: bool = False, fetch_hltb: bool = True, user_id=None
 ):
     """Refresh persisted game-length metadata for a game item."""
     lock_key = game_length_services.get_game_lengths_refresh_lock_key(
@@ -739,11 +739,12 @@ def refresh_item_game_lengths(
             return {"updated": False, "reason": "unsupported_item"}
 
         try:
-            payload = game_length_services.refresh_game_lengths(
-                item,
-                force=force,
-                fetch_hltb=fetch_hltb,
-            )
+            with provider_key_scope(item, user_id):
+                payload = game_length_services.refresh_game_lengths(
+                    item,
+                    force=force,
+                    fetch_hltb=fetch_hltb,
+                )
         except Exception as exc:
             error_message = _exception_with_details(exc)
             _record_backfill_failure(
