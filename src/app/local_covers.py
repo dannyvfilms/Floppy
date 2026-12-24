@@ -15,10 +15,11 @@ import tempfile
 from contextlib import suppress
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urljoin
+from urllib.parse import unquote, urljoin, urlsplit
 
 import requests
 from django.conf import settings
+from django.urls import reverse
 from django.utils.translation import gettext
 
 from app.public_errors import PublicMessageError
@@ -178,9 +179,29 @@ def page_image_url(html, base_url):
     return None
 
 
+def _own_picture(url):
+    """Resolve a link to a picture Floppy itself serves.
+
+    The pickers offer pictures through Floppy's own addresses: ``/covers/`` for a
+    stored cover and ``/image-cache/`` for provider artwork. Returns the stored
+    cover's path and the address to fetch; one of the two is always None.
+    """
+    from app import image_cache
+
+    path = urlsplit(url).path
+    if is_local(path) and path_for(path.removeprefix(COVER_URL_PREFIX)):
+        return path, None
+    prefix = reverse("image_cache", kwargs={"token": "x"})[:-1]
+    if path.startswith(prefix):
+        return None, image_cache.url_for_token(unquote(path.removeprefix(prefix))) or url
+    return None, url
+
+
 def fetch_cover(url):
     """Save the cover at ``url``, which may be an image or a web page naming one."""
-    url = (url or "").strip()
+    stored, url = _own_picture((url or "").strip())
+    if stored:
+        return stored
     response, body = _fetch(url, "image/*,text/html;q=0.8", MAX_COVER_BYTES)
     content_type = response.headers.get("Content-Type", "").split(";", 1)[0].lower()
     if content_type.startswith("image/"):
@@ -203,8 +224,9 @@ def fetch_cover(url):
 
 
 def discard_if_unused(value):
-    """Delete a local cover's file once no item points at it any more."""
+    """Delete a local cover's file once no item or list points at it any more."""
     from app.models import Item
+    from lists.models import CustomList
 
     if not is_local(value):
         return
@@ -212,6 +234,7 @@ def discard_if_unused(value):
     if (
         Item.objects.filter(image=value).exists()
         or Item.objects.filter(manual_metadata__icontains=name).exists()
+        or CustomList.objects.filter(cover_image=value).exists()
     ):
         return
     path = path_for(name)

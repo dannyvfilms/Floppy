@@ -136,3 +136,15 @@ class JellyfinTemplateFieldsTests(TestCase):
         for name in ("ServerId", "UserId", "MediaSourceId"):
             field = f'"{name}": "{{{{{name}}}}}"'
             self.assertIn(field, JELLYFIN_TEMPLATE)
+
+    def test_the_template_guards_the_season_and_episode_numbers(self):
+        """An episode deleted with its season has no season number: send null."""
+        from users.provider_guides import JELLYFIN_TEMPLATE
+
+        for guarded in (
+            '"ParentIndexNumber": {{#if_exist SeasonNumber}}{{SeasonNumber}}'
+            "{{else}}null{{/if_exist}},",
+            '"IndexNumber": {{#if_exist EpisodeNumber}}{{EpisodeNumber}}'
+            "{{else}}null{{/if_exist}}\n",
+        ):
+            self.assertIn(guarded, JELLYFIN_TEMPLATE)

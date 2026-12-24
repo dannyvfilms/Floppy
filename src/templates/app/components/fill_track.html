@@ -167,7 +167,7 @@
                     {% entry_source_suggestions user as source_suggestions %}
                     {{ source_suggestions|json_script:"entry-source-suggestions" }}
                     <div class="relative w-full"
-                         x-data="{ open: false, query: '', options: JSON.parse(document.getElementById('entry-source-suggestions').textContent), get shown() { const q = this.query.trim().toLowerCase(); return this.options.filter((name) => name.toLowerCase() !== q && name.toLowerCase().includes(q)); } }"
+                         x-data="{ open: false, query: '', options: JSON.parse(document.getElementById('entry-source-suggestions').textContent), get shown() { const q = floppyFoldText(this.query.trim()); return this.options.filter((name) => floppyFoldText(name) !== q && floppyFoldText(name).includes(q)); } }"
                          x-init="query = $refs.source.value"
                          @click.outside="open = false"
                          @keydown.escape="open = false">

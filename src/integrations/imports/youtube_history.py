@@ -6,7 +6,8 @@ video and day, keyed ``youtube:<id>:<day>``.
 What the history can and cannot say:
 
 * The provider supplies a day. Newly discovered plays are provisionally placed
-  back to back, newest first, for display. The window between successful syncs
+  back to back, newest first, for display, then moved off movies and other
+  sessions with known times (app.services.youtube_play_times). The window between successful syncs
   describes observation, and reporting can arrive late. Without a previous sync
   that day, today's plays display the time seen and older plays display noon.
 * A resume position (percent of the video), not time spent watching, and only
@@ -41,6 +42,7 @@ from app.models import (
 from app.models.video import COMPLETED_RATIO, DeletedYouTubePlay
 from app.services import video_format as video_format_service
 from app.services.youtube_duration import MAX_SESSION_GAP, reconcile_days
+from app.services.youtube_play_times import UNKNOWN_LENGTH_SECONDS, place_days
 from app.signals import batch_video_play_changes
 from app.video_helpers import approved_thumbnail_url, set_channel_as_author
 from integrations import connection_health, import_progress, youtube_history_api
@@ -128,6 +130,7 @@ class YouTubeHistorySync:
             cookies = self._saved_cookies()
             self.client = client_for(cookies)
             self._sync_recent()
+            self._clear_of_other_viewing()
             # Settle estimates now, so History does not show one number until
             # the next sweep and another after it.
             if self.observed_days:
@@ -139,6 +142,15 @@ class YouTubeHistorySync:
         finally:
             self._keep_renewed_cookies()
         return self._summary()
+
+    def _clear_of_other_viewing(self):
+        """Move guessed times off movies and other sessions.
+
+        Yesterday is included for a movie that arrived after its videos did.
+        """
+        days = {self.today, self.today - datetime.timedelta(days=1)}
+        moves = place_days(self.user.id, days | self.observed_days)
+        self.observed_days.update(play.history_day for play, _old, _new in moves)
 
     def _saved_cookies(self):
         """Decrypt the session; an unreadable one needs a reconnect."""
@@ -553,7 +565,9 @@ class YouTubeHistorySync:
             and (day == self.today or start <= previous <= end)
         ):
             when = max(self.next_end.get(day, latest), previous, start)
-            self.next_end[day] = when - datetime.timedelta(seconds=seconds)
+            self.next_end[day] = when - datetime.timedelta(
+                seconds=seconds or UNKNOWN_LENGTH_SECONDS,
+            )
             return when
         if day == self.today:
             return self.observed_at

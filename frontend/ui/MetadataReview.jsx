@@ -8,6 +8,7 @@ import { actionIcons } from './actionIcons';
 import { DisclosureRow, RowGroup, GroupedRow, GroupHeading, GroupedSelectRow, GroupedTextRow } from './GroupedRows';
 import { floppyEditionOptions, parseFloppyRef } from './floppyIdentity';
 import { TextField } from './TextField';
+import { matchesText } from './foldText.mjs';
 import { themePalette } from './themePalette';
 
 const FALLBACK_PALETTE = themePalette([
@@ -255,10 +256,8 @@ function WatchRow({
   }
 
   const foundEpisodes = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return episodes;
-    return episodes.filter(episode => `${episode.code} ${episode.title} ${episode.airDate || ''}`
-      .toLowerCase().includes(needle));
+    return episodes.filter(episode =>
+      matchesText(`${episode.code} ${episode.title} ${episode.airDate || ''}`, query));
   }, [episodes, query]);
 
   const combineOptions = [
