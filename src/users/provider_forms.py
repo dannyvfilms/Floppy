@@ -249,7 +249,8 @@ def tmdb_forms(request, tab, context):
         return {}
     settings = _form(request, "tmdb-sync", "tmdb_settings", [
         {"name": "enabled", "type": "toggle", "label": _("Send my rating edits"), "value": bool(sync["enabled"]),
-         "help": _("Replaces the rating on TMDB. Scores round to the nearest half point.")},
+         "help": _("Scores round to the nearest half point. Clearing one removes it from TMDB. "
+                   "TMDB may drop rated titles from its watchlist, depending on your TMDB settings.")},
     ], submit="Save")
     settings["title"] = _("Ratings")
     settings["intro"] = _("Movies, shows and episodes. Season ratings stay in Floppy.")
