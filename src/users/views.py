@@ -2116,40 +2116,6 @@ def preferences(request):
         "session_duration_choices": SessionDurationChoices.choices,
         "week_start_day_choices": WeekStartDayChoices.choices,
         "currency_choices": User._meta.get_field("currency").choices,
-        "rating_scales": [
-            rating_scales.scale_payload(scale)
-            for scale in rating_scales.user_scales(request.user)
-        ],
-        "rating_scale_editor_props": {
-            "labels": {
-                "newTitle": gettext("Create Rating Scale"),
-                "editTitle": gettext("Edit Rating Scale"),
-                "subtitle": gettext(
-                    "Each criterion has its own range. Higher weights count more.",
-                ),
-                "name": gettext("Name"),
-                "namePlaceholder": gettext("Anime, Movies, Games"),
-                "criterionName": gettext("Criterion name"),
-                "range": gettext("Range"),
-                "to": gettext("to"),
-                "weight": gettext("Weight"),
-                "addCriterion": gettext("Add Criterion"),
-                "addTier": gettext("Add Weight Tier"),
-                "save": gettext("Save"),
-                "saving": gettext("Saving"),
-                "cancel": gettext("Cancel"),
-                "close": gettext("Close"),
-                "delete": gettext("Delete Rating Scale"),
-                "deleteHint": gettext(
-                    "Ratings already saved with this scale keep their scores.",
-                ),
-            },
-        },
-        "rating_scale_selected": (
-            f"custom:{request.user.custom_rating_scale_id}"
-            if request.user.custom_rating_scale_id
-            else request.user.rating_scale
-        ),
     }
 
     return render(request, "users/preferences.html", context)

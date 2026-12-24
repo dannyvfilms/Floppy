@@ -49,6 +49,7 @@ _CHOICE_PREFERENCE_FIELDS = (
 )
 
 _BOOLEAN_PREFERENCE_FIELDS = (
+    "rating_decimals",
     "show_library_progress_controls",
     "show_recommendations",
     "hide_completed_recommendations",

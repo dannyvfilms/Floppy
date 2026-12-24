@@ -57,10 +57,10 @@ function facts(row) {
     .filter(Boolean).join(' · ');
 }
 
-function Stars({ criterion, label, value, size, palette, renderStar, onSelect }) {
+function Stars({ criterion, label, value, size, palette, renderStar, onSelect, step }) {
   const colors = { lit: '#facc15', unlit: palette.surfaceMuted, muted: palette.textMuted, focusStyle: palette.focusStyle };
   return <RatingStars scaleMax={Number(criterion.max)} value={value} label={label} showLabels={false}
-    onSelect={onSelect} renderStar={lit => renderStar(lit, size, colors)} palette={colors} />;
+    step={step} onSelect={onSelect} renderStar={lit => renderStar(lit, size, colors)} palette={colors} />;
 }
 
 /** One score for the whole title, on the viewer's own scale. */
@@ -116,7 +116,7 @@ function CriteriaColumns({ state, palette, text, renderStar, showActive, facts: 
           <Text numberOfLines={2} style={[styles.partName, { color: palette.text }]}>{criterion.name}</Text>
           {usesStars(criterion) ? <>
             <View style={{ width: Number(criterion.max) * STAR }}>
-              <Stars renderStar={renderStar} criterion={criterion} label={criterion.name} value={value === '' ? null : Number(value)}
+              <Stars renderStar={renderStar} criterion={criterion} step={0.5} label={criterion.name} value={value === '' ? null : Number(value)}
                 size={22} palette={active ? { ...palette, surfaceMuted: palette.border } : palette} onSelect={set} />
             </View>
             <Text style={[styles.partValue, { color: palette.textSecondary }]}>{value === '' ? '' : formatScore(Number(value))}</Text>
@@ -146,7 +146,7 @@ function CriteriaRows({ state, palette, text, renderWheel, renderStar }) {
           ? <GroupedRow key={criterion.id} label={label} wrap palette={palette} accessibilityLabel={criterion.name}>
             {/* The stars get a line of their own, so every row matches and each star is easier to hit. */}
             <View style={styles.criterionStars}>
-              <Stars renderStar={renderStar} criterion={criterion} label={criterion.name} value={value === '' ? null : Number(value)} size={24}
+              <Stars renderStar={renderStar} criterion={criterion} step={0.5} label={criterion.name} value={value === '' ? null : Number(value)} size={24}
                 palette={palette} onSelect={next => { state.setActive(index); set(next); }} />
             </View>
           </GroupedRow>

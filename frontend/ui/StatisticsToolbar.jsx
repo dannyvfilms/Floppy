@@ -114,7 +114,7 @@ export function ToolbarMenu({ id, label, accessibilityLabel, icon, iconOnly, ali
 
 export function StatisticsToolbar({
   model, labels: suppliedLabels, palette, comparison, onChangeRange, onChangeMediaTypes, onCompareMode, onRefresh,
-  Menu = ToolbarMenu, renderControls, exporter, renderSheet,
+  Menu = ToolbarMenu, renderControls, exporter, renderSheet, settings,
 }) {
   const labels = { ...toolbarLabels, ...suppliedLabels };
   const [custom, setCustom] = useState(false);
@@ -235,6 +235,9 @@ export function StatisticsToolbar({
                 <ActivityIndicator size='small' color={palette.link} accessibilityLabel={labels.exporting} />
               </View>
               : <Menu {...menuProps} {...exportControl} id='export' icon='share' iconOnly align='end' />}
+          </View> : null}
+          {settings ? <View style={styles.compactControl}>
+            <Menu {...menuProps} {...settings} id='settings' icon='settings' iconOnly align='end' />
           </View> : null}
           <Pressable {...refreshControl} accessibilityRole='button' testID='stats-refresh-trigger'
             accessibilityState={{ busy: refreshing, disabled: refreshing }}

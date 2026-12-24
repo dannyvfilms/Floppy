@@ -400,6 +400,7 @@ def viewer_scale(user):
     return {
         "enabled": user.ratings_enabled,
         "max": 10 if custom else user.rating_scale_max or 10,
+        "decimals": user.rating_decimals,
         "custom": rating_scales.scale_payload(custom) if custom else None,
     }
 

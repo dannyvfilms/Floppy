@@ -7,6 +7,7 @@
 <!DOCTYPE html>
 <html lang="{{ LANGUAGE_CODE }}"
       data-img-none="{{ IMG_NONE }}"
+      {% if user.rating_decimals %}data-rating-decimals="true"{% endif %}
       class="{% if user.is_authenticated and user.theme != 'system' %}{{ user.theme }}{% endif %} bg-[var(--color-page-bg)]"
       style="{% custom_theme_style user %}">
   <head>
