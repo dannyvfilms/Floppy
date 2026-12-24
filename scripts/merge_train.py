@@ -251,14 +251,16 @@ class Plan:
 def _ready_at(pr: dict, now: datetime) -> datetime | None:
     """Return when this PR counts as ready, or None while it is not.
 
-    Ready means green on all required checks, or approved for longer than
-    FAIRNESS_AFTER (so an unproven PR cannot starve).
+    A PR approved for longer than FAIRNESS_AFTER counts from its approval, green or
+    not. A green PR's check times move forward with every retest, so ranking it by
+    them would send it to the back each time another PR overtakes it. Before that,
+    ready means green on all required checks.
     """
-    if _all_required_passed(pr):
-        return max(_time(c["completedAt"]) for c in _checks(pr, REQUIRED_CHECKS))
     enabled = _time(pr["autoMergeRequest"]["enabledAt"])
     if now - enabled >= FAIRNESS_AFTER:
         return enabled
+    if _all_required_passed(pr):
+        return max(_time(c["completedAt"]) for c in _checks(pr, REQUIRED_CHECKS))
     return None
 
 
