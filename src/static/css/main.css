@@ -8529,7 +8529,8 @@ html.light .theme-toggle-icon-moon {
 }
 .detail-progress-card__title {
   grid-column: 1 / -1;
-  font-size: 0.875rem;
+  font-size: 1.125rem;
+  line-height: 1.5rem;
   font-weight: 600;
   color: var(--color-text);
 }
@@ -8574,6 +8575,7 @@ html.light .theme-toggle-icon-moon {
 }
 .detail-progress-card__value {
   font-size: 1.125rem;
+  font-weight: 600;
   color: var(--color-text);
 }
 .detail-personal-score-card__prompt, .detail-personal-score-card__meta {
@@ -8586,7 +8588,8 @@ html.light .theme-toggle-icon-moon {
 .detail-personal-score-card__prompt {
   color: var(--color-text);
   font-weight: 600;
-  font-size: 0.875rem;
+  font-size: 1.125rem;
+  line-height: 1.5rem;
 }
 .detail-personal-score-card__stars {
   display: flex;
@@ -10176,6 +10179,24 @@ html[data-viewport-inset] {
 }
 .floppy-article del {
   text-decoration-line: line-through;
+}
+.detail-season-line > button {
+  display: block;
+  width: auto;
+  min-width: 0;
+  margin-top: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (min-width: 768px) {
+  .detail-flat-top__poster {
+    min-width: 210px;
+  }
+  .detail-secondary-layout > .detail-secondary-sidebar {
+    width: clamp(210px, calc(25% - 10px), 250px);
+    flex: none;
+  }
 }
 @property --tw-translate-x {
   syntax: "*";
