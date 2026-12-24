@@ -32,6 +32,10 @@ TMDB_CHANGES_CACHE_TIMEOUT = 60 * 60 * 6
 # the least valuable to keep, which makes the default 24 hours the wrong trade at
 # the point Redis is under pressure (issue #521).
 SEARCH_CACHE_TIMEOUT = 60 * 60
+PERSON_SEARCH_RESULT_LIMIT = 20
+# Genres and certifications change a few times a decade.
+FILTER_LIST_CACHE_TIMEOUT = 60 * 60 * 24 * 7
+CERTIFICATION_COUNTRY = "US"
 # Season blobs are the largest single thing Floppy caches (full episode lists),
 # so they expire sooner than the show payload they hang off.
 SEASON_CACHE_TIMEOUT = 60 * 60 * 12
@@ -460,63 +464,158 @@ def _normalize_season_numbers(season_numbers):
     return normalized_seasons
 
 
-def search(media_type, query, page, language=None):
-    """Search for media on TMDB."""
+def _title_page(media_type, path, page, params, cache_key):
+    """Return one page of a TMDB title listing in the search response shape."""
+    data = cache.get(cache_key)
+    if data is not None:
+        return data
+
+    params = {**params, "page": page}
+    if settings.TMDB_NSFW:
+        params["include_adult"] = "true"
+
+    try:
+        response = services.api_request(
+            Sources.TMDB.value,
+            "GET",
+            f"{base_url}/{path}/{media_type}",
+            params=params,
+        )
+    except requests.exceptions.HTTPError as error:
+        handle_error(error)
+
+    results = [
+        {
+            "media_id": media["id"],
+            "source": Sources.TMDB.value,
+            "media_type": media_type,
+            "title": get_title(media),
+            "original_title": get_original_title(media),
+            "localized_title": get_localized_title(media),
+            "image": get_image_url(media["poster_path"]),
+            "year": get_year(media),
+            "origin_country": media.get("origin_country") or [],
+            "genre_ids": media.get("genre_ids") or [],
+            "adult": media.get("adult") is True,
+            "popularity": media.get("popularity"),
+            "release_date": get_start_date(
+                media.get("release_date") or media.get("first_air_date"),
+            ),
+        }
+        for media in response["results"]
+    ]
+
+    per_page = 20  # TMDB always returns 20 results per page
+    data = helpers.format_search_response(
+        page,
+        per_page,
+        response["total_results"],
+        results,
+    )
+
+    cache.set(cache_key, data, SEARCH_CACHE_TIMEOUT)
+    return data
+
+
+def search(media_type, query, page, language=None, year=""):
+    """Search for media on TMDB, optionally within one release year."""
+    params = {**base_params(language), "query": query}
+    if year:
+        year_param = (
+            "primary_release_year"
+            if media_type == MediaTypes.MOVIE.value
+            else "first_air_date_year"
+        )
+        params[year_param] = year
     cache_key = (
-        f"search_{Sources.TMDB.value}_{media_type}_{query}_{page}"
+        f"search_{Sources.TMDB.value}_{media_type}_{query}_{page}_{year}_v3"
         f"{_language_suffix(language)}"
     )
+    return _title_page(media_type, "search", page, params, cache_key)
+
+
+def browse(media_type, filters, page, language=None):
+    """Return titles matching TMDB's own filters, with no title text."""
+    query = "&".join(f"{key}={value}" for key, value in sorted(filters.items()))
+    cache_key = (
+        f"browse_{Sources.TMDB.value}_{media_type}_{query}_{page}"
+        f"{_language_suffix(language)}"
+    )
+    return _title_page(
+        media_type,
+        "discover",
+        page,
+        {**base_params(language), **filters},
+        cache_key,
+    )
+
+
+def _filter_list(name, path, language=None):
+    """Return one of TMDB's rarely changing filter lists."""
+    cache_key = f"{Sources.TMDB.value}_{name}{_language_suffix(language)}"
     data = cache.get(cache_key)
-
     if data is None:
-        url = f"{base_url}/search/{media_type}"
-
-        params = {
-            **base_params(language),
-            "query": query,
-            "page": page,
-        }
-
-        if settings.TMDB_NSFW:
-            params["include_adult"] = "true"
-
         try:
-            response = services.api_request(
+            data = services.api_request(
                 Sources.TMDB.value,
                 "GET",
-                url,
-                params=params,
+                f"{base_url}/{path}",
+                params=base_params(language),
             )
         except requests.exceptions.HTTPError as error:
             handle_error(error)
-
-        results = [
-            {
-                "media_id": media["id"],
-                "source": Sources.TMDB.value,
-                "media_type": media_type,
-                "title": get_title(media),
-                "original_title": get_original_title(media),
-                "localized_title": get_localized_title(media),
-                "image": get_image_url(media["poster_path"]),
-                "year": get_year(media),
-                "origin_country": media.get("origin_country") or [],
-            }
-            for media in response["results"]
-        ]
-
-        total_results = response["total_results"]
-        per_page = 20  # TMDB always returns 20 results per page
-        data = helpers.format_search_response(
-            page,
-            per_page,
-            total_results,
-            results,
-        )
-
-        cache.set(cache_key, data, SEARCH_CACHE_TIMEOUT)
-
+        cache.set(cache_key, data, FILTER_LIST_CACHE_TIMEOUT)
     return data
+
+
+def genres(media_type, language=None):
+    """Return TMDB's genre names by id for movies or TV."""
+    data = _filter_list(f"{media_type}_genres", f"genre/{media_type}/list", language)
+    return {genre["id"]: genre["name"] for genre in data.get("genres") or []}
+
+
+def certifications(media_type):
+    """Return the US certifications, mildest first.
+
+    US because a stored item's ``provider_certification`` prefers the US one.
+    """
+    data = _filter_list(f"{media_type}_certifications", f"certification/{media_type}/list")
+    entries = (data.get("certifications") or {}).get(CERTIFICATION_COUNTRY) or []
+    return [
+        entry["certification"]
+        for entry in sorted(entries, key=lambda entry: entry.get("order") or 0)
+    ]
+
+
+def title_certification(media_type, media_id):
+    """Return one title's US certification, or an empty string."""
+    cache_key = f"{Sources.TMDB.value}_{media_type}_{media_id}_us_certification"
+    certification = cache.get(cache_key)
+    if certification is not None:
+        return certification
+    movie_type = media_type == MediaTypes.MOVIE.value
+    path = "release_dates" if movie_type else "content_ratings"
+    try:
+        response = services.api_request(
+            Sources.TMDB.value,
+            "GET",
+            f"{base_url}/{media_type}/{media_id}/{path}",
+            params=base_params(),
+        )
+    except requests.exceptions.HTTPError as error:
+        handle_error(error)
+    certification = ""
+    for country in response.get("results") or []:
+        if country.get("iso_3166_1") != CERTIFICATION_COUNTRY:
+            continue
+        ratings = (
+            [release.get("certification") for release in country.get("release_dates") or []]
+            if movie_type
+            else [country.get("rating")]
+        )
+        certification = next((rating for rating in ratings if rating), "")
+    cache.set(cache_key, certification, SEARCH_CACHE_TIMEOUT)
+    return certification
 
 
 def find(external_id, external_source, language=None):
@@ -2415,6 +2514,8 @@ def _person_filmography_entries(combined_credits):
                 "release_date": get_start_date(
                     media.get("release_date") or media.get("first_air_date"),
                 ),
+                "adult": media.get("adult") if isinstance(media.get("adult"), bool) else None,
+                "genre_ids": media.get("genre_ids") or [],
                 "credit_type": "cast",
                 "role": media.get("character") or "",
                 "department": "Acting",
@@ -2441,6 +2542,8 @@ def _person_filmography_entries(combined_credits):
                 "release_date": get_start_date(
                     media.get("release_date") or media.get("first_air_date"),
                 ),
+                "adult": media.get("adult") if isinstance(media.get("adult"), bool) else None,
+                "genre_ids": media.get("genre_ids") or [],
                 "credit_type": "crew",
                 "role": media.get("job") or "",
                 "department": media.get("department") or "",
@@ -2472,6 +2575,67 @@ def _person_filmography_entries(combined_credits):
         reverse=True,
     )
     return filmography
+
+
+def search_people(query, language=None):
+    """Return normalized TMDB person matches for the people-discovery page."""
+    query = str(query or "").strip()
+    if not query:
+        return []
+
+    include_adult = bool(settings.TMDB_NSFW)
+    cache_key = (
+        f"search_{Sources.TMDB.value}_people_{query.casefold()}_"
+        f"adult{int(include_adult)}{_language_suffix(language)}"
+    )
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    params = {**base_params(language), "query": query}
+    if include_adult:
+        params["include_adult"] = "true"
+    try:
+        response = services.api_request(
+            Sources.TMDB.value,
+            "GET",
+            f"{base_url}/search/person",
+            params=params,
+        )
+    except requests.exceptions.HTTPError as error:
+        handle_error(error)
+
+    people = []
+    results = response.get("results") if isinstance(response, dict) else []
+    for result in results or []:
+        if not isinstance(result, dict):
+            continue
+        person_id = str(result.get("id") or "").strip()
+        name = str(result.get("name") or "").strip()
+        if not person_id.isdecimal() or int(person_id) <= 0 or not name:
+            continue
+        image = get_profile_image_url(result.get("profile_path"), size="h632")
+        if image == settings.IMG_NONE:
+            image = None
+        known_for = []
+        for credit in result.get("known_for") or []:
+            if not isinstance(credit, dict):
+                continue
+            title = str(credit.get("title") or credit.get("name") or "").strip()
+            if title and title not in known_for:
+                known_for.append(title)
+        people.append({
+            "person_id": person_id,
+            "name": name,
+            "image": image,
+            "known_for_department": str(result.get("known_for_department") or ""),
+            "known_for": known_for,
+        })
+        if len(people) >= PERSON_SEARCH_RESULT_LIMIT:
+            break
+
+    cache.set(cache_key, people, SEARCH_CACHE_TIMEOUT)
+    return people
 
 
 def search_person_profile(name, language=None):
@@ -2590,7 +2754,7 @@ def person_dates(person_id):
 
 def person(person_id, language=None):
     """Return metadata for a TMDB person profile."""
-    cache_key = f"{Sources.TMDB.value}_person_{person_id}{_language_suffix(language)}"
+    cache_key = f"{Sources.TMDB.value}_person_{person_id}_v2{_language_suffix(language)}"
     data = cache.get(cache_key)
 
     if data is not None:

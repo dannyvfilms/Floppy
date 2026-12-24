@@ -6202,12 +6202,36 @@
         }
       }
     },
+    "frontend/ui/searchFilters.js": {
+      "components": [
+        "searchFilterParams",
+        "applySearchFilter",
+        "useSearchFilterBar",
+        "personOptions"
+      ],
+      "register": "SEARCH",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium on macOS with live TMDB data: picking people, genre, year and certification reloads the rows and the URL."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16 Pro simulator, Expo Go: name search with a People row, the filter menu, choosing two people in the sheet, and the filtered library and TMDB rows."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not exercised on Android in this change."
+        }
+      }
+    },
     "frontend/ui/searchRows.js": {
       "components": [
         "searchRowParams",
         "searchRowUrl",
         "mergeSearchRowPage",
         "onlineRowParams",
+        "withPersonCards",
         "useStreamedRows"
       ],
       "register": "SEARCH",

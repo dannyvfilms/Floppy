@@ -27,7 +27,7 @@ const rangeFields = {
 };
 
 // The Search media type menu's tokens, so the dropdowns draw like every other app dropdown.
-const menuPalette = themePalette([
+export const menuPalette = themePalette([
   'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'surfaceHover', 'text', 'textSecondary',
   'textMuted', 'accent', 'accentText', 'disabled', 'overlay', 'border:surfaceMuted', 'accentStrong:accent',
 ], {
