@@ -3,18 +3,12 @@ import { Modal } from './Modal';
 import { actionIcons } from './actionIcons';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { themePalette } from './themePalette';
 
-const FALLBACK_PALETTE = {
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  overlay: 'rgba(0, 0, 0, 0.55)',
-};
+const FALLBACK_PALETTE = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted', 'accent',
+  'overlay',
+]);
 
 // The shapes the web toolbar draws for each action.
 const iconFor = {

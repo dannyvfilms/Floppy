@@ -54,6 +54,14 @@ class StatisticsSyncTestCase(TestCase):
 
     def setUp(self):
         cache.clear()
+        # A finished sync is out of date once the day changes, so run every test from
+        # midday: one that crosses the real midnight must not go stale by itself.
+        real_now = timezone.now
+        local = timezone.localtime()
+        shift = local.replace(hour=12, minute=0) - local
+        self.enterContext(
+            patch("django.utils.timezone.now", side_effect=lambda: real_now() + shift)
+        )
         # Non-eager tests must not inspect the developer's live broker queues.
         self.enterContext(
             patch("app.statistics_sync.higher_priority_task_waiting", return_value=False)
@@ -444,6 +452,32 @@ class BulkImportStatisticsTests(StatisticsSyncTestCase):
         self.assertEqual(self.state().generation, before)
         self.assertIsNone(self.state().full_sweep_requested_at)
 
+    def test_noop_import_never_looks_out_of_date_while_running(self):
+        self.full_sync()
+        before = self.state().generation
+        with statistics_sync.coalesce_import_changes(self.user.id) as changes:
+            self.assertEqual(self.state().generation, before)
+            changes["unchanged"] = True
+
+    def test_running_import_does_not_show_a_refresh(self):
+        self.full_sync()
+        run = ImportRun.objects.create(user=self.user, source="trakt")
+        with statistics_sync.coalesce_import_changes(self.user.id) as changes:
+            self.assertFalse(statistics_sync.background_refreshing(self.user.id))
+            changes["unchanged"] = True
+        run.status = ImportRun.Status.COMPLETED
+        run.save(update_fields=["status"])
+        self.assertFalse(statistics_sync.background_refreshing(self.user.id))
+
+    def test_killed_import_is_still_found_by_the_reconciler(self):
+        self.full_sync()
+        self.assertNotIn(self.user.id, statistics_sync.users_needing_sync())
+        # Enter and never leave, as a hard-killed worker does.
+        abandoned = statistics_sync.coalesce_import_changes(self.user.id)
+        abandoned.__enter__()
+        self.addCleanup(abandoned.__exit__, None, None, None)
+        self.assertIn(self.user.id, statistics_sync.users_needing_sync())
+
     def test_scoped_import_spends_the_sweep_it_requested_up_front(self):
         self.full_sync()
         with statistics_sync.coalesce_import_changes(self.user.id) as changes:
@@ -470,7 +504,7 @@ class BulkImportStatisticsTests(StatisticsSyncTestCase):
             finally:
                 statistics_sync._import_changes.reset(token)
             changes["unchanged"] = True
-        self.assertEqual(self.state().generation, before + 2)
+        self.assertEqual(self.state().generation, before + 1)
         self.assertIsNotNone(self.state().full_sweep_requested_at)
         self.assertTrue(StatisticsDirtyDay.objects.filter(user=self.user).exists())
 
@@ -481,7 +515,7 @@ class BulkImportStatisticsTests(StatisticsSyncTestCase):
             first = StatisticsDirtyDay.objects.get(user=self.user, day=self.day(3))
             self.mark([self.day(3), self.day(40)])
             statistics_sync.mark_aggregate(self.user.id, reason="item_metadata")
-            self.assertEqual(self.state().generation, before + 1)
+            self.assertEqual(self.state().generation, before)
             self.assertNotEqual(
                 StatisticsDirtyDay.objects.get(user=self.user, day=self.day(3)).token,
                 first.token,

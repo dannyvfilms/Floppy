@@ -71,6 +71,7 @@ Django apps live under `src/`. Paths below are repository-relative.
 | Game metadata (two sources) | `src/app/providers/igdb.py` (default), `src/app/providers/vndb.py` (visual novels, no credentials; `NEVER_STAND_IN_SOURCES` in `src/app/config.py` keeps it from answering for IGDB) | `docs/agents/media_type_integration.md` |
 | Game artwork | `src/app/game_artwork/` | `docs/architecture/game-artwork.md` |
 | Imports, scheduled syncs and webhooks | `src/integrations/imports/`, `src/integrations/tasks/`, `src/integrations/webhooks/` | `docs/architecture/webhook-write-rules.md`, `docs/architecture/webhook-delivery.md`, `docs/architecture/connection-health.md` |
+| Lifetime of queued scheduled imports | `src/integrations/schedule_expiry.py` gives every recurring import schedule one period to be picked up, so a stalled worker cannot leave a backlog. |  |
 | Backups and exports | `src/integrations/exports.py` owns the restorable CSV backup, scheduled backups and provider-shaped exports; `src/integrations/portable_export.py` owns the read-only portable ZIP of concept-specific CSVs and must not change the backup format | `docs/architecture/portable-export.md` |
 | View caches | `src/app/cache_utils.py` | `docs/architecture/view-caches.md` |
 | Durable archive of tracked metadata and artwork (`LOCAL_ARCHIVE`) | `src/app/local_archive.py` (tracked inventory, manifest reconciliation, retained URL and backdrop resolution), `src/app/models/local_archive.py` (entry/asset/alias manifest), `src/app/tasks_local_archive.py` (bounded background reconcile), `src/app/image_cache.py` (approved downloader, pinned cleanup and archive serving), `src/app/backdrops.py` (archived backdrop fallback) | `docs/architecture/local-archive.md`, `docs/architecture/provider-offline.md` |
@@ -78,7 +79,8 @@ Django apps live under `src/`. Paths below are repository-relative.
 | Background tasks | `src/app/tasks.py`, `src/app/tasks_*.py`, `src/integrations/tasks/`, `src/lists/tasks.py`, `src/events/tasks.py`; queues in `src/config/celery.py` and `src/config/settings.py`; Statistics worker reverse routes in `src/app/statistics_urls.py` | `AGENTS.md` (queue rule under Local Commands) |
 | Request priority (what a person waits on goes before deferrable and background work) | `src/app/request_lanes.py`; `scripts/slow_disk_repro.py` reproduces slow-disk behaviour | `docs/architecture/request-priority.md` |
 | Calendar and release events | `src/events/` | `docs/architecture/calendar-reload.md` |
-| Lists and smart lists | `src/lists/` (`src/lists/smart_rules.py` for rules, `src/lists/sort_preferences.py` for saved default sorts, `src/lists/views_*.py` by subject) | `docs/architecture/library-query.md` |
+| Lists and smart lists | `src/lists/` (`src/lists/smart_rules.py` for rules, `src/lists/sort_preferences.py` for saved default sorts, `src/lists/covers.py` for a chosen list cover, `src/lists/editor.py` for what the web's settings, cover and preview windows receive, `src/lists/metadata_refresh.py` for Sync Metadata on a whole list, `src/lists/views_*.py` by subject) | `docs/architecture/library-query.md` |
+| Text search that ignores accents and case | `src/app/text_search.py` (`fold_text`, and the `folded` lookup: `title__folded__contains=fold_text(query)`), `frontend/ui/foldText.mjs` for client filtering, `src/static/js/fold-text.js` for server-rendered pages | |
 | Tags and favorites | `src/app/tag_views.py` (tag CRUD, per-item assignment and bulk actions), `src/app/favorites.py` (the reserved per-user Favorites tag and the heart state, for items and people via `PersonTag`), `src/api/fork_views_people.py` (person favorite and tag endpoints) | `docs/architecture/favorites.md` |
 | Home, settings and accounts | `src/users/` (`src/users/home_screen.py` for Home, `src/users/provider_views.py` for provider settings, `frontend/settings/HomeScreenEditor.jsx` and `frontend/settings/homeScreenModel.js` for the Home screen editor) | `docs/architecture/provider-settings.md` |
 | Permanent Floppy address and watch transport | `src/api/fork_views_identity.py` serves typed reads and owner actions. `src/app/services/identity_watches.py` retains the selected consumption. `src/integrations/playback_portable.py` restores individual private watches and their original addresses from an export. `src/app/services/sync_lock.py` publishes relationship corrections to affected viewers. | `docs/architecture/api-scopes.md` |
@@ -92,7 +94,7 @@ Django apps live under `src/`. Paths below are repository-relative.
 | React UI (web) and Expo (native) | `frontend/` (shared components in `frontend/ui/`), `expo/` | `docs/architecture/ui-modernization.md`, `docs/ui/component-register.md` |
 | Management commands | `src/<app>/management/commands/`; reports keep their checks in a module the command calls (`src/app/preflight.py` for `floppy_preflight`, `src/app/data_invariants.py` for `check_data_invariants`) | `AGENTS.md` (Testing) |
 | Tests | `src/<app>/tests/`; repository scripts' tests in `scripts/tests/` | `docs/architecture/test-suite-cost.md` |
-| Merge train (keeps approved PRs up to date) | `scripts/merge_train.py` (planning), `scripts/merge_train_ui.py` (UI bundle rebuild and publication), `.github/workflows/merge-train.yml`, `.github/workflows/pr-signal.yml` (wakes the train on PR changes) | `docs/architecture/merge-train-throughput.md` |
+| Merge train (keeps approved PRs up to date) | `scripts/merge_train.py` (planning), `scripts/merge_train_groups.py` (optional, tests several PRs as one commit), `scripts/merge_train_ui.py` (UI bundle rebuild and publication), `.github/workflows/merge-train.yml`, `.github/workflows/pr-signal.yml` (wakes the train on PR changes) | `docs/architecture/merge-train-throughput.md` |
 
 ### Names that do not explain themselves
 
@@ -148,6 +150,9 @@ Django apps live under `src/`. Paths below are repository-relative.
   complete viewing dates from provider evidence. The bounded background sweep is
   registered in `src/app/tasks_youtube_game.py`. See
   [YouTube history](../integrations/youtube-history.md#watch-time-and-evidence).
+- **YouTube play times.** `src/app/services/youtube_play_times.py` moves the
+  sync's guessed times off movies, episodes and other known sessions;
+  `fix_youtube_play_times` previews or applies it to older days.
 - **YouTube game watch time.** `src/app/services/youtube_game.py` reads and
   backfills the tag and published runtime from the watch page.
   `src/app/services/video_game_associations.py` resolves stored evidence and
@@ -244,9 +249,12 @@ See `docs/deployment-bundled.md`.
 | An import or scheduled sync | `src/integrations/imports/<source>.py` | A run that finds no change writes nothing (see the rules below) |
 | A new media type | Follow the playbook | `docs/agents/media_type_integration.md` |
 | A value helper (parse, format, coerce) | The module of the subject it serves: a parser for one provider's response stays in that provider's module, a Statistics formatter in `src/app/stats_utils.py`. Only a helper that several subjects need goes in `src/app/helpers.py` | Search first (below) |
+| What shows when artwork is missing or fails to load | `frontend/ui/missingArtwork.js` (the picture), drawn by `frontend/ui/ArtworkImage.jsx` (iOS and Android) and `frontend/ui/ArtworkImage.web.jsx`; `src/static/js/image-fallback.js` covers images the server's pages draw; test `scripts/artworkImage.test.mjs` | C-ARTWORK in `docs/architecture/ui-design-components.md` |
 | A user-defined rating scale (named criteria, ranges, weight tiers) and how an entry's criteria become its 0-10 score | `src/users/rating_scales.py` (rules, saving, API payloads); models in `src/users/rating_scale_models.py`; tests `users.tests.test_rating_scales`; UI rules in `frontend/ui/ratingScaleModel.js` | `docs/architecture/rating-sync.md` (final score only leaves Floppy) |
 | A shared UI component | `frontend/ui/` | `docs/architecture/ui-modernization.md`; register it in `docs/ui/component-register.md` |
 | How tall a shared button is, and its touch target | `frontend/ui/buttonSize.js` (web), `frontend/ui/buttonSize.native.js` (iOS and Android), `frontend/ui/controls.css` (draws the web sizes); test `scripts/buttonSize.test.mjs` | C-ACTION.2 in `docs/architecture/ui-design-components.md` |
+| The colours of a shared button | `frontend/ui/buttonTones.js` (iOS and Android, connected to the theme by `expo/app/theme.js`), `frontend/ui/controls.css` (web); test `scripts/buttonTones.test.mjs` | C-ACTION.2 in `docs/architecture/ui-design-components.md` |
+| The colours shared components use | `frontend/ui/themeTokens.js` (the dark theme, shared with `expo/app/themeState.js`), `frontend/ui/theme.js` (apps), `frontend/ui/theme.web.js` (web), `frontend/ui/themePalette.js` (a component names the theme colours it uses); test `scripts/themeSource.test.mjs` | `docs/architecture/theming.md` |
 | Browser-only input behaviour on every page (keyboard shortcut, game controller) | A plain script in `src/static/js/`, loaded from `src/templates/base.html`, with a `scripts/*.test.mjs` for its pure logic | `src/static/js/gamepadNavigation.js`; listed in `docs/ui/component-register.md` (SEARCH) |
 | A test | `src/<app>/tests/test_<subject>.py` | Tag benchmarks and browser tests `slow`: `AGENTS.md`, Testing |
 

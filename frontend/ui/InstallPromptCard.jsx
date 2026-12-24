@@ -2,31 +2,16 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
 import { SettingsCard } from '../settings/SettingsCard';
+import { themePalette } from './themePalette';
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'success',
+  'danger', 'badgeBorder', 'badgeBackground', 'badgeText', 'badgeHover',
+], {
   background: '#27272a',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  success: '#10b981',
-  danger: '#ef4444',
-  badgeBorder: '#52525b',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
   radius: 8,
   focusStyle: {},
-};
-
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  focusStyle: {},
-};
+});
 
 const defaultCopy = {
   title: 'Install Floppy',
@@ -70,12 +55,10 @@ export function InstallPromptCard({
   onInstall,
   onOpenGuide,
   palette = {},
-  buttonPalette = {},
   copy = {},
   busy = false,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const text = { ...defaultCopy, ...copy, steps: { ...defaultCopy.steps, ...(copy.steps || {}) } };
   const platform = state.platform || 'desktop';
   const steps = text.steps[platform] || text.steps.desktop;
@@ -108,7 +91,7 @@ export function InstallPromptCard({
     palette={colors}>
     <Text style={[styles.copy, { color: colors.textSecondary }]}>{text.description}</Text>
     {state.canInstall && !attempted ? <View style={styles.action}>
-      <Button label={text.installLabel} busy={pending || busy} onPress={install} palette={buttons} />
+      <Button label={text.installLabel} busy={pending || busy} onPress={install} />
     </View> : null}
     {message ? <Text accessibilityLiveRegion="polite" style={[styles.status, { color: tone }]}>{message}</Text> : null}
     {platform === 'desktop' && text.guideNote ? <Text style={[styles.copy, { color: colors.textMuted }]}>
@@ -121,7 +104,7 @@ export function InstallPromptCard({
     </View>}
     <Text style={[styles.copy, { color: colors.textMuted }]}>{text.noControl}</Text>
     {onOpenGuide ? <View style={styles.action}>
-      <Button label={text.guideLabel} tone="surface" onPress={onOpenGuide} palette={buttons} />
+      <Button label={text.guideLabel} tone="surface" onPress={onOpenGuide} />
     </View> : null}
   </SettingsCard>;
 }

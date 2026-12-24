@@ -6,40 +6,16 @@ import { GroupedRow, GroupSurface, RowGroup } from '../ui/GroupedRows';
 import { StatusMark } from '../ui/controls/Catalog';
 import { IconButton } from '../ui/IconButton';
 import { FilterDropdown } from '../ui/controls/Menu';
+import { themePalette } from '../ui/themePalette';
 
-const DEFAULT_PALETTE = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
-  success: '#10b981',
-  warning: '#f59e0b',
-  card: '#27272a',
-  cardHovered: '#3f3f46',
-  cardPressed: '#3f3f46',
-  focus: '#818cf8',
-  statusNeutral: '#a1a1aa',
-  statusSuccess: '#10b981',
-  statusWarning: '#f59e0b',
+const DEFAULT_PALETTE = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'accentText', 'danger', 'success', 'warning', 'card', 'cardPressed',
+  'focus', 'link', 'statusNeutral', 'statusSuccess', 'statusWarning',
+], {
   attention: '#fbbf24',
-  pin: '#a1a1aa',
-  pinActive: '#818cf8',
   radius: 6,
-};
-
-const DEFAULT_BUTTON_PALETTE = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-};
+});
 
 const DEFAULT_LABELS = {
   setup: 'Run guided setup',
@@ -101,7 +77,6 @@ export function ProviderDirectoryView({
   t,
   labels,
   palette = {},
-  buttonPalette = {},
   initialFilters,
   filters: controlledFilters,
   skipInitialLoad,
@@ -115,7 +90,6 @@ export function ProviderDirectoryView({
   onRetry,
 }) {
   const colors = { ...DEFAULT_PALETTE, ...palette };
-  const buttons = { ...DEFAULT_BUTTON_PALETTE, ...buttonPalette };
   const copy = resolveLabels(DEFAULT_LABELS, model, labels, t);
   // A filter sits beside the search box and takes the same outline.
   const filterColors = { ...colors, fieldBorder: colors.border };
@@ -229,8 +203,8 @@ export function ProviderDirectoryView({
       accessory={canPin ? <IconButton glyph={item.pinned ? '★' : '☆'} toggled={Boolean(item.pinned)}
         label={item.pinned ? (item.unpinLabel || copy.unpin) : (item.pinLabel || copy.pin)}
         disabled={Boolean(pinPending)} dimmed={Boolean(pinPending)} onPress={() => togglePin(item)}
-        palette={{ surface: 'transparent', surfaceHover: colors.cardHovered,
-          text: item.pinned ? colors.pinActive : colors.pin }} /> : null}>
+        palette={{ surface: 'transparent', surfaceHover: colors.surfaceStrong,
+          text: item.pinned ? colors.link : colors.textMuted }} /> : null}>
       {/* A child, not `after`: status marks line up at the row's end. */}
       {item.attention || item.status ? <StatusMark status={item.status} attention={item.attention} palette={colors} /> : null}
     </GroupedRow>;
@@ -282,7 +256,7 @@ export function ProviderDirectoryView({
 
     {error ? <View accessibilityRole="alert" style={[styles.alert, { borderColor: colors.danger }]}>
       <Text style={[styles.copyText, { color: colors.textSecondary }]}>{copy.loadError}</Text>
-      <Button label={copy.retry} tone="surface" onPress={retryLoad} palette={buttons} />
+      <Button label={copy.retry} tone="surface" onPress={retryLoad} size="base" />
     </View> : null}
     {pinError ? <Text accessibilityRole="alert" style={[styles.copyText, { color: colors.danger }]}>
       {copy.pinError}

@@ -39,6 +39,32 @@ const openModals = [];
 // The Escape press in progress: the modal that was on top when it began, and whether it was used.
 let press = null;
 
+// React Native Web holds focus in a modal until its closing fade ends, and then returns it to the control that opened
+// it. The fade lets clicks through, so a field chosen meanwhile lost its focus, and the rest of what was typed. While a
+// modal closes, focus belongs to whatever the person moves to; with nothing chosen, the opener still gets it back.
+function ClosingFocus({ closing }) {
+  const marker = useRef(null);
+  const chosen = useRef(null);
+  useLayoutEffect(() => {
+    chosen.current = null;
+    if (!closing) return undefined;
+    const layer = marker.current?.closest('[aria-modal="true"]');
+    // The focus trap listens for the same event on the document, one step later than the window.
+    const keep = event => {
+      if (!(event.target instanceof Element) || layer?.contains(event.target)) return;
+      chosen.current = event.target;
+      event.stopImmediatePropagation();
+    };
+    window.addEventListener('focus', keep, true);
+    return () => window.removeEventListener('focus', keep, true);
+  }, [closing]);
+  // Runs after the trap's own cleanup, which has just focused the opener.
+  useEffect(() => () => {
+    if (chosen.current?.isConnected && document.activeElement !== chosen.current) chosen.current.focus();
+  }, []);
+  return <span ref={marker} hidden />;
+}
+
 export function Modal({ visible, onRequestClose, singleEscape = false, children, onShow, ...props }) {
   const rail = useContext(RailModalContext);
   const id = useId();
@@ -93,7 +119,7 @@ export function Modal({ visible, onRequestClose, singleEscape = false, children,
   // hidden, so sibling modals stack by mount order. Create the portal on first open so a modal opened from
   // inside another (a select in the Track dialog) is always appended after, and paints over, its opener.
   if (!visible && !everVisible.current) return null;
-  return <NativeModal visible={visible} onShow={onShow} {...props}>{children}</NativeModal>;
+  return <NativeModal visible={visible} onShow={onShow} {...props}><ClosingFocus closing={!visible} />{children}</NativeModal>;
 }
 export function ModalCloseButton(props) {
   const rail = useContext(RailModalContext);

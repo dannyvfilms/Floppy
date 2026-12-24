@@ -65,6 +65,13 @@ _source_build_environment() {
     [ -x "$VENV_DIR/bin/python" ] || fail "Expected a virtual environment at $VENV_DIR."
 }
 
+_source_build_ui() {
+    step "Building the web interface"
+    note "Uses Node.js if this computer has it. Otherwise uv fetches a private copy for the build."
+    UV="$UV" bash "$REPO_DIR/scripts/build_ui.sh" \
+        || fail "The web interface could not be built. Check the network connection and try again."
+}
+
 _source_generate_secret() {
     local secret_path="$DATA_DIR/secret_key"
     if [ -s "$secret_path" ]; then
@@ -162,6 +169,7 @@ install_source() {
     source_locate_binaries
     _source_ensure_uv
     _source_build_environment
+    _source_build_ui
     _source_generate_secret
     _source_write_env
     _source_render_runtime

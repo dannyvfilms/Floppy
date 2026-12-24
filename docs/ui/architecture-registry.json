@@ -1183,16 +1183,16 @@
       "register": "LISTS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Expo web build in a browser at phone width (list detail layout icons); not mounted by the Django web bundle."
+          "status": "verified",
+          "evidence": "2026-12-23 (#2468): Chrome at 320, 390, 768 and 1280 px on a manual list, a smart list and Collection: one line, menu and segmented forms switch layout."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "No simulator run was performed."
+          "status": "verified",
+          "evidence": "2026-12-23 (#2468): Expo Go on an iPhone Duo simulator, list detail: one line, system menu opened, switched to Table."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "No emulator run was performed."
+          "status": "verified",
+          "evidence": "2026-12-23 (#2468): Expo Go on an API 35 emulator, list detail and Collection: one line, menu opened, switched Grid and Table."
         }
       }
     },
@@ -1584,7 +1584,8 @@
     },
     "frontend/ui/ListHeader.jsx": {
       "components": [
-        "ListHeader"
+        "ListHeader",
+        "ListMenuButton"
       ],
       "register": "LISTS",
       "verification": {
@@ -1669,6 +1670,35 @@
         }
       }
     },
+    "frontend/ui/ActivityTimeline.jsx": {
+      "components": [
+        "ActivityTimeline",
+        "WatchEvidence"
+      ],
+      "register": "HISTORY",
+      "design": {
+        "families": [
+          "group"
+        ],
+        "kind": "composition",
+        "reuse": "RowGroup, GroupedRow, ExpandableRow, GroupBody and BreakdownRow for the days and positions; IconButton for removal, confirmed by the consumer's ConfirmDialog"
+      },
+      "purpose": "One title's activity as grouped rows by day, with a video's watch time, its reason and the positions YouTube reported behind one expanding row. Used by the native Activity History sheet for every media type; the web sheet mounts WatchEvidence under its server-rendered video rows.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium on macOS at 390x844 dark and 1280x800 light with sample data: WatchEvidence shows the reason, one position inline and six positions behind an expanding control for a replay, a livestream visit and a Short."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 simulator, light theme, sample data: the sheet at half and full height, positions expanded, and the removal confirmation cancelled. VoiceOver unverified."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on an Android emulator, dark theme, sample data: the sheet at half and full height, positions expanded, scrolled to the calendar, and the removal confirmation cancelled. TalkBack unverified."
+        }
+      }
+    },
     "frontend/ui/HistoryFeed.jsx": {
       "components": [
         "HistoryFeed",
@@ -1747,6 +1777,7 @@
         "FormTextField",
         "FormSelect",
         "FormStatus",
+        "Toast",
         "FormError",
         "EditorActions"
       ],
@@ -1925,7 +1956,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "List editor (Django still uses server forms) inspected in Chromium desktop and phone React Native Web fixtures. Local data only. Expo Web: grouped sections render as labelled controls, suggestion chips are buttons, the sheet-compatible ConfirmDialog opens over the sheet and cancels, dirty Escape is blocked while clean Escape dismisses; no console errors."
+          "evidence": "List editor, now also the Django pages' settings window, inspected in Chromium desktop and phone React Native Web fixtures. Local data only. Expo Web: grouped sections render as labelled controls, suggestion chips are buttons, the sheet-compatible ConfirmDialog opens over the sheet and cancels, dirty Escape is blocked while clean Escape dismisses; no console errors."
         },
         "ios": {
           "status": "verified",
@@ -1940,21 +1971,22 @@
     "frontend/ui/ListSearchView.jsx": {
       "components": [
         "ListItemSearch",
+        "ListItemDetails",
         "ListItemPreview"
       ],
       "register": "LIST-CURATION",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Not mounted on the Django add/recommend pages; the existing server search and preview dialogs remain the active web consumers. The web bundle builds."
+          "status": "verified",
+          "evidence": "ListItemPreview is the add and recommend preview on Django pages, checked in Chromium at 1280 and 390 wide: add, already in the list, Escape. ListItemSearch is not mounted on Django, whose search page draws the shared media grid."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Expo export --platform all compiles the search and preview views; not exercised in a simulator."
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator: search, two columns, preview over the results."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Expo export --platform all compiles the search and preview views; not exercised on an emulator."
+          "status": "verified",
+          "evidence": "Expo Go on the API 35 emulator: search, two columns, preview with synopsis and details, Back returns to the results."
         }
       }
     },
@@ -2757,6 +2789,7 @@
     "frontend/ui/ArtworkPicker.jsx": {
       "components": [
         "ArtworkPicker",
+        "CoverEditor",
         "EditionPicker"
       ],
       "register": "ARTWORK",
@@ -4751,19 +4784,18 @@
           "rating"
         ],
         "kind": "composition",
-        "reuse": "PageHeading, StatisticsToolbar, Tabs, BreakdownCard, FilterBar toolbar, MediaCard grid, StatisticsSectionHeading with a ToolbarMenu chip, RowGroup, GroupColumns and Rail; no new control"
+        "reuse": "PageHeading, StatisticsToolbar, Tabs, BreakdownCard, FilterBar toolbar, MediaCard grid, StatisticsSectionHeading with a ToolbarMenu chip, a ToolbarMenu chip for which titles Agreement covers, RowGroup, GroupColumns and Rail; no new control"
       }
     },
     "frontend/ui/RatingComparison.jsx": {
       "components": [
-        "RatingComparison",
-        "ForgetAnswer"
+        "RatingComparison"
       ],
       "register": "RATING",
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium at 1360, 1060 and 390 wide: arrow keys, poster and button answers, narrowing range, undo by question, result, Adjust."
+          "evidence": "Chromium at 1360, 1060 and 390 wide: arrow keys, poster and button answers, a first tie that keeps asking, the confidence bar filling over seven answers, using the rating early, undo by question, result, Adjust."
         },
         "ios": {
           "status": "verified",
@@ -4780,7 +4812,7 @@
           "media"
         ],
         "kind": "composition",
-        "reuse": "MediaCard for both titles and the result, Button for every answer, PageState when there is nothing to compare; no new control"
+        "reuse": "MediaCard for both titles and the result, Button for every answer and for using the rating so far, ProgressBar for confidence, PageState when there is nothing to compare; no new control"
       }
     },
     "frontend/ui/RatingSpread.jsx": {
@@ -4808,6 +4840,33 @@
         ],
         "kind": "composition",
         "reuse": "RowGroup titles and frames the shared Statistics TrendBars chart; no new control"
+      }
+    },
+    "frontend/ui/PageBack.jsx": {
+      "components": [
+        "PageBack"
+      ],
+      "register": "SHELL",
+      "design": {
+        "families": [
+          "action"
+        ],
+        "kind": "composition",
+        "reuse": "Button in the surface tone with a chevron; draws nothing where the device rail already shows Back"
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1360 and 390 px: Back above the Rate and Compare tabs ends the session."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator, closed: no Back in the page, and the rail's Back ends the session and returns to Ratings. The top row pose and other iPhones were not run."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
       }
     },
     "frontend/ui/RatingSession.jsx": {
@@ -5197,6 +5256,47 @@
         }
       }
     },
+    "frontend/ui/foldText.mjs": {
+      "components": [
+        "foldText"
+      ],
+      "register": "FILTERS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Node tests; Chromium against a sample library found an accented title from an unaccented query."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Shared logic covered by node tests; no runtime pass recorded."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Shared logic covered by node tests; no runtime pass recorded."
+        }
+      }
+    },
+    "frontend/ui/sidebarWidth.mjs": {
+      "components": [
+        "SIDEBAR_WIDTH",
+        "clampSidebarWidth"
+      ],
+      "register": "SHELL",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium: drag, keyboard limits, reload and reset. Consumed only by the web resize handle."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Shared logic covered by node tests; no runtime pass recorded."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Shared logic covered by node tests; no runtime pass recorded."
+        }
+      }
+    },
     "frontend/ui/savedViewHref.mjs": {
       "components": [
         "normalizedSavedViewPairs",
@@ -5506,6 +5606,26 @@
         "android": {
           "status": "unverified",
           "evidence": "Not verified; the Android emulator hung in this session. Same shared logic as iOS."
+        }
+      }
+    },
+    "frontend/ui/missingArtwork.js": {
+      "components": [
+        "missingArtwork"
+      ],
+      "register": "ARTWORK-LOADING",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Chromium at 1280 (2026-12-22): Statistics loaded eight times, every failed image showed the picture; History and Home checked once."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Moved from ArtworkImage.jsx unchanged; not reopened on a device."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Moved from ArtworkImage.jsx unchanged; not reopened on a device."
         }
       }
     },
@@ -5871,6 +5991,91 @@
         "android": {
           "status": "verified",
           "evidence": "Expo Go on the API 35 emulator: calendar release row, Links sheet title and detail rows before and after."
+        }
+      }
+    },
+    "frontend/ui/theme.js": {
+      "components": [
+        "setTheme",
+        "theme"
+      ],
+      "register": "TOKENS",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Web uses theme.web.js."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        }
+      }
+    },
+    "frontend/ui/themeTokens.js": {
+      "components": [
+        "createTheme",
+        "darkTokens"
+      ],
+      "register": "TOKENS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280 (2026-12-22): 33 pages in dark, light, Nord and a custom palette; only pin stars, statistics and history fills and one switch changed."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        }
+      }
+    },
+    "frontend/ui/themePalette.js": {
+      "components": [
+        "themePalette"
+      ],
+      "register": "TOKENS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280 (2026-12-22): 33 pages in dark, light, Nord and a custom palette; only pin stars, statistics and history fills and one switch changed."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        }
+      }
+    },
+    "frontend/ui/buttonTones.js": {
+      "components": [
+        "BUTTON_TONES",
+        "buttonTone",
+        "buttonRadius",
+        "setButtonTheme"
+      ],
+      "register": "BUTTON",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web, which draws the tones in controls.css; scripts/buttonTones.test.mjs compares them."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): component gallery, dark theme, every tone but danger-deep."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): component gallery, dark theme, every tone but danger-deep."
         }
       }
     },
@@ -8066,6 +8271,52 @@
         }
       }
     },
+    "frontend/ui/theme.web.js": {
+      "kind": "adapter",
+      "components": [
+        "setTheme",
+        "theme"
+      ],
+      "register": "TOKENS",
+      "purpose": "Read the shared components' colours from the page theme's CSS variables.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280 (2026-12-22): 33 pages in dark, light, Nord and a custom palette; only pin stars, statistics and history fills and one switch changed."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "iOS uses theme.native.js."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Android uses theme.native.js."
+        }
+      }
+    },
+    "frontend/ui/theme.native.js": {
+      "kind": "adapter",
+      "components": [
+        "setTheme",
+        "theme"
+      ],
+      "register": "TOKENS",
+      "purpose": "Read the shared components' colours from the theme the app registers.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Web uses theme.web.js."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): fields, chips, rows and save bar with no palette follow light mode."
+        }
+      }
+    },
     "frontend/ui/buttonSize.web.js": {
       "kind": "adapter",
       "components": [
@@ -8393,6 +8644,32 @@
     "frontend/ui/mountSidebar.jsx": {
       "register": "SHELL",
       "purpose": "Django/browser integration for the shared sidebar: resolve theme tokens, read and write the existing pin, pinned-list and saved-view-localStorage keys, supply HTMX-boosted anchors and Sortable drag, submit saved-view and logout forms, lift the server onboarding slot, and control the aside's mobile open state while the Alpine server fallback remains. The coexisting savedViews.js fallback adapter is loaded before Alpine and also supports registration against an already-running Alpine instance."
+    },
+    "frontend/ui/useSidebarEdge.web.js": {
+      "register": "SHELL",
+      "purpose": "Browser hook behind the shared Sidebar's draggable edge: pointer and keyboard changes, localStorage and the width CSS variable. Web-only: native apps have no draggable sidebar edge."
+    },
+    "frontend/ui/mountListItemPreview.jsx": {
+      "register": "LIST-CURATION",
+      "purpose": "Web add and recommend preview: mounts the shared ListItemPreview and submits the server form behind it.",
+      "design": {
+        "families": [
+          "group"
+        ],
+        "kind": "composition",
+        "reuse": "RowGroup and GroupedTextRow take the optional name and note under the shared ListItemPreview"
+      }
+    },
+    "frontend/ui/mountListActionsMenu.jsx": {
+      "register": "LISTS",
+      "purpose": "Web list page's More list actions rows: mounts the shared DropdownItem in the server-drawn dropdown and connects edit, cover, sidebar pin and Sync Metadata. Also mounts the windows those rows open: the shared ListForm and CoverEditor, saved through the list routes and the cover API.",
+      "design": {
+        "families": [
+          "selection"
+        ],
+        "kind": "composition",
+        "reuse": "DropdownItem carries every row; no new control"
+      }
     },
     "frontend/ui/mountGlobalSearch.jsx": {
       "register": "SEARCH",
@@ -8810,6 +9087,10 @@
     "frontend/ui/mountDetailSidebarCard.jsx": {
       "register": "OWNERSHIP",
       "purpose": "Browser adapter that renders the shared Details, Streaming, Genres and Studios cards (and the grouped section headings for Your History and Collection) from the page's server-projected data, replacing the server-rendered card in place. The Django wrapper keeps layout ordering, permissions and the no-JS fallback; the adapter mirrors the legacy carousel rule that hides promoted facts and genres."
+    },
+    "frontend/ui/mountWatchEvidence.js": {
+      "register": "HISTORY",
+      "purpose": "Mount WatchEvidence under each video row of the web Activity history sheet from the row's server-projected reason and positions; the server row stays readable without it."
     },
     "frontend/ui/mountProgressPage.jsx": {
       "register": "PROGRESS",

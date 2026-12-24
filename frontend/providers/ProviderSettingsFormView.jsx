@@ -3,29 +3,14 @@ import { StyleSheet, View } from 'react-native';
 import { Button } from '../ui/Button';
 import { Form, useForm } from '../ui/controls/Form';
 import { GroupNote, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
+import { themePalette } from '../ui/themePalette';
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  danger: '#ef4444',
-  success: '#10b981',
-  warning: '#f59e0b',
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'danger', 'success', 'warning',
+], {
   radius: 6,
-};
-
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-};
+});
 
 const defaultLabels = {
   submit: 'Save Changes',
@@ -88,7 +73,7 @@ function fieldRow({ field, formId, values, setValue, colors }) {
     onChangeText={next => setValue(field.name, next)} />;
 }
 
-function SettingsFormBody({ form, title, mode, blocked, copy, colors, buttons, onSubmitError }) {
+function SettingsFormBody({ form, title, mode, blocked, copy, colors, onSubmitError }) {
   const runtime = useForm();
   const fields = form.fields || [];
   const hasHiddenMode = Object.prototype.hasOwnProperty.call(form.hidden || {}, 'mode');
@@ -110,7 +95,7 @@ function SettingsFormBody({ form, title, mode, blocked, copy, colors, buttons, o
     </RowGroup>
     <View style={styles.actions}>
       <Button label={form.submit || copy.submit} width="full" disabled={blocked || runtime.isSubmitting}
-        busy={runtime.isSubmitting} onPress={submit} palette={buttons} />
+        busy={runtime.isSubmitting} onPress={submit} size="base" />
     </View>
     {blocked ? <GroupNote tone="danger" palette={colors}>{form.blockedLabel || copy.blocked}</GroupNote> : null}
   </View>;
@@ -133,13 +118,11 @@ export function ProviderSettingsFormView({
   onConfirm,
   onSubmitError,
   palette = {},
-  buttonPalette = {},
   labels = {},
   title,
   testID,
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const copy = { ...defaultLabels, ...(form.labels || {}), ...labels };
   const [mode, setMode] = useState(() => (
     form.followPreferences ? (preferences?.mode ?? form.hidden?.mode) : form.hidden?.mode
@@ -166,7 +149,7 @@ export function ProviderSettingsFormView({
     testID={testID}
     accessibilityLabel={form.intro}>
     <SettingsFormBody form={form} title={title || form.title} mode={mode} blocked={blocked}
-      copy={copy} colors={colors} buttons={buttons} onSubmitError={onSubmitError} />
+      copy={copy} colors={colors} onSubmitError={onSubmitError} />
   </Form>;
 }
 

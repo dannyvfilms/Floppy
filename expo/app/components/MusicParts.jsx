@@ -327,7 +327,7 @@ export function MusicConfirmation({ open, title, message, onClose, onConfirm, la
     palette={palette} onCancel={onClose} onConfirm={onConfirm} />;
   return renderBrowseSheet({ open, title, onClose, children: <>
     <Text style={{ color: palette.text }}>{message}</Text>
-    <EditorActions label={label} cancelLabel="Cancel" palette={palette} onCancel={onClose} onSubmit={onConfirm} />
+    <EditorActions label={label} cancelLabel="Cancel" onCancel={onClose} onSubmit={onConfirm} />
   </> });
 }
 

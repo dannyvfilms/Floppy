@@ -15,7 +15,6 @@
 {% block content %}
   <div class="alphabet-surface">
   {# Form CSS lives in the content block so boosted navigation keeps it #}
-  {% if form %}{{ form.media.css }}{% endif %}
 
   {% if column_config %}
     {{ column_config|json_script:"media-column-config-data" }}
@@ -39,7 +38,6 @@
         granular: ['season', 'episode'],
       },
     ),
-    showModal: false,
     listInfoOpen: false,
     isOrderEditing: false,
     canEdit: {% if can_edit %}true{% else %}false{% endif %},
@@ -193,7 +191,6 @@
     $watch('isOrderEditing', v => v ? initListSortable(layout) : destroyListSortable());
   "
   @list-count-updated.camel.window="itemsCount = Number($event.detail.count)"
-  @open-list-edit-modal.window="showModal = true"
   @open-list-information.window="listInfoOpen = true">
 
     {% if can_edit %}
@@ -294,7 +291,6 @@
 
 {% block js %}
   {% include "app/components/filter_toolbar_scripts.html" %}
-  {% if form %}{{ form.media.js }}{% endif %}
 
   <script>
     // Rule keys whose Alpine state name matches the persisted smart_filters key

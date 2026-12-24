@@ -50,8 +50,11 @@ src/logs/
 reports/
 wiki/
 node_modules/
-/expo/
+/expo/**
+!/expo/app/data/musicTransportCore.js
 /src/static/expo/
+# Built in the image; a local copy could be stale.
+/src/static/ui/
 .pytest_cache/
 .ruff_cache/
 

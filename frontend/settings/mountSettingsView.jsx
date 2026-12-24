@@ -17,6 +17,7 @@ import { TrustedPeople } from '../ui/WatchTogether';
 import { createWatchTogether } from '../ui/watchTogetherApi';
 import { createWebRequest } from '../ui/webRequest.web';
 import { ProvidersView, ProviderActivityPage } from '../pages/ProvidersView';
+import { themePalette } from '../ui/themePalette';
 
 // Browser adapter for the shared settings page composition. The navigation model
 // (groups, order, labels, URLs and parsed icons) comes from the server, the same
@@ -39,19 +40,13 @@ const PAGES = {
   providerActivity: ProviderActivityPage,
 };
 
-const pagePalette = {
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  border: 'var(--color-surface-border)',
-  accent: 'var(--color-link)',
-  accentStrong: 'var(--color-link)',
+const pagePalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'accent:link',
+  'accentStrong:link',
+], {
   focusStyle: {},
   radius: 8,
-};
+});
 
 // Keep the server-rendered page body in place. React mounts a plain container and
 // the original node is re-parented into it; unmount restores the cloned fallback.
@@ -69,10 +64,26 @@ function rememberScroll(node) {
   const scrolled = [...(node?.querySelectorAll('*') || [])]
     .filter(element => element.scrollLeft || element.scrollTop)
     .map(element => [element, element.scrollLeft, element.scrollTop]);
-  return () => scrolled.forEach(([element, left, top]) => {
-    element.scrollLeft = left;
-    element.scrollTop = top;
-  });
+  return () => {
+    scrolled.forEach(([element, left, top]) => {
+      element.scrollLeft = left;
+      element.scrollTop = top;
+    });
+    // A tab row can scroll to its current tab while this frame is mounting, after
+    // the positions above were read, and the move undoes that too.
+    node?.querySelectorAll('[role="tab"][aria-selected="true"]').forEach(showInRow);
+  };
+}
+
+// Scrolls only the tab's own row, never the page.
+function showInRow(tab) {
+  let row = tab.parentElement;
+  while (row && row.scrollWidth <= row.clientWidth) row = row.parentElement;
+  if (!row) return;
+  const box = tab.getBoundingClientRect();
+  const frame = row.getBoundingClientRect();
+  if (box.left >= frame.left && box.right <= frame.right) return;
+  row.scrollLeft += box.left - frame.left - (row.clientWidth - box.width) / 2;
 }
 
 const webStickyNav = { position: 'sticky', top: 80, maxHeight: 'calc(100vh - 7rem)', overflowY: 'auto', borderRadius: 8 };

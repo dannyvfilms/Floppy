@@ -46,6 +46,11 @@ User = get_user_model()
 
 def _attach_cached_covers(custom_lists):
     """Reuse resolved covers without doing provider lookups during page render."""
+    chosen = [cl for cl in custom_lists if cl.cover_image]
+    for custom_list in chosen:
+        custom_list.cover_cache_key = None
+        custom_list.cached_cover_url = custom_list.cover_image
+    custom_lists = [cl for cl in custom_lists if not cl.cover_image]
     first_item = CustomListItem.objects.filter(custom_list_id=OuterRef("pk")).order_by(
         "date_added", "pk"
     )
@@ -210,7 +215,7 @@ def lists(request):
 
     if search_query:
         custom_lists = custom_lists.filter(
-            Q(name__icontains=search_query) | Q(description__icontains=search_query),
+            Q(name__folded__contains=search_query) | Q(description__folded__contains=search_query),
         )
 
     if selected_media_type != "all":
@@ -338,10 +343,6 @@ def lists(request):
         response["X-Cache-Buster"] = str(cache_buster)
         return response
 
-    create_list_form = CustomListForm(
-        user=request.user,
-        available_tags=available_tags,
-    )
     # Trakt refuses non-HTTPS redirect URIs, so this instance may only be able to
     # connect through the device code flow, which registers the OOB value (#681).
     trakt_redirect_uri = request.build_absolute_uri(reverse("trakt_lists_callback"))
@@ -356,7 +357,7 @@ def lists(request):
         "lists/custom_lists.html",
         {
             "custom_lists": lists_page,
-            "form": create_list_form,
+            "available_tags": available_tags,
             "current_sort": sort_by,
             "current_direction": direction,
             "sort_choices": ListSortChoices.choices,

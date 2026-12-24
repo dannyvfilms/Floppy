@@ -163,6 +163,7 @@ class SetSyncFixtureMixin:
     """One owner, ``5 * UNIT`` changed items and five smart lists of mixed rules."""
 
     UNIT = 20
+    _unseeded_reference = None
 
     @classmethod
     def setUpTestData(cls):
@@ -176,12 +177,20 @@ class SetSyncFixtureMixin:
         CustomListItem.objects.filter(custom_list__in=self.smart_lists).delete()
 
     def _reference(self, seed=None):
-        """Return the memberships the per-item path produces from ``seed``."""
+        """Return the memberships the per-item path produces from ``seed``.
+
+        Unseeded, every test starts from the class's one library, so the slow
+        per-item answer is worked out once and shared.
+        """
         self._reset()
+        if seed is None and self._unseeded_reference:
+            return set(self._unseeded_reference)
         if seed:
             seed()
         _per_item_sync(self.owner, self.items)
         expected = _memberships(self.smart_lists)
+        if seed is None:
+            type(self)._unseeded_reference = frozenset(expected)
         self._reset()
         if seed:
             seed()

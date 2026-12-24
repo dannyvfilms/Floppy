@@ -10,7 +10,7 @@ from unittest import skipIf
 
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
-from django.test import TransactionTestCase
+from django.test import TransactionTestCase, tag
 
 from app.tests.migrations import roll_back
 
@@ -28,6 +28,7 @@ def _item_relation_counts(apps):
     return counts
 
 
+@tag("migration_replay")
 @skipIf(os.environ.get("FLOPPY_TEST_FAST_DB") == "1", "Requires migration replay")
 class FillEmptyItemBucketsMigrationTests(TransactionTestCase):
     """Empty buckets are filled or folded; nothing a user recorded is lost."""

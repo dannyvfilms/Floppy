@@ -35,26 +35,6 @@ export function buildSettingsPalettes() {
       radius: radius.md,
       focusStyle: {},
     },
-    buttonPalette: {
-      primary: {
-        background: palette.accentStrong, pressed: palette.accentStrongPressed,
-        hovered: palette.accentStrongPressed, text: palette.onAccentStrong, border: 'transparent',
-      },
-      surface: {
-        background: palette.surfaceStrong, pressed: palette.surfaceMuted,
-        hovered: palette.surfaceMuted, text: palette.text, border: palette.border,
-      },
-      'danger-solid': {
-        background: palette.danger, pressed: palette.dangerPressed,
-        hovered: palette.dangerPressed, text: palette.onDanger, border: 'transparent',
-      },
-      'ghost-danger': {
-        background: 'transparent', pressed: palette.dangerSoft,
-        hovered: palette.dangerSoft, text: palette.dangerText, border: 'transparent',
-      },
-      radius: radius.sm,
-      focusStyle: {},
-    },
   };
 }
 

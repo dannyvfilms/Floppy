@@ -409,8 +409,10 @@ def detail_section_attrs(user, family, zone, section, visibility_only=False):
 
 
 @register.simple_tag
-def detail_layout_family(media_type):
+def detail_layout_family(media_type, music_detail_kind=""):
     """Map generic media types to their shared detail layout family."""
+    if music_detail_kind == "album":
+        return "music_album"
     if media_type in {"tv", "anime", "season"}:
         return "series"
     if media_type in {"game", "boardgame"}:

@@ -40,10 +40,10 @@ export function Button({
   width,
   size,
   accessibilityLabel,
-  palette,
   icon,
   expanded,
   iconOnly = false,
+  chip = false,
   paddingX,
   ...props
 }) {
@@ -58,13 +58,12 @@ export function Button({
     secondary,
   });
   const content = children ?? label;
-  const classes = iconOnly ? `${className} ui-button-icon-only` : className;
+  const classes = `${className}${iconOnly ? ' ui-button-icon-only' : ''}${chip ? ' ui-button-chip' : ''}`;
   // Pending keeps the resting label (or an explicit pending label) beside a
   // spinner; the accessible name below stays the resting label.
   const shown = busy && typeof pendingLabel === 'string' ? pendingLabel : content;
-  const spinnerColor = ['primary', 'danger-solid', 'danger-deep'].includes(tone) ? '#ffffff' : 'currentColor';
   const body = busy ? <span style={contentRow}>
-    <Spinner size={size === 'sm' ? 12 : 14} color={spinnerColor} />
+    <Spinner size={size === 'sm' ? 12 : 14} color="currentColor" />
     {shown}
   </span> : icon ? <span style={contentRow}>
     <span style={{ display: 'inline-flex', fontSize: '1em' }}><Icon spec={icon} /></span>
@@ -72,23 +71,9 @@ export function Button({
   </span> : shown;
   const onClick = onPress || props.onClick;
   const { onClick: _legacyClick, ...rest } = props;
-  const sharedStyle = shared
-    ? {
-      ...(tone === 'surface' && !iconOnly ? { borderColor: 'var(--color-surface-border)' } : {}),
-      // The button owns its corner (F-SHAPE); a screen's palette only rounds an icon-only control into a circle.
-      ...(iconOnly ? (palette?.radius ? { borderRadius: palette.radius } : {}) : { borderRadius: 'var(--button-radius, 6px)' }),
-      ...(paddingX === undefined ? {} : { paddingInline: paddingX }),
-      // A surface tone object fills the button with its own colour, as on native.
-      ...(tone === 'surface' && palette?.surface?.background
-        ? { background: palette.surface.background, borderColor: palette.surface.border, color: palette.surface.text } : {}),
-      // A palette's own ghost tokens win over the stylesheet's bordered ghost, as they do on native.
-      ...(tone === 'ghost' && palette?.ghost?.border ? { borderColor: palette.ghost.border } : {}),
-      ...(tone === 'ghost' && palette?.ghost?.text ? { color: palette.ghost.text } : {}),
-    }
-    : undefined;
   const common = {
     className: classes,
-    style: sharedStyle,
+    style: paddingX === undefined ? undefined : { paddingInline: paddingX },
     'aria-label': accessibilityLabel || (busy && typeof content === 'string' ? content : undefined),
     'aria-busy': busy || undefined,
     'aria-expanded': expanded,

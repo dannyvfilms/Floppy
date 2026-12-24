@@ -17,26 +17,15 @@ import { actionIcons } from './actionIcons';
 import { normalizeCalendarStatuses, toggleCalendarStatus } from './calendarFilterState';
 import { denseItemSize, textRoles } from './textRoles';
 import { CardRow } from './CardRow';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
+const DEFAULT_PALETTE = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'surfaceHover', 'border', 'surfaceBorder',
+  'text', 'textSecondary', 'textMuted', 'accent', 'accentStrong', 'accentText', 'link', 'danger',
+], {
   surfaceMutedSoft: 'rgba(82, 82, 91, 0.4)',
-  surfaceHover: '#3f3f46',
-  border: '#3f3f46',
-  surfaceBorder: '#454d59',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  link: '#818cf8',
-  danger: '#ef4444',
   overlay: 'rgba(24, 24, 27, 0.78)',
-};
+});
 
 const DEFAULT_LABELS = {
   filters: 'Filters',

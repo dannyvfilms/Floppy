@@ -119,10 +119,14 @@ def _visible_metadata_item(item, viewer, public_list):
 def _metadata_response(request, **lookup):
     """Project one catalog item, adding the viewer's region watch providers."""
     viewer = request.user if request.query_params.get("public_view") != "1" else None
+    library = request.query_params.get("library_media_type")
     rows = filter_item_bucket(
         Item.objects.filter(**lookup), lookup["media_type"],
-        library_media_type=request.query_params.get("library_media_type"),
+        library_media_type=library,
     )
+    # As filter_media does: a show stored only as grouped anime is still this show.
+    if not library and not rows.exists():
+        rows = Item.objects.filter(**lookup)
     item = rows.select_related("floppy_identity").order_by("pk").first()
     if item is None or not _visible_metadata_item(item, viewer, request.query_params.get("public_list")):
         return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
@@ -663,7 +667,7 @@ class ItemCoverView(drf_views.APIView):
         })
 
     @staticmethod
-    def _stored_cover(request, local_covers):
+    def stored_cover(request, local_covers):
         """Store the picked file, base64 image or link; CoverError says what is wrong."""
         upload = request.FILES.get("cover_file")
         link = str(request.data.get("cover_url") or "").strip()
@@ -703,7 +707,7 @@ class ItemCoverView(drf_views.APIView):
         if item is None:
             return Response({"detail": "Item not found in your library."}, status=HTTP.NOT_FOUND)
         try:
-            value = self._stored_cover(request, local_covers)
+            value = self.stored_cover(request, local_covers)
         except local_covers.CoverError as error:
             return Response({"detail": error.message}, status=HTTP.BAD_REQUEST)
         if item.image != value:

@@ -314,8 +314,8 @@ export function mediaCardModelFromRow(row) {
   // full size for Detail.
   const image = item.card_image || item.image || null;
   const square = ['music', 'podcast'].includes(mediaType);
-  const landscape = ['game', 'boardgame', 'video'].includes(mediaType);
-  const shape = square ? 'square' : landscape ? 'landscape' : 'poster';
+  // Mirrors the web library card (media_card_model.card_shape): only videos are landscape.
+  const shape = square ? 'square' : mediaType === 'video' ? 'landscape' : 'poster';
   const score = row?.score == null ? null : Number(row.score);
   const percent = total > 0 && hasProgress ? Math.min(100, Math.max(0, (progress / total) * 100)) : null;
   const metadata = [year, progressLabel].filter(Boolean);

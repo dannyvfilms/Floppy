@@ -37,26 +37,6 @@ export function chunkLines(content) {
   return chunks;
 }
 
-export function statisticsButtonPalette(palette) {
-  return {
-    primary: {
-      background: palette.accentStrong,
-      pressed: palette.accentStrong,
-      hovered: palette.accent,
-      text: palette.accentContrast,
-      border: 'transparent',
-    },
-    surface: {
-      background: palette.surfaceStrong,
-      pressed: palette.surfaceMuted,
-      hovered: palette.surfaceMuted,
-      text: palette.text,
-      border: palette.border,
-    },
-    focusStyle: {},
-  };
-}
-
 function dateTimePalette(palette) {
   return {
     text: palette.text,
@@ -277,7 +257,7 @@ export function StatisticsToolbar({
       palette={palette} fitContent actions={previewActions}
       footer={renderSheet ? undefined : <View style={[styles.actions, styles.previewActions]}>
         {previewActions.map(action => <Button key={action.key} label={action.label}
-          disabled={action.disabled} onPress={action.onPress} palette={statisticsButtonPalette(palette)} />)}
+          disabled={action.disabled} onPress={action.onPress} />)}
       </View>}>
       <View testID='stats-export-preview' style={[styles.previewBody, { borderColor: palette.border }]}>
         {previewChunks.map((chunk, index) => <Text key={index} selectable testID={index ? undefined : 'stats-export-content'}
@@ -300,8 +280,8 @@ export function StatisticsToolbar({
               labels={{ field: labels.endDate, picker: labels.endDate }}
               palette={dateTimePalette(palette)} />
             <View style={styles.actions}>
-              <Button label={labels.cancel} tone='surface' onPress={closeCustom} palette={statisticsButtonPalette(palette)} />
-              <Button label={labels.apply} disabled={!startDate || !endDate} onPress={apply} palette={statisticsButtonPalette(palette)} />
+              <Button label={labels.cancel} tone='surface' onPress={closeCustom} />
+              <Button label={labels.apply} disabled={!startDate || !endDate} onPress={apply} />
             </View>
           </ScrollView>
         </View>

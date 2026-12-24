@@ -3,20 +3,14 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Badge } from './Badge';
 import { Button } from './Button';
 import { MediaCardActionHost } from './MediaCardActionHost';
+import { themePalette } from './themePalette';
 
-const FALLBACK_PALETTE = {
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  success: '#10b981',
-  danger: '#ef4444',
+const FALLBACK_PALETTE = themePalette([
+  'surface', 'surfaceStrong', 'border', 'text', 'textSecondary', 'textMuted', 'accent', 'accentStrong',
+  'success', 'danger',
+], {
   backdrop: 'rgba(0, 0, 0, 0.6)',
-};
+});
 
 const defaultLabels = {
   title: 'Members & visibility',

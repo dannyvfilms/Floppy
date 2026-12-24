@@ -4,33 +4,15 @@ import { Button } from '../ui/Button';
 import { Chip } from '../settings/Chip';
 import { isLightTheme, toneText } from '../settings/statusTones';
 import { GroupBody, GroupNote, GroupedSelectRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
+import { themePalette } from '../ui/themePalette';
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  success: '#10b981',
-  warning: '#f59e0b',
-  danger: '#ef4444',
-  badgeBorder: '#52525b',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'success', 'warning', 'danger', 'badgeBorder', 'badgeBackground', 'badgeText',
+  'badgeHover',
+], {
   radius: 6,
-};
-
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-};
+});
 
 const defaultLabels = {
   connect: 'Connect',
@@ -86,21 +68,10 @@ export function AccountSettings({
   onFollowUp,
   formContent,
   palette = {},
-  buttonPalette = {},
 }) {
   // Judged on the palette the app passed in: the dark defaults would hide a light theme that omits a colour.
   const light = isLightTheme(palette, useColorScheme());
   const colors = { ...defaultPalette, ...palette, isLight: light };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
-  // On a light card the shared surface button is the same grey as the card and vanishes, so Edit gets the page colour and a border.
-  const editButtons = light ? {
-    ...buttons,
-    surface: {
-      background: (palette.background || '#ffffff'), pressed: palette.surfaceStrong || '#e4e4e7',
-      hovered: palette.surface || '#f4f4f5', text: palette.text || '#18181b',
-      border: palette.border || '#a1a1aa',
-    },
-  } : buttons;
   const labels = { ...defaultLabels, ...(model.labels || {}) };
   const [values, setValues] = useState({});
   const [editing, setEditing] = useState(false);
@@ -194,13 +165,13 @@ export function AccountSettings({
         <View style={styles.instanceActions}>
           {instance.editable && canConnect ? <View style={styles.instanceAction}>
             <Button label={labels.editInstance} tone="surface" size="sm" width="full"
-              disabled={Boolean(pending)} onPress={() => startEdit(instance)} palette={editButtons} />
+              disabled={Boolean(pending)} onPress={() => startEdit(instance)} />
           </View> : null}
           <View style={instance.editable && canConnect ? styles.instanceAction : undefined}>
             <Button label={pending === `disconnect-${instance.id}` ? labels.disconnecting : labels.disconnect}
               tone="danger-solid" size="sm" width={instance.editable && canConnect ? 'full' : 'auto'}
               busy={pending === `disconnect-${instance.id}`} disabled={Boolean(pending)}
-              onPress={() => disconnect(instance.id)} palette={buttons} />
+              onPress={() => disconnect(instance.id)} />
           </View>
         </View>
       </GroupBody>)}
@@ -213,23 +184,23 @@ export function AccountSettings({
     </RowGroup> : null}
     {showForm ? <View style={styles.actions}>
       <Button label={pending === 'connect' ? labels.saving : (editingId ? labels.saveConnection : (model.submitLabel || (editing || model.saved ? labels.reconnect : labels.connect)))}
-        busy={pending === 'connect'} width="full" disabled={Boolean(pending)} onPress={submit} palette={buttons} />
+        busy={pending === 'connect'} width="full" disabled={Boolean(pending)} onPress={submit} size="base" />
       {editing || editingId ? <Button label={labels.cancel} tone="surface" width="full" disabled={Boolean(pending)}
-        onPress={cancelEdit} palette={editButtons} /> : null}
+        onPress={cancelEdit} size="base" /> : null}
     </View> : null}
     {!showForm && !hasInstances && model.editable && canConnect ? <View style={styles.actions}>
-      <Button label={labels.edit} tone="surface" width="full" onPress={() => setEditing(true)} palette={editButtons} />
+      <Button label={labels.edit} tone="surface" width="full" onPress={() => setEditing(true)} size="base" />
     </View> : null}
     {model.saved && !hasInstances ? <View style={styles.actions}>
       <Button label={pending === 'disconnect' ? labels.disconnecting : labels.disconnect} tone="danger-solid"
         busy={pending === 'disconnect'} width="full" disabled={Boolean(pending)}
-        onPress={() => disconnect()} palette={buttons} />
+        onPress={() => disconnect()} size="base" />
     </View> : null}
     {notice ? <GroupNote tone="success" palette={colors}>{notice}</GroupNote> : null}
     {error ? <GroupNote tone="danger" palette={colors}>{error}</GroupNote> : null}
     {model.followUp ? <>
       <RowGroup title={model.followUp.title} palette={colors} note={model.followUp.description} />
-      <Button label={model.followUp.label} width="full" onPress={() => onFollowUp?.(model.followUp)} palette={buttons} />
+      <Button label={model.followUp.label} width="full" onPress={() => onFollowUp?.(model.followUp)} size="base" />
     </> : null}
   </View>;
 }
