@@ -27,7 +27,7 @@
         <div class="space-y-4 mb-6">
           <div x-data="{ showRepeats: false }">
             <button @click="showRepeats = !showRepeats"
-                    class="group flex items-center justify-center w-full px-3 py-2 text-sm text-[var(--color-text)] bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] transition-all duration-200 rounded-lg tracking-wide cursor-pointer">
+                    class="group flex items-center justify-center w-full px-3 py-2 text-sm text-[var(--color-text)] bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] transition-all duration-200 ui-corner tracking-wide cursor-pointer">
               <div class="lucide lucide-chevron-down w-4 h-4 mr-2 transition-transform"
                    :class="{ 'rotate-180': showRepeats }">{% include "app/icons/chevron-down.svg" with classes="w-full h-full" %}</div>
               {% if media_type == MediaTypes.GAME.value or media_type == MediaTypes.BOARDGAME.value %}{% translate "Show Sessions" %}{% else %}{% translate "Show Repeats" %}{% endif %} ({{ user_medias|length|add:"-1" }})
@@ -83,7 +83,7 @@
                           {% blocktranslate trimmed with value_1=user_media.completed_episode_count %}Progress: {{ value_1 }}{% endblocktranslate %}{% if media.max_progress %} / {{ media.max_progress }}{% endif %}
                         {% else %}
                           {% blocktranslate trimmed with value_1=user_media.formatted_progress %}Progress: {{ value_1 }}{% endblocktranslate %}
-                          {% if media.media_type != MediaTypes.GAME.value and not user_media.progress_is_percentage and user_media.progress_unit != 'minutes' %}
+                          {% if media.media_type != MediaTypes.GAME.value and not user_media.progress_is_percentage and user_media.progress_unit != 'minutes' and user_media.progress_unit != 'seconds' %}
                             {% with progress_unit=media_type|long_unit|lower %}{% if user_media.progress == 1 %}{% translate progress_unit context "progress unit" %}{% else %}{% with progress_unit_plural=progress_unit|add:"s" %}{% translate progress_unit_plural context "progress unit" %}{% endwith %}{% endif %}{% endwith %}
                           {% endif %}
                         {% endif %}
@@ -237,6 +237,12 @@
       </div>
       </div>
 
+      {% if personal_media %}
+        <div {% detail_section_attrs user detail_family "sidebar" "personal_media" %} class="mt-6 mb-6">
+          {% include "app/components/personal_media_section.html" with in_sidebar=True %}
+        </div>
+      {% endif %}
+
       {% if media.genres %}
         <div {% detail_section_attrs user detail_family "sidebar" "genres" %}
              class="detail-sidebar-genres{% if not public_view|default:False %} detail-sidebar-genres--in-tooltip{% endif %}">
@@ -275,6 +281,42 @@
         </div>
       {% endif %}
 
+      {% if franchises_linked or collections_linked %}
+        <div {% detail_section_attrs user detail_family "sidebar" "game_groups" %}
+             class="detail-sidebar-game-groups">
+        {% detail_sidebar_props "game_groups" as game_groups_props %}{{ game_groups_props|json_script:"detail-sidebar-game-groups-props" }}
+        <div data-detail-sidebar-card-root data-props-id="detail-sidebar-game-groups-props">
+        {% translate "Unknown" as unknown_group_label %}
+        {% if franchises_linked %}
+          <h2 class="text-xl font-bold mb-4 mt-6">{% translate "Franchises" %}</h2>
+          <div class="bg-[var(--color-surface)] p-4 rounded-lg text-center md:text-start mb-4">
+            <div class="flex flex-col gap-1">
+              {% for group in franchises_linked %}
+                <a href="{{ group.href }}"
+                   class="text-sm text-[var(--color-text-secondary)] hover:text-indigo-500 transition-colors duration-200">
+                  {{ group.name|default:unknown_group_label }}
+                </a>
+              {% endfor %}
+            </div>
+          </div>
+        {% endif %}
+        {% if collections_linked %}
+          <h2 class="text-xl font-bold mb-4 mt-6">{% translate "Series" %}</h2>
+          <div class="bg-[var(--color-surface)] p-4 rounded-lg text-center md:text-start">
+            <div class="flex flex-col gap-1">
+              {% for group in collections_linked %}
+                <a href="{{ group.href }}"
+                   class="text-sm text-[var(--color-text-secondary)] hover:text-indigo-500 transition-colors duration-200">
+                  {{ group.name|default:unknown_group_label }}
+                </a>
+              {% endfor %}
+            </div>
+          </div>
+        {% endif %}
+        </div>
+        </div>
+      {% endif %}
+
       {# Collection #}
       {% if not public_view and media_type != MediaTypes.PODCAST.value %}
         <div {% detail_section_attrs user detail_family "sidebar" "collection" %}>
@@ -282,7 +324,7 @@
           {% translate "Collection" as collection_title %}{% detail_sidebar_props "heading" collection_title as collection_heading %}{{ collection_heading|json_script:"detail-sidebar-collection-heading" }}
           <div data-detail-sidebar-card-root data-props-id="detail-sidebar-collection-heading"><h2 class="text-xl font-bold">{{ collection_title }}</h2></div>
           <div x-data="{ collectionOpen: false }">
-            <button class="p-2 text-white rounded-md bg-indigo-600 hover:bg-indigo-700 transition-colors cursor-pointer"
+            <button class="p-2 text-white ui-corner bg-indigo-600 hover:bg-indigo-700 transition-colors cursor-pointer"
                     hx-get="{% media_view_url 'collection_modal' media %}"
                     hx-vals='{"return_url": "{{ detail_return_url|urlencode }}", "season_number": "{{ media.season_number|default:'' }}", "episode_number": "{{ media.episode_number|default:'' }}"}'
                     hx-target="#{% component_id 'collection' media %}"
@@ -412,14 +454,32 @@
                  open: localStorage.getItem('detail-episodes-open') !== 'false'
                }"
                x-init="Alpine.store('epLayout', localStorage.getItem('ep-layout') || 'grid'); $watch('open', v => localStorage.setItem('detail-episodes-open', v))">
-            <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center justify-between mb-4 gap-3 flex-wrap">
               <h2 class="text-xl font-bold">{% if media_type == MediaTypes.COMIC.value %}{% translate "Issues" %}{% else %}{% translate "Episodes" %}{% endif %}</h2>
               <div class="flex items-center gap-1">
+                {% if episode_sort_options %}
+                  <form method="get" action="" class="flex items-center gap-2 mr-2 flex-wrap">
+                    <label class="text-sm text-[var(--color-text-muted)]" for="episode-sort">{% translate "Sort" %}</label>
+                    <select id="episode-sort" name="episode_sort"
+                            class="rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-2 py-1.5 text-sm"
+                            onchange="this.form.episode_direction.value = this.selectedOptions[0].dataset.direction || 'asc'">
+                      {% for option in episode_sort_options %}
+                        <option value="{{ option.value }}" data-direction="{{ option.direction }}"{% if option.value == episode_sort %} selected{% endif %}>{{ option.label }}</option>
+                      {% endfor %}
+                    </select>
+                    <select name="episode_direction" aria-label="{% translate "Direction" %}"
+                            class="rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-2 py-1.5 text-sm">
+                      <option value="asc"{% if episode_direction == "asc" %} selected{% endif %}>{% translate "Ascending" %}</option>
+                      <option value="desc"{% if episode_direction == "desc" %} selected{% endif %}>{% translate "Descending" %}</option>
+                    </select>
+                    <button type="submit" class="px-3 py-1.5 ui-corner bg-[var(--color-surface-muted)] hover:bg-[var(--color-border)] text-sm">{% translate "Apply" %}</button>
+                  </form>
+                {% endif %}
                 {% if media_type != MediaTypes.PODCAST.value %}
                   <button @click="setLayout('grid')"
                           data-children-layout="grid"
                           :class="epLayout === 'grid' ? 'bg-indigo-600 text-white' : 'bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'"
-                          class="p-1.5 rounded transition-colors cursor-pointer"
+                          class="p-1.5 ui-corner transition-colors cursor-pointer"
                           title="{% translate "Card view" %}"
                           aria-label="{% translate "Card view" %}">
                     <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -429,7 +489,7 @@
                   <button @click="setLayout('list')"
                           data-children-layout="list"
                           :class="epLayout === 'list' ? 'bg-indigo-600 text-white' : 'bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'"
-                          class="p-1.5 rounded transition-colors cursor-pointer"
+                          class="p-1.5 ui-corner transition-colors cursor-pointer"
                           title="{% translate "List view" %}"
                           aria-label="{% translate "List view" %}">
                     <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -438,7 +498,7 @@
                   </button>
                 {% endif %}
                 <button type="button"
-                        class="flex items-center justify-center p-1 rounded text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)] transition-colors cursor-pointer ml-1"
+                        class="flex items-center justify-center p-1 ui-corner text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)] transition-colors cursor-pointer ml-1"
                         @click="open = !open"
                         :aria-expanded="open.toString()"
                         aria-label="{% translate "Toggle section" %}">
@@ -485,7 +545,7 @@
                          hx-select="#episodes-batch > *"
                          hx-target="closest [data-episode-load-more]"
                          hx-swap="outerHTML"
-                         class="inline-flex items-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 py-3 text-sm font-medium text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)]">
+                         class="inline-flex items-center ui-corner border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 py-3 text-sm font-medium text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)]">
                         {% blocktranslate trimmed with value_1=episode_load_more.label %}Show {{ value_1 }}{% endblocktranslate %}
                       </a>
                     </div>
@@ -508,7 +568,7 @@
             <div class="flex items-center justify-between mb-4">
               <h2 class="text-xl font-bold">{% translate "Episodes" %}</h2>
               <button type="button"
-                      class="flex items-center justify-center p-1 rounded text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)] transition-colors cursor-pointer"
+                      class="flex items-center justify-center p-1 ui-corner text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)] transition-colors cursor-pointer"
                       @click="open = !open"
                       :aria-expanded="open.toString()"
                       aria-label="{% translate "Toggle section" %}">
@@ -559,19 +619,14 @@
           </section>
         {% endif %}
 
-        {% if media.related.recommendations %}
+        {% if recommendations_row.total %}
           <section class="mb-3" {% detail_section_attrs user detail_family "content" "recommendations" %}>
-            {% include "app/components/_scrollable_row.html" with row=recommendations_row grid_template="app/components/home_grid.html" collapse_key="detail-recommendations-open" rails_mount=True %}
+            {% include "app/components/_scrollable_row.html" with row=recommendations_row alternate_row=recommendations_alternate_row grid_template="app/components/home_grid.html" collapse_key="detail-recommendations-open" rails_mount=True %}
           </section>
         {% endif %}
 
-        {% if media.related.trakt_recommendations %}
-          <section class="mb-3" {% detail_section_attrs user detail_family "content" "recommendations" %}>
-            {% include "app/components/_scrollable_row.html" with row=trakt_recommendations_row grid_template="app/components/home_grid.html" collapse_key="detail-trakt-recommendations-open" rails_mount=True %}
-          </section>
-        {% endif %}
-
-        {% if media_type == MediaTypes.GAME.value %}
+        {# VNDB gives one estimate, shown as Length in Details; nothing fills this section for it. #}
+        {% if media_type == MediaTypes.GAME.value and media.source != "vndb" %}
           <div {% detail_section_attrs user detail_family "content" "game_lengths" %}>
             {% people_extras "time" %}
               {% include "app/components/game_lengths_section.html" %}
@@ -609,15 +664,35 @@
       <div class="w-full md:w-3/4"
            style="display: flex; flex-direction: column;">
         <div class="w-full" {% detail_section_attrs user detail_family "content" "episodes" %}>
-          <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center justify-between mb-4 gap-3 flex-wrap">
             <h2 class="text-xl font-bold">{% translate "Episodes" %}</h2>
+            <div class="flex items-center gap-2 flex-wrap">
+              {% if episode_sort_options %}
+                <form method="get" action="" class="flex items-center gap-2 flex-wrap">
+                  <label class="text-sm text-[var(--color-text-muted)]" for="podcast-episode-sort">{% translate "Sort" %}</label>
+                  <select id="podcast-episode-sort" name="episode_sort"
+                          class="rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-2 py-1.5 text-sm"
+                          onchange="this.form.episode_direction.value = this.selectedOptions[0].dataset.direction || 'asc'">
+                    {% for option in episode_sort_options %}
+                      <option value="{{ option.value }}" data-direction="{{ option.direction }}"{% if option.value == episode_sort %} selected{% endif %}>{{ option.label }}</option>
+                    {% endfor %}
+                  </select>
+                  <select name="episode_direction" aria-label="{% translate "Direction" %}"
+                          class="rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-2 py-1.5 text-sm">
+                    <option value="asc"{% if episode_direction == "asc" %} selected{% endif %}>{% translate "Ascending" %}</option>
+                    <option value="desc"{% if episode_direction == "desc" %} selected{% endif %}>{% translate "Descending" %}</option>
+                  </select>
+                  <button type="submit" class="px-3 py-1.5 ui-corner bg-[var(--color-surface-muted)] hover:bg-[var(--color-border)] text-sm">{% translate "Apply" %}</button>
+                </form>
+              {% endif %}
             {% if episode_manager_props %}
               <div data-podcast-episode-manager-root data-props-id="podcast-episode-manager-props">
-                <a class="px-3 py-1.5 rounded-md bg-indigo-600 text-white text-sm hover:bg-indigo-700 transition-colors"
+                <a class="px-3 py-1.5 ui-corner bg-indigo-600 text-white text-sm hover:bg-indigo-700 transition-colors"
                    href="{% url 'podcast_episodes_manage' podcast_show.id %}">{% translate "Manage episodes" %}</a>
               </div>
               {{ episode_manager_props|json_script:"podcast-episode-manager-props" }}
             {% endif %}
+            </div>
           </div>
           <div id="episodes-list">
             {% include "app/components/podcast_episode_list.html" with episodes=paginated_episodes|default:episodes user=user show=podcast_show IMG_NONE=IMG_NONE TRACK_TIME=TRACK_TIME has_more=has_more|default:has_more_episodes|default:False next_page=next_page|default:2 show_id=show_id request=request csrf_token=csrf_token only %}

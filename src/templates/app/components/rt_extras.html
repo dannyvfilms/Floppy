@@ -6,7 +6,7 @@
 {# row's #detail-score-rt slot and the chip joins the links popup's "External #}
 {# links" section. An unresolved match leaves both slots empty. #}
 {% if rt_scores.tomatometer or rt_scores.popcornmeter %}
-  <span id="detail-score-rt" hx-swap-oob="true" class="contents">
+  <span id="detail-score-rt"{% if not inline %} hx-swap-oob="true"{% endif %} class="contents">
     {% if rt_scores.tomatometer %}
       <a href="{{ rt_scores.url }}"
          target="_blank"

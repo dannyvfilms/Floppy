@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 
 from django.core.cache import cache
 from django.db import transaction
-from django.db.models import Count, Exists, OuterRef, Q
+from django.db.models import Count, Q
 from django.http import Http404, HttpRequest, QueryDict
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -23,6 +23,7 @@ from app import bulk_action_views
 from app.collection_views import (
     _SEASON_OR_SHOW_MEDIA_TYPES,
     _expand_collection_entry_to_episodes,
+    uncollected_items,
 )
 from app.filter_bar import title_filter_modes
 from app.library_query import LibraryQueryExecutor
@@ -44,19 +45,14 @@ from app.media_list_views import (
 from app.models import (
     BasicMedia,
     CollectionEntry,
-    Game,
     Item,
     ItemTag,
     MediaTypes,
-    Sources,
     Tag,
     Video,
-    VideoGameLink,
 )
-from app.services.youtube_game_watch import (
-    cached_watched_for_games,
-    invalidate_watch_summaries,
-)
+from app.services import video_game_associations
+from app.services.youtube_game_watch import cached_watched_for_games
 from lists import views_list_actions
 from users.models import SavedView
 
@@ -89,6 +85,7 @@ class LibraryFilterOptionsSerializer(serializers.Serializer):
     countries = serializers.ListField(child=serializers.DictField())
     platforms = serializers.ListField(child=serializers.DictField())
     formats = serializers.ListField(child=serializers.DictField())
+    video_formats = serializers.ListField(child=serializers.DictField())
     authors = serializers.ListField(child=serializers.DictField())
     providers = serializers.ListField(child=serializers.DictField())
     media_statuses = serializers.ListField(child=serializers.DictField())
@@ -97,6 +94,7 @@ class LibraryFilterOptionsSerializer(serializers.Serializer):
     show_countries = serializers.BooleanField()
     show_platforms = serializers.BooleanField()
     show_formats = serializers.BooleanField()
+    show_video_formats = serializers.BooleanField()
     show_authors = serializers.BooleanField()
     author_is_channel = serializers.BooleanField()
     title_modes = serializers.ListField(child=serializers.DictField())
@@ -144,6 +142,7 @@ class BulkVideoGameOptionSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     title = serializers.CharField()
     source = serializers.CharField()
+    media_id = serializers.CharField()
     year = serializers.IntegerField(allow_null=True)
     watch_time_label = serializers.CharField(help_text="The caller's currently recorded video watch time.")
 
@@ -154,6 +153,7 @@ class BulkResultSerializer(serializers.Serializer):
     success = serializers.BooleanField()
     message = serializers.CharField(required=False)
     updated = serializers.IntegerField(required=False)
+    deleted = serializers.IntegerField(required=False)
     created = serializers.IntegerField(required=False)
     added = serializers.IntegerField(required=False)
     already_present = serializers.IntegerField(required=False)
@@ -212,6 +212,7 @@ class LibraryFilterOptionsView(drf_views.APIView):
             progress="all",
             author="",
             format="",
+            video_format="",
             provider="",
             platforms=() if media_type == MediaTypes.GAME.value else filters.platforms,
             tags=(),
@@ -281,6 +282,7 @@ class LibraryFilterOptionsView(drf_views.APIView):
             "countries": data["countries"],
             "platforms": data["platforms"],
             "formats": data["formats"],
+            "video_formats": data.get("video_formats", []),
             "authors": data["authors"],
             "providers": providers if has_providers else [],
             "media_statuses": data["media_statuses"],
@@ -289,6 +291,7 @@ class LibraryFilterOptionsView(drf_views.APIView):
             "show_countries": media_type in TEXT_FILTER_TYPES,
             "show_platforms": media_type == MediaTypes.GAME.value,
             "show_formats": media_type in AUTHOR_MEDIA_TYPES,
+            "show_video_formats": media_type == MediaTypes.VIDEO.value,
             "show_authors": media_type in AUTHOR_FILTER_MEDIA_TYPES,
             "author_is_channel": media_type == MediaTypes.VIDEO.value,
             "title_modes": title_filter_modes() if media_type == MediaTypes.VIDEO.value else [],
@@ -321,11 +324,16 @@ class LibraryItemIdsView(drf_views.APIView):
                 {"detail": f"Invalid {exc.parameter}: {exc.message}"},
                 status=HTTP.BAD_REQUEST,
             )
+        if filters.separate_entries:
+            from app.media_list_entry_grouping import preference_field
+
+            if not preference_field(media_type):
+                return Response({"detail": "This media type does not support separate entries"}, status=HTTP.BAD_REQUEST)
         engine = LibraryQueryExecutor(
             request.user,
             from_media_list_filters(filters, media_list_media_types(filters, media_type)),
         )
-        return Response({"item_ids": sorted(engine.ids())}, status=HTTP.OK)
+        return Response({"item_ids": engine.bulk_item_ids(separate=filters.separate_entries)}, status=HTTP.OK)
 
 
 def _call_web_view(view, request, data, *args):
@@ -394,16 +402,30 @@ class LibraryBulkStatusView(_BulkView):
         )
 
 
+class LibraryBulkDeleteView(_BulkView):
+    """Delete the caller's trackers for the selected items."""
+
+    @extend_schema(
+        operation_id="bulkLibraryDelete",
+        request=BulkItemsSerializer,
+        responses={200: BulkResultSerializer},
+    )
+    def post(self, request):
+        """Remove the selected items from the caller's library."""
+        data = self.validated(request)
+        form = {"item_ids": _ids_field(data)}
+        return _bulk_response(
+            *_call_web_view(bulk_action_views.bulk_delete, request, form),
+        )
+
+
 class LibraryBulkVideoGameView(_BulkView):
     """Search known games or assign one to the caller's selected videos."""
 
     request_serializer = BulkVideoGameRequestSerializer
 
     def _games(self, user):
-        tracked = Game.objects.filter(user=user, item_id=OuterRef("pk"))
-        return Item.objects.filter(media_type=MediaTypes.GAME.value).filter(
-            ~Q(source=Sources.MANUAL.value) | Q(Exists(tracked)),
-        )
+        return video_game_associations.visible_games(user)
 
     @extend_schema(
         operation_id="searchBulkVideoGames",
@@ -428,6 +450,7 @@ class LibraryBulkVideoGameView(_BulkView):
                     "id": game.pk,
                     "title": game.title,
                     "source": game.source,
+                    "media_id": game.media_id,
                     "year": game.release_datetime.year if game.release_datetime else None,
                     "watch_time_label": watch[game.pk]["hours_label"] if watch[game.pk] else "0m",
                 }
@@ -451,17 +474,12 @@ class LibraryBulkVideoGameView(_BulkView):
                 return Response({"detail": "Game not found."}, status=HTTP.NOT_FOUND)
             videos = list(Video.objects.select_for_update().filter(
                 user=request.user, item_id__in=item_ids,
-            ).order_by("pk").values_list("pk", flat=True))
+            ).order_by("pk"))
             if len(videos) != len(item_ids):
                 return Response(
                     {"detail": "Select only videos in your library."}, status=HTTP.BAD_REQUEST,
                 )
-            VideoGameLink.objects.bulk_create(
-                [VideoGameLink(video_id=video_id, game_item=game) for video_id in videos],
-                update_conflicts=True, update_fields=["game_item"], unique_fields=["video"],
-            )
-            # Bulk upserts skip the single-link cache invalidation signal.
-            invalidate_watch_summaries(request.user.pk)
+            video_game_associations.set_video_games(videos, game)
         return Response({"success": True, "updated": len(videos)})
 
 
@@ -521,17 +539,16 @@ class LibraryBulkCollectionView(drf_views.APIView):
             return Response({"detail": f"Select up to {MAX_BULK_COLLECTION_ITEMS} item ids."}, status=HTTP.BAD_REQUEST)
 
         ids = [int(value) for value in item_ids]
-        items_by_id = Item.objects.in_bulk(ids)
+        items_by_id = Item.objects.select_related("floppy_identity").in_bulk(ids)
         ordinary_items = [
             item for item_id, item in items_by_id.items()
             if item_id in ids and item.media_type not in _SEASON_OR_SHOW_MEDIA_TYPES
         ]
         result = {"created": 0, "already_present": 0, "skipped": len(ids) - len(items_by_id)}
-        existing_ids = set(CollectionEntry.objects.filter(
-            user=request.user, item_id__in=[item.id for item in ordinary_items],
-        ).values_list("item_id", flat=True))
-        to_create = [CollectionEntry(user=request.user, item=item)
-            for item in ordinary_items if item.id not in existing_ids]
+        to_create = [
+            CollectionEntry(user=request.user, item=item)
+            for item in uncollected_items(request.user, ordinary_items)
+        ]
         if to_create:
             CollectionEntry.objects.bulk_create(to_create)
         result["created"] += len(to_create)

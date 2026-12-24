@@ -15,6 +15,7 @@ from django.utils import timezone
 from app.log_safety import redact_secrets
 from app.models import TV, Episode, Item, Movie, Season, Status
 from app.services.episode_scores import rate_episode
+from app.services.floppy_identity import set_relationship
 from integrations import pending_auth
 from integrations.imports.helpers import decrypt, encrypt
 from integrations.models import (
@@ -31,6 +32,7 @@ from integrations.state.identity import activate_binding, get_or_create_binding
 from integrations.state.ratings import rating_edit
 from integrations.tasks._ratings import _latest_rating, export_tmdb_ratings
 from integrations.tmdb_api import TMDbAuthError, TMDbClient
+from lists.models import CustomList, CustomListItem
 
 
 class RatingSyncTestCase(TestCase):
@@ -202,6 +204,46 @@ class DirectRatingTests(RatingSyncTestCase):
         )
         self.assertEqual(response.status_code, 200, response.content[:300])
         self.assertEqual(OutboundStateDelivery.objects.get().rating, Decimal("6.3"))
+
+    def test_linked_list_season_rating_records_edits_for_the_exact_tracker(self):
+        season, _ = self.episode_fixture()
+        listed = Item.objects.create(
+            source="tvdb",
+            media_type="season",
+            media_id="200",
+            season_number=2,
+        )
+        custom_list = CustomList.objects.create(owner=self.user, name="Series")
+        CustomListItem.objects.create(custom_list=custom_list, item=listed)
+        set_relationship(
+            self.user, listed.floppy_identity, season.item.floppy_identity, "link"
+        )
+        headers = {"HTTP_X_API_KEY": self.user.token}
+        response = self.client.get(
+            reverse("api_list_detail", args=[custom_list.pk]), **headers
+        )
+        self.assertEqual(response.status_code, 200)
+        (row,) = response.json()["items"]["results"]
+
+        for rating in (7.5, 7.5, None):
+            body = {"score": rating}
+            response = self.client.patch(
+                row["tracking_address"],
+                body,
+                content_type="application/json",
+                **headers,
+            )
+            self.assertEqual(response.status_code, 200, response.content)
+            season.refresh_from_db()
+            self.assertEqual(season.score, rating)
+            self.assertEqual(RatingSyncEdit.objects.get(item=season.item).score, rating)
+
+        first, last = OutboundStateDelivery.objects.order_by("pk")
+        self.assertEqual(
+            (first.item_id, first.rating, first.status),
+            (season.item_id, Decimal("7.5"), "superseded"),
+        )
+        self.assertEqual((last.item_id, last.rating), (season.item_id, None))
 
     def test_repeated_api_decimal_score_is_not_a_fresh_rating(self):
         url = reverse("api_media_detail", args=["movie", "tmdb", "550"])

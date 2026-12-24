@@ -1,6 +1,6 @@
 import { Modal } from './Modal';
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ArtworkImage } from './ArtworkImage';
 import { CardScrim } from './CardScrim';
 import { Icon } from './Icon';
@@ -10,24 +10,18 @@ import { shouldRevealMediaCardActions, shouldShowMediaCardCorner, shouldShowMedi
 import { actionIcons } from './actionIcons';
 import { getCardMenu } from './cardMenuHost';
 import { buildCardMenu } from './cardMenu';
+import { themePalette } from './themePalette';
 
 const ASPECT = { poster: 2 / 3, square: 1, landscape: 16 / 9 };
-const DEFAULT_PALETTE = {
-  card: '#27272a',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  border: '#3f3f46',
-  link: '#818cf8',
-  star: '#facc15',
+const DEFAULT_PALETTE = themePalette([
+  'card', 'text', 'textSecondary', 'textMuted', 'border', 'link', 'star', 'placeholder', 'overlay',
+], {
   chipBackground: 'rgba(24, 24, 27, 0.92)',
   chipText: '#ffffff',
-  placeholder: '#3f3f46',
   progressTrack: 'rgba(24, 24, 27, 0.6)',
   progressFill: '#6366f1',
   progressPaused: 'rgba(99, 102, 241, 0.4)',
   actionText: '#ffffff',
-  overlay: 'rgba(0, 0, 0, 0.5)',
   reorder: 'rgba(79, 70, 229, 0.95)',
   actionTones: {
     indigo: '#4f46e5',
@@ -48,7 +42,7 @@ const DEFAULT_PALETTE = {
     Dropped: '#ef4444',
   },
   rating: { lit: '#facc15', unlit: '#52525b', muted: '#a1a1aa', focusStyle: {} },
-};
+});
 
 export function resolvePalette(palette) {
   return {
@@ -66,13 +60,18 @@ function Star({ size = 12, color }) {
 
 function Artwork({ model, palette, selection, onPress, onLongPress }) {
   const image = model.image || {};
+  const squareFill = model.mediaType === 'podcast' && model.shape === 'poster' && image.src;
   const aspectRatio = Number(model.aspectRatio) || ASPECT[model.shape] || ASPECT.poster;
   const frame = <View style={[styles.artworkFrame, { aspectRatio }]}
     accessible={!onPress} accessibilityLabel={onPress ? undefined : model.title}>
+    {squareFill ? <Image source={{ uri: image.src }} resizeMode="cover" blurRadius={40}
+      accessible={false} style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.4 }] }]} /> : null}
     <ArtworkImage src={image.src} fallback={image.fallback} title={model.title}
       source={image.source} variant="media-card" loading="lazy" decoding="sync"
       fallbackOnSmall={Boolean(model.video)} stale={Boolean(image.stale)}
-      style={StyleSheet.absoluteFill} palette={palette}>
+      resizeMode={squareFill ? 'contain' : 'cover'}
+      missingFit={model.video ? 'contain' : 'cover'}
+      style={StyleSheet.absoluteFill} palette={squareFill ? { ...palette, placeholder: 'transparent' } : palette}>
       {selection?.active ? <Pressable accessibilityRole="checkbox"
         accessibilityLabel={selection.label || model.title}
         accessibilityState={{ checked: !!selection.selected }}
@@ -132,26 +131,29 @@ function StatusChip({ chip, palette, labels }) {
         : <Text style={[styles.chipGlyph, { color }]}>•</Text>}
   </View>;
 }
-
 const CORNERS = { 'top-left': 'topLeft', 'top-right': 'topRight', 'bottom-left': 'bottomLeft', 'bottom-right': 'bottomRight' };
 
 // `chip.position` places any chip in a corner; `chip.icon` draws an icon beside or instead of its
 // text; `chip.action` makes it a button that runs that action (a watch toggle, for instance).
-function CornerChip({ chip, palette, labels, onOpenLink, onAction, compact }) {
-  const local = chip.kind === 'local-only' || chip.kind === 'collected';
-  const position = styles[CORNERS[chip.position]] || (chip.kind === 'local-only'
+function cornerPosition(chip) {
+  return styles[CORNERS[chip.position]] || (chip.kind === 'local-only'
     ? styles.bottomLeft
     : chip.kind === 'runtime' || chip.kind === 'collected' ? styles.bottomRight : styles.topRight);
+}
+
+export function CornerChip({ chip, palette, labels, onOpenLink, onAction, compact, overlay = false }) {
+  const local = chip.kind === 'local-only' || chip.kind === 'collected';
+  const position = cornerPosition(chip);
   const text = chip.kind === 'next-episode'
     ? `› ${compact ? (chip.compactText || labels.nextEpisodeCompact || 'Next') : chip.text}`
     : chip.kind === 'queue' ? `${chip.text} ›` : chip.text;
   const label = chip.kind === 'next-episode' ? labels.nextEpisode : chip.title || chip.text;
-  const appearance = [styles.cornerChip, position, chip.icon && styles.cornerChipRow, local ? {
+  const appearance = [styles.cornerChip, position, chip.icon && styles.cornerChipRow, overlay && styles.artworkOverlay, local ? {
     backgroundColor: palette.local.backgroundColor,
     borderColor: palette.local.borderColor,
     borderWidth: 1,
-  } : { backgroundColor: palette.chipBackground }];
-  const color = chip.color || (local ? palette.local.color : palette.chipText);
+  } : { backgroundColor: overlay ? 'rgba(0, 0, 0, 0.6)' : palette.chipBackground }];
+  const color = chip.color || (local ? palette.local.color : overlay ? '#ffffff' : palette.chipText);
   const content = <>
     {chip.icon ? <Icon spec={chip.icon} size={14} color={color} /> : null}
     {text ? <Text style={[styles.cornerText, { color }]} numberOfLines={1}>{text}</Text> : null}
@@ -219,7 +221,7 @@ function Title({ model, palette, onOpen, onOpenLink, onLongPress }) {
       </Pressable>)}
     </View>;
   }
-  const text = <Text numberOfLines={1} style={[styles.title, { color: palette.text }]}>{model.title}</Text>;
+  const text = <Text numberOfLines={model.wrapTitle ? undefined : 1} style={[styles.title, { color: palette.text }]}>{model.title}</Text>;
   if (!onOpen) return <View style={styles.titleColumn}>{text}</View>;
   return <Pressable accessibilityRole="link" accessibilityLabel={model.title} onPress={onOpen} onLongPress={onLongPress}
     style={styles.titleColumn}>{text}</Pressable>;
@@ -238,7 +240,7 @@ export function RatingDialog({ visible, onClose, title, closeLabel, palette, val
   </Modal>;
 }
 
-function Rating({ model, palette, labels, renderRating, onRate, readOnly }) {
+function Rating({ model, palette, dialogPalette = palette, labels, renderRating, onRate, readOnly }) {
   const rating = model.rating;
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState(rating?.value ?? null);
@@ -270,7 +272,7 @@ function Rating({ model, palette, labels, renderRating, onRate, readOnly }) {
       <Text style={[styles.ratingValue, { color: palette.star }]}>{value}</Text>
     </Pressable>
     <RatingDialog visible={open} onClose={() => setOpen(false)} title={rating.rateLabel || labels.rate}
-      closeLabel={labels.close} palette={palette} value={value} scaleMax={rating.scaleMax || 10}
+      closeLabel={labels.close} palette={dialogPalette} value={value} scaleMax={rating.scaleMax || 10}
       renderRating={renderRating} onSelect={select} />
   </View>;
 }
@@ -282,7 +284,7 @@ function AltTitle({ label, open, onPress, palette }) {
   </Pressable>;
 }
 
-function CardMetadata({ model, palette, labels, onOpen, onOpenLink, onLongPress, onRate, renderRating, readOnly, altOpen, setAltOpen, revealed = true }) {
+function CardMetadata({ model, palette, labels, onOpen, onOpenLink, onLongPress, onRate, renderRating, readOnly, altOpen, setAltOpen, revealed = true, dialogPalette }) {
   const lines = model.lines?.map((line, index) => shouldShowMediaCardLine(model, line, revealed)
     ? <Line key={index} line={line} palette={palette} /> : null);
   // Artwork-only cards (a calendar cell) carry the title as an accessible label instead.
@@ -297,7 +299,7 @@ function CardMetadata({ model, palette, labels, onOpen, onOpenLink, onLongPress,
         <Star color={palette.star} />
         <Text style={[styles.ratingValue, { color: palette.star }]}>{model.scoreText}</Text>
       </View> : null}
-      <Rating model={model} palette={palette} labels={labels} renderRating={renderRating} onRate={onRate} readOnly={readOnly} />
+      <Rating model={model} palette={palette} dialogPalette={dialogPalette} labels={labels} renderRating={renderRating} onRate={onRate} readOnly={readOnly} />
     </View>
     {altOpen && model.altTitle ? <Text style={[styles.altText, { color: palette.textMuted }]}>{model.altTitle}</Text> : null}
     {model.subtitleAbove ? null : lines}
@@ -389,6 +391,9 @@ const MediaCardBody = React.memo(function MediaCardBody({
     onOpenLink?.(href);
   }
 
+  // A read-only card with nowhere to go is a picture, not a button, so it can sit inside one.
+  const still = readOnly && !onOpen;
+
   if (model.layout === 'row') {
     // `rowSplit` (the search list) puts the title block and the actions on one
     // line, actions at the end, like the web's list rows.
@@ -421,11 +426,27 @@ const MediaCardBody = React.memo(function MediaCardBody({
     </View>;
   }
 
+  // A grid card's text sits on the dark scrim in every theme, as on the web, so
+  // it keeps the dark palette's text colours. Dialogs still follow the theme.
+  const onScrim = { ...colors, text: DEFAULT_PALETTE.text,
+    textSecondary: DEFAULT_PALETTE.textSecondary, textMuted: DEFAULT_PALETTE.textMuted };
+
+  function cornerChips(top) {
+    return model.cornerChips?.filter(chip => shouldShowMediaCardCorner(model, chip, isRevealed)
+      && [styles.topLeft, styles.topRight].includes(cornerPosition(chip)) === top)
+      .map((chip, index) => <CornerChip key={`${chip.kind}-${index}`}
+        chip={chip} palette={colors} labels={copy} onOpenLink={gatedOpenLink} onAction={onAction}
+        compact={typeof width === 'number' && width <= 120} />);
+  }
+
   return <View ref={cardRef} style={[styles.card, {
     width,
     backgroundColor: colors.card,
-    borderColor: model.highlighted ? (colors.accent || colors.link) : colors.border,
-    borderWidth: model.highlighted ? 2 : 1,
+    // Border width is constant: widening it for the highlight would shrink
+    // the content box (and the poster with it) by a frame on every move of
+    // the highlight, which the web card avoids with an overlay ring.
+    borderColor: colors.border,
+    borderWidth: 1,
   }, style]}
     onPointerEnter={event => {
       if (event?.nativeEvent?.pointerType === 'mouse' && (shownActions || model.hoverMetadata) && !activeSelection?.active) setReveal(true);
@@ -435,20 +456,23 @@ const MediaCardBody = React.memo(function MediaCardBody({
     }}>
     <View style={styles.artworkWrap}>
       <View style={styles.artworkStage}>
-        <Artwork model={model} palette={colors} selection={activeSelection} onPress={open}
+        <Artwork model={model} palette={colors} selection={activeSelection} onPress={still ? undefined : open}
           onLongPress={onLongPress ? longPress : undefined} />
+        {cornerChips(false)}
+        <ProgressBar bar={model.progressBar} palette={colors} />
+      </View>
+      {/* Top chips sit above the scrim, as on the web: on a short card it reaches the top.
+          Bottom chips stay under the title block. */}
+      <View pointerEvents="box-none" style={styles.chipLayer}>
         {model.statusChip?.kind === 'media-type'
           ? <MediaTypeChip chip={model.statusChip} palette={colors} />
           : <StatusChip chip={model.statusChip} palette={colors} labels={copy} />}
-        {model.cornerChips?.filter(chip => shouldShowMediaCardCorner(model, chip, isRevealed)).map((chip, index) => <CornerChip key={`${chip.kind}-${index}`}
-          chip={chip} palette={colors} labels={copy} onOpenLink={gatedOpenLink} onAction={onAction}
-          compact={typeof width === 'number' && width <= 120} />)}
-        <ProgressBar bar={model.progressBar} palette={colors} />
+        {cornerChips(true)}
       </View>
       {model.density === 'compact' ? null : <View style={styles.bodyStack}>
         <CardScrim style={styles.scrim} />
         <View style={styles.body}>
-          <CardMetadata model={model} palette={colors} labels={copy} onOpen={gatedOpen}
+          <CardMetadata model={model} palette={onScrim} dialogPalette={colors} labels={copy} onOpen={still ? undefined : gatedOpen}
             onOpenLink={gatedOpenLink} onLongPress={onLongPress ? longPress : undefined} onRate={onRate} renderRating={renderRating} readOnly={readOnly}
             altOpen={altOpen} setAltOpen={setAltOpen} revealed={isRevealed} />
         </View>
@@ -462,6 +486,10 @@ const MediaCardBody = React.memo(function MediaCardBody({
           ? { top: 0, height: width / (Number(model.aspectRatio) || ASPECT[model.shape] || ASPECT.poster) }
           : { top: 0, aspectRatio: Number(model.aspectRatio) || ASPECT[model.shape] || ASPECT.poster }} /> : null}
     </View>
+    {/* Highlight ring, drawn over the card like the web card's: an outline
+        on the card itself would resize the artwork when it moves. */}
+    {model.highlighted ? <View pointerEvents="none" accessible={false}
+      style={[styles.highlightRing, { borderColor: colors.accent || colors.link }]} /> : null}
   </View>;
 });
 
@@ -503,8 +531,13 @@ export const MediaCard = React.memo(function MediaCard(props) {
 
 const styles = StyleSheet.create({
   card: { position: 'relative', borderWidth: 1, borderRadius: 8, overflow: 'hidden' },
+  highlightRing: {
+    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+    borderWidth: 2, borderRadius: 8, zIndex: 30,
+  },
   artworkWrap: { position: 'relative' },
   artworkStage: { position: 'relative' },
+  chipLayer: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 12 },
   artworkFrame: {
     width: '100%',
     overflow: 'hidden',
@@ -538,6 +571,7 @@ const styles = StyleSheet.create({
   cornerChip: { position: 'absolute', height: 24, justifyContent: 'center', borderRadius: 6,
     paddingHorizontal: 8, paddingVertical: 0, zIndex: 10, maxWidth: '90%' },
   cornerText: { fontSize: 11, fontWeight: '600', lineHeight: 16 },
+  artworkOverlay: { borderRadius: 999 },
   cornerChipRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   topLeft: { top: 8, left: 8 },
   topRight: { top: 8, right: 8 },

@@ -1,28 +1,59 @@
-"""Streamable HTTP transport host configuration."""
+"""Streamable HTTP transport host and origin validation."""
 
-import json
-import os
-import subprocess
-import sys
+from starlette.testclient import TestClient
+
+from floppy_mcp import server
+
+INITIALIZE = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {},
+        "clientInfo": {"name": "transport-security-test", "version": "1"},
+    },
+}
+
+STREAMABLE_HEADERS = {"accept": "application/json, text/event-stream"}
 
 
-def test_allowed_host_authorities_are_loaded_from_environment():
-    env = os.environ.copy()
-    env["FLOPPY_MCP_ALLOWED_HOSTS"] = "mcp.example.test, mcp.example.test:8443"
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "import json; from floppy_mcp.server import mcp; "
-            "print(json.dumps(mcp.settings.transport_security.allowed_hosts))",
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-        env=env,
+def _initialize(app, base_url, headers=None):
+    with TestClient(app, base_url=base_url) as client:
+        return client.post(
+            "/mcp", json=INITIALIZE, headers=headers or STREAMABLE_HEADERS
+        )
+
+
+def test_configured_allowed_host_accepts_requests(monkeypatch):
+    monkeypatch.setenv("FLOPPY_MCP_ALLOWED_HOSTS", "allowed.test")
+    response = _initialize(server.create_app(), "http://allowed.test")
+    assert response.status_code == 200
+
+
+def test_configured_host_list_rejects_other_authorities(monkeypatch):
+    monkeypatch.setenv("FLOPPY_MCP_ALLOWED_HOSTS", "allowed.test")
+    response = _initialize(server.create_app(), "http://evil.test")
+    assert response.status_code == 421
+
+
+def test_disallowed_origin_is_rejected(monkeypatch):
+    monkeypatch.setenv("FLOPPY_MCP_ALLOWED_HOSTS", "allowed.test")
+    response = _initialize(
+        server.create_app(),
+        "http://allowed.test",
+        headers={**STREAMABLE_HEADERS, "origin": "http://evil.test"},
     )
+    assert response.status_code == 403
 
-    assert json.loads(result.stdout.strip()) == [
-        "mcp.example.test",
-        "mcp.example.test:8443",
-    ]
+
+def test_loopback_is_allowed_by_default(monkeypatch):
+    monkeypatch.delenv("FLOPPY_MCP_ALLOWED_HOSTS", raising=False)
+    response = _initialize(server.create_app(), "http://127.0.0.1:8765")
+    assert response.status_code == 200
+
+
+def test_non_loopback_is_rejected_by_default(monkeypatch):
+    monkeypatch.delenv("FLOPPY_MCP_ALLOWED_HOSTS", raising=False)
+    response = _initialize(server.create_app(), "http://evil.test")
+    assert response.status_code == 421

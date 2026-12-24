@@ -148,6 +148,7 @@ untracked items keep the plain read-only rating. The score and save responses se
 | `search` | No release-year placeholder | Provider results are not saved items |
 | `search_modal` | Click previews, no hover actions, darker surface | Picking an item inside a modal |
 | `discover` | No status chip, Discover hover actions | Candidates are untracked by definition |
+| `invitation` | No status chip or rating; one always-visible subtitle says who and when | A title someone else logged with the viewer. Home adds its Add, Always add and Remove buttons, which answer the invitation |
 | `discover_hidden` | No status chip | The subtitle is the date it was hidden |
 
 The library alone shows a "No Status" chip on untracked entries. That comes from its
@@ -262,7 +263,7 @@ about 90% less.
 Trakt prohibits hotlinking its artwork, so `media.trakt.tv` and `walter-r2.trakt.tv`
 are exact approved image-cache hosts and are always proxied, even when general image
 caching is disabled. The detail template and structured detail API both send Trakt
-rail images through `/image-cache/`; redirects must remain within the approved hosts.
+recommendation images through `/image-cache/`; redirects must remain within the approved hosts.
 
 On native, `ArtworkImage.native.jsx` draws through `expo-image` (memory and disk cache,
 no fade-in) behind the shared `ArtworkImage` fallback chain, so a card that scrolls
@@ -279,6 +280,9 @@ re-renders its card. `npm run test:ui-render` checks both. The native Library gr
 a windowed `FlatList`; the web keeps server paging and document scroll.
 
 ## Card profiles
+
+A surface shows one subtitle by default (C-MEDIA-CARD). The profiles below are how a viewer
+adds more.
 
 Subtitle lines come from `User.card_metadata`, one profile per media type plus `person`.
 `src/users/card_metadata.py` is the registry. `card_context` resolves the profile for the

@@ -329,12 +329,20 @@ class CollectionFieldSource(models.Model):
 class Tag(models.Model):
     """User-defined tag for organizing media items."""
 
+    class Kind(models.TextChoices):
+        """Reserved tag identities that the app manages itself."""
+
+        FAVORITES = "favorites", "Favorites"
+
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="tags",
     )
     name = models.CharField(max_length=50)
+    # Empty for an ordinary user tag. A reserved kind gives the tag a stable
+    # identity independent of its (editable) display name.
+    kind = models.CharField(max_length=20, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -346,6 +354,11 @@ class Tag(models.Model):
                 models.functions.Lower("name"),
                 "user",
                 name="app_tag_unique_user_name_ci",
+            ),
+            UniqueConstraint(
+                fields=["user", "kind"],
+                condition=models.Q(kind__gt=""),
+                name="app_tag_unique_user_reserved_kind",
             ),
         ]
         indexes = [
@@ -394,6 +407,44 @@ class ItemTag(models.Model):
     def __str__(self):
         """Return a readable label for this record."""
         return f"{self.tag.name} -> {self.item.title}"
+
+
+class PersonTag(models.Model):
+    """Join table linking a user's tag to a person (actor, author, director).
+
+    The person-side twin of ItemTag. A person is its own catalog row, so it
+    gets its own association instead of a synthetic media Item.
+    """
+
+    tag = models.ForeignKey(
+        Tag,
+        on_delete=models.CASCADE,
+        related_name="person_tags",
+    )
+    person = models.ForeignKey(
+        "app.Person",
+        on_delete=models.CASCADE,
+        related_name="person_tags",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        """Model and field configuration."""
+
+        ordering = ["-created_at"]
+        constraints = [
+            UniqueConstraint(
+                fields=["tag", "person"],
+                name="app_persontag_unique_tag_person",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["person", "tag"]),
+        ]
+
+    def __str__(self):
+        """Return a readable label for this record."""
+        return f"{self.tag.name} -> {self.person.name}"
 
 
 class DiscoverFeedbackType(models.TextChoices):

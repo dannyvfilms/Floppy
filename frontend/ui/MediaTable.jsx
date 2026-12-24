@@ -7,23 +7,12 @@ import {
   Text,
   View,
 } from 'react-native';
+import { themePalette } from './themePalette';
 
-const FALLBACK_PALETTE = {
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentContrast: '#ffffff',
-  link: '#818cf8',
-  warning: '#f59e0b',
-  success: '#10b981',
-  danger: '#ef4444',
-};
+const FALLBACK_PALETTE = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted', 'accent',
+  'accentStrong', 'accentContrast:onAccentStrong', 'link', 'warning', 'success', 'danger',
+]);
 
 const FALLBACK_LABELS = {
   empty: 'No items match these filters.',
@@ -280,13 +269,13 @@ export function MediaTable({
     </View>;
   }
 
-  const table = <View accessibilityRole="table" accessibilityLabel={caption || copy.columns}
+  const table = <View role="table" accessibilityLabel={caption || copy.columns}
     style={[styles.table, fit && styles.tableFit, { backgroundColor: colors.surface }]}>
-    <View accessibilityRole="row" style={[styles.row, styles.headerRow]}>
+    <View role="row" style={[styles.row, styles.headerRow]}>
       {selectMode ? <View style={[styles.checkColumn, checkSize]} /> : null}
       {columns.map(column => {
         const label = column.label || '';
-        return <View key={column.key} accessibilityRole="columnheader"
+        return <View key={column.key} role="columnheader"
           accessibilityLabel={label}
           style={[styles.cell, styles.headerCell, sizing(column), {
             alignItems: column.align === 'center' ? 'center' : 'flex-start',
@@ -324,7 +313,7 @@ export function MediaTable({
         </View>)}
       </>;
       if (!onOpen) {
-        return <View key={rowKey} accessibilityRole="row"
+        return <View key={rowKey} role="row"
           style={styles.row}>{rowContent}</View>;
       }
       return <Pressable key={rowKey} accessibilityRole="button"

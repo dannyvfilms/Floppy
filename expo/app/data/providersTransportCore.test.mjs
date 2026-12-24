@@ -15,6 +15,19 @@ function recorder(reply = {}) {
   return { calls, request };
 }
 
+test('field and rating preferences write independent PATCH sections', async () => {
+  const { calls, request } = recorder();
+  const api = createRemoteProvidersActions(request);
+  await api.loadFieldPreferences();
+  await api.saveFieldPreferences({ field_orders: { poster: ['tvdb', 'tmdb'] } });
+  await api.saveFieldPreferences({ field_orders: { poster: [] } });
+  await api.saveFieldPreferences({ rating_visibility: { imdb: false } });
+  const path = '/api/v1/user/metadata-preferences/';
+  assert.deepEqual(calls.map(call => call.path), [path, path, path, path]);
+  assert.deepEqual(calls.map(call => call.options?.method), [undefined, 'PATCH', 'PATCH', 'PATCH']);
+  assert.deepEqual(calls[3].options.body, { rating_visibility: { imdb: false } });
+});
+
 test('directory mapping keeps the shared model and drops malformed items', () => {
   const model = directoryFromPayload({
     items: [{ slug: 'trakt', title: 'Trakt', status: { label: 'Needs setup', tone: 'warning' } }, null, {}],

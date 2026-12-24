@@ -12,10 +12,14 @@ from django.utils import timezone
 from app.models import Item, MediaTypes, Sources
 from integrations import connection_health, import_progress
 from integrations.imports.helpers import (
+    SELF_HOSTED_CHECK_TIMEOUT,
+    SELF_HOSTED_SYNC_TIMEOUT,
     ConnectionAuthError,
     MediaImportError,
     decrypt_or_raise,
     find_item_across_buckets,
+    request_failure_class,
+    status_failure_class,
 )
 from integrations.models import MylarInstance
 from integrations.safe_fetch import SelfHostedUrlError, send_to_self_hosted
@@ -40,13 +44,13 @@ class MylarClient:
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
 
-    def _request(self, cmd: str, **params):
+    def _request(self, cmd: str, *, timeout=SELF_HOSTED_SYNC_TIMEOUT, **params):
         try:
             response = send_to_self_hosted(
                 requests.get,
                 f"{self.base_url}/api",
                 params={"apikey": self.api_key, "cmd": cmd, **params},
-                timeout=20,
+                timeout=timeout,
             )
         except SelfHostedUrlError as error:
             msg = f"Could not reach Mylar3: {error}"
@@ -55,13 +59,13 @@ class MylarClient:
             # The key travels in the query string, so the exception text (which
             # repeats the URL) must not reach the stored error message.
             msg = f"Could not reach Mylar3 ({type(error).__name__})"
-            raise MediaImportError(msg) from error
+            raise request_failure_class(error)(msg) from error
         if response.status_code in (401, 403):
             msg = "Mylar3 API key is invalid or unauthorized"
             raise ConnectionAuthError(msg)
         if response.status_code >= HTTPStatus.BAD_REQUEST:
             msg = f"Mylar3 request failed ({response.status_code}) for {cmd}"
-            raise MediaImportError(msg)
+            raise status_failure_class(response.status_code)(msg)
         try:
             payload = response.json()
         except ValueError as error:
@@ -79,7 +83,7 @@ class MylarClient:
 
     def healthcheck(self):
         """Verify connection."""
-        return self._request("getVersion")
+        return self._request("getVersion", timeout=SELF_HOSTED_CHECK_TIMEOUT)
 
     def series(self):
         """Fetch the series rows in the library."""

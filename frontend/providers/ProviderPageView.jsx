@@ -1,38 +1,22 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
-import { CatalogGrid } from '../ui/controls/Catalog';
+import { GroupedRow, RowGroup } from '../ui/GroupedRows';
 import { Tabs } from '../ui/controls/Navigation';
 import { Chip } from '../settings/Chip';
 import { isLightTheme, toneText } from '../settings/statusTones';
-import { SettingsCard } from '../settings/SettingsCard';
 import { ProviderProvider, useProvider } from './ProviderContext';
 import { ProviderLogo } from '../ui/ProviderLogo';
 import { visibleTagCount } from './mediaTagFit';
+import { themePalette } from '../ui/themePalette';
 
 // Transport-neutral provider page. Browser-only tab bodies arrive through
 // `slots`; this file deliberately imports no provider body, form or URL module.
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  link: '#818cf8',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
-  success: '#10b981',
-  warning: '#f59e0b',
-  focus: '#818cf8',
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'link', 'accent', 'accentStrong', 'accentText', 'danger', 'success', 'warning', 'focus', 'badgeBorder',
+  'badgeBackground', 'badgeText', 'badgeHover',
+], {
   radius: 18,
-  badgeBorder: '#52525b',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
   infoBorder: 'rgba(99, 102, 241, 0.3)',
   infoBackground: 'rgba(99, 102, 241, 0.1)',
   infoBadgeBorder: 'rgba(99, 102, 241, 0.3)',
@@ -41,7 +25,7 @@ const defaultPalette = {
   warningBackground: 'rgba(245, 158, 11, 0.1)',
   warningBadgeBorder: 'rgba(245, 158, 11, 0.4)',
   warningBadgeBackground: 'rgba(245, 158, 11, 0.2)',
-};
+});
 
 const BODY_SLOTS = new Set(['connection', 'import', 'activity', 'metadata', 'tracking', 'sync']);
 
@@ -50,36 +34,12 @@ function resolveSlot(slot, context) {
   return slot ?? null;
 }
 
-function tonePalette(colors, tone) {
-  if (tone === 'info') {
-    return {
-      ...colors,
-      border: colors.infoBorder,
-      background: colors.infoBackground,
-      badgeBorder: colors.infoBadgeBorder,
-      badgeBackground: colors.infoBadgeBackground,
-      badgeText: colors.infoBadgeText ?? toneText(colors, 'info'),
-    };
-  }
-  if (tone === 'warning') {
-    return {
-      ...colors,
-      border: colors.warningBorder,
-      background: colors.warningBackground,
-      badgeBorder: colors.warningBadgeBorder,
-      badgeBackground: colors.warningBadgeBackground,
-      badgeText: colors.warningBadgeText ?? toneText(colors, 'warning'),
-    };
-  }
-  return colors;
-}
-
 /**
  * Universal provider page shell.
  *
  * `slots` may hold plain React nodes or `(context) => node` callbacks for the
  * `connection`, `import`, `activity` and `metadata` tabs. The callback context
- * is `{ model, draft, t, palette, buttonPalette, renderIcon, onSubmit,
+ * is `{ model, draft, t, palette, renderIcon, onSubmit,
  * onOpenUrl, onNavigate }`. A required body is only rendered when the server
  * owns it (`contentOwner === 'react'`); server-owned bodies stay outside this
  * root.
@@ -90,7 +50,6 @@ export function ProviderPageView({
   slots,
   labels,
   palette,
-  buttonPalette,
   renderIcon,
   onOpenUrl,
   onSubmit,
@@ -105,7 +64,6 @@ export function ProviderPageView({
     onSubmit={onSubmit}
     onNavigate={onNavigate}
     palette={colors}
-    buttonPalette={buttonPalette}
     renderIcon={renderIcon}
   >
     <ProviderPageBody model={model} draft={draft} slots={slots} colors={colors} />
@@ -146,7 +104,7 @@ function MediaTags({ media, colors }) {
 }
 
 function ProviderPageBody({ model, draft, slots, colors }) {
-  const { t, onOpenUrl, onNavigate, buttonPalette, renderIcon, onSubmit } = useProvider();
+  const { t, onOpenUrl, onNavigate, renderIcon, onSubmit } = useProvider();
   const serverOwned = model.contentOwner === 'server';
   const provider = model.provider || {};
   const media = provider.media || [];
@@ -158,11 +116,9 @@ function ProviderPageBody({ model, draft, slots, colors }) {
     if (url) onNavigate?.(url, item);
   }
 
-  return <View testID="provider-page" style={[serverOwned ? styles.content : styles.page, !serverOwned && {
-    backgroundColor: colors.background,
-    borderRadius: colors.radius,
-    padding: 24,
-  }]}>
+  // No surface here (L-SURFACE): each section below paints its own, and the
+  // tabs sit on the page, outside the content they switch (L-NAV).
+  return <View testID="provider-page" style={serverOwned ? styles.content : styles.page}>
     <View style={styles.identity}>
       <View style={styles.titleRow}>
         <View style={styles.name}>
@@ -180,9 +136,9 @@ function ProviderPageBody({ model, draft, slots, colors }) {
       <Text style={[styles.description, { color: colors.textMuted }]}>{provider.description}</Text>
     </View>
 
-    <View accessibilityRole="navigation" accessibilityLabel={t('Provider sections')}>
+    <View role="navigation" accessibilityLabel={t('Provider sections')}>
       <Tabs items={tabs} selected={model.tab} label={t('Provider sections')}
-        palette={{ ...colors, accent: colors.link || colors.accent }}
+        palette={{ ...colors, accent: colors.link || colors.accent }} hintColor={colors.page}
         onSelect={onNavigate ? selectTab : undefined} />
     </View>
 
@@ -201,7 +157,6 @@ function ProviderPageBody({ model, draft, slots, colors }) {
         draft,
         t,
         palette: colors,
-        buttonPalette,
         renderIcon,
         onSubmit,
         onOpenUrl,
@@ -211,29 +166,27 @@ function ProviderPageBody({ model, draft, slots, colors }) {
   </View>;
 }
 
+// One grouped list: a row per capability, its current state on the right.
 function Overview({ model, colors, onNavigate }) {
-  return <View testID="provider-overview"><CatalogGrid>
-    {(model.overviewCards || []).map(card => <Pressable key={card.key}
-      accessibilityRole={card.url ? 'link' : 'button'}
-      accessibilityLabel={card.title}
-      accessibilityHint={card.tooltip || undefined}
-      {...(card.linkProps || {})}
-      disabled={!onNavigate || !card.url}
-      onPress={onNavigate && card.url ? event => {
+  return <View testID="provider-overview"><RowGroup palette={colors}>
+    {(model.overviewCards || []).map(card => {
+      const target = onNavigate && card.url ? event => {
         event?.preventDefault?.();
         onNavigate(card.url, card);
-      } : undefined}
-      // No outline here: the card draws its own border, and the global
-      // :focus-visible rule in controls.css rings it for keyboard focus. An
-      // always-on outline showed as a square on top of the rounded card.
-      style={({ pressed }) => [styles.cardPressable, pressed && styles.pressed]}>
-      <SettingsCard title={card.title} badge={card.badge || undefined}
-        palette={tonePalette(colors, card.tone)}>
-        <Text style={[styles.cardText, { color: colors.textMuted }]}>{card.subtitle}</Text>
-        {card.detail ? <Text style={[styles.cardText, { color: colors.textMuted }]}>{card.detail}</Text> : null}
-      </SettingsCard>
-    </Pressable>)}
-  </CatalogGrid></View>;
+      } : undefined;
+      const tone = card.tone === 'warning' || card.tone === 'error' ? toneText(colors, 'warning') : colors.textSecondary;
+      return <GroupedRow key={card.key} label={card.title} multiline chevron={Boolean(target)}
+        linkProps={target ? card.linkProps : undefined} onPress={target} palette={colors}
+        accessibilityLabel={card.title}
+        detail={<>
+          {/* Under the title: a value beside it squeezes the label on phones. */}
+          <Text style={{ color: tone }}>{card.subtitle}</Text>
+          {card.detail ? `\n${card.detail}` : null}
+        </>}>
+        {card.badge ? <Chip label={card.badge} palette={colors} /> : null}
+      </GroupedRow>;
+    })}
+  </RowGroup></View>;
 }
 
 const styles = StyleSheet.create({
@@ -254,7 +207,5 @@ const styles = StyleSheet.create({
   description: { fontSize: 14, lineHeight: 21, marginTop: 4 },
   linkPressable: { alignSelf: 'flex-start', minWidth: 0 },
   link: { fontSize: 14, lineHeight: 21 },
-  cardPressable: { minWidth: 0, textDecorationLine: 'none', borderRadius: 18 },
-  cardText: { fontSize: 14, lineHeight: 21 },
   pressed: { opacity: 0.85 },
 });

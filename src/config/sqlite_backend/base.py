@@ -35,70 +35,115 @@ class DatabaseFeatures(SQLiteDatabaseFeatures):
         return True
 
 
-_INDEX_DDL = re.compile(
-    r"\s*(CREATE\s+(UNIQUE\s+)?INDEX|DROP\s+INDEX)\b", re.IGNORECASE
+# One whole, unqualified identifier. A schema-qualified (``main.t``) or quoted
+# name with punctuation does not match, so the statement is unclassified and
+# gets the full scan instead of being scoped to a fragment of the name.
+_NAME = r'(?:"(\w+)"|`(\w+)`|\[(\w+)\]|(\w+))(?=[\s(,;]|$)'
+# Statements that read, control transactions or only add or drop an index
+# change no row and no foreign key.
+_NO_EFFECT = re.compile(
+    r"\s*(SELECT|SAVEPOINT|RELEASE|BEGIN|COMMIT|ROLLBACK|PRAGMA|"
+    r"CREATE\s+(UNIQUE\s+)?INDEX|DROP\s+INDEX)\b",
+    re.IGNORECASE,
 )
-
-
-_ROW_WRITE = re.compile(r"\s*(INSERT|UPDATE|DELETE|REPLACE)\b", re.IGNORECASE)
-# Django 5.2 records the migration in django_migrations inside the editor's
-# ``with``; that one insert is expected and changes no relational data.
+# Statements that change one table (or two, for a rename). Group 1 and the
+# optional group 2 are the table names.
+_TOUCHES = tuple(
+    re.compile(pattern, re.IGNORECASE)
+    for pattern in (
+        rf"\s*CREATE\s+(?:TEMP\w*\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?{_NAME}",
+        rf"\s*DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?{_NAME}",
+        rf"\s*ALTER\s+TABLE\s+{_NAME}(?:\s+RENAME\s+TO\s+{_NAME})?",
+        rf"\s*(?:INSERT|REPLACE)\s+(?:OR\s+\w+\s+)?INTO\s+{_NAME}",
+        rf"\s*UPDATE\s+(?:OR\s+\w+\s+)?{_NAME}",
+        rf"\s*DELETE\s+FROM\s+{_NAME}",
+    )
+)
+_WRITABLE_SCHEMA = re.compile(r"\s*PRAGMA\s+writable_schema", re.IGNORECASE)
+# Django records the migration in django_migrations inside the editor's
+# ``with``; that table has no foreign keys.
 _MIGRATION_RECORD = "django_migrations"
 
 
 class DatabaseSchemaEditor(SQLiteDatabaseSchemaEditor):
-    """Skip the whole-database foreign-key scan after an index-only migration.
+    """Check foreign keys only where the migration could have broken them.
 
     Django's SQLite editor runs ``foreign_key_check`` over every table when it
-    exits, so each index migration on a multi-GB database re-reads all child
-    tables and probes their parents (about 50s each on a 4 GB test database,
-    far more on spinning storage). Creating or dropping an index changes no
-    row and no foreign key, so the scan can find nothing new. It is skipped
-    only when every statement the editor ran was CREATE/DROP [UNIQUE] INDEX
-    and no row was written other than the migration's own record (a RunPython
-    in the same migration would show up there). Anything else, including table rebuilds, still gets
-    Django's full check.
+    exits, so every migration on a multi-GB database re-reads every child table
+    and probes its parents: 5 migrations took 87 minutes on a 2.5 GB database,
+    even creating empty tables. A migration can only break a key on a table it
+    wrote to, or on a table whose rows reference one it wrote to. This editor
+    records the tables each statement touches and checks just those and their
+    referencing tables. Index DDL touches no rows, so an index-only migration
+    checks nothing. A statement it cannot classify (a trigger, a ``WITH``
+    write, ``writable_schema``) falls back to Django's full check, and so does
+    a migration that installed its own ``check_constraints`` (older
+    migrations did, one by one; new ones should not). A failed migration skips
+    the check, which would only mask the real error before the rollback.
     """
 
     def __enter__(self):
-        """Start tracking whether this migration only touches indexes."""
-        self._index_only = True
-        self._index_statements = 0
+        """Start recording the tables this migration touches."""
+        self._touched = set()
+        self._unscoped = False
         editor = super().__enter__()
         self.connection.connection.set_trace_callback(self._watch_statement)
         return editor
 
     def _watch_statement(self, statement):
-        """Note any row write other than the migration's own record."""
-        if _ROW_WRITE.match(statement) and _MIGRATION_RECORD not in statement:
-            self._index_only = False
+        """Record the tables a statement writes, or give up on scoping."""
+        if _MIGRATION_RECORD in statement:
+            return
+        if _WRITABLE_SCHEMA.match(statement):
+            self._unscoped = True
+            return
+        if _NO_EFFECT.match(statement):
+            return
+        for pattern in _TOUCHES:
+            match = pattern.match(statement)
+            if match:
+                self._touched.update(name for name in match.groups() if name)
+                return
+        self._unscoped = True
 
-    def execute(self, sql, params=()):
-        """Record any statement that is not index DDL."""
-        if not _INDEX_DDL.match(str(sql)):
-            self._index_only = False
-        else:
-            self._index_statements += 1
-        return super().execute(sql, params)
+    def _has_triggers(self):
+        """Report whether any trigger exists, since its writes are not traced."""
+        with self.connection.cursor() as cursor:
+            cursor.execute("SELECT 1 FROM sqlite_master WHERE type = 'trigger' LIMIT 1")
+            return cursor.fetchone() is not None
+
+    def _tables_to_check(self):
+        """Return the existing touched tables plus those referencing them."""
+        with self.connection.cursor() as cursor:
+            existing = set(self.connection.introspection.table_names(cursor))
+            tables = self._touched & existing
+            for table in existing:
+                cursor.execute(f'PRAGMA foreign_key_list("{table}")')
+                if any(row[2] in self._touched for row in cursor.fetchall()):
+                    tables.add(table)
+        return sorted(tables)
 
     def __exit__(self, exc_type, exc_value, traceback):
-        """Run Django's foreign-key scan unless the migration was index-only."""
+        """Run a scoped foreign-key check instead of Django's full scan."""
         self.connection.connection.set_trace_callback(None)
-        if exc_type is None and self._index_only and self._index_statements:
-            # A migration may have swapped in its own check_constraints (events
-            # 0017 does); the scan it would have consumed is skipped here, so
-            # drop the override or it outlives the migration.
-            override = self.connection.__dict__.get("check_constraints")
-            if getattr(override, "__name__", "") == "skip_check":
-                del self.connection.check_constraints
-            BaseDatabaseSchemaEditor.__exit__(self, exc_type, exc_value, traceback)
-            self.connection.enable_constraint_checking()
+        own_check = "check_constraints" in self.connection.__dict__
+        if own_check or (exc_type is None and self._unscoped):
+            super().__exit__(exc_type, exc_value, traceback)
             return
-        super().__exit__(exc_type, exc_value, traceback)
+        if exc_type is None and self._touched and self._has_triggers():
+            # A trigger's own writes are not in the statement trace.
+            super().__exit__(exc_type, exc_value, traceback)
+            return
+        if exc_type is None and self._touched:
+            tables = self._tables_to_check()
+            if tables:
+                self.connection.check_constraints(tables)
+        BaseDatabaseSchemaEditor.__exit__(self, exc_type, exc_value, traceback)
+        self.connection.enable_constraint_checking()
 
 
 class DatabaseWrapper(SQLiteDatabaseWrapper):
-    """Use Django's SQLite backend with the corrected JSON probe."""
+    """Use Django's SQLite backend with the corrected JSON probe and scoped checks."""
 
     features_class = DatabaseFeatures
     SchemaEditorClass = DatabaseSchemaEditor

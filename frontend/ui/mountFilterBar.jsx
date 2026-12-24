@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { FilterBar } from './FilterBar';
+import { themePalette } from './themePalette';
 
 const rangeFields = {
   rating: { from: 'rating_min', to: 'rating_max' },
@@ -25,23 +26,15 @@ const rangeFields = {
 };
 
 // The Search media type menu's tokens, so the dropdowns draw like every other app dropdown.
-const menuPalette = {
-  background: 'var(--color-page-bg)',
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  surfaceHover: 'var(--color-surface-hover)',
-  border: 'var(--color-surface-muted)',
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  accent: 'var(--color-accent)',
-  accentStrong: 'var(--color-accent)',
-  accentText: 'var(--color-accent-contrast)',
+const menuPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'surfaceHover', 'text', 'textSecondary',
+  'textMuted', 'accent', 'accentText', 'disabled', 'overlay', 'border:surfaceMuted', 'accentStrong:accent',
+], {
+  // The app's filled buttons (Add New Item, the server toolbar's Done button).
+  primary: 'var(--color-indigo-600)',
+  primaryText: '#fff',
   danger: 'var(--color-danger)',
-  disabled: 'var(--color-text-muted)',
-  overlay: 'rgba(0, 0, 0, 0.5)',
-};
+});
 
 function rangeState(data, fields) {
   if (!fields) {
@@ -81,10 +74,22 @@ function readFilters(host, props) {
     sort: data.sort || '',
     direction: data.direction || 'asc',
     view: data.layout || 'grid',
+    groupBy: data.group_by || 'item',
+    groupStyle: data.group_style || 'lanes',
     ranges,
     fields,
     modes,
   };
+}
+
+// Only a surface the server marks as orderable reads or writes the page's order-editing state.
+function readReorder(host, props) {
+  const data = props.options?.reorder ? window.Alpine?.$data(host) : null;
+  if (!data) {
+    return null;
+  }
+  const available = Boolean(data.canEdit) && data.sort === 'custom' && data.layout !== 'tiers';
+  return { available, editing: available && Boolean(data.isOrderEditing) };
 }
 
 function writeIntent(data, intent, props) {
@@ -174,8 +179,19 @@ function writeIntent(data, intent, props) {
   }
 }
 
+function csrfToken() {
+  const field = document.querySelector('[name="csrfmiddlewaretoken"]');
+  if (field?.value) return field.value;
+  const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]*)/);
+  return match ? decodeURIComponent(match[1]) : '';
+}
+
 function Adapter({ host, props }) {
   const [filters, setFilters] = useState(() => readFilters(host, props));
+  const [reorder, setReorder] = useState(() => readReorder(host, props));
+  // The server-rendered saved-sort state, refreshed in place after a save so
+  // the Sort menu keeps telling the truth without a page reload (#1761).
+  const [sortDefault, setSortDefault] = useState(() => props.options?.sortDefault || null);
 
   useEffect(() => {
     let runner = null;
@@ -183,7 +199,10 @@ function Adapter({ host, props }) {
       if (!window.Alpine || runner) {
         return;
       }
-      runner = window.Alpine.effect(() => setFilters(readFilters(host, props)));
+      runner = window.Alpine.effect(() => {
+        setFilters(readFilters(host, props));
+        setReorder(readReorder(host, props));
+      });
     };
     if (!window.Alpine) {
       document.addEventListener('alpine:initialized', bind);
@@ -203,6 +222,32 @@ function Adapter({ host, props }) {
   }, [host, props]);
 
   function commit(intent) {
+    // Saving a default sort is not a filter change: persist it and update
+    // the menu state, but never refetch the items already on screen.
+    if (intent.type === 'sortDefault') {
+      const saveUrl = props.options?.sortDefault?.saveUrl;
+      if (!saveUrl) return;
+      fetch(saveUrl, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
+        body: JSON.stringify({ scope: intent.scope, sort: intent.sort, direction: intent.direction }),
+      }).then(async (response) => {
+        if (!response.ok) throw new Error(`Sort default save failed (${response.status})`);
+        const data = await response.json();
+        setSortDefault({
+          saveUrl,
+          saved: data.effective,
+          source: data.source,
+          global: data.global,
+          override: data.override,
+          smartRule: data.smart_rule,
+        });
+      }).catch((error) => {
+        console.error('Could not save the default sort.', error);
+      });
+      return;
+    }
     if (intent.type === 'savedView') {
       writeIntent(null, intent, props);
       return;
@@ -211,7 +256,25 @@ function Adapter({ host, props }) {
     if (!data) {
       return;
     }
+    // A grouping change redraws the whole library, so it navigates instead of swapping in results.
+    if (intent.type === 'groupBy') {
+      data.setGroupBy?.(intent.value);
+      return;
+    }
+    if (intent.type === 'groupStyle') {
+      data.setGroupStyle?.(intent.value);
+      return;
+    }
+    // Entering or leaving order editing is not a filter change: nothing to refetch.
+    if (intent.type === 'reorder') {
+      data.isOrderEditing = intent.value;
+      return;
+    }
     writeIntent(data, intent, props);
+    // A smart list in rule editing autosaves each change; its setSort already does so for the sort.
+    if (intent.key !== 'view' && intent.key !== 'sort') {
+      data.onRuleChange?.();
+    }
     if (props.options?.sections?.some(section => section.key === 'title') &&
         (intent.type === 'fieldText' || intent.key === 'author' || intent.type === 'clear')) {
       window.dispatchEvent(new CustomEvent('bulk-actions-clear'));
@@ -226,9 +289,9 @@ function Adapter({ host, props }) {
     }, 0);
   }
 
-  return <FilterBar variant="toolbar" showClear={false} filters={filters} options={props.options} labels={props.labels}
+  return <FilterBar variant="toolbar" showClear={false} filters={filters} options={{ ...props.options, sortDefault }} labels={props.labels}
     palette={props.palette || menuPalette} busy={props.busy} disabled={props.disabled}
-    resultCount={props.resultCount} onChange={commit} />;
+    resultCount={props.resultCount} reorder={reorder} onChange={commit} />;
 }
 
 export function mountFilterBar(host, props) {

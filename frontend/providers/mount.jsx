@@ -4,36 +4,23 @@ import { ProviderPageView } from './ProviderPageView';
 import { ProviderSettingsView } from './ProviderSettingsView';
 import { ProviderActivityView } from './ProviderActivityView';
 import { ProviderMetadataView } from './ProviderMetadataView';
+import { ProviderSendView } from './ProviderSendView';
 import {
   confirmAction,
+  linkRequest,
   copyText,
-  readThemePalette,
-  savePreferenceValues,
   submitNativeForm,
+  formRequest,
 } from './transport.web';
+import { themePalette } from '../ui/themePalette';
 
-const palette = {
-  background: 'var(--color-surface)',
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  border: 'var(--color-surface-border)',
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  link: 'var(--color-link)',
-  accent: 'var(--color-accent)',
-  accentStrong: 'var(--color-accent)',
-  accentText: 'var(--color-accent-contrast)',
-  danger: 'var(--color-error-text)',
-  success: 'var(--color-status-clean)',
-  warning: 'var(--color-warning-text)',
-  focus: 'var(--color-accent)',
+const palette = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted', 'link',
+  'accent', 'accentText', 'danger', 'success', 'warning', 'focus', 'badgeBorder', 'badgeBackground',
+  'badgeText', 'badgeHover', 'background:surface', 'page:background', 'accentStrong:accent',
+  'warningBadgeText:warning',
+], {
   radius: 'var(--theme-radius, .5rem)',
-  badgeBorder: 'var(--color-surface-border)',
-  badgeBackground: 'var(--color-surface-strong)',
-  badgeText: 'var(--color-text-secondary)',
-  badgeHover: 'var(--color-surface-hover)',
   fontFamily: 'inherit',
   interactiveStyle: {
     cursor: 'pointer', textDecorationLine: 'none',
@@ -49,129 +36,43 @@ const palette = {
   warningBackground: 'rgba(245, 158, 11, .1)',
   warningBadgeBorder: 'rgba(245, 158, 11, .4)',
   warningBadgeBackground: 'rgba(245, 158, 11, .2)',
-  warningBadgeText: 'var(--color-warning-text)',
-};
-
-function providerPalette() {
-  return { ...readThemePalette(), ...palette };
-}
+});
 
 function draftFromFallback(host, model) {
   // Preserve edits made to the fallback while the lazy module was loading.
   // These are local drafts only; no saved keys arrive in the serialized model.
-  const draft = { instance: {}, personal: {}, preferences: {} };
+  const draft = { instance: {}, personal: {} };
   for (const form of host.querySelectorAll('form')) {
     const scope = form.getAttribute('action') === model.credentials?.personalUrl ? 'personal' : 'instance';
     for (const input of form.querySelectorAll('input[name="client_id"], input[name="client_secret"]')) {
       if (!input.disabled && input.value !== input.defaultValue) draft[scope][input.name] = input.value;
     }
   }
-  const username = host.querySelector('input[name="user"]');
-  if (username && username.value !== username.defaultValue) draft.username = username.value;
-  const privateImport = host.querySelector('input[x-model="usePrivateImport"]');
-  if (privateImport?.checked) draft.privateImport = true;
-  for (const [name, key] of [['import_frequency', 'frequency'], ['import_mode', 'mode'], ['import_time', 'time']]) {
-    const field = host.querySelector(`[name="${name}"]`);
-    if (!field) continue;
-    const original = field.tagName === 'SELECT' ? [...field.options].find(option => option.defaultSelected)?.value ?? field.options[0].value : field.defaultValue;
-    if (field.value !== original) draft.preferences[key] = field.value;
-  }
   return draft;
-}
-
-function importValues(preferences = {}) {
-  return {
-    frequency: preferences.frequency ?? '',
-    time: preferences.time ?? '',
-    mode: preferences.mode ?? '',
-  };
 }
 
 export function mountProvider(host, model) {
   const draft = draftFromFallback(host, model);
-  const colors = providerPalette();
   const t = text => model.labels?.[text] ?? text;
-  const onOpenUrl = url => { if (url) window.location.assign(url); };
-  const onNavigate = url => { if (url) window.location.assign(url); };
+  const navigate = url => { if (url) window.location.assign(url); };
   const credentials = model.credentials;
-  const imports = model.imports || model.import;
   const account = model.account || model.accountConnection;
   const metadata = model.metadata;
   const csrf = model.csrf;
   const returnTo = model.next;
+  const post = (action, values = {}) => submitNativeForm({ action, csrf, returnTo, values });
 
-  function saveCredentials(kind, values) {
-    return submitNativeForm({
-      action: kind === 'personal' ? credentials?.personalUrl : credentials?.saveUrl,
-      csrf,
-      returnTo,
-      values,
-    });
-  }
-
-  function clearCredentials() {
-    return submitNativeForm({ action: credentials?.clearUrl, csrf, returnTo, values: {} });
-  }
-
-  function setDefaultProvider(item) {
-    return submitNativeForm({
-      action: item?.action,
-      csrf,
-      returnTo,
-      values: { source: credentials?.slug },
-    });
-  }
-
-  function savePreferences(values) {
-    return savePreferenceValues({ url: imports?.saveUrl, csrf, values });
-  }
-
-  function startImport({ private: isPrivate, username, preferences }) {
-    return submitNativeForm({
-      action: isPrivate ? imports?.privateUrl : imports?.publicUrl,
-      csrf,
-      returnTo,
-      values: { ...importValues(preferences), ...(isPrivate ? {} : { user: username }) },
-    });
-  }
-
-  function connectAccount(values) {
-    return submitNativeForm({ action: account?.connectUrl, csrf, returnTo, values });
-  }
-
-  function disconnectAccount(instanceId) {
-    return submitNativeForm({
-      action: account?.disconnectUrl,
-      csrf,
-      returnTo,
-      values: instanceId ? { instance_id: instanceId } : {},
-    });
-  }
-
-  function saveProxy(url) {
-    return submitNativeForm({
-      action: metadata?.proxy?.action,
-      csrf,
-      returnTo,
-      values: { tmdb_proxy_url: url ?? '' },
-    });
-  }
-
-  function saveSource({ source, animeMode, action }) {
-    return submitNativeForm({
-      action,
-      csrf,
-      returnTo,
-      values: {
-        source,
-        ...(animeMode !== undefined ? { anime_library_mode: animeMode } : {}),
-      },
-    });
-  }
-
-  function moveEntries({ action }) {
-    return submitNativeForm({ action, csrf, returnTo, values: {} });
-  }
+  const saveCredentials = (kind, values) => post(kind === 'personal' ? credentials?.personalUrl : credentials?.saveUrl, values);
+  const clearCredentials = () => post(credentials?.clearUrl);
+  const setDefaultProvider = item => post(item?.action, { source: credentials?.slug });
+  const connectAccount = values => post(account?.connectUrl, values);
+  const disconnectAccount = instanceId => post(account?.disconnectUrl, instanceId ? { instance_id: instanceId } : {});
+  const saveProxy = url => post(metadata?.proxy?.action, { tmdb_proxy_url: url ?? '' });
+  const saveSource = ({ source, animeMode, action }) => post(action, {
+    source,
+    ...(animeMode !== undefined ? { anime_library_mode: animeMode } : {}),
+  });
+  const moveEntries = ({ action }) => post(action);
 
   async function fetchActivity({ page, signal }) {
     if (!model.activityUrl) throw new Error('Activity is not available.');
@@ -210,56 +111,50 @@ export function mountProvider(host, model) {
   return mountRoot(host, <ProviderPageView
     model={browserModel}
     draft={draft}
-    palette={colors}
-    onOpenUrl={onOpenUrl}
-    onNavigate={onNavigate}
+    palette={palette}
+    onOpenUrl={navigate}
+    onNavigate={navigate}
     slots={{
-      connection: ({ palette: slotPalette, buttonPalette }) => <ProviderSettingsView
+      connection: ({ palette: slotPalette }) => <ProviderSettingsView
         model={{ ...model, credentials, account, labels: model.labels }}
         tab="connection"
         palette={slotPalette}
-        buttonPalette={buttonPalette}
         onSave={saveCredentials}
         onClear={clearCredentials}
         onOpenLink={onOpenLink}
         linkPropsForUrl={linkPropsForUrl}
         onSetDefault={setDefaultProvider}
-        onFollowUp={onNavigate}
+        onFollowUp={navigate}
         onConnect={connectAccount}
         onDisconnect={disconnectAccount}
         onCopy={copyText}
         labels={model.credentials?.labels}
       />,
-      import: ({ palette: slotPalette, buttonPalette }) => <ProviderSettingsView
-        model={{ ...model, imports, labels: model.labels }}
-        tab="import"
-        palette={slotPalette}
-        buttonPalette={buttonPalette}
-        onImport={startImport}
-        onSavePreferences={savePreferences}
-        onConfigure={() => onNavigate(model.urls?.connection)}
-        onOpenLink={onOpenLink}
-        onCopy={copyText}
-        labels={model.imports?.labels}
-      />,
-      activity: ({ palette: slotPalette, buttonPalette }) => <ProviderActivityView
+      activity: ({ palette: slotPalette }) => <ProviderActivityView
         model={{ labels: model.labels, csrf, next: returnTo }}
         palette={slotPalette}
-        buttonPalette={buttonPalette}
         onFetch={fetchActivity}
         onCopy={copyText}
         onConfirm={confirmAction}
         onSubmit={submitNativeForm}
         t={t}
       />,
-      metadata: ({ palette: slotPalette, buttonPalette }) => <ProviderMetadataView
+      sync: model.send ? ({ palette: slotPalette }) => <ProviderSendView
+        send={model.send}
+        // A crashed server answers with a web page; say the standard line, not the parser error.
+        request={(step, values) => formRequest({ url: model.send.urls[step], csrf, values })
+          .catch(() => { throw new Error(model.send.labels.failed); })}
+        palette={slotPalette}
+      /> : null,
+      metadata: ({ palette: slotPalette }) => <ProviderMetadataView
         model={model}
         palette={slotPalette}
-        buttonPalette={buttonPalette}
+        onLoadFieldPreferences={() => linkRequest({ url: model.metadata.fieldPreferencesUrl, method: 'GET', csrf })}
+        onSaveFieldPreferences={values => linkRequest({ url: model.metadata.fieldPreferencesUrl, method: 'PATCH', csrf, values })}
         onSaveProxy={saveProxy}
         onSaveSource={saveSource}
         onMove={moveEntries}
-        onOpenLink={onNavigate}
+        onOpenLink={navigate}
       />,
     }}
   />);

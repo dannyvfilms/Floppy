@@ -16,7 +16,15 @@ import { useDetailFeatures } from '../surfaces/DetailFeatures';
 import { setShellPageType, ShellLayoutContext } from '../surfaces/shellContext';
 import { horizontalContentPadding } from '../safeAreaSpacing.mjs';
 import { getActiveAuthSession } from '../data/authSession';
-import { formatUserDate } from '../data/userDate';
+import StatisticsMenu from '../surfaces/StatisticsMenu';
+import { readRelatedTitlePreferences, writeRelatedTitlePreferences } from '../data/relatedTitlePreferences';
+import { recommendationModeKey } from '../../../frontend/ui/recommendationSources';
+import { changeVideoGame, personalAction, saveMetadataField, searchVideoGames, submitFloppyAction } from '../data/detailTransport';
+import { episodeActionPath, mediaPath, resolveServerUrl } from '../data/detailTransportCore';
+import { floppyActionKey } from '../../../frontend/ui/floppyIdentity';
+import { FloppyIdentityControls } from '../../../frontend/ui/MetadataReview';
+import { copyText } from '../../../frontend/ui/clipboard.native';
+import { formatUserDate, formatUserDateTime } from '../data/userDate';
 import { prepareDetailArtwork } from '../data/prepareDetailArtwork.mjs';
 import { palette } from '../theme';
 
@@ -50,11 +58,37 @@ export default function DetailScreen({ params, onBack, navigate }) {
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [actionBusy, setActionBusy] = useState(false);
-  const [version] = useState(0);
   // Orders page refreshes and on-screen changes: a refresh that started before
   // a newer tap is dropped, so a late answer never undoes what the viewer sees.
   const modelGate = useRef(null);
   if (!modelGate.current) modelGate.current = createLatestGate();
+  // Related Titles display mode per media type (#2335), kept on this device
+  // per account like the calendar filters.
+  const relatedScope = useRef(null);
+  const relatedModes = useRef({});
+  const [relatedModesState, setRelatedModesState] = useState({});
+  useEffect(() => {
+    const session = getActiveAuthSession();
+    const user = session?.user || {};
+    relatedScope.current = user.id ?? user.pk ?? user.username ?? session?.serverUrl ?? 'device';
+    let cancelled = false;
+    readRelatedTitlePreferences(relatedScope.current).then(stored => {
+      if (cancelled) return;
+      const modes = stored?.modes && typeof stored.modes === 'object' ? stored.modes : {};
+      relatedModes.current = modes;
+      setRelatedModesState(modes);
+    });
+    return () => { cancelled = true; };
+  }, []);
+  // The loaded server identity is snake_case (media_type); the route's pending one is camelCase.
+  const relatedModeKey = model?.identity?.mediaType || model?.identity?.media_type;
+  const changeRelatedMode = useCallback((mediaType, value) => {
+    if (!mediaType) return;
+    const next = { ...relatedModes.current, [mediaType]: value };
+    relatedModes.current = next;
+    setRelatedModesState(next);
+    writeRelatedTitlePreferences({ modes: next }, relatedScope.current);
+  }, []);
 
   useEffect(() => {
     if (!item) {
@@ -184,6 +218,19 @@ export default function DetailScreen({ params, onBack, navigate }) {
     }
   }
 
+  async function changeChildSort(sort, direction) {
+    setActionBusy(true);
+    setError('');
+    try {
+      const next = await loadDetailModel(item, { publicView: params?.publicView, childSort: { sort, direction } });
+      setModel(next);
+    } catch (cause) {
+      setError(cause?.message || 'The episodes could not be reordered.');
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
   function openDetail(identity) {
     const target = identity?.identity || identity;
     if (target?.href) navigate?.('Detail', { href: target.href });
@@ -192,11 +239,7 @@ export default function DetailScreen({ params, onBack, navigate }) {
 
   function openExternal(url) {
     if (!url) return;
-    const serverUrl = getActiveAuthSession()?.serverUrl;
-    const target = String(url).startsWith('/') && serverUrl
-      ? new URL(url, serverUrl).toString()
-      : url;
-    Linking.openURL(target).catch(() => {});
+    Linking.openURL(resolveServerUrl(url, getActiveAuthSession()?.serverUrl)).catch(() => {});
   }
 
   function openVideo(video) {
@@ -208,10 +251,7 @@ export default function DetailScreen({ params, onBack, navigate }) {
     const identity = card?.identity;
     const request = getActiveAuthSession()?.request;
     if (!identity?.mediaType || !identity?.source || !identity?.mediaId || !request) return;
-    await request(`/api/v1/media/${encodeURIComponent(identity.mediaType)}/${encodeURIComponent(identity.source)}/${encodeURIComponent(identity.mediaId)}/`, {
-      method: 'PATCH',
-      json: { score },
-    });
+    await request(`${mediaPath(identity)}/`, { method: 'PATCH', json: { score } });
     refresh();
   }
 
@@ -220,11 +260,10 @@ export default function DetailScreen({ params, onBack, navigate }) {
     const request = getActiveAuthSession()?.request;
     if (!identity?.mediaId || !identity?.source || identity.seasonNumber == null
       || identity.episodeNumber == null || !request) return;
-    const path = `/api/v1/media/tv/${encodeURIComponent(identity.source)}/${encodeURIComponent(identity.mediaId)}/${encodeURIComponent(identity.seasonNumber)}/episodes/${encodeURIComponent(identity.episodeNumber)}/watch/`;
     setActionBusy(true);
     setError('');
     try {
-      await request(path, { method: key === 'unwatch' ? 'DELETE' : 'POST' });
+      await request(episodeActionPath(identity, 'watch'), { method: key === 'unwatch' ? 'DELETE' : 'POST' });
       refresh();
     } catch (cause) {
       setError(cause?.message || 'The episode action could not be completed.');
@@ -241,7 +280,7 @@ export default function DetailScreen({ params, onBack, navigate }) {
     setActionBusy(true);
     setError('');
     try {
-      await request(`/api/v1/media/tv/${encodeURIComponent(identity.source)}/${encodeURIComponent(identity.mediaId)}/${encodeURIComponent(identity.seasonNumber)}/episodes/${encodeURIComponent(identity.episodeNumber)}/score/`, {
+      await request(episodeActionPath(identity, 'score'), {
         method: 'PATCH', json: { score: storedScore(score, child.scaleMax) },
       });
       refresh();
@@ -257,10 +296,18 @@ export default function DetailScreen({ params, onBack, navigate }) {
     const identity = model?.identity;
     if (!identity?.media_type || !identity?.source || !identity?.media_id || !request) return;
     const parentType = identity.parent_media_type || identity.media_type;
-    const base = `/api/v1/media/${encodeURIComponent(parentType)}/${encodeURIComponent(identity.source)}/${encodeURIComponent(identity.media_id)}/`;
+    const target = {
+      mediaType: identity.media_type,
+      source: identity.source,
+      mediaId: identity.media_id,
+      seasonNumber: identity.season_number,
+      episodeNumber: identity.episode_number,
+    };
     const path = identity.media_type === 'episode'
-      ? `${base}${encodeURIComponent(identity.season_number)}/episodes/${encodeURIComponent(identity.episode_number)}/score/`
-      : identity.media_type === 'season' ? `${base}${encodeURIComponent(identity.season_number)}/` : base;
+      ? episodeActionPath(target, 'score')
+      : identity.media_type === 'season'
+        ? `/api/v1/media/${encodeURIComponent(parentType)}/${encodeURIComponent(identity.source)}/${encodeURIComponent(identity.media_id)}/${encodeURIComponent(identity.season_number)}/`
+        : `${mediaPath({ ...target, mediaType: parentType })}/`;
     const previous = model.viewerRating?.value ?? null;
     setError('');
     // The rating shows at once; a failed save puts the previous one back.
@@ -290,7 +337,6 @@ export default function DetailScreen({ params, onBack, navigate }) {
     model: dataReady ? model : (pendingModel || model),
     ready: Boolean(item) && !loadFailed,
     dataReady,
-    version,
     refresh,
     optimistic,
     navigate,
@@ -345,6 +391,14 @@ export default function DetailScreen({ params, onBack, navigate }) {
     });
   }
 
+  function openGameGroup(group) {
+    navigate?.('People', {
+      identity: { kind: group.kind, source: group.source, groupId: group.id },
+    });
+  }
+
+  const canonicalUrl = model?.floppy?.canonical_url;
+  const serverUrl = getActiveAuthSession()?.serverUrl;
   return <Screen onBack={onBack} chrome={false} artworkBleed
     contentStyle={{ paddingTop: heroViewport.headerHeight }}>
     <DetailView
@@ -353,25 +407,54 @@ export default function DetailScreen({ params, onBack, navigate }) {
       shelfCardWidth={shelfCardWidth(viewportWindow.width, mobileGridLayout)}
       railComponent={WindowedRail}
       labels={model.labels}
+      renderSynopsis={model.synopsis?.intentionallyBlank ? () => null : undefined}
       palette={palette}
       loading={pageLoading}
       error={error}
       hideContent={loadFailed}
       onRetry={item ? () => setAttempt(value => value + 1) : undefined}
       onOpenItem={openDetail}
+      onVideoGameSearch={searchVideoGames}
+      onVideoGameChange={changeVideoGame}
+      onPersonalAction={personalAction}
       onOpenTitle={showIdentity ? () => openDetail(showIdentity) : undefined}
       onOpenExternal={openExternal}
       onOpenVideo={openVideo}
       onLoadMore={loadMoreEpisodes}
+      onChildSortChange={changeChildSort}
       onChildAction={runChildAction}
       onRate={rateRelatedItem}
+      relatedMenu={StatisticsMenu}
+      relatedMode={relatedModesState[relatedModeKey] || 'all'}
+      onRelatedModeChange={value => changeRelatedMode(relatedModeKey, value)}
+      recommendationSource={relatedModesState[recommendationModeKey(relatedModeKey)]}
+      onRecommendationSourceChange={value => changeRelatedMode(recommendationModeKey(relatedModeKey), value)}
       onRateChild={rateChild}
       onRateMain={rateMain}
       onOpenPerson={model?.identity?.source ? openPerson : undefined}
       onOpenStudio={openStudio}
+      onOpenGameGroup={openGameGroup}
       actionsSlot={features.actionsSlot}
-      scoreSlot={features.headerSlot || features.scoreSlot
-        ? <>{features.headerSlot}{features.scoreSlot}</> : null}
+      scoreSlot={features.headerSlot || features.scoreSlot || model?.floppy?.metadata_archived
+        ? <>{features.headerSlot}{features.scoreSlot}{model?.floppy?.metadata_archived ? <FloppyIdentityControls
+          key={model.floppy.floppy_id}
+          // Only an archived record, which has no Track sheet, shows these on the page.
+          // Expo opens typed identities directly. Legacy bookmark choices belong to the web route.
+          model={{ ...model.floppy,
+            canonical_url: resolveServerUrl(canonicalUrl, serverUrl),
+            watches: model.floppy.metadata_archived ? model.floppy.watches?.map(watch => ({
+              ...watch, date_label: formatUserDateTime(watch.played_at),
+            })) : undefined,
+          }}
+          palette={palette} onCopy={copyText}
+          onSaveField={async (field, value) => {
+            await saveMetadataField(model.floppy.metadata_field_url_template, field, value);
+            await refresh({ artwork: ['poster', 'backdrop', 'logo', 'episode_thumbnail'].includes(field) });
+          }}
+          onAction={async (command, payload) => {
+            await submitFloppyAction(model.floppy.identity_actions[floppyActionKey(command, payload)], payload);
+            await refresh();
+          }} /> : null}</> : null}
       sectionSlots={features.sectionSlots}
       collectedPlatforms={features.collectedPlatforms}
       childSlots={features.childSlots}

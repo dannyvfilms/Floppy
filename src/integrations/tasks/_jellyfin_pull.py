@@ -36,7 +36,6 @@ PLAYBACK_ACTIVITY_MAX_PAGES = 25
 
 ACCOUNT_UPDATE_FIELDS = [
     "playback_reporting_available",
-    "playback_reporting_last_rowid",
     "library_backfill_completed_at",
     "last_pull_at",
     "last_pull_error_message",
@@ -44,38 +43,10 @@ ACCOUNT_UPDATE_FIELDS = [
 ]
 
 
-def _has_prior_history(account) -> bool:
-    """Return True when older, differently-identified imports already exist.
-
-    A manual Playback Reporting TSV upload identifies rows by content hash;
-    the library backfill tier identifies rows by Jellyfin item id. Neither
-    matches the REST API tier's rowid-based identity, so a first-ever API
-    pull that started from rowid 0 would re-import all of that history as
-    "new" duplicates. When either has already happened, the first API pull
-    instead starts from the current max rowid and only picks up new plays.
-    """
-    from integrations.models import ImportRun
-
-    if account.library_backfill_completed_at is not None:
-        return True
-    # Per user, not per server: a second server that sees any earlier import
-    # starts from its current max rowid, which can only skip, never repeat.
-    return ImportRun.objects.filter(
-        user_id=account.user_id,
-        source="jellyfin_playback_reporting",
-        status=ImportRun.Status.COMPLETED,
-    ).exists()
-
-
-def _fetch_new_playback_activity(client, account) -> list[dict]:
+def _fetch_new_playback_activity(client, account):
     """Page through new Playback Reporting rows since the stored cursor."""
-    since_rowid = account.playback_reporting_last_rowid
-    if since_rowid is None:
-        since_rowid = (
-            client.fetch_max_playback_activity_rowid()
-            if _has_prior_history(account)
-            else 0
-        )
+    starting_cursor = account.playback_reporting_last_rowid or 0
+    since_rowid = starting_cursor
 
     entries: list[dict] = []
     for _ in range(PLAYBACK_ACTIVITY_MAX_PAGES):
@@ -83,10 +54,14 @@ def _fetch_new_playback_activity(client, account) -> list[dict]:
         if not page:
             break
         entries.extend(page)
-        since_rowid = max(entry["rowid"] for entry in page)
-        if len(page) < PLAYBACK_ACTIVITY_PAGE_SIZE:
+        next_cursor = max(
+            (entry["rowid"] for entry in page if type(entry.get("rowid")) is int),
+            default=since_rowid,
+        )
+        if next_cursor <= since_rowid or len(page) < PLAYBACK_ACTIVITY_PAGE_SIZE:
             break
-    return entries
+        since_rowid = next_cursor
+    return entries, starting_cursor
 
 
 def _run_playback_activity_pull(user, account, client) -> dict | None:
@@ -103,7 +78,7 @@ def _run_playback_activity_pull(user, account, client) -> dict | None:
         return None
 
     try:
-        entries = _fetch_new_playback_activity(client, account)
+        entries, starting_cursor = _fetch_new_playback_activity(client, account)
     except JellyfinClientError as exc:
         # The probe endpoint can succeed while the actual query endpoint
         # still fails (e.g. a broken/incompatible Playback Reporting plugin
@@ -118,17 +93,9 @@ def _run_playback_activity_pull(user, account, client) -> dict | None:
         return None
 
     importer = JellyfinPlaybackReportingImporter(user, account)
-    counts, warnings, max_rowid = importer.import_activity_rows(entries)
+    counts, warnings, _ = importer.import_activity_rows(entries, minimum_cursor=starting_cursor)
 
     account.playback_reporting_available = True
-    if max_rowid is not None:
-        account.playback_reporting_last_rowid = max_rowid
-    elif account.playback_reporting_last_rowid is None:
-        # No rows were returned at all on the very first pull; record 0 so
-        # future runs poll for new rows instead of re-running the max-rowid
-        # lookup (or a full backfill) every time.
-        account.playback_reporting_last_rowid = 0
-
     return {"tier": "playback_reporting", "counts": counts, "warnings": warnings}
 
 
@@ -157,6 +124,33 @@ def _format_pull_message(result: dict) -> str:
     if result["warnings"]:
         message = f"{message}\n{result['warnings']}"
     return message
+
+
+@shared_task(name="Retry retained Jellyfin playback events")
+def retry_jellyfin_source_events(user_id, account_id):
+    """Reconsider retained events against the connection's current catalog."""
+    from integrations.models import JellyfinAccount
+
+    account = (
+        JellyfinAccount.objects.select_related("user")
+        .filter(pk=account_id, user_id=user_id, user__is_active=True)
+        .first()
+    )
+    if account and account.is_connected and not account.connection_broken:
+        with disable_fetch_releases():
+            counts, _warnings, _cursor = JellyfinPlaybackReportingImporter(
+                account.user, account
+            ).import_activity_rows([])
+        if any(counts.values()):
+            events.tasks.reload_calendar.delay()
+
+
+@shared_task(name="Retry retained Trakt playback events")
+def retry_trakt_source_events(user_id, reference_id):
+    """Reconsider only this viewer's saved Trakt observations."""
+    from integrations.imports.trakt import retry_retained_playback
+
+    return retry_retained_playback(user_id, reference_id)
 
 
 @shared_task(bind=True, name=JELLYFIN_PULL_TASK_NAME)
@@ -215,7 +209,13 @@ def pull_jellyfin_history(self, user_id, account_id=None):
     account.last_pull_at = timezone.now()
     account.last_pull_error_message = ""
     account.connection_broken = False
-    account.save(update_fields=ACCOUNT_UPDATE_FIELDS)
+    saved = type(account).objects.filter(
+        pk=account.pk, user_id=user.pk, server_id=account.server_id,
+        jellyfin_user_id=account.jellyfin_user_id, base_url=account.base_url,
+    ).update(**{field: getattr(account, field) for field in ACCOUNT_UPDATE_FIELDS})
+    if not saved:
+        message = "The Jellyfin connection changed before the history pull finished."
+        raise MediaImportError(message)
 
     if sum(result["counts"].values()):
         events.tasks.reload_calendar.delay()

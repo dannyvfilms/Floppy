@@ -15,6 +15,9 @@
     <meta name="description" content="Search and track media on Floppy.">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-status-bar-style" content="black-translucent">
+    {# iOS reads only the apple- prefixed names for the status bar; without it an installed app keeps a reserved band that rotation re-applies (#2354). #}
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="mobile-web-app-title" content="Floppy">
     {% comment %}
       Lets base.html's htmx guard recognize an entrance page that arrived as a
@@ -89,7 +92,7 @@
                 </h1>
                 {% if REGISTRATION %}
                   <a href="{% url 'account_login' %}"
-                     class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md transition-colors text-sm">
+                     class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white ui-corner transition-colors text-sm">
                     {% translate "Sign In" %}
                   </a>
                 {% endif %}

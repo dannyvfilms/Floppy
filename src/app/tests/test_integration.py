@@ -32,7 +32,9 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         super().setUpClass()
         cls.playwright = sync_playwright().start()
         # use headless=False, slow_mo=200 to see the browser
-        cls.browser = cls.playwright.chromium.launch()
+        cls.browser = cls.playwright.chromium.launch(
+            executable_path=os.environ.get("FLOPPY_TEST_CHROMIUM") or None,
+        )
         # CI runners for this repo's full test suite (~2900 tests including
         # heavy benchmarks) get slow enough under load that the default 5s
         # expect() timeout occasionally races a real HTMX swap/navigation
@@ -286,6 +288,7 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         try:
             page = touch_context.new_page()
             page.goto(self.live_server_url + "/")
+            page.wait_for_load_state("networkidle")
             card = page.locator(".media-card").first
             expect(card).to_be_visible()
             card.locator("img.media-card-poster").first.tap()
@@ -427,6 +430,58 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
                     self.page.keyboard.press("Escape")
                     expect(modal).to_have_count(0)
 
+    def test_episode_start_now_receives_delayed_runtime(self):
+        """A late runtime updates the preset without changing the start time."""
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.page.add_init_script("""(() => {
+            const fetchOriginal = window.fetch.bind(window);
+            window.fetch = (url, options) => String(url).includes('/runtime')
+                ? new Promise(resolve => { window.resolveEpisodeRuntime = minutes => resolve(new Response(JSON.stringify({runtime_minutes: minutes}), {status: 200, headers: {'Content-Type': 'application/json'}})); })
+                : fetchOriginal(url, options);
+        })()""")
+        self.page.goto(self.live_server_url + reverse("episode_details", kwargs={
+            "source": "tmdb", "media_id": "1396", "title": "breaking-bad",
+            "season_number": 1, "episode_number": 1,
+        }))
+        self.assertEqual(self.page.locator("[data-episode-runtime-url]").count(), 1)
+        self.page.wait_for_function("() => window.floppyEpisodeRuntime")
+        self.page.wait_for_function("() => window.resolveEpisodeRuntime", timeout=5000)
+        self.page.get_by_role("button", name="Mark Watched").click()
+        modal = self.page.get_by_role("dialog", name="Episode 1")
+        expect(modal).to_be_visible()
+        self.pick_when(modal, "Starting now")
+        starts = modal.get_by_role("button", name=re.compile(r"^Start:"))
+        ends = modal.get_by_role("button", name=re.compile(r"^End:"))
+        output = os.environ.get("FLOPPY_RUNTIME_SHOTS")
+        expect(starts).to_have_count(2)
+        expect(ends).to_have_count(2)
+        start = starts.nth(1).get_attribute("aria-label").split(": ", 1)[1]
+        initial_end = ends.nth(1).get_attribute("aria-label").split(": ", 1)[1]
+        self.assertEqual(start, initial_end)
+        if output:
+            self.page.screenshot(path=f"{output}/before.png")
+        self.page.evaluate("() => window.resolveEpisodeRuntime(42)")
+        expect(ends.nth(1)).not_to_have_attribute("aria-label", re.compile(re.escape(initial_end)))
+        self.assertTrue(starts.nth(1).get_attribute("aria-label").endswith(start))
+        end = ends.nth(1).get_attribute("aria-label").split(": ", 1)[1]
+        start_dt = datetime.strptime(start, "%I:%M %p")
+        end_dt = datetime.strptime(end, "%I:%M %p")
+        self.assertEqual((end_dt - start_dt).total_seconds() % 86400, 42 * 60)
+        if output:
+            self.page.screenshot(path=f"{output}/after.png")
+
+        modal.get_by_role("button", name="Close", exact=True).click()
+        self.page.reload()
+        self.page.wait_for_function("() => window.resolveEpisodeRuntime")
+        self.page.get_by_role("button", name="Mark Watched").click()
+        modal = self.page.get_by_role("dialog", name="Episode 1")
+        expect(modal).to_be_visible()
+        self.pick_when(modal, "Starting now")
+        modal.get_by_role("button", name=re.compile(r"^End:")).first.click()
+        modal.get_by_role("button", name="End: Clear").click()
+        self.page.evaluate("() => window.resolveEpisodeRuntime(42)")
+        expect(modal.get_by_role("button", name="End: Not set")).to_be_visible()
+
     SHARED_MONTHS = (
         "Jan", "Feb", "Mar", "Apr", "May", "Jun",
         "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -440,6 +495,15 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         """Choose a status in the Track dialog's Status dropdown."""
         dialog.get_by_role("button", name=re.compile(r"^Status:")).click()
         self.page.get_by_role("radio", name=label, exact=True).click()
+
+    def pick_when(self, dialog, label):
+        """Choose when it happened, in the Track dialog's When row."""
+        dialog.get_by_role("button", name=re.compile(r"^When:")).click()
+        self.page.get_by_role("radio", name=label, exact=True).click()
+
+    def expect_when(self, dialog, label):
+        """Assert what the When row says."""
+        expect(dialog.get_by_role("button", name=f"When: {label}", exact=True)).to_be_visible()
 
     def expect_track_status(self, dialog, label):
         """Assert the Track dialog's Status dropdown shows the given status."""
@@ -456,7 +520,9 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
 
     def shared_date_values(self, dialog):
         """Return every set date field as a datetime, read from its button name."""
-        buttons = dialog.get_by_role("button", name=re.compile(r"^Date picker:"))
+        buttons = dialog.get_by_role("button", name=re.compile(r"^(Start|End) date:"))
+        # A menu that is still fading out hides the form from the accessibility tree.
+        expect(buttons.first).to_be_visible()
         values = []
         for index in range(buttons.count()):
             text = buttons.nth(index).get_attribute("aria-label").split(":", 1)[1]
@@ -773,18 +839,19 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         self.page.get_by_placeholder("Enter image URL").fill(
             "https://media.themoviedb.org/t/p/w300_and_h450_bestv2/2koX1xLkpTQM4IZebYvKysFW1Nh.jpg",
         )
-        self.page.locator('select[name="status"]').select_option("In progress")
+        self.page.get_by_role("button", name=re.compile(r"^Status:")).click()
+        self.page.get_by_role("radio", name="In progress").click()
         self.page.get_by_role("button", name="Create Entry").click()
         expect(
             self.page.get_by_text("Friends added successfully.", exact=True)
         ).to_be_visible()
 
         # Create season
-        self.page.get_by_role("button", name="Season").click()
+        self.page.get_by_role("button", name=re.compile(r"^Media Type:")).click()
+        self.page.get_by_role("radio", name="TV Season", exact=True).click()
         expect(self.page.get_by_role("main")).to_contain_text("Parent TV Show")
         self.page.get_by_placeholder("Search for a TV show...").click()
         self.page.get_by_placeholder("Search for a TV show...").type("fri")
-        expect(self.page.locator("#parent-tv-results")).to_contain_text("Friends")
         self.page.get_by_role("button", name="Friends").click()
         self.page.get_by_placeholder("Enter image URL").click()
         self.page.get_by_placeholder("Enter image URL").fill(
@@ -792,26 +859,23 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         )
         self.page.get_by_role("button", name="Create Entry").click()
         expect(self.page.locator("body")).to_contain_text(
-            "Friends S1 added successfully.",
+            "Friends added successfully.",
         )
 
         # Create episode
-        self.page.get_by_role("button", name="Episode").click()
+        self.page.get_by_role("button", name=re.compile(r"^Media Type:")).click()
+        self.page.get_by_role("radio", name="Episode", exact=True).click()
         expect(self.page.get_by_role("main")).to_contain_text("Parent Season")
         self.page.get_by_placeholder("Search for a season...").click()
         self.page.get_by_placeholder("Search for a season...").type("frien")
-        expect(self.page.locator("#parent-season-results")).to_contain_text(
-            "Friends - Season 1",
-        )
         self.page.get_by_role("button", name="Friends - Season").click()
         self.page.get_by_placeholder("Enter image URL").click()
         self.page.get_by_placeholder("Enter image URL").fill(
             "https://media.themoviedb.org/t/p/w227_and_h127_bestv2/v6Elr1W2elOyGi1MClgV0mIBVHC.jpg",
         )
-        self.page.locator('input[name="end_date"]').fill("2025-03-07")
         self.page.get_by_role("button", name="Create Entry").click()
         expect(self.page.locator("body")).to_contain_text(
-            "Friends S01E01 added successfully.",
+            "Friends added successfully.",
         )
 
         # Check visibility
@@ -893,141 +957,64 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         expect(self.page.get_by_role("main")).to_contain_text("Test Movie")
 
         # A completed movie leads with Check-in; Add new entry is in the menu.
-        self.page.get_by_role("button", name="More tracking actions").click()
-        expect(self.page.get_by_role("button", name="Add new entry")).to_be_visible()
-        self.page.get_by_role("button", name="Add new entry").click()
+        # The shared button replaces the server's one once its script arrives, and
+        # a click holds on to the element it first found, so ask for the shared one.
+        split = self.page.locator("[data-track-split-root]")
+        split.get_by_role("button", name="More tracking actions").click()
+        expect(split.get_by_role("button", name="Add new entry")).to_be_visible()
+        split.get_by_role("button", name="Add new entry").click()
 
         create_modal = self.shared_dialog()
         expect(create_modal).to_be_visible()
         create_modal.get_by_role("button", name="Close", exact=True).click()
         expect(self.page.get_by_role("dialog")).to_have_count(0)
 
-        self.page.get_by_role("button", name="More tracking actions").click()
-        self.page.get_by_role("button", name="Add new entry").click()
+        split.get_by_role("button", name="More tracking actions").click()
+        split.get_by_role("button", name="Add new entry").click()
         create_modal = self.shared_dialog()
         expect(create_modal).to_be_visible()
 
-        set_dates = create_modal.get_by_role("button", name=re.compile(r"^Date picker:"))
-        clear_buttons = create_modal.get_by_role("button", name="Clear date")
-        start_now = create_modal.get_by_role("button", name="Start Now", exact=True)
-        release_date = create_modal.get_by_role(
-            "button", name="Release Date", exact=True,
-        )
-        just_finished = create_modal.get_by_role(
-            "button", name="Just Finished", exact=True,
-        )
+        set_dates = create_modal.get_by_role("button", name=re.compile(r"^(Start|End) date:"))
+        runtime = timedelta(minutes=95)
 
-        def clear_dates():
-            # The form may auto-fill dates after it opens; empty both fields.
-            while clear_buttons.count():
-                clear_buttons.first.click()
-            expect(set_dates).to_have_count(0)
-
-        clear_dates()
-        # Split per #1243: the start field offers Start Now and Release Date,
-        # the end field only Just Finished.
-        expect(start_now).to_have_count(1)
-        expect(release_date).to_have_count(1)
-        expect(just_finished).to_have_count(1)
-        expect(create_modal.get_by_text("Not set", exact=True)).to_have_count(2)
-
-        before_start_action = self.page.evaluate("Date.now()")
-        start_now.click()
-        after_start_action = self.page.evaluate("Date.now()")
+        before = self.page.evaluate("Date.now()")
+        self.pick_when(create_modal, "Starting now")
+        after = self.page.evaluate("Date.now()")
         expect(set_dates).to_have_count(2)
         start_dt, end_dt = self.shared_date_values(create_modal)
-        start_value_ms = self._ms(start_dt.strftime("%Y-%m-%dT%H:%M:%S"))
-        self.assertGreaterEqual(start_value_ms, before_start_action - 1000)
-        self.assertLessEqual(start_value_ms, after_start_action + 1000)
-        self.assertEqual(end_dt - start_dt, timedelta(minutes=95))
-        expect(start_now).to_have_count(0)
-        expect(just_finished).to_have_count(0)
-        self.expect_track_status(create_modal, "In Progress")
+        start_ms = self._ms(start_dt.strftime("%Y-%m-%dT%H:%M:%S"))
+        self.assertGreaterEqual(start_ms, before - 60 * 1000)
+        self.assertLessEqual(start_ms, after + 1000)
+        self.assertEqual(end_dt - start_dt, runtime)
+        # Its end is known, so the movie is finished rather than left in progress.
+        self.expect_track_status(create_modal, "Completed")
 
-        clear_dates()
-        expect(start_now).to_be_visible()
-        expect(just_finished).to_be_visible()
-
-        before_end_finished = self.page.evaluate("Date.now()")
-        just_finished.click()
-        after_end_finished = self.page.evaluate("Date.now()")
-        expect(just_finished).to_have_count(0)
-        end_dt = self.shared_date_values(create_modal)[-1]
-        end_value_ms = self._ms(end_dt.strftime("%Y-%m-%dT%H:%M:%S"))
-        self.assertGreaterEqual(end_value_ms, before_end_finished - 1000)
-        self.assertLessEqual(end_value_ms, after_end_finished + 1000)
-
-        clear_dates()
-        release_date.click()
-        expect(set_dates).to_have_count(1)
-        self.assertEqual(
-            self.shared_date_values(create_modal)[0].date(),
-            date(2019, 11, 8),
-        )
-        expect(release_date).to_have_count(0)
-
-        clear_dates()
-        expect(just_finished).to_be_visible()
-        before_just_finished = self.page.evaluate("Date.now()")
-        just_finished.click()
-        after_just_finished = self.page.evaluate("Date.now()")
+        self.pick_when(create_modal, "Release date")
+        self.expect_when(create_modal, "Release date")
         expect(set_dates).to_have_count(2)
         start_dt, end_dt = self.shared_date_values(create_modal)
-        just_finished_start_ms = self._ms(start_dt.strftime("%Y-%m-%dT%H:%M:%S"))
-        just_finished_end_ms = self._ms(end_dt.strftime("%Y-%m-%dT%H:%M:%S"))
-        self.assertGreaterEqual(
-            just_finished_start_ms,
-            before_just_finished - 95 * 60 * 1000 - 1000,
-        )
-        self.assertLessEqual(
-            just_finished_start_ms,
-            after_just_finished - 95 * 60 * 1000 + 1000,
-        )
-        self.assertGreaterEqual(just_finished_end_ms, before_just_finished - 1000)
-        self.assertLessEqual(just_finished_end_ms, after_just_finished + 1000)
+        self.assertIn(date(2019, 11, 8), (start_dt.date(), end_dt.date()))
+        self.assertEqual(end_dt - start_dt, runtime)
 
-        # The End picker's Release Date back-fills an empty start from the runtime.
-        clear_dates()
-        self.shared_date_buttons(create_modal).nth(1).click()
-        self.shared_picker().get_by_role(
-            "button", name="Release Date", exact=True,
-        ).click()
-        self.close_shared_picker()
-        expect(set_dates).to_have_count(2)
-        start_dt, end_dt = self.shared_date_values(create_modal)
-        self.assertEqual(end_dt.date(), date(2019, 11, 8))
-        self.assertEqual(end_dt - start_dt, timedelta(minutes=95))
-
-        # None empties each date again.
-        self.shared_date_buttons(create_modal).nth(1).click()
-        self.shared_picker().get_by_role("button", name="None", exact=True).click()
-        self.close_shared_picker()
-        expect(set_dates).to_have_count(1)
-        self.shared_date_buttons(create_modal).nth(0).click()
-        self.shared_picker().get_by_role("button", name="None", exact=True).click()
-        self.close_shared_picker()
+        self.pick_when(create_modal, "Don't remember")
         expect(set_dates).to_have_count(0)
+        self.expect_track_status(create_modal, "Completed")
 
-        with self.page.expect_request(
-            lambda request: request.method == "POST" and "/media_save" in request.url,
-        ) as save_request:
-            create_modal.get_by_role("button", name="Add", exact=True).click()
-        save_request.value.response()
-        expect(self.page.get_by_role("dialog")).to_have_count(0)
+        # Clearing the dates by hand says the same thing as Don't remember.
+        self.pick_when(create_modal, "Just finished")
+        expect(set_dates).to_have_count(2)
+        clear_buttons = create_modal.get_by_role("button", name="Clear date")
+        while clear_buttons.count():
+            clear_buttons.first.click()
+        expect(set_dates).to_have_count(0)
+        self.expect_when(create_modal, "Don't remember")
 
-        new_movie = (
-            Movie.objects.filter(item=item, user=self.user).order_by("-id").first()
-        )
-        self.assertIsNotNone(new_movie)
-        self.assertIsNone(new_movie.start_date)
-        self.assertIsNone(new_movie.end_date)
-
-        # An in-progress entry leads with its own Edit button.
-        self.page.get_by_role("button", name=re.compile(r"^Edit entry")).click()
-        edit_modal = self.shared_dialog()
-        expect(edit_modal).to_be_visible()
-        edit_modal.get_by_role("button", name="Close", exact=True).click()
-        expect(self.page.get_by_role("dialog")).to_have_count(0)
+        # The calendar's own Release Date sets that one date; a cleared start stays clear.
+        self.shared_date_buttons(create_modal).nth(1).click()
+        self.shared_picker().get_by_role("button", name="Release Date", exact=True).click()
+        self.close_shared_picker()
+        expect(set_dates).to_have_count(1)
+        self.expect_when(create_modal, "Chosen dates")
 
     def _stretch_content_container(self):
         """Make the details page long, as the reported scenario describes."""
@@ -1116,7 +1103,10 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
 
         self.page.get_by_role("button", name="More tracking actions").click()
         self.page.get_by_role("button", name="Add new entry").click()
-        expect(self.page.locator("[data-track-modal-root]:visible")).to_be_visible(timeout=15000)
+        # The server's copy of the dialog shows only until the shared form takes over and hides it.
+        dialog = self.page.get_by_role("dialog", name="Test Movie")
+        expect(dialog).to_be_visible()
+        expect(dialog).to_be_in_viewport()
 
         self._assert_visible_overlay_fills_viewport()
 
@@ -1355,19 +1345,22 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
 
         expect(self.page.get_by_role("main")).to_contain_text("Wordle")
         # A game offers Check-in, Add new entry and Edit, so Edit is in the menu.
-        self.page.get_by_role("button", name="More tracking actions").click()
+        # Wait for the shared control so the server fallback cannot be hidden mid-click.
+        self.page.locator("[data-track-split-root]").get_by_role(
+            "button", name="More tracking actions",
+        ).click()
         self.page.get_by_role("button", name="Edit", exact=True).click()
 
         modal = self.shared_dialog()
         expect(modal).to_be_visible()
 
         # Only the end date is set before progress is typed.
-        buttons = modal.get_by_role("button", name=re.compile(r"^Date picker:"))
+        buttons = modal.get_by_role("button", name=re.compile(r"^(Start|End) date:"))
         expect(buttons).to_have_count(1)
         (end_dt,) = self.shared_date_values(modal)
         self.assertEqual(end_dt, datetime(2026, 5, 12, 19, 47))
 
-        modal.get_by_role("textbox", name="Progress (Time Played)").fill("5min")
+        modal.get_by_role("textbox", name="Progress").fill("5min")
 
         expect(buttons).to_have_count(2)
         start_dt, end_dt_after = self.shared_date_values(modal)
@@ -1418,7 +1411,7 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
             runtime_minutes=95,
         )
 
-    def _save_movie(self, modal, item):
+    def _save_movie(self, modal, item, *, addressed_watch=False):
         """Click Add and return the saved Movie once the server has answered.
 
         The test must not read app_movie while the save request is still
@@ -1431,7 +1424,12 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
             ),
         ) as save_response:
             modal.get_by_role("button", name="Add", exact=True).click()
-        self.assertEqual(save_response.value.status, 200)
+        self.assertEqual(save_response.value.status, 204 if addressed_watch else 200)
+        if addressed_watch:
+            self.assertEqual(
+                save_response.value.headers["hx-redirect"],
+                reverse("floppy_identity_detail", args=["movie", item.floppy_identity.pk]),
+            )
         expect(self.page.get_by_role("dialog")).to_have_count(0)
         return Movie.objects.filter(item=item, user=self.user).first()
 
@@ -1440,101 +1438,69 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         return self.page.evaluate("value => new Date(value).getTime()", value)
 
     @patch("app.providers.services.get_media_metadata")
-    def test_track_modal_end_date_stays_empty_so_shortcuts_apply(
-        self,
-        mock_get_metadata,
-    ):
-        """The modal doesn't pre-fill the End date, so both shortcuts keep working.
-
-        A date the user picked is still left alone.
-        """
+    def test_when_row_sets_status_and_dates_together(self, mock_get_metadata):
+        """Each choice sets the status too, and a hand-picked start survives finishing."""
         self._create_test_movie_item(mock_get_metadata)
-        runtime_ms = 95 * 60 * 1000
 
-        # Completed leaves the End date empty, with the shortcuts offered.
-        modal = self._open_new_movie_tracker(Status.COMPLETED.value)
-        set_dates = modal.get_by_role("button", name=re.compile(r"^Date picker:"))
-        expect(set_dates).to_have_count(0)
-        expect(modal.get_by_text("Not set", exact=True)).to_have_count(2)
-        just_finished = modal.get_by_role("button", name="Just Finished", exact=True)
-        expect(just_finished).to_be_visible()
-
-        # Just Finished sets the end to now and the start a runtime earlier.
+        modal = self._open_new_movie_tracker()
+        self.expect_when(modal, "Not yet")
         before = self.page.evaluate("Date.now()")
-        just_finished.click()
+        self.pick_when(modal, "Just finished")
         after = self.page.evaluate("Date.now()")
-        expect(set_dates).to_have_count(2)
+        self.expect_track_status(modal, "Completed")
         start_dt, end_dt = self.shared_date_values(modal)
         end_ms = self._ms(end_dt.strftime("%Y-%m-%dT%H:%M:%S"))
         # The field shows whole minutes, so allow a minute either way.
         self.assertGreaterEqual(end_ms, before - 60 * 1000)
         self.assertLessEqual(end_ms, after + 1000)
-        self.assertEqual(end_dt - start_dt, timedelta(milliseconds=runtime_ms))
+        self.assertEqual(end_dt - start_dt, timedelta(minutes=95))
+        expect(modal.get_by_text(re.compile(r"^Appears in History on "))).to_be_visible()
 
-        # Start Now sets the start to now and the end to now plus the runtime.
-        modal = self._open_new_movie_tracker(Status.COMPLETED.value)
-        before = self.page.evaluate("Date.now()")
-        modal.get_by_role("button", name="Start Now", exact=True).click()
-        after = self.page.evaluate("Date.now()")
-        set_dates = modal.get_by_role("button", name=re.compile(r"^Date picker:"))
-        expect(set_dates).to_have_count(2)
-        start_dt, end_dt = self.shared_date_values(modal)
-        start_ms = self._ms(start_dt.strftime("%Y-%m-%dT%H:%M:%S"))
-        self.assertGreaterEqual(start_ms, before - 60 * 1000)
-        self.assertLessEqual(start_ms, after + 1000)
-        self.assertEqual(end_dt - start_dt, timedelta(milliseconds=runtime_ms))
-        self.expect_track_status(modal, "In Progress")
+        # A start of the user's own is kept when they finish (#1243).
+        modal = self._open_new_movie_tracker()
+        self.pick_shared_date(modal, 0, "2026-03-01")
+        self.expect_when(modal, "Chosen dates")
+        self.pick_when(modal, "Just finished")
+        start_dt, _end_dt = self.shared_date_values(modal)
+        self.assertEqual(start_dt.date(), date(2026, 3, 1))
 
-        # An end date the user picked is kept when Start Now is pressed.
-        modal = self._open_new_movie_tracker(Status.COMPLETED.value)
-        self.shared_date_buttons(modal).nth(1).click()
-        self.shared_picker().get_by_role(
-            "button", name="Release Date", exact=True,
-        ).click()
-        self.close_shared_picker()
-        set_dates = modal.get_by_role("button", name=re.compile(r"^Date picker:"))
-        # Picking a release date back-fills the start from the runtime; clear it
-        # so the Start Now shortcut is offered again.
-        expect(set_dates).to_have_count(2)
-        self.assertEqual(self.shared_date_values(modal)[1].date(), date(2019, 11, 8))
-        modal.get_by_role("button", name="Clear date").first.click()
-        expect(set_dates).to_have_count(1)
-        modal.get_by_role("button", name="Start Now", exact=True).click()
-        expect(set_dates).to_have_count(2)
-        self.assertEqual(self.shared_date_values(modal)[1].date(), date(2019, 11, 8))
+        # Escape closes an open menu, not the form behind it.
+        modal.get_by_role("button", name=re.compile(r"^When:")).click()
+        expect(self.page.get_by_role("radio").first).to_be_visible()
+        self.page.keyboard.press("Escape")
+        expect(self.page.get_by_role("radio")).to_have_count(0)
+        self.expect_when(modal, "Just finished")
+
+        # From a text field, Escape closes the form once, as it always has.
+        modal.get_by_role("textbox", name="Notes").click()
+        self.page.keyboard.press("Escape")
+        expect(self.page.get_by_role("dialog")).to_have_count(0)
 
     @patch("app.models.Item.fetch_releases")
     @patch("app.providers.services.get_media_metadata")
-    def test_track_modal_untouched_end_date_saves_as_now(
+    def test_when_row_saves_what_it_shows(
         self,
         mock_get_metadata,
         _mock_fetch_releases,
     ):
-        """A new Completed entry still gets an end date of now when saved.
-
-        Choosing None keeps it empty.
-        """
+        """Completed shows now before saving; Don't remember saves no date at all."""
         item = self._create_test_movie_item(mock_get_metadata)
 
-        modal = self._open_new_movie_tracker(Status.COMPLETED.value)
-        expect(modal.get_by_role("button", name="Just Finished")).to_be_visible()
         before = timezone.now()
-        movie = self._save_movie(modal, item)
-        self.assertIsNotNone(movie)
+        modal = self._open_new_movie_tracker(Status.COMPLETED.value)
+        self.expect_when(modal, "Just finished")
+        movie = self._save_movie(modal, item, addressed_watch=True)
         self.assertIsNotNone(movie.end_date)
         self.assertGreaterEqual(movie.end_date, before - timedelta(minutes=1))
         self.assertLessEqual(movie.end_date, timezone.now() + timedelta(minutes=1))
         movie.delete()
 
-        modal = self._open_new_movie_tracker(Status.COMPLETED.value)
-        # Choosing None in the End picker keeps the end date empty.
-        self.shared_date_buttons(modal).nth(1).click()
-        self.shared_picker().get_by_role("button", name="None", exact=True).click()
-        self.close_shared_picker()
-        expect(modal.get_by_role("button", name="Just Finished")).to_be_visible()
+        modal = self._open_new_movie_tracker()
+        self.pick_when(modal, "Don't remember")
         movie = self._save_movie(modal, item)
-        self.assertIsNotNone(movie)
+        self.assertEqual(movie.status, Status.COMPLETED.value)
         self.assertIsNone(movie.end_date)
+        self.assertFalse(movie.plays.exists())
 
     @patch("app.models.Item.fetch_releases")
     @patch("app.views._should_queue_game_lengths_refresh", return_value=False)
@@ -1545,10 +1511,7 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         _mock_should_queue_game_lengths_refresh,
         _mock_fetch_releases,
     ):
-        """New game entry: typing progress sets the end to now and the start before it.
-
-        Just Finished afterwards keeps the start about the progress earlier.
-        """
+        """In Progress plus a time played logs that session and leaves the game open."""
         mock_get_metadata.return_value = {
             "media_id": "186090",
             "title": "Wordle",
@@ -1586,10 +1549,11 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         expect(modal).to_be_visible()
         self.pick_track_status(modal, "In Progress")
 
-        dates = modal.get_by_role("button", name=re.compile(r"^Date picker:"))
-        expect(dates).to_have_count(0)
+        dates = modal.get_by_role("button", name=re.compile(r"^(Start|End) date:"))
+        # Starting now, until a time played says the session already happened.
+        self.expect_when(modal, "Starting now")
         before = self.page.evaluate("Date.now()")
-        modal.get_by_role("textbox", name="Progress (Time Played)").fill("90min")
+        modal.get_by_role("textbox", name="Progress").fill("1h 30m")
         expect(dates).to_have_count(2)
         after = self.page.evaluate("Date.now()")
         start_dt, end_dt = self.shared_date_values(modal)
@@ -1598,9 +1562,11 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         self.assertGreaterEqual(end_ms, before - 120 * 1000)
         self.assertLessEqual(end_ms, after + 1000)
         self.assertEqual(end_dt - start_dt, timedelta(minutes=90))
+        self.expect_when(modal, "Just played")
+        self.expect_track_status(modal, "In Progress")
 
-    def test_statistics_status_composition_legend_scrolls_without_page_overflow(self):
-        """Status legend scrolls inside its card at responsive widths."""
+    def test_statistics_completion_legend_fits_on_a_phone(self):
+        """Every status stays readable in the Completion sheet."""
         statuses = (
             Status.COMPLETED.value,
             Status.IN_PROGRESS.value,
@@ -1622,94 +1588,27 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
                 progress=1 if status == Status.COMPLETED.value else 0,
             )
 
-        # Wider layouts give the legend the card's full width; a phone keeps it
-        # beside the chart, where five statuses still need to scroll.
         self.page.set_viewport_size({"width": 390, "height": 844})
         self.page.goto(
             self.live_server_url
             + reverse("statistics")
             + "?start-date=all&end-date=all&compare=none",
         )
+        self.page.get_by_role(
+            "button", name=re.compile(r"^Completion.*Show details$")
+        ).click()
 
-        legend = self.page.locator('[data-testid="status-composition-legend"]')
-        expect(legend).to_be_visible()
-        expect(legend.locator('[data-testid="statistics-legend-row"]')).to_have_count(5)
-
-        layout = legend.evaluate(
-            """element => ({
-                overflowX: getComputedStyle(element).overflowX,
-                overflowY: getComputedStyle(element).overflowY,
-                clientWidth: element.clientWidth,
-                scrollWidth: element.scrollWidth,
-            })""",
-        )
-        self.assertIn(layout["overflowX"], ("auto", "scroll"))
-        self.assertEqual(layout["overflowY"], "hidden")
-
-        page_layout = self.page.evaluate(
-            """() => ({
-                viewportWidth: window.innerWidth,
-                documentWidth: document.documentElement.scrollWidth,
-                bodyWidth: document.body.scrollWidth,
-                chartWidth: document.querySelector('[data-testid="status-composition-chart"]')
-                    ?.getBoundingClientRect().width,
-            })""",
-        )
-        self.assertLessEqual(page_layout["documentWidth"], page_layout["viewportWidth"])
-        self.assertLessEqual(page_layout["bodyWidth"], page_layout["viewportWidth"])
-        self.assertEqual(page_layout["chartWidth"], 150)
-
-        self.page.get_by_role("button", name="All media", exact=True).click()
-        self.page.get_by_role("button", name="Movies", exact=True).click()
-        # The chart's accessible summary replaces the retired subtitle.
-        expect(self.page.locator('[data-testid="status-composition-chart"]')).to_have_attribute(
-            "aria-label", re.compile(r"^Status Composition\. Total "),
-        )
-        self.assertIn("media-type=movie", self.page.url)
-        filtered_layout = legend.evaluate(
-            """element => ({
-                overflowX: getComputedStyle(element).overflowX,
-                overflowY: getComputedStyle(element).overflowY,
-                clientWidth: element.clientWidth,
-                scrollWidth: element.scrollWidth,
-            })""",
-        )
-        self.assertEqual(filtered_layout["overflowX"], "auto")
-        self.assertEqual(filtered_layout["overflowY"], "hidden")
-        # A wider card may fit every row. Constrain the legend to exercise
-        # horizontal scrolling without depending on sidebar/card breakpoints.
-        legend.evaluate("element => element.style.maxWidth = '180px'")
-        self.assertTrue(
-            legend.evaluate("element => element.scrollWidth > element.clientWidth")
-        )
-        legend.evaluate("element => element.style.removeProperty('max-width')")
-
-        self.page.set_viewport_size({"width": 390, "height": 774})
-        mobile_layout = self.page.evaluate(
-            """() => ({
-                viewportWidth: window.innerWidth,
-                documentWidth: document.documentElement.scrollWidth,
-                bodyWidth: document.body.scrollWidth,
-            })""",
-        )
+        sheet = self.page.get_by_role("dialog")
+        sheet.get_by_role("button", name=re.compile("expand statuses")).click()
+        for label in ("Completed", "In progress", "Planning", "Paused", "Dropped"):
+            row = sheet.get_by_text(label, exact=True)
+            expect(row).to_be_visible()
+            box = row.bounding_box()
+            self.assertGreaterEqual(box["x"], 0)
+            self.assertLessEqual(box["x"] + box["width"], 390)
         self.assertLessEqual(
-            mobile_layout["documentWidth"], mobile_layout["viewportWidth"]
+            self.page.evaluate("document.documentElement.scrollWidth"), 390
         )
-        self.assertLessEqual(mobile_layout["bodyWidth"], mobile_layout["viewportWidth"])
-
-        self.page.set_viewport_size({"width": 1440, "height": 774})
-        desktop_layout = self.page.evaluate(
-            """() => ({
-                viewportWidth: window.innerWidth,
-                documentWidth: document.documentElement.scrollWidth,
-                chartWidth: document.querySelector('[data-testid="status-composition-chart"]')
-                    ?.getBoundingClientRect().width,
-            })""",
-        )
-        self.assertLessEqual(
-            desktop_layout["documentWidth"], desktop_layout["viewportWidth"]
-        )
-        self.assertEqual(desktop_layout["chartWidth"], 150)
 
     @patch("app.discover_views.discover.get_discover_rows")
     def test_discover_match_signal_wraps_without_page_overflow(

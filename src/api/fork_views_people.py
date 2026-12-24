@@ -7,12 +7,13 @@ from http import HTTPStatus as HTTP  # noqa: N814
 
 from django.http import HttpResponseBadRequest
 from django.urls import reverse
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
+from rest_framework import serializers
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
-from app import people_views
-from app.models import Person
+from app import cache_utils, favorites, people_views
+from app.models import Person, PersonTag, Tag
 from app.providers import services
 from lists.models import CustomList, CustomListPerson
 
@@ -157,3 +158,99 @@ class PersonListDetailView(drf_views.APIView):
             return error
         CustomListPerson.objects.filter(custom_list=custom_list, person=person).delete()
         return Response(status=HTTP.NO_CONTENT)
+
+
+_PERSON_TAG_STATE = inline_serializer(
+    name="PersonTagState",
+    fields={
+        "favorited": serializers.BooleanField(),
+        "tags": serializers.ListField(child=serializers.DictField()),
+    },
+)
+
+
+# /api/v1/people/[source]/[person_id]/favorite/
+class PersonFavoriteView(drf_views.APIView):
+    """Read or set the caller's favorite state for a person.
+
+    A person favorite is membership of the same reserved tag that media
+    favorites use, so the heart and the tag editor always agree.
+    """
+
+    @extend_schema(operation_id="getPersonFavorite", responses={200: _PERSON_TAG_STATE, 404: DetailErrorSerializer})
+    def get(self, request, source, person_id):
+        """Return the viewer's tags on this person and whether it is a favorite."""
+        person = _saved_person(source, person_id)
+        if person is None:
+            return Response({"detail": "Person not found."}, status=HTTP.NOT_FOUND)
+        return Response(favorites.person_tag_state(request.user, person))
+
+    @extend_schema(
+        operation_id="setPersonFavorite",
+        request=inline_serializer(
+            name="PersonFavoriteWrite",
+            fields={"favorited": serializers.BooleanField()},
+        ),
+        responses={200: _PERSON_TAG_STATE, 400: DetailErrorSerializer, 404: DetailErrorSerializer},
+    )
+    def post(self, request, source, person_id):
+        """Set the favorite state (not a toggle, so a retry is harmless)."""
+        person = _saved_person(source, person_id)
+        if person is None:
+            return Response({"detail": "Person not found."}, status=HTTP.NOT_FOUND)
+        favorited = request.data.get("favorited")
+        if not isinstance(favorited, bool):
+            return Response(
+                {"detail": "'favorited' must be true or false."},
+                status=HTTP.BAD_REQUEST,
+            )
+        favorites.set_favorite(request.user, person, favorited)
+        return Response(favorites.person_tag_state(request.user, person))
+
+
+# /api/v1/people/[source]/[person_id]/tags/
+class PersonTagsView(drf_views.APIView):
+    """The viewer's tags, marked with the ones on this person."""
+
+    @extend_schema(operation_id="getPersonTags", responses={200: _PERSON_TAG_STATE, 404: DetailErrorSerializer})
+    def get(self, request, source, person_id):
+        """Return every tag the viewer owns and whether each is on the person."""
+        person = _saved_person(source, person_id)
+        if person is None:
+            return Response({"detail": "Person not found."}, status=HTTP.NOT_FOUND)
+        return Response(favorites.person_tag_state(request.user, person))
+
+
+# /api/v1/people/[source]/[person_id]/tags/[tag_id]/
+class PersonTagDetailView(drf_views.APIView):
+    """Put a tag on a person, or take it off."""
+
+    def _resolve(self, request, source, person_id, tag_id):
+        person = _saved_person(source, person_id)
+        if person is None:
+            return None, None, Response({"detail": "Person not found."}, status=HTTP.NOT_FOUND)
+        # Another account's tag id is indistinguishable from a missing one.
+        tag = Tag.objects.filter(id=tag_id, user=request.user).first()
+        if tag is None:
+            return None, None, Response({"detail": "Tag not found."}, status=HTTP.NOT_FOUND)
+        return person, tag, None
+
+    @extend_schema(request=None, responses={200: _PERSON_TAG_STATE, 404: DetailErrorSerializer})
+    def put(self, request, source, person_id, tag_id):
+        """Add the tag to the person; adding twice is harmless."""
+        person, tag, error = self._resolve(request, source, person_id, tag_id)
+        if error:
+            return error
+        PersonTag.objects.get_or_create(tag=tag, person=person)
+        cache_utils.clear_library_view_caches(request.user.id, cache_utils.TAGS)
+        return Response(favorites.person_tag_state(request.user, person))
+
+    @extend_schema(responses={200: _PERSON_TAG_STATE, 404: DetailErrorSerializer})
+    def delete(self, request, source, person_id, tag_id):
+        """Take the tag off the person."""
+        person, tag, error = self._resolve(request, source, person_id, tag_id)
+        if error:
+            return error
+        PersonTag.objects.filter(tag=tag, person=person).delete()
+        cache_utils.clear_library_view_caches(request.user.id, cache_utils.TAGS)
+        return Response(favorites.person_tag_state(request.user, person))

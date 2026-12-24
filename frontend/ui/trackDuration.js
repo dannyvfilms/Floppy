@@ -13,7 +13,7 @@ export function parseTrackDurationMinutes(value) {
     if (minutes > 59) return null;
     return Number.parseInt(chunks[0], 10) * 60 + minutes;
   }
-  const unitPattern = /(\d+(?:\.\d+)?)\s*(hours?|hrs?|hr|h|minutes?|mins?|min)/g;
+  const unitPattern = /(\d+(?:\.\d+)?)\s*(hours?|hrs?|hr|h|minutes?|mins?|min|m)/g;
   const matches = [];
   let match = unitPattern.exec(text);
   while (match) {
@@ -28,6 +28,14 @@ export function parseTrackDurationMinutes(value) {
     total += entry[2].startsWith('h') ? amount * 60 : amount;
   }
   return Math.trunc(total);
+}
+
+// For a field that stores minutes: a plain number is already minutes, "1h 30m" is worked out.
+export function durationToMinutes(value) {
+  const text = String(value ?? '').trim();
+  if (/^\d*$/.test(text)) return text;
+  const minutes = parseTrackDurationMinutes(text);
+  return minutes === null ? '' : String(minutes);
 }
 
 // Same wording as the history feed: 135 -> "2h 15min", 120 -> "2h", 45 -> "45min".

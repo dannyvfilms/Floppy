@@ -20,15 +20,15 @@ logger = logging.getLogger(__name__)
 class ListenBrainzScrobbleProcessor:
     """Processor for ListenBrainz `submit-listens` payloads."""
 
-    def process_listen(self, listen: dict, user) -> music_scrobble.Music | None:
-        """Process a single ListenBrainz listen and record it as a scrobble.
+    def build_event(
+        self, listen: dict, user, *, fast_mode: bool = False
+    ) -> music_scrobble.MusicPlaybackEvent | None:
+        """Turn one listen into a playback event, or None when it cannot be one.
 
         Args:
-            listen: A single entry from the submission `payload` list
+            listen: A submitted listen, or one line of a ListenBrainz export
             user: User instance
-
-        Returns:
-            Music instance if created/updated, None otherwise
+            fast_mode: Skip provider enrichment while recording (history imports)
         """
         metadata = listen.get("track_metadata") or {}
 
@@ -41,13 +41,18 @@ class ListenBrainzScrobbleProcessor:
         album_title = (metadata.get("release_name") or "").strip() or None
 
         additional = metadata.get("additional_info") or {}
+        # Exports and API reads add ListenBrainz's own best-guess match. What the
+        # scrobbling client sent wins; the mapping only fills the gaps.
+        mapping = metadata.get("mbid_mapping") or {}
 
         external_ids = {}
-        recording_mbid = additional.get("recording_mbid")
+        recording_mbid = additional.get("recording_mbid") or mapping.get(
+            "recording_mbid"
+        )
         if recording_mbid:
             external_ids["musicbrainz_recording"] = recording_mbid
 
-        release_mbid = additional.get("release_mbid")
+        release_mbid = additional.get("release_mbid") or mapping.get("release_mbid")
         if release_mbid:
             external_ids["musicbrainz_release"] = release_mbid
 
@@ -56,6 +61,8 @@ class ListenBrainzScrobbleProcessor:
             external_ids["musicbrainz_artist"] = artist_mbids[0]
         elif additional.get("artist_mbid"):
             external_ids["musicbrainz_artist"] = additional["artist_mbid"]
+        elif mapping.get("artist_mbids"):
+            external_ids["musicbrainz_artist"] = mapping["artist_mbids"][0]
 
         # listened_at is required for a recorded listen; playing_now is filtered
         # out by the view before it reaches here.
@@ -63,26 +70,11 @@ class ListenBrainzScrobbleProcessor:
             played_at_uts = int(listen["listened_at"])
             played_at = datetime.fromtimestamp(played_at_uts, tz=UTC)
             played_at = timezone.localtime(played_at)
-        except (KeyError, ValueError, TypeError, OSError) as e:
+        except (KeyError, ValueError, TypeError, OSError, OverflowError) as e:
             logger.warning("Invalid listened_at for track %s: %s", track_title, e)
             return None
 
-        if music_scrobble.is_duplicate_scrobble(
-            user,
-            played_at_uts,
-            artist_name,
-            track_title,
-            album_title,
-        ):
-            logger.debug(
-                "Skipping duplicate listen: %s - %s (%s)",
-                artist_name,
-                track_title,
-                played_at_uts,
-            )
-            return None
-
-        event = music_scrobble.MusicPlaybackEvent(
+        return music_scrobble.MusicPlaybackEvent(
             user=user,
             track_title=track_title,
             artist_name=artist_name,
@@ -97,9 +89,33 @@ class ListenBrainzScrobbleProcessor:
             external_ids=external_ids,
             completed=True,
             played_at=played_at,
+            defer_cover_prefetch=fast_mode,
             entry_source="listenbrainz",
             origin_url=_play_origin_url(additional),
         )
+
+    def process_listen(self, listen: dict, user) -> music_scrobble.Music | None:
+        """Process a single ListenBrainz listen and record it as a scrobble.
+
+        Args:
+            listen: A single entry from the submission `payload` list
+            user: User instance
+
+        Returns:
+            Music instance if created/updated, None otherwise
+        """
+        event = self.build_event(listen, user)
+        if event is None:
+            return None
+
+        if music_scrobble.is_duplicate_event(event):
+            logger.debug(
+                "Skipping duplicate listen: %s - %s (%s)",
+                event.artist_name,
+                event.track_title,
+                event.played_at,
+            )
+            return None
 
         try:
             music_entry = music_scrobble.record_music_playback(event)
@@ -107,8 +123,8 @@ class ListenBrainzScrobbleProcessor:
             logger.exception(
                 "Error processing ListenBrainz listen for %s: %s - %s",
                 user.username,
-                artist_name,
-                track_title,
+                event.artist_name,
+                event.track_title,
             )
             return None
 
@@ -117,8 +133,8 @@ class ListenBrainzScrobbleProcessor:
                 "Processed ListenBrainz listen for %s: %s - %s "
                 "(status=%s, progress=%s)",
                 user.username,
-                artist_name,
-                track_title,
+                event.artist_name,
+                event.track_title,
                 music_entry.status,
                 music_entry.progress,
             )

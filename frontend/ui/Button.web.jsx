@@ -1,13 +1,18 @@
 import React from 'react';
 import { Icon } from './Icon';
+import { Spinner } from './Spinner';
 
-function buttonClasses({ tone, small, auto, flat, danger, secondary }) {
+// Top alignment keeps an icon or spinner from stretching the line, and so the button.
+const contentRow = { display: 'inline-flex', alignItems: 'center', gap: '0.375em', verticalAlign: 'top' };
+
+function buttonClasses({ tone, size, small, auto, flat, danger, secondary }) {
   let classes = 'ui-button';
   if (flat) classes += ' ui-button-flat';
   if (danger) classes += ' ui-button-danger';
   if (secondary) classes += ' ui-button-secondary';
   if (tone) classes += ` ui-button-tone-${tone}`;
   if (small) classes += ' ui-button-small';
+  if (size === 'sm' || size === 'lg') classes += ` ui-button-${size}`;
   if (auto) classes += ' ui-button-auto';
   return classes;
 }
@@ -31,45 +36,63 @@ export function Button({
   attrs = {},
   onPress,
   busy = false,
+  pendingLabel,
   width,
   size,
   accessibilityLabel,
-  palette,
   icon,
+  expanded,
+  iconOnly = false,
+  chip = false,
+  paddingX,
   ...props
 }) {
   const shared = width !== undefined || size !== undefined || onPress !== undefined || busy;
   const className = buttonClasses({
     tone,
-    small: shared ? size !== 'base' : small,
+    size,
+    small: !shared && small,
     auto: shared ? width !== 'full' : auto,
     flat,
     danger,
     secondary,
   });
   const content = children ?? label;
-  const shown = busy && typeof content === 'string' ? '…' : content;
-  const body = icon ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375em' }}>
+  const classes = `${className}${iconOnly ? ' ui-button-icon-only' : ''}${chip ? ' ui-button-chip' : ''}`;
+  // Pending keeps the resting label (or an explicit pending label) beside a
+  // spinner; the accessible name below stays the resting label.
+  const shown = busy && typeof pendingLabel === 'string' ? pendingLabel : content;
+  const body = busy ? <span style={contentRow}>
+    <Spinner size={size === 'sm' ? 12 : 14} color="currentColor" />
+    {shown}
+  </span> : icon ? <span style={contentRow}>
     <span style={{ display: 'inline-flex', fontSize: '1em' }}><Icon spec={icon} /></span>
     {shown}
   </span> : shown;
   const onClick = onPress || props.onClick;
   const { onClick: _legacyClick, ...rest } = props;
-  const sharedStyle = shared
-    ? {
-      ...(tone === 'surface' ? { borderColor: 'var(--color-surface-border)' } : {}),
-      ...(palette?.radius ? { borderRadius: palette.radius } : {}),
-    }
-    : undefined;
   const common = {
-    className,
-    style: sharedStyle,
-    'aria-label': accessibilityLabel,
+    className: classes,
+    style: paddingX === undefined ? undefined : { paddingInline: paddingX },
+    'aria-label': accessibilityLabel || (busy && typeof content === 'string' ? content : undefined),
     'aria-busy': busy || undefined,
+    'aria-expanded': expanded,
     onClick,
     ...attrs,
     ...rest,
   };
+  // The spinner is visual feedback. Keep the full name available to screen readers.
+  if (busy) {
+    common['aria-busy'] = true;
+    common['aria-label'] ??= typeof content === 'string' ? content : label;
+  }
+  const blocked = disabled || busy || common.disabled;
+  if (href && blocked) {
+    // Anchors have no disabled attribute. Withhold navigation and action
+    // attributes while retaining the link's role and accessible name.
+    return <a role="link" aria-disabled="true" aria-busy={common['aria-busy']}
+      aria-label={common['aria-label']} className={common.className} style={common.style}>{body}</a>;
+  }
   if (href) return <a href={href} {...common}>{body}</a>;
-  return <button type={type} disabled={disabled} {...common}>{body}</button>;
+  return <button type={type} {...common} disabled={blocked} onClick={blocked ? undefined : common.onClick}>{body}</button>;
 }

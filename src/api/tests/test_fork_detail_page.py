@@ -21,6 +21,7 @@ from app.models import (
     Studio,
     Video,
     VideoGameTag,
+    VideoPlay,
 )
 from app.providers.services import ProviderAPIError
 from app.services import metadata_resolution
@@ -45,11 +46,40 @@ class DetailPageTests(FloppyApiTestCase):
         self.carousel_patch.stop()
         super().tearDown()
 
+    @patch(
+        "api.fork_views_detail.services.get_media_metadata",
+        return_value={"title": "Hero", "details": {"runtime": "24m"}, "related": {}},
+    )
+    def test_grouped_anime_route_finds_the_stored_show(self, _metadata):
+        """The anime route reads the tv item behind a grouped anime (#2308)."""
+        common = {"source": Sources.TVDB.value, "media_id": "459453"}
+        show = Item.objects.create(
+            **common, media_type="tv", library_media_type="anime", title="Hero", runtime_minutes=24,
+        )
+        for number in (1, 2):
+            Item.objects.create(
+                **common, media_type="episode", season_number=1, episode_number=number,
+                title=f"Episode {number}", runtime_minutes=24,
+                release_datetime=timezone.now() - timezone.timedelta(days=1),
+            )
+        path = "/api/v1/media/anime/tvdb/459453/detail/"
+
+        untracked = self.client.get(path, **self.auth_headers).json()
+        self.assertEqual(untracked["secondary"]["details"]["total_runtime"], "48min")
+        self.assertIsNone(untracked["tracking"])
+
+        apps.get_model("app", "TV").objects.create(
+            item=show, user=self.user1, status=Status.PLANNING.value,
+        )
+        response = self.client.get(path, **self.auth_headers).json()
+        self.assertEqual(response["tracking"]["status"], Status.PLANNING.value)
+
     @patch("api.fork_views_detail.services.get_media_metadata", return_value={"title": "Game"})
     def test_video_activity_is_available_for_an_untracked_game_in_private_detail(self, metadata):
         game = Item.objects.create(media_type="game", source="igdb", media_id="121", title="Minecraft: Java Edition")
         item = Item.objects.create(media_type="video", source="youtube", media_id="abcdefghijk", title="Minecraft video")
-        Video.objects.create(item=item, user=self.user1, progress=0)
+        video = Video.objects.create(item=item, user=self.user1, progress=0)
+        VideoPlay.objects.create(video=video, external_id="uncertain", end_date=timezone.now())
         VideoGameTag.objects.create(
             item=item, status=VideoGameTag.Status.FOUND, game_title="Minecraft",
             release_year="2009", game_id="UCQvWX73GQygcwXOTSf_VDVg", checked_at=timezone.now(),
@@ -205,6 +235,30 @@ class DetailPageTests(FloppyApiTestCase):
         self.assertIn("cardLines", body["people"]["cast"][0])
         public = self.client.get(path, {"public_view": "1"}, **self.auth_headers).json()
         self.assertEqual(public["viewer_rating"], {"enabled": False, "scale_max": 10, "value": None, "criteria": None})
+
+    @patch(
+        "api.fork_views_detail.services.get_media_metadata",
+        return_value={
+            "title": "Movie One",
+            "genres": ["Drama"],
+            "details": {"runtime": "2h"},
+            "related": {},
+        },
+    )
+    def test_provider_edited_genres_overlay_the_detail(self, _metadata):
+        """Fields edited on top of a provider stay applied in the API detail."""
+        item = self.items_by_type[MediaTypes.MOVIE.value][0]
+        item.manual_metadata = {
+            "genres": ["Comedy", "Satire"],
+            "_locked_fields": ["genres"],
+        }
+        item.save(update_fields=["manual_metadata"])
+        response = self.client.get(
+            f"/api/v1/media/{item.media_type}/{item.source}/{item.media_id}/detail/",
+            **self.auth_headers,
+        )
+        body = response.json()
+        self.assertEqual(body["sections"][0]["items"], ["Comedy", "Satire"])
 
     @patch(
         "api.fork_views_detail.services.get_media_metadata",
@@ -369,6 +423,8 @@ class DetailPageTests(FloppyApiTestCase):
         self.assertEqual(body["artwork"]["gallery"]["video"]["key"], "trailer-id")
         self.assertEqual(body["synopsis"], "A full synopsis.")
         self.assertEqual(body["related_sections"][0]["label"], "Recommendations")
+        self.assertEqual(body["related_sections"][0]["category"], "recommendations")
+        self.assertIn("collections", body["related_supported_categories"])
         self.assertEqual(body["related_sections"][0]["items"][0]["model"]["title"], "Related Movie")
         self.assertEqual(body["related_sections"][1]["label"], "Trakt Related")
         self.assertEqual(body["related_sections"][1]["items"][0]["model"]["title"], "Trakt Related Movie")

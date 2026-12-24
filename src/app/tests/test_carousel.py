@@ -340,6 +340,29 @@ class CarouselOverviewTests(SimpleTestCase):
         self.assertNotIn("detail-carousel-overview-logo-link", plain)
 
 
+    def test_season_title_block_marks_the_season_picker_so_a_logo_keeps_it(self):
+        # The overview CSS hides every title-block child except the ones it
+        # names. The season picker must carry the class it is exempted by.
+        html = render_to_string(
+            "app/components/detail_title_block.html",
+            {
+                "media": {
+                    "media_type": "season",
+                    "source": "tmdb",
+                    "media_id": "1",
+                    "title": "Silo",
+                    "season_header_title": "Season 2",
+                },
+                "tv": {"related": {"seasons": []}},
+                "season_number": 2,
+                "user": get_user_model()(),
+                "MediaTypes": MediaTypes,
+            },
+        )
+
+        self.assertIn('class="detail-season-switcher ', html)
+        self.assertIn('aria-label="Select season"', html)
+
     def test_fragment_renders_the_phone_hero_only_when_there_is_one(self):
         base = {"video": {"key": "trailer"}, "photos": [], "overview": None}
 
@@ -687,7 +710,7 @@ class SeasonCarouselLogoLinkTests(TestCase):
 
     def test_anime_library_season_logo_links_to_the_anime_page(self, resolve):
         resolve.return_value = self.carousel
-        Item.objects.create(
+        show = Item.objects.create(
             media_id="125988",
             source=Sources.TMDB.value,
             media_type=MediaTypes.TV.value,
@@ -695,4 +718,11 @@ class SeasonCarouselLogoLinkTests(TestCase):
             title="Silo",
         )
 
-        self.assertIn('<a href="/details/tmdb/anime/125988/silo"', self.fragment())
+        url = reverse("floppy_identity_detail", args=("show", show.floppy_identity.pk))
+        self.assertIn(f'<a href="{url}"', self.fragment())
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.wsgi_request.floppy_controls["model"]["floppy_id"],
+            str(show.floppy_identity.pk),
+        )

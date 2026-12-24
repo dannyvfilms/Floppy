@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Button } from '../ui/Button';
 import { DetailChildren } from '../ui/DetailChildren';
 import { DetailRelated } from '../ui/DetailRelated';
+import { RecommendationSourceMenu } from '../ui/RecommendationSourceMenu';
+import { RECOMMENDATION_SOURCES, pickRecommendationSource, recommendationSources } from '../ui/recommendationSources';
 import { RatingStars } from '../ui/RatingStars';
 import { DetailSecondary } from '../ui/DetailSecondary';
 import { PersonCard } from '../ui/People';
@@ -106,6 +108,7 @@ export function DetailView({
   onOpenVideo,
   onLoadMore,
   onChildAction,
+  onChildSortChange,
   onRate,
   onRateChild,
   onRateMain,
@@ -118,17 +121,28 @@ export function DetailView({
   collectedPlatforms,
   childSlots,
   noticeSlot,
+  headerSlot,
   ratingInScoreRow = false,
   onOpenPerson,
   onOpenStudio,
+  onOpenGameGroup,
+  onVideoGameSearch,
+  onVideoGameChange,
+  onPersonalAction,
   onOpenMetadata,
   children,
   heroViewport,
   shelfCardWidth,
   railComponent: RailComponent = Rail,
+  relatedMode,
+  onRelatedModeChange,
+  relatedMenu,
+  recommendationSource,
+  onRecommendationSourceChange,
 }) {
   const copy = { ...detailLabels, ...(labels || {}) };
   const { width } = useWindowDimensions();
+  const [pickedSource, setPickedSource] = useState(null);
 
   if (part === 'header') {
     return <DetailHeader model={model} labels={labels} palette={palette} showArtwork={showArtwork} />;
@@ -144,6 +158,8 @@ export function DetailView({
   const hasSections = sections.some(section => section.body || sectionBodies[section.id]);
   const childContent = model.children ? <DetailChildren model={model.children}
     labels={model.childLabels || labels} palette={palette} variant="detail"
+    sortOptions={model.children.sortOptions} sort={model.children.sort} direction={model.children.direction}
+    onSortChange={onChildSortChange}
     onOpenSeason={season => onOpenItem?.(season.identity)}
     onOpenChild={item => onOpenItem?.(item.identity)}
     onAction={(key, item) => onChildAction?.(key, item)}
@@ -152,16 +168,21 @@ export function DetailView({
     loadMoreLabel={model.children.nextLabel} /> : null;
   const childSection = model.children?.kind === 'issue' ? 'issues'
     : model.children?.episodes?.length ? 'episodes' : 'seasons';
-  const related = (model.relatedSections || []).filter(section => !['recommendations', 'trakt_recommendations'].includes(section.id));
-  const recommendations = (model.relatedSections || []).find(section => section.id === 'recommendations');
-  const traktRecommendations = (model.relatedSections || []).find(section => section.id === 'trakt_recommendations');
-  const recommendationRails = [recommendations, traktRecommendations].filter(section => section?.items?.length).map(section => (
-    <RailComponent key={section.id} title={section.label || (section.id === 'trakt_recommendations' ? 'Trakt Related' : 'Recommendations')}
-      items={section.items} itemWidth={shelfCardWidth || 144} itemGap={16} windowCards palette={palette}
-      renderItem={item => <MediaCard model={{ ...(item.model || item), altTitle: null }} width={shelfCardWidth || 144} palette={palette.mediaCard || palette}
-        onOpen={() => onOpenItem?.(item.model || item)} onOpenLink={onOpenExternal}
-        onRate={score => onRate?.(item.model || item, score)} />} />
-  ));
+  const related = (model.relatedSections || []).filter(section => !RECOMMENDATION_SOURCES.some(source => source.sectionId === section.id));
+  const sources = recommendationSources(model.relatedSections || []);
+  const shown = pickRecommendationSource(sources, recommendationSource ?? pickedSource);
+  const pickSource = value => {
+    setPickedSource(value);
+    onRecommendationSourceChange?.(value);
+  };
+  const recommendationRail = shown ? <RailComponent key={shown.value} title="Recommendations"
+    headerAccessory={sources.length > 1 ? <RecommendationSourceMenu sources={sources} selected={shown.value}
+      onSelect={pickSource} label="Recommendation source" Menu={relatedMenu}
+      palette={palette.surface ? palette : undefined} /> : null}
+    items={shown.section.items} itemWidth={shelfCardWidth || 144} itemGap={16} windowCards palette={palette}
+    renderItem={item => <MediaCard model={{ ...(item.model || item), altTitle: null }} width={shelfCardWidth || 144} palette={palette.mediaCard || palette}
+      onOpen={() => onOpenItem?.(item.model || item)} onOpenLink={onOpenExternal}
+      onRate={score => onRate?.(item.model || item, score)} />} /> : null;
   const secondarySections = {
     ...sectionSlots,
     ...childSlots,
@@ -169,17 +190,41 @@ export function DetailView({
     cast: model.people?.cast?.length ? <PeopleSection title="Cast" people={model.people.cast} palette={palette} onOpen={onOpenPerson} cardWidth={shelfCardWidth} RailComponent={RailComponent} /> : null,
     crew: model.people?.crew?.length ? <PeopleSection title="Crew" people={model.people.crew} palette={palette} onOpen={onOpenPerson} cardWidth={shelfCardWidth} RailComponent={RailComponent} /> : null,
     related: related.length || model.steamDlcs?.length ? <DetailRelated
-      model={{ sections: related, steamDlcs: model.steamDlcs || [] }} labels={model.relatedLabels || labels}
+      model={{ sections: related, steamDlcs: model.steamDlcs || [],
+        mediaType: model.identity?.mediaType || model.mediaType || '',
+        supportedCategories: model.relatedSupportedCategories || [] }}
+      labels={model.relatedLabels || labels}
       palette={palette.mediaCard || palette} onOpen={onOpenItem} onOpenLink={onOpenExternal}
-      onOpenExternal={onOpenExternal} onRate={onRate} /> : null,
-    recommendations: recommendationRails.length ? <View style={{ gap: 12 }}>{recommendationRails}</View> : null,
+      onOpenExternal={onOpenExternal} onRate={onRate}
+      mode={relatedMode} onModeChange={onRelatedModeChange} Menu={relatedMenu} menuPalette={palette.surface ? palette : undefined}
+      RailComponent={RailComponent} railPalette={palette} cardWidth={shelfCardWidth || 144} /> : null,
+    recommendations: recommendationRail,
   };
   const immersive = Boolean(heroViewport || width < 768) && Boolean(model?.artwork?.backdrop);
+  // A wide screen (iPhone Duo open, iPad) puts the actions, rating and synopsis beside the
+  // poster, as the web page does. Stacked under a tall poster they push the notes off screen.
+  const beside = !immersive && showArtwork && width >= 768;
+  const actions = actionsSlot || <DetailActions model={model} labels={labels} palette={palette} />;
+  const lead = <>
+    {scoreSlot || null}
+    {!model.secondary ? <><DetailChips chips={model.scoreChips || []} palette={palette} onOpen={onOpenExternal} />
+    <DetailLinks groups={model.linkSections} palette={palette} onOpen={onOpenExternal} /></> : null}
+    {renderSynopsis
+      ? renderSynopsis({ model, labels, palette })
+      : <DetailSynopsis model={model} labels={labels} palette={palette} />}
+    {!ratingInScoreRow && model.viewerRating?.editable ? <View style={[styles.contentSection, styles.viewerRating, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+      <Text accessibilityRole="header" style={[styles.contentTitle, { color: palette.text }]}>Your rating</Text>
+      <RatingStars scaleMax={model.viewerRating.scaleMax || 10} value={model.viewerRating.value}
+        label="Your rating" palette={{ lit: '#facc15', unlit: palette.surfaceStrong, muted: palette.textMuted, focusStyle: {} }}
+        renderStar={lit => <Text style={{ color: lit ? '#facc15' : palette.surfaceStrong, fontSize: 22 }}>★</Text>}
+        onSelect={onRateMain} />
+    </View> : null}
+  </>;
 
   return <View style={styles.root}>
     {error ? <View style={[styles.notice, { borderColor: palette.danger }]}>
       <Text accessibilityLiveRegion="polite" style={[styles.noticeText, { color: palette.danger }]}>{error || copy.error}</Text>
-      {onRetry ? <Button label={copy.retry} tone="surface" palette={palette} onPress={onRetry} /> : null}
+      {onRetry ? <Button label={copy.retry} tone="surface" onPress={onRetry} /> : null}
     </View> : null}
     {loading ? <View accessibilityLiveRegion="polite" style={styles.loading}>
       <ActivityIndicator color={palette.accent || '#6366f1'} />
@@ -188,28 +233,22 @@ export function DetailView({
       {part !== 'sections' ? <>
         {immersive ? <DetailMobileHero model={model} palette={palette} onOpenItem={onOpenItem} onOpenTitle={onOpenTitle} actions={actionsSlot} viewport={heroViewport} /> : <>
           <DetailHero model={model} palette={palette} onOpenVideo={onOpenVideo} />
-          <DetailHeader model={model} labels={labels} palette={palette} showArtwork={showArtwork} onOpenTitle={onOpenTitle}
-            compact={Boolean(heroViewport) && width < 768} viewportWidth={heroViewport?.width || width} />
-          {actionsSlot || <DetailActions model={model} labels={labels} palette={palette} />}
+          <DetailHeader model={model} labels={labels} palette={palette} showArtwork={showArtwork} onOpenTitle={onOpenTitle} onOpenItem={onOpenItem}
+            compact={Boolean(heroViewport) && width < 768} viewportWidth={heroViewport?.width || width}>
+            {headerSlot}
+            {beside ? <View style={styles.besidePoster}>{actions}{lead}</View> : null}
+          </DetailHeader>
+          {beside ? null : actions}
         </>}
-        {scoreSlot || null}
-        {!model.secondary ? <><DetailChips chips={model.scoreChips || []} palette={palette} onOpen={onOpenExternal} />
-        <DetailLinks groups={model.linkSections} palette={palette} onOpen={onOpenExternal} /></> : null}
-        {renderSynopsis
-          ? renderSynopsis({ model, labels, palette })
-          : <DetailSynopsis model={model} labels={labels} palette={palette} />}
-        {!ratingInScoreRow && model.viewerRating?.editable ? <View style={[styles.contentSection, styles.viewerRating, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-          <Text accessibilityRole="header" style={[styles.contentTitle, { color: palette.text }]}>Your rating</Text>
-          <RatingStars scaleMax={model.viewerRating.scaleMax || 10} value={model.viewerRating.value}
-            label="Your rating" palette={{ lit: '#facc15', unlit: palette.surfaceStrong, muted: palette.textMuted, focusStyle: {} }}
-            renderStar={lit => <Text style={{ color: lit ? '#facc15' : palette.surfaceStrong, fontSize: 22 }}>★</Text>}
-            onSelect={onRateMain} />
-        </View> : null}
+        {beside ? null : lead}
       </> : null}
       {model.secondary ? <>
         {noticeSlot}
         <DetailSecondary model={model.secondary} sections={secondarySections} palette={palette} collectedPlatforms={collectedPlatforms}
-          onOpenPerson={onOpenPerson} onOpenStudio={onOpenStudio}
+          onOpenPerson={onOpenPerson} onOpenStudio={onOpenStudio} onOpenGameGroup={onOpenGameGroup}
+          onOpenGame={(href, game) => onOpenItem?.({ ...game, mediaType: 'game', mediaId: game.media_id, href })}
+          onOpenItem={onOpenItem}
+          onVideoGameSearch={onVideoGameSearch} onVideoGameChange={onVideoGameChange} onPersonalAction={onPersonalAction}
           onOpenLink={onOpenMetadata || onOpenExternal} promote={Boolean(model.artwork?.backdrop || model.artwork?.gallery?.photos?.length)} />
       </> : <>
       {hasSections ? sections.map(section => {
@@ -225,6 +264,8 @@ export function DetailView({
         labels={model.childLabels || labels}
         palette={palette}
         variant="detail"
+        sortOptions={model.children.sortOptions} sort={model.children.sort} direction={model.children.direction}
+        onSortChange={onChildSortChange}
         onOpenSeason={season => onOpenItem?.(season.identity)}
         onOpenChild={item => onOpenItem?.(item.identity)}
         onAction={(key, item) => onChildAction?.(key, item)}
@@ -236,13 +277,19 @@ export function DetailView({
       {secondarySections.cast}
       {secondarySections.crew}
       {(related.length || model.steamDlcs?.length) ? <DetailRelated
-        model={{ sections: related, steamDlcs: model.steamDlcs || [] }}
+        model={{ sections: related, steamDlcs: model.steamDlcs || [],
+          mediaType: model.identity?.mediaType || model.mediaType || '',
+          supportedCategories: model.relatedSupportedCategories || [] }}
         labels={model.relatedLabels || labels}
         palette={palette.mediaCard || palette}
         onOpen={onOpenItem}
         onOpenLink={onOpenExternal}
         onOpenExternal={onOpenExternal}
         onRate={onRate}
+        mode={relatedMode}
+        onModeChange={onRelatedModeChange}
+        Menu={relatedMenu} menuPalette={palette.surface ? palette : undefined}
+      RailComponent={RailComponent} railPalette={palette} cardWidth={shelfCardWidth || 144}
         web={false}
       /> : null}
       {secondarySections.recommendations}
@@ -255,6 +302,7 @@ export function DetailView({
 
 const styles = StyleSheet.create({
   root: { gap: 18, minWidth: 0 },
+  besidePoster: { gap: 16, marginTop: 8 },
   relatedRows: { gap: 12 },
   notice: { gap: 8, borderWidth: 1, borderRadius: 8, padding: 12, alignItems: 'flex-start' },
   noticeText: { fontSize: 13, lineHeight: 18 },

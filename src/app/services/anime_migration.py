@@ -28,6 +28,7 @@ from app.models import (
     Status,
 )
 from app.providers import services
+from app.services import metadata_resolution
 from app.services.bulk_episode_tracking import distribute_timestamps
 from app.services.tracking_hydration import ensure_item_metadata
 from app.signals import suppress_media_change_side_effects
@@ -209,21 +210,87 @@ def _unfinished_status(entries, default=None) -> str:
     )
 
 
-def _mapped_entries(anime_entries: list[Anime], provider: str, series_id: str):
+def _mapped_entries(
+    anime_entries: list[Anime],
+    anime_item: Item,
+    provider: str,
+    series_id: str,
+):
+    # Titles already linked to this series may be placed by a mapping entry
+    # that does not name this provider, as the conversion preview does.
+    linked_item_ids = set(
+        ItemProviderLink.objects.filter(
+            item_id__in=[anime.item_id for anime in anime_entries],
+            provider=provider,
+            provider_media_id=str(series_id),
+            provider_media_type=MediaTypes.TV.value,
+        ).values_list("item_id", flat=True)
+    ) | {anime_item.id}
     matches: list[tuple[Anime, dict]] = []
     for anime in anime_entries:
-        mapping_entries = anime_mapping.find_entries_for_mal_id(anime.item.media_id)
-        provider_entries = [
-            entry
-            for entry in mapping_entries
-            if _provider_series_id(entry, provider) == str(series_id)
-        ]
+        if anime.item_id in linked_item_ids:
+            provider_entries = metadata_resolution.grouped_mapping_entries(
+                anime.item.media_id,
+                provider,
+                series_id,
+            )
+        else:
+            provider_entries = [
+                entry
+                for entry in anime_mapping.find_entries_for_mal_id(anime.item.media_id)
+                if _provider_series_id(entry, provider) == str(series_id)
+            ]
         if len(provider_entries) > 1:
             msg = f'Ambiguous mapping for "{anime.item.title}" on {provider.upper()}.'
             raise AnimeMigrationError(msg)
         if provider_entries:
             matches.append((anime, provider_entries[0]))
     return matches
+
+
+def _with_single_season_entry(
+    mapped_entries: list[tuple[Anime, dict]],
+    anime_entries: list[Anime],
+    anime_item: Item,
+    provider: str,
+    series_id: str,
+):
+    """Place a title the mapping data does not list, or refuse."""
+    own_entries = [anime for anime in anime_entries if anime.item_id == anime_item.id]
+    if not own_entries:
+        msg = "No anime entries matched this grouped series."
+        raise AnimeMigrationError(msg)
+
+    entry = metadata_resolution.single_season_entry(
+        anime_item.media_id,
+        services.get_media_metadata(MediaTypes.ANIME.value, series_id, provider),
+        metadata_resolution.mal_episode_total(
+            services.get_media_metadata(
+                MediaTypes.ANIME.value,
+                anime_item.media_id,
+                Sources.MAL.value,
+            )
+        ),
+    )
+    # Another title in the same series would claim the same single season.
+    shared = (
+        mapped_entries
+        or ItemProviderLink.objects.filter(
+            item_id__in=[anime.item_id for anime in anime_entries],
+            provider=provider,
+            provider_media_id=series_id,
+            provider_media_type=MediaTypes.TV.value,
+        )
+        .exclude(item_id=anime_item.id)
+        .exists()
+    )
+    if entry is None or shared:
+        msg = (
+            f'Floppy cannot tell which {provider.upper()} season "{anime_item.title}" '
+            "belongs to."
+        )
+        raise AnimeMigrationError(msg)
+    return [(anime, entry) for anime in own_entries]
 
 
 def _completed_target(
@@ -279,6 +346,7 @@ def _existing_grouped_tracking(
     provider: str,
     series_id: str,
     mal_ids=(),
+    item_ids=(),
 ) -> bool:
     """Return whether the user already tracks this series under the TV shape.
 
@@ -300,6 +368,12 @@ def _existing_grouped_tracking(
             other_id = anime_mapping.resolve_provider_series_id(mal_id, other)
             if other_id:
                 identities |= Q(source=other, media_id=str(other_id))
+        for other_id in ItemProviderLink.objects.filter(
+            item_id__in=item_ids,
+            provider=other,
+            provider_media_type=MediaTypes.TV.value,
+        ).values_list("provider_media_id", flat=True):
+            identities |= Q(source=other, media_id=other_id)
     target_items = Item.objects.filter(
         identities,
         media_type=MediaTypes.TV.value,
@@ -356,9 +430,12 @@ def preflight_flat_anime_to_grouped(
         msg = "Only flat MAL anime can be migrated in this phase."
         raise AnimeMigrationError(msg)
 
-    provider_series_id = anime_mapping.resolve_provider_series_id(
-        anime_item.media_id,
+    # The same lookup the conversion preview uses, so the two cannot disagree.
+    provider_series_id = metadata_resolution.resolve_provider_media_id(
+        anime_item,
         provider,
+        route_media_type=MediaTypes.ANIME.value,
+        persist_links=False,
     )
     if not provider_series_id:
         msg = f"No {provider.upper()} mapping was found for this anime."
@@ -368,10 +445,20 @@ def preflight_flat_anime_to_grouped(
     anime_entries = list(
         Anime.all_objects.filter(user=user).select_related("item").order_by("id")
     )
-    mapped_entries = _mapped_entries(anime_entries, provider, provider_series_id)
-    if not mapped_entries:
-        msg = "No anime entries matched this grouped series."
-        raise AnimeMigrationError(msg)
+    mapped_entries = _mapped_entries(
+        anime_entries,
+        anime_item,
+        provider,
+        provider_series_id,
+    )
+    if not any(anime.item_id == anime_item.id for anime, _mapping in mapped_entries):
+        mapped_entries = _with_single_season_entry(
+            mapped_entries,
+            anime_entries,
+            anime_item,
+            provider,
+            provider_series_id,
+        )
 
     completed_target = _completed_target(
         user.id,
@@ -402,6 +489,7 @@ def preflight_flat_anime_to_grouped(
         provider,
         provider_series_id,
         mal_ids=[anime.item.media_id for anime, _mapping in mapped_entries],
+        item_ids=[anime.item_id for anime, _mapping in mapped_entries],
     ):
         raise _migration_error(
             AnimeMigrationState.AMBIGUOUS,
@@ -411,15 +499,26 @@ def preflight_flat_anime_to_grouped(
 
     season_numbers: list[int] = []
     normalized_entries: list[tuple[Anime, int, int]] = []
+    placed_seasons: dict[tuple[int, int], int] = {}
     for anime, mapping_entry in mapped_entries:
         season_number = _provider_season_number(mapping_entry, provider)
         if season_number is None:
             msg = "One or more mapped entries do not define a season."
             raise AnimeMigrationError(msg)
+        episode_offset = _provider_episode_offset(mapping_entry, provider)
+        # Two titles cannot occupy the same season at the same offset: their
+        # episodes would overlap, and their provider links would collide.
+        place = (season_number, episode_offset)
+        if placed_seasons.get(place, anime.item_id) != anime.item_id:
+            msg = (
+                f'"{anime.item.title}" and another entry map to the same '
+                f"{provider.upper()} season {season_number} at the same "
+                "episode offset."
+            )
+            raise AnimeMigrationError(msg)
+        placed_seasons[place] = anime.item_id
         season_numbers.append(season_number)
-        normalized_entries.append(
-            (anime, season_number, _provider_episode_offset(mapping_entry, provider))
-        )
+        normalized_entries.append((anime, season_number, episode_offset))
 
     series_metadata = services.get_media_metadata(
         MediaTypes.ANIME.value,

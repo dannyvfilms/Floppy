@@ -26,8 +26,10 @@ from app.providers import services
 from app.services.synced_status import keep_held_status
 from integrations import connection_health, import_progress
 from integrations.imports.helpers import (
+    SELF_HOSTED_SYNC_TIMEOUT,
     MediaImportError,
     decrypt_or_raise,
+    save_tracked_entry,
     stamp_entry_source,
 )
 from integrations.models import KoreaderAccount, KoreaderDocumentLink
@@ -123,7 +125,11 @@ class KoreaderClient:
         """Fetch progress for one document hash."""
         if not DOCUMENT_HASH_RE.fullmatch(document_hash):
             return None
-        response = self._request("GET", f"/syncs/progress/{document_hash}")
+        response = self._request(
+            "GET",
+            f"/syncs/progress/{document_hash}",
+            timeout=SELF_HOSTED_SYNC_TIMEOUT,
+        )
         if response.status_code == HTTP_NOT_FOUND:
             return None
         if response.status_code >= HTTP_BAD_REQUEST:
@@ -141,7 +147,7 @@ class KoreaderClient:
     def list_documents(self) -> list[dict[str, Any]]:
         """Return all synced documents when the server supports listing."""
         for path in ("/syncs/documents", "/books"):
-            response = self._request("GET", path)
+            response = self._request("GET", path, timeout=SELF_HOSTED_SYNC_TIMEOUT)
             if response.status_code in (HTTP_NOT_FOUND, 405):
                 continue
             if response.status_code >= HTTP_BAD_REQUEST:
@@ -478,10 +484,12 @@ class KoreaderImporter:
         ):
             return None
 
-        media, _created = app.models.Book.objects.update_or_create(
-            user=self.user,
-            item=item,
-            defaults=defaults,
+        media = save_tracked_entry(
+            app.models.Book,
+            self.user,
+            item,
+            existing,
+            defaults,
         )
         stamp_entry_source(media, ENTRY_SOURCE)
         return media, existing is None
@@ -785,8 +793,8 @@ class KoreaderImporter:
         return "conflict"
 
     def _authors_overlap(self, target_authors, provider_authors):
-        target = {n for n in map(self._normalize_name, target_authors) if n}
-        provider = {n for n in map(self._normalize_name, provider_authors) if n}
+        target = {n for n in map(self._normalize_author_name, target_authors) if n}
+        provider = {n for n in map(self._normalize_author_name, provider_authors) if n}
         if not target or not provider:
             return False
         if target & provider:
@@ -820,6 +828,22 @@ class KoreaderImporter:
     def _normalize_name(self, value):
         normalized = re.sub(r"[^a-z0-9]+", " ", str(value or "").lower())
         return re.sub(r"\s+", " ", normalized).strip()
+
+    def _normalize_author_name(self, value):
+        """Normalize an author name, flipping "Last, First" to "First Last".
+
+        Library servers (Calibre author sort, BookOrbit) store authors as
+        "Last, First", while Open Library, Hardcover and most Floppy items
+        use "First Last". Flip only when there is exactly one comma, so
+        suffixes such as "King, Jr., Martin Luther" and fields listing
+        several authors separated by commas are left alone (#2351).
+        """
+        raw = str(value or "").strip()
+        if raw.count(",") == 1:
+            last, first = (part.strip() for part in raw.split(","))
+            if last and first:
+                raw = f"{first} {last}"
+        return self._normalize_name(raw)
 
     def _extract_provider_authors(self, provider_metadata):
         details = provider_metadata.get("details", {}) if isinstance(provider_metadata, dict) else {}

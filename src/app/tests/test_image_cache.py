@@ -278,3 +278,20 @@ class ImageCacheServiceTests(TestCase):
         self.assertTrue(result["image"].startswith("http://testserver/image-cache/"))
         self.assertEqual(result["nested"][0]["image_url"], "https://example.com/manual.jpg")
         self.assertEqual(set(result), set(payload))
+
+
+class RequestUrlTests(TestCase):
+    """The request goes to the approved host, with the original path and query."""
+
+    def test_request_url_keeps_path_and_query_and_drops_the_fragment(self):
+        """An approved URL is rebuilt without changing what it fetches."""
+        from app import image_cache
+
+        self.assertEqual(
+            image_cache._request_url("HTTPS://Image.TMDB.org./t/p/w500/a.jpg?x=1&y=2#top"),
+            "https://image.tmdb.org/t/p/w500/a.jpg?x=1&y=2",
+        )
+        self.assertEqual(
+            image_cache._request_url("http://image.tmdb.org"),
+            "http://image.tmdb.org/",
+        )

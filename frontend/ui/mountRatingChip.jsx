@@ -108,6 +108,7 @@ function star(lit, size = 20) {
 // The write stays on htmx so the server's out-of-band chip and card swaps apply.
 function Adapter({ host, props }) {
   const [value, setValue] = useState(props.value ?? null);
+  const [favorited, setFavorited] = useState(Boolean(props.favorited));
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState(null);
   const [palette, setPalette] = useState(() => readPalette(host));
@@ -148,6 +149,10 @@ function Adapter({ host, props }) {
   }, [props.value]);
 
   useEffect(() => {
+    setFavorited(Boolean(props.favorited));
+  }, [props.favorited, props.favoriteItemId]);
+
+  useEffect(() => {
     if (!open) return undefined;
     const dismiss = () => setOpen(false);
     window.addEventListener('resize', dismiss);
@@ -185,6 +190,27 @@ function Adapter({ host, props }) {
     });
   }
 
+  // The heart writes only tag membership. The score and the popup stay as they are,
+  // and a failed write puts the previous state back.
+  async function toggleFavorite(next) {
+    const previous = favorited;
+    setFavorited(next);
+    try {
+      const response = await fetch(props.favoriteUrl, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'X-CSRFToken': props.csrfToken,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: `item_id=${encodeURIComponent(props.favoriteItemId)}`,
+      });
+      if (!response.ok) throw new Error(`favorite failed: ${response.status}`);
+    } catch {
+      setFavorited(previous);
+    }
+  }
+
   function onSelect(score) {
     setValue(score);
     window.htmx?.ajax('POST', props.postUrl, {
@@ -198,6 +224,8 @@ function Adapter({ host, props }) {
     scale={scale}
     onOpenSheet={openSheet}
     value={value}
+    favorited={favorited}
+    onFavoriteToggle={props.favoriteItemId ? toggleFavorite : undefined}
     scaleMax={props.scaleMax}
     displayValue={shownText ?? props.displayValue}
     cardDisplayValue={shownText ?? props.cardDisplayValue}

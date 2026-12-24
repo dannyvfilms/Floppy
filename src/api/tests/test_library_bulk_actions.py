@@ -4,6 +4,7 @@ from django.utils import timezone
 from app.models import (
     CollectionEntry,
     Item,
+    Movie,
     Status,
     Video,
     VideoGameLink,
@@ -31,9 +32,11 @@ class LibraryBulkVideoGameTests(FloppyApiTestCase):
         own = Video.objects.create(item=first, user=self.user1, status=Status.COMPLETED.value)
         VideoPlay.objects.create(video=own, external_id="first", progress=0, end_date=timezone.now())
         VideoPlay.objects.create(video=own, external_id="repeat", progress=600, end_date=timezone.now())
-        manual = Video.objects.create(item=second, user=self.user1, progress=30)
+        manual = Video.objects.create(item=second, user=self.user1)
+        manual.upsert_play("manual", 30, observed_seconds=30)
         VideoGameLink.objects.create(video=manual, game_item=edition)
-        Video.objects.create(item=first, user=self.user2, progress=120)
+        other = Video.objects.create(item=first, user=self.user2)
+        other.upsert_play("other", 120)
 
         def watch_labels(headers):
             response = self.client.get(url, {"q": "Test Game"}, **headers)
@@ -83,6 +86,37 @@ class LibraryBulkVideoGameTests(FloppyApiTestCase):
         self.assertEqual(len(effects), 1)
         self.assertEqual(VideoGameLink.objects.get(video=own).game_item_id, game.pk)
         self.assertIsNone(VideoGameLink.objects.get(video=other).game_item_id)
+
+
+class LibraryBulkDeleteTests(FloppyApiTestCase):
+    """Bulk delete removes only the caller's trackers for the selected items."""
+
+    def test_deletes_selected_trackers_and_reports_skipped(self):
+        item = self.items_by_type["movie"][0]
+        self.assertTrue(Movie.objects.filter(user=self.user1, item=item).exists())
+
+        response = self.client.post(
+            reverse("api_library_bulk_delete"),
+            {"item_ids": [item.id, 999999]},
+            format="json",
+            **self.auth_headers,
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["deleted"], 1)
+        self.assertEqual(response.data["skipped"], 1)
+        self.assertFalse(Movie.objects.filter(user=self.user1, item=item).exists())
+        self.assertTrue(Item.objects.filter(pk=item.pk).exists())
+
+    def test_rejects_an_empty_selection(self):
+        response = self.client.post(
+            reverse("api_library_bulk_delete"),
+            {"item_ids": []},
+            format="json",
+            **self.auth_headers,
+        )
+
+        self.assertEqual(response.status_code, 400)
 
 
 class LibraryBulkAddTests(FloppyApiTestCase):

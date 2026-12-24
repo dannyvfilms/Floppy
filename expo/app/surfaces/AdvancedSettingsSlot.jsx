@@ -23,10 +23,11 @@ function stamp() {
 }
 
 function AdvancedBody({ transport, payload }) {
-  const { settingsPalette, buttonPalette } = useSettingsPalettes();
+  const { settingsPalette } = useSettingsPalettes();
   const initial = advancedFromPayload(payload);
   const [logs, setLogs] = useState({ busy: false, success: '', error: '' });
-  const [image, setImage] = useState({ enabled: initial.imageCache.enabled, count: initial.imageCache.count, size: initial.imageCache.size, busy: false, success: '', error: '' });
+  const [image, setImage] = useState({ ...initial.imageCache, busy: false, success: '', error: '' });
+  const [archive, setArchive] = useState({ busy: false, success: '', error: '' });
   const [cache, setCache] = useState({ busyKind: '', success: '', error: '' });
   const [port, setPort] = useState(initial.serverPort);
   const [portStatus, setPortStatus] = useState({ busy: false, success: '', error: '' });
@@ -60,7 +61,13 @@ function AdvancedBody({ transport, payload }) {
     setImage(current => ({ ...current, busy: true, success: '', error: '' }));
     try {
       const result = await transport.setImageCache(enabled);
-      setImage(current => ({ ...current, enabled: Boolean(result.imageEnabled), busy: false, success: result.message || '' }));
+      setImage(current => ({
+        ...current,
+        configured: enabled,
+        enabled: Boolean(result.imageEnabled) || Boolean(current.archiveEnabled),
+        busy: false,
+        success: result.message || '',
+      }));
     } catch (cause) {
       setImage(current => ({ ...current, busy: false, error: cause?.message || 'Could not update image caching.' }));
     }
@@ -76,6 +83,22 @@ function AdvancedBody({ transport, payload }) {
       }));
     } catch (cause) {
       setImage(current => ({ ...current, busy: false, error: cause?.message || 'Could not clear the image cache.' }));
+      throw cause;
+    }
+  }
+
+  async function reconcileArchive() {
+    setArchive({ busy: true, success: '', error: '' });
+    try {
+      const result = await transport.reconcileLocalArchive();
+      setImage(current => ({
+        ...current,
+        archive: result.archive || current.archive,
+        archiveSize: result.archive?.size || current.archiveSize,
+      }));
+      setArchive({ busy: false, success: result.message || '', error: '' });
+    } catch (cause) {
+      setArchive({ busy: false, success: '', error: cause?.message || 'Could not queue archive reconciliation.' });
     }
   }
 
@@ -104,14 +127,14 @@ function AdvancedBody({ transport, payload }) {
     icon={<Icon spec={settingsNavIcons['vertical-sliders']} color={settingsPalette.link} size={24} />}>
     <SettingsAdvancedView heading={false} labels={payload.labels || {}} icons={payload.icons || {}}
     logs={{ ...initial.logs, ...logs, onDownloadLogs: downloadLogs, onDownloadDiagnostics: downloadDiagnostics, onOpenUrl: openUrl }}
-    imageCache={{ isSuperuser: initial.isSuperuser, ...image, onSave: saveImageCache, onClear: clearImageCache }}
+    imageCache={{ ...image, isSuperuser: initial.isSuperuser, archiveBusy: archive.busy, archiveSuccess: archive.success, archiveError: archive.error, onReconcile: reconcileArchive, onSave: saveImageCache, onClear: clearImageCache }}
     cacheManagement={{ ...cache, onClear: clearCache }}
     serverPort={{
       ...port, canManage: initial.isSuperuser, ...portStatus,
       onSave: value => applyPortResult(() => transport.saveServerPort(value)),
       onReset: () => applyPortResult(() => transport.resetServerPort()),
     }}
-    palette={{ ...settingsPalette, pageCards: true }} buttonPalette={buttonPalette} />
+    palette={{ ...settingsPalette, pageCards: true }} />
   </SettingsCard>;
 }
 

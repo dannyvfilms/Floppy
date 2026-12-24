@@ -4,25 +4,15 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
 import { TextField } from './TextField';
 import { Title } from './Title';
+import { themePalette } from './themePalette';
 
-const FALLBACK_PALETTE = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  success: '#10b981',
-  warning: '#f59e0b',
-  danger: '#ef4444',
-  overlay: 'rgba(0, 0, 0, 0.6)',
+const FALLBACK_PALETTE = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'success', 'warning', 'danger', 'overlay',
+], {
   radius: 10,
   focusStyle: {},
-};
+});
 
 const defaultLabels = {
   selected: 'selected',
@@ -35,6 +25,7 @@ const defaultLabels = {
   applyTag: 'Apply Tag',
   addPlays: 'Add Plays to History',
   assignGame: 'Assign game',
+  deleteSelected: 'Delete selected',
   working: 'Working…',
   close: 'Close',
   cancelAction: 'Cancel',
@@ -64,34 +55,6 @@ function mergeLabels(labels) {
   return { ...defaultLabels, ...(labels || {}) };
 }
 
-function buttonPalette(colors) {
-  return {
-    primary: {
-      background: colors.accentStrong,
-      pressed: '#4338ca',
-      hovered: '#4338ca',
-      text: '#ffffff',
-      border: 'transparent',
-    },
-    surface: {
-      background: colors.surfaceStrong,
-      pressed: colors.surfaceMuted,
-      hovered: colors.surfaceMuted,
-      text: colors.text,
-      border: colors.border,
-    },
-    'danger-solid': {
-      background: colors.danger,
-      pressed: '#b91c1c',
-      hovered: '#b91c1c',
-      text: '#ffffff',
-      border: 'transparent',
-    },
-    radius: colors.radius,
-    focusStyle: colors.focusStyle,
-  };
-}
-
 export function BulkToolbar({
   count = 0,
   palette,
@@ -105,6 +68,7 @@ export function BulkToolbar({
   onApplyTag,
   onAddPlays,
   onAssignGame,
+  onDeleteSelected,
 }) {
   const colors = mergePalette(palette);
   const copy = mergeLabels(labels);
@@ -116,6 +80,7 @@ export function BulkToolbar({
     { key: 'tag', label: copy.applyTag, onPress: onApplyTag },
     { key: 'game', label: copy.assignGame, onPress: onAssignGame },
     { key: 'plays', label: copy.addPlays, onPress: onAddPlays },
+    { key: 'delete', label: copy.deleteSelected, onPress: onDeleteSelected, tone: 'danger-solid' },
   ].filter(action => typeof action.onPress === 'function');
   return <View style={[styles.toolbar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
     <View style={styles.countRow}>
@@ -124,17 +89,17 @@ export function BulkToolbar({
       </Text>
       <View style={styles.countActions}>
         <Button label={copy.clear} tone="surface" disabled={busy || count === 0}
-          onPress={onClear} palette={buttonPalette(colors)} />
+          onPress={onClear} />
         {onCancel ? <Button label={copy.cancel} tone="surface" disabled={busy}
-          onPress={onCancel} palette={buttonPalette(colors)} /> : null}
+          onPress={onCancel} /> : null}
       </View>
     </View>
     {count === 0 ? <Text style={[styles.hint, { color: colors.textMuted }]}>{copy.hint}</Text> : null}
     {busy ? <Text style={[styles.hint, { color: colors.accent }]}>{copy.working}</Text> : null}
     {actions.length > 0 ? <View style={styles.actionRow}>
       {actions.map(action => <Button key={action.key} label={action.label}
-        tone={action.key === 'status' ? 'primary' : 'surface'} disabled={locked}
-        onPress={action.onPress} palette={buttonPalette(colors)} />)}
+        tone={action.tone || (action.key === 'status' ? 'primary' : 'surface')} disabled={locked}
+        onPress={action.onPress} />)}
     </View> : null}
   </View>;
 }
@@ -194,7 +159,7 @@ export function BulkActionDialog({
         <View style={styles.dialogHead}>
           <Title color={colors.text} style={styles.dialogTitle}>{title}</Title>
           <Button label={copy.close} tone="surface" disabled={busy}
-            onPress={onClose} palette={buttonPalette(colors)} />
+            onPress={onClose} />
         </View>
         {description ? <Text style={[styles.dialogText, { color: colors.textSecondary }]}>
           {description}
@@ -204,16 +169,16 @@ export function BulkActionDialog({
         </ScrollView> : null}
         <View style={styles.dialogActions}>
           <Button label={confirmLabel || copy.confirm} disabled={busy || confirmDisabled}
-            busy={busy} onPress={onConfirm} palette={buttonPalette(colors)} />
+            busy={busy} onPress={onConfirm} />
           <Button label={cancelLabel || copy.cancelAction} tone="surface" disabled={busy}
-            onPress={onClose} palette={buttonPalette(colors)} />
+            onPress={onClose} />
         </View>
       </View>
     </View>
   </Modal>;
 }
 
-export function BulkGameDialog({ count, palette, onSearch, onAssign, onClose }) {
+export function BulkGameDialog({ count = 1, title = 'Assign game', description, palette, onSearch, onAssign, onClose }) {
   const [query, setQuery] = useState('');
   const [matches, setMatches] = useState(null);
   const [choice, setChoice] = useState(null);
@@ -239,7 +204,7 @@ export function BulkGameDialog({ count, palette, onSearch, onAssign, onClose }) 
     setBusy(true);
     setError('');
     try {
-      await onAssign(choice.id);
+      await onAssign(choice.id, choice);
     } catch (cause) {
       setError(cause?.message || 'Could not assign the game.');
     } finally {
@@ -248,8 +213,8 @@ export function BulkGameDialog({ count, palette, onSearch, onAssign, onClose }) 
   }
 
   const colors = mergePalette(palette);
-  return <BulkActionDialog open title="Assign game" confirmLabel="Assign game"
-    description={`Choose the game that should receive watch time from ${pluralize(count, 'selected video')}.`}
+  return <BulkActionDialog open title={title} confirmLabel={title}
+    description={description || `Choose the game that should receive watch time from ${pluralize(count, 'selected video')}.`}
     confirmDisabled={!count || !choice} busy={busy} palette={palette}
     onConfirm={assign} onClose={busy ? undefined : onClose}>
     <TextField label="Search for a game" placeholder="Search known games" value={query} maxLength={120}
@@ -359,13 +324,13 @@ export function BulkJobCard({
 }) {
   const colors = mergePalette(palette);
   const copy = mergeLabels(labels);
-  return <View accessibilityRole="group" accessibilityLabel={title}
+  return <View role="group" accessibilityLabel={title}
     style={[styles.jobCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
     <View style={styles.jobHead}>
       <Text role="heading" style={[styles.jobTitle, { color: colors.text }]}>{title}</Text>
       {onHide ? <Button label={copy.hide} tone="surface" disabled={hideDisabled}
         accessibilityLabel={`${copy.hide}. ${copy.hideHint}`}
-        onPress={onHide} palette={buttonPalette(colors)} /> : null}
+        onPress={onHide} /> : null}
     </View>
     {children}
     {footer ? <View style={styles.dialogActions}>{footer}</View> : null}

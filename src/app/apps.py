@@ -70,6 +70,7 @@ class AppConfig(AppConfig):
 
     def ready(self):
         """Import signals when the app is ready."""
+        import_module("app.checks")
         import_module("app.signals")
         import_module("app.signals_watch_state")
         import_module("app.library_changes")
@@ -152,6 +153,22 @@ class AppConfig(AppConfig):
             self._schedule_external_ids_backfill_reconcile()
             self._schedule_game_groups_backfill_reconcile()
             self._schedule_watch_state_repair()
+            self._schedule_local_archive()
+
+    def _schedule_local_archive(self):
+        """Queue one deduplicated archive reconcile when the mode is enabled."""
+        if not getattr(settings, "LOCAL_ARCHIVE", False):
+            return
+        try:
+            from app import local_archive
+
+            if local_archive.request_reconcile():
+                logger.info("Scheduled local archive reconcile")
+        except Exception as error:
+            logger.warning(
+                "Failed to schedule local archive reconcile: %s",
+                exception_summary(error),
+            )
 
     def _add_startup_cache_key(
         self,

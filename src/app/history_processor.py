@@ -3,8 +3,143 @@ from django.template.defaultfilters import pluralize
 from django.utils.translation import gettext
 
 from app import config, helpers
+from app.helpers import seconds_to_clock
 from app.models import MediaTypes, Status
+from app.services import video_format
 from app.templatetags import app_tags
+
+# What only a viewer writes about a video, and the statuses a sync sets by itself.
+_VIEWER_FIELDS = frozenset({"score", "notes"})
+_SYNC_STATUSES = frozenset({Status.IN_PROGRESS.value, Status.COMPLETED.value})
+
+
+def _video_evidence_label(evidence):
+    """Name what settled a YouTube duration estimate, short enough for one line."""
+    labels = {
+        "position_change": gettext("From progress between syncs"),
+        "resume_position": gettext("From the YouTube position"),
+        "position_bound": gettext("From the YouTube position"),
+        "lowest_bar": gettext("Opened briefly"),
+        "profile_duration": gettext("Your usual watch time"),
+        "profile_gap": gettext("Usual gap between videos"),
+        "profile_completion": gettext("How much you usually watch"),
+        "nearby_shorts": gettext("Watched among Shorts"),
+        "playback_interval": gettext("Until the next video"),
+        "takeout_interval": gettext("Until the next video"),
+        "history_order_window": gettext("From the videos around it"),
+        "sync_window": gettext("Fits the time between syncs"),
+        "daily_profile": gettext("Your usual daily total"),
+        "other_video": gettext("Until something else played"),
+        "runtime": gettext("From the video's length"),
+        "short_cap": gettext("Capped at 90 seconds"),
+    }
+    # Each step adds its reason after the one it changed, so the last one set the time.
+    return next((labels[reason] for reason in reversed(evidence) if reason in labels), "")
+
+
+def _watch_duration(seconds):
+    """Format a watch time to the second, such as "1h 9m 5s"."""
+    minutes, seconds = divmod(max(0, int(seconds)), 60)
+    hours, minutes = divmod(minutes, 60)
+    parts = [f"{hours}h" if hours else "", f"{minutes}m" if minutes else ""]
+    if seconds or not (hours or minutes):
+        parts.append(f"{seconds}s")
+    return " ".join(filter(None, parts))
+
+
+def _video_watch_reason(play):
+    """Say where a play's watch time comes from."""
+    if play.observed_seconds is not None:
+        return gettext("Measured during playback")
+    return _video_evidence_label(play.duration_evidence)
+
+
+def _video_positions(play, user):
+    """List each position a sync saw change, oldest first."""
+    rows = []
+    for sample in play.position_observations.all():
+        if sample.video_format == video_format.LIVE:
+            value = gettext("Live")
+        elif sample.percent is None:
+            continue
+        else:
+            value = f"{sample.percent}%"
+            length = sample.runtime_seconds or play.video.length_seconds
+            if length:
+                value = f"{seconds_to_clock(length * sample.percent // 100)} ({value})"
+        rows.append({"time": app_tags.time_format(sample.observed_at, user), "value": value})
+    return rows
+
+
+def video_watches(plays, user):
+    """Describe plays of videos: how long each counts for, why, and what YouTube showed."""
+    from app.play_duration import tracked_video_play_seconds
+
+    watches = []
+    for play in (
+        plays.prefetch_related("position_observations")
+        .select_related("video__item__video_game_tag").order_by("-end_date", "-pk")
+    ):
+        seconds = tracked_video_play_seconds(play)
+        watches.append({
+            "id": play.pk,
+            "when": play.end_date,
+            "seconds": seconds,
+            "estimate": seconds is not None and play.observed_seconds is None,
+            "runtime": play.video.length_seconds or None,
+            "reason": _video_watch_reason(play) if seconds is not None else "",
+            "positions": _video_positions(play, user),
+        })
+    return watches
+
+
+def viewer_changes(entries):
+    """Leave out what a sync writes on a video for itself; its plays say it better.
+
+    History credits a sync's records to the viewer, so the change decides: a
+    rating, a note or a status no sync sets stays.
+    """
+    kept = []
+    for entry in entries:
+        changes = [
+            change for change in entry["changes"]
+            if change["field"] in _VIEWER_FIELDS
+            or (change["field"] == "status" and change["new"] not in _SYNC_STATUSES)
+        ]
+        if changes:
+            kept.append({**entry, "changes": changes})
+    return kept
+
+
+def attach_video_evidence(history_days, user):
+    """Give the shown video plays the reason for their watch time.
+
+    Only for a sheet about one title: it reads the positions of every play shown.
+    """
+    from app.models import VideoPlay
+
+    shown = {
+        entry["instance_id"]: entry
+        for day in history_days for entry in day["entries"]
+        if entry.get("media_type") == MediaTypes.VIDEO.value and entry.get("instance_id")
+    }
+    if shown:
+        for day in history_days:
+            seconds = [(entry.get("video_history") or {}).get("watch_seconds") for entry in day["entries"]]
+            if day["entries"] and all(value is not None for value in seconds):
+                day["total_runtime_display"] = _watch_duration(sum(seconds))
+        plays = VideoPlay.objects.filter(pk__in=shown, video__user=user, from_history_sync=True)
+        for watch in video_watches(plays, user):
+            entry = shown[watch["id"]]
+            if watch["seconds"] is not None:
+                # Whole minutes would call a short look "0min".
+                mark = "~" if watch["estimate"] else ""
+                entry["runtime_display"] = mark + _watch_duration(watch["seconds"])
+            entry["watch_evidence"] = {
+                "reason": watch["reason"],
+                "positions": watch["positions"],
+                "summary": gettext("%(count)s positions from YouTube") % {"count": len(watch["positions"])},
+            }
 
 
 def process_history_entries(history_records, media_type, media_entry_number, user):
@@ -17,6 +152,11 @@ def process_history_entries(history_records, media_type, media_entry_number, use
             timeline_entries.append(entry)
 
     return timeline_entries
+
+
+# Facts about a video that a sync fills in. They describe the video, not what
+# someone did, so the timeline leaves them out.
+VIDEO_METADATA_FIELDS = frozenset({"channel", "watch_url", "length_seconds"})
 
 
 def process_podcast_plays(plays, media_entry_number, user):
@@ -114,6 +254,8 @@ def organize_changes(changes, media_type, user):
     for change in changes:
         if change.field == "progress" and media_type == MediaTypes.MOVIE.value:
             continue
+        if media_type == MediaTypes.VIDEO.value and change.field in VIDEO_METADATA_FIELDS:
+            continue
         # An episode's `dropped` flag mirrors its status, which is shown.
         if change.field == "dropped" and media_type == MediaTypes.EPISODE.value:
             continue
@@ -169,6 +311,7 @@ def collect_creation_changes(new_record, history_model, media_type, user):
             or field.name == "id"
             or not hasattr(new_record, field.attname)
             or (field.name == "progress" and media_type == MediaTypes.MOVIE.value)
+            or (media_type == MediaTypes.VIDEO.value and field.name in VIDEO_METADATA_FIELDS)
             # An episode's `dropped` flag mirrors its status.
             or (is_episode and field.name == "dropped")
             or (episode_finished and field.name == "status")
@@ -289,6 +432,8 @@ def format_description(field_name, old_value, new_value, media_type=None, user=N
             verb = config.get_verb(media_type, past_tense=True).title()
             if media_type == MediaTypes.GAME.value:
                 return f"{verb} for {helpers.minutes_to_hhmm(new_value)}"
+            if media_type == MediaTypes.VIDEO.value:
+                return f"{verb} up to {helpers.seconds_to_clock(new_value)}"
             unit = config.get_unit(media_type, short=False).lower()
             return f"{verb} up to {unit} {new_value}"
 
@@ -345,6 +490,10 @@ def format_description(field_name, old_value, new_value, media_type=None, user=N
         return f"Changed rating from {display_old} to {display_new}"
 
     if field_name == "progress":
+        if media_type == MediaTypes.VIDEO.value:
+            verb = config.get_verb(media_type, past_tense=True).title()
+            return f"{verb} up to {helpers.seconds_to_clock(new_value)}"
+
         diff = new_value - old_value
         diff_abs = abs(diff)
 

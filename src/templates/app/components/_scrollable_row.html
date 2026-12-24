@@ -38,6 +38,10 @@
 <div data-home-row-wrapper="true"{% if rails_row %} data-rails-row-root data-row-id="{{ row.row_id }}" data-props-id="{{ rails_row.id }}"{% endif %}>
 {% endif %}
 {% if rails_row %}{{ rails_row.props|json_script:rails_row.id }}{% endif %}
+  {% if alternate_row %}
+  {# Inert until picked: no duplicate card ids, image requests or card mounts. #}
+  <template data-rails-alternate>{% include grid_template|default:"app/components/home_grid.html" with media_list=alternate_row %}</template>
+  {% endif %}
   {% if not hide_heading %}
   {% firstof row.title_main row.title as effective_title_main %}
   {% translate effective_title_main as translated_title_main %}
@@ -112,19 +116,19 @@
               data-scroll-dir="prev"
               data-scroll-target="media-grid-row-{{ row.row_id }}"
               aria-label="{% translate "Scroll left" %}"
-              class="p-1 rounded text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)] transition-colors opacity-0 pointer-events-none pointer-coarse:hidden">
+              class="p-1 ui-corner text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)] transition-colors opacity-0 pointer-events-none pointer-coarse:hidden">
         {% include "app/icons/chevron-left.svg" with classes="w-5 h-5" %}
       </button>
       <button type="button"
               data-scroll-dir="next"
               data-scroll-target="media-grid-row-{{ row.row_id }}"
               aria-label="{% translate "Scroll right" %}"
-              class="p-1 rounded text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)] transition-colors pointer-coarse:hidden">
+              class="p-1 ui-corner text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)] transition-colors pointer-coarse:hidden">
         {% include "app/icons/chevron-right.svg" with classes="w-5 h-5" %}
       </button>
       {% if collapse_key %}
       <button type="button"
-              class="flex items-center justify-center p-1 rounded text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)] transition-colors cursor-pointer ml-1"
+              class="flex items-center justify-center p-1 ui-corner text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)] transition-colors cursor-pointer ml-1"
               @click="open = !open"
               :aria-expanded="open.toString()"
               aria-label="{% translate "Toggle section" %}">

@@ -1,5 +1,26 @@
 # Coding Agent Instructions
 
+## Mandatory issue-filing gate
+
+This gate applies to every GitHub issue created by an agent, script or API,
+including issue-only requests that do not involve a code checkout or PR.
+
+- **Before creation:** read [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md)
+  and the applicable linked issue form. Use its title prefix, exact headings and
+  dropdown answers, and follow its diagnostic and installed-version requirements.
+  Do not substitute a custom issue structure. Research and acceptance criteria
+  belong inside the form's existing sections.
+- **After creation:** fetch the issue and verify its bug/feature label and
+  applicable area/category label against the selected dropdown answer.
+  Repair missing or incorrect labels and form fields on the same issue, then
+  fetch again. If no category label maps to a genuinely applicable answer,
+  or access prevents verification or repair, state that explicitly.
+- **Before reporting completion:** apply this gate to each issue in a batch,
+  not just the first. An issue URL alone is not evidence of successful triage.
+
+The canonical issue-filing requirements and label mapping are in
+`.github/CONTRIBUTING.md`. Do not bypass them when working through a connector.
+
 ## Mandatory completion gate
 
 An authorized implementation is not eligible for a final response until every
@@ -16,7 +37,8 @@ their evidence. Preserve outstanding items through compaction and handoffs. Befo
 the final response audit every item as complete with evidence, explicitly waived,
 or externally blocked with evidence. Continue working on any outstanding item;
 do not ask to continue work already authorized. A summary of remaining work is
-not completion. Finishing local work does not itself authorize a commit or push.
+not completion. Finished work is delivered as a draft PR (see "PR / Commit
+Expectations"), without asking first.
 
 Difficulty, unfamiliar architecture, migration, simulator startup, evidence
 collection, elapsed effort, token use, or the possibility of intermediate review
@@ -27,6 +49,75 @@ and the specific intervention needed. Continue all work unaffected by the blocke
 and deliver the strongest available evidence without overstating its level.
 Use the existing UI architecture/parity checks and screenshot workflows as
 evidence for the gate; their success alone does not establish task completion.
+
+## Mandatory interaction selection
+
+Before a UI edit, name the user’s goal and one primary action. Run
+`npm run ui:plan` to choose a task, then `npm run ui:find -- <family>`.
+Check the [interaction contract](docs/architecture/ui-modernization.md#interaction-contract-required-before-ui-edits).
+Trace the owner, example and actual platform imports. State the choice, expected
+failure and recovery, and why a simpler presentation would or would not work.
+An implementation example is not approval of its layout.
+
+During implementation, check `npm run ui:inventory -- --file <path>` (or `--changed`) for
+competing controls in the files you are editing and replace them with the named canonical
+component, `npm run ui:catalog` for what exists, `npm run ui:inventory -- --family <id>` and
+`npm run ui:review -- origin/latest` (use the parent for a stack). Test the
+suggested interaction, then the architecture check against the same base.
+Include changed direct families in the PR. Never grant design acceptance or
+mark a draft ready without explicit maintainer authorization, write an owner
+sign-off, or make exceptions yourself.
+Carry unresolved design choices into maintainer review. Do not copy provisional
+components from another branch. Use the installed API or explicitly stack on it.
+Mechanical ports retain the visual baseline. Authorized modernization replaces
+obsolete variants under the contract with documented comparisons and full parity.
+
+### Reuse the surface the page already uses
+
+Before the first UI edit, run `npm run ui:plan` and `npm run ui:find`, and record the
+choice in the plan. Do this before writing any presentation code, not after a check
+fails. Then find how the page you are editing already presents the same kind of thing:
+open its screen file (`expo/app/screens/<Page>Screen.jsx`) and its shared view, and
+search for `renderSheet`, `RatingSheet`, `AdaptivePresentationSheet` and `ModalSheet`.
+Reuse that path. Statistics, for example, presents every read-only panel through
+`RatingSheet` with the page's `renderRankingSheet`. Follow C-SHEET-NAV "Read-only sheet header and actions". Give the sheet `actions`: `AdaptivePresentationSheet` shows them in the Duo rail beside Close and in a bottom bar elsewhere. Do not put them at the top of the body, and keep the subtitle to one line (a two-line subtitle pushes the header into the top edge).
+
+- A new panel, preview or details view is a sheet. Use `RatingSheet` with the page's
+  existing `renderSheet`. `Dialog` is only the browser fallback inside `RatingSheet`
+  and a small confirmation. Never pick it as the panel.
+- A checker's "Reuse or extend A, B" list is a minimum signal, not the decision. Its
+  owner list can lag the real owners (it did not name `RatingSheet`). Swapping a raw
+  `Modal` for the first name it lists only clears the check. Confirm against the
+  sibling surfaces on the same page.
+- If the existing presenter lacks something you need, extend that presenter. Do not add a second one next to it.
+- Say in the PR which existing presenter you reused. If you used none, say why.
+
+## Mandatory design contracts
+
+Before authorized UI work, consult the component, composition and layout contracts
+that apply to it. The tools print them; do not read the documents top to bottom and
+do not work from memory. Answer all five, and name the contract IDs in the plan:
+
+1. Which interaction fits? `npm run ui:plan -- <task>`
+2. Which existing components? `npm run ui:find -- <family or term>`
+   (`typography`, `icon`, `badge`, `chip`, `heading`, `toolbar`, `artwork`,
+   `content-row`, `statistics`, `surface`)
+3. How should they look? The `Must`, `Default` and `Look for` lines in that output;
+   `ui:find -- <ID>` prints a contract in full.
+4. How are they composed? `npm run ui:plan -- --layout <archetype>` for a page, or
+   `npm run ui:plan -- --compose <S-id>` for one section. A change to a section
+   needs only that section's contract.
+5. What differs on web, iOS and Android? F-PLAT.4 and F-PLAT.7.
+
+`Must` lines are obligations for the code you are changing. `Default` lines are
+followed unless you state why not. `Look for` lines are judgment on frames, not
+failures. Output marked "Not implemented yet" is direction: do not import it or
+imitate it locally. Under authorized modernization, improve the reusable owner
+rather than adding a local style around it. A contract never authorizes a redesign,
+a bulk cleanup or design acceptance, and it approves no existing screen.
+
+Review with `npm run ui:review -- origin/latest`, check the listed contracts
+against your frames, and put a `Design contracts: C-ROW, A-SETTINGS` line in the PR.
 
 ## Standing UI migration rule
 
@@ -55,6 +146,21 @@ components, ledger updates and blockers.
 Solve architectural incompatibilities; do not bypass checks or reclassify components.
 If reasonable solutions encounter an external blocker, report evidence and attempts;
 the affected work remains incomplete. Record actual platform verification separately.
+
+## Never work around a file to avoid changing it
+
+You are directed to make changes. When the right change is in a shared component,
+edit that component, even if the edit makes a check require more of the file (for
+example, replacing its hand-painted button) or changes what other pages show.
+Do not copy the component, build a parallel one, or pick a weaker design so the
+file stays untouched.
+
+These rules do not conflict: the migration and check requirements decide what to
+change, and the visual baseline decides how it should look. Bring the file up to
+the canonical component and keep its current appearance by extending that
+component where needed. If a difference remains, it is an authorized part of the
+task, not a regression: show before and after for every affected consumer and name
+it in the PR.
 
 ## Cross-platform by default
 
@@ -379,12 +485,11 @@ During complex work, keep updates very short:
 - what changed
 - what risk remains
 
-After work, summarize:
+After work, summarize in plain language, following "Writing for the maintainer":
 
-- what changed
-- files touched
-- validation run, or why skipped
-- remaining risk
+- what is different now
+- what was verified, or why not
+- what remains: risk, limits or a decision for the user
 
 Only issue a final response after the mandatory completion audit. Link or display
 the actual required review artifacts and report platform evidence independently.
@@ -398,7 +503,8 @@ Floppy is a Django 5.2 app for self-hosted media tracking with Celery workers an
 ## Branch Policy
 - `upstream` (formerly named `dev` in this fork) must be an exact mirror of `FuzzyGrim/Yamtrack:dev`. Never commit to it, target it with a PR, or add fork-only edits. Refresh it only by exact fast-forward/reset to the upstream remote.
 - `latest` is the fork integration branch for day-to-day work and semantic upstream ports. Do not merge or rebase `upstream` into `latest`.
-- Keep the main `app` workspace checked out on `latest`; use separate worktrees for other branches. Preserve uncommitted work before switching branches.
+- Keep the main `app` workspace checked out on `latest`; use separate worktrees for other branches in the shared `trees/` folder beside this checkout. From `app/`, use `git worktree add ../trees/<name> <branch>`. This also applies to detached, temporary and agent-created worktrees. Preserve uncommitted work before switching branches.
+- Before using an agent's managed worktree mode, check its destination. If it cannot create the worktree under the shared `trees/` folder, create it with Git and open a regular session in that checkout. Do not let tools create worktrees under `.claude/worktrees/`, inside `app/`, in the workspace root or in a temporary directory. Verify the path with `git worktree list` after creation.
 - Serve `latest` on Django `0.0.0.0:8000` and Expo/Metro port `8081` for local development. Ensure both services use the `latest` checkout and the intended local database.
 - `release` is for versioned release/container publication flow, not the primary integration branch.
 
@@ -451,7 +557,7 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - `docs/agents/view_authentication.md`: guide for view authentication and declaring public route exemptions.
 - `docs/agents/pr_screenshots.md`: `scripts/pr_screenshots.py` captures before/after screenshots of a PR and posts them to its description.
 - `docs/agents/native_cloud_runtimes.md`: how to get real iOS and Android screenshots: locally with Expo Go, the booted simulators and `scripts/native_shots.sh` (tested), or hosted via a contributor's own Expo account (opt-in; nothing runs in CI).
-- `docs/architecture/device-poses.md`: the six Duo poses (closed, open, partial; vertical, horizontal), how a device with no hinge gets one from its size, and how Expo and the PWA read and address them.
+- `docs/architecture/device-poses.md`: how to tell a Duo from every other device (with test presets), the six Duo poses (closed, open, partial; vertical, horizontal), how a device with no hinge gets one from its size, and how Expo and the PWA read and address them.
 - `docs/architecture/log-redaction.md`: the log boundary contract — where credentials are removed, what the rules match, and what they do not cover.
 - `docs/architecture/log-levels.md`: what each log level means, the start/progress/finish lines every long-running process must write so a hang is visible, and what the Settings > Advanced downloads include.
 - `docs/architecture/theming.md`: the theme resolution contract and the six theme states any colour change must hold.
@@ -470,10 +576,14 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - `docs/architecture/history-memory.md`: what a History request costs a web worker — the item columns history must not load, which paths are bounded by the response and which are still bounded by the history.
 - `docs/architecture/in-place-navigation.md`: how to make a link swap the page in place with `hx-boost` instead of a full reload — what the app guarantees, what a page must clean up, when not to use it, and how to check it.
 - `docs/architecture/view-caches.md`: the media list, Home and time-left caches — the one function that clears them, what each kind of change clears, and which write paths must call it.
+- `docs/architecture/request-priority.md`: which requests wait for which, how background work yields to them, and how to reproduce slow-disk behaviour.
 - `docs/integrations/nuvio-client-guide.md`: what a third-party tracking client implements, with `api.tests.test_nuvio_conformance` as its runnable half.
 - `docs/integrations/flexget.md`: how a download tool (FlexGet's `floppy_list`, or `curl`) reads lists and reports owned media by provider id, with `api.tests.test_fork_media_collection` as its runnable half.
+- `docs/integrations/letterboxd.md`: importing a Letterboxd data export (diary, watched, ratings, reviews, watchlist, lists), how films without provider ids are matched, and the archive-safety limits.
+- `docs/integrations/tautulli.md`: importing a Plex user's play history from Tautulli, what counts as a play, how it avoids duplicates, and the webhook.
 - `docs/integrations/wetrakr.md`: sending plays, statuses and ratings out to WeTrakr — what is verified, what is only transcribed from its docs, and how to check it against a real account.
 - `docs/integrations/simkl.md`: sending plays out to SIMKL, and which pieces are shared with WeTrakr so the next destination is a description plus an adapter.
+- `docs/integrations/youtube-history.md`: the YouTube watch history sync, its unofficial source and cookie handling, what the history can and cannot say, and the duplicate rules.
 - `docs/integrations/recommendations-api.md`: the recommendations endpoint for media-server plugins, with `api.tests.test_fork_discover.RecommendationsTests` as its runnable half.
 
 
@@ -520,14 +630,14 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
   `docs/ui/react-components.md` and `docs/ui/settings-cards.md` for current consumers.
 
 ## Frontend Tooling
-- React UI bundles are committed. After changes to `frontend/`, the UI build
-  script, or npm dependencies, run `npm ci --ignore-scripts`,
-  `npm run build:ui` and `npm run check:ui`. Commit the regenerated
-  `src/static/ui/` files with the source. Never hand-edit hashed bundles or
-  claim completion if the verification fails.
-  The merge train may later refresh an approved PR's bundles automatically when
-  `latest` changed them too (`docs/architecture/merge-train-throughput.md`); that
-  does not relax committing verified bundles with your change.
+- React UI bundles (`src/static/ui/`) are built and ignored by Git. Never commit
+  them. `scripts/build_ui.sh` builds them in a fresh checkout; after changing
+  `frontend/`, the UI build script or npm dependencies, run `npm run build:ui`
+  before you look at a page or run a browser test, or you will see the old UI.
+  Do not claim completion if the build fails.
+- A branch from before this change conflicts with `latest` in `src/static/ui/`.
+  Merge `latest`, run `git rm -r -q --cached src/static/ui`, and commit. The merge
+  train does this for approved owner branches when nothing else conflicts.
 - Tailwind CLI install (supported): `brew install tailwindcss`.
 - Alternatives: `npm/pnpm/yarn add -D tailwindcss` and run `npx tailwindcss ...`, or download the standalone Tailwind binary and add it to `PATH`.
 - Note: `README.md` may reference output to `tailwind.css`; the supported committed output path is `src/static/css/main.css`.
@@ -545,7 +655,7 @@ These defaults do not waive any check required by the completion gate.
 Notes:
 - **Local diff selection:** `scripts/test.sh --affected` uses `.floppy/affected.coverage` when present. Record it with `scripts/test.sh --affected-record`. Missing or uncovered lines fall back to direct importing tests or the owning app. Templates, static, the lockfile, settings, and the runner run the fast suite; docs-only changes run nothing. This is an iteration aid: application PRs and publication gates run the complete offline suite, including slow/browser tests.
 - **Saved test database:** a local real-migration run replays migrations once, then restores the saved result from `.floppy/` until any migration, the lockfile, settings or the runner changes. The run prints one `[test-db]` line saying which happened. `FLOPPY_TEST_DB_TEMPLATE=0` forces a replay. CI builds the file once per run and its shards restore it; the upgrade, PostgreSQL, image and coverage jobs still replay. See `docs/architecture/test-suite-cost.md`.
-- **Shards:** `scripts/test.sh --shards N [label ...]` runs N separate serial processes, each with `FLOPPY_TEST_SHARD=i/N`, split by test module (`src/config/test_sharding.py`). It waits for all of them, prints each exit status with a bounded summary, keeps full logs in `.floppy/shards/`, and fails if any shard failed. No labels means the fast suite. Never use Django's `--parallel` pool for this; it loses results (`docs/architecture/test-suite-cost.md`, "Cause 3"). CI runs a browser shard plus five unit shards and fails `test (3.12)` unless every required test ran exactly once; see "Balanced shards" in that document.
+- **Shards:** `scripts/test.sh --shards N [label ...]` runs N separate serial processes, each with `FLOPPY_TEST_SHARD=i/N`, split by test module (`src/config/test_sharding.py`). It waits for all of them, prints each exit status with a bounded summary, keeps full logs in `.floppy/shards/`, and fails if any shard failed. No labels means the fast suite. Never use Django's `--parallel` pool for this; it loses results (`docs/architecture/test-suite-cost.md`, "Cause 3"). CI runs a browser shard plus six unit shards and fails `test (3.12)` unless every required test ran exactly once; see "Balanced shards" in that document.
 - JavaScript logic tests: `npm run test:js`, seconds, run after any change under `frontend/` or `expo/`. It runs every `*.test.mjs` once (lint CI runs it too) and fails if a new test file is in none of its lists.
 - Quick confidence: `uv run --no-sync ruff check src`
 - Deployment confidence: `uv run --no-sync python src/manage.py floppy_preflight` — paths,
@@ -574,13 +684,34 @@ Notes:
 - A PR that touches a migration must contain every migration already on `latest` (`.github/workflows/migration-order.yml`, checked by `scripts/check_migration_order.py`). When it fails, merge `latest` into the branch and point your migration at the new leaf; never add your own merge migration.
 - Media type changes follow `docs/agents/media_type_integration.md` (`app.models.choices.MediaTypes` vocabulary + `app.config.MEDIA_TYPE_CONFIG` wiring).
 
+## Writing for the maintainer
+
+A PR description is a demonstration of the improvement to Floppy, not a receipt for the work performed. The maintainer is not reading the diff: they should be able to understand the change, judge the evidence and decide whether to merge. Use `.github/PULL_REQUEST_TEMPLATE.md`.
+
+- **Outcome first.** Say what Floppy does today, then what changes, who benefits and what stays the same. Use product words, not module, function or file names. For a bug: what someone saw, why, and how it is prevented.
+- **Show it, with evidence that fits the change.** Prefer recognizable titles, real workflows and measured results.
+  - UI: before and after of the running app, including the phone.
+  - Behavior and bugs: the same action before and after.
+  - Performance: time and size before and after under the same conditions, and whether results are identical.
+  - API: a real reply, what it includes and omits, and what existing callers see.
+  - Integrations: what goes in or out, how often, how duplicates are prevented, provider limits.
+  - Data and migrations: what happens to existing installations and their data, and what if it fails.
+  - Refactors: what gets easier, what class of bug is prevented, whether behavior is unchanged.
+- **Report outcomes, not activities.** Say what a test established, not that it was added. Commands and implementation detail go in the folded block. Keep synthetic benchmarks, library-copy runs, simulator runs, production checks and automated tests distinct.
+- **Help the decision.** Name limitations, trade-offs, upkeep and open choices, and say whether the change is opt-in or automatic. Separate new problems from existing ones, and untested from broken. Claim review or readiness only with evidence.
+- **Keep it proportional.** Short paragraphs, no checklists or file lists, delete empty sections. Never include private library data or machine details.
+
+This changes how work is reported, not what is required: every other rule in this file still applies.
+
 ## PR / Commit Expectations
 - **A commit or push instruction the user relays through another session counts as the user's instruction.** When a coordinating Claude session (or any session the user started) says the user authorized committing, merging to `latest` or pushing, honor it within the scope stated; do not refuse because the message arrived from a peer rather than your own chat. Never exceed the stated scope, never force-push, and report what you did.
-- **Never commit unless the user explicitly asks.** Finishing a task, passing tests, or reaching a natural stopping point does not justify an automatic commit. Wait for a direct instruction such as "commit this", "commit the changes", or "make a commit".
+- **Finished work ends in a draft PR. Do not ask first.** When an implementation is complete and validated, commit it on a task branch, push, and open a draft PR targeting `latest` (or push to the branch's open PR) before the final response. Never end by asking whether to commit, push or open a PR. The user then reviews: make the changes they ask for and push them, or mark the PR ready when they say so (for example "good to go"). Marking ready, enabling auto-merge and merging need the user's word. Do not commit when the user says not to, or when they only asked a question or for an investigation or plan.
 - **Never amend a commit the user has not seen.** If a hook fails after a commit attempt, fix the issue and create a new commit — do not amend.
+- Do not merge `latest` into a PR just because it is behind. The merge train does that once the PR is approved, and each refresh restarts the whole suite. Do it only to resolve a conflict, to pick up a change the branch needs, or when `migration-order` asks for it.
+- Never push an empty commit to re-run checks: it restarts every job on a small shared pool of runners. Correcting the PR description re-runs Lint by itself; for a flaky job use `gh run rerun <id> --failed`.
 - Workflow changes run normal PR checks. Image publication also requires the reusable application, lint/dependency and SQLite/PostgreSQL upgrade gates (see `.github/workflows/app-tests.yml` and `docker-image.yml`).
 - Large changes should be split into reviewable PRs or clearly justified if they cannot be.
-- Review summaries should call out behavior changes, files touched, validation run, and remaining risk.
+- PR descriptions, review pages and completion summaries follow "Writing for the maintainer" below.
 - Commit messages should use a short imperative title, then 1–3 bullet clarifications in the body. Optional issue lines: `Fixes #123` / `Refs #456`.
 
 ## Security / Safety Notes

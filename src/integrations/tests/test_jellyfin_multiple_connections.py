@@ -622,10 +622,25 @@ class ConnectionCardPageTests(TestCase):
         html = self._page("import")
 
         for account in (self.first, self.second):
-            self.assertIn(f'id="form-jellyfin_history_{account.id}"', html)
-            self.assertIn(f'id="form-jellyfin_pull_{account.id}"', html)
+            self.assertIn(f'id="import-preferences-jellyfin-pr-import-{account.id}"', html)
             self.assertIn(f'id="file-import-jellyfin-pr-import-{account.id}"', html)
         self.assertEqual(html.count('name="playback_reporting_file"'), 2)
+
+    def test_import_preferences_save_keeps_the_sync_toggles(self):
+        """The shared preferences card posts the pull choice and carries the rest."""
+        self.first.pull_history_enabled = False
+        self.first.push_watched_enabled = True
+        self.first.save()
+        response = self.client.get(reverse("provider_detail", args=["jellyfin"]), {"tab": "import"})
+        model = response.context["jellyfin_file_imports"][0]["preferences"]
+        self.assertEqual(model["values"]["frequency"], "once")
+        self.assertEqual(model["post"]["hidden"]["push_watched_enabled"], "on")
+
+        self.client.post(model["saveUrl"], {**model["post"]["hidden"], model["post"]["field"]: "on"})
+
+        self.first.refresh_from_db()
+        self.assertTrue(self.first.pull_history_enabled)
+        self.assertTrue(self.first.push_watched_enabled)
 
     def test_connection_tab_does_not_draw_the_per_connection_cards(self):
         html = self._page("connection")

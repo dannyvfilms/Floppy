@@ -1,5 +1,7 @@
 """Verify each MCP tool issues the correct HTTP request against the API."""
+
 import json
+from uuid import uuid4
 
 import httpx
 import respx
@@ -561,8 +563,11 @@ async def test_get_history(api_base_url):
 async def test_get_statistics(api_base_url):
     with respx.mock:
         route = respx.get(f"{api_base_url}/statistics/overview").mock(return_value=ok())
-        await server.get_statistics(start_date="all", end_date="all")
+        await server.get_statistics(
+            start_date="all", end_date="all", media_type="movie"
+        )
         assert route.calls.last.request.url.params["start_date"] == "all"
+        assert route.calls.last.request.url.params["media_type"] == "movie"
 
 
 async def test_run_import(api_base_url):
@@ -673,6 +678,10 @@ async def test_every_public_tool_is_registered_on_the_dispatcher():
         "search_media",
         "resolve_game",
         "get_media_state",
+        "manage_rewatch",
+        "get_floppy_identity",
+        "record_floppy_watch",
+        "set_floppy_relationship",
         "search_tracked_media",
         "get_discover",
         "get_home",
@@ -689,6 +698,7 @@ async def test_every_public_tool_is_registered_on_the_dispatcher():
         "get_task_status",
         "list_custom_lists",
         "list_tracked_media",
+        "manage_consumption_batch",
         "log_episode_play",
         "log_podcast_play",
         "log_song_play",
@@ -698,7 +708,7 @@ async def test_every_public_tool_is_registered_on_the_dispatcher():
     # cannot build is as unusable as a missing registration.
     for tool in await server.mcp.list_tools():
         assert tool.name
-        assert tool.inputSchema, tool.name
+        assert tool.input_schema, tool.name
 
 
 async def test_get_media_state(api_base_url):
@@ -708,6 +718,35 @@ async def test_get_media_state(api_base_url):
         )
         await server.get_media_state("game", "igdb", "2186")
         assert route.called
+
+
+async def test_manage_rewatch_reads_and_writes_show_and_season(api_base_url):
+    with respx.mock:
+        read_route = respx.get(f"{api_base_url}/media/tv/tmdb/1/rewatch").mock(
+            return_value=ok()
+        )
+        await server.manage_rewatch("tv", "tmdb", "1")
+        assert read_route.called
+
+        start_route = respx.post(f"{api_base_url}/media/tv/tmdb/1/rewatch").mock(
+            return_value=ok()
+        )
+        await server.manage_rewatch(
+            "tv", "tmdb", "1", action="start", rewatch_started_at="2026-08-01",
+        )
+        assert json.loads(start_route.calls.last.request.content) == {
+            "action": "start", "rewatch_started_at": "2026-08-01",
+        }
+
+        cancel_route = respx.post(
+            f"{api_base_url}/media/tv/tmdb/1/2/rewatch",
+        ).mock(return_value=ok())
+        await server.manage_rewatch(
+            "tv", "tmdb", "1", action="cancel", season_number=2, run_key="abc",
+        )
+        assert json.loads(cancel_route.calls.last.request.content) == {
+            "action": "cancel", "run_key": "abc",
+        }
 
 
 def _game(media_id, title, year, platforms):
@@ -882,3 +921,151 @@ async def test_track_media_omits_idempotency_header_by_default(api_base_url):
         )
         await server.track_media("game", "igdb", "7")
     assert "Idempotency-Key" not in post.calls.last.request.headers
+
+
+async def test_track_media_rejects_keyed_auto_before_any_request():
+    """A keyed auto retry must not fall through to a PATCH of a current entry."""
+    with respx.mock:
+        result = await server.track_media(
+            "game",
+            "igdb",
+            "7",
+            status="Completed",
+            idempotency_key="play-2019-03-07",
+        )
+    assert result["error_kind"] == "invalid_input"
+    assert result["write_state"] == "not_applied"
+    assert len(respx.calls) == 0
+
+
+async def test_track_media_rejects_keyed_update_before_any_request():
+    with respx.mock:
+        result = await server.track_media(
+            "game",
+            "igdb",
+            "7",
+            mode="update",
+            idempotency_key="play-2019-03-07",
+        )
+    assert result["error_kind"] == "invalid_input"
+    assert len(respx.calls) == 0
+
+
+async def test_permanent_watch_and_relationship_routes(api_base_url):
+    a, b, op = uuid4(), uuid4(), uuid4()
+    resource = f"{api_base_url}/floppy/movie/{a}/"
+    with respx.mock:
+        detail = respx.get(resource).mock(return_value=ok({"floppy_id": str(a)}))
+        watch = respx.post(resource + "watch/").mock(
+            return_value=ok({"play_type": "movieplay"}),
+        )
+        link = respx.post(resource + "link/").mock(return_value=ok())
+        assert await server.get_floppy_identity("movie", a) == {"floppy_id": str(a)}
+        assert await server.record_floppy_watch("movie", a, op, edition=b) == {
+            "play_type": "movieplay",
+        }
+        await server.set_floppy_relationship(
+            "movie",
+            a,
+            b,
+            "link",
+            "edition",
+            "personal",
+        )
+        assert json.loads(watch.calls.last.request.content) == {
+            "operation_id": str(op),
+            "edition": str(b),
+        }
+        assert json.loads(link.calls.last.request.content) == {
+            "scope": "personal",
+            "relationship": "edition",
+            "target": str(b),
+        }
+        assert detail.call_count == 1
+
+
+async def test_manage_consumption_batch_defaults_to_plan(api_base_url):
+    items = [
+        {"client_ref": "a", "media_type": "game", "source": "igdb", "media_id": "1"}
+    ]
+    with respx.mock:
+        route = respx.post(f"{api_base_url}/consumptions/batch").mock(
+            return_value=ok({"dry_run": True, "results": []}),
+        )
+        result = await server.manage_consumption_batch(items=items)
+        payload = json.loads(route.calls.last.request.content)
+        assert payload == {"execute": False, "items": items}
+        assert result == {"dry_run": True, "results": []}
+
+
+async def test_manage_consumption_batch_execute_returns_operation(api_base_url):
+    items = [
+        {"client_ref": "a", "media_type": "game", "source": "igdb", "media_id": "1"}
+    ]
+    with respx.mock:
+        route = respx.post(f"{api_base_url}/consumptions/batch").mock(
+            return_value=Response(
+                202, json={"operation_id": "op-1", "task_id": "task-1"}
+            ),
+        )
+        result = await server.manage_consumption_batch(
+            action="execute", operation_id="op-1", items=items
+        )
+        payload = json.loads(route.calls.last.request.content)
+        assert payload["execute"] is True
+        assert payload["operation_id"] == "op-1"
+        assert result["operation"]["outcome"] == "queued"
+        assert result["operation"]["verify"]["action"] == "status"
+
+
+async def test_manage_consumption_batch_status_reads_receipts(api_base_url):
+    with respx.mock:
+        route = respx.get(f"{api_base_url}/consumptions/batch/op-1").mock(
+            return_value=ok({"operation_id": "op-1", "counts": {}, "results": []}),
+        )
+        result = await server.manage_consumption_batch(
+            action="status", operation_id="op-1"
+        )
+        assert route.called
+        assert result["operation_id"] == "op-1"
+
+
+async def test_manage_consumption_batch_reports_older_server(api_base_url):
+    with respx.mock:
+        respx.post(f"{api_base_url}/consumptions/batch").mock(
+            return_value=Response(404, json={"detail": "Not found."}),
+        )
+        result = await server.manage_consumption_batch(
+            items=[
+                {
+                    "client_ref": "a",
+                    "media_type": "game",
+                    "source": "igdb",
+                    "media_id": "1",
+                }
+            ]
+        )
+        assert result["error_kind"] == "unsupported"
+        assert result["write_state"] == "not_applied"
+
+
+async def test_manage_consumption_batch_flags_unknown_execute_outcome(api_base_url):
+    with respx.mock:
+        respx.post(f"{api_base_url}/consumptions/batch").mock(
+            side_effect=httpx.ReadTimeout("timed out"),
+        )
+        result = await server.manage_consumption_batch(
+            action="execute",
+            operation_id="op-1",
+            items=[
+                {
+                    "client_ref": "a",
+                    "media_type": "game",
+                    "source": "igdb",
+                    "media_id": "1",
+                }
+            ],
+        )
+        assert result["error_kind"] == "unknown_write_outcome"
+        assert result["write_state"] == "uncertain"
+        assert result["operation_id"] == "op-1"

@@ -45,6 +45,23 @@ class DownloadVideogameTitleIndexTests(SimpleTestCase):
         )
 
 
+class EpisodeMapTests(SimpleTestCase):
+    def test_distinct_episodes_at_one_position_remain_ambiguous_on_replay(self):
+        payload = _gzip_tsv(
+            ["tconst", "parentTconst", "seasonNumber", "episodeNumber"],
+            [
+                ["tt0959621", "tt0903747", "1", "1"],
+                ["tt1054724", "tt0903747", "1", "1"],
+                ["tt0959621", "tt0903747", "1", "1"],
+                ["tt1054724", "tt0903747", "1", "2"],
+                ["tt1054724", "tt0903747", "1", "2"],
+            ],
+        )
+        with patch("urllib.request.urlopen", return_value=_mock_urlopen(payload)):
+            rows = imdb_datasets.download_episode_map({"tt0903747"})
+        self.assertEqual(rows, {"tt0903747": {(1, 1): None, (1, 2): "tt1054724"}})
+
+
 class DownloadPrincipalsTests(SimpleTestCase):
     def test_filters_to_requested_tconsts(self):
         payload = _gzip_tsv(

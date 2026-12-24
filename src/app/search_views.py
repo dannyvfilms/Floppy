@@ -213,7 +213,10 @@ def _barcode_owned_items(user, media_type, query):
             stored = re.sub(r"[\s-]", "", str((values or {}).get(field_id) or ""))
             if stored.upper().startswith(code):
                 item_ids[item_id] = None
-    return list(Item.objects.filter(id__in=item_ids).order_by("title", "id"))
+    return list(
+        Item.objects.filter(id__in=item_ids)
+        .select_related("floppy_identity").order_by("title", "id")
+    )
 
 
 def _merge_by_title(entries, extra_items, limit):

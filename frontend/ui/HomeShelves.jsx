@@ -3,8 +3,9 @@ import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'r
 import { MediaCard } from './MediaCard.jsx';
 import { Rail } from './Rail';
 import { createFetchGate } from './fetchGate.js';
-import { ROW_WATCH_FALLBACK_MS, rowPriority, rowsToStart } from './homeRowLoading.js';
+import { isUpNextRow, ROW_WATCH_FALLBACK_MS, rowPriority, rowsToStart } from './homeRowLoading.js';
 import { sectionSpacing } from './sectionSpacing.js';
+import { themePalette } from './themePalette';
 
 // Web and native shelves must pick the same card width. Web computes it from
 // the phone breakpoint in mountHome; native passes the same value from here.
@@ -21,20 +22,10 @@ export function shelfCardWidth(viewportWidth, mobileGridLayout = 'compact') {
   return SHELF_CARD_WIDTHS.phone;
 }
 
-const DEFAULT_PALETTE = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceHover: '#3f3f46',
-  border: '#3f3f46',
-  accent: '#6366f1',
-  arrow: '#d4d4d8',
-  arrowDisabled: '#52525b',
-  loading: '#6366f1',
-  focus: '#6366f1',
-};
+const DEFAULT_PALETTE = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceHover', 'border', 'accent',
+  'focus', 'arrow:textSecondary', 'arrowDisabled:surfaceBorder', 'loading:accent',
+]);
 
 const DEFAULT_LABELS = {
   scrollLeft: 'Scroll left',
@@ -45,7 +36,7 @@ const DEFAULT_LABELS = {
   retry: 'Try again',
   emptyTitle: 'Nothing is configured for Home yet',
   emptyHint: 'Add or enable rows from the Home Screen settings page to populate this view.',
-  openSettings: 'Open Home Screen Settings',
+  openSettings: 'Configure Home Screen',
 };
 
 function mergePalette(palette) {
@@ -167,7 +158,7 @@ const RailRow = React.memo(function RailRow({
     palette={palette}
     renderItem={item => <View style={styles.cardStack}>
       {renderCard
-        ? renderCard(item, row)
+        ? renderCard(item, row, { rate: score => handlers.rate(score, item) })
         : <ShelfCard item={item} handlers={handlers} labels={labels} palette={palette}
           width={itemWidth} readOnly={readOnly}
           renderRating={renderRating} renderActionIcon={renderActionIcon} />}
@@ -251,6 +242,9 @@ export function HomeShelves({
   onSortRow,
   onLoadMore,
   onLoadRow,
+  // Bumped by the platform when an episode save may have advanced an Up Next card:
+  // the rows showing a queued episode are read again.
+  refreshSignal = 0,
   // `watchRow(id, node, onChange)` is the platform's report of where a waiting
   // row sits: it calls `onChange('visible' | 'near' | 'far')` and returns a
   // function that stops watching. Web uses IntersectionObserver, native measures
@@ -494,6 +488,46 @@ export function HomeShelves({
       : current));
   }, []);
 
+  // Rating a card can change the row's membership (a "Not Yet Rated" row
+  // drops the item just rated), so the row is read again once the save lands
+  // and the fresh page replaces it, refilling from the matches behind it.
+  // The platform callbacks are read through a ref, like RailRow's handlers,
+  // so this stays stable for memoized rows.
+  const rateHandlersRef = useRef(null);
+  rateHandlersRef.current = { onRate, onLoadRow };
+  const reloadRow = useCallback(async row => {
+    const load = rateHandlersRef.current.onLoadRow;
+    const id = rowKey(row);
+    if (!load || !id) return;
+    const limit = Number(row?.loadedCount) || undefined;
+    try {
+      const fresh = limit ? await load(id, limit) : await load(id);
+      if (fresh) applyRow(fresh);
+    } catch (error) {
+      // A failed reload keeps the row as it stood.
+    }
+  }, [applyRow]);
+  const refreshRowsRef = useRef(null);
+  refreshRowsRef.current = () => {
+    allRows.map(effectiveRow).forEach(row => {
+      if (isUpNextRow(row)) reloadRow(row);
+    });
+  };
+  const seenSignal = useRef(refreshSignal);
+  useEffect(() => {
+    if (seenSignal.current === refreshSignal) return;
+    seenSignal.current = refreshSignal;
+    refreshRowsRef.current();
+  }, [refreshSignal]);
+  const rateWithRefresh = useCallback(async (score, item, row) => {
+    try {
+      await rateHandlersRef.current.onRate?.(score, item, row);
+    } catch (error) {
+      // The save failed; reloading below shows the row as the server has it.
+    }
+    await reloadRow(row);
+  }, [reloadRow]);
+
   const loadingMoreRef = useRef(loadingMore);
   loadingMoreRef.current = loadingMore;
   // Stable identity: one row loading more must not re-render every other row.
@@ -590,7 +624,7 @@ export function HomeShelves({
       renderCard={renderCard} renderProgress={renderProgress}
       renderRating={renderRating} renderActionIcon={renderActionIcon}
       RailComponent={railComponent}
-      onOpenCard={onOpenCard} onOpenLink={onOpenLink} onOpenRowTitle={onOpenRowTitle} canOpenRowTitle={canOpenRowTitle} onAction={onAction} onRate={onRate}
+      onOpenCard={onOpenCard} onOpenLink={onOpenLink} onOpenRowTitle={onOpenRowTitle} canOpenRowTitle={canOpenRowTitle} onAction={onAction} onRate={rateWithRefresh}
       onSortRow={onSortRow ? sortRow : undefined}
       onLoadMore={onLoadMore ? loadMore : undefined} />
     </View>);
@@ -647,7 +681,7 @@ export function HomeShelves({
   }
 
   return <View style={[styles.stack, { gap: sectionGap }]} testID={testID}>
-    {groups.map(group => <View key={group.mediaType} style={styles.group}>
+    {groups.map(group => <View key={group.key || group.mediaType} style={styles.group}>
       {sectionHeader(group)}
       {renderBuiltRows(group.rows, group.mediaType)}
     </View>)}
@@ -659,7 +693,7 @@ export function HomeShelves({
           || loadedRows[key] || rowErrors[key];
       });
       if (!hasRenderable) return null;
-      return <View key={`deferred-${group.mediaType || group.label}`} style={styles.group}>
+      return <View key={`deferred-${group.key || group.mediaType || group.label}`} style={styles.group}>
         {sectionHeader(group)}
         {ids.map(id => renderDeferredRow(group, id))}
       </View>;

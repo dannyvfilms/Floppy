@@ -1,8 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { DetailRelated } from './DetailRelated';
+import { Rail } from './Rail.web';
+import { useShelfCardWidth } from './shelfWidth.web';
 import { Icon } from './Icon';
 import { openModal } from './ModalHost';
+import { readRelatedModes, writeRelatedMode } from './relatedModeStorage.web';
 import { rootStyle } from './rootStyle.web';
+import { readMenuPalette } from './menuPalette.web';
 
 const canvas = document.createElement('canvas');
 canvas.width = canvas.height = 1;
@@ -44,6 +48,21 @@ function readPalette() {
       muted: color('--color-text-muted', '#a1a1aa'),
       focusStyle: {},
     },
+    // The keys the shared Rail reads, as Home's shelves give them.
+    rail: {
+      text: color('--color-text', '#fafafa'),
+      textSecondary: color('--color-text-secondary', '#d4d4d8'),
+      textMuted: color('--color-text-muted', '#a1a1aa'),
+      surface: color('--color-surface', '#27272a'),
+      surfaceHover: color('--color-surface-strong', '#3f3f46'),
+      border: color('--color-surface-border', '#3f3f46'),
+      accent: color('--color-accent', '#6366f1'),
+      arrow: color('--color-text-secondary', '#d4d4d8'),
+      arrowDisabled: color('--color-surface-muted', '#52525b'),
+      focus: color('--color-accent', '#6366f1'),
+    },
+    // The surface palette the shared picker menu takes on Statistics.
+    menu: readMenuPalette(),
   };
 }
 
@@ -129,6 +148,11 @@ function rate(model, score) {
 
 function Adapter({ props }) {
   const [palette, setPalette] = useState(readPalette);
+  const cardWidth = useShelfCardWidth();
+  const mediaType = props.model?.mediaType || '';
+  const scope = props.model?.preferenceScope || 'device';
+  const [relatedModes, setRelatedModes] = useState(() => readRelatedModes(scope));
+  const changeRelatedMode = value => setRelatedModes(writeRelatedMode(scope, mediaType, value));
 
   useEffect(() => {
     const update = () => setPalette(readPalette());
@@ -149,12 +173,18 @@ function Adapter({ props }) {
       model={props.model}
       labels={props.labels}
       palette={palette}
+      menuPalette={palette.menu}
+      RailComponent={Rail}
+      cardWidth={cardWidth}
+      railPalette={palette.rail}
       web
       onOpen={model => { if (model?.href) window.location.assign(model.href); }}
       onOpenLink={href => { if (href) window.location.assign(href); }}
       onOpenExternal={url => { if (url) window.open(url, '_blank', 'noopener,noreferrer'); }}
       onAction={runAction}
       onRate={rate}
+      mode={relatedModes[mediaType] || 'all'}
+      onModeChange={changeRelatedMode}
       renderActionIcon={action => <Icon spec={action.icon} />} />
   </>;
 }

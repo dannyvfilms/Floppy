@@ -162,7 +162,11 @@ class PlanTests(TestCase):
         self.assertEqual(sorted(chosen), [1970, 1982])
 
     def test_depth_caps_parallel_refreshes_and_in_flight_prs_count(self):
-        prs = [pr(n, checks=green_at(n)) for n in (1, 2, 3, 4)]
+        # Approved recently, so the earliest green goes first.
+        prs = [
+            pr(n, enabled="2026-10-05T11:30:00Z", checks=green_at(n))
+            for n in (1, 2, 3, 4)
+        ]
         self.assertEqual(len(picks(prs, dict.fromkeys((1, 2, 3, 4), 2))[0]), 3)
         self.assertEqual(picks(prs, {1: 0, 2: 0, 3: 2, 4: 2})[0], [4])
         chosen, result = picks(prs, {1: 0, 2: 0, 3: 0, 4: 2})
@@ -193,6 +197,15 @@ class PlanTests(TestCase):
             pr(2, enabled="2026-10-05T11:30:00Z", checks=passed()),
         ]
         self.assertEqual(picks(prs, {1: 3, 2: 2}, depth=1)[0], [1])
+
+    def test_a_retest_does_not_cost_an_old_pr_its_place(self):
+        """Overtaken and green again a minute ago, it still goes before newer work."""
+        prs = [
+            pr(1, enabled="2026-10-05T01:00:00Z", checks=green_at(1)),
+            pr(2, enabled="2026-10-05T11:00:00Z", checks=green_at(50)),
+            pr(3, enabled="2026-10-05T11:30:00Z", checks=green_at(25)),
+        ]
+        self.assertEqual(picks(prs, dict.fromkeys((1, 2, 3), 2), depth=2)[0], [1, 2])
 
     def test_old_red_retry_goes_after_green_work(self):
         old = pr(
@@ -380,7 +393,6 @@ class _FakeGh:
         self.calls = []
         self.comments = []
         self.pr_files = ["src/app/x.py"]
-        self.latest_files = ["src/app/y.py"]
 
     def __call__(self, *args):
         self.calls.append(args)
@@ -397,10 +409,18 @@ class _FakeGh:
                 }
             }
             return json.dumps({"data": data})
-        if args[1].endswith(f"...{LATEST_SHA}"):  # latest's changes since the PR
-            return json.dumps(
-                {"files": self.latest_files, "count": len(self.latest_files)}
-            )
+        if args[:3] == ("api", "--paginate", "--slurp"):
+            number = int(args[3].split("/")[-2])
+            record = next(p for p in self.prs if p["number"] == number)
+            return json.dumps([[
+                {"id": c.get("databaseId", 99), "body": c["body"],
+                 "created_at": c["createdAt"], "updated_at": c.get("updatedAt", c["createdAt"]),
+                 "user": c["author"]}
+                for c in record["comments"]["nodes"]
+            ]])
+        if args[:3] == ("api", "-X", "PATCH") and "/issues/comments/" in args[3]:
+            self.comments.append(args[-1].removeprefix("body="))
+            return json.dumps({"id": 99})
         if args[1].endswith("/comments"):
             self.comments.append(args[-1].removeprefix("body="))
             return json.dumps({"id": 99})
@@ -455,13 +475,10 @@ class MainTests(TestCase):
         migrating=(),
         env=None,
         pr_files=None,
-        latest_files=None,
     ):
         fake = _FakeGh(prs, behind, refuse, migrating)
         if pr_files:
             fake.pr_files = pr_files
-        if latest_files:
-            fake.latest_files = latest_files
         self.fake = fake
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "output"
@@ -493,12 +510,14 @@ class MainTests(TestCase):
             pr(3, checks=passed()),
             pr(4, checks=passed()),
         ]
-        code, fake = self.run_train(prs, {1: 0, 2: 2, 3: 2, 4: 2})
+        code, fake = self.run_train(
+            prs, {1: 0, 2: 2, 3: 2, 4: 2}, env={"MERGE_TRAIN_DEPTH": "3"}
+        )
         self.assertEqual((code, sorted(fake.updated)), (0, [2, 3]))
 
     def test_depth_comes_from_the_environment(self):
         prs = [pr(n, checks=passed()) for n in (1, 2, 3)]
-        for depth, count in (("1", 1), ("2", 2), ("junk", 3), ("", 3)):
+        for depth, count in (("1", 1), ("3", 3), ("junk", 2), ("", 2)):
             with self.subTest(depth=depth):
                 _, fake = self.run_train(
                     prs, dict.fromkeys((1, 2, 3), 2), env={"MERGE_TRAIN_DEPTH": depth}
@@ -568,13 +587,54 @@ class MainTests(TestCase):
         code, fake = self.run_train([pr(1), pr(2)], {1: 2, 2: 2}, argv=["--dry-run"])
         self.assertEqual((code, fake.updated), (0, []))
 
-    def test_ci_event_on_obsolete_or_unapproved_head_is_ignored(self):
+    def test_ci_event_on_another_head_still_plans_the_queue(self):
+        """On 2026-12-24 such a run replaced the one for a push, and nothing moved."""
         for head in ("obsolete", "sha2"):
             with self.subTest(head=head):
                 code, fake = self.run_train(
                     [pr(1), pr(2, enabled=None)], {1: 2}, env={"CI_HEAD": head}
                 )
-                self.assertEqual((code, fake.updated), (0, []))
+                self.assertEqual((code, fake.updated), (0, [1]))
+
+    def test_only_a_related_run_is_red_when_the_queue_is_stuck(self):
+        for head, expected in (("obsolete", 0), ("sha1", 1)):
+            with self.subTest(head=head):
+                code, _ = self.run_train(
+                    [pr(1, state="DIRTY")], {1: 2}, env={"CI_HEAD": head}
+                )
+                self.assertEqual(code, expected)
+
+    def refreshed(self, *, before="FAILURE", head="FAILURE", by="GitHub", parents=2, hours=1, name="lint"):
+        """Build a PR whose head is a refresh, with one check result on each commit."""
+        item = pr(1)
+        nodes = []
+        for conclusion, age in ((before, hours + 1), (head, hours)):
+            done = _iso(timedelta(hours=age))
+            commit = pr(1, checks=[(name, "COMPLETED", conclusion, done, done)])["commits"]["nodes"][0]
+            nodes.append(commit)
+        nodes[1]["commit"] |= {"committer": {"name": by}, "parents": {"totalCount": parents}}
+        item["commits"]["nodes"] = nodes
+        item |= {"_latest_oid": LATEST_SHA, "_latest_date": _iso()}
+        return item
+
+    def test_lint_that_fails_again_after_a_refresh_waits(self):
+        """#2500 failed lint five times in three hours, with a full suite each time."""
+        verdict, reason = train.judge(self.refreshed(), 2, NOW)
+        self.assertEqual(verdict, "skip")
+        self.assertIn("failed again after a refresh", reason)
+        self.assertEqual(train.judge(self.refreshed(by="floppy-merge-train"), 2, NOW)[0], "skip")
+
+    def test_repeated_lint_failure_is_retried_when_something_may_have_changed(self):
+        for name, item in {
+            "the pause is over": self.refreshed(hours=7),
+            "first failure": self.refreshed(before="SUCCESS"),
+            "the author pushed a commit": self.refreshed(parents=1),
+            "the author merged latest": self.refreshed(by="Someone"),
+            "a test failed, not lint": self.refreshed(name="test (3.12)"),
+            "lint was cancelled": self.refreshed(head="CANCELLED"),
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(train.judge(item, 2, NOW)[0], "update")
 
     def test_ci_failure_on_current_head_advances_others(self):
         done = _iso(timedelta(minutes=5))
@@ -637,14 +697,14 @@ UI_FILES = ["frontend/ui/x.jsx", "src/static/ui/chunk-AAAA.js"]
 
 def marker(head, kind, minutes=5, author="o"):
     return {
-        "body": f"<!-- merge-train-ui:{head}:{LATEST_SHA}:{kind} -->",
+        "body": f"<!-- merge-train-ui-v2:{head}:{LATEST_SHA}:{kind} -->",
         "createdAt": _iso(timedelta(minutes=minutes)),
         "author": {"login": author},
     }
 
 
 class UiRefreshTests(MainTests):
-    """Eligible PRs go to the isolated rebuild; everything else keeps the API path."""
+    """PRs that still carry built bundles get them removed; the rest keep the API path."""
 
     HEAD = "b" * 40
 
@@ -656,10 +716,9 @@ class UiRefreshTests(MainTests):
     def go(self, prs, behind=None, **kw):
         kw.setdefault("env", UI_ENV)
         kw.setdefault("pr_files", UI_FILES)
-        kw.setdefault("latest_files", ["src/static/ui/chunk-BBBB.js"])
         return self.run_train(prs, behind or {1: 2}, **kw)
 
-    def test_overlapping_ui_changes_are_rebuilt_not_api_updated(self):
+    def test_leftover_bundles_are_taken_out_not_api_updated(self):
         code, fake = self.go([self.ui_pr()])
         self.assertEqual((code, fake.updated), (0, []))
         self.assertEqual(
@@ -675,22 +734,19 @@ class UiRefreshTests(MainTests):
             ],
         )
         self.assertIn(
-            f"merge-train-ui:{self.HEAD}:{LATEST_SHA}:started", fake.comments[0]
+            f"merge-train-ui-v2:{self.HEAD}:{LATEST_SHA}:started", fake.comments[0]
         )
 
     def test_flag_off_keeps_the_existing_behaviour(self):
         code, fake = self.go([self.ui_pr()], env={})
         self.assertEqual((code, fake.updated, self.ui_refresh), (0, [1], []))
-        self.assertFalse(
-            any(c[1].endswith(f"...{LATEST_SHA}") for c in fake.calls if len(c) > 1)
-        )
 
-    def test_non_ui_refresh_stays_on_the_api_path_without_node(self):
+    def test_non_ui_refresh_stays_on_the_api_path(self):
         code, fake = self.go([self.ui_pr()], pr_files=["src/app/x.py"])
         self.assertEqual((fake.updated, self.ui_refresh), ([1], []))
 
-    def test_ui_change_only_on_one_side_is_an_ordinary_refresh(self):
-        _, fake = self.go([self.ui_pr()], latest_files=["src/app/y.py"])
+    def test_ui_source_change_without_bundles_is_an_ordinary_refresh(self):
+        _, fake = self.go([self.ui_pr()], pr_files=["frontend/ui/x.jsx", "package.json"])
         self.assertEqual((fake.updated, self.ui_refresh), ([1], []))
 
     def test_conflicted_ui_pr_is_attempted_instead_of_parked(self):
@@ -701,7 +757,7 @@ class UiRefreshTests(MainTests):
         code, fake = self.go([self.ui_pr(state="DIRTY")], pr_files=["src/app/x.py"])
         self.assertEqual((code, self.ui_refresh), (1, []))
 
-    def test_forks_drafts_and_other_authors_are_never_rebuilt(self):
+    def test_forks_drafts_and_other_authors_are_never_cleaned(self):
         for label, record in {
             "fork": self.ui_pr(fork=True),
             "author": self.ui_pr(author="stranger"),
@@ -738,12 +794,12 @@ class UiRefreshTests(MainTests):
             (code, fake.updated, self.ui_refresh, fake.comments), (0, [], [], [])
         )
 
-    def test_failed_or_expired_refresh_falls_back_to_the_api_once(self):
+    def test_failed_or_expired_refresh_is_parked_without_api_fallback(self):
         for kind, minutes in (("failed", 5), ("started", 45)):
             with self.subTest(kind):
                 prs = [self.ui_pr(comments=[marker(self.HEAD, kind, minutes)])]
                 _, fake = self.go(prs)
-                self.assertEqual((fake.updated, self.ui_refresh), ([1], []))
+                self.assertEqual((fake.updated, self.ui_refresh), ([], []))
 
     def test_failed_conflicted_refresh_is_parked_like_before(self):
         prs = [self.ui_pr(state="DIRTY", comments=[marker(self.HEAD, "failed")])]
@@ -765,8 +821,19 @@ class UiRefreshTests(MainTests):
         prs = [self.ui_pr(1, comments=[marker(self.HEAD, "failed")]), second]
         self.go(prs, {1: 2, 2: 2})
         self.assertEqual(
-            (self.fake.updated, [r["number"] for r in self.ui_refresh]), ([1], [2])
+            (self.fake.updated, [r["number"] for r in self.ui_refresh]), ([], [2])
         )
+
+    def test_failure_survives_latest_movement_and_legacy_comment_is_reused(self):
+        old = marker(self.HEAD, "failed")
+        old["body"] = old["body"].replace("ui-v2:", "ui:")
+        _, fake = self.go([self.ui_pr(comments=[old])])
+        self.assertEqual(len(self.ui_refresh), 1)
+        self.assertTrue(any(c[:3] == ("api", "-X", "PATCH") for c in fake.calls))
+        failed = marker(self.HEAD, "failed")
+        failed["body"] = failed["body"].replace(LATEST_SHA, "e" * 40)
+        _, fake = self.go([self.ui_pr(comments=[failed])])
+        self.assertEqual((self.ui_refresh, fake.updated, fake.comments), ([], [], []))
 
 
 class WorkflowTests(TestCase):
@@ -783,23 +850,45 @@ class WorkflowTests(TestCase):
     def test_runs_on_events_not_only_on_the_schedule(self):
         """Approval, ready, push and close events advance the queue at once."""
         self.assertLessEqual(
-            {"push", "schedule", "pull_request_target", "workflow_dispatch"},
+            {"push", "schedule", "workflow_dispatch"},
             set(self.triggers),
         )
         self.assertEqual(self.triggers["workflow_run"]["types"], ["completed"])
         self.assertEqual(
             set(self.triggers["workflow_run"]["workflows"]),
-            {"App Tests", "Lint", "Migration Order"},
+            {"App Tests", "Lint", "Migration Order", "PR Signal"},
         )
         gate = self.workflow["jobs"]["merge-train"]["if"]
         self.assertIn("github.event.workflow_run.event == 'pull_request'", gate)
         self.assertNotIn("conclusion", gate)
-        self.assertIn(
-            "auto_merge_enabled", self.triggers["pull_request_target"]["types"]
+
+    def test_pull_request_changes_arrive_through_the_signal(self):
+        """GitHub refuses to start pull_request_target on a public repository."""
+        workflows = _SCRIPT.parents[1] / ".github" / "workflows"
+        loaded = {
+            path.name: yaml.safe_load(path.read_text(encoding="utf-8"))
+            for path in workflows.glob("*.yml")
+        }
+        for name, workflow in loaded.items():
+            self.assertNotIn("pull_request_target", workflow[True], name)
+
+        signal = loaded["pr-signal.yml"]
+        types = signal[True]["pull_request"]["types"]
+        for event in ("auto_merge_enabled", "auto_merge_disabled", "closed"):
+            self.assertIn(event, types)
+        # It runs the pull request's copy, so it must hold nothing worth taking.
+        self.assertEqual(signal["permissions"], {})
+        self.assertNotIn("secrets.", json.dumps(signal["jobs"]))
+        self.assertEqual(
+            loaded["auto-merge-label.yml"][True]["workflow_run"]["workflows"],
+            [signal["name"]],
         )
+        # A closed or unapproved head must still re-plan the queue.
+        env = self.workflow["jobs"]["merge-train"]["steps"][-1]["env"]
+        self.assertIn("workflow_run.name != 'PR Signal'", env["CI_HEAD"])
 
     def test_never_checks_out_pull_request_code(self):
-        """pull_request_target has secrets, so only latest's own code may run."""
+        """workflow_run has secrets, so only latest's own code may run."""
         steps = self.workflow["jobs"]["merge-train"]["steps"]
         for step in steps:
             if str(step.get("uses", "")).startswith("actions/checkout"):
@@ -810,27 +899,15 @@ class WorkflowTests(TestCase):
         self.assertNotIn("MERGE_TRAIN_BATCH", env)
         self.assertIn("MERGE_TRAIN_DEPTH", env)
 
-    def test_ui_build_is_isolated_from_secrets_and_publish_trusts_only_latest(self):
-        jobs = self.workflow["jobs"]
-        build, publish = jobs["ui-build"], jobs["ui-publish"]
-        self.assertEqual(build["permissions"], {"contents": "read"})
-        text = json.dumps(build)
-        self.assertNotIn("secrets.", text)
-        for step in build["steps"]:
-            if str(step.get("uses", "")).startswith("actions/checkout"):
-                self.assertIs(step["with"]["persist-credentials"], False)
-        self.assertEqual(build["steps"][0]["with"]["ref"], "latest")  # trusted script
-        # PR code arrives by plain git fetch, never through the checkout action.
-        for step in build["steps"]:
-            if str(step.get("uses", "")).startswith("actions/checkout"):
-                self.assertEqual(step["with"]["ref"], "latest")
+    def test_ui_cleanup_trusts_only_latest_and_runs_no_pull_request_code(self):
+        self.assertEqual(set(self.workflow["jobs"]), {"merge-train", "ui-publish"})
+        publish = self.workflow["jobs"]["ui-publish"]
         for step in publish["steps"]:
-            if str(step.get("uses", "")).startswith("actions/checkout"):
+            if "uses" in step:
+                self.assertTrue(step["uses"].startswith("actions/checkout"), step)
                 self.assertEqual(step["with"]["ref"], "latest")
+                self.assertIs(step["with"]["persist-credentials"], False)
             self.assertNotIn("npm", step.get("run", ""))
-            self.assertNotIn("setup-node", str(step.get("uses", "")))
-        self.assertIn("AUTO_MERGE_TOKEN", json.dumps(publish))
-        self.assertNotIn("AUTO_MERGE_TOKEN", text)
 
     def test_planner_job_runs_no_node_and_the_flag_is_a_variable(self):
         planner = self.workflow["jobs"]["merge-train"]

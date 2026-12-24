@@ -66,6 +66,7 @@ def filter_bar(parser, token):
     allowed = {
         "endpoint", "target", "form_id", "surface", "ranges",
         "platform_multi", "media_types", "views", "saved_views", "state",
+        "reorder",
     }
     if set(options) - allowed or any("=" not in bit for bit in bits[1:]):
         message = "filter_bar accepts named presentation options only"
@@ -102,6 +103,7 @@ class FilterBarNode(template.Node):
             views=resolved.get("views"),
             saved_views=resolved.get("saved_views"),
             state=resolved.get("state"),
+            reorder=bool(resolved.get("reorder", False)),
         )
         return render_to_string("app/components/filter_bar.html", {
             "props": props,
@@ -172,6 +174,60 @@ def _derived_value(derived, name):
     return getattr(derived, name, None)
 
 
+def _resolve_favorite_item(value):
+    """Return the stored Item a rating surface belongs to, from any of its shapes.
+
+    Detail pages pass provider metadata (a dict), score writers pass the item
+    itself, and some surfaces pass a tracking row. Returning None keeps the
+    heart off surfaces that are not attached to one stored item.
+    """
+    from app.models import Item
+
+    if value is None:
+        return None
+    if isinstance(value, Item):
+        return value
+    if isinstance(value, dict):
+        lookup = {
+            key: value.get(key) for key in ("media_id", "source", "media_type")
+        }
+        if not all(lookup.values()):
+            return None
+        query = Item.objects.filter(**lookup)
+        if lookup["media_type"] in {"season", "episode"}:
+            # Seasons and episodes share their show's id; the coordinates pick the row.
+            coordinates = {
+                key: value.get(key)
+                for key in (
+                    ("season_number", "episode_number")
+                    if lookup["media_type"] == "episode"
+                    else ("season_number",)
+                )
+            }
+            if any(number is None for number in coordinates.values()):
+                return None
+            query = query.filter(**coordinates)
+        library_media_type = value.get("library_media_type")
+        if library_media_type:
+            query = query.filter(library_media_type=library_media_type)
+        item = query.first()
+        if item is None and lookup["media_type"] == "anime" and lookup["source"] in {
+            "tmdb",
+            "tvdb",
+        }:
+            # A grouped anime show is a TV row in the anime library bucket.
+            item = (
+                Item.objects.filter(
+                    **{**lookup, "media_type": "tv", "library_media_type": "anime"}
+                )
+                .order_by("pk")
+                .first()
+            )
+        return item
+    related = getattr(value, "item", None)
+    return related if isinstance(related, Item) else None
+
+
 @register.simple_tag(takes_context=True)
 def rating_chip(
     context,
@@ -183,6 +239,7 @@ def rating_chip(
     score=None,
     layout=None,
     rate_title=None,
+    favorite_item=None,
 ):
     """Render the shared personal score chip and popup with a server fallback."""
     from django.template.defaultfilters import floatformat
@@ -242,6 +299,16 @@ def rating_chip(
         "close": str(_("Close")),
         "prompt": f"{_('Rate this')} {noun}",
     }
+    favorite_item = _resolve_favorite_item(favorite_item)
+    favorite_enabled = bool(
+        favorite_item is not None
+        and getattr(favorite_item, "pk", None) is not None
+        and getattr(user, "is_authenticated", False)
+        and not context.get("public_view")
+    )
+    if favorite_enabled:
+        labels["favorite"] = str(_("Add to favorites"))
+        labels["unfavorite"] = str(_("Remove from favorites"))
     if rate_title is not None:
         labels["rateTitle"] = str(rate_title)
     if score is not None:
@@ -269,6 +336,14 @@ def rating_chip(
     }
     if layout:
         props["layout"] = layout
+    if favorite_enabled:
+        from django.urls import reverse
+
+        from app import favorites
+
+        props["favorited"] = favorites.is_favorite(user, favorite_item)
+        props["favoriteUrl"] = reverse("favorite_toggle")
+        props["favoriteItemId"] = favorite_item.pk
     custom = None if compact else _custom_chip_scale(user, instance)
     if custom is not None:
         props["ratingScale"] = custom
@@ -446,13 +521,24 @@ def _button_attrs(attrs):
     return kept
 
 
-@register.simple_tag
-def progress_changer(media, csrf_token=""):
+@register.simple_tag(takes_context=True)
+def progress_changer(context, media, csrf_token="", library_card=False):
     """Render the shared quick progress controls with a working server fallback."""
+    from django.middleware.csrf import get_token
+
     from app.media_card_model import progress_changer_model
 
+    if not csrf_token:
+        request = context.get("request")
+        if request is not None:
+            try:
+                csrf_token = get_token(request)
+            except (AttributeError, TypeError):
+                csrf_token = ""
     return render_to_string("users/components/progress_changer.html", {
-        "props": progress_changer_model(media, csrf_token),
+        "props": progress_changer_model(
+            media, csrf_token, library_card=library_card,
+        ),
         "props_id": f"progress-changer-{uuid4().hex}",
     })
 
@@ -480,6 +566,38 @@ def button(label, tone="primary", size="sm", width="auto", *, submit=False, disa
             "type": "submit" if submit else "button",
             "disabled": bool(disabled),
             "attrs": _button_attrs(attrs),
+        },
+        "classes": classes,
+        "props_id": f"button-{uuid4().hex}",
+    })
+
+
+ICON_BUTTON_TONES = {"indigo", "amber", "gray", "surface"}
+
+
+def icon_button(icon, label, tone="gray", *, text="", alpine="", **attrs):
+    """Render the shared React button as a round icon (or a text pill when `text` is set).
+
+    Used where htmx swaps a wrapper around the button and Alpine owns a modal flag:
+    `alpine` names the flag the adapter sets when the button is pressed, so the
+    template carries no `@click`. `label` is the accessible name; the server
+    markup (label text, same attributes) is the fallback until the script mounts.
+    """
+    tone = tone if tone in ICON_BUTTON_TONES else "gray"
+    classes = f"ui-button ui-button-flat ui-button-tone-{tone}" + (" ui-button-small ui-button-auto" if text else " ui-button-icon-only")
+    return render_to_string("users/components/button.html", {
+        "props": {
+            "label": str(text or label),
+            "tone": tone,
+            "small": bool(text),
+            "auto": True,
+            "type": "button",
+            "disabled": False,
+            "icon": "" if text else icon,
+            "iconOnly": not text,
+            "accessibilityLabel": str(label),
+            "alpine": alpine,
+            "attrs": _button_attrs({"title": label, **attrs}),
         },
         "classes": classes,
         "props_id": f"button-{uuid4().hex}",
@@ -726,6 +844,11 @@ def detail_related(context):
     from django.utils.translation import gettext as _
 
     from app.card_surfaces import card_context
+    from app.detail_related import (
+        RELATED_CATEGORY_LABELS,
+        related_category,
+        supported_related_categories,
+    )
     from app.templatetags.app_tags import related_section_label
 
     media = context.get("media") or {}
@@ -759,6 +882,7 @@ def detail_related(context):
         if items:
             sections.append({
                 "id": name,
+                "category": related_category(name, media.get("media_type")),
                 "label": str(_(related_section_label(name))),
                 "items": items,
             })
@@ -783,10 +907,27 @@ def detail_related(context):
         "noStatus": str(_("No Status")),
         "rate": str(_("Rate")),
         "close": str(_("Close")),
+        "relatedTitle": str(_("Related titles")),
+        "relatedAll": str(_("All")),
+        "relatedNone": str(_("Nothing in this category for this title.")),
+        "relatedCategories": {
+            key: str(_(label)) for key, label in RELATED_CATEGORY_LABELS.items()
+        },
     }
     if not sections and not steam_dlcs:
         return ""
-    props = {"model": {"sections": sections, "steamDlcs": steam_dlcs}, "labels": labels}
+    viewer = context.get("request").user if context.get("request") else None
+    scope = str(viewer.pk) if viewer is not None and getattr(viewer, "is_authenticated", False) else "device"
+    props = {
+        "model": {
+            "sections": sections,
+            "steamDlcs": steam_dlcs,
+            "mediaType": media.get("media_type") or "",
+            "supportedCategories": supported_related_categories(media.get("media_type")),
+            "preferenceScope": scope,
+        },
+        "labels": labels,
+    }
     return render_to_string("app/components/detail_related.html", {
         "props": props,
         "props_id": f"detail-related-{uuid4().hex}",
@@ -816,6 +957,11 @@ def _people_labels():
         "viewReads": str(_("View Reads in History")),
         "viewPlays": str(_("View Plays in History")),
         "addToLists": str(_("Add to lists")),
+        "tags": str(_("Tags")),
+        "yourTags": str(_("Your tags")),
+        "addTags": str(_("Add tags")),
+        "favorite": str(_("Add to favorites")),
+        "unfavorite": str(_("Remove from favorites")),
         "visitWebsite": str(_("Visit Website")),
         "source": str(_("Source")),
         "born": str(_("Born")),
@@ -1053,6 +1199,50 @@ def _person_hero_props(context):
         "showBiography": _people_section_visible(context, "person", "hero", "biography"),
         "labels": _people_labels(),
         "listsModal": person_lists_modal_spec(context),
+        "personTags": person_tags_props(context),
+    }
+
+
+def person_tags_props(context):
+    """Return the viewer's favorite and tag state for a saved person, else None.
+
+    Both the web island and native read this one projection, so the heart and
+    the tag preview cannot drift. It reads two bounded queries and never
+    creates the reserved tag.
+    """
+    from django.urls import reverse
+    from django.utils.translation import gettext as _
+
+    from app import favorites
+    from app.models import Person
+
+    user = context.get("user")
+    person = context.get("person") or {}
+    if (
+        not getattr(user, "is_authenticated", False)
+        or not context.get("person_saved")
+        or not person.get("source")
+    ):
+        return None
+    row = Person.objects.filter(
+        source=person["source"],
+        source_person_id=str(person["person_id"]),
+    ).first()
+    if row is None:
+        return None
+    state = favorites.person_tag_state(user, row)
+    args = [person["source"], str(person["person_id"])]
+    return {
+        **state,
+        "title": row.name,
+        "label": _("Tags"),
+        "urls": {
+            "favorite": reverse("api_person_favorite", args=args),
+            "tags": reverse("api_person_tags", args=args),
+            "tagBase": reverse("api_person_tags", args=args),
+            "create": reverse("api_tags"),
+            "delete": reverse("api_tags"),
+        },
     }
 
 
@@ -1153,13 +1343,87 @@ def _studio_hero_props(context):
     }
 
 
+def _game_group_hero_props(context):
+    """Shape a franchise/series catalogue page into the shared hero contract.
+
+    The hero reuses StudioHero's identity, count chips and fact grid without
+    borrowing an artwork slot a franchise does not have; the shared toolbar
+    and catalogue notice ride along in the same island.
+    """
+    from django.utils.translation import gettext as _
+    from django.utils.translation import ngettext
+
+    from app.templatetags.app_tags import source_readable
+
+    entity = context.get("entity") or {}
+    kind = entity.get("kind") or context.get("group_kind") or "franchise"
+    source = entity.get("source") or context.get("source") or ""
+    source_name = "IGDB" if source == "igdb" else source_readable(source)
+    kind_label = _("Franchise") if kind == "franchise" else _("Series")
+    games_count = entity.get("games_count") or 0
+    library_count = entity.get("library_count") or 0
+    counts = [
+        {
+            "label": ngettext("%(value_1)s game", "%(value_1)s games", games_count)
+            % {"value_1": games_count},
+        },
+        {
+            "label": ngettext(
+                "%(value_1)s in your library", "%(value_1)s in your library", library_count,
+            ) % {"value_1": library_count},
+        },
+    ]
+    empty_message = str(context.get("empty_message") or _("No games found."))
+    labels = _people_labels()
+    labels.update({
+        "games": str(_("Games")),
+        "noTitles": empty_message,
+        "catalogueUnavailable": str(context.get("catalogue_notice") or _(
+            "The full catalogue is unavailable right now; showing the games "
+            "in your library for this group."
+        )),
+    })
+    website_url = entity.get("source_url") or ""
+    website_label = (
+        str(_("View on %(source)s") % {"source": source_name})
+        if source_name else str(_("Visit Website"))
+    )
+    notice = "" if entity.get("catalogue_available", True) else labels["catalogueUnavailable"]
+    return {
+        "kind": "game_group",
+        "headingLevel": 1,
+        "sourcePlacement": "facts",
+        "hideArtwork": True,
+        "studio": {
+            "name": str(entity.get("name") or _("Unknown")),
+            "logoUrl": "",
+            "description": "",
+            "founded": "",
+            "eyebrow": f"{kind_label} · {source_name}" if source_name else kind_label,
+            "mediaLabel": str(_("Games")),
+            "titleCount": games_count,
+            "developedCount": None,
+            "publishedCount": None,
+            "sourceLabel": source_name,
+            "websiteUrl": website_url,
+            "websiteLabel": website_label,
+        },
+        "counts": counts,
+        "labels": labels,
+        "showBiography": False,
+        "notice": notice,
+        "filterBar": context.get("game_group_filter_bar") or None,
+        "baseUrl": str(context.get("game_group_url") or ""),
+    }
+
+
 @register.tag
 def people_hero(parser, token):
     """Wrap the server hero fallback in the shared person/studio mount."""
     _, *args = token.split_contents()
     kind = args[0].strip("\"'") if args and not args[1:] else ""
-    if kind not in {"person", "studio"}:
-        message = 'people_hero requires exactly "person" or "studio"'
+    if kind not in {"person", "studio", "game_group"}:
+        message = 'people_hero requires exactly "person", "studio" or "game_group"'
         raise template.TemplateSyntaxError(message)
     body = parser.parse(("endpeople_hero",))
     parser.delete_first_token()
@@ -1176,14 +1440,19 @@ class PeopleHeroNode(template.Node):
 
     def render(self, context):
         """Render the hero island or leave the existing server markup intact."""
-        props = (
-            _person_hero_props(context) if self.kind == "person"
-            else _studio_hero_props(context)
-        )
+        if self.kind == "person":
+            props = _person_hero_props(context)
+        elif self.kind == "studio":
+            props = _studio_hero_props(context)
+        else:
+            props = _game_group_hero_props(context)
+        # The server fallback draws the same heart state from the same props.
+        with context.push(hero_person_tags=props.get("personTags")):
+            body = self.body.render(context)
         return render_to_string("app/components/people_hero.html", {
             "props": props,
             "props_id": f"people-hero-{uuid4().hex}",
-            "body": self.body.render(context),
+            "body": body,
         })
 
 

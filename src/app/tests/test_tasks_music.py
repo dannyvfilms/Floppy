@@ -1,11 +1,21 @@
 from unittest.mock import patch
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase
 
-from app.models import Artist
+from app.models import (
+    Album,
+    AlbumTracker,
+    Artist,
+    Item,
+    MediaTypes,
+    Music,
+    Sources,
+    Status,
+)
 from app.services.music import resolve_artist_mbid
-from app.tasks_music import prefetch_artist_images_batch
+from app.tasks_music import enrich_music_library_task, prefetch_artist_images_batch
 
 
 class PrefetchArtistImagesBatchTests(TestCase):
@@ -107,3 +117,51 @@ class ResolveArtistMbidTests(SimpleTestCase):
         mbid, _count, _variant = resolve_artist_mbid("Ray Treblo")
 
         self.assertEqual(mbid, "ray-treblo")
+
+
+class EnrichMusicLibraryTrackPopulationTests(TestCase):
+    """Track population after an import is limited to the user's own albums."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="enrich", password="12345"
+        )
+        self.artist = Artist.objects.create(name="Band", musicbrainz_id="band-mbid")
+
+    def _album(self, title):
+        return Album.objects.create(
+            title=title,
+            artist=self.artist,
+            musicbrainz_release_group_id=f"rg-{title}",
+        )
+
+    @patch("app.tasks_music.populate_album_tracks_batch.delay")
+    @patch("app.tasks_music.prefetch_album_covers_batch.delay")
+    @patch("app.services.music_scrobble.dedupe_artist_albums")
+    @patch("app.services.music.sync_artist_discography")
+    def test_only_queues_albums_the_user_played_or_tracks(
+        self, _sync, _dedupe, _covers, populate
+    ):
+        played = self._album("played")
+        tracked = self._album("tracked")
+        self._album("discography-only")
+        item = Item.objects.create(
+            media_id="rec-1",
+            source=Sources.MANUAL.value,
+            media_type=MediaTypes.MUSIC.value,
+            title="Song",
+        )
+        Music.objects.create(
+            item=item,
+            user=self.user,
+            album=played,
+            artist=self.artist,
+            status=Status.COMPLETED.value,
+        )
+        AlbumTracker.objects.create(user=self.user, album=tracked)
+
+        enrich_music_library_task(self.user.id)
+
+        populate.assert_called_once()
+        queued = populate.call_args.args[0]
+        self.assertCountEqual(queued, [played.id, tracked.id])

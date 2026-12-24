@@ -1,8 +1,11 @@
+import { safeRedirectPath } from './authTransportCore.js';
+import { clockText } from './clockText.js';
 import { formatUserDate, loadDatePreferences } from './userDate.js';
 const listPath = listId => `/api/v1/lists/${encodeURIComponent(listId)}/`;
 const recommendationsPath = listId => `${listPath(listId)}recommendations/`;
 const tiersPath = listId => `/api/v1/lists/${encodeURIComponent(listId)}/tiers/`;
 const smartRulesPath = listId => `/api/v1/lists/${encodeURIComponent(listId)}/smart-rules/`;
+const sortDefaultPath = listId => `/api/v1/lists/${encodeURIComponent(listId)}/sort-default/`;
 
 // The API returns at most this many rows per request, so every list or
 // item page is fetched in turns of this size until the server reports the end.
@@ -122,6 +125,7 @@ function progressLabel(entry) {
     const rest = Math.round(minutes % 60);
     return `${hours ? `${hours}h${rest ? ` ${rest}m` : ''}` : `${rest}m`} played`;
   }
+  if (unit === 'seconds') return Number(progress) ? clockText(progress) : '';
   if (unit === 'plays') return `${progress} ${Number(progress) === 1 ? 'play' : 'plays'}`;
   if (unit === 'pages') return `${progress} pages`;
   if (unit === 'chapters') return `${progress} chapters`;
@@ -164,7 +168,7 @@ export function listItemsFromPayload(payload, offset = 0) {
       rank: entry.rank == null ? offset + index + 1 : Number(entry.rank) || offset + index + 1,
       cardShape: ['music', 'podcast'].includes(mediaType)
         ? 'square'
-        : ['game', 'video'].includes(mediaType) ? 'landscape' : 'poster',
+        : mediaType === 'video' ? 'landscape' : 'poster',
       image: { src: item.image || null, fallback: '', source: 'primary' },
       identity: {
         mediaType,
@@ -174,6 +178,7 @@ export function listItemsFromPayload(payload, offset = 0) {
         seasonNumber: item.season_number,
         episodeNumber: item.episode_number,
       },
+      ...(entry.tracking_address ? { trackingAddress: entry.tracking_address } : {}),
       rating: score == null ? null : { label: String(score), value: score, scaleMax: 10 },
       tier: '',
       tierRank: offset + index + 1,
@@ -202,6 +207,35 @@ export function itemsPageFromPayload(payload) {
 export function tiersFromPayload(payload) {
   const tiers = Array.isArray(payload?.tiers) ? payload.tiers : [];
   return tiers.map(tier => ({ id: String(tier.id), name: tier.name || '', color: tier.color || '' }));
+}
+
+// The server saves sort defaults in the web vocabulary (`rating`); this
+// screen's FilterBar sorts by `score`, so pairs are translated both ways.
+export function nativeSortValue(serverSort) {
+  return serverSort === 'rating' ? 'score' : serverSort;
+}
+
+export function serverSortValue(nativeSort) {
+  return nativeSort === 'score' ? 'rating' : nativeSort;
+}
+
+function sortPairFromPayload(pair) {
+  if (!pair || !pair.sort) return null;
+  return {
+    sort: nativeSortValue(String(pair.sort)),
+    direction: pair.direction === 'asc' ? 'asc' : 'desc',
+  };
+}
+
+export function sortPreferenceFromPayload(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  return {
+    saved: sortPairFromPayload(payload.effective || payload),
+    source: String(payload.source || ''),
+    global: sortPairFromPayload(payload.global),
+    override: sortPairFromPayload(payload.override),
+    smartRule: sortPairFromPayload(payload.smart_rule),
+  };
 }
 
 export function applyTierPlacements(items, payload) {
@@ -266,6 +300,7 @@ export function listSummaryFromPayload(payload, currentUsername = '') {
     memberCount: members.length,
     members,
     itemsCount: Number(payload.items_count) || 0,
+    completedCount: Number.isFinite(payload.completed_count) ? payload.completed_count : null,
     completionPercent: Number.isFinite(payload.completion_percent) ? payload.completion_percent : null,
     people: Array.isArray(payload.people)
       ? payload.people.map(person => ({
@@ -510,6 +545,18 @@ export function createRemoteListActions(request) {
       if (mediaType) query.media_type = mediaType;
       return request(listPath(listId), { query });
     },
+    loadSortDefault({ listId }) {
+      return request(sortDefaultPath(listId));
+    },
+    saveSortDefault({ listId, scope, sort, direction }) {
+      if (scope === 'clear') {
+        return request(sortDefaultPath(listId), { method: 'DELETE' });
+      }
+      return request(sortDefaultPath(listId), {
+        method: 'PUT',
+        json: { scope, sort: serverSortValue(sort), direction },
+      });
+    },
     loadActivity({ listId }) {
       return request(`${listPath(listId)}activity/`);
     },
@@ -595,7 +642,14 @@ export function createRemoteListActions(request) {
       });
     },
     rateItem({ item, score }) {
-      return request(mediaPath(item.identity || item), { method: 'PATCH', json: { score } });
+      const supplied = item.trackingAddress;
+      const address = typeof supplied === 'string' ? safeRedirectPath(supplied, '') : '';
+      const match = address.match(/^\/(?:[^/?#]+\/)*?(api\/v1\/media\/[^/?#]+\/[^/?#]+\/[^/?#]+(?:\/\d+){0,2}\/history\/\d+\/?(?:\?[^#]*)?)$/);
+      if (supplied && !match) {
+        throw new Error('The server returned an invalid rating address.');
+      }
+      const path = match ? `/${match[1]}` : mediaPath(item.identity || item);
+      return request(path, { method: 'PATCH', json: { score } });
     },
     recommend({ listId, item, note = '' }) {
       const identity = item.identity || item;
@@ -673,6 +727,8 @@ export function createLocalListActions(reason) {
     reason,
     load: local,
     loadDetail: local,
+    loadSortDefault: local,
+    saveSortDefault: local,
     loadActivity: local,
     loadRecommendations: local,
     searchMedia: local,
