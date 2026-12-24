@@ -1056,6 +1056,40 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         self.assertLess(abs(box["width"] - viewport["width"]), 2)
         self.assertLess(abs(box["height"] - viewport["height"]), 2)
 
+    def test_track_modal_phone_tabs_keep_their_icons(self):
+        """On a phone the tab strip scrolls instead of squeezing its icons."""
+        item = Item.objects.create(
+            media_id="manual-tabs",
+            source=Sources.MANUAL.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Test Movie",
+            image="http://example.com/image.jpg",
+        )
+        Movie.objects.create(item=item, user=self.user, status=Status.COMPLETED.value)
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.page.goto(
+            self.live_server_url
+            + reverse(
+                "media_details",
+                kwargs={
+                    "source": Sources.MANUAL.value,
+                    "media_type": MediaTypes.MOVIE.value,
+                    "media_id": "manual-tabs",
+                    "title": "test-movie",
+                },
+            ),
+        )
+        self.page.get_by_role("button", name="Edit entry").filter(visible=True).click()
+        tabs = self.page.get_by_role("tab").filter(visible=True)
+        expect(tabs.first).to_be_visible()
+        widths = tabs.evaluate_all(
+            "nodes => nodes.map(n => n.querySelector('svg')).filter(Boolean)"
+            ".map(svg => svg.getBoundingClientRect().width)"
+        )
+
+        self.assertGreater(len(widths), 1)
+        self.assertEqual(widths, [16] * len(widths))
+
     @patch("app.providers.services.get_media_metadata")
     def test_track_modal_overlay_is_viewport_anchored_on_long_page(
         self,
