@@ -459,6 +459,16 @@ class BulkImportStatisticsTests(StatisticsSyncTestCase):
             self.assertEqual(self.state().generation, before)
             changes["unchanged"] = True
 
+    def test_running_import_does_not_show_a_refresh(self):
+        self.full_sync()
+        run = ImportRun.objects.create(user=self.user, source="trakt")
+        with statistics_sync.coalesce_import_changes(self.user.id) as changes:
+            self.assertFalse(statistics_sync.background_refreshing(self.user.id))
+            changes["unchanged"] = True
+        run.status = ImportRun.Status.COMPLETED
+        run.save(update_fields=["status"])
+        self.assertFalse(statistics_sync.background_refreshing(self.user.id))
+
     def test_killed_import_is_still_found_by_the_reconciler(self):
         self.full_sync()
         self.assertNotIn(self.user.id, statistics_sync.users_needing_sync())

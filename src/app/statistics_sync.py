@@ -523,10 +523,22 @@ def sync_is_running(user_id: int) -> bool:
 
 
 def background_refreshing(user_id: int) -> bool:
-    """Report a full refresh between its budgeted worker slices."""
-    return StatisticsSyncState.objects.filter(user_id=user_id).filter(
-        Q(full_sweep_requested_at__isnull=False) | Q(lease_expires_at__gt=timezone.now())
-    ).exists()
+    """Report a full refresh between its budgeted worker slices.
+
+    A running import leaves a full-sweep request behind in case it is killed.
+    Nothing is computed until it ends, so that request alone is not a refresh.
+    """
+    state = (
+        StatisticsSyncState.objects.filter(user_id=user_id)
+        .values("full_sweep_requested_at", "lease_expires_at")
+        .first()
+    )
+    if not state:
+        return False
+    lease = state["lease_expires_at"]
+    if lease and lease > timezone.now():
+        return True
+    return bool(state["full_sweep_requested_at"]) and not _bulk_import_active(user_id)
 
 
 def _check_lease(user_id: int, lease_token: str | None) -> None:
