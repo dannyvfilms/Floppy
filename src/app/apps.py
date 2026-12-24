@@ -70,6 +70,7 @@ class AppConfig(AppConfig):
 
     def ready(self):
         """Import signals when the app is ready."""
+        import_module("app.checks")
         import_module("app.signals")
         import_module("app.signals_watch_state")
         import_module("app.library_changes")
