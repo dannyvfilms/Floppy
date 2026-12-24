@@ -14,6 +14,7 @@ import { DropdownItem } from './DropdownMenu';
 import { Spinner } from './Spinner';
 import { SearchIcon as SearchGlyph } from './Icon';
 import { themePalette } from './themePalette';
+import { SEARCH_FILTER_TYPES } from './searchFilters';
 
 const MIN_QUERY_LENGTH = 2;
 
@@ -248,7 +249,8 @@ export function GlobalSearch({
 
   function submit(value = query, mediaType = type.value) {
     const next = String(value || '').trim();
-    if (!next) return;
+    // Movies and TV open with nothing typed, to browse with the filters.
+    if (!next && !SEARCH_FILTER_TYPES.includes(mediaType)) return;
     // Cancel any pending suggestion request so it cannot reopen the panel after the search runs.
     setUserTyped(false);
     clearPanel();

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { shelfCardWidth } from '../../../frontend/ui/HomeShelves';
 import WindowedRail from './WindowedRail';
@@ -6,6 +6,7 @@ import MediaCardSlot from './MediaCardSlot';
 import { SearchResults } from '../../../frontend/ui/SearchResults';
 import { MediaCard } from '../../../frontend/ui/MediaCard';
 import { mergeSearchRowPage, onlineRowParams, searchRowParams } from '../../../frontend/ui/searchRows';
+import { personOptions, searchFilterParams, SEARCH_FILTER_TYPES, useSearchFilterBar } from '../../../frontend/ui/searchFilters';
 import { getActiveAuthSession, subscribeAuthSession } from '../data/authSession';
 import { createSearchTransport } from '../data/searchTransport';
 import { musicCreateFromHref, routeCardHref } from '../data/serverCardCore';
@@ -25,7 +26,7 @@ export const surface = {
 // same rows from the API.
 const resultsPath = session => (session.authType === 'token' ? '/api/v1/search/results/' : '/search/results');
 
-export default function SearchResultsSlot({ query = '', mediaType = 'all', onOpenDetail, navigate, focusRowId, onFocusRow }) {
+export default function SearchResultsSlot({ query = '', mediaType = 'all', onOpenDetail, navigate, focusRowId, onFocusRow, filters: chosenFilters, onChangeFilters }) {
   const { width } = useWindowDimensions();
   const mobileGridLayout = useMobileGridLayout();
   const itemWidth = shelfCardWidth(width, mobileGridLayout);
@@ -33,10 +34,16 @@ export default function SearchResultsSlot({ query = '', mediaType = 'all', onOpe
   const [view, setView] = useState({ state: 'loading', props: {} });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => subscribeAuthSession(setSession), []);
+  const filterQuery = JSON.stringify(chosenFilters || {});
+  const [filterBar, onChangeFilter] = useSearchFilterBar(view.props.filterBar, onChangeFilters);
+  // The rows on screen load more with the search they came from, not one still on its way.
+  const loaded = useMemo(() => ({ ...view.search, filters: searchFilterParams(view.props.filterBar?.filters) }),
+    [view.search, view.props.filterBar]);
+  const shown = useRef('');
 
   useEffect(() => {
     const trimmed = String(query || '').trim();
-    if (!trimmed) {
+    if (!trimmed && !SEARCH_FILTER_TYPES.includes(mediaType)) {
       setView({ state: 'empty', props: { empty: { title: 'Search your library', body: 'Type something to search your library and your providers.' } } });
       return undefined;
     }
@@ -45,23 +52,30 @@ export default function SearchResultsSlot({ query = '', mediaType = 'all', onOpe
       return undefined;
     }
     let cancelled = false;
-    setView({ state: 'loading', props: {} });
-    session.request(resultsPath(session), { query: { q: trimmed, media_type: mediaType } })
-      .then(payload => { if (!cancelled) setView({ state: payload.state || 'ready', props: payload }); })
-      .catch(() => { if (!cancelled) setView({ state: 'error', props: {} }); });
+    // A filter change keeps the results in place until the new ones arrive.
+    const search = `${trimmed}|${mediaType}|${attempt}`;
+    if (shown.current !== search) setView({ state: 'loading', props: {} });
+    shown.current = search;
+    session.request(resultsPath(session), { query: { ...JSON.parse(filterQuery), q: trimmed, media_type: mediaType } })
+      .then(payload => { if (!cancelled) setView({ state: payload.state || 'ready', props: payload, search: { query: trimmed, mediaType } }); })
+      .catch(() => { if (!cancelled) setView(current => ({ ...current, state: 'error' })); });
     return () => { cancelled = true; };
-  }, [session, query, mediaType, attempt]);
+  }, [session, query, mediaType, attempt, filterQuery]);
 
   const onLoadMore = useCallback(async row => {
     const payload = await session.request(resultsPath(session), {
-      query: searchRowParams(row, { query: String(query).trim(), mediaType }),
+      query: searchRowParams(row, loaded),
     });
     return payload.row ? mergeSearchRowPage(row, payload.row) : null;
-  }, [session, query, mediaType]);
+  }, [session, loaded]);
+
+  const onSearchPeople = useCallback((_section, text) => session.request('/api/v1/people/search/', {
+    query: { query: text },
+  }).then(personOptions), [session]);
 
   const onLoadOnlineRow = useCallback(source => session.request(resultsPath(session), {
-    query: onlineRowParams(source, { query: String(query).trim(), mediaType }),
-  }), [session, query, mediaType]);
+    query: onlineRowParams(source, loaded),
+  }), [session, loaded]);
 
   const transport = useMemo(() => createSearchTransport(session ? { auth: session } : {}), [session]);
   const [creating, setCreating] = useState(false);
@@ -111,6 +125,9 @@ export default function SearchResultsSlot({ query = '', mediaType = 'all', onOpe
     onOpenLink={(_href, item) => openCard(item)}
     onAction={(_action, item) => openCard(item)}
     railComponent={WindowedRail}
+    filterBar={filterBar}
+    onChangeFilter={onChangeFilter}
+    onSearchPeople={onSearchPeople}
     onLoadMore={onLoadMore}
     onLoadOnlineRow={onLoadOnlineRow}
     focusRowId={focusRowId}

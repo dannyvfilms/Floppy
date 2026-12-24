@@ -13,6 +13,8 @@ import {
 } from 'react-native';
 import { themePalette } from './themePalette';
 
+const MIN_LOOKUP_LENGTH = 2;
+
 const defaultPalette = themePalette([
   'background', 'surface', 'surfaceStrong', 'surfaceHover', 'surfaceMuted', 'border', 'text',
   'textSecondary', 'textMuted', 'accent', 'accentStrong', 'accentText', 'danger', 'disabled', 'overlay',
@@ -64,6 +66,10 @@ const defaultLabels = {
   all: 'All',
   searchOptions: 'Search options',
   noOptions: 'No options found',
+  searchPeople: 'Search people',
+  searchingPeople: 'Searching…',
+  noPeople: 'No one by that name',
+  peopleFailed: 'People could not load. Try again.',
   editOrder: 'Edit Item Order',
   doneOrder: 'Done Editing Order',
   saveAsDefault: 'Save as default',
@@ -215,7 +221,7 @@ function filterSummary(filters, options, copy = defaultLabels) {
     }
   }
   if (!parts.length) {
-    return 'All';
+    return copy.allFilters;
   }
   return parts.length === 1 ? parts[0] : `${parts[0]} +${parts.length - 1}`;
 }
@@ -245,6 +251,8 @@ export function FilterBar({
   reorder = null,
   onChange,
   onClear,
+  // Finds options for a `lookup` section as the person types: (section, text) => [{ value, label, detail }].
+  onLookup,
 }) {
   const toolbar = variant === 'toolbar';
   const SystemMenu = useContext(SystemMenuContext);
@@ -486,9 +494,14 @@ export function FilterBar({
     </>;
   }
 
+  const lookupRows = (section) => <LookupRows section={section} chosen={sectionValue(filters, section) || []}
+    mode={(filters.modes || {})[section.key] || section.modeValue} copy={copy} palette={menuPalette}
+    onLookup={onLookup} emit={emit} />;
+
   // The rows of a section's options: any/all modes, a search field when long, a clear row, then the options.
   const sectionRows = (section) => {
     if (section.type === 'text') return textSectionRows(section);
+    if (section.lookup) return lookupRows(section);
     const isMulti = section.type === 'multi';
     const value = sectionValue(filters, section);
     const mode = (filters.modes || {})[section.key] || section.modeValue;
@@ -567,7 +580,8 @@ export function FilterBar({
         onPress: () => emit({ type: isMulti ? 'toggleField' : 'field', key: section.key, value: option.value }) })),
     ];
   };
-  const sectionItem = (section, label = section.label) => (section.type === 'text'
+  // A system menu cannot hold a search field, so typed sections open the sheet.
+  const sectionItem = (section, label = section.label) => (section.type === 'text' || section.lookup
     ? { key: section.key, label, detail: sectionSummary(section, filters) || copy.any, onPress: () => openSection(section) }
     : { key: section.key, label, detail: sectionSummary(section, filters) || section.idleLabel || copy.any, items: sectionItems(section) });
   const rangeItem = (range, label = range.label) => ({ key: `range-${range.key}`, label: `${label}…`,
@@ -628,17 +642,20 @@ export function FilterBar({
     if (reorder?.available) rows.push({ key: 'order', label: copy.editOrder, onPress: () => emit({ type: 'reorder', value: true }) });
     return rows;
   };
+  const filtersValue = filterSummary(filters, options, copy);
+  const filtersLabel = filtersValue === copy.filters ? filtersValue : `${copy.filters}: ${filtersValue}`;
   const systemTrigger = (label, value, items, caret = true) => <View style={styles.triggerPlain}>
     <SystemMenu label={label} value={value} items={items} caret={caret} isDisabled={isDisabled}
+      maxTextWidth={compact ? 144 : 204}
       color={colors.textSecondary} />
   </View>;
 
   return <View style={styles.bar}>
     <View style={styles.triggers}>
-      {options.filters === false ? null : systemMenu ? systemTrigger(`${copy.filters}: ${filterSummary(filters, options, copy)}`,
-        filterSummary(filters, options, copy), filterItems()) : <Trigger
-        label={`${copy.filters}: ${filterSummary(filters, options, copy)}`}
-        value={filterSummary(filters, options, copy)}
+      {options.filters === false ? null : systemMenu ? systemTrigger(filtersLabel,
+        filtersValue, filterItems()) : <Trigger
+        label={filtersLabel}
+        value={filtersValue}
         expanded={toolbar ? menu?.key === 'filters' : openSheet === 'filters'}
         plain={toolbar}
         disabled={isDisabled}
@@ -664,7 +681,7 @@ export function FilterBar({
         onPress={() => emit({ type: 'reorder', value: false })}
         style={({ pressed }) => [styles.doneOrder, pressed && styles.pressed]}>
         <Text style={styles.doneOrderText}>✓ {copy.doneOrder}</Text>
-      </Pressable> : toolbar ? <View style={styles.sortControl}>
+      </Pressable> : options.sorts && !options.sorts.length ? null : toolbar ? <View style={styles.sortControl}>
         {systemMenu ? systemTrigger(`${copy.sort}: ${optionLabel(options.sorts, filters.sort)}`,
           optionLabel(options.sorts, filters.sort), sortItems(), Boolean(reorder?.available)) : <Trigger
           label={`${copy.sort}: ${optionLabel(options.sorts, filters.sort)}`}
@@ -939,7 +956,7 @@ export function FilterBar({
           onChoose={(value) => chooseSingle('view', value)}
           onSavedView={chooseSavedView} /> : null}
 
-        {activeSection?.type === 'text' ? textSectionRows(activeSection) : activeSection ? <SectionSheet
+        {activeSection?.type === 'text' ? textSectionRows(activeSection) : activeSection?.lookup ? lookupRows(activeSection) : activeSection ? <SectionSheet
           section={activeSection}
           value={sectionValue(filters, activeSection)}
           mode={(filters.modes || {})[activeSection.key] || activeSection.modeValue}
@@ -969,6 +986,46 @@ export function FilterBar({
       </View>
     </Sheet>
   </View>;
+}
+
+// A section whose choices are too many to list: who is picked, then whoever matches the typed name.
+function LookupRows({ section, chosen, mode, copy, palette, onLookup, emit }) {
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState({ query: '', options: [], failed: false });
+  const text = query.trim();
+  useEffect(() => {
+    if (text.length < MIN_LOOKUP_LENGTH || !onLookup) return undefined;
+    let active = true;
+    const timer = setTimeout(() => {
+      Promise.resolve(onLookup(section, text))
+        .then(options => { if (active) setFound({ query: text, options, failed: false }); })
+        .catch(() => { if (active) setFound({ query: text, options: [], failed: true }); });
+    }, 250);
+    return () => { active = false; clearTimeout(timer); };
+  }, [text, onLookup]);
+  const picked = value => chosen.some(item => String(item) === String(value));
+  const selected = (section.options || []).filter(option => picked(option.value));
+  const searching = text.length >= MIN_LOOKUP_LENGTH;
+  const matches = searching ? found.options.filter(option => !picked(option.value)) : [];
+  const row = option => <DropdownItem key={option.value} accessibilityRole="checkbox" selectionGutter
+    label={option.label} description={option.detail} checked={picked(option.value)} numberOfLines={1} palette={palette}
+    onPress={() => { emit({ type: 'toggleField', key: section.key, value: option.value, option }); setQuery(''); }} />;
+  return <>
+    <DropdownField accessibilityLabel={copy.searchPeople} placeholder={copy.searchPeople} value={query}
+      onChangeText={setQuery} autoFocus autoCorrect={false} maxLength={100} palette={palette} />
+    {/* All or any only means something once there are two. */}
+    {selected.length > 1 ? <>
+      {(section.modes || []).map(item => <DropdownItem key={item.value} accessibilityRole="radio" selectionGutter
+        label={item.label} checked={mode === item.value} palette={palette}
+        onPress={() => emit({ type: 'fieldMode', key: section.key, value: item.value })} />)}
+      <DropdownSeparator palette={palette} />
+    </> : null}
+    {selected.map(row)}
+    {selected.length && searching ? <DropdownSeparator palette={palette} /> : null}
+    {matches.map(row)}
+    {searching && !matches.length ? <DropdownItem disabled palette={palette}
+      label={found.query !== text ? copy.searchingPeople : found.failed ? copy.peopleFailed : copy.noPeople} /> : null}
+  </>;
 }
 
 function Trigger({ label, value, expanded, disabled, onPress, styles, plain = false, caret = true, nodeRef }) {
@@ -1299,7 +1356,8 @@ function createStyles(colors, compact) {
       maxWidth: compact ? '100%' : 240,
     },
     // Toolbar variant: the web's bare text dropdowns, a label and a small triangle.
-    triggerPlain: { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 8, gap: 8 },
+    // On a phone a long label is cut short so Sort stays on the same line.
+    triggerPlain: { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 8, gap: 8, maxWidth: compact ? 180 : 240 },
     triggerTextPlain: { fontSize: 16, fontWeight: '400' },
     caret: {
       width: 0,

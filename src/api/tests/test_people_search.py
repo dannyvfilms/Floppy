@@ -10,24 +10,6 @@ from .base import FloppyApiTestCase
 
 
 class PeopleSearchEndpointTests(FloppyApiTestCase):
-    @patch("api.fork_views_people.people_views.advanced_discover")
-    def test_advanced_discover_forwards_adult_mode_to_shared_view(self, advanced_discover):
-        from django.http import JsonResponse
-
-        advanced_discover.return_value = JsonResponse({"adultMode": "only"})
-        response = self.call_api(
-            "get",
-            "api_advanced_discover",
-            params={"search": "1", "adult_mode": "only"},
-            headers=self.auth_headers,
-        )
-
-        self.assertEqual(response.status_code, HTTP.OK)
-        self.assertEqual(response.json(), {"adultMode": "only"})
-        request = advanced_discover.call_args.args[0]
-        self.assertEqual(request.GET["adult_mode"], "only")
-        self.assertEqual(request.GET["format"], "json")
-
     @patch("app.providers.tmdb.search_people")
     def test_search_returns_normalized_people(self, search_people):
         search_people.return_value = [
@@ -85,7 +67,6 @@ class PeopleSearchEndpointTests(FloppyApiTestCase):
 
         bounded_query = query[:100]
         self.assertEqual(response.status_code, HTTP.OK)
-        self.assertEqual(response.json()["query"], bounded_query)
         search_people.assert_called_once_with(bounded_query)
 
     @patch("app.providers.tmdb.search_people")

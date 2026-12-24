@@ -89,6 +89,17 @@ def _section(key, label, state_key, options, *, kind="single", searchable=True,
     return section
 
 
+def adult_section():
+    """Return the Adult titles filter, offered only when TMDB_NSFW is on."""
+    return _section(
+        "adultMode", _("Adult titles"), "adult_mode",
+        [{"value": "default", "label": _("Any")},
+         {"value": "no_adult", "label": _("Hide")},
+         {"value": "only", "label": _("Only")}],
+        clear_value="default",
+    )
+
+
 def _has_any(filter_data, key):
     return bool(filter_data.get(key))
 
@@ -124,15 +135,7 @@ def _sections(context, filter_data, state, *, platform_multi, show_title):
         clear_value="all",
     ))
     if show("show_adult_filter"):
-        sections.append(_section(
-            "adultMode", _("Adult titles"), "adult_mode",
-            _translate_options([
-                ("default", _("Show default")),
-                ("no_adult", _("No Adult")),
-                ("only", _("Only Adult")),
-            ]),
-            clear_value="default",
-        ))
+        sections.append(adult_section())
     if show("show_progress"):
         sections.append(_section(
             "progress", _("Progress"), "progress",

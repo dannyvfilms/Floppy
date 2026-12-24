@@ -24,12 +24,17 @@ function row(item) {
   return <Button key={item.key} onPress={item.onPress} modifiers={modifiers} {...(title ? {} : { label: item.label })}>{title}</Button>;
 }
 
-export default function SystemToolbarMenu({ value, label, items, color, caret = true, isDisabled = false }) {
+// The host takes the label's natural width, so a long value needs a set width to be cut short
+// (web and Android triggers do this with maxWidth). 8 points is a wide 14-point letter.
+const cutTo = (value, maxTextWidth) => (maxTextWidth && String(value).length * 8 > maxTextWidth
+  ? [frame({ width: maxTextWidth, alignment: 'leading' })] : []);
+
+export default function SystemToolbarMenu({ value, label, items, color, caret = true, isDisabled = false, maxTextWidth }) {
   return <Host matchContents>
     <Menu modifiers={[buttonStyle('plain'), menuIndicator('hidden'), menuOrder('fixed'), accessibilityLabel(label),
       disabled(isDisabled)]}
       label={<HStack spacing={6} modifiers={[frame({ minHeight: 36 })]}>
-        <Text modifiers={[font({ size: 14 }), lineLimit(1), foregroundStyle(color)]}>{value}</Text>
+        <Text modifiers={[font({ size: 14 }), lineLimit(1), foregroundStyle(color), ...cutTo(value, maxTextWidth)]}>{value}</Text>
         {caret ? <Image systemName="arrowtriangle.down.fill" size={8} color={color} /> : null}
       </HStack>}>
       {items.map(row)}
