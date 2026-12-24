@@ -1,5 +1,12 @@
 # UI source ownership map
 
+YouTube watch-time reasons come from `src/app/history_processor.py`. The web detail
+sheet mounts `WatchEvidence` (`frontend/ui/ActivityTimeline.jsx`, through
+`frontend/ui/mountWatchEvidence.js`) in
+`src/templates/app/components/session_history_row.html`, and Expo `DetailFeatures`
+renders `ActivityTimeline` from `MediaActivityTimelineView`. Position observations
+belong to the play and are shown as context, never as extra plays.
+
 Average Daily Activity: `StatisticsInsights.jsx` owns composition and context;
 `StatisticsRankings.jsx` owns the shared interest rows and
 `statisticsInterestRows.js` supplies their merged populations.
@@ -1728,6 +1735,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/DeviceConnect.jsx`
 - `frontend/ui/FormSaveBar.jsx`
 - `frontend/ui/GlobalSearch.web.jsx`
+- `frontend/ui/ActivityTimeline.jsx`, `frontend/ui/mountWatchEvidence.js` (the Activity history sheet)
 - `frontend/ui/HistoryFeed.jsx`
 - `frontend/ui/HistoryFeed.native.jsx`
 - `frontend/ui/HistoryFeed.web.jsx`
