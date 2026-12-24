@@ -4150,7 +4150,7 @@ def pocketcasts_connect(request):
             ) is not False:
                 messages.success(
                     request,
-                    "Connected to Pocket Casts successfully. Initial import queued. Recurring imports will run every 2 hours.",
+                    "Connected to Pocket Casts successfully. Initial import queued. Listening is checked every 15 minutes.",
                 )
         else:
             messages.success(request, "Connected to Pocket Casts successfully.")
@@ -4619,7 +4619,7 @@ def import_pocketcasts(request):
         if queued is not False:
             messages.info(
                 request,
-                "The task to import media from Pocket Casts has been queued. Recurring imports will run every 2 hours.",
+                "The task to import media from Pocket Casts has been queued. Listening is checked every 15 minutes.",
             )
 
         # Set up 2-hour recurring schedule
