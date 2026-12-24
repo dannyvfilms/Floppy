@@ -2,7 +2,7 @@ import React from 'react';
 import { Button, Divider, Host, HStack, Image, Menu, Text, Toggle } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel, buttonStyle, disabled, font, foregroundStyle, frame, lineLimit,
-  menuActionDismissBehavior, menuIndicator, menuOrder,
+  menuActionDismissBehavior, menuIndicator, menuOrder, padding,
 } from '@expo/ui/swift-ui/modifiers';
 import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
 import { SheetBodyScrollView } from '../components/SheetHost';
@@ -29,11 +29,11 @@ function row(item) {
 const cutTo = (value, maxTextWidth) => (maxTextWidth && String(value).length * 8 > maxTextWidth
   ? [frame({ width: maxTextWidth, alignment: 'leading' })] : []);
 
-export default function SystemToolbarMenu({ value, label, items, color, caret = true, isDisabled = false, maxTextWidth }) {
+export default function SystemToolbarMenu({ value, label, items, color, caret = true, isDisabled = false, maxTextWidth, chip = false }) {
   return <Host matchContents>
     <Menu modifiers={[buttonStyle('plain'), menuIndicator('hidden'), menuOrder('fixed'), accessibilityLabel(label),
       disabled(isDisabled)]}
-      label={<HStack spacing={6} modifiers={[frame({ minHeight: 36 })]}>
+      label={<HStack spacing={6} modifiers={[frame({ minHeight: chip ? 32 : 36 }), ...(chip ? [padding({ horizontal: 12 })] : [])]}>
         <Text modifiers={[font({ size: 14 }), lineLimit(1), foregroundStyle(color), ...cutTo(value, maxTextWidth)]}>{value}</Text>
         {caret ? <Image systemName="arrowtriangle.down.fill" size={8} color={color} /> : null}
       </HStack>}>

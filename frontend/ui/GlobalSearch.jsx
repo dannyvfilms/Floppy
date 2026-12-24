@@ -297,9 +297,10 @@ export function GlobalSearch({
     }
   }
 
-  function handleSubmitEditing() {
+  function handleSubmitEditing(event) {
     if (activeOption) choose(activeOption);
-    else submit();
+    // The field's own text: Return can arrive before the last letter reaches `query`.
+    else submit(event?.nativeEvent?.text ?? query);
   }
 
   async function requestBarcode() {

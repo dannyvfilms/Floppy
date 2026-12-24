@@ -245,6 +245,9 @@ export function FilterBar({
   disabled = false,
   resultCount,
   variant = 'full',
+  // What the toolbar sits on. Above a row's own heading its controls are chips, so they do not
+  // read as a second line of loose text; directly above a list or grid they stay plain text.
+  above = 'list',
   showClear = true,
   trailing = null,
   // { available, editing } from a surface whose items can be put in order by hand; other surfaces omit it.
@@ -255,6 +258,7 @@ export function FilterBar({
   onLookup,
 }) {
   const toolbar = variant === 'toolbar';
+  const chips = toolbar && above === 'heading';
   const SystemMenu = useContext(SystemMenuContext);
   const systemMenu = toolbar && Boolean(SystemMenu);
   // The platform sheet comes with the platform menu; otherwise the shared Dialog.
@@ -644,8 +648,12 @@ export function FilterBar({
   };
   const filtersValue = filterSummary(filters, options, copy);
   const filtersLabel = filtersValue === copy.filters ? filtersValue : `${copy.filters}: ${filtersValue}`;
-  const systemTrigger = (label, value, items, caret = true) => <View style={styles.triggerPlain}>
-    <SystemMenu label={label} value={value} items={items} caret={caret} isDisabled={isDisabled}
+  // A chip that narrows the results carries a check, so it does not rely on colour.
+  const filtersOn = chips && filtersValue !== copy.allFilters;
+  const statusOn = chips && options.statuses !== false && statusSummary(filters, options, copy) !== copy.allStatuses;
+  const systemTrigger = (label, value, items, { caret = true, selected = false, boxed = chips } = {}) => <View
+    style={[chips ? boxed && styles.chip : styles.triggerPlain, selected && styles.chipOn]}>
+    <SystemMenu label={label} value={selected ? `✓ ${value}` : value} chip={chips} items={items} caret={caret} isDisabled={isDisabled}
       maxTextWidth={compact ? 144 : 204}
       color={colors.textSecondary} />
   </View>;
@@ -653,7 +661,8 @@ export function FilterBar({
   return <View style={styles.bar}>
     <View style={styles.triggers}>
       {options.filters === false ? null : systemMenu ? systemTrigger(filtersLabel,
-        filtersValue, filterItems()) : <Trigger
+        filtersValue, filterItems(), { selected: filtersOn }) : <Trigger
+        chip={chips} selected={filtersOn}
         label={filtersLabel}
         value={filtersValue}
         expanded={toolbar ? menu?.key === 'filters' : openSheet === 'filters'}
@@ -664,7 +673,8 @@ export function FilterBar({
         styles={styles} />}
 
       {options.statuses === false ? null : systemMenu ? systemTrigger(`${copy.status}: ${statusSummary(filters, options, copy)}`,
-        statusSummary(filters, options, copy), statusItems()) : <Trigger
+        statusSummary(filters, options, copy), statusItems(), { selected: statusOn }) : <Trigger
+        chip={chips} selected={statusOn}
         label={`${copy.status}: ${statusSummary(filters, options, copy)}`}
         value={statusSummary(filters, options, copy)}
         expanded={toolbar ? menu?.key === 'status' : openSheet === 'status'}
@@ -681,9 +691,10 @@ export function FilterBar({
         onPress={() => emit({ type: 'reorder', value: false })}
         style={({ pressed }) => [styles.doneOrder, pressed && styles.pressed]}>
         <Text style={styles.doneOrderText}>✓ {copy.doneOrder}</Text>
-      </Pressable> : options.sorts && !options.sorts.length ? null : toolbar ? <View style={styles.sortControl}>
+      </Pressable> : options.sorts && !options.sorts.length ? null : toolbar ? <View style={[styles.sortControl, chips && styles.chip]}>
         {systemMenu ? systemTrigger(`${copy.sort}: ${optionLabel(options.sorts, filters.sort)}`,
-          optionLabel(options.sorts, filters.sort), sortItems(), Boolean(reorder?.available)) : <Trigger
+          optionLabel(options.sorts, filters.sort), sortItems(), { caret: Boolean(reorder?.available), boxed: false }) : <Trigger
+          chip={chips} boxed={false}
           label={`${copy.sort}: ${optionLabel(options.sorts, filters.sort)}`}
           value={optionLabel(options.sorts, filters.sort)}
           expanded={menu?.key === 'sort'}
@@ -701,7 +712,8 @@ export function FilterBar({
           accessibilityState={{ disabled: isDisabled }}
           disabled={isDisabled}
           onPress={() => emit({ type: 'set', key: 'direction', value: filters.direction === 'asc' ? 'desc' : 'asc' })}
-          style={({ pressed }) => [styles.sortArrow, pressed && styles.pressed]}>
+          hitSlop={chips ? 6 : undefined}
+          style={({ pressed }) => [styles.sortArrow, chips && styles.chipArrow, pressed && styles.pressed]}>
           <View style={filters.direction === 'asc' ? styles.caretUp : styles.caret} />
         </Pressable>}
       </View> : <Trigger
@@ -1028,7 +1040,8 @@ function LookupRows({ section, chosen, mode, copy, palette, onLookup, emit }) {
   </>;
 }
 
-function Trigger({ label, value, expanded, disabled, onPress, styles, plain = false, caret = true, nodeRef }) {
+function Trigger({ label, value, expanded, disabled, onPress, styles, plain = false, caret = true, nodeRef,
+  chip = false, selected = false, boxed = chip }) {
   const ref = useRef(null);
   // The plain (toolbar) triggers report their window rectangle so the dropdown opens under them.
   const press = () => {
@@ -1045,8 +1058,10 @@ function Trigger({ label, value, expanded, disabled, onPress, styles, plain = fa
     accessibilityState={{ expanded, disabled }}
     disabled={disabled}
     onPress={press}
-    style={({ pressed }) => [styles.trigger, plain && styles.triggerPlain, expanded && !plain && styles.triggerOpen, pressed && styles.pressed]}>
-    <Text numberOfLines={1} style={[styles.triggerText, plain && styles.triggerTextPlain]}>{value}</Text>
+    hitSlop={chip ? { top: 6, bottom: 6 } : undefined}
+    style={({ pressed }) => [styles.trigger, plain && styles.triggerPlain, chip && styles.chipBody, boxed && styles.chip,
+      selected && styles.chipOn, expanded && !plain && styles.triggerOpen, pressed && styles.pressed]}>
+    <Text numberOfLines={1} style={[styles.triggerText, plain && styles.triggerTextPlain, chip && styles.chipText]}>{selected ? `✓ ${value}` : value}</Text>
     {plain ? (caret ? <View style={styles.caret} /> : null) : <Text style={styles.chevron}>▾</Text>}
   </Pressable>;
 }
@@ -1359,6 +1374,12 @@ function createStyles(colors, compact) {
     // On a phone a long label is cut short so Sort stays on the same line.
     triggerPlain: { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 8, gap: 8, maxWidth: compact ? 180 : 240 },
     triggerTextPlain: { fontSize: 16, fontWeight: '400' },
+    // C-SELECT.3 chip: 32 high, outlined at rest; filled, with an accent outline and a check, once it narrows the results.
+    chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 16 },
+    chipOn: { backgroundColor: colors.surfaceStrong, borderColor: colors.accent },
+    chipBody: { minHeight: 32, paddingHorizontal: 12, gap: 6 },
+    chipText: { fontSize: 14, lineHeight: 18 },
+    chipArrow: { minWidth: 32, minHeight: 32, paddingRight: 4 },
     caret: {
       width: 0,
       height: 0,
