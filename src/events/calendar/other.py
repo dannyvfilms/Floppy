@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 from app import config
 from app.models import MediaTypes, Movie, Sources
 from app.providers import services
+from app.tasks_metadata_cache import provider_key_scope
 from events.models import Event
 
 from .helpers import date_parser
@@ -22,11 +23,12 @@ def process_other(item, events_bulk):
     """
     logger.info("Fetching releases for %s", item)
     try:
-        metadata = services.get_media_metadata(
-            item.media_type,
-            item.media_id,
-            item.source,
-        )
+        with provider_key_scope(item):
+            metadata = services.get_media_metadata(
+                item.media_type,
+                item.media_id,
+                item.source,
+            )
     except services.ProviderAPIError:
         logger.warning(
             "Failed to fetch metadata for %s",
