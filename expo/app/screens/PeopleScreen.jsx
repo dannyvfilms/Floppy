@@ -392,9 +392,9 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
     {mode === 'error' && !extrasOnly ? <Section title="The profile could not be loaded.">
       <View style={styles.errorStack}>
         <Text accessibilityLiveRegion="polite" style={[styles.statusText, { color: palette.textSecondary }]}>{error}</Text>
-        {errorProvider ? <Button label={`Open ${errorProvider.label} settings`} palette={palette}
+        {errorProvider ? <Button label={`Open ${errorProvider.label} settings`}
           onPress={() => navigate?.('ProviderDetail', { slug: errorProvider.slug, label: errorProvider.label, tab: 'connection' })} /> : null}
-        {identity ? <Button label="Try again" tone="surface" palette={palette}
+        {identity ? <Button label="Try again" tone="surface"
           onPress={() => setAttempt(current => current + 1)} /> : null}
       </View>
     </Section> : null}

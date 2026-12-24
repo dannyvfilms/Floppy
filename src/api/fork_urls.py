@@ -30,6 +30,7 @@ from . import (
     fork_views_progress_page,
     fork_views_provider_connect,
     fork_views_providers,
+    fork_views_ratings,
     fork_views_scrobble,
     fork_views_search,
     fork_views_settings,
@@ -38,6 +39,7 @@ from . import (
     fork_views_tracking,
     fork_views_users,
     fork_views_video,
+    fork_views_watch_together,
     fork_views_watched_state,
 )
 
@@ -90,6 +92,11 @@ urlpatterns = [
     path("floppy/<str:kind>/<uuid:public_id>/unlink/", fork_views_identity.FloppyRelationshipView.as_view(),
          {"operation":"unlink"}, name="api_floppy_unlink"),
     path("floppy/<str:kind>/<uuid:public_id>/watch/<str:play_type>/<int:play_id>/", fork_views_identity.FloppyPlayView.as_view(), name="api_floppy_play"),
+    path("watch-together/", fork_views_watch_together.WatchInvitationsView.as_view(), name="api_watch_together"),
+    path("watch-together/people/", fork_views_watch_together.WatchPeopleView.as_view(), name="api_watch_people"),
+    path("watch-together/entries/<str:entry_type>/<int:entry_id>/", fork_views_watch_together.WatchEntryView.as_view(), name="api_watch_entry"),
+    path("watch-together/people/<int:person_id>/always/", fork_views_watch_together.TrustedWatcherView.as_view(), name="api_watch_trusted"),
+    path("watch-together/<int:share_id>/", fork_views_watch_together.WatchInvitationView.as_view(), name="api_watch_invitation"),
     path("floppy/<str:kind>/<uuid:public_id>/watch/", fork_views_identity.FloppyWatchView.as_view(), name="api_floppy_watch"),
 
     re_path(
@@ -393,6 +400,26 @@ urlpatterns = [
         r"^history/entries/(?P<media_type>[^/]+)/(?P<instance_id>-?\d+)/?$",
         fork_views_history.HistoryEntryView.as_view(),
         name="api_history_entry",
+    ),
+    re_path(
+        r"^ratings/?$",
+        fork_views_ratings.RatingsView.as_view(),
+        name="api_ratings",
+    ),
+    re_path(
+        r"^ratings/coverage/?$",
+        fork_views_ratings.RatingCoverageView.as_view(),
+        name="api_ratings_coverage",
+    ),
+    re_path(
+        r"^ratings/references/?$",
+        fork_views_ratings.RatingReferencesView.as_view(),
+        name="api_ratings_references",
+    ),
+    re_path(
+        r"^ratings/agreement/?$",
+        fork_views_ratings.RatingAgreementView.as_view(),
+        name="api_ratings_agreement",
     ),
     re_path(
         r"^progress/?$",
@@ -1229,6 +1256,16 @@ urlpatterns = [
         r"^statistics/overview/?$",
         fork_views_statistics.StatisticsOverviewView.as_view(),
         name="api_statistics_overview",
+    ),
+    re_path(
+        r"^statistics/export/?$",
+        fork_views_statistics.StatisticsExportView.as_view(),
+        name="api_statistics_export",
+    ),
+    re_path(
+        r"^statistics/streak-rankings/?$",
+        fork_views_statistics.StatisticsStreakRankingsView.as_view(),
+        name="api_statistics_streak_rankings",
     ),
     re_path(
         r"^statistics/preferences/?$",

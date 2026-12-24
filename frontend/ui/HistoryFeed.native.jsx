@@ -12,7 +12,8 @@ import { HistoryFeed as SharedHistoryFeed } from './HistoryFeed.jsx';
 export function HistoryFeed(props) {
   void View;
   // The phone sheet uses the web's dropdowns instead of chip lists.
-  return <SharedHistoryFeed webActions {...props} />;
+  // The app keeps only nearby entries mounted; a browser handles long pages itself.
+  return <SharedHistoryFeed webActions recycleRows {...props} />;
 }
 
 export {

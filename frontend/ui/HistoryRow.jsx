@@ -23,7 +23,7 @@ function videoClock(seconds) {
     : `${minutes}:${String(remainder).padStart(2, '0')}`;
 }
 
-function videoWatchLabel(history) {
+export function videoWatchLabel(history) {
   if (history.watch_seconds == null) return history.unknown_label || 'Watch time unknown';
   const total = Math.max(0, Math.floor(history.watch_seconds));
   const hours = Math.floor(total / 3600);
@@ -130,7 +130,7 @@ export function HistoryRow({ entry, actions, palette, onOpen, onAction, dateLabe
         <Text numberOfLines={2} style={[styles.date, { color: palette.textSecondary }]}>{watchLabel}</Text>
       </> : <>
         {detail ? <Text numberOfLines={2} style={[styles.detail, { color: palette.textMuted }]}>{detail}</Text> : null}
-        {dateLabel ? <Text numberOfLines={entry.mediaType === 'music' ? 2 : 1}
+        {dateLabel ? <Text numberOfLines={entry.mediaType === 'music' || entry.mediaType === 'podcast' ? 2 : 1}
           style={[styles.date, { color: palette.textSecondary }]}>{dateLabel}</Text> : null}
       </>}
     </View>

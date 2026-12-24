@@ -2,7 +2,7 @@ import json
 import logging
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from celery import states
 from celery.signals import before_task_publish, task_failure, task_success
@@ -23,7 +23,7 @@ from django.utils import timezone
 from django_celery_results.models import TaskResult
 
 from app import credits as credit_helpers
-from app import history_cache, statistics_cache
+from app import history_cache, statistics_cache, statistics_title_facts
 from app.discover import tab_cache as discover_tab_cache
 from app.history_cache_utils import HISTORY_LOGGING_STYLES
 from app.history_entry_builders import flat_anime_episode_watches
@@ -56,6 +56,7 @@ from app.models import (
     MoviePlay,
     Music,
     Podcast,
+    PodcastListenSession,
     PodcastPlay,
     PodcastShowTracker,
     Season,
@@ -1801,6 +1802,42 @@ def refresh_history_cache_on_podcast_play_change(sender, instance, **kwargs):
     )
 
 
+@receiver([post_save, post_delete], sender=PodcastListenSession)
+def refresh_history_cache_on_podcast_sitting_change(sender, instance, **kwargs):
+    """Refresh the day a podcast sitting lands on, and the play's own day.
+
+    A sitting that grows past midnight leaves its old day, so the day before is
+    refreshed with it. The play's day changes because its row is replaced by
+    its sittings.
+    """
+    if kwargs.get("raw"):
+        return
+    try:
+        play = instance.play
+        user_id = play.podcast.user_id
+    except (PodcastPlay.DoesNotExist, Podcast.DoesNotExist):
+        return
+    day_keys = {
+        history_cache.history_day_key(value)
+        for value in (
+            instance.ended_at,
+            instance.started_at - timedelta(days=1),
+            play.end_date,
+        )
+        if value
+    }
+    day_keys.discard(None)
+    ordered = sorted(day_keys)
+    _handle_media_cache_change(
+        user_id,
+        MediaTypes.PODCAST.value,
+        reason="podcast_sitting_change",
+        history_specs=_history_specs(ordered),
+        statistics_day_values=ordered,
+        force_history_days=True,
+    )
+
+
 @receiver([post_save, post_delete], sender=BookListeningSession)
 def refresh_history_cache_on_book_listening_session_change(
     sender,
@@ -2360,3 +2397,41 @@ def schedule_runtime_backfill_on_item_save(
             ),
             robust=True,
         )
+
+
+# Statistics keeps facts about each title between rebuilds
+# (statistics_title_facts). Saving or deleting what a fact comes from drops it.
+@receiver([post_save, post_delete], sender=Item)
+@receiver([post_save, post_delete], sender=ItemStudioCredit)
+def forget_shared_title_facts(sender, instance, **kwargs):
+    """Drop shared facts when metadata or studios change."""
+    statistics_title_facts.forget([instance.pk if sender is Item else instance.item_id])
+
+
+@receiver([post_save, post_delete], sender=ItemTag)
+def forget_tagged_title_facts(sender, instance, **kwargs):
+    """Drop the tags kept for the tag's owner."""
+    owners = Tag.objects.filter(pk=instance.tag_id).values_list("user_id", flat=True)
+    statistics_title_facts.forget([instance.item_id], owners)
+
+
+@receiver([post_save, post_delete], sender=VideoGameLink)
+@receiver([post_save, post_delete], sender=VideoGameTag)
+def forget_video_game_facts(sender, instance, **kwargs):
+    """Drop kept video games when a link or a YouTube tag changes."""
+    statistics_title_facts.forget_games()
+
+
+@receiver([post_save, post_delete], sender=Item)
+def forget_games_for_a_changed_game(sender, instance, **kwargs):
+    """Drop kept video games when a game they may name changes."""
+    if instance.media_type == MediaTypes.GAME.value:
+        statistics_title_facts.forget_games()
+
+
+@receiver(post_save, sender=Tag)
+def forget_renamed_tag_facts(sender, instance, created, **kwargs):
+    """Drop the tags kept for every title carrying a renamed tag."""
+    if not created:
+        item_ids = ItemTag.objects.filter(tag_id=instance.pk).values_list("item_id", flat=True)
+        statistics_title_facts.forget(item_ids, [instance.user_id])

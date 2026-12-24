@@ -7,31 +7,16 @@ import { isLightTheme, toneText } from '../settings/statusTones';
 import { ProviderProvider, useProvider } from './ProviderContext';
 import { ProviderLogo } from '../ui/ProviderLogo';
 import { visibleTagCount } from './mediaTagFit';
+import { themePalette } from '../ui/themePalette';
 
 // Transport-neutral provider page. Browser-only tab bodies arrive through
 // `slots`; this file deliberately imports no provider body, form or URL module.
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  link: '#818cf8',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
-  success: '#10b981',
-  warning: '#f59e0b',
-  focus: '#818cf8',
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'link', 'accent', 'accentStrong', 'accentText', 'danger', 'success', 'warning', 'focus', 'badgeBorder',
+  'badgeBackground', 'badgeText', 'badgeHover',
+], {
   radius: 18,
-  badgeBorder: '#52525b',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
   infoBorder: 'rgba(99, 102, 241, 0.3)',
   infoBackground: 'rgba(99, 102, 241, 0.1)',
   infoBadgeBorder: 'rgba(99, 102, 241, 0.3)',
@@ -40,7 +25,7 @@ const defaultPalette = {
   warningBackground: 'rgba(245, 158, 11, 0.1)',
   warningBadgeBorder: 'rgba(245, 158, 11, 0.4)',
   warningBadgeBackground: 'rgba(245, 158, 11, 0.2)',
-};
+});
 
 const BODY_SLOTS = new Set(['connection', 'import', 'activity', 'metadata', 'tracking', 'sync']);
 
@@ -54,7 +39,7 @@ function resolveSlot(slot, context) {
  *
  * `slots` may hold plain React nodes or `(context) => node` callbacks for the
  * `connection`, `import`, `activity` and `metadata` tabs. The callback context
- * is `{ model, draft, t, palette, buttonPalette, renderIcon, onSubmit,
+ * is `{ model, draft, t, palette, renderIcon, onSubmit,
  * onOpenUrl, onNavigate }`. A required body is only rendered when the server
  * owns it (`contentOwner === 'react'`); server-owned bodies stay outside this
  * root.
@@ -65,7 +50,6 @@ export function ProviderPageView({
   slots,
   labels,
   palette,
-  buttonPalette,
   renderIcon,
   onOpenUrl,
   onSubmit,
@@ -80,7 +64,6 @@ export function ProviderPageView({
     onSubmit={onSubmit}
     onNavigate={onNavigate}
     palette={colors}
-    buttonPalette={buttonPalette}
     renderIcon={renderIcon}
   >
     <ProviderPageBody model={model} draft={draft} slots={slots} colors={colors} />
@@ -121,7 +104,7 @@ function MediaTags({ media, colors }) {
 }
 
 function ProviderPageBody({ model, draft, slots, colors }) {
-  const { t, onOpenUrl, onNavigate, buttonPalette, renderIcon, onSubmit } = useProvider();
+  const { t, onOpenUrl, onNavigate, renderIcon, onSubmit } = useProvider();
   const serverOwned = model.contentOwner === 'server';
   const provider = model.provider || {};
   const media = provider.media || [];
@@ -174,7 +157,6 @@ function ProviderPageBody({ model, draft, slots, colors }) {
         draft,
         t,
         palette: colors,
-        buttonPalette,
         renderIcon,
         onSubmit,
         onOpenUrl,

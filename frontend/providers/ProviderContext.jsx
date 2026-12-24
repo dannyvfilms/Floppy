@@ -15,7 +15,6 @@ export function ProviderProvider({
   onSubmit,
   onNavigate,
   palette,
-  buttonPalette,
   renderIcon,
   children,
 }) {
@@ -27,8 +26,7 @@ export function ProviderProvider({
     onSubmit,
     onNavigate,
     palette,
-    buttonPalette,
     renderIcon,
-  }), [model, labels, onOpenUrl, onSubmit, onNavigate, palette, buttonPalette, renderIcon]);
+  }), [model, labels, onOpenUrl, onSubmit, onNavigate, palette, renderIcon]);
   return React.createElement(ProviderContext.Provider, { value }, children);
 }

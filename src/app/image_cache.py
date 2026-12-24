@@ -10,6 +10,7 @@ import shutil
 import tempfile
 import time
 from contextlib import suppress
+from functools import lru_cache
 from ipaddress import ip_address
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
@@ -166,10 +167,41 @@ def _is_private_or_local_hostname(hostname):
     )
 
 
-def is_approved_url(url):
-    """Return whether a URL is safe to proxy as provider artwork."""
+def is_public_image_url(url):
+    """Return whether a person-typed image link is a plain public web address.
+
+    Unlike ``is_approved_url`` this does not require a known artwork host: a
+    custom entry may point at any site. It refuses what could never be a public
+    picture, so such a value is not saved in the first place: another scheme,
+    credentials or a port in the address, and local or private hosts.
+    """
     if not isinstance(url, str) or not url:
         return False
+    try:
+        parsed = urlparse(url)
+        if parsed.scheme.lower() not in {"http", "https"}:
+            return False
+        if parsed.username or parsed.password or parsed.port:
+            return False
+    except ValueError:
+        return False
+    return not _is_private_or_local_hostname(parsed.hostname)
+
+
+def is_approved_url(url):
+    """Return whether a URL is safe to proxy as provider artwork.
+
+    Depends only on the URL and the fixed host lists, and a Statistics rebuild
+    asks about the same artwork URLs tens of thousands of times, so answers for
+    strings are kept (bounded).
+    """
+    if not isinstance(url, str) or not url:
+        return False
+    return _is_approved_string(url)
+
+
+@lru_cache(maxsize=32768)
+def _is_approved_string(url):
     try:
         parsed = urlparse(url)
     except ValueError:
@@ -277,6 +309,20 @@ def _remove_temp(path):
         Path(path).unlink()
 
 
+def _request_url(url):
+    """Rebuild an approved URL from its checked parts.
+
+    ``is_approved_url`` has already refused credentials, ports and every host
+    outside the artwork allowlist. The request is made to the scheme and host
+    that check approved, joined to the original path and query, rather than to
+    the caller's string as typed.
+    """
+    parsed = urlparse(url)
+    scheme = "https://" if parsed.scheme.lower() == "https" else "http://"
+    request = scheme + parsed.hostname.lower().rstrip(".") + (parsed.path or "/")
+    return f"{request}?{parsed.query}" if parsed.query else request
+
+
 def _authenticated(url):
     """Attach provider credentials to the fetch URL, never to a stored one."""
     from app.game_artwork.screenscraper import authenticate
@@ -299,7 +345,7 @@ def _open_image_response_detail(url):
             if not is_approved_url(current_url):
                 return None, None, "unsupported"
             response = requests.get(
-                _authenticated(current_url),
+                _authenticated(_request_url(current_url)),
                 headers={"Accept": "image/*"},
                 timeout=REQUEST_TIMEOUT,
                 stream=True,

@@ -2,9 +2,11 @@ import { mergeSummary } from '../../../frontend/ui/statisticsSummaryMerge.mjs';
 
 const OVERVIEW_PATH = '/api/v1/statistics/overview/';
 const REFRESH_PATH = '/api/v1/statistics/refresh/';
+const EXPORT_PATH = '/api/v1/statistics/export/';
 
 const PREFERENCES_PATH = '/api/v1/statistics/preferences/';
 const TALENT_PATH = '/api/v1/statistics/talent/';
+const STREAK_RANKINGS_PATH = '/api/v1/statistics/streak-rankings/';
 const FEATURED_PERSON_PATH = '/api/v1/statistics/featured-person/';
 
 const READABLE_TYPES = {
@@ -488,11 +490,26 @@ export function createRemoteStatisticsActions(request) {
   return {
     mode: 'server',
     // With no range the server answers with the account's default range.
+    // lean leaves each streak type's ranked rows out (tens of megabytes on a long
+    // video or music history); loadStreakRankings reads them when a type is opened.
     loadModel(range = {}) {
-      return request(OVERVIEW_PATH + queryString(rangeQuery(range)));
+      return request(OVERVIEW_PATH + queryString({ ...rangeQuery(range), lean: 1 }));
+    },
+    loadStreakRankings(range = {}, kind) {
+      return request(STREAK_RANKINGS_PATH + queryString({ ...rangeQuery(range), kind }));
     },
     loadTalent(range = {}) {
       return request(TALENT_PATH + queryString(rangeQuery(range)));
+    },
+    // The finished text or CSV document for the range and media filter on screen.
+    loadExport({ rangeName, startDate, endDate, mediaTypes = [], format = 'text' } = {}) {
+      return request(EXPORT_PATH + queryString({
+        range_name: rangeName,
+        start_date: rangeName ? undefined : startDate,
+        end_date: rangeName ? undefined : endDate,
+        media_type: mediaTypes.join(','),
+        format,
+      }));
     },
     loadPreferences() {
       return request(PREFERENCES_PATH);
@@ -555,6 +572,7 @@ export function createLocalStatisticsActions(reason) {
     reason,
     loadModel: async () => null,
     loadTalent: async () => null,
+    loadExport: async () => null,
     loadPreferences: async () => null,
     saveMediaTypes: async () => ({ local: true }),
     saveCompareMode: async () => ({ local: true }),

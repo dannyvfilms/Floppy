@@ -8,7 +8,7 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import connections
 from django.db.models.deletion import ProtectedError
-from django.test import TransactionTestCase
+from django.test import TransactionTestCase, override_settings
 
 from app import live_playback
 from app.models import TV, Episode, Item, Movie, MoviePlay, Season, Status
@@ -48,7 +48,7 @@ class PlaybackEventTests(TransactionTestCase):
             item=item, user=self.user, status="In progress"
         )
         self.library = self.enterContext(
-            patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+            patch("integrations.jellyfin_client.JellyfinClient.iter_items_by_id")
         )
         self.library.return_value = []
         for path in (
@@ -259,6 +259,12 @@ class PlaybackEventTests(TransactionTestCase):
         self.assertFalse(MoviePlay.objects.exists())
 
     def test_unidentified_backfill_respects_detach_and_deletion(self):
+        self.enterContext(
+            patch(
+                "integrations.jellyfin_client.JellyfinClient.iter_library_items",
+                side_effect=lambda **_: self.library.return_value,
+            )
+        )
         importer = JellyfinPlaybackReportingImporter(self.user, self.account)
         self.library.return_value = [
             {
@@ -653,6 +659,7 @@ class PlaybackEventTests(TransactionTestCase):
         self.assertEqual((progress.status, progress.anime_play_id), ("uncertain", None))
         self.assertFalse(Anime.objects.exists())
 
+    @override_settings(TEST_RUN_HISTORY_REFRESH=True)
     def test_history_reads_follow_anime_movie_binding_but_edit_the_recorded_watch(self):
         from datetime import timedelta
 

@@ -30,7 +30,7 @@ export function useStatisticsRail() {
   return pose.hasHinge || edge ? StatisticsRailControls : null;
 }
 
-function StatisticsRailControls({ range, media, refresh, palette, onOpenPreferences }) {
+function StatisticsRailControls({ range, media, exporter, refresh, palette, onOpenPreferences }) {
   const { primary, extra, custom } = groupRanges(range.items);
   // The native bottom toolbar closes the menu when the selection changes.
   // Reopening the filter shows the latest checkmarks for further selections.
@@ -54,6 +54,12 @@ function StatisticsRailControls({ range, media, refresh, palette, onOpenPreferen
     <Stack.Toolbar.Menu icon={symbols.funnel} accessibilityLabel={media.accessibilityLabel} tintColor={palette.text}>
       {media.items.map(action)}
     </Stack.Toolbar.Menu>
+    {exporter ? (exporter.busy
+      ? <Stack.Toolbar.View><ActivityIndicator accessibilityLabel={exporter.accessibilityLabel} color={palette.text} /></Stack.Toolbar.View>
+      : <Stack.Toolbar.Menu icon="square.and.arrow.up" accessibilityLabel={exporter.accessibilityLabel} tintColor={palette.text}>
+        {exporter.items.map(item => <Stack.Toolbar.MenuAction key={item.value} disabled={item.disabled}
+          onPress={item.onPress}>{item.label}</Stack.Toolbar.MenuAction>)}
+      </Stack.Toolbar.Menu>) : null}
     {refresh.busy
       ? <Stack.Toolbar.View><ActivityIndicator accessibilityLabel={refresh.accessibilityLabel} color={palette.text} /></Stack.Toolbar.View>
       : <Stack.Toolbar.Button accessibilityLabel={refresh.accessibilityLabel} disabled={refresh.disabled}

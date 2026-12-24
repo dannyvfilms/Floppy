@@ -82,7 +82,7 @@
         <div class="relative filter-control"
              :class="searchMode ? 'grow min-w-0' : 'shrink-0'"
              @click.outside="if (searchMode) { searchMode = false; }">
-          <button class="flex items-center px-2 py-2 rounded-md text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+          <button class="flex items-center px-2 py-2 ui-corner text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
                   x-cloak
                   x-show="!searchMode"
                   @click="searchMode = true; $nextTick(() => $refs.collectionSearchInput?.focus())"
@@ -112,7 +112,7 @@
         <div class="contents" x-cloak x-show="!searchMode">
           {# Consolidated Filters menu: Type / Format / Resolution / HDR / Rating #}
           <div class="relative filter-control" x-data="{ }" @click.outside="filtersOpen = false; filterView = 'root'">
-            <button class="flex items-center gap-2 px-2 py-2 rounded-md text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+            <button class="flex items-center gap-2 px-2 py-2 ui-corner text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
                     @click="filtersOpen = !filtersOpen; if (filtersOpen) { filterView = 'root'; }"
                     type="button">
               {% include "app/icons/funnel.svg" with classes="w-4 h-4" %}
@@ -220,7 +220,7 @@
               {# Type submenu #}
               <div x-show="filterView === 'type'" x-cloak>
                 <div class="flex items-center gap-2 px-4 py-2 border-b border-gray-700">
-                  <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer" @click="filterView = 'root'" type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
+                  <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer" @click="filterView = 'root'" type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
                   <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Type" %}</div>
                 </div>
                 <div class="max-h-64 overflow-y-auto">
@@ -252,7 +252,7 @@
               {# Format submenu #}
               <div x-show="filterView === 'format'" x-cloak>
                 <div class="flex items-center gap-2 px-4 py-2 border-b border-gray-700">
-                  <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer" @click="filterView = 'root'" type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
+                  <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer" @click="filterView = 'root'" type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
                   <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Format" %}</div>
                 </div>
                 <div class="max-h-64 overflow-y-auto">
@@ -284,7 +284,7 @@
               {# Resolution submenu #}
               <div x-show="filterView === 'resolution'" x-cloak>
                 <div class="flex items-center gap-2 px-4 py-2 border-b border-gray-700">
-                  <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer" @click="filterView = 'root'" type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
+                  <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer" @click="filterView = 'root'" type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
                   <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Resolution" %}</div>
                 </div>
                 <div class="max-h-64 overflow-y-auto">
@@ -316,7 +316,7 @@
               {# HDR submenu #}
               <div x-show="filterView === 'hdr'" x-cloak>
                 <div class="flex items-center gap-2 px-4 py-2 border-b border-gray-700">
-                  <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer" @click="filterView = 'root'" type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
+                  <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer" @click="filterView = 'root'" type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
                   <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "HDR" %}</div>
                 </div>
                 <div class="max-h-64 overflow-y-auto">
@@ -348,7 +348,7 @@
               {# Location submenu #}
               <div x-show="filterView === 'location'" x-cloak>
                 <div class="flex items-center gap-2 px-4 py-2 border-b border-gray-700">
-                  <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer" @click="filterView = 'root'" type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
+                  <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer" @click="filterView = 'root'" type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
                   <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Location" %}</div>
                 </div>
                 <div class="max-h-64 overflow-y-auto">
@@ -381,7 +381,7 @@
               {% for custom_filter in custom_field_filters %}
                 <div x-show="filterView === 'field_{{ custom_filter.id }}'" x-cloak>
                   <div class="flex items-center gap-2 px-4 py-2 border-b border-gray-700">
-                    <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer" @click="filterView = 'root'" type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
+                    <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer" @click="filterView = 'root'" type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
                     <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)] truncate">{{ custom_filter.label }}</div>
                   </div>
                   <div class="max-h-64 overflow-y-auto">
@@ -414,7 +414,7 @@
               {# Rating submenu #}
               <div x-show="filterView === 'rating'" x-cloak>
                 <div class="flex items-center gap-2 px-4 py-2 border-b border-gray-700">
-                  <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer" @click="filterView = 'root'" type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
+                  <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer" @click="filterView = 'root'" type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
                   <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Rating" %}</div>
                 </div>
                 <div class="max-h-64 overflow-y-auto">
@@ -455,7 +455,7 @@
                 {# Completeness submenu #}
                 <div x-show="filterView === 'completeness'" x-cloak>
                   <div class="flex items-center gap-2 px-4 py-2 border-b border-gray-700">
-                    <button class="p-1 rounded hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer" @click="filterView = 'root'" type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
+                    <button class="p-1 ui-corner hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer" @click="filterView = 'root'" type="button">{% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}</button>
                     <div class="text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">{% translate "Completeness" %}</div>
                   </div>
                   <div class="max-h-64 overflow-y-auto">
@@ -497,7 +497,7 @@
 
           {# Sort #}
           <div class="relative filter-control" x-data="{ open: false }" @click.outside="open = false">
-            <button class="flex items-center gap-2 px-2 py-2 rounded-md text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+            <button class="flex items-center gap-2 px-2 py-2 ui-corner text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
                     @click="open = !open"
                     type="button">
               <span class="text-sm" x-text="sortLabels[sort] || sort"></span>

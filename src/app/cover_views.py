@@ -12,7 +12,7 @@ from django.shortcuts import get_object_or_404, render
 from django.utils.translation import gettext
 from django.views.decorators.http import require_GET, require_POST
 
-from app import helpers, image_cache, local_covers
+from app import custom_metadata, helpers, image_cache, local_covers
 from app.log_safety import exception_summary
 from app.models import CollectionEntry, CollectionField, Item, MediaTypes
 from app.providers import services
@@ -68,7 +68,10 @@ def _set_cover(item, value):
     update_fields = ["image"]
     # A manual item's Metadata form reads its image from here first, so a stale
     # link would bring the old cover back the next time that form is saved.
-    if isinstance(item.manual_metadata, dict) and item.manual_metadata.get("image"):
+    if isinstance(item.manual_metadata, dict) and (
+        item.manual_metadata.get("image")
+        or "image_url" in custom_metadata.locked_fields(item)
+    ):
         item.manual_metadata = {**item.manual_metadata, "image": value}
         update_fields.append("manual_metadata")
     item.save(update_fields=update_fields)

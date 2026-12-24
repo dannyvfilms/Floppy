@@ -42,7 +42,12 @@ from app.models import (
     Status,
 )
 from app.providers import hardcover, services, tmdb
-from app.services import bulk_episode_tracking, library_migration, metadata_resolution
+from app.services import (
+    bulk_episode_tracking,
+    library_migration,
+    metadata_resolution,
+    watch_together,
+)
 from app.services import reviews as review_service
 from app.services.floppy_identity import record_key, source_identities
 from app.services.metadata_fallback import stored_metadata_fallback
@@ -488,6 +493,26 @@ def _track_form_labels():
         "dateOrder": str(gettext("End date must be on or after the start date.")),
         "general": str(gettext("General")),
         "notesPlaceholder": str(gettext("Add any notes or comments...")),
+        "when": {
+            "when": str(gettext("When")),
+            "done": str(gettext("Just finished")),
+            "finishedGame": str(gettext("Finished the game")),
+            "played": str(gettext("Just played")),
+            "stopped": str(gettext("Just stopped")),
+            "now": str(gettext("Starting now")),
+            "release": str(gettext("Release date")),
+            "forgot": str(gettext("Don't remember")),
+            "dates": str(gettext("Chosen dates")),
+            "planned": str(gettext("Not yet")),
+            "none": str(gettext("Not set")),
+        },
+        "about": {
+            "session": str(gettext("This session")),
+            "play": str(gettext("This play")),
+            "listen": str(gettext("This listen")),
+            "read": str(gettext("This read")),
+            "watch": str(gettext("This watch")),
+        },
         "since": str(gettext("Since")),
         "sinceHint": str(gettext("Leave empty to start the rewatch today")),
         "dateTime": {},
@@ -519,6 +544,15 @@ def track_tab_labels(context):
             "artworkUnavailable": str(
                 gettext("Save this item before changing its artwork."),
             ),
+            "editMetadata": str(gettext("Edit metadata")),
+            "editMetadataHelp": str(
+                gettext(
+                    "Tap a field icon to lock it.",
+                ),
+            ),
+            "saveMetadata": str(gettext("Save metadata")),
+            "metadataSaved": str(gettext("Metadata saved.")),
+            "metadataFailed": str(gettext("Couldn't save metadata.")),
         })
     if context.get("collection_tab_available"):
         labels.update({
@@ -765,6 +799,7 @@ def track_form_presentation(
             "csrfToken": get_token(request),
             "fields": fields,
             "hidden": hidden,
+            "people": watch_together.form_people(request.user, media_type, media),
             "notes": (
                 {
                     "value": _track_form_field_value(notes_field, track_time),
@@ -1478,16 +1513,24 @@ def _render_standard_track_modal(
                 )
 
     manual_metadata_form = None
+    # The editor is available on any display provider for an owned title:
+    # saved corrections overlay the provider instead of replacing it (see
+    # ``custom_metadata.build_provider_overlay_metadata``). Custom display
+    # keeps its shared-snapshot behaviour in ``save_metadata_form_for_viewer``.
     can_edit_custom_metadata = bool(
         metadata_item is not None
-        and display_provider == Sources.MANUAL.value
         and custom_metadata.supports_custom_metadata(metadata_item)
+        and (
+            media is not None
+            or cover_views.user_has_item(request.user, metadata_item)
+        )
     )
     if can_edit_custom_metadata:
         manual_metadata_form = custom_metadata.ManualMetadataForm(
             item=metadata_item,
             prefix="metadata",
         )
+        manual_metadata_form.show_viewer_state(request.user)
 
     can_change_cover = bool(
         metadata_item is not None

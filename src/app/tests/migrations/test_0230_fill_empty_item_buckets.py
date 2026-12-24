@@ -10,7 +10,9 @@ from unittest import skipIf
 
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
-from django.test import TransactionTestCase
+from django.test import TransactionTestCase, tag
+
+from app.tests.migrations import roll_back
 
 BEFORE = ("app", "0229_podcast_show_url_derived_titles")
 fill_migration = importlib.import_module("app.migrations.0230_fill_empty_item_buckets")
@@ -26,15 +28,13 @@ def _item_relation_counts(apps):
     return counts
 
 
+@tag("migration_replay")
 @skipIf(os.environ.get("FLOPPY_TEST_FAST_DB") == "1", "Requires migration replay")
 class FillEmptyItemBucketsMigrationTests(TransactionTestCase):
     """Empty buckets are filled or folded; nothing a user recorded is lost."""
 
     def setUp(self):
-        executor = MigrationExecutor(connection)
-        latest = executor.loader.graph.leaf_nodes()
-        self.addCleanup(lambda: MigrationExecutor(connection).migrate(latest))
-        self.before_apps = executor.migrate([BEFORE]).apps
+        self.before_apps = roll_back(self, [BEFORE]).apps
 
     def _migrate_forward(self):
         executor = MigrationExecutor(connection)

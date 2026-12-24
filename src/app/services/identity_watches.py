@@ -406,7 +406,14 @@ def _find_watch_by_operation(actor, operation_id):
 
 
 def record_addressed_watch(
-    actor, identity, edition=None, *, played_at=None, operation_id=None, entry=None
+    actor,
+    identity,
+    edition=None,
+    *,
+    played_at=None,
+    undated=False,
+    operation_id=None,
+    entry=None,
 ):
     """Write a single watch at the selected edition, anchored to the original address."""
     if not getattr(actor, "is_authenticated", False) or not can_view_identity(
@@ -420,7 +427,11 @@ def record_addressed_watch(
             operation_id = UUID(str(operation_id))
         except (TypeError, ValueError) as exc:
             raise IdentityWatchError(WATCH_CONFLICT) from exc
-    at = played_at or timezone.now()
+    # No date means now, unless the caller says the date is not known. A movie
+    # without one is an ordinary entry, not a dated play.
+    if undated and (played_at or identity.kind == "movie"):
+        raise IdentityWatchError(INVALID_ENTRY)
+    at = None if undated else played_at or timezone.now()
     with addressed_watch_transaction(actor):
         if operation_id and (prior := _find_watch_by_operation(actor, operation_id)):
             if prior.addressed_identity_id != identity.pk or (

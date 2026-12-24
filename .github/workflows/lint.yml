@@ -1,11 +1,27 @@
 name: Lint
 
 on:
+  # "edited" because the UI selection check reads the pull request description:
+  # correcting it re-runs this workflow instead of needing a new commit. Never
+  # skip the job for other edits: a skipped required check counts as passed.
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   push:
-    branches: [latest]
+    branches: [latest, merge-train/group]
+  # A new advisory appears without any commit. This is where it is reported.
+  schedule:
+    - cron: "40 6 * * *"
   workflow_call:
   workflow_dispatch:
+
+# A newer push to a pull request replaces the older run: the old commit can no
+# longer merge, and its jobs would hold runners the new commit is waiting for.
+# Every other caller gets a group of its own, so a run on latest, a release or
+# the publish gate is never cancelled. The group is spelled out because
+# github.workflow names the caller when this file is called.
+concurrency:
+  group: lint-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -51,18 +67,54 @@ jobs:
       - name: Code map points at existing files
         run: python3 scripts/check_code_map.py
 
+      # An advisory published today is not caused by today's pull requests, and
+      # failing them all on it stops every merge. The audits block a pull request
+      # that changes dependencies or their exceptions. Pushes to latest, the
+      # publish gate and the daily run always audit.
+      - name: Did this pull request change dependencies?
+        id: dependencies
+        run: |
+          set -euo pipefail
+          audit=true
+          base=""
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            base="HEAD^1"
+          elif [ "$GITHUB_REF" = refs/heads/merge-train/group ]; then
+            base=origin/latest
+          fi
+          if [ -n "$base" ] \
+            && git rev-parse -q --verify "HEAD^2" >/dev/null \
+            && git diff --quiet --no-renames "$base" HEAD -- \
+              pyproject.toml uv.lock mcp_server/pyproject.toml \
+              package.json package-lock.json .npmrc \
+              expo/package.json expo/package-lock.json scripts/audit_dependencies.sh \
+              scripts/npm_audit_gate.mjs .github/npm-audit-exceptions.json .github/workflows/lint.yml; then
+            audit=false
+          fi
+          echo "audit=$audit" >> "$GITHUB_OUTPUT"
+          echo "Audit dependencies: $audit"
+
       - name: Dependency vulnerabilities
+        if: steps.dependencies.outputs.audit == 'true'
         run: scripts/audit_dependencies.sh
 
       - name: Install locked frontend dependencies
         run: npm ci --ignore-scripts
 
-      - name: Verify committed UI bundles
-        run: npm run check:ui
+      # A merge conflict solved by keeping the old files would commit them again.
+      - name: UI bundles are not in Git
+        run: |
+          if [ -n "$(git ls-files src/static/ui)" ]; then
+            echo "::error::src/static/ui/ is built, not committed. Run: git rm -r --cached src/static/ui"
+            exit 1
+          fi
+
+      - name: Build the UI bundles
+        run: npm run build:ui
 
       - name: Verify UI architecture and interaction selection
         env:
-          UI_ARCH_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+          UI_ARCH_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/merge-train/group' && 'origin/latest') || github.event.before || github.sha }}
         run: |
           # Review enforcement changes independently. A feature must pass the
           # existing rules without changing the checker in the same diff.
@@ -82,7 +134,7 @@ jobs:
       # scripts/check_js_tests.py fails first if a test file is in no list.
       - name: JavaScript tests
         env:
-          UI_ARCH_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+          UI_ARCH_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/merge-train/group' && 'origin/latest') || github.event.before || github.sha }}
         run: npm run test:js
 
       - name: Export Expo platform bundles
@@ -94,8 +146,10 @@ jobs:
       # Both npm audits allow only the dated exceptions in
       # .github/npm-audit-exceptions.json; an expired one fails again.
       - name: Audit Expo proof dependencies
+        if: steps.dependencies.outputs.audit == 'true'
         working-directory: expo
         run: node ../scripts/npm_audit_gate.mjs --audit-level=high
 
       - name: Audit frontend build dependencies
+        if: steps.dependencies.outputs.audit == 'true'
         run: node scripts/npm_audit_gate.mjs

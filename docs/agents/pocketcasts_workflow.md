@@ -54,7 +54,7 @@ This document captures the end-to-end Pocket Casts workflow in Yamtrack: connect
 
 ## Scheduling and recurring sync
 - **Recurring task**: `Import from Pocket Casts (Recurring)` in `src/integrations/tasks.py`.
-  - Scheduled via `django_celery_beat` for every 2 hours (minute 0, hour */2).
+  - Scheduled via `django_celery_beat` for every 2 hours (minute 0, hour */2), plus the 15-minute listening check below.
   - The scheduled task (`import_pocketcasts_history`) enqueues the actual import (`import_pocketcasts.delay`), so two tasks are involved.
 - **Manual import**: `import_pocketcasts` view queues an import and also sets up the recurring schedule if missing.
 - **Mode**: Pocket Casts imports always run with `mode="new"` (no overwrite workflow).
@@ -206,6 +206,28 @@ This is the critical area for recurring sync issues.
 - **Title/date matching is fragile**: missing `published` dates or minor title changes prevent merges.
 - **UUID churn from RSS**: episodes created from RSS with a hash GUID cannot be matched later without title/date; they remain as parallel episodes.
 - **Concurrent imports are not serialized**: recurring + manual imports can overlap.
+
+## Listening check (every 15 minutes, issue #2519)
+`Check Pocket Casts listening` (`CELERY_BEAT_SCHEDULE`, default queue) runs for
+each account with recurring imports on.
+
+- `POST /history/sync` with `changes: []` and the stored `serverModified`
+  marker. It answers **304 with no body** when nothing was heard, and otherwise
+  the changed entries, each with `modifiedAt`: the last time that episode was
+  playing. It is the only endpoint that reports one. The official apps use it.
+- For each show heard: `/user/podcast/episodes` for positions, and the public
+  episode list only for an episode not yet known.
+- The progress since the last look becomes a sitting
+  (`docs/architecture/podcast-plays.md`). The full import records them too.
+- The marker advances only when every changed show was read.
+- Cost: 96 requests a day when idle.
+
+Timing depends on the phone: Pocket Casts uploads history when the app syncs,
+so listening appears after that, with its real time. Two stretches of one
+episode uploaded together arrive as one sitting ending at the later time.
+
+The full import also reads the history, to date completions and to replace
+earlier guessed finish dates for the 100 most recent episodes.
 
 ## Unfollowed-show history (issue #609)
 Discovery for [#609](https://github.com/dannyvfilms/Floppy/issues/609): can Floppy import listening

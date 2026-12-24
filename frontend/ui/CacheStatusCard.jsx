@@ -3,32 +3,16 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
 import { Icon } from './Icon';
 import { SettingsCard } from '../settings/SettingsCard';
+import { themePalette } from './themePalette';
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'success',
+  'danger', 'badgeBorder', 'badgeBackground', 'badgeText', 'badgeHover',
+], {
   background: '#27272a',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  success: '#10b981',
-  danger: '#ef4444',
-  badgeBorder: '#52525b',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
   radius: 8,
   focusStyle: {},
-};
-
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  radius: 6,
-  focusStyle: {},
-};
+});
 
 const defaultCopy = {
   title: 'Static cache',
@@ -65,13 +49,11 @@ export function CacheStatusCard({
   onRefresh,
   busy = false,
   palette = {},
-  buttonPalette = {},
   copy = {},
   section = false,
   icons = {},
 }) {
   const colors = { ...defaultPalette, ...palette };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const text = { ...defaultCopy, ...copy, labels: { ...defaultCopy.labels, ...(copy.labels || {}) }, values: { ...defaultCopy.values, ...(copy.values || {}) } };
   const supported = status.supported !== false;
   const unsupportedCopy = status.reason === 'unsupported'
@@ -97,7 +79,7 @@ export function CacheStatusCard({
       </View>)}
     </View> : <Text style={[styles.copy, { color: colors.textMuted }]}>{unsupportedCopy}</Text>}
     {supported && onRefresh ? <View style={styles.action}>
-      <Button label={text.refreshLabel} tone="surface" busy={busy} onPress={onRefresh} palette={buttons} />
+      <Button label={text.refreshLabel} tone="surface" busy={busy} onPress={onRefresh} />
     </View> : null}
   </>;
   if (section) {

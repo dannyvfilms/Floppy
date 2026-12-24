@@ -9,25 +9,16 @@ import { MediaCard } from './MediaCard';
 import { libraryGridLayout } from './mediaCardSizing';
 import { shelfCardWidth } from './HomeShelves';
 import { Rail } from './Rail';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentContrast: '#ffffff',
-  danger: '#ef4444',
-  success: '#4ade80',
+const DEFAULT_PALETTE = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'accentContrast:onAccentStrong', 'danger', 'success',
+], {
   radius: 10,
   radiusSmall: 6,
   overlay: 'rgba(9, 9, 11, 0.72)',
-};
+});
 
 const DEFAULT_LABELS = {
   search: 'Search your collection',
@@ -515,7 +506,7 @@ export function CollectionBrowser({
         : <GridView mobileGridLayout={mobileGridLayout} items={items} labels={labels} palette={palette} onOpenCopy={onOpenCopy} onOpenItem={onOpenItem} renderCard={renderCard} />}
 
     {!groups?.length && (hasMore || loadingMore) ? <View style={styles.loadMore} testID="collection-load-more">
-      <Button label={labels.loadMore} tone="surface" palette={palette}
+      <Button label={labels.loadMore} tone="surface"
         busy={loadingMore} disabled={loadingMore} onPress={onLoadMore} />
     </View> : null}
 

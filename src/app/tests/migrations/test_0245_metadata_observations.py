@@ -4,9 +4,12 @@ from unittest import skipIf
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.db.migrations.recorder import MigrationRecorder
-from django.test import TransactionTestCase
+from django.test import TransactionTestCase, tag
+
+from app.tests.migrations import RollbackExecutor, roll_back
 
 
+@tag("migration_replay")
 @skipIf(os.environ.get("FLOPPY_TEST_FAST_DB") == "1", "Requires migration replay")
 class MetadataObservationUpgradeTests(TransactionTestCase):
     def test_existing_address_and_owner_survive_upgrade_and_rollback(self):
@@ -19,9 +22,7 @@ class MetadataObservationUpgradeTests(TransactionTestCase):
             ("users", "0160_metadata_field_preferences"),
         ]
         executor = MigrationExecutor(connection)
-        latest = executor.loader.graph.leaf_nodes()
-        self.addCleanup(lambda: MigrationExecutor(connection).migrate(latest))
-        executor.migrate(before)
+        roll_back(self, before)
         old = executor.loader.project_state(before).apps
         owner = old.get_model("users", "User").objects.create(username="metadata-owner")
         item = old.get_model("app", "Item").objects.create(
@@ -57,7 +58,7 @@ class MetadataObservationUpgradeTests(TransactionTestCase):
         )
         self.assertEqual(users.get(pk=other.pk).metadata_field_preferences, {})
 
-        rollback = MigrationExecutor(connection)
+        rollback = RollbackExecutor(connection)
         rollback.migrate(before)
         rolled_back = rollback.loader.project_state(before).apps
         self.assertTrue(

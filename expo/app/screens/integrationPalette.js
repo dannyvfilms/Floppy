@@ -26,32 +26,3 @@ export function integrationPalette() {
     pinActive: palette.accent,
   };
 }
-
-export function integrationButtonPalette() {
-  return {
-    primary: {
-      background: palette.accentStrong,
-      pressed: palette.accentStrongPressed,
-      hovered: palette.accentStrongPressed,
-      text: palette.onAccentStrong,
-      border: 'transparent',
-    },
-    surface: {
-      background: palette.surfaceStrong,
-      pressed: palette.surfaceMuted,
-      hovered: palette.surfaceMuted,
-      text: palette.text,
-      border: palette.border,
-    },
-    'danger-solid': {
-      background: palette.danger,
-      pressed: palette.dangerPressed,
-      hovered: palette.dangerPressed,
-      text: palette.onDanger,
-      border: 'transparent',
-    },
-    radius: radius.sm,
-    size: 'md',
-    focusStyle: {},
-  };
-}

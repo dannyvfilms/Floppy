@@ -139,9 +139,10 @@ class GenreChipRenderingTests(TestCase):
             ),
         )
 
-        self.assertContains(own_page, self._chip("Reggae"))
-        self.assertNotContains(own_page, self._chip("Dub"))
-        self.assertContains(bare_page, self._chip("Dub"))
+        # Album genres are the shared sidebar's links into the music library.
+        self.assertContains(own_page, '?genre=Reggae"')
+        self.assertNotContains(own_page, '?genre=Dub"')
+        self.assertContains(bare_page, '?genre=Dub"')
 
     def test_podcast_show_page_shows_genres(self):
         show = PodcastShow.objects.create(

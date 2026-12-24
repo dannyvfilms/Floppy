@@ -10,28 +10,15 @@ import {
 } from 'react-native';
 import { Button } from './Button';
 import { Spinner } from './Spinner';
+import { themePalette } from './themePalette';
 
-const defaultPalette = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
+const defaultPalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'accent',
+  'accentStrong', 'accentText', 'danger',
+], {
   radius: 8,
   radiusSmall: 6,
-  button: {
-    radius: 6,
-    primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-    surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-    focusStyle: {},
-  },
-};
+});
 
 const defaultLabels = {
   choose: 'Choose an image',
@@ -226,9 +213,9 @@ export function ArtworkPicker({
     {error ? <Text accessibilityLiveRegion="polite" role="alert" style={[styles.error, { color: palette.danger }]}>{error}</Text> : null}
 
     {selected && !currentSelected ? <View style={styles.actions}>
-      <Button label={copy.cancel} tone="surface" onPress={onReset} palette={palette.button} />
+      <Button label={copy.cancel} tone="surface" onPress={onReset} />
       <Button label={saving ? copy.saving : copy.save} busy={saving} disabled={saving}
-        onPress={onSave} palette={palette.button} />
+        onPress={onSave} />
     </View> : null}
   </View>;
 }

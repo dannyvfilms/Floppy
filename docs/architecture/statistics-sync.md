@@ -29,6 +29,18 @@ payload also reads live database state (undated items, current status and
 score, reading completions, talent), which is why a change makes every range
 stale by default while only the days it touched need rebuilding.
 
+### Title facts
+
+What every range needs to know about a title and that does not depend on the
+range (metadata row, the viewer's tags, studios, the game a video is about) is
+kept per title in the cache (`app/statistics_title_facts.py`), so ranges share
+it between rebuilds. A title's facts are dropped when a day holding it is
+rebuilt and when the rows behind them are saved or deleted (`app/signals.py`).
+Video game answers depend on rows across the library, so a change to a game, a
+video's tag or a link retires all of them. Writes that skip model signals are
+picked up after the six hour timeout. A new fact that ranges read from the
+database belongs here, with its invalidation.
+
 ## Which ranges a change reaches
 
 A mark whose reason is in `statistics_sync.DAY_ONLY_REASONS` (YouTube watch-time
@@ -118,7 +130,7 @@ request a full sweep (imports, provider migrations, preference changes).
 ## The sync
 
 `statistics_sync_task(user_id)` runs `run_sync` on the background `celery`
-queue at `CELERY_TASK_PRIORITY_STATISTICS_SYNC = 1`: ahead of follow-up imports
+queue at `CELERY_TASK_PRIORITY_STATISTICS_SYNC = 2`: ahead of follow-up imports
 and backfills (3+) on that worker. Ordinary syncs are bulk derived work, so
 they never share the interactive worker's only slot with webhook scrobbles or a
 manual refresh. Urgent requests (a manual Refresh, a range that has never been
@@ -176,7 +188,7 @@ what to start: each finished range records its cost (`stats:sync:range_seconds`)
 and a task starts a further range only if it is expected to fit in what is left.
 The first range a task builds always runs, so a range dearer than a whole budget
 still gets a task of its own. At each slice and range boundary the sync also
-looks at the broker and yields when a webhook-priority (0) task is queued: the
+looks at the broker and yields when a webhook (0) or page refresh (1) is queued: the
 worker cannot be preempted, so this is how a background sync steps aside
 between slices while webhook work is waiting on the same SQLite writer. The
 worst case is therefore the budget plus one range.
@@ -577,3 +589,20 @@ Lifetime totals do not change. A year can differ from earlier builds when an
 entry with recorded progress started in one year and ended in another. Media
 Story diagnostics list any candidate larger than the total it is a share of
 (`reconciliationFailures` per period); the displayed share is never clamped.
+
+## Share and export
+
+The Share or export menu on Statistics offers Share as Text and Share as CSV. Choosing one shows the whole document in a preview, and the preview's buttons copy it, download it (web) or open the system share sheet. The menu produces one Markdown or CSV document
+for the selected range and media filter (`app/statistics_export.py`; web
+`/statistics/export`, native `/api/v1/statistics/export/`). It reads the same
+snapshot the page reads and walks every key it finds, so a statistic added to
+the snapshot later is exported with no change to the export. Only the layout and
+artwork keys in `PRESENTATION_KEYS` are left out, each with a stated reason, and
+identifiers, links and image keys are dropped by name. A multi-year range adds
+one labelled section per calendar year, clipped to the range and marked partial
+when it does not cover the whole year; All Time uses each year with activity.
+
+Intentional limits are written into the document: ranked lists keep the top
+`RANKING_LIMIT` per media type because that is what the snapshot stores, and a
+year or range still being built is marked so the export can be repeated.
+

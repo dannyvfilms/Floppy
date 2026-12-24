@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWi
 import { actionIcons } from './actionIcons';
 import { Badge } from './Badge';
 import { Button } from './Button';
-import { Button as FilterButton } from './Button.jsx';
+import { Button as FilterButton } from './Button';
 import { RowGroup, GroupedRow, GroupedSelectRow, GroupedTextRow } from './GroupedRows';
 import { DateTimePicker } from './DateTimePicker';
 import { DropdownItem, DropdownSeparator } from './DropdownMenu';
@@ -13,45 +13,27 @@ import { Title } from './Title';
 import { Icon } from './Icon';
 import { MediaCard } from './MediaCard.jsx';
 import { HistoryRow } from './HistoryRow';
+import { blockCollapsed, blockSignature, itemsPerRow, recycledBlocks } from './historyRecycling';
 import { libraryGridLayout } from './mediaCardSizing';
 import { RatingStars } from './RatingStars';
 import { RefreshNotice } from './RefreshNotice';
 import { TrackDateRow } from './TrackDateRow';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentContrast: '#ffffff',
-  link: '#818cf8',
-  danger: '#ef4444',
-  warning: '#f59e0b',
-  success: '#10b981',
+const DEFAULT_PALETTE = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'accentContrast:onAccentStrong', 'link', 'danger', 'warning', 'success'
+], {
   radius: 8,
   radiusSmall: 6,
-  mediaCard: {
-    card: '#27272a',
-    text: '#fafafa',
-    textSecondary: '#d4d4d8',
-    textMuted: '#a1a1aa',
-    border: '#3f3f46',
-    link: '#818cf8',
-    star: '#facc15',
+  mediaCard: themePalette(['card', 'text', 'textSecondary', 'textMuted', 'border', 'link', 'star', 'placeholder'], {
     chipBackground: 'rgba(24, 24, 27, 0.92)',
     chipText: '#ffffff',
-    placeholder: '#3f3f46',
     progressTrack: 'rgba(24, 24, 27, 0.6)',
     progressFill: '#6366f1',
     progressPaused: 'rgba(99, 102, 241, 0.4)',
-  },
-};
+  }),
+});
 
 const DEFAULT_LABELS = {
   history: 'History',
@@ -170,34 +152,6 @@ function mergePalette(palette) {
     ...DEFAULT_PALETTE,
     ...(palette || {}),
     mediaCard: { ...DEFAULT_PALETTE.mediaCard, ...(palette?.mediaCard || {}) },
-  };
-}
-
-function buttonPalette(palette) {
-  return {
-    radius: palette.radiusSmall,
-    primary: {
-      background: palette.accentStrong,
-      pressed: palette.accentStrong,
-      hovered: palette.accent,
-      text: palette.accentContrast,
-      border: 'transparent',
-    },
-    surface: {
-      background: palette.surfaceStrong,
-      pressed: palette.surfaceMuted,
-      hovered: palette.surfaceMuted,
-      text: palette.text,
-      border: palette.border,
-    },
-    'ghost-danger': {
-      background: 'transparent',
-      pressed: palette.danger,
-      hovered: palette.danger,
-      text: palette.danger,
-      border: 'transparent',
-    },
-    focusStyle: {},
   };
 }
 
@@ -340,22 +294,64 @@ export function HistoryEntryCard({
       ? <Icon spec={action.icon} color={colors.accentContrast} size={16} /> : null)} />;
 }
 
+// Keeps only the entries near the screen mounted. Each History entry carries its
+// own system menu and artwork, so a long day that keeps every one it has shown
+// makes scrolling uneven. `watchDay` is the screen's proximity watcher.
+function RecycledRows({ entries, watchKey, watchDay, itemWidth, gap = 0, style, children }) {
+  const [width, setWidth] = useState(0);
+  const perRow = itemsPerRow(width, itemWidth, gap);
+  return <View style={gap ? { gap } : null} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+    {recycledBlocks(entries, perRow).map((block, index) => <RecycledBlock key={`${perRow}:${index}`}
+      watchKey={`${watchKey}:${index}`} watchDay={watchDay} signature={blockSignature(block)} style={style}>
+      {() => children(block)}
+    </RecycledBlock>)}
+  </View>;
+}
+
+function RecycledBlock({ watchKey, watchDay, signature, style, children }) {
+  const [level, setLevel] = useState(null);
+  // State, not a ref: the screen can report "far" before the height is known.
+  const [measured, setMeasured] = useState(null);
+  const stop = useRef(null);
+  // React calls this with null on unmount, which also stops the watch.
+  const ref = useCallback(node => {
+    stop.current?.();
+    stop.current = node ? watchDay(watchKey, node, setLevel) || null : null;
+  }, [watchDay, watchKey]);
+  const collapsed = blockCollapsed(level, measured, signature);
+  return <View ref={ref} collapsable={false}
+    style={collapsed ? { height: measured.height } : style}
+    onLayout={event => {
+      const { width, height } = event.nativeEvent.layout;
+      // A new width (folding a Duo) makes the blank space the wrong size, so draw it again.
+      if (collapsed) {
+        if (width !== measured.width) setMeasured(null);
+      } else setMeasured({ signature, width, height });
+    }}>
+    {collapsed ? null : children()}
+  </View>;
+}
+
 // The list layout: one row per entry, each carrying its own date.
 // The last measured list width: later lists start at the right size.
 let knownListWidth = 0;
 
-function DayList({ entries, labels, palette, onOpen, onOpenActivity, onEdit, onDelete, onAddToList, webActions }) {
+function DayList({ entries, labels, palette, onOpen, onOpenActivity, onEdit, onDelete, onAddToList, webActions, recycle, footer }) {
   // The press-and-hold menu sizes its child to the content, so each row is told the list's width.
   const [width, setWidth] = useState(knownListWidth);
+  const rows = block => block.map(entry => <HistoryRow key={entry.key} entry={entry} dateLabel={entry.dateLine} width={width}
+    palette={palette}
+    actions={cardModel(entry, labels, webActions).actions} onOpen={onOpen}
+    onAction={action => runEntryAction(action, entry, { onOpenActivity, onEdit, onDelete, onAddToList })} />);
   return <View onLayout={event => {
     knownListWidth = event.nativeEvent.layout.width;
     setWidth(knownListWidth);
   }}>
     {/* No rows before the width is known, so none draws once and then reflows. */}
-    {width ? entries.map(entry => <HistoryRow key={entry.key} entry={entry} dateLabel={entry.dateLine} width={width}
-      palette={palette}
-      actions={cardModel(entry, labels, webActions).actions} onOpen={onOpen}
-      onAction={action => runEntryAction(action, entry, { onOpenActivity, onEdit, onDelete, onAddToList })} />) : null}
+    {!width ? null : recycle ? <RecycledRows entries={entries} {...recycle}>{rows}</RecycledRows> : rows(entries)}
+    {/* "Load more" starts watching only once the rows are above it. Before that it sits
+        at the top of an empty list and would fetch the whole day at once. */}
+    {width ? footer : null}
   </View>;
 }
 
@@ -366,11 +362,13 @@ function runEntryAction(action, entry, { onOpenActivity, onEdit, onDelete, onAdd
   else if (action.key === 'delete') onDelete?.(entry);
 }
 
-function DayGrid({ entries, layout, ...cardProps }) {
+function DayGrid({ entries, layout, recycle, ...cardProps }) {
   if (!entries.length) return null;
-  return <View style={[styles.grid, { gap: layout.gap }]}>
-    {entries.map(entry => <HistoryEntryCard key={entry.key} entry={entry} width={layout.width} {...cardProps} />)}
-  </View>;
+  const style = [styles.grid, { gap: layout.gap }];
+  const cards = block => block.map(entry => <HistoryEntryCard key={entry.key} entry={entry} width={layout.width} {...cardProps} />);
+  return recycle ? <RecycledRows entries={entries} {...recycle} itemWidth={layout.width} gap={layout.gap} style={style}>
+    {cards}
+  </RecycledRows> : <View style={style}>{cards(entries)}</View>;
 }
 
 // A waiting day loads itself once the platform reports it on or near the
@@ -437,10 +435,13 @@ function MoreOfDay({ day, copy, colors, watchDay, onLoadMore }) {
     {auto && !failed
       ? <ActivityIndicator size="small" color={colors.textMuted} accessibilityLabel={copy.loadingDay} />
       : <Button label={day.remaining ? `${copy.loadMore} (${day.remaining})` : copy.loadMore}
-        size="sm" tone="surface" palette={buttonPalette(colors)} disabled={day.loadingMore}
+        size="sm" tone="surface" disabled={day.loadingMore}
         busy={day.loadingMore} onPress={() => onLoadMore?.(day)} />}
   </View>;
 }
+
+// The last measured day width: later days size their cards right at once.
+let knownDayWidth = 0;
 
 export function HistoryDayGroup({
   day,
@@ -457,6 +458,7 @@ export function HistoryDayGroup({
   onLoadDay,
   onRetryDay,
   watchDay,
+  recycleRows = false,
   display = 'grid',
 }) {
   const copy = mergeLabels(labels);
@@ -465,13 +467,24 @@ export function HistoryDayGroup({
   const asList = display === 'list';
   const waitingRef = useWaitingDayRef(day, watchDay, onLoadDay);
   const { width: viewportWidth } = useWindowDimensions();
-  const layout = libraryGridLayout(viewportWidth);
+  // Cards are sized to the day's own width: a side rail or sidebar takes part
+  // of the screen, and cards sized to the whole screen wrap one short.
+  const [dayWidth, setDayWidth] = useState(knownDayWidth);
+  const onDayLayout = event => {
+    knownDayWidth = event.nativeEvent.layout.width;
+    setDayWidth(knownDayWidth);
+  };
+  const available = dayWidth || viewportWidth - 32;
+  const layout = libraryGridLayout(viewportWidth, 'compact', available);
   const gridProps = {
     labels: copy, palette: colors, layout, onOpen: onOpenEntry, onOpenActivity,
     onEdit: onEditEntry, onDelete: onDeleteEntry, onAddToList, webActions,
   };
+  const recycle = section => (recycleRows && watchDay ? { watchDay, watchKey: `${day.key}:${section}` } : undefined);
+  const more = day.hasMore ? <MoreOfDay day={day} copy={copy} colors={colors} watchDay={watchDay}
+    onLoadMore={onLoadMore} /> : null;
   // The list reads as one run of rows, so it has no day headings.
-  return <View style={asList ? styles.listDay : styles.dayGroup}>
+  return <View style={asList ? styles.listDay : styles.dayGroup} onLayout={onDayLayout}>
     {asList ? null : <View style={[styles.dayHeader, { borderBottomColor: colors.border }]}>
       <View style={styles.dayDate}>
         {day.weekday ? <Text style={[styles.weekday, { color: colors.text }]}>{day.weekday}</Text> : null}
@@ -482,25 +495,25 @@ export function HistoryDayGroup({
     {day.lazy ? <View ref={waitingRef} style={[styles.lazyDay, { borderColor: colors.border }]}>
       {day.error ? <>
         <Text style={[styles.lazyText, { color: colors.danger }]}>{copy.loadDayError}</Text>
-        <Button label={copy.retryDay} size="sm" tone="surface" palette={buttonPalette(colors)}
+        <Button label={copy.retryDay} size="sm" tone="surface"
           onPress={() => onRetryDay?.(day)} />
       </> : <>
         {day.loading ? <Text accessibilityLiveRegion="polite" style={[styles.lazyText, { color: colors.textMuted }]}>
           {copy.loadingDay}
         </Text> : null}
-        <Button label={copy.loadDay} size="sm" tone="surface" palette={buttonPalette(colors)}
+        <Button label={copy.loadDay} size="sm" tone="surface"
           disabled={day.loading} busy={day.loading} onPress={() => onLoadDay?.(day)} />
       </>}
     </View> : <>
-      {asList ? <DayList entries={entries} {...gridProps} /> : <>
+      {asList ? <DayList entries={entries} {...gridProps} recycle={recycle('list')} footer={more} /> : <>
         <DayGrid entries={entries.filter(entry => !SQUARE_TYPES.has(entry.mediaType) && entry.mediaType !== 'video')}
-          {...gridProps} />
-        <DayGrid entries={entries.filter(entry => SQUARE_TYPES.has(entry.mediaType))} {...gridProps} />
+          {...gridProps} recycle={recycle('posters')} />
+        <DayGrid entries={entries.filter(entry => SQUARE_TYPES.has(entry.mediaType))} {...gridProps}
+          recycle={recycle('squares')} />
         <DayGrid entries={entries.filter(entry => entry.mediaType === 'video')} {...gridProps}
-          layout={libraryGridLayout(viewportWidth, 'comfortable')} />
+          layout={libraryGridLayout(viewportWidth, 'comfortable', available)} recycle={recycle('videos')} />
       </>}
-      {day.hasMore ? <MoreOfDay day={day} copy={copy} colors={colors} watchDay={watchDay}
-        onLoadMore={onLoadMore} /> : null}
+      {asList ? null : more}
     </>}
   </View>;
 }
@@ -555,7 +568,6 @@ export function HistoryFilterPanel({
   const [naming, setNaming] = useState(false);
   const [viewName, setViewName] = useState('');
   const mediaTypes = options.mediaTypes?.length ? options.mediaTypes : DEFAULT_MEDIA_TYPES;
-  const actions = buttonPalette(colors);
 
   function change(name, value) {
     setState(current => ({ ...current, [name]: value }));
@@ -687,7 +699,7 @@ export function HistoryFilterPanel({
         onChangeText={value => setViewName(value.slice(0, 100))} palette={colors} /> : null}
       <GroupedRow label={copy.clearFilters} icon={actionIcons.x} palette={colors} onPress={onClear} />
     </RowGroup>
-    {naming && onSaveView ? <FilterButton label={copy.save} width="full" palette={actions}
+    {naming && onSaveView ? <FilterButton label={copy.save} width="full"
       disabled={!viewName.trim()}
       onPress={() => {
         onSaveView(state, viewName.trim());
@@ -695,13 +707,8 @@ export function HistoryFilterPanel({
         setViewName('');
       }} /> : null}
     <View style={styles.filterActions}>
-      <View style={styles.filterAction}><FilterButton label={copy.cancel} tone="ghost" size="lg" width="full"
-        palette={{ ...actions, ghost: {
-          background: 'transparent', pressed: colors.surfaceStrong, hovered: colors.surfaceStrong,
-          text: colors.textSecondary, border: colors.border,
-        } }} onPress={onCancel} /></View>
-      <View style={styles.filterAction}><FilterButton label={copy.apply} size="lg" width="full"
-        palette={actions} onPress={() => onApply?.(state)} /></View>
+      <View style={styles.filterAction}><FilterButton label={copy.cancel} tone="ghost" size="lg" width="full" onPress={onCancel} /></View>
+      <View style={styles.filterAction}><FilterButton label={copy.apply} size="lg" width="full" onPress={() => onApply?.(state)} /></View>
     </View>
   </View>;
 }
@@ -722,8 +729,7 @@ export function HistoryState({ kind = 'empty', labels, palette, onRetry, onPress
     <Text style={[styles.stateTitle, { color: colors.text }]}>{content.title}</Text>
     {content.copy ? <Text style={[styles.stateCopy, { color: colors.textMuted }]}>{content.copy}</Text> : null}
     {retry ? <View style={styles.stateAction}>
-      <Button label={kind === 'error' ? copy.retry : copy.open} size="sm" tone="surface"
-        palette={buttonPalette(colors)} onPress={retry} />
+      <Button label={kind === 'error' ? copy.retry : copy.open} size="sm" tone="surface" onPress={retry} />
     </View> : null}
   </View>;
 }
@@ -773,15 +779,15 @@ function ScoreStars({ entry, copy, colors, onSelect }) {
 
 export function HistoryActivityCalendar({ sessions, activityIntensity, selectedDay, onSelectDay, palette }) {
   const dates = sessions.map(session => session.date).filter(Boolean);
-  return <View>
-    <Text style={{ color: palette.text }}>Select a day to view its activity.</Text>
+  return <View style={{ gap: 12 }}>
     <DateTimePicker inline value={selectedDay} initialViewDate={sessions[0]?.date}
       markerDays={dates} selectableDays={dates} activityIntensity={activityIntensity}
       palette={palette} onChange={onSelectDay} />
-    {selectedDay ? sessions.filter(session => session.date === selectedDay).map((session, index) =>
-      <Text key={session.key || index} style={{ color: palette.text }}>
-        {[session.when, session.label, session.runtime].filter(Boolean).join(' · ')}
-      </Text>) : null}
+    {selectedDay ? <RowGroup palette={palette}>
+      {sessions.filter(session => session.date === selectedDay).map((session, index) =>
+        <GroupedRow key={session.key || index} label={session.label || session.when}
+          detail={session.label ? session.when : undefined} value={session.runtime || undefined} palette={palette} />)}
+    </RowGroup> : null}
   </View>;
 }
 
@@ -835,8 +841,7 @@ export function HistoryActivityDialog({
               labels={{ field: copy.jumpToDay }} palette={dateTimePalette(colors)}
               onChange={next => setSelectedDay(next || '')} />
           </View>
-          {selectedDay ? <Button label={copy.clearDay} size="sm" tone="surface"
-            palette={buttonPalette(colors)} onPress={() => setSelectedDay('')} /> : null}
+          {selectedDay ? <Button label={copy.clearDay} size="sm" tone="surface" onPress={() => setSelectedDay('')} /> : null}
         </View>
       </View>
       <View style={styles.sessionList}>
@@ -855,12 +860,10 @@ export function HistoryActivityDialog({
         </View>) : <Text style={[styles.dialogEmpty, { color: colors.textMuted }]}>{copy.noSessions}</Text>}
       </View>
       {entry.canEdit || entry.canDelete ? <View style={styles.dialogActions}>
-        {entry.canDelete ? <Button label={copy.delete} size="sm" tone="ghost-danger"
-          palette={buttonPalette(colors)} onPress={() => onDelete?.(entry)} /> : null}
-        {entry.canEdit ? <Button label={copy.edit} size="sm" tone="surface"
-          palette={buttonPalette(colors)} onPress={() => onEdit?.(entry)} /> : null}
+        {entry.canDelete ? <Button label={copy.delete} size="sm" tone="ghost-danger" onPress={() => onDelete?.(entry)} /> : null}
+        {entry.canEdit ? <Button label={copy.edit} size="sm" tone="surface" onPress={() => onEdit?.(entry)} /> : null}
         <View style={styles.dialogSpacer} />
-        <Button label={copy.close} size="sm" palette={buttonPalette(colors)} onPress={onClose} />
+        <Button label={copy.close} size="sm" onPress={onClose} />
       </View> : null}
     </ScrollView>
   </DialogShell>;
@@ -903,11 +906,10 @@ export function HistoryEditDialog({ entry, labels, palette, onClose, onSave, onD
         </View>
       </View> : null}
       <View style={styles.dialogActions}>
-        {entry.canDelete ? <Button label={copy.delete} size="sm" tone="ghost-danger"
-          palette={buttonPalette(colors)} onPress={() => onDelete?.(entry)} /> : null}
+        {entry.canDelete ? <Button label={copy.delete} size="sm" tone="ghost-danger" onPress={() => onDelete?.(entry)} /> : null}
         <View style={styles.dialogSpacer} />
-        <Button label={copy.cancel} size="sm" tone="surface" palette={buttonPalette(colors)} onPress={onClose} />
-        <Button label={copy.save} size="sm" palette={buttonPalette(colors)}
+        <Button label={copy.cancel} size="sm" tone="surface" onPress={onClose} />
+        <Button label={copy.save} size="sm"
           onPress={() => onSave?.(entry, { value, score, status })} />
       </View>
     </ScrollView>
@@ -925,8 +927,8 @@ export function HistoryDeleteDialog({ entry, labels, palette, onClose, onConfirm
         <Text style={[styles.dialogItemCopy, { color: colors.textMuted }]}>{copy.deleteConfirm}</Text>
       </View>
       <View style={styles.dialogActions}>
-        <Button label={copy.cancel} size="sm" tone="surface" palette={buttonPalette(colors)} onPress={onClose} />
-        <Button label={copy.delete} size="sm" tone="danger-solid" palette={buttonPalette(colors)}
+        <Button label={copy.cancel} size="sm" tone="surface" onPress={onClose} />
+        <Button label={copy.delete} size="sm" tone="danger-solid"
           onPress={() => onConfirm?.(entry)} />
       </View>
     </View>
@@ -984,6 +986,7 @@ export function HistoryFeed({
   webActions = false,
   onAddToList,
   watchDay,
+  recycleRows = false,
   display = 'grid',
   layoutChoice = false,
   // The platform draws the filters itself (a presentation sheet), so the feed does not.
@@ -1069,10 +1072,10 @@ export function HistoryFeed({
       display={display} palette={colors} onOpenEntry={onOpenEntry} onOpenActivity={onOpenActivity}
       webActions={webActions} onAddToList={onAddToList}
       onEditEntry={onEditEntry} onDeleteEntry={onDeleteEntry} onLoadMore={onLoadMore}
-      onLoadDay={onLoadDay} onRetryDay={onRetryDay} watchDay={watchDay} />)}</View>) : null}
+      onLoadDay={onLoadDay} onRetryDay={onRetryDay} watchDay={watchDay} recycleRows={recycleRows} />)}</View>) : null}
 
     {chrome && model.pagination && model.pagination.pageCount > 1 ? <View style={styles.pagination}>
-      <Button label={copy.previousPage} size="sm" tone="surface" palette={buttonPalette(colors)}
+      <Button label={copy.previousPage} size="sm" tone="surface"
         disabled={!model.pagination.previousUrl}
         onPress={() => onNavigate?.({ kind: 'page', direction: -1, url: model.pagination.previousUrl })} />
       {model.pagination.pages?.length
@@ -1080,13 +1083,12 @@ export function HistoryFeed({
           ? <Button key={page.number} label={String(page.number)} size="sm"
             tone={page.current ? undefined : 'surface'} disabled={page.current}
             accessibilityLabel={`${copy.page} ${page.number}`}
-            palette={buttonPalette(colors)}
             onPress={() => onNavigate?.({ kind: 'page', url: page.url })} />
           : <Text key={`gap-${index}`} style={[styles.pageLabel, { color: colors.textMuted }]}>…</Text>)
         : <Text style={[styles.pageLabel, { color: colors.textMuted }]}>
           {`${copy.page} ${model.pagination.page} / ${model.pagination.pageCount}`}
         </Text>}
-      <Button label={copy.nextPage} size="sm" tone="surface" palette={buttonPalette(colors)}
+      <Button label={copy.nextPage} size="sm" tone="surface"
         disabled={!model.pagination.nextUrl}
         onPress={() => onNavigate?.({ kind: 'page', direction: 1, url: model.pagination.nextUrl })} />
     </View> : null}

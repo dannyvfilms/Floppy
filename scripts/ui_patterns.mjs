@@ -10,7 +10,15 @@ import { pathToFileURL } from 'node:url';
 const read = path => readFileSync(path, 'utf8');
 const syntax = source => parse(source, { sourceType: 'module', plugins: ['jsx', 'typescript'] }).program;
 const ignored = new Set(['start', 'end', 'loc', 'extra', 'leadingComments', 'trailingComments', 'innerComments', 'comments']);
-const fingerprint = node => createHash('sha256').update(JSON.stringify(node, (k, v) => ignored.has(k) ? undefined : v)).digest('hex');
+// The shared Button owns its colours and height (C-ACTION.2). Taking a palette off a button, or naming its size or tone,
+// doesn't make it, or the dialog around it, a new control. A bar that gains a red button is still reported by name.
+const buttonLooks = new Set(['palette', 'buttonPalette', 'size', 'tone']);
+const isButton = holder => holder.type === 'JSXOpeningElement' && /Button$/.test(holder.name?.name || '');
+const fingerprint = node => createHash('sha256').update(JSON.stringify(node, function (k, v) {
+  if (ignored.has(k)) return undefined;
+  if (k !== 'attributes' || !Array.isArray(v)) return v;
+  return v.filter(a => !(isButton(this) ? buttonLooks.has(a.name?.name) : a.name?.name === 'buttonPalette'));
+})).digest('hex');
 function walk(node, visit) {
   if (!node?.type) return;
   visit(node);
@@ -112,7 +120,7 @@ const roleFamily = { radio: 'selection', checkbox: 'selection', menuitem: 'selec
 // importable while its legacy modal bodies are retired.
 const obsolete = { TrackingModal: 'tracking', DateEntryModal: 'date', NotesModal: 'markdown', SheetModal: 'sheet' };
 const raw = new Set(['Pressable', 'TouchableOpacity', 'TouchableHighlight', 'TouchableWithoutFeedback']);
-const tones = new Set(['primary','surface','danger-solid','danger-deep','ghost-danger']);
+const tones = new Set(['primary','surface','danger-solid','danger-deep','ghost-danger','ghost','text','text-quiet']);
 
 const moduleId = file => file.replace(/\.[mc]?[jt]sx?$/, '').replace(/\.(web|ios|android|native)$/, '');
 
@@ -369,7 +377,7 @@ export function constructions(source, file, program = syntax(source)) {
         report('action', 'feature paints a private button tone. Pass the theme palette and choose a semantic tone');
       }
       if (['style','className','danger','flat','secondary','small'].some(k => props.has(k)) ||
-          (literal('tone') && !tones.has(literal('tone')) && !(literal('tone') === 'ghost' && props.has('palette'))) ||
+          (literal('tone') && !tones.has(literal('tone'))) ||
           (literal('width') && !['auto','full'].includes(literal('width'))) ||
           (literal('size') && !['sm','base','lg'].includes(literal('size')))) report('action', 'unsupported Button override');
       if (literal('tone') === 'primary' && literal('size') === 'sm') report('action','compact primary action');
@@ -387,6 +395,13 @@ export function constructions(source, file, program = syntax(source)) {
       if (role === 'button' && style) walk(style, n => {
         if (n.key?.name === 'backgroundColor') report('action','locally painted button',['Button','IconButton','DateTimePicker']);
       });
+    }
+    // A page or a step inside it never draws its own Back: the Duo's rail already shows one (L-NAV.2).
+    if (name !== 'PageBack' && ['label', 'accessibilityLabel', 'aria-label'].some(key => {
+      const value = props.get(key);
+      return /^back$/i.test(value?.value || '') || /^back(Label)?$/.test(value?.property?.name || '');
+    }) && (raw.has(name) || name === 'Button' || name === 'IconButton')) {
+      report('navigation', 'separate Back button. Use PageBack, which hides where the device rail shows Back', ['Screen', 'PageBack']);
     }
     if (name === 'DateTimePicker' && file.startsWith('expo/app/') && props.has('trackTime')) {
       report('date', 'standalone picker in native tracking editor');
@@ -463,8 +478,10 @@ export function addedTemplateControls(before, after) {
   const [old, current] = JSON.parse(execFileSync('python3', ['scripts/ui_template_controls.py'], {
     input: JSON.stringify([before, after]), encoding: 'utf8',
   }));
+  // Handing an existing control to the shared corner (F-SHAPE) doesn't make it a new one.
+  const corner = tag => tag.replace(/(?<![\w:-])(?:ui-corner|rounded(?:-(?:md|lg|xl|2xl|3xl))?)(?![\w-])/g, 'ui-corner');
   return current.filter(([id, , text]) => {
-    const i = old.findIndex(([family, , tag]) => family === id && tag === text);
+    const i = old.findIndex(([family, , tag]) => family === id && corner(tag) === corner(text));
     if (i < 0) return true;
     old.splice(i, 1);
     return false;

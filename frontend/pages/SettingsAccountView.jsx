@@ -24,7 +24,6 @@ export function SettingsAccountView({
   content = null,
   heading = true,
   palette = {},
-  buttonPalette = {},
 }) {
   const copy = { ...settingsAccountCopy, ...(labels || {}) };
   return <View><SettingsPage title={copy.title} copy={copy.copy} palette={palette} heading={heading}>
@@ -32,7 +31,7 @@ export function SettingsAccountView({
     <AccountSecurityView profile={profile} accountType={accountType} password={password}
       authenticator={authenticator} recovery={recovery} connections={connections}
       deletion={deletion} notices={notices} actions={actions}
-      palette={palette} buttonPalette={buttonPalette} />
+      palette={palette} />
     </>}
   </SettingsPage></View>;
 }

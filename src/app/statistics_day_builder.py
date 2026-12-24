@@ -13,6 +13,7 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
+from app import statistics_title_facts
 from app.metadata_utils import ANIME_SUPPLEMENT_GENRE, genre_list_has_name
 from app.models import MediaTypes, Sources
 from app.play_duration import (
@@ -22,6 +23,7 @@ from app.play_duration import (
     play_minutes,
     video_play_seconds,
 )
+from app.services import podcast_listening
 from app.services.identity_watches import effective_play_item
 from app.statistics_day_cache import (
     STATISTICS_DAY_CACHE_TIMEOUT,
@@ -555,18 +557,7 @@ def _build_prefetch_for_range(user, day_list):
         prefetch["track_duration_cache"] = track_duration_cache
 
     if MediaTypes.PODCAST.value in active_media_types:
-        PodcastPlay = apps.get_model("app", "PodcastPlay")
-        podcast_history_rows = list(
-            PodcastPlay.objects.filter(
-                podcast__user=user,
-                end_date__gte=range_start,
-                end_date__lt=range_end,
-            )
-            .values(
-                "podcast_id", "end_date", "progress", "is_end_date_inferred"
-            )
-            .iterator(chunk_size=2000),
-        )
+        podcast_history_rows = _podcast_listen_values(user, range_start, range_end)
         prefetch["podcast_history"] = _bucket_single_field_rows(
             podcast_history_rows, "end_date", day_list_set
         )
@@ -1000,6 +991,25 @@ def _add_music_plays(
     return plays, missing_runtime, missing_genres
 
 
+def _podcast_listen_values(user, start, end):
+    """Return the listening rows as the dicts the day accumulators read."""
+    rows = podcast_listening.listen_rows(user, start, end)
+    progress = dict(
+        apps.get_model("app", "PodcastPlay")
+        .objects.filter(id__in=[int(row.id) for row in rows if row.minutes is None])
+        .values_list("id", "progress")
+    )
+    return [
+        {
+            **row._asdict(),
+            "progress": row.minutes
+            if row.minutes is not None
+            else progress.get(int(row.id), 0),
+        }
+        for row in rows
+    ]
+
+
 def _add_podcast_plays(
     user,
     day,
@@ -1027,18 +1037,7 @@ def _add_podcast_plays(
     if prefetch is not None:
         podcast_history = prefetch.get("podcast_history", {}).get(day, [])
     else:
-        PodcastPlay = apps.get_model("app", "PodcastPlay")
-        podcast_history = (
-            PodcastPlay.objects.filter(
-                podcast__user=user,
-                end_date__gte=day_start,
-                end_date__lt=day_end,
-            )
-            .values(
-                "podcast_id", "end_date", "progress", "is_end_date_inferred"
-            )
-            .iterator(chunk_size=1000)
-        )
+        podcast_history = _podcast_listen_values(user, day_start, day_end)
     podcast_plays = defaultdict(list)
     for record in podcast_history:
         if record.get("end_date"):
@@ -1079,16 +1078,23 @@ def _add_podcast_plays(
                     if show_for_streak
                     else f"podcast:{podcast.id}",
                 )
-            runtime_minutes = _get_podcast_runtime_minutes(podcast)
+            # A sitting counts the time heard; a whole play counts the episode.
+            runtime_minutes = record.get("minutes") or _get_podcast_runtime_minutes(
+                podcast
+            )
             if runtime_minutes <= 0 and history_progress and history_progress > 0:
                 runtime_minutes = history_progress
             if runtime_minutes <= 0:
                 missing_runtime += 1
                 continue
             localized = _localize_datetime(play_end)
-            plays_by_type[MediaTypes.PODCAST.value] += 1
-            plays += 1
-            add_hour(MediaTypes.PODCAST.value, localized, runtime_minutes)
+            if record.get("counts_as_play", True):
+                plays_by_type[MediaTypes.PODCAST.value] += 1
+                plays += 1
+            # A guessed finish time says when the episode came out, not when it
+            # was heard, so it stays out of the time-of-day charts (#2519).
+            if not record.get("is_end_date_inferred"):
+                add_hour(MediaTypes.PODCAST.value, localized, runtime_minutes)
             minutes_by_type[MediaTypes.PODCAST.value] += runtime_minutes
             daily_minutes_by_type[MediaTypes.PODCAST.value] += runtime_minutes
 
@@ -2434,5 +2440,16 @@ def build_stats_for_day(
         missing_genres,
         missing_credits,
         scheduled_credit_backfills,
+    )
+    # What ranges keep about these titles may describe them as they were
+    # before this change to the day.
+    statistics_title_facts.forget(
+        {
+            int(item_id)
+            for entries in day_stats["top_played"].values()
+            for item_id in entries
+            if str(item_id).isdigit()
+        },
+        [user_id],
     )
     return day_stats

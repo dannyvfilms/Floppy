@@ -7,34 +7,15 @@ import { SettingsCard } from '../settings/SettingsCard';
 import { Chip } from '../settings/Chip';
 import { GroupBody, RowGroup } from './GroupedRows';
 import { isLightTheme, toneText } from '../settings/statusTones';
+import { themePalette } from './themePalette';
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  danger: '#ef4444',
-  warning: '#f59e0b',
-  success: '#10b981',
-  badgeBorder: '#52525b',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'danger', 'warning', 'success', 'badgeBorder', 'badgeBackground', 'badgeText',
+  'badgeHover',
+], {
   radius: 6,
-};
-
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-  radius: 6,
-};
+});
 
 const defaultLabels = {
   showSteps: 'Show steps',
@@ -58,26 +39,26 @@ function copyLabel(labels, state) {
 }
 
 /** One value to paste elsewhere: its name, the value in a box, Copy beside it. */
-function CopyValue({ value, label, name, colors, buttonPalette, labels, state, onCopy }) {
+function CopyValue({ value, label, name, colors, labels, state, onCopy }) {
   return <View style={styles.field}>
     {name ? <Text style={[styles.label, { color: colors.textMuted }]}>{name}</Text> : null}
     <View style={[styles.copyRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
       <Text selectable style={[styles.code, styles.codeBlock, { color: colors.text }]}>{value}</Text>
       <Button label={copyLabel(labels, state)} tone="surface" size="sm" width="auto"
         accessibilityLabel={label ? `${labels.copy} ${label}` : labels.copy}
-        busy={state === 'copying'} onPress={() => onCopy(value)} palette={buttonPalette} />
+        busy={state === 'copying'} onPress={() => onCopy(value)} />
     </View>
   </View>;
 }
 
 /** A pasteable template, with Copy in its header so it never trails the block. */
-function PreBlock({ text, colors, buttonPalette, labels, state, onCopy }) {
+function PreBlock({ text, colors, labels, state, onCopy }) {
   const kind = text.trim().startsWith('{') ? 'JSON' : '';
   return <View style={[styles.preBlock, { backgroundColor: colors.surface, borderColor: colors.border }]}>
     <View style={[styles.preHeader, { borderBottomColor: colors.border }]}>
       <Text style={[styles.label, { color: colors.textMuted }]}>{kind}</Text>
       <Button label={copyLabel(labels, state)} tone="surface" size="sm" width="auto"
-        busy={state === 'copying'} onPress={() => onCopy(text)} palette={buttonPalette} />
+        busy={state === 'copying'} onPress={() => onCopy(text)} />
     </View>
     <ScrollView style={styles.pre} nestedScrollEnabled>
       <Text selectable style={[styles.preText, { color: colors.text }]}>{text}</Text>
@@ -103,7 +84,7 @@ function InlineParts({ parts, colors, copy, onOpenLink }) {
   </Text>;
 }
 
-function Parts({ parts, copy, colors, buttonPalette, labels, copyState, copyKey, onCopy, onOpenLink }) {
+function Parts({ parts, copy, colors, labels, copyState, copyKey, onCopy, onOpenLink }) {
   const segments = [];
   let inline = [];
   function flush() {
@@ -126,11 +107,11 @@ function Parts({ parts, copy, colors, buttonPalette, labels, copyState, copyKey,
   return <View style={styles.partGroup}>
     {segments.map(segment => {
       if (segment.kind === 'copy') return <CopyValue key={`copy-${segment.index}`}
-        value={copy[segment.key] || ''} label={segment.key} colors={colors} buttonPalette={buttonPalette}
+        value={copy[segment.key] || ''} label={segment.key} colors={colors}
         labels={labels} state={copyState[`${copyKey}:${segment.key}`]}
         onCopy={value => onCopy(value, `${copyKey}:${segment.key}`)} />;
       if (segment.kind === 'pre') return <PreBlock key={`pre-${segment.index}`} text={segment.text}
-        colors={colors} buttonPalette={buttonPalette} labels={labels}
+        colors={colors} labels={labels}
         state={copyState[`${copyKey}:pre-${segment.index}`]}
         onCopy={value => onCopy(value, `${copyKey}:pre-${segment.index}`)} />;
       return <InlineParts key={`text-${segment.index}`} parts={segment.parts} colors={colors}
@@ -139,8 +120,8 @@ function Parts({ parts, copy, colors, buttonPalette, labels, copyState, copyKey,
   </View>;
 }
 
-function Steps({ steps = [], copy, colors, buttonPalette, labels, copyState, copyKey, onCopy, onOpenLink }) {
-  const shared = { copy, colors, buttonPalette, labels, copyState, onCopy, onOpenLink };
+function Steps({ steps = [], copy, colors, labels, copyState, copyKey, onCopy, onOpenLink }) {
+  const shared = { copy, colors, labels, copyState, onCopy, onOpenLink };
   return <View role="list" style={styles.steps}>
     {steps.map((step, index) => {
       const parts = Array.isArray(step) ? step : step.parts || [];
@@ -187,7 +168,6 @@ export function SetupGuide({
   onAction,
   labels,
   palette = {},
-  buttonPalette = {},
   grouped = false,
 }) {
   const [open, setOpen] = useState(false);
@@ -195,7 +175,6 @@ export function SetupGuide({
   const [copyState, setCopyState] = useState({});
   const light = isLightTheme(palette, useColorScheme());
   const colors = { ...defaultPalette, ...palette, isLight: light };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const text = { ...defaultLabels, ...labels };
   const badge = guide.badge ? badgePalette(colors, guide.badge.tone) : colors;
   // Code and value boxes sit one shade below the card they are drawn on.
@@ -233,13 +212,13 @@ export function SetupGuide({
       <Text style={[styles.small, { color: colors.textMuted }]}>{guide.badge.summary}</Text>
     </View> : null}
     {guide.primary ? <CopyValue name={guide.primary.label} value={copy[guide.primary.key] || ''}
-      label={guide.primary.label} colors={inner} buttonPalette={buttons} labels={text}
+      label={guide.primary.label} colors={inner} labels={text}
       state={copyState[`primary:${guide.primary.key}`]}
       onCopy={value => copyValue(value, `primary:${guide.primary.key}`)} /> : null}
     {guide.actions?.length && onAction ? <View style={styles.actions}>
       {guide.actions.map(action => <View key={action.key} style={styles.action}>
         <Button label={action.label} tone="surface" size="sm" width="auto"
-          onPress={() => onAction(action.key)} palette={buttons} />
+          onPress={() => onAction(action.key)} />
         {action.hint ? <Text style={[styles.small, { color: colors.textMuted }]}>{action.hint}</Text> : null}
       </View>)}
     </View> : null}
@@ -254,8 +233,7 @@ export function SetupGuide({
           onChange={event => setMethod(Number(event.target.value))} />
         {chosen?.description ? <Text style={[styles.small, { color: colors.textMuted }]}>{chosen.description}</Text> : null}
       </View> : null}
-      {showSteps ? <Steps key={method} steps={steps || []} copy={copy} colors={inner}
-        buttonPalette={buttons} labels={text} copyState={copyState} copyKey={`steps-${method}`}
+      {showSteps ? <Steps key={method} steps={steps || []} copy={copy} colors={inner} labels={text} copyState={copyState} copyKey={`steps-${method}`}
         onCopy={copyValue} onOpenLink={onOpenLink} /> : null}
       {showSteps && guide.notes?.length ? <View style={[styles.callout, { borderColor: colors.border }]}>
         {guide.notes.map(note => <Text key={note} style={[styles.small, { color: colors.textMuted }]}>{note}</Text>)}

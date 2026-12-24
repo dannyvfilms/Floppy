@@ -834,6 +834,9 @@ container image instead of also pulling in lint/test tooling. `pyproject.toml`
 and `uv.lock` are the dependency source of truth (see "Local development"
 below); skipping this step after a `git pull` leaves new dependencies
 uninstalled and can crash Celery with a `ModuleNotFoundError` at runtime.
+Then run `scripts/build_ui.sh` before `collectstatic`: the web interface is built
+from source and is not part of the checkout. `manage.py check` warns when it is
+missing.
 
 Gunicorn does not write a request access log. A request line holds the query
 string, and a query string can hold an OAuth code or an integration token, so
