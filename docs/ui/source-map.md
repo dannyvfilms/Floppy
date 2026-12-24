@@ -530,6 +530,8 @@ Status: `Partial / coexisting`
  A row title opens that row as a grid: `SearchResults` `RowGrid`, `focusRowId`/`onFocusRow` (web `?grid=<rowId>`, Expo `Search` `gridRow`); `Rail` omits paging arrows on native.
 GlobalSearch and SearchResults retain the accepted menu/results geometry and theme accent. Browser keyboard overlap stays in keyboardOverlap.web.js; the native adapter supplies its own overlap hook and WindowedRail. Token results, manual-entry navigation and streaming provider rows remain. Existing ownership and fallback retirement conditions are unchanged; native runtime remains separately verified.
 
+Filters and people (#2198): `frontend/ui/searchFilters.js` (state, URL and `useSearchFilterBar`) feeds the shared `FilterBar` inside `SearchResults` on web (`SearchResults.web.jsx`) and Expo (`SearchResultsSlot.jsx`). `src/app/search_filters.py` builds the bar and applies the filters to the library and TMDB rows; `GET /api/v1/people/search/` answers the People filter; `searchRows.withPersonCards` draws the People row. `SearchResults` passes `above="heading"`, so the bar's Filters, Status and Sort controls are chips there on web and native (`chip` on `expo/app/surfaces/SystemToolbarMenu.ios.js`).
+
 Suggestion requests (2026-11-16): `GlobalSearch` cancels the superseded request with an `AbortController` and passes `signal` to the platform loader; web loads through `frontend/ui/webRequest.web.js`, Expo through `searchTransportCore` and `authTransportCore` `send`. Both send a per-box `sid` (made in `GlobalSearch.web.jsx`, and per transport by `searchBoxId` in `searchTransportCore`) that `search_views.suggestion_superseded_check` uses to stop older All-media requests early.
 
 ParentPicker's native manual-entry consumer opts into an unframed search field. The web create-entry template places each island's configuration within the host parent required by the loader, and the adapter explicitly imports shared presentation rather than resolving itself; its fallback remains. The mounted web picker retains its plain input, overlaid results and original result IDs. The manual-entry form now uses the same picker for music Artist and Album, with the album query scoped to the selected artist and reset when the artist changes. The TV manual-entry browser acceptance test covers parent search and selection; both web roots mounted and Expo also selected Deep Field. Music artist/album picker coverage is in the manual music tests; the real Expo app rendered those pickers on a booted iPhone 16 Pro and the Android emulator, where Android created a manual Artist -> Album -> Track entry. Ownership remains partial/coexisting and retirement still requires complete parity and web adoption. iOS and Android runtime verified for the create form; picker search on device remains unverified.
@@ -1827,6 +1829,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/SearchResults.jsx`
 - `expo/app/data/useMobileGridLayout.js`
 - `frontend/ui/SearchResults.web.jsx`
+- `frontend/ui/searchFilters.js`
 - `frontend/ui/searchRows.js`
 - `frontend/ui/shelfWidth.web.js`
 - `frontend/ui/keyboardOverlap.web.js`
