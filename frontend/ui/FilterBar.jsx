@@ -43,6 +43,8 @@ const defaultLabels = {
   allStatuses: 'All statuses',
   statuses: 'statuses',
   sort: 'Sort',
+  group: 'Group By',
+  groupStyle: 'Show as',
   view: 'View',
   savedViews: 'Saved views',
   clear: 'Clear',
@@ -263,6 +265,10 @@ export function FilterBar({
   const directionLabel = filters.direction === 'asc' ? '↑' : '↓';
   const sortValue = `${optionLabel(options.sorts, filters.sort)} ${directionLabel}`;
   const viewValue = optionLabel(options.views, filters.view);
+  // Group By lives in the Filters menu; picking a grouping or style reloads the page.
+  const groupChoices = options.groupBy || [];
+  const showGroup = groupChoices.length > 1;
+  const groupBy = filters.groupBy || 'item';
 
   function emit(intent) {
     if (isDisabled) {
@@ -718,6 +724,11 @@ export function FilterBar({
             palette={menuPalette} onPress={() => toggleMulti('mediaTypes', option.value)} />)}
         </> : null}
         {menu?.key === 'filters' && !panel ? <>
+          {showGroup ? <>
+            <DropdownItem label={copy.group} chevron palette={menuPalette} detail={optionLabel(groupChoices, groupBy)}
+              onPress={() => setMenu(current => ({ ...current, panel: 'groupBy' }))} />
+            <DropdownSeparator palette={menuPalette} />
+          </> : null}
           {(options.mediaTypes || []).length ? <DropdownItem label={copy.mediaType} chevron palette={menuPalette}
             detail={typeSummary(filters, options, copy)}
             onPress={() => setMenu(current => ({ ...current, panel: 'mediaTypes' }))} /> : null}
@@ -745,6 +756,20 @@ export function FilterBar({
             chevron detail={rangeSummary(range, (filters.ranges || {})[range.key])} onPress={() => openRange(range)} />)}
           <DropdownSeparator palette={menuPalette} />
           <DropdownItem label={copy.clearAll} palette={menuPalette} onPress={clearAll} />
+        </> : null}
+        {menu?.key === 'filters' && panel === 'groupBy' ? <>
+          <DropdownBackItem label={copy.group} palette={menuPalette} onPress={goBack} />
+          <DropdownSeparator palette={menuPalette} />
+          {groupChoices.map((option) => <DropdownItem key={option.value} accessibilityRole="radio" selectionGutter
+            label={option.label} checked={groupBy === option.value} palette={menuPalette}
+            onPress={() => { emit({ type: 'groupBy', value: option.value }); setMenu(null); }} />)}
+          {groupBy !== 'item' && (options.groupStyles || []).length ? <>
+            <DropdownSeparator palette={menuPalette} />
+            <DropdownHeading palette={menuPalette}>{copy.groupStyle}</DropdownHeading>
+            {options.groupStyles.map((option) => <DropdownItem key={option.value} accessibilityRole="radio" selectionGutter
+              label={option.label} checked={(filters.groupStyle || 'lanes') === option.value} palette={menuPalette}
+              onPress={() => { emit({ type: 'groupStyle', value: option.value }); setMenu(null); }} />)}
+          </> : null}
         </> : null}
         {menu?.key === 'filters' && panel === 'date' ? <>
           <DropdownBackItem label={copy.date} palette={menuPalette} onPress={goBack} />
