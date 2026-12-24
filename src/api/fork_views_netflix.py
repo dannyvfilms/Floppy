@@ -10,9 +10,7 @@ from rest_framework import views as drf_views
 from rest_framework.response import Response
 
 from app.models import MediaTypes
-from app.providers import services
-from integrations import netflix_triage
-from integrations.imports import netflix
+from integrations import netflix_triage, tasks
 
 
 def _body(request):
@@ -58,24 +56,7 @@ class NetflixSearchView(drf_views.APIView):
             media_type = MediaTypes.TV.value
         if not query:
             return Response({"results": []})
-        try:
-            results = netflix.NetflixResolver(request.user).search_results(
-                query, media_type,
-            )
-        except services.ProviderAPIError:
-            results = []
-        return Response(
-            {
-                "results": [
-                    {
-                        "media_id": result["media_id"],
-                        "title": result["title"],
-                        "year": result.get("year"),
-                    }
-                    for result in results
-                ],
-            },
-        )
+        return Response(netflix_triage.search(request.user, query, media_type))
 
 
 # /api/v1/imports/netflix/preview/
@@ -117,3 +98,40 @@ class NetflixDismissView(drf_views.APIView):
                 ),
             },
         )
+
+
+# /api/v1/imports/netflix/restore/
+class NetflixRestoreView(drf_views.APIView):
+    """Undo a dismissal."""
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request):
+        """Restore ``row_ids``."""
+        return Response(
+            {
+                "restored": netflix_triage.restore(
+                    request.user, _list(_body(request).get("row_ids")),
+                ),
+            },
+        )
+
+
+# /api/v1/imports/netflix/history/
+class NetflixHistoryView(drf_views.APIView):
+    """The latest reviewed plays: what was added, and what was skipped."""
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request):
+        """Return up to 100 plays, newest decision first."""
+        return Response(netflix_triage.history(request.user))
+
+
+# /api/v1/imports/netflix/rematch/
+class NetflixRematchView(drf_views.APIView):
+    """Match every waiting play again, in the background."""
+
+    @extend_schema(request=None, responses={202: OpenApiTypes.OBJECT})
+    def post(self, request):
+        """Queue the matching."""
+        tasks.retry_netflix_pending.delay(user_id=request.user.id)
+        return Response({"queued": True}, status=202)

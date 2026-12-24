@@ -47,6 +47,7 @@ from integrations import (
     gpodder_api,
     koito_api,
     lastfm_api,
+    netflix_labels,
     netflix_triage,
     pending_auth,
     pocketcasts_api,
@@ -1907,24 +1908,12 @@ def netflix_pending(request):
     if request.GET.get("format") == "json":
         if not query:
             return JsonResponse({"results": []})
-        resolver = NetflixResolver(request.user)
-        try:
-            results = resolver.search_results(query, media_type)
-        except services.ProviderAPIError:
-            results = []
         return JsonResponse(
             {
                 "query": query,
                 "mediaType": media_type,
-                "results": [
-                    {
-                        "media_id": result["media_id"],
-                        "title": result["title"],
-                        "year": result.get("year"),
-                    }
-                    for result in results
-                ],
-            }
+                **netflix_triage.search(request.user, query, media_type),
+            },
         )
 
     search = None
@@ -1961,11 +1950,12 @@ def netflix_pending(request):
                 "preview": reverse("netflix_triage_preview"),
                 "apply": reverse("netflix_triage_apply"),
                 "dismiss": reverse("netflix_triage_dismiss"),
+                "restore": reverse("netflix_triage_restore"),
                 "search": reverse("netflix_pending"),
-                "rematch": reverse("netflix_pending_retry"),
-                "history": f"{reverse('netflix_pending')}?show=all",
+                "rematch": reverse("netflix_triage_rematch"),
+                "history": reverse("netflix_triage_history"),
             },
-            "labels": netflix_triage.labels(),
+            "labels": netflix_labels.review_labels(),
         }
 
     return render(
@@ -2021,7 +2011,7 @@ def netflix_pending_resolve(request, row_id):
             else:
                 episode_number = value or None
 
-    item, error = netflix_triage.record_row(
+    item, error, _created = netflix_triage.record_row(
         row, tmdb_id, media_type, season_number, episode_number,
     )
     if error:
@@ -2037,6 +2027,19 @@ def _netflix_json_body(request):
     except ValueError:
         return {}
     return body if isinstance(body, dict) else {}
+
+
+@require_GET
+def netflix_triage_history(request):
+    """List the latest reviewed plays."""
+    return JsonResponse(netflix_triage.history(request.user))
+
+
+@require_POST
+def netflix_triage_rematch(request):
+    """Queue auto-matching over every pending row, for the review component."""
+    tasks.retry_netflix_pending.delay(user_id=request.user.id)
+    return JsonResponse({"queued": True})
 
 
 @require_GET
@@ -2087,6 +2090,19 @@ def netflix_triage_dismiss(request):
     return JsonResponse(
         {
             "dismissed": netflix_triage.dismiss(
+                request.user, row_ids if isinstance(row_ids, list) else [],
+            ),
+        },
+    )
+
+
+@require_POST
+def netflix_triage_restore(request):
+    """Undo a dismissal."""
+    row_ids = _netflix_json_body(request).get("row_ids")
+    return JsonResponse(
+        {
+            "restored": netflix_triage.restore(
                 request.user, row_ids if isinstance(row_ids, list) else [],
             ),
         },

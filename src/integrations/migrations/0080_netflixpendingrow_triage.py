@@ -27,6 +27,7 @@ class Migration(migrations.Migration):
                     ("ambiguous", "Several titles match"),
                     ("no_episode", "No episode in the title"),
                     ("episode_not_found", "Episode not found"),
+                    ("provider", "TMDB unavailable"),
                     ("unknown", "Not matched"),
                 ],
                 default="",
@@ -37,5 +38,14 @@ class Migration(migrations.Migration):
             model_name="netflixpendingrow",
             name="series_key",
             field=models.CharField(blank=True, default="", max_length=300),
+        ),
+        AddFieldIfNotExists(
+            model_name="netflixpendingrow",
+            name="suggestion",
+            field=models.JSONField(
+                blank=True,
+                default=dict,
+                help_text="The likeliest title and episode, for a person to confirm.",
+            ),
         ),
     ]

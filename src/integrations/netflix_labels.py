@@ -1,0 +1,70 @@
+"""The Netflix review page's words, translated for the current request.
+
+``frontend/ui/netflixTriageModel.js`` holds the same keys in English for the
+apps, which have no server-rendered page to read them from.
+"""
+
+from django.utils.translation import gettext
+
+
+def review_labels():
+    """Return every word the review component shows."""
+    return {
+        "loading": gettext("Loading"),
+        "failed": gettext("Something went wrong. Try again."),
+        "retry": gettext("Try again"),
+        "empty": gettext("All caught up"),
+        "emptyDetail": gettext("Every Netflix play has a title."),
+        "more": gettext("More actions"),
+        "close": gettext("Close"),
+        "cancel": gettext("Cancel"),
+        "likely": gettext("Likely matches"),
+        "needs": gettext("Needs your pick"),
+        "addAll": gettext("Add all %(count)s"),
+        "add": gettext("Add %(count)s"),
+        "addNone": gettext("Add"),
+        "adding": gettext("Adding"),
+        "progress": gettext("Adding %(done)s of %(count)s"),
+        "plays": gettext("%(count)s plays"),
+        "onePlay": gettext("1 play"),
+        "fits": gettext("%(fits)s of %(count)s plays"),
+        "choose": gettext("Choose title"),
+        "change": gettext("Change title"),
+        "edit": gettext("Review plays"),
+        "skip": gettext("Skip"),
+        "skipPlay": gettext("Skip this play"),
+        "undo": gettext("Undo"),
+        "added": gettext("Added %(plays)s."),
+        "skipped": gettext("Skipped %(name)s."),
+        "someFailed": gettext("%(plays)s could not be added."),
+        "history": gettext("History"),
+        "historyNote": gettext("Your last 100 decisions."),
+        "historyEmpty": gettext("Nothing decided yet"),
+        "historySkipped": gettext("Skipped"),
+        "restore": gettext("Restore"),
+        "rematch": gettext("Match again"),
+        "rematchQueued": gettext("Matching again. This takes a few minutes."),
+        "match": gettext("Title"),
+        "movie": gettext("Movie"),
+        "tv": gettext("TV show"),
+        "search": gettext("Search titles"),
+        "noResults": gettext("No results. Try a shorter title."),
+        "unavailable": gettext("TMDB is unavailable. Try again."),
+        "toFix": gettext("Needs a look"),
+        "ready": gettext("Ready"),
+        "showMore": gettext("Show more"),
+        "date": gettext("Date"),
+        "season": gettext("Season"),
+        "chooseEpisode": gettext("Choose"),
+        "otherEpisodes": gettext("Other seasons"),
+        "searchEpisodes": gettext("Search episodes"),
+        "order": gettext("Number in watch order"),
+        "leftHelp": gettext("Plays you leave empty stay here."),
+        "reason_ambiguous": gettext("Several titles share this name"),
+        "reason_no_match": gettext("No title found"),
+        "reason_no_episode": gettext("No episode given"),
+        "reason_episode_not_found": gettext("Episode not found"),
+        "reason_provider": gettext("TMDB was unavailable"),
+        "reason_date": gettext("Date needed"),
+        "reason_unknown": gettext("Not matched"),
+    }

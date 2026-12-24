@@ -12,11 +12,9 @@ export function createNetflixActions(request) {
     preview: body => post('preview', body),
     apply: items => post('apply', { items }),
     dismiss: ids => post('dismiss', { row_ids: ids }),
-    search: async (query, mediaType) => {
-      const body = await request(`${BASE}/search/`, { query: { q: query, type: mediaType } });
-      return (body?.results || []).map(result => ({
-        id: String(result.media_id), title: result.title, year: result.year, mediaType,
-      }));
-    },
+    restore: ids => post('restore', { row_ids: ids }),
+    history: () => request(`${BASE}/history/`),
+    rematch: () => post('rematch', {}),
+    search: (query, mediaType) => request(`${BASE}/search/`, { query: { q: query, type: mediaType } }),
   };
 }

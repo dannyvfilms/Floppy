@@ -42,6 +42,12 @@ class NetflixReviewApiTests(TestCase):
 
         self.assertEqual(response.json(), {"dismissed": [self.row.id]})
 
+        undone = self.client.post(
+            reverse("api_netflix_restore"), {"row_ids": [self.row.id]}, format="json",
+        )
+
+        self.assertEqual(undone.json(), {"restored": [self.row.id]})
+
     def test_preview_rejects_unknown_group_and_apply_ignores_junk(self):
         preview = self.client.post(
             reverse("api_netflix_preview"), {"group": "x"}, format="json",

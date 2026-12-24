@@ -1214,6 +1214,21 @@ urlpatterns = [
         name="api_netflix_dismiss",
     ),
     re_path(
+        r"^imports/netflix/restore/?$",
+        fork_views_netflix.NetflixRestoreView.as_view(),
+        name="api_netflix_restore",
+    ),
+    re_path(
+        r"^imports/netflix/history/?$",
+        fork_views_netflix.NetflixHistoryView.as_view(),
+        name="api_netflix_history",
+    ),
+    re_path(
+        r"^imports/netflix/rematch/?$",
+        fork_views_netflix.NetflixRematchView.as_view(),
+        name="api_netflix_rematch",
+    ),
+    re_path(
         r"^imports/(?P<service>[\w-]+)/?$",
         fork_views_integrations.ImportDispatchView.as_view(),
         name="api_import_dispatch",

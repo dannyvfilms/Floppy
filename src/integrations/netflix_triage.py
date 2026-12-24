@@ -11,7 +11,6 @@ from collections import Counter
 from datetime import date, datetime
 
 from django.utils import timezone
-from django.utils.translation import gettext
 
 from app.models import MediaTypes
 from app.providers import services
@@ -21,14 +20,18 @@ from integrations.models import NetflixPendingRow
 # One request records at most this many rows: every play saves rows and fires
 # their signals, so a client sends a large group in slices.
 APPLY_LIMIT = 100
+HISTORY_LIMIT = 100
 SAMPLE_TITLES = 3
 # A colon prefix shared by this many movie-shaped rows is treated as a show
-# that Netflix exported without season or episode labels.
-SHARED_PREFIX_ROWS = 2
+# that Netflix exported without season or episode labels.  Two could as well
+# be two films of one series ("Mission: Impossible").
+SHARED_PREFIX_ROWS = 3
 
-DATE_GROUP = "date"
 SHOW_GROUP = "show"
-TITLES_GROUP = "titles"
+TITLE_GROUP = "title"
+DATE_PROBLEM = "date"
+# More seasons than this are not listed one by one in the episode picker.
+MAX_PICKER_SEASONS = 40
 
 
 def _group_id(kind, key):
@@ -51,13 +54,12 @@ def pending_rows(user):
 
 
 def group_rows(rows):
-    """Bucket pending rows into the groups the review page shows.
+    """Bucket pending rows into the entries the review page shows.
 
-    Returns ``[(summary, rows)]`` with the largest group first.  Rows without
-    a readable date come together, since one fix applies to all of them.
-    Series rows group by series name.  Movie-shaped rows sharing a colon
-    prefix are most likely unlabelled episodes of one show; the rest group by
-    why they were parked.
+    Returns ``[(summary, rows)]`` with the largest first.  Series rows group
+    by series name.  Movie-shaped rows sharing a colon prefix are most likely
+    unlabelled episodes of one show; every other title stands on its own, so
+    one decision is always about one title.
     """
     prefixes = Counter(
         _prefix(row.title).casefold()
@@ -66,40 +68,75 @@ def group_rows(rows):
     )
     buckets = {}
     for row in rows:
-        if row.watched_at is None:
-            kind, key, name = DATE_GROUP, DATE_GROUP, ""
-        elif row.media_type == MediaTypes.TV.value:
-            name = row.series_key or netflix._split_title(row.title)[0]
-            kind, key = SHOW_GROUP, name
+        kind, name = TITLE_GROUP, row.title
+        if row.media_type == MediaTypes.TV.value:
+            kind, name = SHOW_GROUP, row.series_key or netflix._split_title(row.title)[0]
         elif prefixes[_prefix(row.title).casefold()] >= SHARED_PREFIX_ROWS:
-            name = _prefix(row.title)
-            kind, key = SHOW_GROUP, name
-        else:
-            kind, key, name = TITLES_GROUP, row.reason or "unknown", ""
-        buckets.setdefault((kind, key.casefold()), (kind, key, name, []))[3].append(row)
+            kind, name = SHOW_GROUP, _prefix(row.title)
+        buckets.setdefault((kind, name.casefold()), (kind, name, []))[2].append(row)
 
     groups = [
-        (_summary(kind, key, name, members), members)
-        for kind, key, name, members in buckets.values()
+        (_summary(kind, name, members), members)
+        for kind, name, members in buckets.values()
     ]
     groups.sort(key=lambda group: (-group[0]["count"], group[0]["name"].casefold()))
     return groups
 
 
-def _summary(kind, key, name, rows):
+def _suggested_match(rows):
+    """Return the title most of these rows are thought to be, or None."""
+    suggested = {}
+    votes = Counter()
+    for row in rows:
+        if row.suggestion:
+            key = (row.suggestion["mediaType"], row.suggestion["id"])
+            suggested[key] = row.suggestion
+            votes[key] += 1
+    if not votes:
+        return None
+    suggestion = suggested[votes.most_common(1)[0][0]]
+    return {key: suggestion.get(key) for key in ("id", "title", "year", "image", "mediaType")}
+
+
+def _ready_item(row, match):
+    """Return what ``apply_items`` needs to record a suggested row, or None."""
+    suggestion = row.suggestion
+    if (
+        not match
+        or not suggestion
+        or suggestion["id"] != match["id"]
+        or row.watched_at is None
+    ):
+        return None
+    item = {
+        "row_id": row.id,
+        "tmdb_id": _positive_int(suggestion["id"]),
+        "media_type": suggestion["mediaType"],
+    }
+    if suggestion["mediaType"] == MediaTypes.TV.value:
+        if not suggestion.get("episode"):
+            return None
+        item.update(season=suggestion["season"], episode=suggestion["episode"])
+    return item
+
+
+def _summary(kind, name, rows):
     dates = [row.watched_at for row in rows if row.watched_at]
     reasons = Counter(row.reason or "unknown" for row in rows)
-    candidates = next((row.candidates for row in rows if row.candidates), [])
+    match = _suggested_match(rows)
+    ready = [item for item in (_ready_item(row, match) for row in rows) if item]
     return {
-        "id": _group_id(kind, key),
+        "id": _group_id(kind, name),
         "kind": kind,
         "name": name,
         "count": len(rows),
-        "reason": DATE_GROUP if kind == DATE_GROUP else reasons.most_common(1)[0][0],
+        "reason": reasons.most_common(1)[0][0],
         "firstWatched": min(dates).isoformat() if dates else None,
         "lastWatched": max(dates).isoformat() if dates else None,
         "samples": [row.title for row in rows[:SAMPLE_TITLES]],
-        "candidates": candidates if kind == SHOW_GROUP else [],
+        "candidates": next((row.candidates for row in rows if row.candidates), []),
+        "match": match,
+        "ready": ready,
     }
 
 
@@ -111,102 +148,31 @@ def find_group(user, group_id):
     return None
 
 
-def labels():
-    """Return the review page's words, translated for the current request."""
-    return {
-        "title": gettext("Netflix review"),
-        "intro": gettext("Rows from your Netflix history that could not be matched on their own, grouped by show. Fix a group once; rows that match cleanly are recorded together."),
-        "netflixReported": gettext("Netflix reported"),
-        "moreRows": gettext("+ %(count)s more rows"),
-        "filter": gettext("Filter by title"),
-        "loading": gettext("Loading"),
-        "failed": gettext("Something went wrong. Try again."),
-        "retryLoad": gettext("Try again"),
-        "empty": gettext("Nothing to review."),
-        "needLook": gettext("%(count)s rows to review"),
-        "groups": gettext("%(count)s groups"),
-        "rows": gettext("%(count)s rows"),
-        "noShow": gettext("No show chosen"),
-        "unreadableDates": gettext("Unreadable dates"),
-        "unmatchedTitles": gettext("Unmatched titles"),
-        "ambiguousTitles": gettext("Titles with several matches"),
-        "clean": gettext("%(count)s ready"),
-        "look": gettext("%(count)s need a look"),
-        "fits": gettext("fits %(fits)s of %(count)s"),
-        "matchSummary": gettext("%(fits)s of %(count)s rows match this show. Fix or dismiss the rest."),
-        "allMatch": gettext("Every row matches. Record to finish this group."),
-        "chooseShow": gettext("Choose show"),
-        "season": gettext("Season"),
-        "episode": gettext("Episode"),
-        "auto": gettext("From the title"),
-        "showRows": gettext("Show rows"),
-        "hideRows": gettext("Hide rows"),
-        "recordClean": gettext("Record %(count)s ready rows"),
-        "dismissGroup": gettext("Dismiss group"),
-        "confirmDismiss": gettext("Press again to dismiss %(count)s rows"),
-        "dismissRow": gettext("Dismiss row"),
-        "searchRow": gettext("Search TMDB"),
-        "search": gettext("Search"),
-        "searching": gettext("Searching"),
-        "noResults": gettext("No results. Try a shorter title."),
-        "movie": gettext("Movie"),
-        "tv": gettext("TV show"),
-        "selected": gettext("%(count)s selected"),
-        "selectRow": gettext("Select row"),
-        "selectAll": gettext("Select all rows"),
-        "numberInOrder": gettext("Number in watch order"),
-        "fromEpisode": gettext("from episode"),
-        "dismissSelected": gettext("Dismiss selected"),
-        "readyRows": gettext("%(count)s rows are ready to record."),
-        "review": gettext("Review"),
-        "hide": gettext("Hide"),
-        "showMore": gettext("Show more"),
-        "watchedDate": gettext("Watched date (YYYY-MM-DD)"),
-        "recording": gettext("Recording %(done)s of %(count)s"),
-        "recorded": gettext("Recorded %(count)s rows."),
-        "recordErrors": gettext("%(count)s rows could not be recorded."),
-        "dismissedRows": gettext("Dismissed %(count)s rows."),
-        "history": gettext("Recorded and dismissed rows"),
-        "rematch": gettext("Re-run auto-matching"),
-        "reason_ambiguous": gettext("Several TMDB titles share this name. Pick the one you watched."),
-        "reason_no_match": gettext("TMDB search found no title with this name. Search for it, or export your history in English."),
-        "reason_no_episode": gettext("Netflix gave no season or episode. Number the rows in the order you watched them."),
-        "reason_episode_not_found": gettext("The show was found, but not these episodes."),
-        "reason_date": gettext("Netflix wrote a date that could not be read. Set it to record the row."),
-        "reason_unknown": gettext("These rows could not be matched automatically."),
-        "problem_no_show": gettext("No show chosen"),
-        "problem_no_title": gettext("No title chosen"),
-        "problem_no_episode": gettext("Netflix gave no episode"),
-        "problem_episode_not_found": gettext("Episode name not found"),
-        "problem_no_season": gettext("Season unknown"),
-        "problem_missing_episode": gettext("That episode is not in the season"),
-        "problem_date": gettext("Date needed"),
-        "problem_provider": gettext("TMDB is unavailable"),
-    }
-
-
 def overview(user):
-    """Return every group with the counts the page header shows."""
+    """Return every group, each with its likely title and the plays ready to add."""
     groups = [summary for summary, _rows in group_rows(pending_rows(user))]
     return {"groups": groups, "total": sum(group["count"] for group in groups)}
 
 
 def preview_group(user, body):
-    """Run ``preview`` for a request body naming a group and a show.
+    """Run ``preview`` for a request body naming a group and a title.
 
-    Returns None when the group or the show id is not usable.  ``row_ids``
-    narrows the preview to a selection, which is what watch-order numbering
-    counts over.
+    Returns None when the group or the title is not usable.
     """
     found = find_group(user, str(body.get("group") or ""))
     tmdb_id = _positive_int(body.get("tmdb_id"))
     if found is None or tmdb_id is None:
         return None
     summary, rows = found
-    row_ids = body.get("row_ids")
-    if isinstance(row_ids, list):
-        wanted = set(map(_positive_int, row_ids))
-        rows = [row for row in rows if row.id in wanted]
+    if body.get("media_type") == MediaTypes.MOVIE.value:
+        results = [_movie_result(row) for row in rows]
+        return {
+            "rows": results,
+            "fits": sum(result["ok"] for result in results),
+            "episodes": [],
+        }
+    resolver = netflix.NetflixResolver(user)
+    resolver.export_language = netflix.detect_language(row.title for row in rows)
     results = preview(
         user,
         rows,
@@ -214,15 +180,55 @@ def preview_group(user, body):
         str(tmdb_id),
         season=_positive_int(body.get("season")),
         start_episode=_positive_int(body.get("start_episode")),
+        resolver=resolver,
     )
-    try:
-        seasons = sorted(netflix.NetflixResolver(user)._show_seasons(str(tmdb_id)))
-    except services.ProviderAPIError:
-        seasons = []
     return {
         "rows": results,
         "fits": sum(result["ok"] for result in results),
-        "seasons": seasons,
+        "episodes": [] if body.get("count_only") else _episodes(resolver, str(tmdb_id)),
+    }
+
+
+def _movie_result(row):
+    return {
+        "id": row.id,
+        "ok": row.watched_at is not None,
+        "season": None,
+        "episode": None,
+        "episodeName": "",
+        "problem": "" if row.watched_at else DATE_PROBLEM,
+    }
+
+
+def _episodes(resolver, tmdb_id):
+    """List a show's episodes, for picking the one a play was."""
+    episodes = []
+    try:
+        for season_number in sorted(resolver._show_seasons(tmdb_id))[:MAX_PICKER_SEASONS]:
+            metadata = resolver._get_metadata(
+                MediaTypes.SEASON.value, tmdb_id, "", season_number,
+            )
+            episodes += [
+                {
+                    "season": season_number,
+                    "episode": episode["episode_number"],
+                    "name": episode.get("name") or episode.get("title") or "",
+                }
+                for episode in (metadata or {}).get("episodes", [])
+            ]
+    except services.ProviderAPIError:
+        return episodes
+    return episodes
+
+
+def search(user, query, media_type):
+    """Search TMDB for a title, saying so when TMDB did not answer."""
+    try:
+        results = netflix.NetflixResolver(user).search_results(query, media_type)
+    except services.ProviderAPIError:
+        return {"results": [], "unavailable": True}
+    return {
+        "results": [netflix.candidate_payload(result, media_type) for result in results],
     }
 
 
@@ -236,8 +242,9 @@ def row_payload(row):
         "mediaType": row.media_type,
         "seasonNumber": row.season_number,
         "episodeNumber": row.episode_number,
-        "reason": DATE_GROUP if row.watched_at is None else row.reason or "unknown",
+        "reason": DATE_PROBLEM if row.watched_at is None else row.reason or "unknown",
         "candidates": row.candidates or [],
+        "suggestion": row.suggestion or None,
     }
 
 
@@ -258,21 +265,18 @@ def _preview_row(resolver, row, show_name, tmdb_id, season, order_number):
     episode_number = row.episode_number or parsed_episode
     episode_title = netflix._episode_title(row.title, show_name)
 
+    guess = None
     if order_number is not None:
         season_number = season_number or 1
         episode_number = order_number
     elif episode_number is None and episode_title:
-        seasons = resolver._show_seasons(tmdb_id)
-        if season_number in seasons:
-            episode_number = resolver.match_episode_number(
-                tmdb_id, show_name, season_number, episode_title,
-            )
-        else:
-            found = resolver._unique_episode_across(
-                [tmdb_id], netflix._normalize_match(episode_title),
-            )
-            if found:
-                _show, season_number, episode_number = found
+        located = resolver.locate_episode(
+            tmdb_id, show_name, season_number, episode_title,
+        )
+        if located:
+            season_number, episode_number = located
+        elif season_number is not None:
+            guess = resolver.guess_episode(tmdb_id, season_number, episode_title)
 
     result = {
         "id": row.id,
@@ -282,6 +286,9 @@ def _preview_row(resolver, row, show_name, tmdb_id, season, order_number):
         "episodeName": "",
         "problem": "",
     }
+    if guess is not None:
+        # Selected for the person when the row opens, never recorded unseen.
+        result["guess"] = {"season": season_number, "episode": guess}
     if episode_number is None:
         result["problem"] = "episode_not_found" if episode_title else "no_episode"
         return result
@@ -294,19 +301,20 @@ def _preview_row(resolver, row, show_name, tmdb_id, season, order_number):
         return result
     result["episodeName"] = label
     if row.watched_at is None:
-        result["problem"] = DATE_GROUP
+        result["problem"] = DATE_PROBLEM
         return result
     result["ok"] = True
     return result
 
 
-def preview(user, rows, show_name, tmdb_id, season=None, start_episode=None):
+def preview(user, rows, show_name, tmdb_id, season=None, start_episode=None,
+            resolver=None):
     """Match every row against one show.
 
     ``start_episode`` numbers the rows in watch order instead of reading an
     episode from the title, for exports that name only the show.
     """
-    resolver = netflix.NetflixResolver(user)
+    resolver = resolver or netflix.NetflixResolver(user)
     results = []
     for index, row in enumerate(rows):
         order_number = None if start_episode is None else start_episode + index
@@ -330,26 +338,28 @@ def preview(user, rows, show_name, tmdb_id, season=None, start_episode=None):
 
 
 def record_row(row, tmdb_id, media_type, season_number=None, episode_number=None,
-               watched_on=None):
+               watched_on=None, resolver=None):
     """Record the play for one pending row and mark it resolved.
 
-    Returns ``(item, None)`` or ``(None, message)``.  The play belongs to the
-    import run that parked the row, so undoing that run removes it too.
+    Returns ``(item, None, created)`` or ``(None, message, False)``.  The play
+    belongs to the import run that parked the row, so undoing that run removes
+    it too.
     """
     watched_on = row.watched_at or watched_on
     if watched_on is None:
-        return None, "This row has no readable date, so it can't be recorded."
+        return None, "This row has no readable date, so it can't be recorded.", False
     if media_type not in (MediaTypes.MOVIE.value, MediaTypes.TV.value):
-        return None, "Choose a movie or a TV show."
+        return None, "Choose a movie or a TV show.", False
     watched_at = datetime(
         watched_on.year,
         watched_on.month,
         watched_on.day,
         tzinfo=timezone.get_current_timezone(),
     )
-    resolver = netflix.NetflixResolver(row.user, import_run_id=row.import_run_id)
+    resolver = resolver or netflix.NetflixResolver(row.user)
+    resolver.import_run_id = row.import_run_id
     try:
-        item, error, _created = resolver.record_play(
+        item, error, created = resolver.record_play(
             row.title,
             watched_at,
             media_type,
@@ -358,9 +368,9 @@ def record_row(row, tmdb_id, media_type, season_number=None, episode_number=None
             episode_number=episode_number,
         )
     except services.ProviderAPIError:
-        return None, "TMDB is unavailable. Try again."
+        return None, "TMDB is unavailable. Try again.", False
     if error:
-        return None, error
+        return None, error, False
     row.status = NetflixPendingRow.Status.RESOLVED.value
     row.media_type = media_type
     if media_type == MediaTypes.TV.value:
@@ -371,7 +381,7 @@ def record_row(row, tmdb_id, media_type, season_number=None, episode_number=None
     # The watched date stays as parked: a date typed during review is used for
     # the play only, so the one-pending-row constraint is never disturbed.
     row.save()
-    return item, None
+    return item, None, created
 
 
 def _positive_int(value):
@@ -407,6 +417,8 @@ def apply_items(user, items):
         )
     }
     recorded, errors = [], []
+    # One resolver for the slice, so a show's seasons are read once.
+    resolver = netflix.NetflixResolver(user)
     for item in items:
         row = rows.pop(_positive_int(item.get("row_id")), None)
         if row is None:
@@ -415,13 +427,14 @@ def apply_items(user, items):
         if tmdb_id is None:
             errors.append({"id": row.id, "message": "Choose a title to record."})
             continue
-        _item, error = record_row(
+        _item, error, _created = record_row(
             row,
             tmdb_id,
             item.get("media_type"),
             season_number=_positive_int(item.get("season")),
             episode_number=_positive_int(item.get("episode")),
             watched_on=_iso_date(item.get("date") or ""),
+            resolver=resolver,
         )
         if error:
             errors.append({"id": row.id, "message": error})
@@ -444,3 +457,52 @@ def dismiss(user, row_ids):
         resolved_at=timezone.now(),
     )
     return dismissed
+
+
+def restore(user, row_ids):
+    """Put dismissed rows back on the review page.  Returns the ids restored.
+
+    A row whose play was parked again meanwhile stays dismissed, so one play
+    is never listed twice.
+    """
+    ids = [number for number in map(_positive_int, row_ids) if number]
+    restored = []
+    for row in NetflixPendingRow.objects.filter(
+        user=user, id__in=ids, status=NetflixPendingRow.Status.DISMISSED.value,
+    ):
+        if NetflixPendingRow.objects.filter(
+            user=user,
+            title=row.title,
+            watched_at=row.watched_at,
+            status=NetflixPendingRow.Status.PENDING.value,
+        ).exists():
+            continue
+        row.status = NetflixPendingRow.Status.PENDING.value
+        row.resolved_at = None
+        row.save(update_fields=["status", "resolved_at"])
+        restored.append(row.id)
+    return restored
+
+
+def history(user):
+    """List the latest reviewed plays, newest first, with what each became."""
+    rows = (
+        NetflixPendingRow.objects.filter(user=user)
+        .exclude(status=NetflixPendingRow.Status.PENDING.value)
+        .select_related("resolved_item")
+        .order_by("-resolved_at", "-id")[:HISTORY_LIMIT]
+    )
+    return {
+        "rows": [
+            {
+                "id": row.id,
+                "title": row.title,
+                "watchedAt": row.watched_at.isoformat() if row.watched_at else None,
+                "skipped": row.status == NetflixPendingRow.Status.DISMISSED.value,
+                "addedAs": row.resolved_item.title if row.resolved_item else "",
+                "seasonNumber": row.season_number,
+                "episodeNumber": row.episode_number,
+            }
+            for row in rows
+        ],
+    }

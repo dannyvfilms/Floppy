@@ -1916,6 +1916,7 @@ class NetflixPendingRow(models.Model):
         AMBIGUOUS = "ambiguous", "Several titles match"
         NO_EPISODE = "no_episode", "No episode in the title"
         EPISODE_NOT_FOUND = "episode_not_found", "Episode not found"
+        PROVIDER = "provider", "TMDB unavailable"
         UNKNOWN = "unknown", "Not matched"
 
     class MediaType(models.TextChoices):
@@ -1962,6 +1963,11 @@ class NetflixPendingRow(models.Model):
         default="",
     )
     candidates = models.JSONField(blank=True, default=list)
+    suggestion = models.JSONField(
+        blank=True,
+        default=dict,
+        help_text="The likeliest title and episode, for a person to confirm.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
 

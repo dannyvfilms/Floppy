@@ -1,7 +1,6 @@
 import json
 import logging
 from datetime import timedelta
-from itertools import groupby
 
 from billiard.exceptions import SoftTimeLimitExceeded
 from celery import current_task, shared_task
@@ -16,7 +15,7 @@ from app.log_safety import exception_summary
 from app.mixins import disable_fetch_releases
 from app.providers import credentials
 from app.services.watch_state import importing_watch_state
-from integrations import connection_health, import_progress
+from integrations import connection_health, import_progress, netflix_settle
 from integrations.imports import (
     anilist,
     audiobookshelf,
@@ -571,12 +570,13 @@ def import_netflix(file, user_id, mode):
 
 
 @shared_task(name="Retry Netflix auto-matching")
-def retry_netflix_pending(user_id):
+def retry_netflix_pending(user_id, attempt=0):
     """Re-run every parked Netflix row through the current matcher.
 
     Rows that now resolve get their play recorded — stamped with the run
     that parked them, so "undo this import" stays correct — and removed;
-    everything else stays for manual review.
+    everything else stays for manual review.  ``attempt`` counts the runs
+    queued because TMDB was down, so an outage is retried a few times only.
     """
     user = get_user_model().objects.get(id=user_id)
     rows = list(
@@ -586,13 +586,19 @@ def retry_netflix_pending(user_id):
         ).order_by("import_run_id", "id")
     )
     removed = 0
+    outage = False
+    resolver = netflix.NetflixResolver(user)
+    resolver.export_language = netflix.detect_language(row.title for row in rows)
     try:
-        for run_id, group in groupby(rows, key=lambda row: row.import_run_id):
-            resolver = netflix.NetflixResolver(user, import_run_id=run_id)
-            for row in group:
-                if resolver.resolve_pending_row(row):
-                    row.delete()
-                    removed += 1
+        for row in rows:
+            resolver.import_run_id = row.import_run_id
+            if resolver.resolve_pending_row(row):
+                row.delete()
+                removed += 1
+            outage = outage or resolver.outage
+        resolver.outage = False
+        removed += len(netflix_settle.settle(user, resolver))
+        outage = outage or resolver.outage
     except SoftTimeLimitExceeded:
         logger.warning(
             "Netflix retry for %s hit the time limit after removing %d "
@@ -600,6 +606,8 @@ def retry_netflix_pending(user_id):
             user.username,
             removed,
         )
+    if outage:
+        netflix.queue_outage_retry(user, attempt + 1)
     logger.info(
         "Netflix retry for %s: removed %d of %d row(s)",
         user.username,

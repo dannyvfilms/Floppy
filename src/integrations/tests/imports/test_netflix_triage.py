@@ -55,7 +55,7 @@ class GroupingTests(TriageTestCase):
         self.assertEqual(
             [(summary["kind"], summary["name"], summary["count"])
              for summary, _rows in groups],
-            [("show", "The Office", 2), ("titles", "", 1)],
+            [("show", "The Office", 2), ("title", "Dune", 1)],
         )
         self.assertEqual(groups[0][0]["firstWatched"], "2023-04-11")
         self.assertEqual(groups[0][0]["lastWatched"], "2023-04-12")
@@ -63,25 +63,49 @@ class GroupingTests(TriageTestCase):
     def test_unlabelled_colon_titles_sharing_a_prefix_form_a_show(self):
         self.row("Black Lagoon: Eagle Hunting", media_type="movie")
         self.row("Black Lagoon: Chase", day=12, media_type="movie")
-        self.row("Mission: Impossible", day=13, media_type="movie")
+        self.row("Black Lagoon: Ring-Ding Ship", day=13, media_type="movie")
+        self.row("Mission: Impossible - Fallout", day=14, media_type="movie")
+        self.row("Mission: Impossible - Rogue Nation", day=15, media_type="movie")
 
         groups = netflix_triage.group_rows(netflix_triage.pending_rows(self.user))
 
         self.assertEqual(
             [(summary["kind"], summary["name"]) for summary, _rows in groups],
-            [("show", "Black Lagoon"), ("titles", "")],
+            [
+                ("show", "Black Lagoon"),
+                ("title", "Mission: Impossible - Fallout"),
+                ("title", "Mission: Impossible - Rogue Nation"),
+            ],
         )
 
-    def test_unreadable_dates_group_together_whatever_the_title(self):
-        self.row("Dune", day=None, media_type="movie", raw_date="13/31/23")
-        self.row("The Office: Season 3: The Convict", day=None)
+    def test_an_unreadable_date_stays_with_its_title(self):
+        self.row("The Office: Season 3: The Convict", day=None, series_key="The Office")
+        self.row("The Office: Season 3: Gay Witch Hunt", series_key="The Office")
 
         groups = netflix_triage.group_rows(netflix_triage.pending_rows(self.user))
 
         self.assertEqual(
             [(summary["kind"], summary["count"]) for summary, _rows in groups],
-            [("date", 2)],
+            [("show", 2)],
         )
+
+    def test_a_suggestion_lists_only_the_plays_ready_to_add(self):
+        match = {"id": "2316", "title": "The Office", "year": 2005,
+                 "image": "", "mediaType": "tv"}
+        ready = self.row("The Office: Season 3: The Convict", series_key="The Office",
+                         suggestion={**match, "season": 3, "episode": 9})
+        self.row("The Office: Season 3: Extended", day=12, series_key="The Office",
+                 suggestion={**match, "season": None, "episode": None})
+        self.row("The Office: Season 3: Undated", day=None, series_key="The Office",
+                 suggestion={**match, "season": 3, "episode": 10})
+
+        group = netflix_triage.overview(self.user)["groups"][0]
+
+        self.assertEqual(group["match"], match)
+        self.assertEqual(group["ready"], [
+            {"row_id": ready.id, "tmdb_id": 2316, "media_type": "tv",
+             "season": 3, "episode": 9},
+        ])
 
     def test_other_users_and_resolved_rows_are_left_out(self):
         other = get_user_model().objects.create_user(username="other", password="x")
@@ -188,6 +212,18 @@ class ApplyAndDismissTests(TriageTestCase):
         theirs.refresh_from_db()
         self.assertEqual(theirs.status, "pending")
 
+    def test_restore_undoes_a_dismissal_once(self):
+        row = self.row("Mine", media_type="movie")
+        netflix_triage.dismiss(self.user, [row.id])
+        # The same play was parked again by a later import.
+        again = self.row("Mine", media_type="movie")
+
+        self.assertEqual(netflix_triage.restore(self.user, [row.id]), [])
+        again.delete()
+        self.assertEqual(netflix_triage.restore(self.user, [row.id]), [row.id])
+        row.refresh_from_db()
+        self.assertEqual((row.status, row.resolved_at), ("pending", None))
+
 
 class TriageViewTests(TriageTestCase):
     """The JSON endpoints the review page calls."""
@@ -225,8 +261,15 @@ class TriageViewTests(TriageTestCase):
 
         self.assertEqual(response.json(), {"dismissed": [row.id]})
 
+    def test_restore_endpoint(self):
+        row = self.row("Mine", media_type="movie", status="dismissed")
+
+        response = self.post("netflix_triage_restore", {"row_ids": [row.id]})
+
+        self.assertEqual(response.json(), {"restored": [row.id]})
+
     def test_writes_require_post(self):
-        for name in ("netflix_triage_apply", "netflix_triage_dismiss",
+        for name in ("netflix_triage_restore", "netflix_triage_apply", "netflix_triage_dismiss",
                      "netflix_triage_preview"):
             self.assertEqual(self.client.get(reverse(name)).status_code, 405)
 

@@ -176,6 +176,21 @@ urlpatterns = [
         views.netflix_triage_dismiss,
         name="netflix_triage_dismiss",
     ),
+    path(
+        "import/netflix/triage/restore",
+        views.netflix_triage_restore,
+        name="netflix_triage_restore",
+    ),
+    path(
+        "import/netflix/triage/history",
+        views.netflix_triage_history,
+        name="netflix_triage_history",
+    ),
+    path(
+        "import/netflix/triage/rematch",
+        views.netflix_triage_rematch,
+        name="netflix_triage_rematch",
+    ),
     path("import/playnite", views.import_playnite, name="import_playnite"),
     path("import/grouvee", views.import_grouvee, name="import_grouvee"),
     path("import/steam", views.import_steam, name="import_steam"),

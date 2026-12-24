@@ -12,7 +12,7 @@ from django.urls import reverse
 from app.models import TV, Episode, Item, MediaTypes, Movie, Season, Sources, Status
 from app.providers import services
 from integrations import import_progress
-from integrations.imports import netflix
+from integrations.imports import netflix, netflix_export
 from integrations.imports.helpers import MediaImportError
 from integrations.models import ImportRun, NetflixPendingRow
 
@@ -805,21 +805,21 @@ class DateTests(TestCase):
     """Date parsing and per-file layout detection."""
 
     def test_layout_from_day_only_component(self):
-        self.assertEqual(netflix._detect_date_layout(["11/20/26"]), "mdy")
-        self.assertEqual(netflix._detect_date_layout(["31/12/24"]), "dmy")
-        self.assertEqual(netflix._detect_date_layout(["10/7/18"]), "mdy")
+        self.assertEqual(netflix_export._detect_date_layout(["11/20/26"]), "mdy")
+        self.assertEqual(netflix_export._detect_date_layout(["31/12/24"]), "dmy")
+        self.assertEqual(netflix_export._detect_date_layout(["10/7/18"]), "mdy")
 
     def test_parse_us_style(self):
-        parsed = netflix._parse_netflix_date("11/20/26", "mdy")
+        parsed = netflix_export._parse_netflix_date("11/20/26", "mdy")
         self.assertEqual(parsed.date(), date(2026, 11, 20))
 
     def test_parse_german_style(self):
-        parsed = netflix._parse_netflix_date("31/12/24", "dmy")
+        parsed = netflix_export._parse_netflix_date("31/12/24", "dmy")
         self.assertEqual(parsed.date(), date(2024, 12, 31))
 
     def test_unparseable_returns_none(self):
-        self.assertIsNone(netflix._parse_netflix_date("garbage", "mdy"))
-        self.assertIsNone(netflix._parse_netflix_date("13/45/26", "mdy"))
+        self.assertIsNone(netflix_export._parse_netflix_date("garbage", "mdy"))
+        self.assertIsNone(netflix_export._parse_netflix_date("13/45/26", "mdy"))
 
 
 class NetflixImporterTests(TestCase):
@@ -869,7 +869,7 @@ class NetflixImporterTests(TestCase):
                 {
                     "media_id": 111,
                     "title": "Weeds - Kleine Deals unter Nachbarn",
-                    "year": 2019,
+                    "year": 2005,
                 }
             ],
         }
@@ -916,7 +916,7 @@ class NetflixImporterTests(TestCase):
         self, mock_meta, mock_search
     ):
         mock_search.return_value = {
-            "results": [{"media_id": 111, "title": "Weeds", "year": 2019}],
+            "results": [{"media_id": 111, "title": "Weeds", "year": 2005}],
         }
         season_meta = {
             "title": "Season 8",
@@ -1058,7 +1058,7 @@ class NetflixImporterTests(TestCase):
         self, mock_meta, mock_search
     ):
         mock_search.return_value = {
-            "results": [{"media_id": 111, "title": "Weeds", "year": 2019}],
+            "results": [{"media_id": 111, "title": "Weeds", "year": 2005}],
         }
         mock_meta.return_value = {
             "title": "Season 8",
@@ -1292,7 +1292,7 @@ class NetflixImporterTests(TestCase):
                 {
                     "media_id": 111,
                     "title": "Weeds - Kleine Deals unter Nachbarn",
-                    "year": 2019,
+                    "year": 2005,
                 }
             ],
         }
@@ -1342,7 +1342,7 @@ class NetflixImporterTests(TestCase):
                 {
                     "media_id": 111,
                     "title": "Weeds - Kleine Deals unter Nachbarn",
-                    "year": 2019,
+                    "year": 2005,
                 }
             ],
         }
@@ -1410,7 +1410,7 @@ class ImportRunProvenanceTests(TestCase):
         self, mock_meta, mock_search
     ):
         mock_search.return_value = {
-            "results": [{"media_id": 111, "title": "Weeds", "year": 2019}]
+            "results": [{"media_id": 111, "title": "Weeds", "year": 2005}]
         }
         mock_meta.side_effect = [
             {"title": "Weeds", "image": "t.jpg"},
@@ -1504,7 +1504,7 @@ class NetflixPendingViewTests(TestCase):
     def test_search_shows_provider_results(self):
         row = self._row()
         results = [
-            {"media_id": 100 + i, "title": f"Weeds {i}", "year": 2019}
+            {"media_id": 100 + i, "title": f"Weeds {i}", "year": 2005}
             for i in range(10)
         ]
         with patch(
@@ -1529,7 +1529,7 @@ class NetflixPendingViewTests(TestCase):
         with patch(
             "integrations.imports.trakt.services.search",
             return_value={
-                "results": [{"media_id": 111, "title": "Weeds", "year": 2019}]
+                "results": [{"media_id": 111, "title": "Weeds", "year": 2005}]
             },
         ):
             response = self.client.get(
@@ -1540,7 +1540,8 @@ class NetflixPendingViewTests(TestCase):
         payload = response.json()
         self.assertEqual(
             payload["results"],
-            [{"media_id": 111, "title": "Weeds", "year": 2019}],
+            [{"id": "111", "title": "Weeds", "year": 2005, "image": "",
+              "mediaType": "tv"}],
         )
         self.assertEqual(payload["mediaType"], "tv")
 

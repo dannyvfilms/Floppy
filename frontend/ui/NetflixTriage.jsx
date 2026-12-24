@@ -1,487 +1,430 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import { Icon } from './Icon';
-import { actionIcons } from './actionIcons';
+import { StyleSheet, Text, View } from 'react-native';
+import { ArtworkImage } from './ArtworkImage';
+import { Button } from './Button';
+import { CardRow } from './CardRow';
 import {
-  DEFAULT_LABELS, fill, filterGroups, groupName, isDate, pad, recordItem, rowState, showTitle, slices,
+  DisclosureRow, GroupHeading, GroupNote, GroupedRow, GroupedSelectRow, RowGroup, RowMenu,
+} from './GroupedRows';
+import { Icon } from './Icon';
+import { IconButton } from './IconButton';
+import { RatingSheet } from './RatingSheet';
+import { Spinner } from './Spinner';
+import { TextField } from './TextField';
+import { Title } from './Title';
+import { TrackDateRow } from './TrackDateRow';
+import { actionIcons } from './actionIcons';
+import { textRoles } from './textRoles';
+import {
+  DEFAULT_LABELS, countable, dateSpan, episodeChoices, fill, formatDay, playName, playState, playsText,
+  recordItem, showTitle, slices, splitGroups,
 } from './netflixTriageModel';
 
-// The Netflix review: parked rows grouped by show, one decision per group, and
-// only the rows that still fail left to look at. Cards follow the media-details
-// episode card (a panel on the left, circle actions on the right); the panel
-// shows what Netflix reported because an unmatched row has no artwork.
+// The Netflix review: what the import could not settle on its own. One entry is
+// one title, never one play. Entries Floppy has a good guess for sit on top and
+// are added together; the rest open a sheet that asks one thing.
 // Props only: the web island and the native screen supply the transport.
 //
 // transport: { load(), loadGroup(id), preview(body), search(query, mediaType),
-//              apply(items), dismiss(ids) }
+//              apply(items), dismiss(ids), restore(ids), history(), rematch() }
 
-const GROUP_PAGE = 20;
-const ROW_PAGE = 50;
-const FITS_FOR = 4;
-const FILLS = { go: '#059669', no: '#dc2626', plain: '#475569' };
+const TWO_COLUMNS_FROM = 600;
+const PLAY_PAGE = 30;
+const COUNTED_CHOICES = 4;
 
-function Circle({ label, onPress, tone = 'plain', icon, text, badge, disabled, palette }) {
-  const fillColor = tone === 'primary' ? palette.accentStrong : FILLS[tone];
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: Boolean(disabled) }}
-    disabled={disabled} onPress={onPress} style={[styles.circle, { backgroundColor: fillColor, opacity: disabled ? 0.4 : 1 }]}>
-    {icon ? <Icon spec={icon} size={16} color="#ffffff" /> : <Text style={styles.circleText}>{text}</Text>}
-    {badge ? <View style={[styles.badge, { backgroundColor: palette.text }]}>
-      <Text style={[styles.badgeText, { color: palette.surface }]}>{badge}</Text>
-    </View> : null}
-  </Pressable>;
+function Poster({ image, title, palette }) {
+  return <ArtworkImage src={image} title={title} palette={{ ...palette, placeholder: palette.surfaceStrong }} style={styles.poster} />;
 }
 
-function Menu({ options, onPick, palette }) {
-  return <View style={[styles.menu, { backgroundColor: palette.surfaceStrong, borderColor: palette.border }]}>
-    {options.map(option => <Pressable key={String(option.value)} accessibilityRole="button" onPress={() => onPick(option.value)}
-      style={styles.menuItem}><Text style={[styles.small, { color: palette.text }]}>{option.label}</Text></Pressable>)}
+function Meta({ children, palette, tone, lines = 1 }) {
+  return <Text numberOfLines={lines} style={[textRoles.secondary, { color: tone ? palette[tone] : palette.textMuted }]}>{children}</Text>;
+}
+
+function TitleEntry({ group, onOpen, onAdd, onSkip, labels, palette }) {
+  const { match, ready, count } = group;
+  const title = match ? showTitle(match) : group.name;
+  const plays = ready.length && ready.length < count
+    ? fill(labels.fits, { fits: ready.length, count }) : playsText(count, labels);
+  const renamed = match && match.title.toLowerCase() !== group.name.toLowerCase();
+  const actions = [
+    ready.length ? { label: fill(labels.add, { count: ready.length }), onPress: onAdd } : null,
+    { label: match ? labels.edit : labels.choose, onPress: () => onOpen() },
+    match ? { label: labels.change, onPress: () => onOpen(true) } : null,
+    { label: labels.skip, onPress: onSkip },
+  ].filter(Boolean);
+  return <View style={styles.entry}>
+    <View style={styles.grow}>
+      <CardRow flush accessibilityRole="button" accessibilityLabel={`${title}, ${plays}`} onPress={() => onOpen()}
+        leading={<Poster image={match?.image} title={title} palette={palette} />}>
+        <Text numberOfLines={2} style={[textRoles.cardTitle, { color: palette.text }]}>{title}</Text>
+        <Meta palette={palette}>{[plays, dateSpan(group)].filter(Boolean).join(' · ')}</Meta>
+        {ready.length ? renamed ? <Meta palette={palette}>{`Netflix: ${group.name}`}</Meta> : null
+          : <Meta palette={palette} tone="warning">{labels[`reason_${group.reason}`] || labels.reason_unknown}</Meta>}
+      </CardRow>
+    </View>
+    <RowMenu actions={actions} label={`${labels.more}: ${title}`} closeLabel={labels.close} palette={palette} />
   </View>;
 }
 
-// A TMDB search with its results, used to choose a group's show or one row's title.
-function Picker({ initialQuery, initialType, typeToggle, seed, fits, onSearch, onPick, labels, palette }) {
-  const [query, setQuery] = useState(initialQuery);
-  const [mediaType, setMediaType] = useState(initialType);
-  const [results, setResults] = useState(seed.length ? seed : null);
-  const [busy, setBusy] = useState(false);
-  const [counts, setCounts] = useState({});
+function Section({ title, accessory, columns, children, palette }) {
+  return <View style={styles.section}>
+    <View style={styles.sectionHead}>
+      <View style={styles.grow}><Title color={palette.text} style={textRoles.sectionTitle}>{title}</Title></View>
+      {accessory}
+    </View>
+    <View style={styles.grid}>
+      {React.Children.map(children, child => <View style={columns > 1 ? styles.half : styles.full}>{child}</View>)}
+    </View>
+  </View>;
+}
 
-  const run = useCallback(async (text, type) => {
+// One title to choose: its poster, kind, year and how many of the plays it explains.
+function Choice({ show, selected, note, onPress, labels, palette }) {
+  const kind = show.mediaType === 'movie' ? labels.movie : labels.tv;
+  return <CardRow flush accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress}
+    accessibilityLabel={[showTitle(show), kind, note].filter(Boolean).join(', ')}
+    leading={<Poster image={show.image} title={show.title} palette={palette} />}
+    trailing={selected ? <Icon spec={actionIcons.check} size={20} color={palette.accent} /> : null}>
+    <Text numberOfLines={2} style={[textRoles.cardTitle, { color: palette.text }]}>{show.title}</Text>
+    <Meta palette={palette}>{[kind, show.year, note].filter(Boolean).join(' · ')}</Meta>
+  </CardRow>;
+}
+
+function TitlePicker({ group, choice, onPick, transport, labels, palette }) {
+  const [query, setQuery] = useState(group.name);
+  const [results, setResults] = useState(group.candidates || []);
+  const [state, setState] = useState('idle');
+  const [fits, setFits] = useState({});
+
+  const search = useCallback(async text => {
     if (!text.trim()) return;
-    setBusy(true);
+    setState('busy');
     try {
-      setResults(await onSearch(text.trim(), type));
+      const kinds = group.kind === 'show' ? ['tv', 'movie'] : ['movie', 'tv'];
+      const found = await Promise.all(kinds.map(kind => transport.search(text.trim(), kind)));
+      setResults(found.flatMap(answer => answer.results || []));
+      setState(found.every(answer => answer.unavailable) ? 'unavailable' : 'done');
     } catch {
-      setResults([]);
-    } finally {
-      setBusy(false);
+      setState('unavailable');
     }
-  }, [onSearch]);
+  }, [group.kind, transport]);
 
-  useEffect(() => { if (!seed.length) run(initialQuery, initialType); }, []);
+  useEffect(() => { if (!results.length) search(query); }, []);
 
+  // How many of the plays each show explains is what tells same-name shows apart.
   useEffect(() => {
     let live = true;
     (async () => {
-      for (const show of (fits && results ? results.slice(0, FITS_FOR) : [])) {
+      const shows = group.kind === 'show' ? results.filter(show => show.mediaType === 'tv').slice(0, COUNTED_CHOICES) : [];
+      for (const show of shows.length > 1 ? shows : []) {
         try {
-          const count = await fits(show);
-          if (live) setCounts(current => ({ ...current, [show.id]: count }));
-        } catch { /* the count is a hint; picking still previews */ }
+          const answer = await transport.preview({ group: group.id, tmdb_id: Number(show.id), media_type: 'tv', count_only: true });
+          if (!live) return;
+          setFits(current => ({ ...current, [show.id]: answer.fits }));
+        } catch { return; /* the count is a hint; every title can still be chosen */ }
       }
     })();
     return () => { live = false; };
   }, [results]);
 
-  const input = { color: palette.text, borderColor: palette.border, backgroundColor: palette.surface };
-  return <View style={[styles.picker, { borderColor: palette.border, backgroundColor: palette.surfaceStrong }]}>
-    <View style={styles.pickerBar}>
-      <TextInput value={query} onChangeText={setQuery} onSubmitEditing={() => run(query, mediaType)}
-        accessibilityLabel={labels.searchRow} style={[styles.input, styles.grow, input]} />
-      {typeToggle ? <Pressable accessibilityRole="button" onPress={() => {
-        const next = mediaType === 'movie' ? 'tv' : 'movie';
-        setMediaType(next);
-        run(query, next);
-      }} style={[styles.button, { borderColor: palette.border }]}>
-        <Text style={[styles.small, { color: palette.text }]}>{mediaType === 'movie' ? labels.movie : labels.tv}</Text>
-      </Pressable> : null}
-      <Pressable accessibilityRole="button" onPress={() => run(query, mediaType)}
-        style={[styles.button, { borderColor: palette.border }]}>
-        <Text style={[styles.small, { color: palette.text }]}>{busy ? labels.searching : labels.search}</Text>
-      </Pressable>
-    </View>
-    {results && !results.length ? <Text style={[styles.small, styles.pad, { color: palette.textMuted }]}>{labels.noResults}</Text> : null}
-    {(results || []).map(show => <Pressable key={`${show.mediaType}-${show.id}`} accessibilityRole="button"
-      onPress={() => onPick(show)} style={[styles.result, { borderTopColor: palette.border }]}>
-      <Text style={[styles.small, styles.grow, { color: palette.text }]}>{showTitle(show)}</Text>
-      {counts[show.id] ? <Text style={[styles.small, { color: counts[show.id].fits ? palette.success : palette.danger }]}>
-        {fill(labels.fits, counts[show.id])}
-      </Text> : null}
-    </Pressable>)}
+  return <View style={styles.picker}>
+    <TextField label={labels.search} value={query} palette={palette} onChange={event => setQuery(event.target.value)}
+      onSubmitEditing={() => search(query)}
+      trailing={<IconButton icon={actionIcons.search} label={labels.search} busy={state === 'busy'} shape="square"
+        palette={{ ...palette, surface: 'transparent', surfaceHover: palette.surfaceMuted }} onPress={() => search(query)} />} />
+    {state === 'unavailable' ? <GroupNote tone="danger" palette={palette}>{labels.unavailable}</GroupNote> : null}
+    {state === 'done' && !results.length ? <GroupNote tone="muted" palette={palette}>{labels.noResults}</GroupNote> : null}
+    {results.map(show => <Choice key={`${show.mediaType}-${show.id}`} show={show} labels={labels} palette={palette}
+      selected={choice?.id === show.id && choice?.mediaType === show.mediaType}
+      note={fits[show.id] === undefined || show.mediaType !== 'tv' ? '' : fill(labels.fits, { fits: fits[show.id], count: group.count })}
+      onPress={() => onPick(show)} />)}
   </View>;
 }
 
-function Row({ row, group, state, seasons, selected, edit, onSelect, onEdit, onDismiss, transport, labels, palette, wide }) {
-  const [menu, setMenu] = useState(false);
-  const [searching, setSearching] = useState(false);
-  const [dateText, setDateText] = useState('');
-  const muted = { color: palette.textMuted };
-  const matched = state.show ? `${showTitle(state.show)}${state.mediaType === 'tv' && state.episode != null && state.season != null
-    ? ` · S${pad(state.season)}E${pad(state.episode)}${state.episodeName ? ` · ${state.episodeName}` : ''}` : ''}` : '';
-  return <View style={[styles.rowBlock, { borderTopColor: palette.border }]}>
-    <View style={[styles.row, wide ? null : styles.rowNarrow]}>
-      <Pressable accessibilityRole="checkbox" accessibilityLabel={`${labels.selectRow}: ${row.title}`}
-        accessibilityState={{ checked: selected }} onPress={onSelect}
-        style={[styles.check, { borderColor: palette.border, backgroundColor: selected ? palette.accentStrong : 'transparent' }]}>
-        {selected ? <Icon spec={actionIcons.check} size={12} color="#ffffff" /> : null}
-      </Pressable>
-      <Text style={[styles.raw, wide ? styles.colReported : styles.grow, muted]}>{row.title}</Text>
-      <View style={wide ? styles.colMatched : styles.full}>
-        {matched ? <Text style={[styles.small, { color: palette.text }]}>{matched}</Text> : null}
-        {state.problem ? <Text style={[styles.small, { color: palette.danger }]}>! {labels[`problem_${state.problem}`]}</Text> : null}
-      </View>
-      <View style={wide ? styles.colDate : styles.full}>
-        {row.watchedAt ? <Text style={[styles.small, { color: palette.text }]}>{row.watchedAt}</Text>
-          : <TextInput value={dateText} placeholder={row.rawDate} placeholderTextColor={palette.textMuted}
-            accessibilityLabel={`${labels.watchedDate}: ${row.title}`}
-            onChangeText={text => { setDateText(text); onEdit({ date: isDate(text) ? text : undefined }); }}
-            style={[styles.input, { color: palette.text, borderColor: palette.danger, backgroundColor: palette.surface }]} />}
-      </View>
-      <View style={styles.rowActions}>
-        {state.mediaType === 'tv' ? <>
-          <Circle label={`${labels.season}: ${row.title}`} text={state.season != null ? `S${pad(state.season)}` : 'S–'}
-            onPress={() => setMenu(open => !open)} palette={palette} />
-          <TextInput value={edit.episode != null ? String(edit.episode) : state.episode != null ? String(state.episode) : ''}
-            placeholder="E" placeholderTextColor="rgba(255, 255, 255, 0.7)" keyboardType="number-pad"
-            accessibilityLabel={`${labels.episode}: ${row.title}`}
-            onChangeText={text => onEdit({ episode: Number.parseInt(text, 10) || undefined })}
-            style={[styles.episodeInput, { color: palette.text, backgroundColor: FILLS.plain }]} />
-        </> : null}
-        <Circle label={`${labels.searchRow}: ${row.title}`} icon={actionIcons.search} tone={state.show ? 'plain' : 'primary'}
-          onPress={() => setSearching(open => !open)} palette={palette} />
-        <Circle label={`${labels.dismissRow}: ${row.title}`} icon={actionIcons.x} tone="no" onPress={onDismiss} palette={palette} />
-      </View>
-    </View>
-    {menu ? <Menu palette={palette} onPick={season => { setMenu(false); onEdit({ season: season ?? undefined }); }}
-      options={[{ value: null, label: labels.auto }, ...seasons.map(season => ({ value: season, label: `${labels.season} ${season}` }))]} /> : null}
-    {searching ? <Picker initialQuery={group.kind === 'show' ? group.name : row.title}
-      initialType={row.candidates[0]?.mediaType || row.mediaType} typeToggle
-      seed={group.kind === 'show' ? [] : row.candidates} onSearch={transport.search} labels={labels} palette={palette}
-      onPick={pick => { setSearching(false); onEdit({ pick }); }} /> : null}
+function PlayRow({ row, group, alone, choice, state, result, episodes, edit, onEdit, dateOpen, onDateOpen, renderPicker, labels, palette }) {
+  const name = playName(row.title, group.name);
+  const day = formatDay(row.watchedAt);
+  const choices = choice.mediaType === 'tv' ? episodeChoices(episodes, state.season ?? result?.season, labels) : null;
+  const picked = choices && [...choices.options, ...choices.customOptions].find(option => option.value === state.value);
+  // A film has no episode to pick, so its date is the whole question.
+  const dateLabel = choices || alone ? labels.date : name;
+  return <View>
+    {choices ? <GroupedSelectRow label={name} detail={day} value={state.value} palette={palette} renderPicker={renderPicker}
+      placeholder={labels.chooseEpisode} displayValue={picked?.displayLabel} popover
+      options={renderPicker && !state.value ? [{ value: '', label: labels.chooseEpisode }, ...choices.options] : choices.options}
+      customOptions={choices.customOptions} customLabel={labels.otherEpisodes} searchPlaceholder={labels.searchEpisodes}
+      onChange={event => onEdit({ episode: event.target.value })} /> : null}
+    {!row.watchedAt && !state.skip ? <TrackDateRow label={dateLabel} value={edit.date || ''} trackTime={false} palette={palette}
+      mode={dateOpen ? 'date' : null} onModeChange={onDateOpen}
+      onChange={value => onEdit({ date: value.slice(0, 10) })} /> : null}
   </View>;
 }
 
-function Group({ group, transport, onChanged, onNotice, labels, palette, wide }) {
-  const [open, setOpen] = useState(false);
-  const [picking, setPicking] = useState(false);
-  const [seasonMenu, setSeasonMenu] = useState(false);
+function PlaysSheet({ group, startSearching, onClose, onDone, transport, renderSheet, renderPicker, labels, palette }) {
   const [rows, setRows] = useState(null);
-  const [choice, setChoice] = useState(null);
-  const [matches, setMatches] = useState({});
-  const [seasons, setSeasons] = useState([]);
-  const [season, setSeason] = useState(null);
+  const [choice, setChoice] = useState(group.match);
+  const [preview, setPreview] = useState(null);
   const [edits, setEdits] = useState({});
-  const [selected, setSelected] = useState({});
-  const [showReady, setShowReady] = useState(false);
-  const [limit, setLimit] = useState(ROW_PAGE);
-  const [start, setStart] = useState('1');
-  const [busy, setBusy] = useState('');
-  const [note, setNote] = useState('');
-  const [armed, setArmed] = useState(false);
-
-  const loadRows = useCallback(async () => {
-    if (rows) return rows;
-    const loaded = (await transport.loadGroup(group.id)).rows;
-    setRows(loaded);
-    return loaded;
-  }, [rows, group.id, transport]);
-
-  const guarded = async work => {
-    setNote('');
-    try {
-      await work();
-    } catch (error) {
-      setNote(error?.message || labels.failed);
-    } finally {
-      setBusy('');
-    }
-  };
-
-  const preview = async (show, extra = {}) => {
-    const result = await transport.preview({ group: group.id, tmdb_id: Number(show.id), ...extra });
-    setSeasons(result.seasons || []);
-    const found = Object.fromEntries(result.rows.map(match => [match.id, match]));
-    setMatches(current => (extra.row_ids ? { ...current, ...found } : found));
-    return result;
-  };
-
-  const choose = show => guarded(async () => {
-    setPicking(false);
-    setBusy(labels.loading);
-    await loadRows();
-    setChoice(show);
-    setSeason(null);
-    setEdits({});
-    await preview(show);
-    setOpen(true);
-  });
-
-  const states = (rows || []).map(row => ({ row, state: rowState(row, group, choice, matches[row.id], edits[row.id]) }));
-  const ready = states.filter(entry => entry.state.ok);
-  const failing = states.filter(entry => !entry.state.ok);
-  const count = rows ? rows.length : group.count;
-  const chosen = states.filter(entry => selected[entry.row.id]).map(entry => entry.row.id);
-
-  const toggle = () => guarded(async () => {
-    if (!open) await loadRows();
-    setOpen(value => !value);
-  });
-
-  const forget = ids => {
-    const gone = new Set(ids);
-    const left = (rows || []).filter(row => !gone.has(row.id));
-    setRows(left);
-    setSelected({});
-    onChanged(group.id, rows ? left.length : 0, ids.length);
-  };
-
-  const record = () => guarded(async () => {
-    const items = ready.map(({ row, state }) => recordItem(row, state));
-    const recorded = [];
-    let errors = 0;
-    for (const slice of slices(items)) {
-      setBusy(fill(labels.recording, { done: recorded.length + errors, count: items.length }));
-      const result = await transport.apply(slice);
-      recorded.push(...result.recorded);
-      errors += result.errors.length;
-    }
-    const message = [fill(labels.recorded, { count: recorded.length }),
-      errors ? fill(labels.recordErrors, { count: errors }) : ''].filter(Boolean).join(' ');
-    onNotice(message);
-    forget(recorded);
-  });
-
-  const dismiss = ids => guarded(async () => {
-    const dismissed = (await transport.dismiss(ids)).dismissed;
-    onNotice(fill(labels.dismissedRows, { count: dismissed.length }));
-    forget(dismissed);
-  });
-
-  const dismissAll = () => {
-    if (!armed) {
-      setArmed(true);
-      return;
-    }
-    setArmed(false);
-    guarded(async () => {
-      const ids = (await loadRows()).map(row => row.id);
-      const dismissed = [];
-      for (const slice of slices(ids)) dismissed.push(...(await transport.dismiss(slice)).dismissed);
-      setRows(ids.filter(id => !dismissed.includes(id)).map(id => ({ id })));
-      onNotice(fill(labels.dismissedRows, { count: dismissed.length }));
-      onChanged(group.id, ids.length - dismissed.length, dismissed.length);
-    });
-  };
-
-  const number = () => guarded(async () => {
-    setBusy(labels.loading);
-    await preview(choice, { row_ids: chosen, start_episode: Number.parseInt(start, 10) || 1, season: season || 1 });
-    setEdits(current => Object.fromEntries(Object.entries(current)
-      .map(([id, edit]) => [id, chosen.includes(Number(id)) ? { date: edit.date } : edit])));
-  });
-
-  const pickSeason = value => {
-    setSeasonMenu(false);
-    setSeason(value);
-    guarded(async () => {
-      setEdits({});
-      await preview(choice, value ? { season: value } : {});
-    });
-  };
-
-  const name = groupName(group, labels);
-  const title = group.kind === 'show' ? (choice ? showTitle(choice) : labels.noShow) : name;
-  // Once rows are loaded the dates follow what is still in the group.
-  const dates = rows ? rows.map(row => row.watchedAt).filter(Boolean).sort() : [group.firstWatched, group.lastWatched].filter(Boolean);
-  const first = dates[0];
-  const last = dates[dates.length - 1];
-  const meta = [fill(labels.rows, { count }), first && first !== last ? `${first} – ${last}` : first].filter(Boolean).join(' · ');
-  const why = choice
-    ? (failing.length ? fill(labels.matchSummary, { fits: ready.length, count: states.length }) : labels.allMatch)
-    : labels[`reason_${group.reason}`] || labels.reason_unknown;
-  const muted = { color: palette.textMuted };
-  const visible = [...failing, ...(showReady ? ready : [])];
-
-  return <View style={styles.group}>
-    <View style={[styles.card, wide ? styles.cardWide : null, { backgroundColor: palette.surface }]}>
-      <View style={[styles.panel, wide ? styles.panelWide : null, { backgroundColor: palette.surfaceStrong }]}>
-        <Text style={[styles.eyebrow, muted]}>{labels.netflixReported}</Text>
-        <Text style={[styles.panelName, { color: palette.text }]}>{name}</Text>
-        {group.samples.map((sample, index) => <Text key={index} numberOfLines={2} style={[styles.raw, muted]}>{sample}</Text>)}
-        {group.count > group.samples.length ? <Text style={[styles.small, muted]}>
-          {fill(labels.moreRows, { count: group.count - group.samples.length })}
-        </Text> : null}
-      </View>
-      <View style={styles.body}>
-        <Text accessibilityRole="header" style={[styles.cardTitle, { color: palette.text }]}>{title}</Text>
-        <Text style={[styles.meta, muted]}>{meta}</Text>
-        <Text style={[styles.overview, muted]}>{why}</Text>
-        <View style={styles.foot}>
-          <View style={styles.footText}>
-            {rows ? <Text style={[styles.small, muted]}>
-              {fill(labels.clean, { count: ready.length })} · {fill(labels.look, { count: failing.length })}
-            </Text> : null}
-            {busy || note || armed ? <Text accessibilityLiveRegion="polite" style={[styles.small, { color: armed ? palette.danger : palette.text }]}>
-              {armed ? fill(labels.confirmDismiss, { count }) : busy || note}
-            </Text> : null}
-          </View>
-          <View style={styles.actions}>
-            {group.kind === 'show' ? <Circle label={`${labels.chooseShow}: ${name}`} icon={actionIcons.search}
-              tone={choice ? 'plain' : 'primary'} onPress={() => setPicking(value => !value)} palette={palette} /> : null}
-            {choice && choice.mediaType !== 'movie' ? <Circle label={`${labels.season}: ${name}`} text={season ? `S${pad(season)}` : 'S–'}
-              onPress={() => setSeasonMenu(value => !value)} palette={palette} /> : null}
-            <Circle label={`${open ? labels.hideRows : labels.showRows}: ${name}`}
-              icon={open ? actionIcons.chevronUp : actionIcons.chevronDown} onPress={toggle} palette={palette} />
-            <Circle label={fill(labels.recordClean, { count: ready.length })} icon={actionIcons.check} tone="go"
-              badge={ready.length || null} disabled={!ready.length || Boolean(busy)} onPress={record} palette={palette} />
-            <Circle label={`${labels.dismissGroup}: ${name}`} icon={actionIcons.x} tone="no"
-              disabled={Boolean(busy)} onPress={dismissAll} palette={palette} />
-          </View>
-        </View>
-        {seasonMenu ? <Menu palette={palette} onPick={pickSeason}
-          options={[{ value: null, label: labels.auto }, ...seasons.map(value => ({ value, label: `${labels.season} ${value}` }))]} /> : null}
-        {picking ? <Picker initialQuery={group.name} initialType="tv"
-          seed={group.candidates.filter(candidate => candidate.mediaType === 'tv')}
-          onSearch={transport.search} onPick={choose} labels={labels} palette={palette}
-          fits={async show => {
-            const result = await transport.preview({ group: group.id, tmdb_id: Number(show.id) });
-            return { fits: result.fits, count: result.rows.length };
-          }} /> : null}
-      </View>
-    </View>
-    {open && rows ? <View style={[styles.detail, { backgroundColor: palette.surface }]}>
-      <View style={styles.tools}>
-        <Pressable accessibilityRole="checkbox" accessibilityLabel={labels.selectAll}
-          accessibilityState={{ checked: chosen.length > 0 && chosen.length === states.length }}
-          onPress={() => setSelected(chosen.length === states.length ? {}
-            : Object.fromEntries(states.map(entry => [entry.row.id, true])))}
-          style={[styles.button, { borderColor: palette.border }]}>
-          <Text style={[styles.small, { color: palette.text }]}>{fill(labels.selected, { count: chosen.length })}</Text>
-        </Pressable>
-        {choice && choice.mediaType !== 'movie' ? <>
-          <Pressable accessibilityRole="button" disabled={!chosen.length} onPress={number}
-            style={[styles.button, { borderColor: palette.border, opacity: chosen.length ? 1 : 0.4 }]}>
-            <Text style={[styles.small, { color: palette.text }]}>{labels.numberInOrder}</Text>
-          </Pressable>
-          <Text style={[styles.small, muted]}>{labels.fromEpisode}</Text>
-          <TextInput value={start} onChangeText={setStart} keyboardType="number-pad" accessibilityLabel={labels.fromEpisode}
-            style={[styles.input, styles.startInput, { color: palette.text, borderColor: palette.border }]} />
-        </> : null}
-        <Pressable accessibilityRole="button" disabled={!chosen.length} onPress={() => dismiss(chosen)}
-          style={[styles.button, { borderColor: 'transparent', opacity: chosen.length ? 1 : 0.4 }]}>
-          <Text style={[styles.small, { color: palette.danger }]}>{labels.dismissSelected}</Text>
-        </Pressable>
-      </View>
-      {visible.slice(0, limit).map(({ row, state }) => <Row key={row.id} row={row} group={group} state={state} seasons={seasons}
-        selected={Boolean(selected[row.id])} edit={edits[row.id] || {}} wide={wide}
-        onSelect={() => setSelected(current => ({ ...current, [row.id]: !current[row.id] }))}
-        onEdit={change => setEdits(current => ({ ...current, [row.id]: { ...current[row.id], ...change } }))}
-        onDismiss={() => dismiss([row.id])} transport={transport} labels={labels} palette={palette} />)}
-      {visible.length > limit ? <Pressable accessibilityRole="button" onPress={() => setLimit(limit + ROW_PAGE)} style={styles.pad}>
-        <Text style={[styles.small, { color: palette.link }]}>{labels.showMore}</Text>
-      </Pressable> : null}
-      {ready.length ? <View style={[styles.readyRow, { borderTopColor: palette.border }]}>
-        <Text style={[styles.small, muted]}>{fill(labels.readyRows, { count: ready.length })}</Text>
-        <Pressable accessibilityRole="button" onPress={() => setShowReady(value => !value)}>
-          <Text style={[styles.small, { color: palette.link }]}>{showReady ? labels.hide : labels.review}</Text>
-        </Pressable>
-      </View> : null}
-    </View> : null}
-  </View>;
-}
-
-export function NetflixTriage({ transport, labels, palette, onOpenHistory, onRematch }) {
-  const copy = { ...DEFAULT_LABELS, ...(labels || {}) };
-  const { width } = useWindowDimensions();
-  const wide = width >= 768;
-  const [model, setModel] = useState(null);
+  const [searching, setSearching] = useState(startSearching || !group.match);
+  const [readyOpen, setReadyOpen] = useState(false);
+  const [shown, setShown] = useState(PLAY_PAGE);
+  const [openDate, setOpenDate] = useState(null);
+  const [numbered, setNumbered] = useState(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [filter, setFilter] = useState('');
-  const [notice, setNotice] = useState('');
-  const [limit, setLimit] = useState(GROUP_PAGE);
 
-  const load = useCallback(async () => {
+  const pick = useCallback(async (show, options = {}) => {
+    setChoice(show);
+    setSearching(false);
+    setEdits({});
+    setError('');
+    setNumbered(options.start_episode ? options.season : null);
+    setPreview(null);
+    try {
+      setPreview(await transport.preview({ group: group.id, tmdb_id: Number(show.id), media_type: show.mediaType, ...options }));
+    } catch {
+      setError(labels.failed);
+    }
+  }, [group.id, transport, labels]);
+
+  useEffect(() => {
+    transport.loadGroup(group.id).then(answer => setRows(answer.rows), () => setError(labels.failed));
+    if (group.match) pick(group.match).then(() => setSearching(Boolean(startSearching)));
+  }, []);
+
+  const results = Object.fromEntries((preview?.rows || []).map(result => [result.id, result]));
+  const plays = preview && rows ? rows.map(row => ({
+    row, result: results[row.id], state: playState(row, choice, results[row.id], edits[row.id]),
+  })) : [];
+  const toFix = plays.filter(play => !play.result?.ok);
+  const settled = plays.filter(play => play.result?.ok);
+  const adding = plays.filter(play => play.state.ok);
+  const skipping = plays.filter(play => play.state.skip);
+  const seasons = [...new Set((preview?.episodes || []).map(episode => episode.season))];
+  const canCount = numbered !== null || countable(preview?.rows || []);
+
+  async function commit() {
+    setBusy(true);
     setError('');
     try {
-      setModel(await transport.load());
-    } catch (failure) {
-      setError(failure?.message || copy.failed);
+      const failed = [];
+      for (const slice of slices(adding)) {
+        const answer = await transport.apply(slice.map(({ row, state }) => recordItem(row, choice, state)));
+        failed.push(...answer.errors);
+      }
+      if (skipping.length) await transport.dismiss(skipping.map(({ row }) => row.id));
+      onDone({
+        added: adding.length - failed.length,
+        failed: failed.length,
+        skipped: skipping.map(({ row }) => row.id),
+        name: group.name,
+      });
+    } catch {
+      setError(labels.failed);
+      setBusy(false);
+    }
+  }
+
+  const playRow = ({ row, result, state }) => <PlayRow key={row.id} row={row} alone={plays.length === 1} result={result} state={state} group={group}
+    choice={choice} episodes={preview.episodes} edit={edits[row.id] || {}} labels={labels} palette={palette} renderPicker={renderPicker}
+    dateOpen={openDate === row.id} onDateOpen={mode => setOpenDate(mode ? row.id : null)}
+    onEdit={change => setEdits(current => ({ ...current, [row.id]: { ...current[row.id], ...change } }))} />;
+
+  return <RatingSheet renderSheet={renderSheet} open title={group.name} palette={palette}
+    subtitle={[playsText(group.count, labels), dateSpan(group)].filter(Boolean).join(' · ')}
+    onClose={onClose} cancelLabel={labels.cancel} closeLabel={labels.close}
+    primaryLabel={adding.length ? fill(labels.add, { count: adding.length }) : skipping.length ? labels.skip : labels.addNone}
+    primaryPendingLabel={labels.adding} onPrimary={commit} primaryBusy={busy} primaryDisabled={!adding.length && !skipping.length}>
+    {error ? <View style={styles.message}>
+      <View style={styles.grow}><GroupNote tone="danger" palette={palette}>{error}</GroupNote></View>
+      {!preview && choice ? <Button tone="surface" label={labels.retry} palette={palette} onPress={() => pick(choice)} /> : null}
+    </View> : null}
+    {searching ? <TitlePicker group={group} choice={choice} onPick={show => pick(show)} transport={transport} labels={labels} palette={palette} />
+      : <View style={styles.chosen}>
+        <View style={styles.grow}>
+          <CardRow flush leading={<Poster image={choice.image} title={choice.title} palette={palette} />}>
+            <Text numberOfLines={2} style={[textRoles.cardTitle, { color: palette.text }]}>{choice.title}</Text>
+            <Meta palette={palette}>{[choice.mediaType === 'movie' ? labels.movie : labels.tv, choice.year].filter(Boolean).join(' · ')}</Meta>
+          </CardRow>
+        </View>
+        <Button tone="surface" label={labels.change} palette={palette} onPress={() => setSearching(true)} />
+      </View>}
+    {!searching && !error && !(preview && rows) ? <View style={styles.loading} accessibilityLabel={labels.loading}>
+      <Spinner size={24} color={palette.accent} />
+    </View> : null}
+    {!searching && canCount ? <RowGroup palette={palette}>
+      {numbered === null ? <GroupedRow label={labels.order} tone="accent" palette={palette}
+        onPress={() => pick(choice, { season: seasons[0] || 1, start_episode: 1 })} />
+        : <GroupedSelectRow label={labels.season} value={String(numbered)} palette={palette} renderPicker={renderPicker} popover
+          options={seasons.map(season => ({ value: String(season), label: String(season) }))}
+          onChange={event => pick(choice, { season: Number(event.target.value), start_episode: 1 })} />}
+    </RowGroup> : null}
+    {!searching && toFix.length ? <RowGroup title={labels.toFix} note={plays.length > 1 ? labels.leftHelp : undefined} palette={palette}>
+      {toFix.slice(0, shown).map(playRow)}
+      {toFix.length > shown ? <GroupedRow label={labels.showMore} tone="accent" palette={palette}
+        onPress={() => setShown(count => count + PLAY_PAGE)} /> : null}
+    </RowGroup> : null}
+    {!searching && settled.length && choice.mediaType === 'tv' ? <RowGroup palette={palette}>
+      <DisclosureRow label={`${labels.ready} · ${playsText(settled.length, labels)}`} open={readyOpen} palette={palette}
+        onPress={() => setReadyOpen(open => !open)}>
+        {settled.slice(0, shown).map(playRow)}
+        {settled.length > shown ? <GroupedRow label={labels.showMore} tone="accent" palette={palette}
+          onPress={() => setShown(count => count + PLAY_PAGE)} /> : null}
+      </DisclosureRow>
+    </RowGroup> : null}
+  </RatingSheet>;
+}
+
+function HistorySheet({ onClose, onRestored, transport, renderSheet, labels, palette }) {
+  const [rows, setRows] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => { transport.history().then(answer => setRows(answer.rows), () => setError(labels.failed)); }, []);
+  async function restore(row) {
+    try {
+      await transport.restore([row.id]);
+      setRows(current => current.filter(other => other.id !== row.id));
+      onRestored();
+    } catch {
+      setError(labels.failed);
+    }
+  }
+  const outcome = row => (row.skipped ? labels.historySkipped
+    : [row.addedAs, row.episodeNumber ? `S${row.seasonNumber} E${row.episodeNumber}` : ''].filter(Boolean).join(' · '));
+  return <RatingSheet renderSheet={renderSheet} open title={labels.history} subtitle={labels.historyNote} onClose={onClose}
+    closeLabel={labels.close} palette={palette}>
+    {error ? <GroupNote tone="danger" palette={palette}>{error}</GroupNote> : null}
+    {!rows && !error ? <View style={styles.loading}><Spinner size={24} color={palette.accent} /></View> : null}
+    {rows ? <RowGroup palette={palette}>
+      {rows.length ? rows.map(row => <GroupedRow key={row.id} label={row.title} palette={palette}
+        detail={[outcome(row), formatDay(row.watchedAt)].filter(Boolean).join(' · ')}>
+        {row.skipped ? <Button tone="surface" label={labels.restore} palette={palette}
+          accessibilityLabel={`${labels.restore}: ${row.title}`} onPress={() => restore(row)} /> : null}
+      </GroupedRow>) : <GroupedRow label={labels.historyEmpty} palette={palette} />}
+    </RowGroup> : null}
+  </RatingSheet>;
+}
+
+export function NetflixTriage({ transport, labels: suppliedLabels, palette, renderSheet, renderPicker }) {
+  const labels = { ...DEFAULT_LABELS, ...suppliedLabels };
+  const [data, setData] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [width, setWidth] = useState(0);
+  const [open, setOpen] = useState(null);
+  const [history, setHistory] = useState(false);
+  const [progress, setProgress] = useState(null);
+  const [notice, setNotice] = useState(null);
+
+  const load = useCallback(async () => {
+    try {
+      setData(await transport.load());
+      setFailed(false);
+    } catch {
+      setFailed(true);
     }
   }, [transport]);
-
   useEffect(() => { load(); }, [load]);
 
-  const changed = (groupId, left, removed) => setModel(current => ({
-    total: Math.max(0, current.total - removed),
-    groups: current.groups.filter(group => group.id !== groupId || left > 0),
-  }));
+  // Each step answers in the page, so nothing interrupts the next one.
+  async function run(action) {
+    try {
+      setNotice(await action());
+    } catch {
+      setNotice({ text: labels.failed, tone: 'danger' });
+    } finally {
+      setProgress(null);
+      await load();
+    }
+  }
 
-  const muted = { color: palette.textMuted };
-  const link = (label, onPress) => onPress ? <Pressable accessibilityRole="button" onPress={onPress}
-    style={[styles.button, { borderColor: palette.border }]}>
-    <Text style={[styles.small, { color: palette.text }]}>{label}</Text>
-  </Pressable> : null;
-  const groups = model ? filterGroups(model.groups, filter, copy) : [];
+  const outcome = ({ added = 0, failed: lost = 0, skipped = [], name = '' }) => ({
+    text: [
+      added ? fill(labels.added, { plays: playsText(added, labels) }) : '',
+      lost ? fill(labels.someFailed, { plays: playsText(lost, labels) }) : '',
+      skipped.length ? fill(labels.skipped, { name: added ? playsText(skipped.length, labels) : name }) : '',
+    ].filter(Boolean).join(' '),
+    tone: lost ? 'danger' : 'success',
+    undo: skipped.length ? skipped : null,
+  });
 
-  return <View style={styles.page}>
-    {copy.intro ? <Text style={[styles.overview, muted]}>{copy.intro}</Text> : null}
-    <View style={styles.tools}>
-      {model ? <Text style={[styles.small, { color: palette.text }]}>
-        {fill(copy.needLook, { count: model.total })} · {fill(copy.groups, { count: model.groups.length })}
-      </Text> : null}
-      <TextInput value={filter} onChangeText={setFilter} placeholder={copy.filter} placeholderTextColor={palette.textMuted}
-        accessibilityLabel={copy.filter}
-        style={[styles.input, styles.filter, { color: palette.text, borderColor: palette.border, backgroundColor: palette.surface }]} />
-      {link(copy.rematch, onRematch)}
-      {link(copy.history, onOpenHistory)}
+  const add = items => run(async () => {
+    let done = 0;
+    let lost = 0;
+    for (const slice of slices(items)) {
+      setProgress({ done, count: items.length });
+      const answer = await transport.apply(slice);
+      done += slice.length;
+      lost += answer.errors.length;
+    }
+    return outcome({ added: items.length - lost, failed: lost });
+  });
+
+  const skip = group => run(async () => {
+    const { rows } = await transport.loadGroup(group.id);
+    const { dismissed } = await transport.dismiss(rows.map(row => row.id));
+    return outcome({ skipped: dismissed, name: group.name });
+  });
+
+  const undo = ids => run(async () => { await transport.restore(ids); return null; });
+
+  if (!data) return failed ? <View style={styles.empty}>
+    <GroupNote tone="danger" palette={palette}>{labels.failed}</GroupNote>
+    <Button tone="surface" label={labels.retry} palette={palette} onPress={load} />
+  </View> : <View style={styles.loading} accessibilityLabel={labels.loading}><Spinner size={24} color={palette.accent} /></View>;
+
+  const { likely, needs } = splitGroups(data.groups);
+  const ready = likely.flatMap(group => group.ready);
+  const columns = width >= TWO_COLUMNS_FROM ? 2 : 1;
+  const entries = groups => groups.map(group => <TitleEntry key={group.id} group={group} labels={labels} palette={palette}
+    onOpen={searching => setOpen({ group, searching })} onAdd={() => add(group.ready)} onSkip={() => skip(group)} />);
+
+  // Keyed so it mounts apart from the loading view: a reused view never reports its width on the web.
+  return <View key="page" style={styles.page} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+    <View style={styles.summary}>
+      <View style={styles.grow}>
+        {notice?.text ? <GroupNote tone={notice.tone} palette={palette}>{notice.text}</GroupNote>
+          : <GroupHeading title={data.total ? playsText(data.total, labels) : ' '} palette={palette} />}
+      </View>
+      {notice?.undo ? <Button tone="surface" label={labels.undo} palette={palette} onPress={() => undo(notice.undo)} /> : null}
+      <RowMenu label={labels.more} closeLabel={labels.close} palette={palette} actions={[
+        data.total ? { label: labels.rematch, onPress: () => run(async () => { await transport.rematch(); return { text: labels.rematchQueued, tone: 'success' }; }) } : null,
+        { label: labels.history, onPress: () => setHistory(true) },
+      ].filter(Boolean)} />
     </View>
-    {notice ? <Text accessibilityLiveRegion="polite" style={[styles.small, { color: palette.text }]}>{notice}</Text> : null}
-    {error ? <View style={styles.tools}>
-      <Text accessibilityLiveRegion="polite" style={[styles.small, { color: palette.danger }]}>{error}</Text>
-      {link(copy.retryLoad, load)}
+    {failed ? <GroupNote tone="danger" palette={palette}>{labels.failed}</GroupNote> : null}
+    {!data.total ? <View style={styles.empty}>
+      <Icon spec={actionIcons.check} size={40} color={palette.textMuted} />
+      <Title color={palette.text} style={textRoles.sectionTitle}>{labels.empty}</Title>
+      <Meta palette={palette}>{labels.emptyDetail}</Meta>
     </View> : null}
-    {!model && !error ? <Text style={[styles.small, muted]}>{copy.loading}</Text> : null}
-    {model && !groups.length ? <Text style={[styles.small, muted]}>{copy.empty}</Text> : null}
-    {groups.slice(0, limit).map(group => <Group key={group.id} group={group} transport={transport}
-      onChanged={changed} onNotice={setNotice} labels={copy} palette={palette} wide={wide} />)}
-    {groups.length > limit ? link(copy.showMore, () => setLimit(limit + GROUP_PAGE)) : null}
+    {likely.length ? <Section title={labels.likely} columns={columns} palette={palette}
+      accessory={<Button size="md" palette={palette} busy={Boolean(progress)}
+        label={fill(labels.addAll, { count: ready.length })}
+        pendingLabel={progress ? fill(labels.progress, progress) : undefined} onPress={() => add(ready)} />}>
+      {entries(likely)}
+    </Section> : null}
+    {needs.length ? <Section title={labels.needs} columns={columns} palette={palette}>{entries(needs)}</Section> : null}
+    {open ? <PlaysSheet key={open.group.id} group={open.group} startSearching={open.searching} transport={transport}
+      renderSheet={renderSheet} renderPicker={renderPicker} labels={labels} palette={palette} onClose={() => setOpen(null)}
+      onDone={result => { setOpen(null); setNotice(outcome(result)); load(); }} /> : null}
+    {history ? <HistorySheet transport={transport} renderSheet={renderSheet} labels={labels} palette={palette}
+      onClose={() => setHistory(false)} onRestored={load} /> : null}
   </View>;
 }
 
 const styles = StyleSheet.create({
   page: { gap: 16 },
-  group: { gap: 4 },
-  card: { borderRadius: 12, overflow: 'hidden' },
-  cardWide: { flexDirection: 'row', minHeight: 180 },
-  panel: { padding: 14, gap: 4 },
-  panelWide: { width: 256 },
-  eyebrow: { fontSize: 11, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.8 },
-  panelName: { fontSize: 17, fontWeight: '700' },
-  raw: { fontSize: 12, lineHeight: 17 },
-  body: { flex: 1, minWidth: 0, padding: 16, gap: 6 },
-  cardTitle: { fontSize: 20, fontWeight: '700' },
-  meta: { fontSize: 14 },
-  overview: { fontSize: 14, lineHeight: 21 },
-  foot: { marginTop: 'auto', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 },
-  footText: { flexShrink: 1, gap: 2 },
-  actions: { flexDirection: 'row', gap: 8, marginLeft: 'auto' },
-  circle: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  circleText: { color: '#ffffff', fontSize: 11, fontWeight: '700' },
-  badge: { position: 'absolute', top: -6, right: -6, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
-  badgeText: { fontSize: 10, fontWeight: '700' },
-  menu: { alignSelf: 'flex-end', borderWidth: 1, borderRadius: 8, minWidth: 140 },
-  menuItem: { paddingHorizontal: 12, paddingVertical: 8 },
-  picker: { borderWidth: 1, borderRadius: 10, overflow: 'hidden', marginTop: 4 },
-  pickerBar: { flexDirection: 'row', gap: 8, padding: 8 },
-  result: { flexDirection: 'row', gap: 12, paddingHorizontal: 12, paddingVertical: 10, borderTopWidth: 1 },
   grow: { flex: 1, minWidth: 0 },
-  full: { width: '100%' },
-  pad: { padding: 10 },
-  small: { fontSize: 13 },
-  input: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, height: 34, fontSize: 13 },
-  startInput: { width: 56 },
-  filter: { flex: 1, minWidth: 160 },
-  button: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, height: 34, justifyContent: 'center' },
-  tools: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  detail: { borderRadius: 12, padding: 12, gap: 4 },
-  rowBlock: { borderTopWidth: 1, paddingVertical: 8, gap: 6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  rowNarrow: { flexWrap: 'wrap' },
-  colReported: { flex: 4, minWidth: 0 },
-  colMatched: { flex: 5, minWidth: 0 },
-  colDate: { width: 110 },
-  rowActions: { flexDirection: 'row', gap: 6, marginLeft: 'auto' },
-  check: { width: 18, height: 18, borderRadius: 4, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  episodeInput: { width: 32, height: 32, borderRadius: 16, textAlign: 'center', fontSize: 11, fontWeight: '700', padding: 0 },
-  readyRow: { borderTopWidth: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingTop: 10 },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, marginTop: -8 },
+  section: { gap: 8, marginBottom: 16 },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -12 },
+  full: { width: '100%', paddingHorizontal: 12 },
+  half: { width: '50%', paddingHorizontal: 12 },
+  entry: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  poster: { width: 48, height: 72, borderRadius: 6 },
+  picker: { gap: 8 },
+  chosen: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  message: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  loading: { alignItems: 'center', paddingVertical: 48 },
+  empty: { alignItems: 'center', gap: 8, paddingVertical: 48 },
 });
