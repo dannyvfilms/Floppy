@@ -16,7 +16,11 @@ import { Sidebar } from '../../../frontend/ui/Sidebar';
 import { renderNativeIcon } from '../iconRenderer';
 import SearchSlot from './SearchSlot';
 import { markCurrentSavedViews, sameViewPath } from '../../../frontend/ui/savedViewHref.mjs';
-import { getShellPageType, subscribeShellPageType, FloatingSearchContext, ShellLayoutContext } from './shellContext';
+import { ShellBackContext } from '../../../frontend/ui/PageBack';
+import { claimBack, getShellPageType, subscribeShellPageType, FloatingSearchContext, ShellLayoutContext } from './shellContext';
+
+// Android has a system Back but no button for it on screen, so pages keep their own.
+const androidBack = { shown: false, claim: claimBack };
 import NativeShell from './NativeShell';
 import { horizontalContentPadding } from '../safeAreaSpacing.mjs';
 import { palette, radius } from '../theme';
@@ -345,9 +349,9 @@ export default function ShellSlot({
   >
     {sidebar}
   </Shell>;
-  if (!overlaySearch) return <>{shell}{content}</>;
+  if (!overlaySearch) return <ShellBackContext.Provider value={androidBack}>{shell}{content}</ShellBackContext.Provider>;
   // Android also lets detail artwork continue under search; other pages keep the reviewed shell.
-  return <View style={{ flex: 1 }} onLayout={event => setDetailViewport(event.nativeEvent.layout)}>
+  return <ShellBackContext.Provider value={androidBack}><View style={{ flex: 1 }} onLayout={event => setDetailViewport(event.nativeEvent.layout)}>
     <ShellLayoutContext.Provider value={{ ...detailViewport, insets, headerHeight: detailHeaderHeight, onScrollOffset }}>
       {detailScrolled ? <ScrollEdgeBlur color={edgeColor} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: detailHeaderHeight + 14, zIndex: 20 }} /> : null}
       <View style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30 }}
@@ -356,7 +360,7 @@ export default function ShellSlot({
         </View>
       {content}
     </ShellLayoutContext.Provider>
-  </View>;
+  </View></ShellBackContext.Provider>;
 }
 
 const styles = StyleSheet.create({
