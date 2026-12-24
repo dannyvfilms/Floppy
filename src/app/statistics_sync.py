@@ -92,9 +92,12 @@ _import_changes: ContextVar[dict[int, dict]] = ContextVar(
 def coalesce_import_changes(user_id: int):
     """Keep invalidations durable while one import advances one generation.
 
-    Record the full sweep before writes: even a killed worker leaves recovery
-    work behind. Dirty-day tokens still rotate, preserving concurrent marks.
-    Other threads/processes retain the ordinary incremental marking path.
+    Request the full sweep before writes: even a killed worker leaves recovery
+    work behind, which the reconciler picks up. The generation advances only when
+    the import ends having changed something (or fails), so a no-change poll never
+    makes published Statistics look out of date. Dirty-day tokens still rotate,
+    preserving concurrent marks. Other threads/processes retain the ordinary
+    incremental marking path.
 
     An import that marked each day it wrote sets ``scoped``; a clean finish
     then drops the full sweep requested at the start.
@@ -103,34 +106,33 @@ def coalesce_import_changes(user_id: int):
     if user_id in users:
         yield users[user_id]
         return
-    fields = ("generation", "last_marked_at", "full_sweep_requested_at")
-    previous = (
-        StatisticsSyncState.objects.filter(user_id=user_id).values(*fields).first()
-    )
-    mark_aggregate(user_id, reason="media_import_started", full_sweep=True)
-    marker = StatisticsSyncState.objects.filter(user_id=user_id).values(*fields).first()
+    states = StatisticsSyncState.objects.filter(user_id=user_id)
+    previous = states.values("generation", "full_sweep_requested_at").first()
+    requested_at = timezone.now()
+    if previous:
+        states.update(full_sweep_requested_at=requested_at)
+    else:
+        _bump_generation(user_id, requested_at, full_sweep=True)
     changes = {"marked": False, "unchanged": False, "scoped": False}
     token = _import_changes.set(users | {user_id: changes})
     try:
         yield changes
     finally:
         _import_changes.reset(token)
-        # A verified no-op poll needs no full history rebuild. Restore only our
-        # own untouched generation; another writer's mark makes this a no-op.
-        if changes["unchanged"] and not changes["marked"] and previous and marker:
-            StatisticsSyncState.objects.filter(
-                user_id=user_id,
-                generation=previous["generation"] + 1,
-                full_sweep_requested_at=marker["full_sweep_requested_at"],
-            ).update(**previous)
-        elif changes["scoped"] and previous and marker:
-            # The import marked every day it wrote itself, so the sweep
-            # requested up front (for a worker killed mid-import) is spent:
-            # without this one changed row re-marks every day in the library.
-            StatisticsSyncState.objects.filter(
-                user_id=user_id,
-                full_sweep_requested_at=marker["full_sweep_requested_at"],
-            ).update(full_sweep_requested_at=previous["full_sweep_requested_at"])
+        unchanged = changes["unchanged"] and not changes["marked"]
+        if previous and (unchanged or changes["scoped"]):
+            # Drop only our own request. A no-change poll also leaves it when
+            # someone else changed something meanwhile.
+            ours = states.filter(full_sweep_requested_at=requested_at)
+            if unchanged:
+                ours = ours.filter(generation=previous["generation"])
+            ours.update(full_sweep_requested_at=previous["full_sweep_requested_at"])
+        if not unchanged:
+            mark_aggregate(
+                user_id,
+                reason="media_import",
+                full_sweep=not changes["scoped"],
+            )
 
 
 def _bulk_import_active(user_id: int) -> bool:

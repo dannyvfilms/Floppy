@@ -1085,7 +1085,7 @@ Status: `Legacy`
 
 ## STATISTICS
 
-The shared `StatisticsToolbar` renders a busy indicator from adapter-supplied refresh state. `date-range.js` polls the web status while work is pending, and Expo's Statistics screen polls the scoped refresh-status endpoint; the iOS system rail renders the same state in a toolbar view. Server fallbacks remain until their existing retirement conditions. Chromium and Android Expo Go verified the indicator; iOS runtime verification remains pending.
+The shared `StatisticsToolbar` renders a busy indicator from adapter-supplied refresh state. `date-range.js` polls the web status while work is pending, for this indicator only (it never starts the page's reload wait; Refresh and a never-built range do), and Expo's Statistics screen polls the scoped refresh-status endpoint; the iOS system rail renders the same state in a toolbar view. Server fallbacks remain until their existing retirement conditions. Chromium and Android Expo Go verified the indicator; iOS runtime verification remains pending.
 
 - `StatisticsMediaTypeOverview` is shared by web overview islands and the native Statistics screen; its stacked list panels constrain their width and truncate long titles. Server overview fragments remain fallbacks. Browser phone and desktop layouts and an iOS Expo Go preview were inspected; Android capture did not respond.
 - `frontend/ui/InsightFrame.jsx`, `frontend/ui/InsightFrame.native.jsx` and `frontend/ui/InsightFrame.web.jsx` frame a summary card that opens a sheet; only the web file draws the hover outline.
