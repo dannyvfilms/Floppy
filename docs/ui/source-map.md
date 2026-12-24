@@ -1291,6 +1291,9 @@ Status: `Partial / coexisting`
 - `frontend/providers/mountImportPreferences.jsx`
 - `frontend/providers/ProviderMetadataView.jsx`
 - `frontend/providers/ProviderPageView.jsx`
+- `frontend/providers/TrackerSyncView.jsx` (the MyAnimeList Sync tab and Activity report; web and native)
+- `frontend/providers/trackerSyncCore.js`
+- `frontend/providers/mountTrackerSync.jsx`
 - `frontend/providers/ProviderSendView.jsx` (the Sync tab send-watched flow for every provider that declares it; web and native)
 - `frontend/providers/mediaTagFit.js`
 - `frontend/providers/mount.jsx`
@@ -1435,29 +1438,19 @@ Status: `Web Migrated`
 
 Status: `Partial / coexisting`
 
-- `src/templates/users/components/media_server_scrobbles.html`
-- `src/templates/users/components/outbound_service_modal.html`
 - `src/templates/users/components/outbound_service_status.html`
-- `src/templates/users/components/outbound_services.html`
 - `src/templates/users/components/stremio_catalog_status.html`
-- `src/templates/users/components/sync_state_section.html`
 - `src/templates/users/components/tmdb_proxy.html`
 - `src/templates/users/components/tmdb_rating_sync.html`
+- `src/templates/users/components/tracker_sync_island.html`
+- `src/templates/users/providers/connect_first.html`
+- `src/templates/users/providers/sync_forms.html`
 - `src/templates/users/components/wetrakr_sync.html`
-- `src/templates/users/components/push_destination/simkl_export.html`
-- `src/templates/users/components/push_destination/simkl_export_confirm.html`
 - `src/templates/users/components/push_destination/simkl_intro.html`
-- `src/templates/users/components/push_destination/simkl_no_key.html`
-- `src/templates/users/components/push_destination/simkl_options.html`
-- `src/templates/users/components/push_destination/wetrakr_export.html`
-- `src/templates/users/components/push_destination/wetrakr_export_confirm.html`
 - `src/templates/users/components/push_destination/wetrakr_intro.html`
-- `src/templates/users/components/push_destination/wetrakr_no_key.html`
-- `src/templates/users/components/push_destination/wetrakr_options.html`
 - `src/templates/users/components/push_destination_sync.html`
 - `src/templates/users/components/simkl_sync.html`
 - `src/templates/users/integrations.html`
-- `src/templates/users/mal_export.html`
 - `src/templates/users/providers/integration_content.html`
 - `src/templates/users/providers/integrations/emby.html`
 - `src/templates/users/providers/integrations/jellyfin.html`
@@ -1468,7 +1461,6 @@ Status: `Partial / coexisting`
 - `src/templates/users/providers/integrations/seerr.html`
 - `src/templates/users/providers/integrations/stremio.html`
 - `src/templates/users/providers/mal_connection.html`
-- `src/templates/users/providers/mal_sync.html`
 - `src/templates/users/providers/outbound_sync.html`
 
 ## SET-DATA

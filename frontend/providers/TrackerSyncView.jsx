@@ -234,8 +234,10 @@ function LastSync({ report, model, palette }) {
       <GroupedRow key={outcome} label={label} tone={count ? tone : undefined} palette={palette}
         expanded={rows.length ? expanded : undefined}
         onPress={rows.length ? () => { setOpen(expanded ? '' : outcome); setShown(PAGE); } : undefined}>
-        <Text style={[styles.count, { color: palette.textSecondary }]}>{String(count)}</Text>
-        {rows.length ? <View style={expanded ? styles.open : undefined}><Icon spec={actionIcons.chevronDown} size={16} color={palette.textMuted} /></View> : null}
+        <View style={styles.trailing}>
+          <Text style={[styles.count, { color: palette.textSecondary }]}>{String(count)}</Text>
+          {rows.length ? <View style={expanded ? styles.open : undefined}><Icon spec={actionIcons.chevronDown} size={16} color={palette.textMuted} /></View> : null}
+        </View>
       </GroupedRow>,
       ...(expanded ? rows.slice(0, shown).map((row, index) => <GroupBody key={`${outcome}-${index}`} style={styles.result}>
         <Text style={[styles.title, { color: palette.text }]}>{row.title}</Text>
@@ -403,6 +405,7 @@ const styles = StyleSheet.create({
   actions: { gap: 8 },
   progress: { gap: 8 },
   note: { fontSize: 13, lineHeight: 18 },
+  trailing: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   count: { fontSize: 15 },
   open: { transform: [{ rotate: '180deg' }] },
   title: { fontSize: 14, lineHeight: 20 },

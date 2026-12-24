@@ -176,6 +176,10 @@ around the page was removed.
 
 A provider listed in `SEND_WATCHED` (`src/users/provider_catalog.py`) gets the shared send flow in its Sync tab, on the web and in the app, from `frontend/providers/ProviderSendView.jsx`. A new provider adds its entry there and serves the same `targets`, `preview`, `send` and `status` replies; it does not add a template or a popup.
 
+A tracker that keeps its own list, such as MyAnimeList, uses `frontend/providers/TrackerSyncView.jsx` instead: the last sync, a review of every change before anything is sent, episode matches, and the settings forms under them. The server describes it in `users/provider_ui.py` (`mal_sync`), and the app reaches the same steps at `/api/v1/providers/<slug>/send/<step>/`.
+
+Everything else a Sync tab lets someone choose is a form in `users/provider_forms.py` with `tab` set to `sync`. The web and the app draw it from that description, so a new option needs no template and no native screen. `confirm` asks first and `tone: "surface"` marks a secondary action.
+
 ## Build and verification
 
 Use the [shared build and lifecycle commands](settings-cards.md). There is one

@@ -3431,17 +3431,8 @@
       "register": "SET-PROVIDERS",
       "verification": {
         "web": {"status": "verified", "evidence": "Chromium, 1280 and 390 px, light and dark: last sync, review, matching and saved forms; browser tests cover the report and the posted selection."},
-        "ios": {"status": "@IOS", "evidence": "@IOSE"},
-        "android": {"status": "@AND", "evidence": "@ANDE"}
-      }
-    },
-    "frontend/providers/trackerSyncCore.js": {
-      "components": ["syncSelection", "episodeChoices", "matchValues"],
-      "register": "SET-PROVIDERS",
-      "verification": {
-        "web": {"status": "verified", "evidence": "Used by the MyAnimeList Sync tab in Chromium; logic tests in scripts/trackerSyncCore.test.mjs."},
-        "ios": {"status": "unverified", "evidence": "Pure JavaScript with no platform API; logic tests pass."},
-        "android": {"status": "unverified", "evidence": "Pure JavaScript with no platform API; logic tests pass."}
+        "ios": {"status": "unverified", "evidence": "Not run yet."},
+        "android": {"status": "unverified", "evidence": "Not run yet."}
       }
     },
     "frontend/providers/ProviderSendView.jsx": {
@@ -6541,6 +6532,15 @@
           "status": "unverified",
           "evidence": "Imported by the native Progress screen; no runtime exercised."
         }
+      }
+    },
+    "frontend/providers/trackerSyncCore.js": {
+      "components": ["syncSelection", "episodeChoices", "matchValues"],
+      "register": "SET-PROVIDERS",
+      "verification": {
+        "web": {"status": "verified", "evidence": "Used by the MyAnimeList Sync tab in Chromium; logic tests in scripts/trackerSyncCore.test.mjs."},
+        "ios": {"status": "unverified", "evidence": "Pure JavaScript with no platform API; logic tests pass."},
+        "android": {"status": "unverified", "evidence": "Pure JavaScript with no platform API; logic tests pass."}
       }
     },
     "frontend/providers/mediaTagFit.js": {
