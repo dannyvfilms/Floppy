@@ -28,6 +28,7 @@ LABELS = {
 SOURCE_SHORTS_URL = "shorts_url"
 SOURCE_SHORTS_RENDERER = "shorts_renderer"
 SOURCE_PLAYER_RESPONSE = "player_response"
+SOURCE_HISTORY_BADGE = "history_badge"
 
 
 def normalize(value):
