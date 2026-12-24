@@ -1259,7 +1259,7 @@ Status: `Web Migrated`
 
 - `src/templates/users/cards.html`: island root, props and the form it posts
 - `frontend/settings/mountCards.jsx`: browser adapter (theme colours, preview request, address per type, form post)
-- `frontend/pages/SettingsCardsView.jsx`, `frontend/settings/CardsEditor.jsx`: shared page, web and native
+- `frontend/pages/SettingsCardsView.jsx`, `frontend/settings/CardsEditor.jsx`, `frontend/settings/CardPreview.jsx`: shared page, web and native
 - `expo/app/surfaces/CardsSettingsSlot.jsx`, `expo/app/data/settingsTransport.js`: native adapter (`/api/v1/user/cards/`)
 
 ## SET-HOME

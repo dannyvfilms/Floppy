@@ -1459,7 +1459,7 @@ templates are compatibility/composition sources, not equally active parallel pag
 - Purpose/usage: per-media line selection/reorder/live preview.
 - Status: `Web Migrated`. Web and Expo Settings draw the same React Native `CardsEditor`; `cards.html` holds only the island, its props and the form it posts.
 - Native readiness: `Primitives`. Expo loads and saves profiles and the touch-action preference through `/api/v1/user/cards/`.
-- Implementation: `frontend/settings/CardsEditor.jsx`, `frontend/pages/SettingsCardsView.jsx`; adapters `frontend/settings/mountCards.jsx` + `src/templates/users/cards.html` (web) and `expo/app/surfaces/CardsSettingsSlot.jsx` (native).
+- Implementation: `frontend/settings/CardsEditor.jsx`, `CardPreview.jsx`, `frontend/pages/SettingsCardsView.jsx`; adapters `frontend/settings/mountCards.jsx` + `src/templates/users/cards.html` (web) and `expo/app/surfaces/CardsSettingsSlot.jsx` (native).
 - Contract: per-type values, defaults, order and preview match the canonical projection. Built from `RowGroup`, `GroupedSelectRow`, `GroupedSwitchRow`, `GroupedRow`, `GroupColumns` and `ReorderList`. The preview sits beside the rows from 540 wide and above them below that. Each card line is one row that opens to its own settings. Person cards offer "Age at release" beside Role, on by default and always visible; settings saved before it existed gain it once (`age_offered` marks a save since).
 - Data: `src/users/card_metadata.py`; web posts the page form, native writes `PUT /api/v1/user/cards/`; both draw the preview from `POST /api/v1/user/cards/preview/`.
 - Reuse/blockers: none. Platform differences: the web posts a form and keeps one address per type; native uses the system picker and a docked save bar.

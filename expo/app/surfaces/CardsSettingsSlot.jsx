@@ -1,7 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { MediaCard } from '../../../frontend/ui/MediaCard';
-import { mediaCardPalette, palette } from '../theme';
+import React, { useState } from 'react';
+import { CardPreview } from '../../../frontend/settings/CardPreview';
+import { mediaCardPalette } from '../theme';
 import { SettingsCardsView } from '../../../frontend/pages/SettingsCardsView';
 import { cardsFromPayload } from '../data/settingsTransport';
 import { renderSelectRowPicker } from './SelectRowPicker';
@@ -20,32 +19,6 @@ export const surface = {
 
 const previewLabels = { altTitle: 'Show alternative title', nextEpisode: 'Jump to next episode', noStatus: 'No Status', rate: 'Rate', close: 'Close', open: 'Open' };
 
-// The real card the server draws for this type with the draft profile (the web
-// page fetches the same card), so lines, rating and title options are seen as saved.
-function CardPreview({ transport, type, saved }) {
-  const [state, setState] = useState({ card: null, error: '' });
-  const draft = JSON.stringify(saved?.[type] || {});
-  useEffect(() => {
-    let live = true;
-    const timer = setTimeout(() => {
-      transport.previewCard({ type, saved: { [type]: JSON.parse(draft) } })
-        .then(response => live && setState({ card: response?.card || null, error: '' }))
-        .catch(error => live && setState({ card: null, error: error?.message || 'Preview unavailable.' }));
-    }, 250);
-    return () => { live = false; clearTimeout(timer); };
-  }, [transport, type, draft]);
-  if (state.error) return <Text accessibilityRole="alert" style={[styles.error, { color: palette.danger }]}>{state.error}</Text>;
-  if (!state.card) return <ActivityIndicator />;
-  return <View style={styles.preview}>
-    <MediaCard model={state.card} labels={previewLabels} palette={mediaCardPalette} width={160} readOnly />
-  </View>;
-}
-
-const styles = StyleSheet.create({
-  preview: { alignSelf: 'center', width: 160 },
-  error: { fontSize: 12, lineHeight: 17 },
-});
-
 function CardsForm({ transport, payload, onOpenPreferences }) {
   const { settingsPalette } = useSettingsPalettes();
   const [model, setModel] = useState(() => cardsFromPayload(payload));
@@ -60,6 +33,8 @@ function CardsForm({ transport, payload, onOpenPreferences }) {
     setSavedValues(next.values);
   }
 
+  const loadCard = (type, profile) => transport.previewCard({ type, saved: { [type]: profile } }).then(response => response?.card);
+
   return <SettingsCardsView
     catalog={model.catalog}
     saved={values.saved}
@@ -72,7 +47,8 @@ function CardsForm({ transport, payload, onOpenPreferences }) {
     preferencesLink={onOpenPreferences ? { onPress: onOpenPreferences } : undefined}
     renderPicker={renderSelectRowPicker}
     SaveBar={SettingsSaveBar}
-    renderPreview={props => <CardPreview transport={transport} {...props} />}
+    renderPreview={props => <CardPreview {...props} loadCard={loadCard}
+      cardProps={{ labels: previewLabels, palette: mediaCardPalette, width: 176 }} />}
   />;
 }
 

@@ -21,6 +21,7 @@ const defaultLabels = {
   choose: 'Choose',
   preview: 'Preview',
   lines: 'Lines',
+  previewFailed: 'Preview unavailable',
   lineHelp: 'Tap the line to edit it.',
   linesHelp: 'Tap a line to edit it. Drag to reorder.',
   allLinesShow: 'Show lines',
@@ -478,7 +479,7 @@ export function CardsEditor({
   return <View style={styles.form}>
     <View style={[styles.columns, narrow && styles.stacked]} onLayout={event => setNarrow(event.nativeEvent.layout.width < 540)}>
       {renderPreview ? <View accessibilityLabel={copy.preview} style={styles.preview}>
-        {renderPreview({ type: currentType, saved })}
+        {renderPreview({ type: currentType, saved, palette: colors, labels: copy })}
       </View> : null}
       <View style={[styles.settings, narrow && styles.settingsStacked]}>
         <RowGroup {...group}>

@@ -1465,6 +1465,7 @@ def _cards_labels():
         "choose": gettext("Choose"),
         "preview": gettext("Preview"),
         "lines": gettext("Lines"),
+        "previewFailed": gettext("Preview unavailable"),
         "lineHelp": gettext("Tap the line to edit it."),
         "linesHelp": gettext("Tap a line to edit it. Drag to reorder."),
         "allLinesShow": gettext("Show lines"),

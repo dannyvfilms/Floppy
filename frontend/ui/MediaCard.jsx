@@ -10,12 +10,9 @@ import { shouldRevealMediaCardActions, shouldShowMediaCardCorner, shouldShowMedi
 import { actionIcons } from './actionIcons';
 import { getCardMenu } from './cardMenuHost';
 import { buildCardMenu } from './cardMenu';
-import { themePalette } from './themePalette';
+import { onArtwork, themePalette } from './themePalette';
 
 const ASPECT = { poster: 2 / 3, square: 1, landscape: 16 / 9 };
-// The web card's colours for text over artwork (`input.css`, `.media-card-line`).
-const ON_SCRIM = { text: '#ffffff', textSecondary: 'rgba(255, 255, 255, 0.82)', textMuted: 'rgba(255, 255, 255, 0.82)' };
-
 const DEFAULT_PALETTE = themePalette([
   'card', 'text', 'textSecondary', 'textMuted', 'border', 'link', 'star', 'placeholder', 'overlay',
 ], {
@@ -438,7 +435,7 @@ const MediaCardBody = React.memo(function MediaCardBody({
 
   // A grid card's text sits on the dark scrim in every theme, as on the web, so
   // it stays light whatever the theme. Dialogs still follow the theme.
-  const onScrim = { ...colors, ...ON_SCRIM };
+  const onScrim = { ...colors, ...onArtwork };
 
   function cornerChips(top) {
     return model.cornerChips?.filter(chip => shouldShowMediaCardCorner(model, chip, isRevealed)
