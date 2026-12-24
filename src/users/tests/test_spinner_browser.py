@@ -77,47 +77,37 @@ class SpinnerBrowserTests(SerialStaticLiveServerTestCase):
                 ring = page.locator("#search-indicator-mobile [data-spinner-root] > *")
                 self.assertEqual(ring.get_attribute("aria-hidden"), "true")
                 self.assertEqual(ring.evaluate("e=>getComputedStyle(e).width"), "16px")
+                # The ring once stopped after its first turn, so search later than that.
+                page.wait_for_timeout(1200)
                 page.evaluate(
                     """() => {
-                      window.spinnerEvents = [];
+                      window.spinnerSamples = [];
+                      window.itemsSwapped = false;
                       document.body.addEventListener('htmx:beforeSend', () => {
-                        setTimeout(() => {
+                        const sample = setInterval(() => {
                           const indicator = document.querySelector('#search-indicator-mobile');
-                          const ring = indicator.querySelector('[data-spinner-root] > *');
-                          window.spinnerEvents.push({
-                            busy: indicator.classList.contains('htmx-request'),
-                            transform: getComputedStyle(ring).transform,
+                          if (!indicator.classList.contains('htmx-request')) return;
+                          window.spinnerSamples.push({
+                            transform: getComputedStyle(indicator.querySelector('[data-spinner-root] > *')).transform,
                             visible: getComputedStyle(indicator).opacity
                           });
-                        }, 200);
-                        setTimeout(() => {
-                          const ring = document.querySelector('#search-indicator-mobile [data-spinner-root] > *');
-                          window.spinnerEvents.push({later: getComputedStyle(ring).transform});
-                        }, 450);
-                      });
-                      document.body.addEventListener('htmx:afterSwap', event => {
-                        if (event.detail.target.id === 'items-view') window.spinnerEvents.push('swap');
+                        }, 50);
+                        document.body.addEventListener('htmx:afterSwap', event => {
+                          if (event.detail.target.id !== 'items-view') return;
+                          clearInterval(sample);
+                          window.itemsSwapped = true;
+                        });
                       });
                     }"""
                 )
                 page.locator("#search-input-mobile").fill("unmatched")
                 page.locator("#search-input-mobile").press("d")
-                page.wait_for_function(
-                    "window.spinnerEvents.includes('swap')", timeout=15000
+                page.wait_for_function("window.itemsSwapped", timeout=15000)
+                samples = page.evaluate("window.spinnerSamples")
+                self.assertIn("1", {sample["visible"] for sample in samples})
+                self.assertGreater(
+                    len({sample["transform"] for sample in samples}), 1, samples
                 )
-                events = page.evaluate("window.spinnerEvents")
-                busy = next(
-                    event
-                    for event in events
-                    if isinstance(event, dict) and event.get("busy")
-                )
-                later = next(
-                    event["later"]
-                    for event in events
-                    if isinstance(event, dict) and "later" in event
-                )
-                self.assertEqual(busy["visible"], "1")
-                self.assertNotEqual(busy["transform"], later)
                 self.assertEqual(
                     page.locator(
                         "#search-indicator-mobile [data-react-mounted]"

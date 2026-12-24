@@ -275,6 +275,7 @@ naming the provider and its settings path. Reads never write trackers.
 | `/api/v1/consumptions/batch/` | POST | `watchlist:write` |
 | `/api/v1/consumptions/batch/{operation_id}/` | GET | `watchlist:read` |
 | `/api/v1/discover/` | GET | `catalog:read` |
+| `/api/v1/discover/anime-seasons/` | GET | `catalog:read` |
 | `/api/v1/discover/hidden/` | GET POST | GET `catalog:read`; POST `catalog:write` |
 | `/api/v1/discover/refresh/` | POST | `catalog:write` |
 | `/api/v1/discover/status/` | GET | `catalog:read` |
@@ -411,6 +412,7 @@ naming the provider and its settings path. Reads never write trackers.
 | `/api/v1/music/tracks/{track_id}/notes/` | PATCH | `music:write` |
 | `/api/v1/music/tracks/{track_id}/plays/` | GET | `music:read` |
 | `/api/v1/music/tracks/{track_id}/plays/{history_id}/` | DELETE | `music:write` |
+| `/api/v1/people/search/` | GET | `catalog:read` |
 | `/api/v1/people/{source}/{person_id}/` | GET | `catalog:read` |
 | `/api/v1/playback/home-cards/` | GET POST | NEVER |
 | `/api/v1/playback/now-playing/` | GET | `progress:read` |
