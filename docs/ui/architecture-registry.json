@@ -5949,6 +5949,29 @@
         }
       }
     },
+    "frontend/ui/buttonTones.js": {
+      "components": [
+        "BUTTON_TONES",
+        "buttonTone",
+        "buttonRadius",
+        "setButtonTheme"
+      ],
+      "register": "BUTTON",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web, which draws the tones in controls.css; scripts/buttonTones.test.mjs compares them."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go, iPhone Duo cover screen (2026-12-22): component gallery, dark theme, every tone but danger-deep."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go, API 35 (2026-12-22): component gallery, dark theme, every tone but danger-deep."
+        }
+      }
+    },
     "frontend/ui/buttonSize.js": {
       "components": [
         "buttonSize",

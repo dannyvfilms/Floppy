@@ -8,7 +8,7 @@ import {
   previewFromPayload,
   queueFromPayload,
 } from '../data/metadataReviewTransport';
-import { integrationButtonPalette, integrationPalette } from './integrationPalette';
+import { integrationPalette } from './integrationPalette';
 import { palette } from '../theme';
 import { SettingsSurface } from './SettingsScreen';
 
@@ -38,16 +38,15 @@ export default function MetadataReviewScreen({ params, onBack, navigate }) {
 
   const refresh = useCallback(() => setReload(value => value + 1), []);
   const colors = integrationPalette();
-  const buttons = integrationButtonPalette();
 
   if (state === 'signedOut') {
     return <SettingsSurface navigate={navigate} active="providerActivity">
       <Text accessibilityRole="alert" style={{ color: palette.danger }}>Sign in to your Floppy server to review matches.</Text>
-      <Button label="Sign In" tone="surface" palette={buttons} onPress={() => navigate?.('Auth')} />
+      <Button label="Sign In" tone="surface" size="base" onPress={() => navigate?.('Auth')} />
     </SettingsSurface>;
   }
   return <SettingsSurface navigate={navigate} active="providerActivity">
-    <MetadataReviewView queue={queue} state={state} error={error} palette={colors} buttonPalette={buttons}
+    <MetadataReviewView queue={queue} state={state} error={error} palette={colors}
       onRetry={() => { setState('loading'); refresh(); }}
       onChanged={refresh}
       onReference={(row, action) => transport.reference(row.id, action)}

@@ -515,7 +515,7 @@ export function CollectionBrowser({
         : <GridView mobileGridLayout={mobileGridLayout} items={items} labels={labels} palette={palette} onOpenCopy={onOpenCopy} onOpenItem={onOpenItem} renderCard={renderCard} />}
 
     {!groups?.length && (hasMore || loadingMore) ? <View style={styles.loadMore} testID="collection-load-more">
-      <Button label={labels.loadMore} tone="surface" palette={palette}
+      <Button label={labels.loadMore} tone="surface"
         busy={loadingMore} disabled={loadingMore} onPress={onLoadMore} />
     </View> : null}
 

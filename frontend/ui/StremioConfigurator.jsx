@@ -41,26 +41,6 @@ function mergeLabels(labels) {
   return { ...DEFAULT_LABELS, ...(labels || {}) };
 }
 
-function buttonPalette(colors) {
-  return {
-    primary: {
-      background: colors.accent,
-      pressed: colors.accent,
-      hovered: colors.accent,
-      text: colors.accentContrast,
-      border: 'transparent',
-    },
-    surface: {
-      background: colors.surfaceStrong,
-      pressed: colors.surfaceHover,
-      hovered: colors.surfaceHover,
-      text: colors.text,
-      border: 'transparent',
-    },
-    focusStyle: colors.focusStyle,
-  };
-}
-
 function initialOrder(options, selectedIds) {
   const byId = new Map(options.map(option => [option.id, option]));
   const ordered = selectedIds.filter(id => byId.has(id));
@@ -136,7 +116,6 @@ export function StremioAddonConfigurator({
 }) {
   const colors = mergePalette(palette);
   const copy = mergeLabels(labels);
-  const buttons = buttonPalette(colors);
   const optionKey = JSON.stringify(options.map(option => option.id));
   const selectedKey = JSON.stringify(selectedIds);
   const [order, setOrder] = useState(() => initialOrder(options, selectedIds));
@@ -205,8 +184,8 @@ export function StremioAddonConfigurator({
     {copyError ? <Text accessibilityRole="alert" style={[styles.warning, { color: colors.warning }]}>{copyError}</Text> : null}
 
     <View style={styles.actions}>
-      <Button label={copy.install} onPress={() => onInstall?.(url)} palette={buttons} />
-      <Button label={copied ? copy.copied : copy.copy} tone="surface" onPress={copyUrl} palette={buttons} />
+      <Button label={copy.install} onPress={() => onInstall?.(url)} />
+      <Button label={copied ? copy.copied : copy.copy} tone="surface" onPress={copyUrl} />
     </View>
   </View>;
 }

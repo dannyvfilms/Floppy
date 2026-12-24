@@ -43,7 +43,7 @@ function StateNotice({ message, tone, palette: colors, actionLabel, onAction }) 
     <Text accessibilityLiveRegion="polite" style={[styles.stateNoticeText, {
       color: tone === 'error' ? (colors.danger || '#f87171') : (colors.success || '#10b981'),
     }]}>{message}</Text>
-    {onAction ? <Button label={actionLabel} tone="surface" palette={colors} onPress={onAction} /> : null}
+    {onAction ? <Button label={actionLabel} tone="surface" onPress={onAction} /> : null}
   </View>;
 }
 
