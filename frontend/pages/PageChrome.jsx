@@ -2,23 +2,16 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../ui/Button';
 import { Spinner } from '../ui/Spinner';
+import { themePalette } from '../ui/themePalette';
 
 // Shared page pieces for the web ↔ Expo page compositions. They own the page
 // heading, section framing and the loading/error/empty states so both adapters
 // use the same order, copy and controls.
 
-export const pagePalette = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  accent: '#6366f1',
-  accentText: '#ffffff',
-  danger: '#ef4444',
-};
+export const pagePalette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'accent',
+  'accentText', 'danger',
+]);
 
 function mergePalette(palette) {
   return { ...pagePalette, ...(palette || {}) };
