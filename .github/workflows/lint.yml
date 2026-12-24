@@ -112,9 +112,23 @@ jobs:
       - name: Build the UI bundles
         run: npm run build:ui
 
-      - name: Verify UI architecture and interaction selection
+      # A pull request run checks out the branch merged into the current
+      # latest, which can be newer than the base.sha in the event. Comparing
+      # with base.sha then counts other pull requests' files as this one's, so
+      # take the base parent of the commit that was checked out.
+      - name: Choose the UI comparison base
         env:
-          UI_ARCH_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/merge-train/group' && 'origin/latest') || github.event.before || github.sha }}
+          OTHER_BASE: ${{ (github.ref == 'refs/heads/merge-train/group' && 'origin/latest') || github.event.before || github.sha }}
+        run: |
+          set -euo pipefail
+          base="$OTHER_BASE"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            base=$(git rev-parse --verify "HEAD^1")
+          fi
+          echo "UI_ARCH_BASE=$base" >> "$GITHUB_ENV"
+          echo "UI comparison base: $base"
+
+      - name: Verify UI architecture and interaction selection
         run: |
           # Review enforcement changes independently. A feature must pass the
           # existing rules without changing the checker in the same diff.
@@ -133,8 +147,6 @@ jobs:
       # scripts/ and the Expo app's transport tests in expo/app/.
       # scripts/check_js_tests.py fails first if a test file is in no list.
       - name: JavaScript tests
-        env:
-          UI_ARCH_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/merge-train/group' && 'origin/latest') || github.event.before || github.sha }}
         run: npm run test:js
 
       - name: Export Expo platform bundles
