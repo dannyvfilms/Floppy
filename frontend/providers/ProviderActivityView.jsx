@@ -10,28 +10,15 @@ import { RowGroup } from '../ui/GroupedRows';
 import { TextField } from '../ui/TextField';
 import { Icon } from '../ui/Icon';
 import { isLightTheme, toneText } from '../settings/statusTones';
+import { themePalette } from '../ui/themePalette';
 
-const DEFAULT_PALETTE = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
-  success: '#10b981',
-  warning: '#f59e0b',
-  badgeBorder: '#3f3f46',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
+const DEFAULT_PALETTE = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'accentText', 'danger', 'success', 'warning', 'badgeBorder', 'badgeBackground',
+  'badgeText', 'badgeHover',
+], {
   radius: 6,
-};
+});
 
 const DEFAULT_LABELS = {
   loading: 'Loading import activity…',

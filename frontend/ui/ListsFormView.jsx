@@ -5,6 +5,7 @@ import { RowGroup, GroupedRow, GroupedTextRow } from './GroupedRows';
 import { sectionSpacing } from './sectionSpacing';
 import { FormError, FormHeader, FormSelect, FormStatus, FormTextField } from './MediaCardFormControls';
 import { ALL_LISTS, listsCount, listsCountLabel, visibleLists } from './mediaCardForms';
+import { themePalette } from './themePalette';
 
 const DEFAULT_LABELS = {
   title: 'Lists',
@@ -30,16 +31,11 @@ const DEFAULT_LABELS = {
   cancel: 'Cancel',
 };
 
-const DEFAULT_PALETTE = {
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  border: '#3f3f46',
-  danger: '#f87171',
+const DEFAULT_PALETTE = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'border', 'danger',
+], {
   focusStyle: {},
-};
+});
 
 function text(labels, key, value = '') {
   return String(labels[key] || DEFAULT_LABELS[key] || '').replace('%s', String(value));

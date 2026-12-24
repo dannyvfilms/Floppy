@@ -9,29 +9,16 @@ import { TextField } from '../ui/TextField';
 import { Icon } from '../ui/Icon';
 import { ReorderList } from '../ui/ReorderList';
 import { ToggleChip } from '../ui/ToggleChip';
+import { themePalette } from '../ui/themePalette';
 
-const defaultPalette = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  success: '#10b981',
-  warning: '#f59e0b',
-  danger: '#ef4444',
-  badgeBorder: '#52525b',
-  badgeBackground: '#3f3f46',
-  badgeText: '#d4d4d8',
-  badgeHover: '#52525b',
+const defaultPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'accentText', 'success', 'warning', 'danger', 'badgeBorder', 'badgeBackground',
+  'badgeText', 'badgeHover',
+], {
   radius: 8,
   focusStyle: {},
-};
+});
 
 const statusLabels = {
   not_started: 'Not started',

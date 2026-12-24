@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { missingArtwork } from './missingArtwork';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  placeholder: '#3f3f46',
+const DEFAULT_PALETTE = themePalette(['placeholder'], {
   staleBackground: 'rgba(245, 158, 11, 0.15)',
   staleBorder: 'rgba(245, 158, 11, 0.3)',
   staleText: '#fde68a',
-};
+});
 
 const DEFAULT_LABELS = {
   unavailable: 'Artwork unavailable',
