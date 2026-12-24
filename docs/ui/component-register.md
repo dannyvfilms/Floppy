@@ -945,14 +945,6 @@ Duo compared before and after; desktop comparison pending. iOS — runtime, Expo
 iPhone Duo compared before and after. Android — unverified; runtime comparison
 pending. These checks do not establish complete page parity.
 
-The Django detail page puts 24px below its Time card wrapper (#2600), so the
-next section no longer touches it. Web only: the Expo screen already spaces its
-sections. Verified on web at desktop and phone width.
-
-`mountDetailSidebarCard.jsx` spaces its cards with a class (#2600): a card that
-renders nothing takes no gap, and with the carousel Studios starts level with the
-right column, as the server-rendered headings did.
-
 - Shared components `DetailPageView`, `DetailEpisodePageView`, `DetailChipCard`, `DetailListCard`, `DetailIssueCards` and `DetailEpisodeCards` (`frontend/pages/DetailView.jsx`, `frontend/ui/DetailPage.jsx`, `frontend/ui/DetailEpisode.jsx`) have no mounting screen: Expo `DetailScreen` renders `DetailView` from the structured detail endpoint. Status `Partial / coexisting`, native readiness `Primitives`. Browser, iOS and Android: not verified.
 
 - Purpose/usage: general and medium-specific detail pages.
@@ -1419,7 +1411,7 @@ templates are compatibility/composition sources, not equally active parallel pag
 
 - Settings sidebar stays in view and scrolls on its own when taller than the window (#1525). Web: shared `SettingsView` takes an optional `navColumnStyle`; the web adapter `mountSettingsView` passes a sticky column capped 7rem below the viewport (about 32px of bottom padding) that is pinned only from 672px up, where the menu and content sit side by side, while native `SettingsScreen` passes nothing because native screens scroll as a whole (carve-out noted at the prop); the legacy Django wrapper in `users/base.html` got the same cap for pages that still render it. Browser: verified at 1100x480 (sticky at 80px, 384px tall, 628px content scrolls inside). iOS: no change (gated off, not run). Android: no change (gated off, not run).
 - Provider tabs keep the current tab in view when the settings frame mounts after them: the web adapter `mountSettingsView` restores the scroll positions the browser drops when the frame moves the page content, and the shared `ScrollRow` shows its selected item without sliding to it first. iOS/Android use the same first position; not run there.
-- Provider tabs, follow-up: `mountSettingsView` now remembers the scroll positions at the moment it re-parents the page, so a tab row that scrolls while the frame is mounting keeps its place. Web only (the native app has no server page to re-parent). Behaviour unchanged otherwise; browser tested, not native.
+- 2026-12-24: the same adapter also brings a selected tab back into its row when the row scrolled while the frame was mounting (web only; browser verified, iOS and Android not affected and not checked).
 
 - Purpose/usage: settings sidebar/mobile menu, media-type selection/order.
 - Native readiness: `Primitives`. Browser evidence only; no iOS or Android runtime verification.
@@ -2071,3 +2063,11 @@ Up Next cards (Home episode feed) now open the queued episode's page on click an
 - The shared `Button` sets its own corner (theme small radius, 6 by default) and ignores the caller's `palette.radius`, which had ranged from 6 to 18. Applies to every `Button` consumer; icon-only controls keep the caller's radius. Android, iPad and Duo not looked at after this change.
 - Editor sheet toolbar verification (Rating, Merge albums): iPhone (Expo Go), closed iPhone Duo rail and Android emulator captured. Android now draws the contract layout (title left, Cancel and accent text confirm in a footer).
 - 2026-12-23, Pocket Casts listening sittings (#2519): no component changed. History rows use the existing time-range line, and the provider copy now says listening is checked every 15 minutes (`users/provider_ui.py` view model for the shared provider page; `users/components/provider_import.html` server fallback, text only). Web and Expo read the same data; no carve-out. Follow-up: the History grid merges an episode's sittings for a day into one card (server projection), and History List rows (web `_history_feed_entry`, Expo `HistoryScreen` and `historyTransportCore`) show each sitting's time range and minutes (`HistoryRow` lets a podcast date line wrap to two lines, on web and Expo). Grid cards for sittings count "N sessions" (web card model and `history_card.html`, Expo captions); "plays" stays for completions. Web checked in Chromium; iOS and Android not yet run.
+
+The Django detail page puts 24px below its Time card wrapper (#2600), so the
+next section no longer touches it. Web only: the Expo screen already spaces its
+sections. Verified on web at desktop and phone width.
+
+`mountDetailSidebarCard.jsx` spaces its cards with a class (#2600): a card that
+renders nothing takes no gap, and with the carousel Studios starts level with the
+right column, as the server-rendered headings did.
