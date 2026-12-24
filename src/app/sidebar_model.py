@@ -166,6 +166,7 @@ def sidebar_model(request, user, media_type):
             "done": _("Done"),
             "savedViews": _("Saved %(name)s views"),
             "viewOptions": _("Options for %(name)s"),
+            "resize": _("Resize sidebar"),
             "confirmDelete": _("Delete the saved view “%(name)s”?"),
         },
     }
