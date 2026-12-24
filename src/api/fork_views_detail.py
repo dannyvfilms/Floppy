@@ -2518,6 +2518,10 @@ class MediaActivityTimelineView(drf_views.APIView):
     Same ``history_processor`` output (formatted change descriptions per
     record), newest first, grouped by the day of the record in the viewer's
     zone and date format. ``id`` deletes through the ``history`` endpoint.
+
+    A video's plays come as ``watches`` on their day: how long each counts for,
+    why, and the positions YouTube reported. ``entries`` then holds only what the
+    viewer changed, since the plays say what each sync recorded.
     """
 
     @extend_schema(
@@ -2529,6 +2533,7 @@ class MediaActivityTimelineView(drf_views.APIView):
         from django.utils import timezone
 
         from app import history_processor
+        from app.templatetags.app_tags import time_format
         from users.templatetags.user_tags import user_datetime_format
 
         lookup_type = media_type
@@ -2542,11 +2547,19 @@ class MediaActivityTimelineView(drf_views.APIView):
                 season_number=season_number, episode_number=episode_number,
             ).order_by("created_at", "pk")
         )
-        entries = []
+        entries, watches = [], []
         for number, media in enumerate(medias, start=1):
             history = media.history.all()
             if lookup_type == MediaTypes.PODCAST.value:
                 history = history.filter(end_date__isnull=False)
+            processed = history_processor.process_history_entries(
+                history, lookup_type, number, request.user,
+            )
+            if lookup_type == MediaTypes.VIDEO.value:
+                plays = history_processor.video_watches(media.plays.all(), request.user)
+                if plays:
+                    processed = history_processor.viewer_changes(processed)
+                    watches.extend(plays)
             entries.extend(
                 {
                     "id": entry["id"],
@@ -2554,19 +2567,23 @@ class MediaActivityTimelineView(drf_views.APIView):
                     "instance": number,
                     "when": entry["date"],
                     "date": user_datetime_format(entry["date"], request.user),
+                    "time": time_format(entry["date"], request.user),
                     "changes": [str(change["description"]) for change in entry["changes"]],
                 }
-                for entry in history_processor.process_history_entries(
-                    history, lookup_type, number, request.user,
-                )
+                for entry in processed
             )
-        entries.sort(key=lambda row: row["when"], reverse=True)
         days = []
-        for row in entries:
+        for kind, row in sorted(
+            [*(("watches", row) for row in watches), *(("entries", row) for row in entries)],
+            key=lambda pair: pair[1]["when"], reverse=True,
+        ):
             day = timezone.localtime(row["when"]).strftime("%Y-%m-%d")
             if not days or days[-1]["day"] != day:
-                days.append({"day": day, "label": user_date_format(row["when"], request.user), "entries": []})
-            days[-1]["entries"].append({**row, "when": row["when"].isoformat()})
+                days.append({
+                    "day": day, "label": user_date_format(row["when"], request.user),
+                    "watches": [], "entries": [],
+                })
+            days[-1][kind].append({**row, "when": row["when"].isoformat()})
         return Response({"multipleInstances": len(medias) > 1, "days": days})
 
 
