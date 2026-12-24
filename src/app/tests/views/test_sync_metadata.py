@@ -511,7 +511,7 @@ class SyncMetadataViewTests(TestCase):
         self.assertEqual(tv_item.library_media_type, MediaTypes.SEASON.value)
         self.assertEqual(anime_item.library_media_type, MediaTypes.ANIME.value)
 
-    @patch("app.metadata_sync_views.history_cache.invalidate_history_cache")
+    @patch("app.history_cache.invalidate_history_cache")
     @patch("app.metadata_sync_views._sync_plex_rating")
     @patch("app.views.Item.fetch_releases")
     @patch("app.services.metadata_sync.trakt_popularity_service.refresh_trakt_popularity")
@@ -520,7 +520,7 @@ class SyncMetadataViewTests(TestCase):
         return_value=Sources.TVDB.value,
     )
     @patch("app.metadata_sync_views.metadata_resolution.upsert_provider_links")
-    @patch("app.metadata_sync_views.tmdb.process_episodes")
+    @patch("app.providers.tmdb.process_episodes")
     @patch("app.metadata_sync_views.services.get_media_metadata")
     def test_sync_metadata_repairs_episode_title_and_history_cache(
         self,
@@ -609,7 +609,7 @@ class SyncMetadataViewTests(TestCase):
     @patch("app.metadata_sync_views._sync_plex_rating")
     @patch("app.views.Item.fetch_releases")
     @patch("app.services.metadata_sync.trakt_popularity_service.refresh_trakt_popularity")
-    @patch("app.metadata_sync_views.enrich_synced_item", return_value=([], None))
+    @patch("app.services.metadata_sync.enrich_synced_item", return_value=([], None))
     @patch("app.providers.tmdb.process_episodes")
     @patch("app.providers.services.get_media_metadata")
     def test_series_sync_repairs_stored_episode_titles(

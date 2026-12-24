@@ -22,6 +22,36 @@ from app.providers import credentials
 from integrations import tasks
 from integrations.models import JellyfinAccount, PlexAccount, PlexWebhookShare
 
+# What Floppy's template before the if_exist guard sends for an episode of a
+# season or show deleted in Jellyfin 12: the season is gone, so its number is
+# empty. Shape as logged by the Webhook plugin in a live run.
+OLD_TEMPLATE_EPISODE_DELETE = """{
+  "ServerId": "server-1",
+  "UserId": "",
+  "MediaSourceId": "",
+  "Event": "ItemDeleted",
+  "PlaybackPositionTicks": "",
+  "Item": {
+    "Id": "episode-1",
+    "Type": "Episode",
+    "Name": "Episode",
+    "ProductionYear": "2004",
+    "ProviderIds": {
+      "Tmdb": "101",
+      "Imdb": "tt101",
+      "Tvdb": "201"
+    },
+    "UserData": {
+      "Played": false,
+      "LastPlayedDate": ""
+    },
+    "SeriesName": "",
+    "SeriesId": "",
+    "ParentIndexNumber": ,
+    "IndexNumber": 2
+  }
+}"""
+
 
 class WebhookViewEnqueueTests(TestCase):
     """Webhook views enqueue the processing task instead of running inline."""
@@ -100,6 +130,58 @@ class WebhookViewEnqueueTests(TestCase):
             received_at=ANY,
             event_id=ANY,
         )
+
+    def _post_jellyfin(self, body):
+        url = reverse("jellyfin_webhook", kwargs={"token": "hook-token"})
+        return self.client.post(url, data=body, content_type="application/json")
+
+    @patch("integrations.tasks.process_webhook.delay")
+    def test_jellyfin_old_template_episode_delete_is_queued_with_null(self, mock_delay):
+        """An episode of a deleted season or show is queued, not rejected."""
+        both_empty = OLD_TEMPLATE_EPISODE_DELETE.replace(
+            '"IndexNumber": 2', '"IndexNumber": '
+        )
+        for body, expected in (
+            (OLD_TEMPLATE_EPISODE_DELETE, (None, 2)),
+            (both_empty, (None, None)),
+        ):
+            with self.subTest(expected=expected):
+                mock_delay.reset_mock()
+                response = self._post_jellyfin(body)
+                self.assertEqual(response.status_code, 200)
+                mock_delay.assert_called_once()
+                item = mock_delay.call_args.args[1]["Item"]
+                self.assertEqual(
+                    (item["ParentIndexNumber"], item["IndexNumber"]), expected
+                )
+                self.assertEqual(item["Id"], "episode-1")
+
+    @patch("integrations.tasks.process_webhook.delay")
+    def test_jellyfin_other_invalid_json_is_still_rejected(self, mock_delay):
+        """Only the old template's episode delete is repaired; the rest is 400."""
+        old = OLD_TEMPLATE_EPISODE_DELETE
+        numbered = old.replace('"ParentIndexNumber": ,', '"ParentIndexNumber": 1,')
+        for name, body in (
+            ("added", old.replace('"ItemDeleted"', '"ItemAdded"')),
+            ("movie", old.replace('"Type": "Episode"', '"Type": "Movie"')),
+            ("another break too", old.replace('"Played": false', '"Played": ')),
+            ("another break", numbered.replace('"Played": false', '"Played": ')),
+            ("not utf-8", b"\xff" + old.encode()),
+            (
+                "empty number outside Item",
+                numbered.replace('"UserId": ""', '"IndexNumber": '),
+            ),
+        ):
+            with (
+                self.subTest(name),
+                self.assertLogs("integrations.webhook_views", "WARNING") as logs,
+            ):
+                response = self._post_jellyfin(body)
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(len(logs.output), 1)
+                self.assertNotIn("hook-token", logs.output[0])
+                self.assertNotIn("episode-1", logs.output[0])
+        mock_delay.assert_not_called()
 
     @patch("integrations.tasks.process_webhook.delay")
     def test_plex_enqueues_task(self, mock_delay):

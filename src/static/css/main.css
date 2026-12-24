@@ -5792,9 +5792,9 @@
       top: calc(var(--spacing) * 64);
     }
   }
-  .lg\:left-64 {
+  .lg\:left-\[var\(--sidebar-width\,16rem\)\] {
     @media (width >= 64rem) {
-      left: calc(var(--spacing) * 64);
+      left: var(--sidebar-width,16rem);
     }
   }
   .lg\:col-span-2 {
@@ -5853,6 +5853,11 @@
   .lg\:w-64 {
     @media (width >= 64rem) {
       width: calc(var(--spacing) * 64);
+    }
+  }
+  .lg\:w-\[var\(--sidebar-width\,16rem\)\] {
+    @media (width >= 64rem) {
+      width: var(--sidebar-width,16rem);
     }
   }
   .lg\:translate-x-0 {
@@ -7893,6 +7898,12 @@ html.light .theme-toggle-icon-moon {
     }
   }
 }
+.detail-sidebar-card--spaced {
+  margin-top: 1.5rem;
+}
+.detail-sidebar-card--spaced:empty {
+  margin-top: 0;
+}
 @media (min-width: 600px) and (max-width: 767.98px) {
   .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-promoted-content {
     display: grid;
@@ -8008,10 +8019,10 @@ html.light .theme-toggle-icon-moon {
     padding-bottom: 1.25rem;
     border-bottom: 1px solid var(--color-border);
   }
-  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-studios-heading {
+  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-studios-heading, .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-studios > .detail-sidebar-card--spaced {
     margin-top: 0;
   }
-  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-genres:not(.detail-sidebar-genres--in-tooltip) ~ .detail-sidebar-studios .detail-sidebar-studios-heading {
+  .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-genres:not(.detail-sidebar-genres--in-tooltip) ~ .detail-sidebar-studios .detail-sidebar-studios-heading, .detail-carousel-grid:has(#detail-carousel-wrap:not(:empty)) ~ #detail-secondary-content .detail-sidebar-genres:has(> .detail-sidebar-card--spaced:not(:empty)) ~ .detail-sidebar-studios > .detail-sidebar-card--spaced {
     margin-top: 1.5rem;
   }
   .detail-promoted-facts:not([hidden]) {
@@ -9462,8 +9473,12 @@ html.light .theme-toggle-icon-moon {
   }
   .list-detail-filter-toolbar .filter-control {
     width: auto;
-    min-width: fit-content;
-    flex: 0 0 auto;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+  .list-detail-filter-toolbar [data-filter-bar-root]:not([data-view-toggle]) {
+    flex: 1 1 0;
+    min-width: 0;
   }
   .list-detail-filter-toolbar .filter-control>button {
     width: auto;
@@ -9472,8 +9487,8 @@ html.light .theme-toggle-icon-moon {
   }
   .list-detail-filter-toolbar .filter-control>button span {
     white-space: nowrap;
-    overflow: visible;
-    text-overflow: clip;
+    overflow: hidden;
+    text-overflow: ellipsis;
     max-width: none;
   }
   .list-detail-filter-toolbar .ml-auto {
@@ -10187,6 +10202,9 @@ html[data-viewport-inset] {
   .detail-secondary-layout > .detail-secondary-sidebar {
     width: clamp(210px, calc(25% - 10px), 250px);
     flex: none;
+  }
+  .detail-secondary-layout > :not(.detail-secondary-sidebar) {
+    min-width: 0;
   }
 }
 @property --tw-translate-x {

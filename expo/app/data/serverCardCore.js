@@ -40,6 +40,11 @@ export function routeCardHref(href, navigate) {
     navigate('Detail', { href: pathname });
     return true;
   }
+  const person = pathname.match(/\/person\/([^/]+)\/([^/]+)/);
+  if (person) {
+    navigate('People', { identity: { kind: 'person', source: person[1], personId: person[2] } });
+    return true;
+  }
   if (/\/history\/?$/.test(pathname)) {
     navigate('History', { filters: query });
     return true;

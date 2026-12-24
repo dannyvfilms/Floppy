@@ -654,7 +654,7 @@ class GameArtworkWarmTests(SimpleTestCase):
         count = carousel.schedule_game_artwork_warm(["1", 1, "2", "3"])
 
         self.assertEqual(count, 3)
-        delay.assert_called_once_with(["1", "2", "3"])
+        delay.assert_called_once_with(["1", "2", "3"], user_id=None)
 
     @patch("app.tasks_backdrops.warm_game_artwork_task.delay")
     @patch("app.carousel.credentials.is_configured", return_value=False)

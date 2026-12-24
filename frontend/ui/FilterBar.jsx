@@ -11,7 +11,10 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { matchesText } from './foldText.mjs';
 import { themePalette } from './themePalette';
+
+const MIN_LOOKUP_LENGTH = 2;
 
 const defaultPalette = themePalette([
   'background', 'surface', 'surfaceStrong', 'surfaceHover', 'surfaceMuted', 'border', 'text',
@@ -64,6 +67,10 @@ const defaultLabels = {
   all: 'All',
   searchOptions: 'Search options',
   noOptions: 'No options found',
+  searchPeople: 'Search people',
+  searchingPeople: 'Searching…',
+  noPeople: 'No one by that name',
+  peopleFailed: 'People could not load. Try again.',
   editOrder: 'Edit Item Order',
   doneOrder: 'Done Editing Order',
   saveAsDefault: 'Save as default',
@@ -215,7 +222,7 @@ function filterSummary(filters, options, copy = defaultLabels) {
     }
   }
   if (!parts.length) {
-    return 'All';
+    return copy.allFilters;
   }
   return parts.length === 1 ? parts[0] : `${parts[0]} +${parts.length - 1}`;
 }
@@ -239,14 +246,20 @@ export function FilterBar({
   disabled = false,
   resultCount,
   variant = 'full',
+  // What the toolbar sits on. Above a row's own heading its controls are chips, so they do not
+  // read as a second line of loose text; directly above a list or grid they stay plain text.
+  above = 'list',
   showClear = true,
   trailing = null,
   // { available, editing } from a surface whose items can be put in order by hand; other surfaces omit it.
   reorder = null,
   onChange,
   onClear,
+  // Finds options for a `lookup` section as the person types: (section, text) => [{ value, label, detail }].
+  onLookup,
 }) {
   const toolbar = variant === 'toolbar';
+  const chips = toolbar && above === 'heading';
   const SystemMenu = useContext(SystemMenuContext);
   const systemMenu = toolbar && Boolean(SystemMenu);
   // The platform sheet comes with the platform menu; otherwise the shared Dialog.
@@ -255,7 +268,7 @@ export function FilterBar({
   const compact = width < 720;
   const copy = mergeLabels(labels);
   const colors = { ...defaultPalette, ...(palette || {}) };
-  const styles = useMemo(() => createStyles(colors, compact), [colors, compact]);
+  const styles = useMemo(() => createStyles(colors, compact, width < 360), [colors, compact, width < 360]);
   const menuPalette = { ...colors, surfaceMuted: colors.surfaceMuted || colors.surfaceHover };
   const [openSheet, setOpenSheet] = useState(null);
   // The toolbar's three dropdowns open as the app's standard anchored dropdown; the sheet stays for the
@@ -486,16 +499,20 @@ export function FilterBar({
     </>;
   }
 
+  const lookupRows = (section) => <LookupRows section={section} chosen={sectionValue(filters, section) || []}
+    mode={(filters.modes || {})[section.key] || section.modeValue} copy={copy} palette={menuPalette}
+    onLookup={onLookup} emit={emit} />;
+
   // The rows of a section's options: any/all modes, a search field when long, a clear row, then the options.
   const sectionRows = (section) => {
     if (section.type === 'text') return textSectionRows(section);
+    if (section.lookup) return lookupRows(section);
     const isMulti = section.type === 'multi';
     const value = sectionValue(filters, section);
     const mode = (filters.modes || {})[section.key] || section.modeValue;
     const clearValue = sectionClearValue(section);
     const all = section.options || [];
-    const term = panelSearch.trim().toLowerCase();
-    const visible = term ? all.filter((option) => String(option.label).toLowerCase().includes(term)) : all;
+    const visible = all.filter((option) => matchesText(option.label, panelSearch));
     const hasClearOption = all.some((option) => String(option.value) === String(clearValue));
     const selectedValues = isMulti ? (Array.isArray(value) ? value : []) : [];
     const clear = () => {
@@ -567,7 +584,8 @@ export function FilterBar({
         onPress: () => emit({ type: isMulti ? 'toggleField' : 'field', key: section.key, value: option.value }) })),
     ];
   };
-  const sectionItem = (section, label = section.label) => (section.type === 'text'
+  // A system menu cannot hold a search field, so typed sections open the sheet.
+  const sectionItem = (section, label = section.label) => (section.type === 'text' || section.lookup
     ? { key: section.key, label, detail: sectionSummary(section, filters) || copy.any, onPress: () => openSection(section) }
     : { key: section.key, label, detail: sectionSummary(section, filters) || section.idleLabel || copy.any, items: sectionItems(section) });
   const rangeItem = (range, label = range.label) => ({ key: `range-${range.key}`, label: `${label}…`,
@@ -628,17 +646,27 @@ export function FilterBar({
     if (reorder?.available) rows.push({ key: 'order', label: copy.editOrder, onPress: () => emit({ type: 'reorder', value: true }) });
     return rows;
   };
-  const systemTrigger = (label, value, items, caret = true) => <View style={styles.triggerPlain}>
-    <SystemMenu label={label} value={value} items={items} caret={caret} isDisabled={isDisabled}
+  const filtersValue = filterSummary(filters, options, copy);
+  const filtersLabel = filtersValue === copy.filters ? filtersValue : `${copy.filters}: ${filtersValue}`;
+  // A hand-made order, or one like "best match", has no direction: the menu caret replaces the arrow.
+  const directionless = Boolean(reorder?.available
+    || (options.sorts || []).find((item) => item.value === filters.sort)?.directionless);
+  // A chip that narrows the results carries a check, so it does not rely on colour.
+  const filtersOn = chips && filtersValue !== copy.allFilters;
+  const statusOn = chips && options.statuses !== false && statusSummary(filters, options, copy) !== copy.allStatuses;
+  const systemTrigger = (label, value, items, { caret = true, selected = false, boxed = chips } = {}) => <View
+    style={[chips ? boxed && styles.chip : styles.triggerPlain, selected && styles.chipOn]}>
+    <SystemMenu label={label} value={selected ? `✓ ${value}` : value} chip={chips} items={items} caret={caret} isDisabled={isDisabled}
       color={colors.textSecondary} />
   </View>;
 
   return <View style={styles.bar}>
-    <View style={styles.triggers}>
-      {options.filters === false ? null : systemMenu ? systemTrigger(`${copy.filters}: ${filterSummary(filters, options, copy)}`,
-        filterSummary(filters, options, copy), filterItems()) : <Trigger
-        label={`${copy.filters}: ${filterSummary(filters, options, copy)}`}
-        value={filterSummary(filters, options, copy)}
+    <View style={[styles.triggers, toolbar && styles.triggersToolbar, chips && styles.chipLine]}>
+      {options.filters === false ? null : systemMenu ? systemTrigger(filtersLabel,
+        filtersValue, filterItems(), { selected: filtersOn }) : <Trigger
+        chip={chips} selected={filtersOn}
+        label={filtersLabel}
+        value={filtersValue}
         expanded={toolbar ? menu?.key === 'filters' : openSheet === 'filters'}
         plain={toolbar}
         disabled={isDisabled}
@@ -647,7 +675,8 @@ export function FilterBar({
         styles={styles} />}
 
       {options.statuses === false ? null : systemMenu ? systemTrigger(`${copy.status}: ${statusSummary(filters, options, copy)}`,
-        statusSummary(filters, options, copy), statusItems()) : <Trigger
+        statusSummary(filters, options, copy), statusItems(), { selected: statusOn }) : <Trigger
+        chip={chips} selected={statusOn}
         label={`${copy.status}: ${statusSummary(filters, options, copy)}`}
         value={statusSummary(filters, options, copy)}
         expanded={toolbar ? menu?.key === 'status' : openSheet === 'status'}
@@ -664,27 +693,28 @@ export function FilterBar({
         onPress={() => emit({ type: 'reorder', value: false })}
         style={({ pressed }) => [styles.doneOrder, pressed && styles.pressed]}>
         <Text style={styles.doneOrderText}>✓ {copy.doneOrder}</Text>
-      </Pressable> : toolbar ? <View style={styles.sortControl}>
+      </Pressable> : options.sorts && !options.sorts.length ? null : toolbar ? <View style={[styles.sortControl, chips && styles.chip]}>
         {systemMenu ? systemTrigger(`${copy.sort}: ${optionLabel(options.sorts, filters.sort)}`,
-          optionLabel(options.sorts, filters.sort), sortItems(), Boolean(reorder?.available)) : <Trigger
+          optionLabel(options.sorts, filters.sort), sortItems(), { caret: directionless, boxed: false }) : <Trigger
+          chip={chips} boxed={false}
           label={`${copy.sort}: ${optionLabel(options.sorts, filters.sort)}`}
           value={optionLabel(options.sorts, filters.sort)}
           expanded={menu?.key === 'sort'}
           plain
-          caret={Boolean(reorder?.available)}
+          caret={directionless}
           disabled={isDisabled}
           onPress={(anchor) => pressTrigger('sort', anchor)}
           nodeRef={triggerNodes.sort}
           styles={styles} />}
         {/* The arrow is its own control: it flips the direction, so the dropdown has no direction rows. */}
-        {/* A hand-made order has no direction, so it gets the menu caret and no arrow. */}
-        {reorder?.available ? null : <Pressable
+        {directionless ? null : <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${copy.sort} ${filters.direction === 'asc' ? copy.descending : copy.ascending}`}
           accessibilityState={{ disabled: isDisabled }}
           disabled={isDisabled}
           onPress={() => emit({ type: 'set', key: 'direction', value: filters.direction === 'asc' ? 'desc' : 'asc' })}
-          style={({ pressed }) => [styles.sortArrow, pressed && styles.pressed]}>
+          hitSlop={chips ? 6 : undefined}
+          style={({ pressed }) => [styles.sortArrow, chips && styles.chipArrow, pressed && styles.pressed]}>
           <View style={filters.direction === 'asc' ? styles.caretUp : styles.caret} />
         </Pressable>}
       </View> : <Trigger
@@ -939,7 +969,7 @@ export function FilterBar({
           onChoose={(value) => chooseSingle('view', value)}
           onSavedView={chooseSavedView} /> : null}
 
-        {activeSection?.type === 'text' ? textSectionRows(activeSection) : activeSection ? <SectionSheet
+        {activeSection?.type === 'text' ? textSectionRows(activeSection) : activeSection?.lookup ? lookupRows(activeSection) : activeSection ? <SectionSheet
           section={activeSection}
           value={sectionValue(filters, activeSection)}
           mode={(filters.modes || {})[activeSection.key] || activeSection.modeValue}
@@ -971,7 +1001,48 @@ export function FilterBar({
   </View>;
 }
 
-function Trigger({ label, value, expanded, disabled, onPress, styles, plain = false, caret = true, nodeRef }) {
+// A section whose choices are too many to list: who is picked, then whoever matches the typed name.
+function LookupRows({ section, chosen, mode, copy, palette, onLookup, emit }) {
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState({ query: '', options: [], failed: false });
+  const text = query.trim();
+  useEffect(() => {
+    if (text.length < MIN_LOOKUP_LENGTH || !onLookup) return undefined;
+    let active = true;
+    const timer = setTimeout(() => {
+      Promise.resolve(onLookup(section, text))
+        .then(options => { if (active) setFound({ query: text, options, failed: false }); })
+        .catch(() => { if (active) setFound({ query: text, options: [], failed: true }); });
+    }, 250);
+    return () => { active = false; clearTimeout(timer); };
+  }, [text, onLookup]);
+  const picked = value => chosen.some(item => String(item) === String(value));
+  const selected = (section.options || []).filter(option => picked(option.value));
+  const searching = text.length >= MIN_LOOKUP_LENGTH;
+  const matches = searching ? found.options.filter(option => !picked(option.value)) : [];
+  const row = option => <DropdownItem key={option.value} accessibilityRole="checkbox" selectionGutter
+    label={option.label} description={option.detail} checked={picked(option.value)} numberOfLines={1} palette={palette}
+    onPress={() => { emit({ type: 'toggleField', key: section.key, value: option.value, option }); setQuery(''); }} />;
+  return <>
+    <DropdownField accessibilityLabel={copy.searchPeople} placeholder={copy.searchPeople} value={query}
+      onChangeText={setQuery} autoFocus autoCorrect={false} maxLength={100} palette={palette} />
+    {/* All or any only means something once there are two. */}
+    {selected.length > 1 ? <>
+      {(section.modes || []).map(item => <DropdownItem key={item.value} accessibilityRole="radio" selectionGutter
+        label={item.label} checked={mode === item.value} palette={palette}
+        onPress={() => emit({ type: 'fieldMode', key: section.key, value: item.value })} />)}
+      <DropdownSeparator palette={palette} />
+    </> : null}
+    {selected.map(row)}
+    {selected.length && searching ? <DropdownSeparator palette={palette} /> : null}
+    {matches.map(row)}
+    {searching && !matches.length ? <DropdownItem disabled palette={palette}
+      label={found.query !== text ? copy.searchingPeople : found.failed ? copy.peopleFailed : copy.noPeople} /> : null}
+  </>;
+}
+
+function Trigger({ label, value, expanded, disabled, onPress, styles, plain = false, caret = true, nodeRef,
+  chip = false, selected = false, boxed = chip }) {
   const ref = useRef(null);
   // The plain (toolbar) triggers report their window rectangle so the dropdown opens under them.
   const press = () => {
@@ -988,8 +1059,10 @@ function Trigger({ label, value, expanded, disabled, onPress, styles, plain = fa
     accessibilityState={{ expanded, disabled }}
     disabled={disabled}
     onPress={press}
-    style={({ pressed }) => [styles.trigger, plain && styles.triggerPlain, expanded && !plain && styles.triggerOpen, pressed && styles.pressed]}>
-    <Text numberOfLines={1} style={[styles.triggerText, plain && styles.triggerTextPlain]}>{value}</Text>
+    hitSlop={chip ? { top: 6, bottom: 6 } : undefined}
+    style={({ pressed }) => [styles.trigger, plain && styles.triggerPlain, chip && styles.chipBody, boxed && styles.chip,
+      selected && styles.chipOn, expanded && !plain && styles.triggerOpen, pressed && styles.pressed]}>
+    <Text numberOfLines={1} style={[styles.triggerText, plain && styles.triggerTextPlain, chip && styles.chipText]}>{selected ? `✓ ${value}` : value}</Text>
     {plain ? (caret ? <View style={styles.caret} /> : null) : <Text style={styles.chevron}>▾</Text>}
   </Pressable>;
 }
@@ -1063,10 +1136,7 @@ function SectionSheet({ section, value, mode, copy, styles, palette, placeholder
   const options = section.options || [];
   const clearValue = sectionClearValue(section);
   const isMulti = section.type === 'multi';
-  const term = search.trim().toLowerCase();
-  const visible = term
-    ? options.filter((option) => String(option.label).toLowerCase().includes(term))
-    : options;
+  const visible = options.filter((option) => matchesText(option.label, search));
   const hasClearOption = options.some((option) => String(option.value) === String(clearValue));
   const selectedValues = isMulti ? (Array.isArray(value) ? value : []) : [];
   return <View style={styles.sheetStack}>
@@ -1281,11 +1351,13 @@ function RangeSheet({ range, draft, copy, styles, placeholderColor, onChange, on
   </View>;
 }
 
-function createStyles(colors, compact) {
+function createStyles(colors, compact, tiny = false) {
   return StyleSheet.create({
     bar: { gap: 8 },
     triggers: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-    trailing: { marginLeft: 'auto' },
+    // The toolbar never takes a second line: long values shorten first, and the view switch keeps its size.
+    triggersToolbar: { flexWrap: 'nowrap', gap: compact ? 0 : 8 },
+    trailing: { marginLeft: 'auto', flexShrink: 0 },
     trigger: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -1299,9 +1371,17 @@ function createStyles(colors, compact) {
       maxWidth: compact ? '100%' : 240,
     },
     // Toolbar variant: the web's bare text dropdowns, a label and a small triangle.
-    triggerPlain: { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 8, gap: 8 },
-    triggerTextPlain: { fontSize: 16, fontWeight: '400' },
+    triggerPlain: { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: tiny ? 4 : compact ? 6 : 8, gap: tiny ? 3 : compact ? 6 : 8, flexShrink: 1, minWidth: 0 },
+    triggerTextPlain: { fontSize: tiny ? 14 : 16, fontWeight: '400', flexShrink: 1, minWidth: 0 },
+    // C-SELECT.3 chip: 32 high, outlined at rest; filled, with an accent outline and a check, once it narrows the results.
+    chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 16, flexShrink: 1, minWidth: 0 },
+    chipLine: { gap: compact ? 6 : 8 },
+    chipOn: { backgroundColor: colors.surfaceStrong, borderColor: colors.accent },
+    chipBody: { minHeight: 32, paddingHorizontal: tiny ? 8 : 12, gap: 6 },
+    chipText: { fontSize: 14, lineHeight: 18 },
+    chipArrow: { minWidth: 28, minHeight: 32, paddingRight: 4 },
     caret: {
+      flexShrink: 0,
       width: 0,
       height: 0,
       borderLeftWidth: 5,
@@ -1313,8 +1393,8 @@ function createStyles(colors, compact) {
     },
     doneOrder: { height: 40, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 6, backgroundColor: colors.primary || colors.accent },
     doneOrderText: { color: colors.primaryText || colors.accentText, fontSize: 14 },
-    sortControl: { flexDirection: 'row', alignItems: 'center' },
-    sortArrow: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+    sortControl: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, minWidth: 0 },
+    sortArrow: { minWidth: tiny ? 20 : compact ? 28 : 44, flexShrink: 0, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
     caretUp: {
       width: 0,
       height: 0,

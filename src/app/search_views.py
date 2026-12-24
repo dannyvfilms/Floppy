@@ -16,7 +16,7 @@ from django.urls import reverse
 from django.utils.translation import gettext, ngettext
 from django.views.decorators.http import require_GET
 
-from app import helpers
+from app import helpers, search_filters
 from app.library_query import LibraryQueryExecutor
 from app.library_query.adapters import from_media_list_filters
 from app.library_query.filters import shows_with_collected_episodes
@@ -24,6 +24,7 @@ from app.library_query.spec import ROUTING_LIBRARY
 from app.library_query.trackers import tracker_sources
 from app.log_safety import exception_summary
 from app.media_list_filters import (
+    MEDIA_LIST_NO_STATUS,
     MediaListEntry,
     MediaListFilters,
     media_list_entries_for_items,
@@ -38,6 +39,7 @@ from app.models import (
     ItemTag,
     MediaTypes,
     PodcastShowTracker,
+    Sources,
 )
 from app.providers import services
 from app.services import metadata_resolution
@@ -50,6 +52,7 @@ from app.templatetags.app_tags import (
     music_album_url,
     music_artist_url,
 )
+from app.text_search import fold_text
 from users.models import ALL_SEARCH_TYPE, VALID_SEARCH_TYPES, MediaStatusChoices
 
 logger = logging.getLogger(__name__)
@@ -76,7 +79,7 @@ def _mark_grouped_anime_route(media_items):
 
 
 def _norm(text):
-    return str(text or "").strip().casefold()
+    return fold_text(str(text or "").strip())
 
 
 def _title_fields(item_obj):
@@ -140,7 +143,7 @@ def _matched_title(item_obj, search_query, user):
     return None
 
 
-def _tagged_untracked_items(user, media_type, query, library_ids):
+def _tagged_untracked_items(user, media_type, query, library_ids, narrow=None):
     """Return the user's tagged ``media_type`` items the library query does not cover.
 
     A tag can sit on an item with no tracker and no collection entry (#1160),
@@ -171,9 +174,10 @@ def _tagged_untracked_items(user, media_type, query, library_ids):
         Item.objects.filter(
             type_filter,
             tagged,
-            Q(title__icontains=query)
-            | Q(original_title__icontains=query)
-            | Q(localized_title__icontains=query),
+            narrow or Q(),
+            Q(title__folded__contains=query)
+            | Q(original_title__folded__contains=query)
+            | Q(localized_title__folded__contains=query),
         )
         .exclude(id__in=library_ids)
         .defer("watch_providers")
@@ -270,14 +274,14 @@ def _local_podcast_results(user, query, limit):
         PodcastShowTracker.objects.filter(user=user)
         .exclude(show__title__isnull=True)
         .exclude(show__title__exact="")
-        .filter(show__title__icontains=query)
+        .filter(show__title__folded__contains=query)
     )
     # A show can be tagged without being tracked (#1160).
     tagged_only = (
         Item.objects.filter(
             Exists(ItemTag.objects.filter(tag__user=user, item_id=OuterRef("pk"))),
             media_type=MediaTypes.PODCAST.value,
-            title__icontains=query,
+            title__folded__contains=query,
         )
         .exclude(
             media_id__in=PodcastShowTracker.objects.filter(user=user).values(
@@ -332,7 +336,7 @@ def _local_music_results(user, query, limit):
         ArtistTracker.objects.filter(user=user)
         .exclude(artist__name__isnull=True)
         .exclude(artist__name__exact="")
-        .filter(artist__name__icontains=query)
+        .filter(artist__name__folded__contains=query)
         .select_related("artist")
     )
     album_trackers = (
@@ -340,7 +344,7 @@ def _local_music_results(user, query, limit):
         .exclude(album__title__isnull=True)
         .exclude(album__title__exact="")
         .filter(
-            Q(album__title__icontains=query) | Q(album__artist__name__icontains=query),
+            Q(album__title__folded__contains=query) | Q(album__artist__name__folded__contains=query),
         )
         .select_related("album", "album__artist")
         .prefetch_related("album__artist_credits__artist")
@@ -361,24 +365,30 @@ def _local_media_results(
     *,
     annotate_progress=True,
     count_total=True,
+    chosen=None,
 ):
     """Return ``(results, total)`` for tracked, collected or tagged ``media_type`` items.
+
+    ``chosen`` is the search page's ``SearchFilters``: what to narrow to, and the order.
 
     Only the first ``limit`` items are loaded; the total is counted in SQL
     unless ``count_total`` is false (typeahead, which never shows it).
     """
+    narrow = search_filters.library_q(chosen) if chosen and chosen.active else None
+    statuses = chosen.statuses if chosen else ()
+    sort, direction = search_filters.library_sort(chosen)
     # Every status plus "no status", so an imported rating with no status and
     # a collected-only item both count (the media list's "everything" view).
     filters = MediaListFilters(
         statuses=tuple(
             value
-            for value in MediaStatusChoices.values
-            if value != MediaStatusChoices.ALL
+            for value in statuses or MediaStatusChoices.values
+            if value not in (MediaStatusChoices.ALL, MEDIA_LIST_NO_STATUS)
         ),
-        include_no_status=True,
+        include_no_status=not statuses or MEDIA_LIST_NO_STATUS in statuses,
         search=query,
-        sort="title",
-        direction="asc",
+        sort=sort,
+        direction=direction,
     )
     library_query = from_media_list_filters(filters, (media_type,))
     # Search starts from the owner's item ids. The general collection-only
@@ -404,8 +414,8 @@ def _local_media_results(
     # UNION lets SQLite plan each indexed membership branch independently;
     # joining the branches with OR can revert to a full catalogue scan.
     scope = (
-        Item.objects.filter(membership).order_by().values("pk")
-        .union(Item.objects.filter(tracked).order_by().values("pk"))
+        Item.objects.filter(membership, narrow or Q()).order_by().values("pk")
+        .union(Item.objects.filter(tracked, narrow or Q()).order_by().values("pk"))
     )
     executor = LibraryQueryExecutor(
         user,
@@ -420,9 +430,24 @@ def _local_media_results(
         if annotate_progress
         else [MediaListEntry(item=item, media=None) for item in items]
     )
-    tagged_only = _tagged_untracked_items(user, media_type, query, executor.matches())
+    # With a status chosen the query leaves out other library items, which must not
+    # come back as "tagged only"; those have no status of their own.
+    tagged_only = _tagged_untracked_items(
+        user, media_type, query, scope if statuses else executor.matches(), narrow,
+    )
+    if not filters.include_no_status:
+        tagged_only = tagged_only.none()
     total = library_total + tagged_only.count() if count_total else 0
-    merged = _merge_by_title(entries, tagged_only, limit)
+    if sort == "title" and direction == "asc":
+        merged = _merge_by_title(entries, tagged_only, limit)
+    else:
+        merged = [
+            *entries,
+            *(
+                MediaListEntry(item=item, media=None)
+                for item in tagged_only[: limit - len(entries)]
+            ),
+        ]
 
     if media_type == MediaTypes.ANIME.value:
         for entry in merged:
@@ -616,6 +641,8 @@ def _search_context(request):
             "local_group_limit": LOCAL_GROUP_LIMIT,
         }
 
+    filters = _request_filters(request, media_type)
+    narrowed = filters is not None and filters.active
     local_results = []
     local_results_total = 0
     local_results_limit = 24
@@ -624,7 +651,7 @@ def _search_context(request):
     local_music_artists_total = 0
     local_music_albums = []
     local_music_albums_total = 0
-    if request.user.is_authenticated and query and page == 1:
+    if request.user.is_authenticated and (query or narrowed) and page == 1:
         try:
             if media_type == MediaTypes.PODCAST.value:
                 local_results, local_results_total = _local_podcast_results(
@@ -648,6 +675,7 @@ def _search_context(request):
                     media_type,
                     query,
                     local_results_limit,
+                    chosen=filters,
                 )
         except Exception as exc:  # pragma: no cover - defensive
             logger.debug("Local search failed: %s", exception_summary(exc))
@@ -655,6 +683,7 @@ def _search_context(request):
     if (
         request.user.is_authenticated
         and page == 1
+        and not narrowed
         and local_results_kind == "media"
         and media_type != MediaTypes.PODCAST.value
     ):
@@ -719,6 +748,14 @@ def _search_context(request):
         online_sources = [
             {"source": option.value, "label": option.label} for option in source_options
         ]
+        if filters is not None and filters.statuses:
+            # Only titles in your library have a status.
+            online_sources = []
+        elif filters is not None and filters.needs_tmdb:
+            # Only TMDB can filter, sort, or list titles with nothing typed.
+            online_sources = [
+                item for item in online_sources if item["source"] == Sources.TMDB.value
+            ]
 
     if media_type == MediaTypes.MUSIC.value:
         return {
@@ -761,10 +798,18 @@ def _search_context(request):
         "local_results_total": local_results_total,
         "local_results_limit": local_results_limit,
         "local_results_kind": local_results_kind,
+        "filters": filters,
     }
 
 
-def _provider_result_sets(request, media_type, query, sources, page):
+def _request_filters(request, media_type):
+    """Return the request's search filters, or None when the type has none."""
+    if not search_filters.supported(media_type, request.user):
+        return None
+    return search_filters.parse(request.GET)
+
+
+def _provider_result_sets(request, media_type, query, sources, page, filters=None):
     """Search every listed provider and return the ones that have results.
 
     Each set is ``{"source", "label", "data"}`` with the results enriched with the
@@ -779,6 +824,10 @@ def _provider_result_sets(request, media_type, query, sources, page):
         # Each provider is its own network call, so they run side by side.
         try:
             with services.interactive_request_scope():
+                if filters is not None and filters.needs_tmdb:
+                    return search_filters.online_results(
+                        media_type, query, filters, page, language,
+                    ), None
                 return services.search(
                     media_type, query, page, source, user=request.user, language=language
                 ), None
@@ -987,7 +1036,7 @@ def get_saved_suggestions(user, media_type, query, limit=8, superseded=None):
             PodcastShowTracker.objects.filter(user=user)
             .exclude(show__title__isnull=True)
             .exclude(show__title__exact="")
-            .filter(show__title__icontains=query)
+            .filter(show__title__folded__contains=query)
             .select_related("show")
             .order_by("show__title")[:limit]
         )
@@ -1018,7 +1067,7 @@ def get_saved_suggestions(user, media_type, query, limit=8, superseded=None):
             ArtistTracker.objects.filter(user=user)
             .exclude(artist__name__isnull=True)
             .exclude(artist__name__exact="")
-            .filter(artist__name__icontains=query)
+            .filter(artist__name__folded__contains=query)
             .select_related("artist")
             .order_by("artist__name")[:limit]
         )
@@ -1039,8 +1088,8 @@ def get_saved_suggestions(user, media_type, query, limit=8, superseded=None):
             .exclude(album__title__isnull=True)
             .exclude(album__title__exact="")
             .filter(
-                Q(album__title__icontains=query)
-                | Q(album__artist__name__icontains=query),
+                Q(album__title__folded__contains=query)
+                | Q(album__artist__name__folded__contains=query),
             )
             .select_related("album", "album__artist")
             .order_by("album__title")[:limit]
@@ -1711,6 +1760,12 @@ def _build_typed_sections(context, *, user, request, layout):
 def _build_empty_state(context):
     query = context.get("query") or ""
     media_type = context.get("media_type")
+    filters = context.get("filters")
+    if filters is not None and filters.active:
+        return {
+            "title": gettext("No results found"),
+            "body": gettext("Nothing matches these filters. Try removing one."),
+        }
     empty = {
         "title": gettext("No results found"),
         "body": gettext(
@@ -1846,7 +1901,17 @@ def build_search_results_props(context):
     else:
         rows = _typed_rows(context, user=user, request=request)
 
-    online_sources = context.get("online_sources") or []
+    online_sources = [
+        {"rowId": f"online:{item['source']}", "label": item["label"]}
+        for item in context.get("online_sources") or []
+    ]
+    filters = context.get("filters")
+    if (
+        filters is not None
+        and not filters.active
+        and len(query.strip()) >= search_filters.MIN_NAME_LENGTH
+    ):
+        online_sources.append({"rowId": PEOPLE_ROW, "label": gettext("People")})
     notes = []
     if media_type == MediaTypes.PODCAST.value:
         notes.append(
@@ -1877,9 +1942,12 @@ def build_search_results_props(context):
         "focusRowId": (request.GET.get("grid") if request else None) or None,
         "state": "ready" if rows or online_sources else "empty",
         "rows": rows,
-        "onlineSources": [
-            {"rowId": f"online:{item['source']}", "label": item["label"]} for item in online_sources
-        ],
+        "onlineSources": online_sources,
+        "filterBar": search_filters.filter_bar(
+            media_type, query, filters, metadata_resolution.metadata_language_default(user),
+        )
+        if filters is not None
+        else None,
         "notes": notes,
         "empty": _build_empty_state({**context, "query": query}),
         "labels": {
@@ -1902,6 +1970,32 @@ def build_search_results_props(context):
 
 
 SEARCH_ROW_PAGE = 24
+PEOPLE_ROW = "people"
+
+
+def _people_row(query):
+    """Return the people whose name matches, each opening their Floppy page."""
+    people = search_filters.find_people(query)
+    if not people:
+        return None
+    items = [
+        {
+            "id": f"person:{person['person_id']}",
+            "person": {
+                "name": person["name"],
+                "href": person["href"],
+                "imageUrl": person["image"] or settings.IMG_NONE,
+                "imageFallback": settings.IMG_NONE,
+                # The department stays visible, to tell people with one name apart.
+                "cardLines": [
+                    {"text": person["known_for_department"], "dormant": True},
+                    *({"text": title} for title in person["known_for"][:1]),
+                ],
+            },
+        }
+        for person in people
+    ]
+    return _search_row(PEOPLE_ROW, gettext("People"), items, total=len(items))
 
 
 def _search_row_page(request):
@@ -1915,7 +2009,14 @@ def _search_row_page(request):
         if media_type == MediaTypes.PODCAST.value:
             results, total = _local_podcast_results(user, query, offset + SEARCH_ROW_PAGE)
         else:
-            results, total = _local_media_results(user, media_type, query, offset + SEARCH_ROW_PAGE)
+            filters = _request_filters(request, media_type)
+            results, total = _local_media_results(
+                user,
+                media_type,
+                query,
+                offset + SEARCH_ROW_PAGE,
+                chosen=filters,
+            )
         cards = _search_cards(results[offset:], user=user, request=request, layout="grid")
         return _search_row(
             "library",
@@ -1923,22 +2024,42 @@ def _search_row_page(request):
             _card_items("library", cards, page=offset),
             total=total,
         ), None
+    filters = _request_filters(request, media_type)
+    if row_id == PEOPLE_ROW:
+        if filters is None:
+            return None, None
+        try:
+            return _people_row(query), None
+        except services.ProviderAPIError as exc:
+            logger.warning("People search failed: %s", exception_summary(exc))
+            return None, gettext("People")
     if row_id.startswith("online:"):
         source = row_id.split(":", 1)[1]
         page = max(int(request.GET.get("page") or 1), 1)
-        sets, unavailable = _provider_result_sets(request, media_type, query, [source], page)
+        sets, unavailable = _provider_result_sets(
+            request, media_type, query, [source], page, filters,
+        )
         if not sets:
+            if page > 1 and not unavailable and filters is not None:
+                # Nothing further matches, so the row stops paging.
+                return {
+                    **_search_row(row_id, gettext("Online Results"), [], total=0, page=page),
+                    "last": True,
+                }, None
             return None, unavailable[0] if unavailable else None
         data = sets[0]["data"]
         cards = _search_cards(data.get("results"), user=user, request=request, layout="grid")
-        return _search_row(
-            row_id,
-            gettext("Online Results"),
-            _card_items(row_id, cards, page=page),
-            total=data.get("total_results") or len(cards),
-            title_detail=sets[0]["label"],
-            page=data.get("page") or page,
-        ), None
+        return {
+            **_search_row(
+                row_id,
+                gettext("Online Results"),
+                _card_items(row_id, cards, page=page),
+                total=data.get("total_results") or len(cards),
+                title_detail=sets[0]["label"],
+                page=data.get("page") or page,
+            ),
+            "last": bool(data.get("last")),
+        }, None
     return None, None
 
 

@@ -48,3 +48,43 @@
 body > div:has([data-menu-dropdown]) > div {
   z-index: 10001 !important;
 }
+
+/* The dragged edge sits over the sidebar's border. Below lg the sidebar is a drawer with a fixed width. */
+#sidebar-resize-handle {
+  display: none;
+}
+
+@media (min-width: 1024px) and (pointer: fine) {
+  #sidebar-resize-handle {
+    cursor: col-resize;
+    display: block;
+    height: 100%;
+    position: absolute;
+    right: -4px;
+    top: 0;
+    touch-action: none;
+    width: 8px;
+    z-index: 1;
+  }
+
+  #sidebar-resize-handle::after {
+    background: var(--color-accent);
+    content: "";
+    inset: 0 3px;
+    opacity: 0;
+    position: absolute;
+    transition: opacity 150ms;
+  }
+
+  #sidebar-resize-handle:hover::after,
+  #sidebar-resize-handle:focus-visible::after,
+  .sidebar-resizing #sidebar-resize-handle::after {
+    opacity: 1;
+  }
+}
+
+.sidebar-resizing,
+.sidebar-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
