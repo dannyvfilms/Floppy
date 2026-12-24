@@ -1429,7 +1429,6 @@ Status: `Partial / coexisting`
 - `src/templates/users/components/outbound_service_status.html`
 - `src/templates/users/components/tmdb_rating_sync.html`
 - `src/templates/users/components/tracker_sync_island.html`
-- `src/templates/users/providers/connect_first.html`
 - `src/templates/users/providers/sync_forms.html`
 - `src/templates/users/components/wetrakr_sync.html`
 - `src/templates/users/components/push_destination/simkl_intro.html`
