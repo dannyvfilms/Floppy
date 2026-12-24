@@ -112,7 +112,9 @@
               <div x-init="htmx.process($el)">
               <div id="trakt-series-graph-{{ display_provider }}-{{ media.media_id }}"
                    hx-get="{% url 'trakt_series_graph_fragment' source=display_provider media_id=media.media_id %}"
-                   hx-trigger="load delay:300ms, every 5s"
+                   hx-trigger="live-poll"
+                   data-live-poll="5"
+                   data-live-first="0.3"
                    hx-target="this"
                    hx-swap="outerHTML">
               <div class="flex items-center gap-2 py-5 px-1 text-xs text-[var(--color-text-muted)]">
@@ -234,13 +236,15 @@
 
     {% include "app/components/detail_score_chip_slot.html" with media=media current_instance=current_instance media_type=media_type user=user user_medias=user_medias public_view=public_view csrf_token=csrf_token only %}
 
-    {% if current_instance and user.ratings_enabled and media_type != "podcast" %}
+    {% if current_instance and user.ratings_enabled and not public_view|default:False and media_type != "podcast" and media_type != "season" %}
       {# Picks up ratings written through the API or webhooks, which have no open #}
       {# response to OOB-swap into. The endpoint swaps the slot only when the #}
-      {# stored score differs from the displayed one. #}
+      {# stored score differs from the displayed one. A season page asks through #}
+      {# episode-history-poll instead, so each page has one timer. #}
       <div id="detail-score-poll"
-           hx-get="{% url 'detail_score_poll' media_type current_instance.id %}"
-           hx-trigger="every 15s [!document.hidden], visibilitychange[!document.hidden] from:document"
+           hx-get="{% url 'detail_score_poll' current_instance.item.media_type|default:media_type current_instance.id %}"
+           hx-trigger="live-poll"
+           data-live-poll="15"
            hx-vals='js:{current: document.querySelector("[data-detail-score-slot]")?.dataset.score ?? "", derived: document.querySelector("[data-detail-score-slot]")?.dataset.derived ?? ""}'
            hx-swap="none"></div>
     {% endif %}

@@ -133,6 +133,7 @@ import {
   createLatestGate,
   storedScore,
 } from './detailActions.mjs';
+import { useLibraryChanges } from '../data/libraryChanges';
 
 // The detail page's own controls on top of the server page payload: the track
 // dialog and check-in, tags, notes, lists, activity history, the progress card,
@@ -503,6 +504,14 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       }
     }
   }, [reload]);
+
+  // Ratings and plays recorded elsewhere reach an open page; web polls the
+  // same change stamp from detail_score_chips.html and detail_title_block.html.
+  useLibraryChanges(() => {
+    if (pendingActions.current.count > 0) return false;
+    reload(['page', 'header', 'episodes']);
+    return true;
+  }, { enabled, restartKey: identityKey });
 
   const cancelProgressRewatch = useCallback(async () => {
     const runKey = progress.data?.model?.runKey;

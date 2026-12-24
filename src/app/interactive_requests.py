@@ -61,17 +61,17 @@ _INTERACTIVE_REQUEST_EXCLUDED_PATHS = {
 _SCROBBLER_PREFIX = "/apis/"
 # Requests a page or the app repeats on a timer while it waits for background
 # work or keeps a card current. Someone may have walked away from the screen,
-# and several wait for the very work the mark would defer.
+# and several wait for the very work the mark would defer. Views decorated with
+# app.live_updates.live_poll count as polls without being listed here.
 _POLL_URL_NAMES = frozenset(
     {
         "api_discover_status",
         "api_home_artwork",
         "api_library_bulk_plays_status",
+        "api_live_stamp",
         "api_playback_home_cards",
         "api_playback_now_playing",
         "bulk_show_plays_status",
-        "detail_score_poll",
-        "episode_history_poll",
         "home_rows_artwork_refresh",
         "import_data_activity",
         "prefetch_artist_covers",
@@ -112,7 +112,13 @@ def should_mark_interactive_request(request: HttpRequest) -> bool:
 
 def _is_poll(request: HttpRequest) -> bool:
     match = getattr(request, "resolver_match", None)
-    return bool(match and match.url_name in _POLL_URL_NAMES)
+    return bool(
+        match
+        and (
+            match.url_name in _POLL_URL_NAMES
+            or getattr(match.func, "live_poll", False)
+        )
+    )
 
 
 def marks_page_request(request: HttpRequest) -> bool:

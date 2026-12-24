@@ -9,6 +9,7 @@ import { createListTransport } from '../data/listTransport';
 import { DiscoverListPicker } from './DiscoverListPicker';
 import { defaultLabels } from '../../../frontend/discover/DiscoverScreen';
 import { mediaCardPalette, palette } from '../theme';
+import { usePoller } from '../../../frontend/ui/usePoller';
 import { getActiveAuthSession, subscribeAuthSession } from '../data/authSession';
 import { listsFromPayload } from '../data/listTransportCore';
 import {
@@ -122,30 +123,30 @@ export function useDiscoverSurface({ navigate, transport: injectedTransport } = 
 
   // The server rebuilds a tab in the background; poll its status like the web
   // page does, then reload once the rows are ready.
-  useEffect(() => {
-    if (!serverMode || !building) return undefined;
-    let active = true;
-    let attempts = 0;
-    const timer = setInterval(() => {
-      attempts += 1;
-      transport.loadStatus({ mediaType: apiMedia, showMore }).then(status => {
-        if (!active) return;
-        if (!status?.is_refreshing || attempts >= STATUS_POLL_LIMIT) {
-          setBuilding(false);
-          if (announceDone.current) {
-            announceDone.current = false;
-            setRefreshStatus({ visible: true, message: labels.refreshDone });
-            clearTimeout(statusTimer.current);
-            statusTimer.current = setTimeout(dismissRefreshStatus, 5000);
-          }
-          setReloadToken(current => current + 1);
-        }
-      }).catch(() => {
-        if (active && attempts >= STATUS_POLL_LIMIT) setBuilding(false);
-      });
-    }, STATUS_POLL_MS);
-    return () => { active = false; clearInterval(timer); };
-  }, [serverMode, building, transport, apiMedia, showMore]);
+  function finishBuilding() {
+    setBuilding(false);
+    if (announceDone.current) {
+      announceDone.current = false;
+      setRefreshStatus({ visible: true, message: labels.refreshDone });
+      clearTimeout(statusTimer.current);
+      statusTimer.current = setTimeout(dismissRefreshStatus, 5000);
+    }
+    setReloadToken(current => current + 1);
+  }
+
+  usePoller(async ({ isCurrent }) => {
+    const status = await transport.loadStatus({ mediaType: apiMedia, showMore });
+    if (!isCurrent()) return false;
+    if (status?.is_refreshing) return true;
+    finishBuilding();
+    return false;
+  }, {
+    enabled: serverMode && building,
+    restartKey: `${apiMedia}|${showMore}`,
+    intervalMs: STATUS_POLL_MS,
+    maxChecks: STATUS_POLL_LIMIT,
+    onLimit: finishBuilding,
+  });
 
   useEffect(() => () => {
     clearTimeout(statusTimer.current);

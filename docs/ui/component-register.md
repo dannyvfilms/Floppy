@@ -765,7 +765,7 @@ HomeView forwards optional card/progress renderers and row-title callbacks; the 
 - Saving state (#1869): when a stop is queued but not yet applied, the card stays visible and its subtitle reads "Saving to your library" in place of the clock, with the clock stopped. Same shared component on web and Expo; the server fragment label comes from `app_tags.py`, the native one from `PlaybackSlot.jsx` via `playbackTransport.js`. No layout change. Verified on web and in the iOS app (iPhone Duo simulator); Android not verified.
 - Reuse/blockers: presentation is shared and uses the canonical media-card visual model; permissions and current check-in resolution remain server-owned. Native detail check-in state is still a local demo. Browser verification remains pending. Device Hub on iPhone Duo (iOS 27.2) visually confirmed the Now Playing card fits the configured compact mobile span with its right edge visible; actions were not exercised. Android runtime verification remains pending.
 - Native readiness: `Primitives`. `PlaybackCard.jsx` composes React Native MediaCard and action primitives; platform transport remains in adapters. The compact mobile layout had a visual iOS runtime check; comfortable mobile, desktop and Android remain unverified.
-- Validation targets: `src/app/tests/test_playback_polling.py`, `test_checkin.py`, `test_checkin_session.py`, `test_live_playback.py`.
+- Validation targets: `scripts/poller.test.mjs`, `test_checkin.py`, `test_checkin_session.py`, `test_live_playback.py`.
 - Native presentation: `mediaCardSizing.js` adds `libraryGridLayout` (additive); consumers `MediaCardSlot` (new `gridLayout` prop, default keeps the old layout), `LibraryScreen`, and the older exports still serve `ListResults` and `PlaybackSlot`. Native readiness stays `Primitives`. Verification: Browser: not run (bundle compile and node/Django tests only; Expo web build with native-variant preview, FLOPPY_PREVIEW_NATIVE=1, pending coordinator visual pass). iOS: Not verified. Android: Not verified.
 - Sign-off: 2026-11-19, owner. Covers the Now Playing card and the pieces it is built from: `frontend/ui/PlaybackCard.jsx`, `frontend/ui/IconButton.jsx`, `frontend/ui/RailTitle.jsx`, `expo/app/surfaces/PlaybackSlot.jsx`. Web: Chromium pane. iOS: iOS simulator (iPhone 16, fixture cards). Android: not run. The check-in state on the detail page (`CheckInState`) is not part of this sign-off.
 
@@ -1799,6 +1799,27 @@ templates are compatibility/composition sources, not equally active parallel pag
 - Detail links menu: the detail page's links menu adds "Players" (Plex, Jellyfin), "Requests" (Seerr, when `seerr_url` is set) and "Downloads" (each Radarr/Sonarr that manages the title, downloaded or not) groups from `arr_library.server_link_groups`, built only from saved data so a page load calls no server: `SourcePage` rows that Radarr/Sonarr imports write for every managed title and the Jellyfin collection webhook writes per item, and the rating key Plex caches on `CollectionEntry`. The viewer’s linked provider records share these links. A Jellyfin connection without a saved page can link to a resolved playback mapping for the addressed record. Chips carry the official Radarr, Sonarr, Seerr, Jellyfin and Plex logos (`src/static/img/*-logo.svg`). One data path feeds the web menu (`detail_link_menu.html`, included by `detail_action_buttons.html` and `episode_details.html`) and the native Links sheet (`link_sections` in `api/fork_views_detail.py`, rendered generically by `DetailFeatures.jsx`, which also reads `logo_src`). Only the viewer's own pages get these groups; public views do not. Emby is not linked: it reports playback only, so it cannot say what is on the server. The overview header is `pointer-events: none` so the preview stays clickable; open popovers (`[x-show]`) now take the pointer back (`src/static/css/input.css`), which stops the links, tags, Seerr and More menus closing when the cursor is over a gap or a group title (legacy Alpine popovers; web only, native uses sheets). The menu link opens Seerr's page; the Request panel shows status and requests. The public catalog chip "External links → Plex" (`plex_extras`, also on public pages) is separate from "Players → Plex", the viewer's own server copy. Browser — verified (Playwright against local Radarr, Sonarr, Jellyfin and the Seerr test server: a downloaded movie, a show and a movie in Radarr without a file, before/after). Plex — tests only (no local Plex server). iOS/Android — structural only: the API returns the groups and native renders `link_sections`; no native runtime capture.
 - Native readiness: `Primitives`. `ArrLibraryPanels` and the Seerr components use React Native primitives and props; links go through `linkProps` on the web and `onOpenUrl` on native. No native screen consumes the library panel yet; `RequestPanel` is consumed by the Expo detail screen.
 - Validation targets: `src/integrations/tests/test_arr_library.py` (`ServerLinkGroupsTests`, `ReplaceSourcePagesTests`, `ArrImportPagesTests`), `src/integrations/tests/test_webhooks_jellyfin.py`.
+
+### LIVE-UPDATES — repeating server checks
+
+`createPoller` (with `MAX_BACKOFF_MS`), `usePoller` and `pollEnvironment` decide
+when an open page may ask the server again. They draw nothing. Contract:
+`docs/architecture/live-updates.md`.
+
+- React consumers on web and native: Home artwork (`HomeShelves`), provider
+  activity and send (`ProviderActivityView`, `ProviderSendView`). Web only: bulk
+  jobs (`mountBulkActions`) and device sign-in (`mountDeviceConnect`). Native
+  only: `PlaybackSlot`, `DiscoverSlot`, `StatisticsScreen`, `ListImportDialog`,
+  `useNowPlayingSurface`, and `DetailFeatures` through `useLibraryChanges`.
+- Django consumers through the web-only adapter `livePoll.web.js`: detail score
+  chip, season plays and ratings, Home now playing and artwork, artist covers and
+  photos, music repair, person totals, Trakt series graph, Trakt device sign-in,
+  import activity.
+- Status: `Partial / coexisting`. The timer is fully shared. Those Django templates keep their server
+  markup, whose appearance is unchanged; the adapter retires when the last one
+  becomes a React page.
+- Platform difference: web reads tab visibility and online state, native reads
+  app foreground state.
 
 ### DEVICE-CONNECT — Trakt/device-code connection
 
