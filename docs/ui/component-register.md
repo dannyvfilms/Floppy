@@ -1413,6 +1413,7 @@ templates are compatibility/composition sources, not equally active parallel pag
 
 - Settings sidebar stays in view and scrolls on its own when taller than the window (#1525). Web: shared `SettingsView` takes an optional `navColumnStyle`; the web adapter `mountSettingsView` passes a sticky column capped 7rem below the viewport (about 32px of bottom padding) that is pinned only from 672px up, where the menu and content sit side by side, while native `SettingsScreen` passes nothing because native screens scroll as a whole (carve-out noted at the prop); the legacy Django wrapper in `users/base.html` got the same cap for pages that still render it. Browser: verified at 1100x480 (sticky at 80px, 384px tall, 628px content scrolls inside). iOS: no change (gated off, not run). Android: no change (gated off, not run).
 - Provider tabs keep the current tab in view when the settings frame mounts after them: the web adapter `mountSettingsView` restores the scroll positions the browser drops when the frame moves the page content, and the shared `ScrollRow` shows its selected item without sliding to it first. iOS/Android use the same first position; not run there.
+- 2026-12-24: the same adapter also brings a selected tab back into its row when the row scrolled while the frame was mounting (web only; browser verified, iOS and Android not affected and not checked).
 
 - Purpose/usage: settings sidebar/mobile menu, media-type selection/order.
 - Native readiness: `Primitives`. Browser evidence only; no iOS or Android runtime verification.
