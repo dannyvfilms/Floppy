@@ -27,6 +27,7 @@ from app.models import (
     Item,
     MediaTypes,
 )
+from app.quick_dates import quick_progress_time
 
 from . import fork_helpers
 from .contract_serializers import DetailErrorSerializer
@@ -127,6 +128,10 @@ class MediaProgressView(drf_views.APIView):
 
             from app import fork_services_episode
 
+            media.quick_time = quick_progress_time(
+                request.data.get("timezone"),
+                keep_instant=True,
+            )
             try:
                 media.increase_progress(**increase_kwargs)
             except ValidationError:

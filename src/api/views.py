@@ -68,6 +68,7 @@ from app.services.metadata_sync import (
     season_sync_episode_items,
     sync_podcast_show_from_rss,
 )
+from app.services.sync_lock import state_transaction
 from app.statistics import (
     get_activity_data,
     get_media_type_distribution,
@@ -2260,7 +2261,14 @@ class MediaConsumptionEntryDetailView(drf_views.APIView):
         consumption._pending_entry_rating = pending_rating
 
         try:
-            consumption.save()
+            if isinstance(consumption, MoviePlay) and "end_date" in validated_body:
+                # The movie keeps its latest play's date, as in the web editor.
+                with state_transaction(request.user.pk):
+                    movie = consumption.movie
+                    movie.set_play_date(consumption, consumption.end_date)
+                    movie.save(update_fields=["end_date"])
+            else:
+                consumption.save()
         except Exception:
             logger.exception(HTTP.BAD_REQUEST.phrase)
             return Response(

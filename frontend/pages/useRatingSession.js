@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  COMPARE_START, compareAnswer, compareDone, compareSuggestion, compareTarget, draftBody, draftFor, draftScore,
+  COMPARE_START, compareAnswer, compareDone, compareQuery, compareSuggestion, draftBody, draftFor, draftScore,
   mergeRows, nextOffset, previousBody, sameRating, setOverall,
 } from '../ui/ratingSessionModel';
 
@@ -13,7 +13,7 @@ const AHEAD = 5;
 function references(request, row, query) {
   return request('/api/v1/ratings/references/', {
     query: { media_type: row.media_type, kind: row.kind, item_id: row.item_id, ...query },
-  }).then(data => data.results || []);
+  });
 }
 
 export function useRatingSession({ request, session, onEnd }) {
@@ -133,35 +133,39 @@ export function useRatingSession({ request, session, onEnd }) {
     setSimilar(current => ({ ...current, status: 'loading' }));
     const timer = setTimeout(() => {
       references(request, row, { score })
-        .then(found => { if (!stale) setSimilar({ status: 'ready', rows: found, score }); })
+        .then(found => { if (!stale) setSimilar({ status: 'ready', rows: found.results || [], score }); })
         .catch(() => { if (!stale) setSimilar({ status: 'error', rows: [] }); });
     }, 150);
     return () => { stale = true; clearTimeout(timer); };
   }, [request, row, score]);
 
+  // The answers become a rating to look over, never one saved outright.
+  const settle = useCallback((done, target) => {
+    setCompare({ ...done, status: 'done', anchor: null });
+    setDrafts(current => ({ ...current,
+      [target.id]: setOverall(current[target.id] || draftFor(target, scale), compareSuggestion(done, scale), scale) }));
+  }, [scale]);
+
   const ask = useCallback((state, target, shown = null) => {
     asking.current += 1;
     const turn = asking.current;
-    if (compareDone(state)) { finish(state); return; }
+    if (compareDone(state)) { settle(state, target); return; }
     // The last pair stays up while the next one loads, so the page never blinks.
     setCompare({ ...state, status: 'loading', anchor: shown });
-    references(request, target, {
-      compare: 1, score: compareTarget(state), low: state.low, high: state.high, exclude: state.seen.join(','), limit: 1,
-    }).then(([anchor]) => {
+    const { probe, ...query } = compareQuery(state);
+    references(request, target, { compare: 1, ...query, exclude: state.seen.join(','), limit: 1 }).then(({ results, middle }) => {
       if (asking.current !== turn) return;
-      if (anchor) setCompare({ ...state, status: 'asking', anchor });
-      else if (compareDone(state, true)) finish(state);
-      else setCompare({ ...state, status: 'none', anchor: null });
+      const [anchor] = results || [];
+      const known = { ...state, middle: state.middle ?? middle ?? null };
+      if (anchor) setCompare({ ...known, status: 'asking', anchor });
+      // Nothing better, or nothing worse, to test a tie with: ask the next best question instead.
+      else if (probe) ask({ ...known, [probe]: true }, target, shown);
+      else if (compareDone(known, true)) settle(known, target);
+      else setCompare({ ...known, status: 'none', anchor: null });
     }).catch(() => {
       if (asking.current === turn) setCompare({ ...state, status: 'error', anchor: null });
     });
-    // The answers become a rating to look over, never one saved outright.
-    function finish(done) {
-      setCompare({ ...done, status: 'done', anchor: null });
-      setDrafts(current => ({ ...current,
-        [target.id]: setOverall(current[target.id] || draftFor(target, scale), compareSuggestion(done, scale), scale) }));
-    }
-  }, [request, scale]);
+  }, [request, settle]);
 
   useEffect(() => {
     if (mode === 'compare' && row && compare.status === 'idle') ask(COMPARE_START, row);
@@ -173,6 +177,14 @@ export function useRatingSession({ request, session, onEnd }) {
     setTrail(current => [...current, { compare, draft }]);
     ask(compareAnswer(state, value, anchor), row, anchor);
   }, [compare, ask, row, draft]);
+
+  // Stop here with the rating the answers point to so far. Undo returns to the question.
+  const settleNow = useCallback(() => {
+    if (compare.status !== 'asking' || !compare.asked) return;
+    const { status, anchor, ...state } = compare;
+    setTrail(current => [...current, { compare, draft }]);
+    settle(state, row);
+  }, [compare, settle, row, draft]);
 
   const change = useCallback(next => {
     if (!row) return;
@@ -200,7 +212,7 @@ export function useRatingSession({ request, session, onEnd }) {
     scale, row, index, total: Math.max(session.total, rows.length),
     status: row ? 'rating' : loadError ? 'error' : hasMore ? 'loading' : 'done',
     draft, change, score, active, setActive, unchanged: row ? row.score != null && sameRating(draft, row, scale) : false,
-    mode, chooseMode, compare, answer, adjust,
+    mode, chooseMode, compare, answer, settleNow, adjust,
     retryCompare: () => { const { status, anchor, ...state } = compare; ask(state, row, anchor); },
     similar, confirm, skip, undo, canUndo: history.length > 0 || (mode === 'compare' && trail.length > 0),
     rated: count('rate'), kept: count('keep'), skipped: count('skip'),

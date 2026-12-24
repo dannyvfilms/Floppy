@@ -1,5 +1,5 @@
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -521,11 +521,14 @@ class CheckInShowTests(TestCase):
         )
         from events.models import Event
 
+        # Yesterday, because an event at exactly :59:59 has no known time and is
+        # not released until its day ends: a run in that second found no episode.
+        aired = timezone.now() - timedelta(days=1)
         for number in range(1, 4):
             Event.objects.create(
                 item=season_item,
                 content_number=number,
-                datetime=timezone.now(),
+                datetime=aired,
             )
         self.episodes = {
             number: Item.objects.create(
