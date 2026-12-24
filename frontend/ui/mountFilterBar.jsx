@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { FilterBar } from './FilterBar';
+import { ViewToggle } from './ViewToggle';
+import { themePalette } from './themePalette';
 
 const rangeFields = {
   rating: { from: 'rating_min', to: 'rating_max' },
@@ -25,26 +27,15 @@ const rangeFields = {
 };
 
 // The Search media type menu's tokens, so the dropdowns draw like every other app dropdown.
-const menuPalette = {
-  background: 'var(--color-page-bg)',
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  surfaceHover: 'var(--color-surface-hover)',
-  border: 'var(--color-surface-muted)',
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  accent: 'var(--color-accent)',
-  accentStrong: 'var(--color-accent)',
-  accentText: 'var(--color-accent-contrast)',
+const menuPalette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'surfaceHover', 'text', 'textSecondary',
+  'textMuted', 'accent', 'accentText', 'disabled', 'overlay', 'border:surfaceMuted', 'accentStrong:accent',
+], {
   // The app's filled buttons (Add New Item, the server toolbar's Done button).
   primary: 'var(--color-indigo-600)',
   primaryText: '#fff',
   danger: 'var(--color-danger)',
-  disabled: 'var(--color-text-muted)',
-  overlay: 'rgba(0, 0, 0, 0.5)',
-};
+});
 
 function rangeState(data, fields) {
   if (!fields) {
@@ -84,6 +75,8 @@ function readFilters(host, props) {
     sort: data.sort || '',
     direction: data.direction || 'asc',
     view: data.layout || 'grid',
+    groupBy: data.group_by || 'item',
+    groupStyle: data.group_style || 'lanes',
     ranges,
     fields,
     modes,
@@ -264,6 +257,15 @@ function Adapter({ host, props }) {
     if (!data) {
       return;
     }
+    // A grouping change redraws the whole library, so it navigates instead of swapping in results.
+    if (intent.type === 'groupBy') {
+      data.setGroupBy?.(intent.value);
+      return;
+    }
+    if (intent.type === 'groupStyle') {
+      data.setGroupStyle?.(intent.value);
+      return;
+    }
     // Entering or leaving order editing is not a filter change: nothing to refetch.
     if (intent.type === 'reorder') {
       data.isOrderEditing = intent.value;
@@ -293,6 +295,36 @@ function Adapter({ host, props }) {
     resultCount={props.resultCount} reorder={reorder} onChange={commit} />;
 }
 
+// The layout switch at the end of the row. It is its own root because a page may put a column menu between them.
+function ViewAdapter({ host, props }) {
+  const read = () => window.Alpine?.$data(host)?.layout || props.value;
+  const [value, setValue] = useState(read);
+  useEffect(() => {
+    let runner = null;
+    const bind = () => { runner ??= window.Alpine.effect(() => setValue(read())); };
+    if (window.Alpine) bind();
+    else document.addEventListener('alpine:initialized', bind);
+    return () => {
+      document.removeEventListener('alpine:initialized', bind);
+      if (runner) window.Alpine?.release(runner);
+    };
+  }, [host, props]);
+  function choose(layout) {
+    const data = window.Alpine?.$data(host);
+    if (!data) return;
+    data.layout = layout;
+    if (layout === 'tiers') data.isOrderEditing = false;
+    // Alpine owns the hidden filter form; wait for its flush before htmx reads it.
+    window.setTimeout(() => {
+      const form = document.getElementById(props.formId);
+      window.htmx?.ajax('GET', props.endpoint, { source: form, target: props.target, swap: 'innerHTML',
+        values: window.htmx.values(form), indicator: props.indicator });
+    }, 0);
+  }
+  return <ViewToggle options={props.views} value={value} label={props.label} closeLabel={props.closeLabel}
+    palette={menuPalette} onChange={choose} />;
+}
+
 export function mountFilterBar(host, props) {
-  return mountRoot(host, <Adapter host={host} props={props} />);
+  return mountRoot(host, props.views ? <ViewAdapter host={host} props={props} /> : <Adapter host={host} props={props} />);
 }

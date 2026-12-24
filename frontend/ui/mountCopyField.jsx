@@ -3,41 +3,17 @@ import { View } from 'react-native';
 import { mountRoot } from '../settings/root';
 import { CopyField } from './CopyField';
 import { copyText } from './clipboard.web';
+import { themePalette } from './themePalette';
 
-const palette = {
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  border: 'var(--color-surface-border)',
-  success: 'var(--color-status-clean)',
-  danger: 'var(--color-error-text)',
-  link: 'var(--color-link)',
+const palette = themePalette([
+  'text', 'textSecondary', 'textMuted', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'success',
+  'danger', 'link',
+], {
   // The server control's check is Tailwind `text-emerald-400`.
   copiedIcon: 'var(--color-emerald-400, #34d399)',
   radius: 8,
   focusStyle: {},
-};
-
-const buttonPalette = {
-  primary: {
-    background: 'var(--color-accent)',
-    pressed: 'var(--color-accent-strong)',
-    hovered: 'var(--color-accent-strong)',
-    text: '#ffffff',
-    border: 'transparent',
-  },
-  surface: {
-    background: 'var(--color-surface-strong)',
-    pressed: 'var(--color-surface-muted)',
-    hovered: 'var(--color-surface-muted)',
-    text: 'var(--color-text)',
-    border: 'var(--color-surface-border)',
-  },
-  focusStyle: {},
-};
+});
 
 // Moves the server-rendered input into the field, like the settings page's
 // ServerContent: the credential stays in that DOM node and never enters props.
@@ -59,14 +35,14 @@ function InputSlot({ node }) {
 function CopyFieldAdapter({ props, input = null }) {
   if (!input) {
     return <CopyField {...props} onCopy={copyText}
-      palette={palette} buttonPalette={buttonPalette} />;
+      palette={palette} />;
   }
   // Credential fields (`credential: true`): the props carry labels only. The
   // value is read from the server input at copy time, so a token or one-time
   // secret is never serialized into the page props or a presentation model.
   return <CopyField {...props} value={undefined} valueSlot={<InputSlot node={input} />}
     disabled={!input.value} onCopy={() => copyText(input.value)}
-    palette={palette} buttonPalette={buttonPalette} />;
+    palette={palette} />;
 }
 
 export function mountCopyField(host, props) {

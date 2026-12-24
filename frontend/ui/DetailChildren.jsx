@@ -6,78 +6,24 @@ import { Button } from './Button';
 import { MediaCardActionHost } from './MediaCardActionHost';
 import { MediaCard } from './MediaCard';
 import { ProgressBar } from './ProgressBar';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  surfaceBorder: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentContrast: '#ffffff',
-  link: '#818cf8',
-  danger: '#f87171',
-  success: '#10b981',
-  warning: '#f59e0b',
+const DEFAULT_PALETTE = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'surfaceBorder', 'text', 'textSecondary',
+  'textMuted', 'accent', 'accentStrong', 'accentContrast:onAccentStrong', 'link', 'danger', 'success', 'warning'
+], {
   radius: 10,
   radiusSmall: 6,
-  mediaCard: {
-    card: '#27272a',
-    text: '#fafafa',
-    textSecondary: '#d4d4d8',
-    textMuted: '#a1a1aa',
-    border: '#3f3f46',
-    link: '#818cf8',
-    star: '#facc15',
+  mediaCard: themePalette(['card', 'text', 'textSecondary', 'textMuted', 'border', 'link', 'star', 'placeholder'], {
     chipBackground: 'rgba(24, 24, 27, 0.92)',
     chipText: '#ffffff',
-    placeholder: '#3f3f46',
     progressTrack: 'rgba(24, 24, 27, 0.6)',
     progressFill: '#6366f1',
     progressPaused: 'rgba(99, 102, 241, 0.4)',
-  },
-  progress: {
-    surface: '#27272a',
-    surfaceMuted: '#52525b',
-    fill: '#10b981',
-    text: '#fafafa',
-    textMuted: '#a1a1aa',
-  },
-  rating: {
-    lit: '#facc15',
-    unlit: '#52525b',
-    muted: '#a1a1aa',
-    focusStyle: {},
-  },
-  button: {
-    radius: 6,
-    primary: {
-      background: '#4f46e5',
-      pressed: '#4338ca',
-      hovered: '#4338ca',
-      text: '#ffffff',
-      border: 'transparent',
-    },
-    surface: {
-      background: '#3f3f46',
-      pressed: '#52525b',
-      hovered: '#52525b',
-      text: '#fafafa',
-      border: '#3f3f46',
-    },
-    'ghost-danger': {
-      background: 'transparent',
-      pressed: 'rgba(248, 113, 113, 0.18)',
-      hovered: 'rgba(248, 113, 113, 0.18)',
-      text: '#f87171',
-      border: 'transparent',
-    },
-  },
-};
+  }),
+  progress: themePalette(['surface', 'surfaceMuted', 'fill:success', 'text', 'textMuted']),
+  rating: themePalette(['lit:star', 'unlit', 'muted'], { focusStyle: {} }),
+});
 
 const DEFAULT_LABELS = {
   seasons: 'Seasons',
@@ -145,16 +91,6 @@ function mergePalette(palette) {
     mediaCard: { ...DEFAULT_PALETTE.mediaCard, ...(palette?.mediaCard || {}) },
     progress: { ...DEFAULT_PALETTE.progress, ...(palette?.progress || {}) },
     rating: { ...DEFAULT_PALETTE.rating, ...(palette?.rating || {}) },
-    button: {
-      ...DEFAULT_PALETTE.button,
-      ...(palette?.button || {}),
-      primary: { ...DEFAULT_PALETTE.button.primary, ...(palette?.button?.primary || {}) },
-      surface: { ...DEFAULT_PALETTE.button.surface, ...(palette?.button?.surface || {}) },
-      'ghost-danger': {
-        ...DEFAULT_PALETTE.button['ghost-danger'],
-        ...(palette?.button?.['ghost-danger'] || {}),
-      },
-    },
   };
 }
 
@@ -282,8 +218,7 @@ function DetailChildCard({
         {imageSource ? <Image source={imageSource} resizeMode="cover" style={styles.detailImage} /> : null}
       </Pressable>
       {item.obfuscated && !revealed ? <View style={styles.detailReveal}>
-        <Button label={labels.revealThumbnail} tone="surface" size="sm"
-          palette={palette.button} onPress={() => onReveal?.()} />
+        <Button label={labels.revealThumbnail} tone="surface" size="sm" onPress={() => onReveal?.()} />
       </View> : null}
     </View>
     <View style={styles.detailBody}>
@@ -328,7 +263,6 @@ function DetailChildCard({
       {actions.length ? <View style={styles.detailActions}>
         {actions.map(action => <Button key={action.key} label={action.label}
           tone={actionTone(action)} size="sm" disabled={Boolean(action.disabled)}
-          palette={palette.button}
           onPress={() => runChildAction(action, item, { onOpenHistory, onAction, onReveal })} />)}
       </View> : null}
     </View>
@@ -428,7 +362,7 @@ export function DetailSeasonRow({ season, labels, palette, onOpen, onAction }) {
     {season.actions?.length ? <View style={styles.seasonActions}>
       {season.actions.map(action => <Button key={action.key} label={action.label}
         tone={BUTTON_TONES[action.key] || action.tone || 'surface'} size="sm"
-        disabled={Boolean(action.disabled)} palette={colors.button}
+        disabled={Boolean(action.disabled)}
         onPress={() => onAction?.(action.key, season)} />)}
     </View> : null}
   </View>;
@@ -497,11 +431,10 @@ export function DetailChildren({
         <View style={styles.toolbarActions}>
           {onOrderChange && !onSortChange ? <Button
             label={order === 'desc' ? copy.newestFirst : copy.oldestFirst}
-            accessibilityLabel={copy.toggleOrder} tone="surface" size="sm"
-            palette={colors.button} onPress={onOrderChange} /> : null}
+            accessibilityLabel={copy.toggleOrder} tone="surface" size="sm" onPress={onOrderChange} /> : null}
           {obfuscation?.canToggle ? <Button
             label={obfuscation.active ? copy.showAllThumbnails : copy.hideUnseenThumbnails}
-            tone="surface" size="sm" palette={colors.button}
+            tone="surface" size="sm"
             onPress={() => onToggleObfuscation?.(!obfuscation.active)} /> : null}
         </View>
       </View> : null}
@@ -529,8 +462,7 @@ export function DetailChildren({
       }) : <Text style={[styles.empty, { color: colors.textMuted, borderColor: colors.surfaceBorder }]}>
         {copy.noChildren}
       </Text>}
-      {onLoadMore ? <Button label={loadMoreLabel || copy.showMore} tone="surface" size="sm"
-        palette={colors.button} onPress={onLoadMore} /> : null}
+      {onLoadMore ? <Button label={loadMoreLabel || copy.showMore} tone="surface" size="sm" onPress={onLoadMore} /> : null}
     </View>
   </View>;
 }

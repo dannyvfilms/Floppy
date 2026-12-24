@@ -5,11 +5,13 @@ import { actionIcons } from './actionIcons';
 import { IconButton } from './IconButton';
 import { MediaCard } from './MediaCard';
 import { RailTitle } from './RailTitle';
+import { themePalette } from './themePalette';
 
 const defaultLabels = {
   nowPlaying: 'Now Playing',
   playing: 'Playing',
   paused: 'Paused',
+  saving: 'Saving to your library',
   stale: 'Last updated',
   pauseCheckIn: 'Pause',
   stopCheckIn: 'Stop',
@@ -23,34 +25,17 @@ const defaultLabels = {
   elapsed: 'elapsed',
 };
 
-const fallbackPalette = {
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceHover: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  link: '#818cf8',
-  accent: '#6366f1',
-  warning: '#f59e0b',
-  danger: '#ef4444',
+const fallbackPalette = themePalette([
+  'surface', 'surfaceStrong', 'surfaceHover', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'link', 'accent', 'warning', 'danger', 'placeholder',
+], {
   chipBackground: 'rgba(24, 24, 27, 0.92)',
   chipText: '#ffffff',
-  placeholder: '#3f3f46',
   progressTrack: 'rgba(24, 24, 27, 0.8)',
   progressFill: '#6366f1',
   pausedFill: '#f59e0b',
   focusStyle: {},
-};
-
-const buttonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: 'transparent' },
-  'ghost-danger': { background: 'transparent', pressed: 'rgba(239, 68, 68, 0.2)', hovered: 'rgba(239, 68, 68, 0.2)', text: '#f87171', border: 'transparent' },
-  focusStyle: {},
-};
+});
 
 function formatClock(totalSeconds) {
   const clamped = Math.max(0, Math.floor(Number(totalSeconds) || 0));
@@ -104,7 +89,8 @@ export function PlaybackCard({ model, labels, palette, onOpenDetails, onPause, o
   const display = duration > 0
     ? `${formatClock(current)} / ${formatClock(duration)}`
     : formatClock(current);
-  const subtitle = [model?.episodeTitle, display].filter(Boolean).join(' · ');
+  const subtitle = [model?.episodeTitle, status === 'saving' ? text.saving : display]
+    .filter(Boolean).join(' · ');
   const hasControl = Boolean(model?.checkin && (onPause || onStop || onCancel));
   const cardModel = {
     shape: 'landscape',
@@ -207,7 +193,6 @@ export function CheckInState({ model, actions = [], labels, palette, onAction, b
         tone={actionTone(action)}
         busy={busyKey === action.key}
         disabled={Boolean(busyKey) && busyKey !== action.key}
-        palette={buttonPalette}
         onPress={() => onAction?.(action)} />)}
     </View> : null}
   </View>;

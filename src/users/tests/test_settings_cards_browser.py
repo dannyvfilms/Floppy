@@ -800,6 +800,28 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         expect(current).to_be_in_viewport(ratio=0.95)
         self.assertEqual(self.errors, [])
 
+    def test_settings_frame_shows_a_current_tab_it_finds_off_screen(self):
+        """The row may not have scrolled yet when the frame moves it (#2610 CI)."""
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        held = []
+
+        def hold(route):
+            held.append(route)
+
+        self.page.route("**/static/ui/mountSettingsView-*.js", hold)
+        self.page.goto(f"{self.live_server_url}/settings/providers/plex?tab=activity")
+        current = self.page.get_by_test_id("provider-page").get_by_role("tab", name="Activity")
+        expect(current).to_be_in_viewport(ratio=0.95)
+        current.evaluate("""tab => {
+            let row = tab.parentElement;
+            while (row.scrollWidth <= row.clientWidth) row = row.parentElement;
+            row.scrollLeft = 0;
+        }""")
+        held.pop().continue_()
+        expect(self.page.locator("[data-settings-view-root]")).to_have_attribute("data-react-mounted", "true")
+        expect(current).to_be_in_viewport(ratio=0.95)
+        self.assertEqual(self.errors, [])
+
     def test_overview_and_directory_are_single_grouped_lists(self):
         """Both surfaces draw one grouped card at every width, with no overflow."""
         for width in (390, 1135, 1280, 1440):

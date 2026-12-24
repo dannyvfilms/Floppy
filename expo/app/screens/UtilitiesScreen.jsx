@@ -5,7 +5,7 @@ import { Button } from '../../../frontend/ui/Button';
 import { Screen } from '../components/Screen';
 import { getActiveAuthSession } from '../data/authSession';
 import { copyText } from '../data/fileFlows';
-import { integrationButtonPalette, integrationPalette } from './integrationPalette';
+import { integrationPalette } from './integrationPalette';
 import { palette } from '../theme';
 
 export const surface = {
@@ -19,11 +19,10 @@ export const surface = {
 export default function UtilitiesScreen({ onBack, navigate }) {
   const [session] = useState(() => getActiveAuthSession());
   const colors = integrationPalette();
-  const buttons = integrationButtonPalette();
   if (!session?.serverUrl) {
     return <Screen title="Utilities" onBack={onBack}>
       <Text accessibilityRole="alert" style={{ color: palette.danger }}>Sign in to your Floppy server to see its address.</Text>
-      <Button label="Sign In" tone="surface" palette={buttons} onPress={() => navigate?.('Auth')} />
+      <Button label="Sign In" tone="surface" size="base" onPress={() => navigate?.('Auth')} />
     </Screen>;
   }
   return <Screen title="Utilities" onBack={onBack}>
@@ -35,6 +34,6 @@ export default function UtilitiesScreen({ onBack, navigate }) {
       }}
       copyFields={[{ id: 'server-url', label: 'Server URL', value: session.serverUrl }]}
       onCopy={text => copyText(text)}
-      palette={colors} buttonPalette={buttons} />
+      palette={colors} />
   </Screen>;
 }

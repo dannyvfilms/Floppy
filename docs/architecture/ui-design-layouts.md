@@ -165,6 +165,7 @@ Bad: provider page card, holding tabs and section cards.
 - Must: navigation sits at the scope it controls and outside every surface whose content it replaces.
 - Must: the selected item is visible without scrolling by hand, has a non-colour indicator and is announced as selected.
 - Must: every destination keeps its URL, deep link and back behaviour.
+- Must: one visible Back per screen. Where the rail or bar shows Back (iPhone Duo), neither the page nor a step inside it draws another, and the rail's Back leaves the step first (L-NAV.2).
 - Default: a row that does not fit scrolls sideways and fades at the clipped edge; nothing is hidden behind "More".
 - Review: tabs inside the card they switch, a segmented control with five or more segments or unequal long labels, the current tab off screen.
 
@@ -180,6 +181,21 @@ Bad: provider page card, holding tabs and section cards.
 Provider pages have up to six destinations with long labels, so they use `Tabs` at
 every width, including providers with fewer, so that all providers behave alike.
 Floppy has no shared segmented navigation control; do not build a local one.
+
+**L-NAV.2 Back.** The shell owns Back. A step inside a page (rating one title at a
+time, a wizard step) uses `PageBack`, which knows the device:
+
+| Device | Who shows Back | What it does inside a step |
+| --- | --- | --- |
+| iPhone Duo with its rail | the rail; `PageBack` draws nothing | ends the step, then leaves the page |
+| iPhone Duo top row pose, other iPhones | `PageBack` in the page; the edge swipe also works | the same |
+| Android | `PageBack` in the page; the system Back also works | the same |
+| Web | `PageBack` in the page; the adapter handles browser Back | the same |
+
+`Screen` applies the same rule to its header Back. Sheets follow C-SHEET-NAV.
+Beside tabs, `PageBack compact` is the chevron alone at the start of their row.
+Do not leave a row behind when Back is hidden: a counter or status that shared the
+row belongs beside the tabs or the control it describes.
 
 ## L-SPACE — Spatial rhythm
 
@@ -209,6 +225,7 @@ Builds on F-SPACE (`inner < between < section`).
 - Must: a desktop page is not the phone list stretched. A list of short rows (a directory or collection) becomes a grid of wide items, two across and read left to right, from 600 of content width (never two separate lists with half the items each); a form stays one column, or two related groups side by side (L-COLUMNS).
 - Must: classify by measured content width (after sidebar, safe areas and hinge), never by device name.
 - Default: compact below 600, medium 600–839, expanded 840–1199, wide from 1200; sheets and narrow panes are compact.
+- Must: a group of label and value rows is at most 720 wide on any page, not only on forms. More room goes to a second group beside it (L-COLUMNS), never to a longer gap between a label and its value.
 - Default: maximums 680 reading, 720 forms, 1440 dashboards, 1280 detail.
 
 Responsive decisions use the **measured content width** (the post-inset container: the
@@ -236,16 +253,18 @@ window width.
 
 #### Card
 
-- Use: an editor or form with two related groups of short rows.
+- Use: two related groups of short rows, in an editor or on a page.
 - Must: `GroupColumns` places them; it measures its own width, so a narrow dialog on a wide screen stacks. Stacked order is the reading order.
+- Must: grouped rows on a desktop page go side by side when there are two related groups. A group on its own stops at 720 and leaves the rest empty (L-WIDTH).
 - Must: rows keep their height. Never stretch a row or add an empty one to level the columns.
-- Default: two columns at most, equal in width, 24 apart, sharing a top edge; each at least 288, or 320 with touch rows.
-- Default: both columns hold the same number of rows, or differ by one.
-- Look for: one column running well past the other, a value far from its label, long text squeezed into a column.
+- Default: two columns at most, equal in width, 24 apart, sharing a top edge; each at least 288, or 320 with touch rows. Both have a group label or neither does.
+- Default: in an editor both columns hold the same number of rows, or differ by one. Rows that come from data may differ more.
+- Look for: a group stretched across a desktop page, groups stacked with room beside them, one column running well past the other, a value far from its label, long text squeezed into a column.
 
-Split by meaning first: what happened on the left, details about it on the right. Then
-move the rows that fit either side until the counts match. Long text, notes and actions
-go under both columns at full width. The rows themselves follow C-ROW.8.
+Split by meaning first: what happened on the left, details about it on the right. On a
+page, the overall figures go on the left and their breakdown on the right. Then move the
+rows that fit either side until the counts match. Long text, notes and actions go under
+both columns at full width. The rows themselves follow C-ROW.8.
 
 ## L-DENSITY — Density and responsive change
 
@@ -309,9 +328,10 @@ Subtitle, one line (optional)             ────────────�
 - Default: the section trigger (C-SELECT.2): the compact `ToolbarMenu`, which is `StatisticsMenu` (system Liquid Glass menu) on iOS, never a filled toolbar trigger or a local pill; on compact it moves to its own line.
 - Must: Statistics sections (Top Content, Top Interests) and the Related titles picker use that one component, with the same props and theme palette, so they look and act the same.
 - Must: a selector that changes the whole page is a view toolbar (C-TOOLBAR), and the title is never shrunk to fit.
+- Must: a section of charts or comparisons outside Statistics uses the same heading, `StatisticsSectionHeading`: icon badge, title, one-line subtitle, and the section's selector as a chip in the trailing slot. Never a standalone field above the section.
 
 Used by Home shelves ("In Progress · Recent ▾"), detail child lists (sort), statistics
-sections.
+sections and the Ratings page's Agreement tab ("Rating Comparison · All Media ▾").
 
 - The selector is **part of the heading line** when it changes only this section's
   content: title, then a quiet select trigger (C-SELECT.2 in-row style: no fill,
@@ -323,7 +343,7 @@ sections.
   line. Never shrink the title to fit.
 - Platform: iOS opens a native menu; Android a dropdown menu; web a popover. The
   trigger looks the same quiet way on all three.
-- **Trailing accessory slot** (proposed): the heading owns one trailing slot, and the
+- **Trailing accessory slot**: the heading owns one trailing slot, and the
   section's primary selector goes there. A page never places a standalone selector
   above or beside a section instead of in its heading. Give the heading an explicit
   title even when the section is the only thing on the page.
@@ -369,6 +389,8 @@ sections.
 - Default: order is identity, facts line, primary action, secondary actions, the user's state, public scores, synopsis.
 - Default: primary action full width on compact, inline after the facts from expanded.
 - Must: artwork keeps its ratio (C-ARTWORK).
+- Must: the progress, public score and rating cards share one type: the top line is 18 semibold ("7.9", "Rate this show", "Your Progress") and the second line matches the vote count (12, or a 20 pt row of stars or the bar).
+- Must: a season's picker leads the date line under the title; it never takes a row of its own.
 
 The core of every detail page and many rows.
 

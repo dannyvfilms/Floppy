@@ -7,22 +7,12 @@ import { DropdownBackItem, DropdownField, DropdownItem, DropdownMenu } from './D
 import { dropdownRowLayout, filterDropdownOptions, toggleDropdownSelection } from './dropdownMetrics';
 import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { themePalette } from './themePalette';
 
-const defaultPalette = {
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
-  overlay: 'rgba(0, 0, 0, 0.55)',
-  disabled: '#71717a',
-};
+const defaultPalette = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted', 'accent',
+  'accentStrong', 'accentText', 'danger', 'overlay', 'disabled',
+]);
 
 // Same stroke as templates/app/icons/chevron-down.svg.
 const CHEVRON_DOWN = {
@@ -178,7 +168,7 @@ export function SelectField({
       {/* Unanchored (the web form), it keeps the title and Close the field's plain dialog has. */}
       {popover ? null : <View style={styles.dialogHeader}>
         <Title size="compact" color={colors.text} style={styles.dialogTitle}>{label}</Title>
-        <Button tone="ghost" palette={colors} label={defaultLabels.closeAction}
+        <Button tone="ghost" label={defaultLabels.closeAction}
           accessibilityLabel={`${defaultLabels.closeAction}: ${label}`} onPress={() => setOpen(false)} />
       </View>}
       {hasCustom && level === 'custom' ? customLevel : <ScrollView keyboardShouldPersistTaps="handled">{choices}{customRow}</ScrollView>}

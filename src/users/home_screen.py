@@ -1928,7 +1928,7 @@ def search_home_screen_lists(user, query: str, media_type: str) -> list[dict]:
     queryset = CustomList.objects.get_user_lists(user).order_by("name")
     normalized_query = str(query or "").strip()
     if normalized_query:
-        queryset = queryset.filter(name__icontains=normalized_query)
+        queryset = queryset.filter(name__folded__contains=normalized_query)
     return [
         {
             "id": custom_list.id,

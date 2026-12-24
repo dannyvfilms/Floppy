@@ -5,25 +5,15 @@ import { Badge } from './Badge';
 import { Button } from './Button';
 import { ExpandableRow, RowGroup, GroupedRow } from './GroupedRows';
 import { groupedVariant } from './groupedVariant';
+import { themePalette } from './themePalette';
 
-const FALLBACK_PALETTE = {
-  background: '#18181b',
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  success: '#10b981',
-  warning: '#f59e0b',
-  danger: '#ef4444',
-  overlay: 'rgba(0, 0, 0, 0.6)',
+const FALLBACK_PALETTE = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentStrong', 'success', 'warning', 'danger', 'overlay',
+], {
   radius: 10,
   focusStyle: {},
-};
+});
 
 const FALLBACK_LABELS = {
   requests: 'Requests',
@@ -73,14 +63,6 @@ function settingsPalette(colors) {
     background: colors.surface,
     text: colors.text,
     fontFamily: undefined,
-  };
-}
-
-function buttonPalette(colors) {
-  return {
-    primary: { background: colors.accentStrong, pressed: colors.accentStrong, hovered: colors.accentStrong, text: '#ffffff', border: 'transparent' },
-    surface: { background: colors.surfaceStrong, pressed: colors.surfaceMuted, hovered: colors.surfaceMuted, text: colors.text, border: colors.border },
-    focusStyle: colors.focusStyle,
   };
 }
 
@@ -188,7 +170,7 @@ function StatusBadge({ label, tone, colors, variant }) {
 
 function SearchButton({ label, colors, variant, onPress }) {
   if (variant !== 'web') {
-    return <Button label={label} tone="surface" size="sm" palette={buttonPalette(colors)} onPress={onPress} />;
+    return <Button label={label} tone="surface" size="sm" onPress={onPress} />;
   }
   // Matches the compact bordered button the web panel has always used.
   return <Pressable accessibilityRole="button" onPress={onPress}>
@@ -351,8 +333,7 @@ export function SeerrRequestsCard({
     linkProps={linkProps} onOpenUrl={onOpenUrl} />;
   const headerAction = seerrUrl || onOpenRequest ? <View style={styles.headerActions}>
     {link}
-    {onOpenRequest ? <Button label={copy.requestInSeerr} tone="surface" size="sm"
-      palette={buttonPalette(colors)} onPress={onOpenRequest} /> : null}
+    {onOpenRequest ? <Button label={copy.requestInSeerr} tone="surface" size="sm" onPress={onOpenRequest} /> : null}
   </View> : null;
   return <PanelSection title={copy.requests} colors={colors} variant={variant} first={first} compact
     headerAction={headerAction}>
@@ -433,19 +414,18 @@ export function RequestPanel({ plex, seerr, refreshKey = 0, labels, palette, var
   const [media, runSeerr] = useRequestSource(seerr, refreshKey);
   const listed = watch.data?.on_watchlist;
   const summary = media.data;
-  const buttons = buttonPalette(colors);
   const waiting = state => !state.data && !state.error;
   const requestButton = (seasons, name) => <Button label={copy.request} size="sm" disabled={media.busy}
-    accessibilityLabel={name ? `${copy.request} ${name}` : undefined} palette={buttons}
+    accessibilityLabel={name ? `${copy.request} ${name}` : undefined}
     onPress={() => runSeerr(current => current.request(seasons))} />;
 
   let plexAction = null;
   if (waiting(watch) || watch.busy) plexAction = <Busy colors={colors} label={copy.loading} />;
-  else if (listed === false) plexAction = <Button label={copy.watchlist} size="sm" palette={buttons}
+  else if (listed === false) plexAction = <Button label={copy.watchlist} size="sm"
     accessibilityLabel={copy.addToWatchlist} onPress={() => runPlex(current => current.toggle())} />;
   else if (listed === true) plexAction = <View style={styles.requestEnd}>
     <Text style={[styles.detailText, { color: colors.textMuted }]}>{copy.onWatchlist}</Text>
-    <Button label={copy.remove} size="sm" tone="surface" palette={buttons}
+    <Button label={copy.remove} size="sm" tone="surface"
       accessibilityLabel={copy.removeFromWatchlist} onPress={() => runPlex(current => current.toggle())} />
   </View>;
 

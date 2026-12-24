@@ -13,6 +13,7 @@ from app.models import (
     MetadataProviderPreference,
     MoviePlay,
     PlaybackProgress,
+    PodcastListenSession,
     PodcastPlay,
     VideoPlay,
 )
@@ -57,6 +58,13 @@ class PodcastPlayAdmin(admin.ModelAdmin):
 
     search_fields = ["podcast__item__title", "external_id"]
     list_display = ["__str__", "status", "start_date", "end_date", "external_id"]
+
+
+@admin.register(PodcastListenSession)
+class PodcastListenSessionAdmin(admin.ModelAdmin):
+    """Custom admin for one sitting of a podcast listen."""
+
+    list_display = ["__str__", "started_at", "ended_at", "seconds"]
 
 
 @admin.register(VideoPlay)
@@ -116,6 +124,7 @@ SpecialModels = [
     "MoviePlay",
     "PodcastPlay",
     "VideoPlay",
+    "YouTubePositionObservation",
     "VideoGameLink",
     "BookListeningSession",
     "VideoGameTag",

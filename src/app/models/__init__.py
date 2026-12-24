@@ -99,6 +99,7 @@ from app.models.playback_surface import PlaybackSurfaceDevice
 from app.models.podcast import (
     Podcast,
     PodcastEpisode,
+    PodcastListenSession,
     PodcastPlay,
     PodcastShow,
     PodcastShowTracker,
@@ -124,7 +125,7 @@ from app.models.tv import (
     RewatchAlreadyCompleteError,
     Season,
 )
-from app.models.video import Video, VideoPlay
+from app.models.video import Video, VideoPlay, YouTubePositionObservation
 from app.models.video_game_tag import (
     VideoGameLink,
     VideoGameTag,
@@ -221,6 +222,7 @@ __all__ = [
     "PlaybackSurfaceDevice",
     "Podcast",
     "PodcastEpisode",
+    "PodcastListenSession",
     "PodcastPlay",
     "PodcastShow",
     "PodcastShowTracker",
@@ -252,6 +254,7 @@ __all__ = [
     "WatchStateOrigin",
     "WatchStateSequence",
     "YouTubeApiMetadata",
+    "YouTubePositionObservation",
     "build_episode_runtime_index",
     "calculate_state_digest",
     "prefill_episode_runtime_index",

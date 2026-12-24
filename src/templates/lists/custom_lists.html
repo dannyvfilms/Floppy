@@ -18,7 +18,6 @@
 
 {% block content %}
   {# Form CSS lives in the content block so boosted navigation keeps it #}
-  {{ form.media.css }}
   <div data-page-slot-scope x-data="{ showModal: false, listMode: 'manual', showTraktModal: false, showMdblistModal: false, showCsvImportModal: false, traktDefaultStep: {% if trakt_has_credentials %}3{% else %}1{% endif %}, traktStep: {% if trakt_has_credentials %}3{% else %}1{% endif %} }">
     <div data-lists-page-root data-props-id="lists-page-model">
       {{ lists_page_model|json_script:"lists-page-model" }}
@@ -240,7 +239,10 @@
     </div>
 
     <div data-page-slot="lists-dialogs">
-    {% include "lists/components/list_form.html" %}
+    {# The New List buttons set these; the React window opens on the event. #}
+    <div x-effect="if (showModal) { $dispatch(listMode === 'smart' ? 'open-smart-list-create' : 'open-list-edit-modal'); showModal = false; listMode = 'manual' }">
+      {% include "lists/components/list_form.html" %}
+    </div>
 
     {# Trakt OAuth Setup Modal #}
     <div x-cloak
@@ -641,7 +643,6 @@
 {% endblock content %}
 
 {% block js %}
-  {{ form.media.js }}
   <script src="{% static 'js/copy-item.js' %}{% get_static_file_mtime 'js/copy-item.js' %}"></script>
   <script>
     // Reload page if restored from Safari's back/forward cache to prevent stale list data

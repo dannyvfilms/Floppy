@@ -55,7 +55,7 @@ export function ProgressPageView({
         onOpen={page.openDialog} onOpenShow={onOpenShow} onOpenEpisode={onOpenEpisode}
         onToggleSeasons={page.toggleSeasons} />)}
       {page.hasMore ? <View style={styles.more}>
-        <Button label={text.loadMore} tone="surface" palette={palette} busy={page.loadingMore} onPress={page.loadMore} />
+        <Button label={text.loadMore} tone="surface" busy={page.loadingMore} onPress={page.loadMore} />
       </View> : null}
     </View> : null}
     {dialog && dialog.status === 'ready' ? <ProgressDialog renderSheet={renderSheet} visible title={dialog.row.title}

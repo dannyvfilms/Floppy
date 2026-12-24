@@ -23,7 +23,7 @@ function stamp() {
 }
 
 function AdvancedBody({ transport, payload }) {
-  const { settingsPalette, buttonPalette } = useSettingsPalettes();
+  const { settingsPalette } = useSettingsPalettes();
   const initial = advancedFromPayload(payload);
   const [logs, setLogs] = useState({ busy: false, success: '', error: '' });
   const [image, setImage] = useState({ ...initial.imageCache, busy: false, success: '', error: '' });
@@ -134,7 +134,7 @@ function AdvancedBody({ transport, payload }) {
       onSave: value => applyPortResult(() => transport.saveServerPort(value)),
       onReset: () => applyPortResult(() => transport.resetServerPort()),
     }}
-    palette={{ ...settingsPalette, pageCards: true }} buttonPalette={buttonPalette} />
+    palette={{ ...settingsPalette, pageCards: true }} />
   </SettingsCard>;
 }
 

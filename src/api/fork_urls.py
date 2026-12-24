@@ -30,6 +30,7 @@ from . import (
     fork_views_progress_page,
     fork_views_provider_connect,
     fork_views_providers,
+    fork_views_ratings,
     fork_views_scrobble,
     fork_views_search,
     fork_views_settings,
@@ -401,6 +402,26 @@ urlpatterns = [
         name="api_history_entry",
     ),
     re_path(
+        r"^ratings/?$",
+        fork_views_ratings.RatingsView.as_view(),
+        name="api_ratings",
+    ),
+    re_path(
+        r"^ratings/coverage/?$",
+        fork_views_ratings.RatingCoverageView.as_view(),
+        name="api_ratings_coverage",
+    ),
+    re_path(
+        r"^ratings/references/?$",
+        fork_views_ratings.RatingReferencesView.as_view(),
+        name="api_ratings_references",
+    ),
+    re_path(
+        r"^ratings/agreement/?$",
+        fork_views_ratings.RatingAgreementView.as_view(),
+        name="api_ratings_agreement",
+    ),
+    re_path(
         r"^progress/?$",
         fork_views_progress_page.ProgressPageView.as_view(),
         name="api_progress_page",
@@ -714,6 +735,16 @@ urlpatterns = [
         r"^podcasts/episodes/plays/(?P<consumption_id>\d+)/?$",
         fork_views_podcast.PodcastEpisodePlayDetailView.as_view(),
         name="api_podcast_episode_play_detail",
+    ),
+    re_path(
+        r"^lists/(?P<list_id>\d+)/cover/?$",
+        fork_views_lists.ListCoverView.as_view(),
+        name="api_list_cover",
+    ),
+    re_path(
+        r"^lists/(?P<list_id>\d+)/metadata-sync/?$",
+        fork_views_lists.ListMetadataSyncView.as_view(),
+        name="api_list_metadata_sync",
     ),
     re_path(
         r"^lists/(?P<list_id>\d+)/smart-rules/?$",

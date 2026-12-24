@@ -23,7 +23,6 @@ export function OnboardingView({
   onSaveAndFinish,
   footer = null,
   palette = {},
-  buttonPalette = {},
   loading = false,
   labels = {},
   children,
@@ -41,8 +40,7 @@ export function OnboardingView({
     <OnboardingWizard steps={steps} activeStep={activeStep} completedSteps={completedSteps}
       title={title} explanation={explanation} status={status} blocked={blocked}
       blockedTitle={blockedTitle} blockedMessage={blockedMessage} notice={notice}
-      saveLabel={saveLabel} onSaveAndFinish={onSaveAndFinish} palette={palette}
-      buttonPalette={buttonPalette} standalone={standalone} heroSource={heroSource} progressArrowIcon={progressArrowIcon}>
+      saveLabel={saveLabel} onSaveAndFinish={onSaveAndFinish} palette={palette} standalone={standalone} heroSource={heroSource} progressArrowIcon={progressArrowIcon}>
       {children}
     </OnboardingWizard>
     {footer}

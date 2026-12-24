@@ -96,7 +96,7 @@ Use this when a component has a chrome part. "Web" means desktop and mobile brow
 | Element | iOS | Android (Material 3) | Web |
 | --- | --- | --- | --- |
 | Press feedback | Background highlight or opacity 0.6 while pressed; no ripple | Ripple (`android_ripple`, bounded to shape; unbounded radius 24 for icon buttons); state layer 10–12 % of content colour | Hover background (surface-hover), pressed darker, `cursor: pointer`, 2 px focus ring in accent with 2 px offset for keyboard focus only |
-| Back | Chevron-left + previous title or "Back", leading | Arrow-left icon only, leading, 48 dp target | Browser back works; in-page back is a text link with arrow-left |
+| Back | Chevron-left + previous title or "Back", leading; none in the page while the Duo's rail shows it (L-NAV.2) | Arrow-left icon only, leading, 48 dp target | Browser back works; in-page back is a text link with arrow-left, or the chevron alone beside tabs (L-NAV.2) |
 | Screen title | Centred standard title, or large title (left, 34 pt bold) on root screens | Left-aligned top app bar title (22 sp, weight 400–500) | Left-aligned page heading in content (F-TYPE `pageTitle`) |
 | Overflow | `ellipsis` horizontal, opens a native menu | `more_vert` (vertical dots), opens a dropdown menu | Horizontal ellipsis, opens a popover menu |
 | Share | Square with up-arrow | Three-node share glyph | Square with up-arrow or "Share" text |
@@ -536,8 +536,11 @@ current 24-radius native grouped container is the iOS 26 large-inset look; keep 
 | Variant | Tone | Visual | Use | Limit |
 | --- | --- | --- | --- | --- |
 | Primary | `primary` | `accentStrong` fill, `onAccentStrong` label | The one commit of a decision (Save, Track, Add) | One per view or sheet |
-| Secondary | `surface` | `surfaceStrong` fill, `text` label; Android: outlined (1 px outline, pill) | Alternatives to the primary (Cancel in web footers, Edit) | Up to 2 beside a primary |
-| Tertiary / text | `text` (proposed) | No fill, accent label; web: label + hover fill | Low-stakes actions, "See all", "Clear" | Any |
+| Secondary | `surface` | `surfaceStrong` fill, `text` label, `surfaceBorder` edge | Alternatives to the primary (Cancel in web footers, Edit) | Up to 2 beside a primary |
+| Chosen value | `surface` with `chip` | The platform's neutral fill (iOS: system tertiary fill; elsewhere `surfaceStrong`), no edge | A date or time in a row that opens its picker | Any |
+| Quiet footer | `ghost` | No fill, `textSecondary` label, `border` edge | Cancel beside a full-width primary | One per footer |
+| Tertiary / text | `text` | No fill, no edge, `link` label; hover fill | Low-stakes actions, "See all", "Clear", a sheet's Back, the primary in an Android sheet footer | Any |
+| Quiet text | `text-quiet` | No fill, no edge, `textSecondary` label; hover fill | A sheet's Cancel, so the primary beside it stands out | One per sheet |
 | Destructive | `danger-solid` | Danger fill, white label | Only the confirm button inside a confirmation | Never a page's resting primary |
 | Destructive quiet | `ghost-danger` | Danger label, no fill | Delete/Remove entry points that open a confirmation | Separated from other actions by ≥ 16 or a divider |
 | Icon-only | IconButton | See C-ACTION.4 | Toolbars, cards | Must have a label |
@@ -550,6 +553,12 @@ The shared `Button` sets all of this: `buttonSize.native.js` and `buttonSize.js`
 numbers, `controls.css` draws the web ones, and `scripts/buttonSize.test.mjs` fails if they
 drift or another rule resizes a button. A button that names no size is 36 high everywhere.
 Screens choose a `size`, never a height or padding.
+
+The shared `Button` also owns every tone's colours. `buttonTones.js` holds them for the apps and
+`controls.css` for the web, both read from the theme, and `scripts/buttonTones.test.mjs` fails if a
+screen passes `Button` a palette, style or unknown tone, or if a tone is below 4.5:1 in a built-in
+theme. Primary is indigo in every built-in theme. A custom palette paints it with its own accent and
+"Text on accent" colours, and mixes the other tones from its surface and text.
 
 **C-ACTION.3 Anatomy.** `[icon 16–20] 8 [label]`, centred; padding 10–16 horizontal.
 Pending: keep width (measure or `minWidth`), replace the icon with a spinner of the
@@ -642,16 +651,20 @@ between every item. Width: max(trigger width, 200), max 320.
 - Choose: info, navigation, value, switch, editable, management or expandable row (C-ROW.4).
 - Must: one heading per group. No section title sits over a group label; explanation is a footer under the group.
 - Must: rows are separated by dividers, and a group with nothing in it says so in a row ("No additional settings"), not in a subtitle.
+- Must: a row's subtitle (`detail`) is written to fit one line on a phone at the default text size: about 25 characters beside a value, 45 without one. Never stack facts as lines or clip the text to make it fit (C-ROW.5).
 - Must: explanatory text under a heading, group or row is one line on a phone (about 44 characters, filled-in names and dates included). Longer text needs the maintainer's approval; approved text is cut to two lines with "More".
 - Must: all labels in a group start on the same x; the whole row is the target of a switch or navigation row.
 - Must: no card inside a group.
 - Must: a trailing placeholder is one to three words that fit on one line beside the label at 390 pt ("Optional", "Enter a name"); it never repeats or explains the label. Longer help is a footer under the group.
 - Must: a wide control (a date field, a picker with search) is a labelled field under the group, not a trailing value; the group holds only values that fit on the row.
 - Must: a sheet that chooses between items uses one-word select rows (Remove, Keep) and shows the outcome as value rows in a second group (C-ROW.6).
+- Must: a group is at most 720 wide; on a wider page related groups sit side by side (L-WIDTH, L-COLUMNS).
 - Default: groups that sit side by side have the same structure and footers of the same length, so their rows and buttons line up.
 - Must: a row that sets other rows comes first in its group, always names its current choice, and the rows it changed are pointed out (C-ROW.9).
 - Default: Android shows values as supporting text and no chevrons; web editors put labels in a fixed column with the value beside it (C-ROW.8), and labels sit above inputs only for long text; iOS keeps inset grouped rows.
-- Default: labels wrap and the value drops below the label when the label needs more than 60 % of the width.
+- Must: a row's icon keeps its own 20 pt column; a long label or value never shrinks it, so every label starts on the divider's left edge.
+- Must: a facts row is one line. A long fact is split into short rows (Start, End; Runtime, Episodes, Seasons) or shortened; its value never wraps under the label.
+- Default: in other rows labels wrap and the value drops below the label when the label needs more than 60 % of the width.
 - Review: chevrons on Android, right-aligned inline inputs on web or Android, group headers at title size.
 
 **C-ROW.1 Purpose.** Settings, forms and detail facts: short label–value pairs and
@@ -664,7 +677,7 @@ standalone fact (just text).
  group label (groupLabel role)                         ← 8 below
 ┌──────────────────────────────────────────────────────┐
 │ [lead 24] 12 Primary label                  value  ›  │  ← single line
-│           secondary line (optional)                   │
+│           subtitle (optional, one line)               │
 ├──────────────────────────────────────────────────────┤  ← divider (inset to text on iOS)
 │ [lead 24] 12 Label                          [switch]  │
 └──────────────────────────────────────────────────────┘
@@ -703,6 +716,11 @@ field above or below the group, not a row.
 **C-ROW.5 Multiline.** Labels wrap; the trailing value wraps under the label when the
 label needs more than 60 % of the width. Leading and trailing items align to the
 first line when the row has more than one line.
+
+A subtitle is one line because of its wording. Drop what the label, the value or the
+group heading already says, or move further facts into their own rows or an expandable
+row. It may still wrap for text a person typed, a longer translation or a larger text
+size. Two lines of explanation belong in the group footer, not under a label.
 
 **C-ROW.6 Pick-and-confirm sheets.** A sheet that picks items and shows what will happen
 (merge, move, replace) is built from rows, not paragraphs:
@@ -1017,6 +1035,11 @@ uses one hue (accent) from 15 % to 100 %, with "Less/More" legend. Gridlines and
 in `border` / `textMuted`; axis labels `caption`; no chart backgrounds other than the
 card. A donut's centre total uses `metric`. Every chart has a text alternative
 (the summary sentence or a table on web).
+
+A chart that compares two distributions draws both with the same hue and the same bar
+size: the viewer's at full strength, the comparison faded behind it. The viewer's bars
+never fade on hover, and a text legend names both. With nothing to compare, the chart
+shows one distribution and no comparison legend.
 
 **C-STATS.3 Platform.** The grammar is brand layer and identical everywhere; only
 layout (tile grid columns, legend placement) and press feedback differ.

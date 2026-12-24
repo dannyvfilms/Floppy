@@ -2,18 +2,13 @@ import React from 'react';
 import { mountRoot } from '../settings/root';
 import { SettingsMenu } from './SettingsMenu';
 import { actionIcons } from './actionIcons';
+import { themePalette } from './themePalette';
 
 // The Search media type menu's tokens (GlobalSearch.web.jsx), so this menu draws exactly like it.
-const palette = {
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  border: 'var(--color-surface-muted)',
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  overlay: 'rgba(0, 0, 0, 0.5)',
-};
+const palette = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'text', 'textSecondary', 'textMuted', 'overlay',
+  'border:surfaceMuted',
+]);
 
 function submitEntryGrouping(grouping) {
   const form = document.createElement('form');

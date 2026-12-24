@@ -124,6 +124,12 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     },
     "api.fork_views_lists.ListSmartRuleOptionsView": {"GET": "lists:read"},
     "api.fork_views_lists.ListSmartSyncView": {"POST": "lists:write"},
+    "api.fork_views_lists.ListMetadataSyncView": {"POST": "lists:write"},
+    "api.fork_views_lists.ListCoverView": {
+        "GET": "lists:read",
+        "POST": "lists:write",
+        "DELETE": "lists:write",
+    },
     "api.fork_views_lists.ListSortDefaultView": {
         "GET": "lists:read",
         "PUT": "lists:write",
@@ -291,6 +297,10 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_consumption_batch.ConsumptionBatchDetailView": {"GET": _R},
     "api.fork_views_library.LibraryFilterOptionsView": {"GET": _R},
     "api.fork_views_library.LibraryItemIdsView": {"GET": _R},
+    "api.fork_views_ratings.RatingsView": {"GET": _R, "POST": _W},
+    "api.fork_views_ratings.RatingCoverageView": {"GET": _R},
+    "api.fork_views_ratings.RatingReferencesView": {"GET": _R},
+    "api.fork_views_ratings.RatingAgreementView": {"GET": _R},
     "api.fork_views_progress_page.ProgressPageView": {"GET": _R},
     "api.fork_views_library.LibraryPreferencesView": {"GET": "user:read", "PATCH": "user:write"},
     "api.fork_views_library.LibraryShareView": {"POST": "lists:write"},

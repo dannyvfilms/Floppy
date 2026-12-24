@@ -353,11 +353,7 @@ def _refresh_cached_plex_sections(
         return cached_sections, None
 
     try:
-        account.sections = plex.list_sections(account.plex_token)
-        account.sections_refreshed_at = timezone.now()
-        account.save(
-            update_fields=["sections", "sections_refreshed_at"],
-        )
+        account.store_sections(plex.list_sections(account.plex_token))
     except plex.PlexAuthError:
         return cached_sections, "Plex token expired or revoked. Please reconnect."
     except Exception as exc:
@@ -961,7 +957,7 @@ def search_items(request):
     # Search for items that match the query
     items = (
         Item.objects.filter(
-            Q(title__icontains=query),
+            Q(title__folded__contains=query),
         )
         .exclude(
             id__in=request.user.notification_excluded_items.values_list(

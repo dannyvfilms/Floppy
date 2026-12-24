@@ -23,6 +23,7 @@ async function load(contents, os) {
             import { StyleSheet } from 'react-native-web';
             export { StyleSheet, Text, View, Animated, Easing, ActivityIndicator, AccessibilityInfo } from 'react-native-web';
             export const Platform = { OS: ${JSON.stringify(os)}, select: o => o[${JSON.stringify(os)}] ?? o.native ?? o.default };
+            export const PlatformColor = name => name;
             export const Pressable = ({ style, hitSlop }) => {
               const { height, minHeight } = StyleSheet.flatten(style({}));
               return createElement('i', null, JSON.stringify({ height: height ?? minHeight, hitSlop }).replaceAll('"', '~'));

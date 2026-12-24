@@ -319,6 +319,7 @@ from app.providers import (
     services,
     tmdb,
 )
+from app.quick_dates import quick_progress_time
 from app.save_views import (
     episode_bulk_save,
     episode_drop,
@@ -907,6 +908,10 @@ def progress_edit(request, media_type, instance_id):
                 increase_kwargs["watch_operation_id"] = request.POST.get(
                     "watch_operation_id"
                 )
+            media.quick_time = quick_progress_time(
+                request.headers.get("X-Timezone"),
+                keep_instant=False,
+            )
             media.increase_progress(**increase_kwargs)
         except ValidationError:
             return HttpResponseBadRequest("Invalid watch operation")
@@ -1692,7 +1697,7 @@ def search_parent_tv(request):
         user=request.user,
         item__source=Sources.MANUAL.value,
         item__media_type=MediaTypes.TV.value,
-        item__title__icontains=query,
+        item__title__folded__contains=query,
     )[:5]
 
     payload = _parent_picker_payload(
@@ -1738,7 +1743,7 @@ def search_parent_season(request):
         user=request.user,
         item__source=Sources.MANUAL.value,
         item__media_type=MediaTypes.SEASON.value,
-        item__title__icontains=query,
+        item__title__folded__contains=query,
     )[:5]
 
     payload = _parent_picker_payload(

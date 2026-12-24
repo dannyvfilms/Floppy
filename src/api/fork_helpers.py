@@ -122,9 +122,54 @@ def sort_history_results(request, results):
     return sorted(results, key=key, reverse=descending), None
 
 
+def request_library(
+    user, media_id, media_type, source, season_number=None, episode_number=None,
+    library_media_type=None,
+):
+    """Return the library a request for one title means.
+
+    A show or season asked for without a library means the TV one, unless the
+    viewer only tracks it as grouped anime. Clients such as the phone app do not
+    always know which library a show is filed in.
+    """
+    if library_media_type or media_type not in (
+        MediaTypes.TV.value, MediaTypes.SEASON.value, MediaTypes.EPISODE.value,
+    ):
+        return library_media_type
+    args = (user, media_id, media_type, source, season_number, episode_number)
+    if BasicMedia.objects.filter_media(*args).exists():
+        return None
+    anime = MediaTypes.ANIME.value
+    if BasicMedia.objects.filter_media(*args, library_media_type=anime).exists():
+        return anime
+    return None
+
+
+def viewer_media(
+    user, media_id, media_type, source, season_number=None, episode_number=None,
+    library_media_type=None,
+):
+    """Return the viewer's entries for one title, in the library they use."""
+    args = (user, media_id, media_type, source, season_number, episode_number)
+    return BasicMedia.objects.filter_media(
+        *args, request_library(*args, library_media_type),
+    )
+
+
+def viewer_media_prefetch(
+    user, media_id, media_type, source, season_number=None, episode_number=None,
+    library_media_type=None, **options,
+):
+    """Return ``viewer_media`` with related rows prefetched."""
+    args = (user, media_id, media_type, source, season_number, episode_number)
+    return BasicMedia.objects.filter_media_prefetch(
+        *args, request_library(*args, library_media_type), **options,
+    )
+
+
 def history_trackers(viewer, media_id, media_type, source, *, library_media_type=None, separate=False):
     """Scope history to the viewer before reading the addressed movie's aliases."""
-    trackers = BasicMedia.objects.filter_media(
+    trackers = viewer_media(
         viewer, media_id, media_type, source, library_media_type=library_media_type,
     )
     if media_type != MediaTypes.MOVIE.value or separate:
