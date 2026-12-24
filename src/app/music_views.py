@@ -983,6 +983,40 @@ def album_track_rows(user, album, *, offset=0, limit=None):
     return tracks_with_data, user_music_entries
 
 
+def _album_sidebar_details(album, metadata, track_count, total_runtime):
+    """Return an album's facts for the shared Details card."""
+    details = {"format": metadata["format"]}
+    if album.release_date:
+        details["release_date"] = album.release_date.isoformat()
+    details["tracks"] = track_count
+    if total_runtime:
+        details["total_runtime"] = total_runtime
+    return details
+
+
+def _album_collection_rows(metadata, track_count):
+    """Return the shared Collection card's rows for an album."""
+    if not metadata.get("has_collection"):
+        return []
+    media_type = metadata.get("media_type")
+    values = (
+        (
+            "tracks",
+            gettext("Tracks"),
+            f"{metadata['collected_count']}/{track_count}",
+        ),
+        ("audio_codec", gettext("Codec"), metadata.get("audio_codec")),
+        ("audio_channels", gettext("Channels"), metadata.get("audio_channels")),
+        ("bitrate", gettext("Bitrate"), metadata.get("bitrate")),
+        ("media_type", gettext("Media"), media_type and media_type.title()),
+    )
+    return [
+        {"key": key, "label": label, "value": str(value)}
+        for key, label, value in values
+        if value
+    ]
+
+
 def _render_music_album_details(request, artist, album):
     """Render a music album through the shared media details template."""
     from app.helpers import get_album_collection_metadata
@@ -1110,7 +1144,6 @@ def _render_music_album_details(request, artist, album):
         "media_type": MediaTypes.MUSIC.value,
         "artist": artist or album.artist,
         "album": album,
-        "album_genres": album_genres,
         "album_display_image": album_display_image,
         "media": {
             "media_type": MediaTypes.MUSIC.value,
@@ -1123,7 +1156,13 @@ def _render_music_album_details(request, artist, album):
             "title": album.title,
             "image": album_display_image,
             "synopsis": "",
-            "details": {},
+            "details": _album_sidebar_details(
+                album,
+                album_details,
+                len(tracks_with_data),
+                total_runtime,
+            ),
+            "genres": album_genres,
             "related": {},
         },
         # A long album renders its first page of rows; the rest load as the
@@ -1139,7 +1178,6 @@ def _render_music_album_details(request, artist, album):
         "total_tracks": len(tracks_with_data),
         "library_track_count": library_track_count,
         "total_runtime": total_runtime,
-        "music_album_metadata": album_details,
         "music_release_preference": music_release_preference,
         "selected_music_release": selected_music_release,
         "music_release_picker": {
@@ -1153,8 +1191,10 @@ def _render_music_album_details(request, artist, album):
                 kwargs={"album_id": album.id},
             ),
         },
-        "album_collection_metadata": collection_metadata,
-        "album_collection_stats": None,
+        "album_collection_rows": _album_collection_rows(
+            collection_metadata,
+            len(tracks_with_data),
+        ),
         "music_album_activity_subtitle": album_activity_subtitle,
         "detail_notes_modal_url": reverse("album_track_modal", args=[album.id]),
         "detail_notes_target_id": f"album-track-modal-{album.id}",
@@ -1178,6 +1218,7 @@ def _render_music_album_details(request, artist, album):
             album.implied_genres or []
         ),
         "notes_entry": notes_entry,
+        "show_notes": bool(notes_entry),
         "tracks_pending": repair_polling and not tracks_with_data,
         "music_repair_poll": _music_repair_poll("album", album.id, repair_polling),
     }
@@ -1466,7 +1507,12 @@ def create_artist_from_search(request, musicbrainz_artist_id):
 
 @require_GET
 def create_album_from_search(request, musicbrainz_release_id):
-    """Create an Album from MusicBrainz search and redirect to album page."""
+    """Create or find the Album for a MusicBrainz release and redirect to it.
+
+    A link naming a release is shown with that release, even when the album is
+    already stored under another one. Search results add ``from=search``: they
+    list an arbitrary release per row, so they leave a stored album as it is.
+    """
     from app.providers import musicbrainz
 
     release_data = musicbrainz.get_release(musicbrainz_release_id)
@@ -1477,6 +1523,7 @@ def create_album_from_search(request, musicbrainz_release_id):
         musicbrainz_release_id=musicbrainz_release_id,
     ).first()
     artist_credits = release_data.get("artist_credits", [])
+    is_new_album = False
 
     if not album:
         artist = None
@@ -1549,6 +1596,7 @@ def create_album_from_search(request, musicbrainz_release_id):
                     album.save(update_fields=update_fields)
 
         if not album:
+            is_new_album = True
             release_date = None
             date_str = release_data.get("release_date", "")
             if date_str:
@@ -1588,8 +1636,6 @@ def create_album_from_search(request, musicbrainz_release_id):
             logger.info("Created album %s from MusicBrainz", album.title)
     else:
         if artist_credits:
-            from app.services import music as sync_services
-
             sync_services.sync_album_artist_credits(album, release_data)
         elif not album.artist_credits.exists() and album.artist:
             from app.models import AlbumArtist
@@ -1614,7 +1660,42 @@ def create_album_from_search(request, musicbrainz_release_id):
             album.save(update_fields=["genres"])
         sync_services.populate_album_implied_genres(album)
 
+    if not is_new_album and request.GET.get("from") != "search":
+        _show_requested_release(request, album, musicbrainz_release_id)
+
     return redirect(_music_album_detail_url(album))
+
+
+def _show_requested_release(request, album, release_id):
+    """Switch a stored album to ``release_id``, as the release picker does."""
+    from app.models import MusicReleasePreference
+
+    user = request.user
+    if not user.is_authenticated or getattr(user, "is_demo", False):
+        return
+    preference = MusicReleasePreference.objects.filter(
+        user=user,
+        album=album,
+    ).first()
+    if album.musicbrainz_release_id == release_id and (
+        preference is None or preference.release_id == release_id
+    ):
+        return
+
+    MusicReleasePreference.objects.update_or_create(
+        user=user,
+        album=album,
+        defaults={"release_id": release_id},
+    )
+    try:
+        sync_services.sync_album_release_tracks(album, release_id)
+    except Exception as exc:  # pragma: no cover - defensive provider boundary
+        logger.warning(
+            "Failed to sync release %s for album %s: %s",
+            release_id,
+            album.id,
+            exception_summary(exc),
+        )
 
 
 @require_GET

@@ -492,7 +492,7 @@ class SearchMusicCreateView(drf_views.APIView):
             if kind == "artist"
             else music_views.create_album_from_search
         )
-        fake = RequestFactory().get("/")
+        fake = RequestFactory().get("/", {"from": "search"})
         fake.user = request.user
         try:
             response = view(fake, provider_id)

@@ -1473,6 +1473,7 @@ def _online_music_release_model(release):
         "mediaType": MediaTypes.MUSIC.value,
         "shape": "square",
         "href": reverse("create_album_from_search", args=[release_id])
+        + "?from=search"
         if release_id
         else None,
         "image": {
