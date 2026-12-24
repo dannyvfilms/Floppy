@@ -10188,6 +10188,9 @@ html[data-viewport-inset] {
     width: clamp(210px, calc(25% - 10px), 250px);
     flex: none;
   }
+  .detail-secondary-layout > :not(.detail-secondary-sidebar) {
+    min-width: 0;
+  }
 }
 @property --tw-translate-x {
   syntax: "*";
