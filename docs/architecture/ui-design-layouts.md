@@ -389,6 +389,8 @@ sections and the Ratings page's Agreement tab ("Rating Comparison Â· All Media â
 - Default: order is identity, facts line, primary action, secondary actions, the user's state, public scores, synopsis.
 - Default: primary action full width on compact, inline after the facts from expanded.
 - Must: artwork keeps its ratio (C-ARTWORK).
+- Must: the progress, public score and rating cards share one type: the top line is 18 semibold ("7.9", "Rate this show", "Your Progress") and the second line matches the vote count (12, or a 20 pt row of stars or the bar).
+- Must: a season's picker leads the date line under the title; it never takes a row of its own.
 
 The core of every detail page and many rows.
 

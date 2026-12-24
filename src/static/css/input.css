@@ -3219,7 +3219,8 @@ html.light .theme-toggle-icon-moon {
 
 .detail-progress-card__title {
   grid-column: 1 / -1;
-  font-size: 0.875rem;
+  font-size: 1.125rem;
+  line-height: 1.5rem;
   font-weight: 600;
   color: var(--color-text);
 }
@@ -3274,6 +3275,7 @@ html.light .theme-toggle-icon-moon {
 
 .detail-progress-card__value {
   font-size: 1.125rem;
+  font-weight: 600;
   color: var(--color-text);
 }
 
@@ -3289,7 +3291,8 @@ html.light .theme-toggle-icon-moon {
 .detail-personal-score-card__prompt {
   color: var(--color-text);
   font-weight: 600;
-  font-size: 0.875rem;
+  font-size: 1.125rem;
+  line-height: 1.5rem;
 }
 
 .detail-personal-score-card__stars {
@@ -5248,4 +5251,29 @@ html[data-viewport-inset] {
 
 .floppy-article del {
   text-decoration-line: line-through;
+}
+
+/* Phone: the history button joins the season picker's line and shortens with an ellipsis. Kept outside
+   the layers so it beats the button's own utility classes. */
+.detail-season-line > button {
+  display: block;
+  width: auto;
+  min-width: 0;
+  margin-top: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Desktop: the Details column lines up under the poster, which is 25% of the row less its share of the gap. */
+@media (min-width: 768px) {
+  /* Never narrower than a label and a date need, so the rows stay on one line. */
+  .detail-flat-top__poster {
+    min-width: 210px;
+  }
+
+  .detail-secondary-layout > .detail-secondary-sidebar {
+    width: clamp(210px, calc(25% - 10px), 250px);
+    flex: none;
+  }
 }

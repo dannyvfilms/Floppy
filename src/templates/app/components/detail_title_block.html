@@ -44,8 +44,9 @@
       <div class="relative flex flex-col gap-y-4 md:flex-row md:gap-y-0 items-center justify-between mb-1"
            x-data>
         <div class="w-full text-center md:w-auto md:text-start">
-          <div class="flex flex-col items-center md:hidden">
+          <div class="detail-season-line flex min-w-0 max-w-full items-center justify-center whitespace-nowrap md:hidden">
             {% include "app/components/detail_season_picker.html" %}
+            {% if not public_view|default:False and current_instance %}<span class="detail-season-progress-leading-separator mx-2 text-gray-600">•</span>{% endif %}
           {% if not public_view|default:False and current_instance %}
             <button type="button"
                     aria-haspopup="dialog"
