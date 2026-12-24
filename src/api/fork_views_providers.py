@@ -12,7 +12,7 @@ from http import HTTPStatus as HTTP  # noqa: N814
 from urllib.parse import urlsplit
 
 from django.core.exceptions import PermissionDenied
-from django.http import QueryDict
+from django.http import Http404, QueryDict
 from django.urls import NoReverseMatch, Resolver404, resolve, reverse
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
@@ -22,43 +22,12 @@ from rest_framework.response import Response
 
 from api.fork_views_settings import _delegate, _demo_denied, _json_body
 from api.helpers import body_too_large_response
-from app import helpers as app_helpers
-from app.log_safety import redact_secrets
+from users import provider_payload
 
 logger = logging.getLogger(__name__)
 
-# Providers whose account is linked through a browser or device-code hand-off.
-# Their state lives in the web session, so native opens the provider page.
-BROWSER_HANDOFF = frozenset({"plex", "trakt", "simkl", "mal", "anilist", "wetrakr", "tmdb", "storyteller"})
-# Providers whose connection a saved account can re-probe.
-TESTABLE = frozenset({"jellyfin", "radarr", "sonarr", "mylar", "kapowarr"})
-# Providers whose "Sync now" posts only saved-account parameters on the web.
-SYNC_NOW = frozenset({
-    "audiobookshelf", "radarr", "sonarr", "mylar", "kapowarr", "stremio", "storyteller", "koreader",
-    "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito", "kavita", "komga", "bookorbit",
-})
 # Providers whose web "Sync now" posts to a route not named ``import_<slug>``.
 SYNC_ROUTES = {"lastfm": "poll_lastfm_manual", "koito": "poll_koito_manual"}
-# Username-driven imports and schedules: provider slug -> web import route.
-IMPORT_ROUTES = {
-    "trakt": "import_trakt_public",
-    "mal": "import_mal",
-    "kitsu": "import_kitsu",
-    "steam": "import_steam",
-    "anilist": "import_anilist_public",
-}
-_HIDDEN_KEYS = frozenset({"csrf", "next", "pinUrl", "setupUrl", "saveUrl", "clearUrl", "personalUrl"})
-
-
-def _clean(value):
-    """Make a view model JSON-safe and drop browser-only keys (CSRF, web URLs)."""
-    if isinstance(value, dict):
-        return {key: _clean(item) for key, item in value.items() if key not in _HIDDEN_KEYS}
-    if isinstance(value, (list, tuple)):
-        return [_clean(item) for item in value]
-    if isinstance(value, (set, frozenset)):
-        return sorted(_clean(item) for item in value)
-    return value
 
 
 def _call(request, view, *args, post=None, method="POST"):
@@ -133,7 +102,7 @@ class ProvidersView(drf_views.APIView):
             if item is not None:
                 row["status"] = _status(provider_state(item, request.user))
             row.pop("url", None)
-        return Response(_clean(model), status=HTTP.OK)
+        return Response(provider_payload.clean(model), status=HTTP.OK)
 
 
 # /api/v1/providers/pin/
@@ -153,86 +122,6 @@ class ProviderPinView(drf_views.APIView):
         )
 
 
-def _import_tasks(user, slug):
-    from users.provider_catalog import activity_sources
-
-    return user.get_import_tasks(sources=activity_sources(slug), refresh_results=False)
-
-
-def _schedule_rows(user, slug):
-    data = _import_tasks(user, slug)
-    return [
-        {
-            "task_name": entry["task"].name if entry.get("task") else "",
-            "source": entry.get("source"),
-            "username": entry.get("username"),
-            "last_run": entry.get("last_run"),
-            "next_run": entry.get("next_run"),
-            "frequency": entry.get("schedule"),
-            "mode": entry.get("mode"),
-        }
-        for entry in data.get("schedules", [])
-        if entry.get("task")
-    ]
-
-
-def _activity_rows(user, slug):
-    data = _import_tasks(user, slug)
-    return [
-        {
-            "source": entry.get("source"),
-            "status": entry.get("status"),
-            "date": entry.get("date"),
-            "summary": redact_secrets(str(entry.get("summary") or "")),
-        }
-        for entry in data.get("results", [])[:20]
-    ]
-
-
-def _connection_block(slug, context, item, request):
-    """Describe how the app connects this provider, without any saved secret."""
-    connection = context.get("account_connection")
-    web_url = app_helpers.build_absolute_app_url(
-        request._request,
-        reverse("provider_detail", args=[slug]) + "?tab=connection",
-    )
-    if slug in BROWSER_HANDOFF:
-        mode = "browser"
-    elif (connection and connection.get("fields")) or (
-        {"koreader", "seerr_settings"} & set(context.get("provider_forms") or {})
-    ):
-        mode = "form"
-    elif connection and connection.get("connectUrl"):
-        mode = "browser"
-    elif connection:
-        mode = "none"
-    else:
-        mode = "browser" if item.get("connection") and not item.get("credential") else "none"
-    return {
-        "mode": mode,
-        "browserUrl": web_url,
-        "account": _clean(connection) if connection else None,
-        "canLink": slug in BROWSER_HANDOFF,
-        "canTest": slug in TESTABLE,
-        "canSync": slug in SYNC_NOW,
-        "canSchedule": slug in IMPORT_ROUTES,
-    }
-
-
-def _import_card(request, context):
-    """Return the Import card, giving browser-only sources the web page to open."""
-    card = context.get("file_import")
-    if not card or "sources" not in card:
-        return card
-    web_url = app_helpers.build_absolute_app_url(
-        request, reverse("provider_detail", args=[context["provider"]["slug"]]) + "?tab=import",
-    )
-    for source in card["sources"]:
-        if source["model"].get("native", {}).get("type") == "browser":
-            source["model"]["href"] = web_url
-    return card
-
-
 # /api/v1/providers/<slug>/
 class ProviderDetailView(drf_views.APIView):
     """One provider's page model: overview, connection, credentials, guides, import."""
@@ -248,34 +137,10 @@ class ProviderDetailView(drf_views.APIView):
         django_request = request._request
         django_request.provider_context_only = True
         context = provider_views.provider_detail(django_request, slug)
-        page = context["provider_page"]
-        copy_values = context.get("guide_copy") or {}
-        # Webhook and addon URLs disclose permanent account/install credentials.
-        # Keep ordinary provider configuration available without those guides.
-        guides_session_required = bool(copy_values) and slug in {
-            "plex", "jellyfin", "emby", "kodi", "seerr", "stremio", "tautulli",
-        } and not isinstance(request.successful_authenticator, SessionAuthentication)
-        payload = {
-            "slug": slug,
-            "page": _clean(page),
-            "state": _clean(context["provider"]["state"]),
-            "pinned": slug in (request.user.pinned_settings_providers or []),
-            "capabilities": _clean(context.get("capability_rows") or []),
-            "connection": _connection_block(slug, context, item, request),
-            "credentials": _clean(context.get("credentials_model") or page.get("credentials")),
-            "guides": [] if guides_session_required else _clean(context.get("setup_guides") or []),
-            "guideCopy": {} if guides_session_required else _clean(copy_values),
-            "guidesSessionRequired": guides_session_required,
-            "forms": _clean(context.get("provider_forms") or {}),
-            "importPreferences": _clean(context.get("import_preferences")),
-            "fileImport": _clean(_import_card(request._request, context)),
-            "fileImports": _clean(context.get("jellyfin_file_imports") or []),
-            "accountImportAction": _clean(context.get("account_import_action")),
-            "schedules": _schedule_rows(request.user, slug),
-            "activity": _clean(_activity_rows(request.user, slug)),
-            "readOnly": bool(request.user.is_demo),
-        }
-        return Response(payload, status=HTTP.OK)
+        # Webhook and addon URLs disclose permanent account credentials, so only
+        # a signed-in session reads the guides that carry them.
+        session = isinstance(request.successful_authenticator, SessionAuthentication)
+        return Response(provider_payload.build(django_request, slug, item, context, session=session), status=HTTP.OK)
 
 
 # /api/v1/providers/<slug>/forms/<form_key>/
@@ -313,7 +178,14 @@ class ProviderFormView(drf_views.APIView):
                 if values.get(name):
                     post[name] = field.get("onValue", "on")
             elif name in values and values[name] is not None:
-                post[name] = values[name]
+                if field.get("postAs"):
+                    # Rows that share one web field name, such as one kind per Plex library.
+                    post.setdefault(field["postAs"], []).append(values[name])
+                else:
+                    post[name] = values[name]
+        if form.get("followPreferences"):
+            # The Import preferences card on the same tab may have changed since the page loaded.
+            post.update({key: values[key] for key in ("mode", "frequency", "time") if key in post and values.get(key)})
         post["next"] = form["next"]
         try:
             match = resolve(urlsplit(form["action"]).path)
@@ -325,6 +197,7 @@ class ProviderFormView(drf_views.APIView):
         return _call(request, match.func, post=post)
 
 
+STREMIO_CATALOG_STATUS_CACHE_SECONDS = 120
 # Upper bound for one uploaded import file, decoded (the web has no explicit cap).
 MAX_FILE_IMPORT_BYTES = 100 * 1024 * 1024
 # Provider slug -> the file-import service key when they differ.
@@ -367,12 +240,12 @@ def _upload_bytes(body):
     return b"", None
 
 
-def _upload_error(name, data, service, label):
+def _upload_error(name, data, service, label, allowed=()):
     """Validate size and type the way the web pickers do; None when the file is fine."""
-    allowed = FILE_IMPORT_EXTENSIONS.get(service, (".csv",))
+    allowed = allowed or FILE_IMPORT_EXTENSIONS.get(service, (".csv",))
     lowered = str(name or "").lower()
     if not data:
-        return Response({"detail": f"Choose a {label} file to import."}, status=HTTP.BAD_REQUEST)
+        return Response({"detail": f"Choose a {label} file to import." if label else "Choose a file to import."}, status=HTTP.BAD_REQUEST)
     if len(data) > MAX_FILE_IMPORT_BYTES:
         return Response({"detail": "This file is too large to import."}, status=HTTP.REQUEST_ENTITY_TOO_LARGE)
     if not lowered.endswith(allowed):
@@ -435,6 +308,61 @@ def _jellyfin_playback_reporting_upload(request):
     return Response({"task_id": task.id, "bytes": len(data)}, status=HTTP.ACCEPTED)
 
 
+def _page_upload(request, slug):
+    """Post the files and choices of the Import card to the web view that owns the import."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from django.utils.datastructures import MultiValueDict
+
+    from users import provider_views
+
+    body = _json_body(request)
+    django_request = request._request
+    django_request.provider_context_only = True
+    query = QueryDict(mutable=True)
+    query["tab"] = "import"
+    django_request.GET = query
+    django_request.method = "GET"
+    try:
+        card = provider_views.provider_detail(django_request, slug).get("file_import") or {}
+    except Http404:
+        return Response({"detail": "This provider has no file import."}, status=HTTP.NOT_FOUND)
+    sources = [row["model"] for row in card.get("sources", [])] or [card]
+    accepts, action = {}, ""
+    sent = {str(row.get("field")) for row in body["files"] if isinstance(row, dict)}
+    for source in sources:
+        fields = source.get("files") or [{"field": source.get("fileField"), "accept": source.get("accept")}]
+        found = {row["field"]: row.get("accept") or "" for row in fields if row.get("field")}
+        if sent and sent <= set(found):
+            accepts, action, chosen = found, source["action"], source
+            break
+    if not action:
+        return Response({"detail": "Choose a file to import."}, status=HTTP.BAD_REQUEST)
+    match = resolve(urlsplit(action).path)
+    denied = _demo_blocked(request, match.url_name)
+    if denied:
+        return denied
+    if request.user.is_demo:
+        return Response({"detail": "This section is view-only for demo accounts."}, status=HTTP.FORBIDDEN)
+    uploads = MultiValueDict()
+    for row in body["files"]:
+        data, failure = _upload_bytes(row)
+        name = str(row.get("name") or "import.csv")
+        allowed = tuple(part.strip() for part in accepts[row["field"]].split(",") if part.strip().startswith("."))
+        failure = failure or _upload_error(name, data, "", "", allowed=allowed or (".csv",))
+        if failure is not None:
+            return failure
+        uploads.appendlist(row["field"], SimpleUploadedFile(name, data))
+    values = body.get("values") if isinstance(body.get("values"), dict) else {}
+    names = {row["name"] for key in ("postFields", "textFields") for row in chosen.get(key) or []}
+    names |= {chosen.get("mediaField"), "frequency", "time", "mode"} - {None}
+    post = {
+        "mode": request.user.import_mode, "frequency": "once", "time": str(request.user.import_time)[:5],
+        **{key: value for key, value in values.items() if key in names}, **(chosen.get("hidden") or {}),
+    }
+    django_request._files = uploads
+    return _call(request, match.func, post=post)
+
+
 # /api/v1/providers/<slug>/file-import/
 class ProviderFileImportView(drf_views.APIView):
     """Queue a file import (CSV, JSON or zip) sent as JSON, for clients without multipart."""
@@ -442,6 +370,10 @@ class ProviderFileImportView(drf_views.APIView):
     @extend_schema(request=OpenApiTypes.OBJECT, responses={202: OpenApiTypes.OBJECT})
     def post(self, request, slug):
         """Body: {"name", "content" (text) or "contentBase64" (binary), "mode"}.
+
+        Or {"files": [{"field", "name", "content" or "contentBase64"}], "values"}
+        with the fields of the page's Import card, for imports that need more than
+        one file or a choice such as CLZ's media type.
 
         Validated like the web picker (extension, text or zip signature) with an
         an explicit 100 MiB upper bound. A single Trakt .json is repackaged into a zip like the web does.
@@ -467,6 +399,8 @@ class ProviderFileImportView(drf_views.APIView):
             return too_large
         if slug == "jellyfin":
             return _jellyfin_playback_reporting_upload(request)
+        if isinstance(_json_body(request).get("files"), list):
+            return _page_upload(request, slug)
         service = FILE_IMPORT_SERVICES.get(slug, slug)
         if service not in _FILE_IMPORTS:
             return Response({"detail": "This provider has no file import."}, status=HTTP.NOT_FOUND)
@@ -534,7 +468,7 @@ class ProviderConnectView(drf_views.APIView):
     @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
     def post(self, request, slug):
         """Body: the provider's connection fields (see `connection.account.fields`)."""
-        if slug in BROWSER_HANDOFF:
+        if slug in provider_payload.BROWSER_HANDOFF:
             return Response(
                 {"detail": "Finish connecting in the browser.", "handoff": True},
                 status=HTTP.CONFLICT,
@@ -642,7 +576,7 @@ class ProviderTestView(drf_views.APIView):
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
     def post(self, request, slug):
-        """Return {"ok": bool, "message": str} for Jellyfin and the *arr servers."""
+        """Return {"ok": bool, "message": str} for Plex, Jellyfin and the *arr servers."""
         from integrations import connection_health
         from integrations.imports import helpers as import_helpers
         from integrations.jellyfin_client import (
@@ -651,7 +585,15 @@ class ProviderTestView(drf_views.APIView):
             JellyfinClientError,
         )
 
-        if slug not in TESTABLE:
+        if slug == "plex":
+            # The Import tab runs this by itself, after it is drawn, so Plex never delays the page.
+            from users.views import check_plex_account
+
+            error = check_plex_account(request.user)
+            if error is None:
+                return Response({"detail": "Connect this provider first."}, status=HTTP.NOT_FOUND)
+            return Response({"ok": not error, "message": error or "Connection is working."})
+        if slug not in provider_payload.TESTABLE:
             return Response({"detail": "This provider cannot be tested here."}, status=HTTP.BAD_REQUEST)
         if slug == "jellyfin":
             rows = request.user.jellyfin_accounts.all()
@@ -698,7 +640,7 @@ class ProviderSyncView(drf_views.APIView):
     @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
     def post(self, request, slug):
         """Body: optional {"instance_id": n} for multi-instance providers."""
-        if slug not in SYNC_NOW:
+        if slug not in provider_payload.SYNC_NOW:
             return Response({"detail": "Sync now is not available for this provider."}, status=HTTP.BAD_REQUEST)
         view = _view_for(SYNC_ROUTES.get(slug, f"import_{slug}"))
         if view is None:
@@ -713,27 +655,45 @@ class ProviderSyncView(drf_views.APIView):
         return _call(request, view, post=post)
 
 
+# MyAnimeList's full sync and episode matching: (method, step) -> web route.
+MAL_STEPS = {
+    ("GET", "status"): "mal_full_sync_status",
+    ("GET", "preview"): "mal_full_sync_preview",
+    ("GET", "search"): "mal_mapping_search",
+    ("GET", "episodes"): "mal_mapping_episodes",
+    ("POST", "preview"): "mal_full_sync_preview",
+    ("POST", "sync"): "mal_full_sync",
+    ("POST", "retry"): "mal_full_sync_retry_failed",
+    ("POST", "ignore"): "mal_mapping_ignore",
+    ("POST", "save"): "mal_episode_mapping_save",
+    ("POST", "revert"): "mal_episode_mapping_revert",
+}
+
+
 # /api/v1/providers/<slug>/send/<step>/
 class ProviderSendStepView(drf_views.APIView):
-    """Send watched history: targets and status read, preview and send post."""
+    """The steps of a provider's send: watched history, or a tracker's full sync."""
 
     @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def get(self, request, slug, step):
-        """Return the targets to choose from, or the running send's status."""
+        """Return the targets, a running send's status, a preview by token, or a match search."""
         return self._step(request, slug, step, "GET", {"targets", "status"})
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
     def post(self, request, slug, step):
-        """Preview with {user_uuid, machine_identifier, pin}; send adds writes."""
+        """Preview, send, retry, or save, undo and ignore a match. Values follow the web form's names."""
         return self._step(request, slug, step, "POST", {"preview", "send"})
 
     def _step(self, request, slug, step, method, steps):
         from users.provider_catalog import SEND_WATCHED
 
         prefix = SEND_WATCHED.get(slug)
-        if prefix is None or step not in steps:
+        if slug == "mal":
+            name = MAL_STEPS.get((method, step))
+        else:
+            name = f"{prefix}_{step}" if prefix and step in steps else None
+        if name is None:
             return Response({"detail": "Not found."}, status=HTTP.NOT_FOUND)
-        name = f"{prefix}_{step}"
         denied = _demo_blocked(request, name)
         if denied:
             return denied
@@ -745,10 +705,19 @@ class ProviderSendStepView(drf_views.APIView):
 class ProviderImportView(drf_views.APIView):
     """Run a username import once, or create/replace its recurring schedule."""
 
-    @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
+    @extend_schema(
+        request=OpenApiTypes.OBJECT,
+        responses={200: OpenApiTypes.OBJECT},
+        description=(
+            "For MyAnimeList, omit `user` and set `private` to true to import the "
+            "authenticated user's lists via @me. Otherwise provide a public `user` "
+            "or `username`. Private imports require a connected MAL account; the "
+            "server stores no OAuth token in the import schedule."
+        ),
+    )
     def post(self, request, slug):
-        """Body: {"user", "mode", "frequency": once|daily|2days, "time": "HH:MM"}."""
-        route = IMPORT_ROUTES.get(slug)
+        """Run a public username import or a connected-account private import."""
+        route = provider_payload.IMPORT_ROUTES.get(slug)
         view = _view_for(route) if route else None
         if view is None:
             return Response({"detail": "Use the import endpoint for this provider."}, status=HTTP.NOT_FOUND)
@@ -759,6 +728,13 @@ class ProviderImportView(drf_views.APIView):
             "frequency": body.get("frequency") or "once",
             "time": body.get("time") or str(request.user.import_time)[:5],
         }
+        private = body.get("private") is True or str(body.get("private") or "").lower() in {
+            "true",
+            "on",
+            "1",
+        }
+        if slug == "mal" and private:
+            post["private"] = "on"
         return _call(request, view, post=post)
 
 
@@ -771,14 +747,14 @@ class ProviderSchedulesView(drf_views.APIView):
         """List this provider's schedules."""
         if _catalog_item(slug) is None:
             return Response({"detail": "Unknown provider."}, status=HTTP.NOT_FOUND)
-        return Response({"results": _clean(_schedule_rows(request.user, slug))})
+        return Response({"results": provider_payload.clean(provider_payload.schedule_rows(provider_payload.import_tasks(request.user, slug)))})
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
     def delete(self, request, slug):
         """Body: {"task_name"} from the list; ownership is checked by the web view."""
         from users.views import delete_import_schedule
 
-        names = {row["task_name"] for row in _schedule_rows(request.user, slug)}
+        names = {row["task_name"] for row in provider_payload.schedule_rows(provider_payload.import_tasks(request.user, slug))}
         task_name = _json_body(request).get("task_name")
         if task_name not in names:
             return Response({"detail": "Import schedule not found."}, status=HTTP.NOT_FOUND)
@@ -801,7 +777,7 @@ def _binding_row(row, user):
         "direction": row["direction"],
         "direction_label": row["direction_label"],
         "direction_choices": [{"value": value, "label": label} for value, label in row["direction_choices"]],
-        "capabilities": _clean(row["capability_rows"]),
+        "capabilities": provider_payload.clean(row["capability_rows"]),
         "has_adapter": row["has_adapter"],
         "can_write": row["can_write"],
         "last_reconciled_at": row["last_reconciled_at"],
@@ -856,7 +832,7 @@ class ConnectionsView(drf_views.APIView):
             {
                 "accounts": accounts,
                 "sync": [_binding_row(row, request.user) for row in settings_view.binding_rows(request.user)],
-                "conflicts": _clean(conflicts),
+                "conflicts": provider_payload.clean(conflicts),
             },
             status=HTTP.OK,
         )
@@ -1115,7 +1091,7 @@ def _preview_payload(request, source_item, preview):
         "source": _item_row(source_item),
         "destination": _item_row(preview["destination"]),
         "counts": preview["counts"],
-        "scalar_conflicts": _clean(preview.get("scalar_conflicts") or {}),
+        "scalar_conflicts": provider_payload.clean(preview.get("scalar_conflicts") or {}),
         "reference_count": len(_match_reference_ids(request.user, source_item)),
         "rows": list(review["rows"].values()) if review else [],
         "episodes": review["episodes"] if review else [],
@@ -1217,3 +1193,24 @@ class MetadataMatchApplyView(drf_views.APIView):
         except PermissionDenied:
             return Response({"detail": "Permission denied."}, status=HTTP.FORBIDDEN)
         return Response({"ok": True, "item": _item_row(corrected)}, status=HTTP.OK)
+
+
+# /api/v1/providers/<slug>/catalogs/
+class ProviderCatalogsView(drf_views.APIView):
+    """How much of each Stremio add-on catalog can be shown."""
+
+    @extend_schema(operation_id="listProviderCatalogs", responses={200: OpenApiTypes.OBJECT})
+    def get(self, request, slug):
+        """Return one row per catalog. Counting reads the whole library, so a page asks for this after it loads."""
+        from django.core.cache import cache
+
+        from integrations import stremio_catalog
+
+        if slug != "stremio":
+            return Response({"detail": "This provider has no catalogs."}, status=HTTP.NOT_FOUND)
+        # A short cache keeps a settings visit from repeating a scan that takes seconds on a large library.
+        readiness = cache.get_or_set(
+            f"stremio_catalog_status_{request.user.id}",
+            lambda: stremio_catalog.catalog_readiness(request.user), STREMIO_CATALOG_STATUS_CACHE_SECONDS,
+        )
+        return Response({"rows": provider_payload.stremio_catalogs(readiness)}, status=HTTP.OK)

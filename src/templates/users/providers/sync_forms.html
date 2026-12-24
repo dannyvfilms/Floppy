@@ -1,0 +1,6 @@
+{# Every settings form that belongs to this tab, in the order the server lists them. #}
+<div class="space-y-6">
+  {% for key, form in provider_forms.items %}{% if form.tab == provider_tab %}
+    {% with props_id="form-"|add:key %}{% include "users/components/settings_form_island.html" with form_model=form form_props_id=props_id %}{% endwith %}
+  {% endif %}{% endfor %}
+</div>

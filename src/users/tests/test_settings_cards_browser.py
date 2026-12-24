@@ -3,6 +3,7 @@
 import json
 import os
 import re
+from datetime import timedelta
 from unittest import skipUnless
 from unittest.mock import patch
 from urllib.parse import urlsplit
@@ -11,13 +12,14 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import override_settings, tag
+from django.utils import timezone
 from django_celery_beat.models import CrontabSchedule, PeriodicTask
 from django_celery_results.models import TaskResult
 from playwright.sync_api import expect, sync_playwright
 
 from app.providers import credentials
 from app.tests.live_server import SerialStaticLiveServerTestCase
-from integrations.models import AudiobookshelfAccount, ImportRun
+from integrations.models import AudiobookshelfAccount, ImportRun, MALAccount
 
 # The header search form, the sidebar, the popup host, the bulk-actions dock and
 # the settings shell are React islands on every signed-in page, so the card
@@ -90,14 +92,10 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
             route.continue_()
 
     def open_cards(self, tab="import"):
-        """Wait for AniList's islands.
-
-        The import tab is composed like every provider's (header, preferences and
-        Source card); the other tabs have one owner for the whole region.
-        """
+        """Wait for AniList's page: one island owns every tab."""
         response = self.page.goto(f"{self.live_server_url}/settings/providers/anilist?tab={tab}")
         try:
-            expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(4 if tab == "import" else 1)
+            expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(1)
         except AssertionError as error:
             error.add_note(
                 f"HTTP status: {response.status if response else None}; URL: {self.page.url}; "
@@ -184,11 +182,10 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         expect(badge).to_be_focused()
         self.page.get_by_label("Your Client ID", exact=True).fill("test-public-client")
         self.page.get_by_label("Your Client secret", exact=True).fill("test-personal-secret")
-        with self.page.expect_response(lambda response: "/personal" in response.url and response.request.method == "POST") as result:
+        with self.page.expect_response(lambda response: "/credentials/" in response.url and response.request.method == "PUT") as result:
             self.page.get_by_role("button", name="Save personal key", exact=True).click()
-        self.assertEqual(result.value.status, 302)
-        self.page.wait_for_load_state("networkidle")
-        self.assertIn("tab=connection", self.page.url, (result.value.headers, self.failed_requests))
+        self.assertEqual(result.value.status, 200)
+        self.assertIn("tab=connection", self.page.url, self.failed_requests)
         expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(1)
         self.assertNotIn("test-personal-secret", "".join(self.page.locator('script[type="application/json"]').all_text_contents()))
         self.assertEqual(self.errors, [])
@@ -213,7 +210,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         """The retained provider uses the same controls and clamps help to the viewport."""
         self.page.set_viewport_size({"width": 390, "height": 850})
         self.page.goto(f"{self.live_server_url}/settings/providers/steam?tab=import")
-        expect(self.page.locator('[data-import-preferences-root] [data-testid="row-group"]')).to_be_visible()
+        expect(self.page.locator('[data-provider-root] [data-testid="row-group"]').first).to_be_visible()
         mode = self.select_trigger("Import Mode")
         frequency = self.select_trigger("Import Frequency")
         self.assertLess(mode.bounding_box()["y"], frequency.bounding_box()["y"])
@@ -223,7 +220,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         expect(self.select_trigger("Watchlist tag")).to_contain_text("No tag")
         self.choose_option("Import Mode", "History")
         expect(self.select_trigger("Override mode")).to_be_visible()
-        tooltip = self.page.locator("[data-tooltip-root] button")
+        tooltip = self.page.get_by_role("button", name="Override mode help")
         tooltip.click()
         box = self.page.get_by_role("tooltip").bounding_box()
         self.assertGreaterEqual(box["x"], 0)
@@ -293,15 +290,14 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
                 expect(heading).to_be_visible()
                 gaps.append(heading.evaluate("heading => heading.getBoundingClientRect().top - document.querySelector('[role=tablist]').getBoundingClientRect().bottom"))
             self.assertLessEqual(abs(gaps[0] - gaps[1]), 7, (width, gaps))
-            self.assertEqual(self.page.locator(".ui-card-grid").count(), 1)
-        self.assertEqual(self.errors, [])
+            self.assertEqual(self.errors, [])
 
     @patch("integrations.views.tasks.import_audiobookshelf.delay")
     @patch("integrations.views.AudiobookshelfClient.get_me", return_value={})
     def test_account_connection_and_import_flow(self, mock_get_me, mock_import):
         """Shared account form connects, runs an import, and disconnects in place."""
         self.page.goto(f"{self.live_server_url}/settings/providers/audiobookshelf?tab=connection")
-        root = self.page.locator('[data-account-connection-root][data-react-mounted="true"]')
+        root = self.page.locator('[data-provider-root][data-react-mounted="true"]')
         expect(root).to_be_visible()
         expect(root.get_by_role("heading", name="Account connection")).to_be_visible()
         activity_card = root.locator('[data-testid="row-group"]').filter(has=self.page.get_by_role("heading", name="Automatic import"))
@@ -326,19 +322,19 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         mock_import.assert_called_once()
         self.assertNotIn("browser-secret-token", "".join(self.page.locator('script[type="application/json"]').all_text_contents()))
         self.page.goto(f"{self.live_server_url}/settings/providers/audiobookshelf?tab=import")
-        self.page.get_by_role("button", name="Sync now", exact=True).click()
-        self.page.wait_for_url("**/settings/providers/audiobookshelf?tab=import")
+        with self.page.expect_response(lambda response: response.request.method == "POST"):
+            self.page.get_by_role("button", name="Sync now", exact=True).click()
         self.assertEqual(mock_import.call_count, 2)
         self.page.goto(f"{self.live_server_url}/settings/providers/audiobookshelf?tab=connection")
         self.page.get_by_role("button", name="Disconnect", exact=True).click()
-        self.page.wait_for_url("**/settings/providers/audiobookshelf?tab=connection")
+        self.page.get_by_role("dialog").get_by_role("button", name="Disconnect", exact=True).click()
         expect(self.page.get_by_label("API token")).to_be_visible()
         self.assertFalse(AudiobookshelfAccount.objects.filter(user=self.user).exists())
         self.assertEqual(self.errors, [])
 
     def test_disconnected_account_import_uses_shared_action(self):
         self.page.goto(f"{self.live_server_url}/settings/providers/audiobookshelf?tab=import")
-        root = self.page.locator('[data-account-import-action-root][data-react-mounted="true"]')
+        root = self.page.locator('[data-provider-root][data-react-mounted="true"]')
         expect(root.get_by_text("Connect this provider before starting an import.")).to_be_visible()
         expect(root.locator(".settings-card")).to_have_count(0)
         root.get_by_role("button", name="Open Connection").click()
@@ -350,9 +346,9 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         self.user.import_frequency = "daily"
         self.user.save(update_fields=["import_frequency"])
         self.page.goto(f"{self.live_server_url}/settings/providers/clz?tab=import")
-        frequency = self.select_trigger("Import Frequency")
-        expect(frequency).to_be_disabled()
-        expect(frequency).to_contain_text("One Time Import")
+        # A choice this provider doesn't offer is a plain value, not a greyed-out control.
+        expect(self.select_trigger("Import Frequency")).to_have_count(0)
+        expect(self.page.get_by_text("One Time Import", exact=True)).to_be_visible()
         self.page.get_by_role("button", name="Import frequency help").click()
         expect(self.page.get_by_role("tooltip")).to_contain_text("automatic imports are unavailable")
         self.page.get_by_role("tooltip").get_by_role("button", name="Close").click()
@@ -374,7 +370,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
     def test_youtube_takeout_accepts_tgz_archives(self):
         """The React upload picker advertises both gzip tar suffixes."""
         self.page.goto(f"{self.live_server_url}/settings/providers/youtube?tab=import")
-        root = self.page.locator('[data-file-import-root][data-react-mounted="true"]')
+        root = self.page.locator('[data-provider-root][data-react-mounted="true"]')
         expect(root).to_be_visible()
         upload = root.locator('input[type="file"]')
         expect(upload).to_have_attribute("accept", ".json,.html,.zip,.tgz,.tar.gz")
@@ -391,10 +387,10 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         self.user.import_mode = "watchlist"
         self.user.save(update_fields=["import_mode"])
         self.page.goto(f"{self.live_server_url}/settings/providers/clz?tab=import")
-        expect(self.page.locator('[data-file-import-root][data-react-mounted="true"]')).to_be_visible()
+        expect(self.page.locator('[data-provider-root][data-react-mounted="true"]')).to_be_visible()
         mode = self.select_trigger("Import Mode")
-        expect(mode).to_be_disabled()
-        expect(mode).to_contain_text("Collection and wishlist")
+        expect(mode).to_have_count(0)
+        expect(self.page.get_by_text("Collection and wishlist", exact=True)).to_be_visible()
         self.page.get_by_role("button", name="Import mode help").click()
         expect(self.page.get_by_role("tooltip")).to_contain_text("does not import reading or viewing history")
         self.page.get_by_role("tooltip").get_by_role("button", name="Close").click()
@@ -405,7 +401,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         picker = self.page.get_by_role("button", name="Select CLZ Export")
         self.assertTrue(
             picker.count(),
-            f"CLZ file picker missing. Mounted root: {self.page.locator('[data-file-import-root]').inner_text()[:700]!r}; "
+            f"CLZ file picker missing. Mounted root: {self.page.locator('[data-provider-root]').inner_text()[:700]!r}; "
             f"page errors: {self.errors!r}",
         )
         with self.page.expect_response(lambda response: response.request.method == "POST" and response.url.endswith("/import/clz")):
@@ -423,74 +419,56 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         self.assertEqual((self.user.clz_wishlist_status, self.user.clz_wishlist_tag), ("Planning", "Wanted comics"))
         self.assertEqual(self.errors, [])
 
-    @patch("integrations.views._queue_staged_task_or_message")
-    @patch("integrations.views._stage_upload_or_message", return_value="staged-clz.csv")
-    def test_clz_upload_fallback_receives_react_preferences(self, mock_stage, mock_queue):
-        self.context.route("**/static/ui/mountFileImport-*", lambda route: route.abort())
-        self.page.goto(f"{self.live_server_url}/settings/providers/clz?tab=import")
-        expect(self.page.locator('[data-import-preferences-root][data-react-mounted="true"]')).to_be_visible()
-        self.choose_option("Wishlist items", "Planning")
-        self.page.get_by_label("Tag for wishlist items").fill("Wanted fallback")
-        self.choose_option("Override mode", "Overwrite Existing")
-        self.page.locator('input[name="clz_export"]').set_input_files({"name": "clz.csv", "mimeType": "text/csv", "buffer": b"Title\nExample\n"})
-        with self.page.expect_response(lambda response: response.request.method == "POST" and response.url.endswith("/import/clz")):
-            self.page.get_by_role("button", name="Import", exact=True).click()
-        mock_stage.assert_called_once()
-        self.assertEqual(mock_queue.call_args.kwargs["wishlist_status"], "Planning")
-        self.assertEqual(mock_queue.call_args.kwargs["wishlist_tag"], "Wanted fallback")
-        self.assertEqual(mock_queue.call_args.kwargs["mode"], "overwrite")
-
-    @patch("integrations.views._queue_staged_task_or_message")
-    @patch("integrations.views._stage_upload_or_message", return_value="staged-clz.csv")
-    def test_clz_react_upload_receives_fallback_preferences(self, mock_stage, mock_queue):
-        self.context.route("**/static/ui/mountImportPreferences-*", lambda route: route.abort())
-        self.page.goto(f"{self.live_server_url}/settings/providers/clz?tab=import")
-        expect(self.page.locator('[data-file-import-root][data-react-mounted="true"]')).to_be_visible()
-        self.page.get_by_label("Wishlist items", exact=True).select_option("Planning")
-        self.page.get_by_label("Tag for wishlist items").fill("Fallback preferences")
-        self.page.get_by_label("Override mode").select_option("overwrite")
-        picker = self.page.get_by_role("button", name="Select CLZ Export")
-        self.assertTrue(
-            picker.count(),
-            f"CLZ file picker missing. Mounted root: {self.page.locator('[data-file-import-root]').inner_text()[:700]!r}; "
-            f"page errors: {self.errors!r}",
-        )
-        with self.page.expect_response(lambda response: response.request.method == "POST" and response.url.endswith("/import/clz")):
-            with self.page.expect_file_chooser() as chooser:
-                picker.click()
-            chooser.value.set_files({"name": "clz.csv", "mimeType": "text/csv", "buffer": b"Title\nExample\n"})
-        mock_stage.assert_called_once()
-        self.assertEqual(mock_queue.call_args.kwargs["wishlist_status"], "Planning")
-        self.assertEqual(mock_queue.call_args.kwargs["wishlist_tag"], "Fallback preferences")
-        self.assertEqual(mock_queue.call_args.kwargs["mode"], "overwrite")
-
-    def test_clz_file_import_fallback_without_bundle(self):
-        self.context.route("**/static/ui/mountFileImport-*", lambda route: route.abort())
-        self.page.goto(f"{self.live_server_url}/settings/providers/clz?tab=import")
-        # The server fallback is revealed after a four-second CSS delay.
-        expect(self.page.get_by_label("Import as")).to_be_visible(timeout=15000)
-        expect(self.page.locator('input[name="clz_export"]')).to_be_visible()
-        expect(self.page.get_by_role("button", name="Import", exact=True)).to_be_visible()
-
-    def test_account_connection_fallback_without_bundle(self):
-        self.context.route("**/static/ui/AccountConnection-*", lambda route: route.abort())
-        self.page.goto(f"{self.live_server_url}/settings/providers/audiobookshelf?tab=connection")
-        expect(self.page.get_by_label("Base URL")).to_be_visible(timeout=15000)
-        expect(self.page.get_by_label("API token")).to_be_visible()
-        expect(self.page.get_by_role("button", name="Connect", exact=True)).to_be_visible()
-
-    def test_provider_activity_uses_shared_cards(self):
-        """Activity fragments use the shared card headings, including undoable runs."""
+    def test_provider_activity_uses_shared_groups(self):
+        """Every provider's Activity tab lists schedules and runs in shared groups, including undoable runs."""
         ImportRun.objects.create(user=self.user, source="pocketcasts", status="completed")
         self.page.goto(f"{self.live_server_url}/settings/providers/pocketcasts?tab=activity")
-        panel = self.page.locator("#import-activity-panel")
-        for title in ("Active Periodic Imports", "Import History", "Recent Import Runs"):
-            card = panel.locator(".settings-card").filter(has=self.page.get_by_role("heading", name=title, exact=True))
-            expect(card).to_be_visible()
-            expect(card.locator('[data-settings-card-root][data-react-mounted="true"]')).to_have_count(1)
-            gap = card.locator(".ui-activity-content").evaluate("element => element.querySelector('.ui-activity-list').getBoundingClientRect().top - element.querySelector('p').getBoundingClientRect().bottom")
-            self.assertGreaterEqual(gap, 11, title)
-        expect(panel.get_by_role("button", name="Undo this import")).to_be_visible()
+        root = self.page.locator('[data-provider-root][data-react-mounted="true"]')
+        for title in ("Active Periodic Imports", "Import History"):
+            expect(root.get_by_role("heading", name=title, exact=True)).to_be_visible()
+        expect(root.get_by_role("button", name="Undo this import")).to_be_visible()
+        expect(root.locator(".settings-card")).to_have_count(0)
+        self.assertEqual(self.errors, [])
+
+    def test_mal_private_import_copy_and_username_visibility(self):
+        """Private import shows the connected-account copy and hides public username."""
+        MALAccount.objects.create(
+            user=self.user,
+            mal_username="preview-account",
+            access_token="encrypted-access",
+            refresh_token="encrypted-refresh",
+            token_expires_at=timezone.now() + timedelta(hours=1),
+            sync_enabled=False,
+        )
+        response = self.page.goto(f"{self.live_server_url}/settings/providers/mal?tab=import")
+        self.assertIsNotNone(response)
+        self.assertEqual(response.status, 200)
+        expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(1)
+        expect(self.select_trigger("Import Mode")).to_contain_text("History")
+        expect(self.select_trigger("Override mode")).to_contain_text("New Items Only")
+        expect(self.page.get_by_label(re.compile("username", re.IGNORECASE))).to_be_visible()
+
+        self.choose_option("Source", "Private list")
+
+        expect(self.page.get_by_label(re.compile("username", re.IGNORECASE))).to_be_hidden()
+        expect(self.page.get_by_text(
+            "Import preview-account's list, private entries included.",
+            exact=True,
+        )).to_be_visible()
+        expect(self.page.get_by_role("button", name="Import", exact=True)).to_be_visible()
+        with patch("integrations.views._queue_task_or_message", return_value=True) as queue_import:
+            with self.page.expect_response(lambda response: response.request.method == "POST" and "import" in response.url):
+                self.page.get_by_role("button", name="Import", exact=True).click()
+        request = queue_import.call_args.args[0]
+        self.assertIn(request.POST.get("private"), {"true", "on", "1"})
+        self.assertEqual(request.POST.get("mode"), "new")
+        self.assertNotIn("user", request.POST)
+        self.assertEqual(queue_import.call_args.kwargs["username"], f"{self.user.username} (private list)")
+        self.assertTrue(queue_import.call_args.kwargs["private"])
+        self.assertEqual(queue_import.call_args.kwargs["mode"], "new")
+        self.assertEqual(queue_import.call_args.kwargs["user_id"], self.user.pk)
+        self.user.mal_account.refresh_from_db()
+        self.assertFalse(self.user.mal_account.sync_enabled)
         self.assertEqual(self.errors, [])
 
     def test_directory_uses_available_width_and_preserves_live_filters_and_back(self):
@@ -589,7 +567,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         self.open_cards()
         for _ in range(12):
             self.page.evaluate("""() => {
-              const host = document.querySelector('[data-file-import-root]');
+              const host = document.querySelector('[data-provider-root]');
               const original = host.querySelector('input[aria-label="Public username"]');
               htmx.trigger(host, 'htmx:load', {elt: host});
               if (host.querySelector('input[aria-label="Public username"]') !== original) throw Error('Duplicate load replaced the form');
@@ -599,12 +577,12 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
               host.replaceWith(copy);
               htmx.trigger(copy, 'htmx:load', {elt: copy});
             }""")
-            expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(4)
+            expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(1)
         self.page.get_by_label("Public username", exact=True).fill("retained-on-back")
         self.page.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}))")
-        expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(4)
+        expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(1)
         self.page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))")
-        expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(4)
+        expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(1)
         expect(self.page.get_by_label("Public username", exact=True)).to_have_value("retained-on-back")
         # Dispatch the navigation without returning an HTMX promise to
         # Playwright: a body replacement can detach its fulfillment handler.
@@ -625,18 +603,20 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
                     self.page.set_viewport_size({"width": width, "height": 1000})
                     for tab in ("overview", "connection", "import", "activity"):
                         self.open_cards(tab)
-                        scope = ".provider-page" if tab == "import" else "[data-provider-root]"
+                        scope = "[data-provider-root]"
                         groups = self.page.locator(f'{scope} [data-testid="row-group"], {scope} [data-testid="settings-card"]')
                         expect(groups).to_have_count({"overview": 1, "connection": 3}.get(tab, 2))
                         self.assertFalse(self.page.evaluate("document.documentElement.scrollWidth > innerWidth + 1"))
         self.assertEqual(self.errors, [])
 
-    def test_blocked_bundle_preserves_fallback_and_import_controls(self):
-        """A failed lazy chunk must leave useful SSR content and working forms."""
+    def test_blocked_bundle_keeps_the_tabs_and_offers_a_reload(self):
+        """A failed lazy chunk still says what happened and lets the person move on."""
         self.block_renderer = True
         self.page.goto(f"{self.live_server_url}/settings/providers/anilist?tab=import")
-        expect(self.page.get_by_role("heading", name="Import preferences")).to_be_visible()
-        expect(self.page.get_by_label("Public username", exact=True)).to_be_visible()
+        # The way out appears after a four-second CSS delay, so a normal load never shows it.
+        expect(self.page.get_by_role("link", name="Reload")).to_be_visible(timeout=15000)
+        expect(self.page.get_by_role("link", name="Connection", exact=True).or_(
+            self.page.get_by_role("tab", name="Connection", exact=True))).to_be_visible()
         expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(0)
         self.assertEqual(self.errors, [])
 
@@ -649,7 +629,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         # An HTMX body replacement can orphan the thenable returned by ajax.
         # Fire the request without awaiting a promise tied to the detached DOM.
         self.page.evaluate("() => { void htmx.ajax('GET', '/settings/providers/anilist?tab=import', {target:'body', swap:'innerHTML'}); }")
-        expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(4)
+        expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(1)
         self.assertEqual(self.errors, [])
 
     def test_runtime_cost_layout_shift_and_cleanup_memory(self):
@@ -662,7 +642,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
             }
           }).observe({type: 'layout-shift', buffered: true});
           new MutationObserver(() => {
-            if (document.querySelectorAll('[data-react-mounted=true]:not([data-shell-root]):not([data-global-search-root]):not([data-sidebar-root]):not([data-modal-host-root]):not([data-bulk-actions-root]):not([data-settings-view-root])').length === 4) {
+            if (document.querySelectorAll('[data-react-mounted=true]:not([data-shell-root]):not([data-global-search-root]):not([data-sidebar-root]):not([data-modal-host-root]):not([data-bulk-actions-root]):not([data-settings-view-root])').length === 1) {
               cardProof.mountedAt ||= performance.now();
             }
           }).observe(document, {subtree:true, attributes:true, attributeFilter:['data-react-mounted']});
@@ -683,7 +663,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
               window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted:false}));
               window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:false}));
             }""")
-            expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(4)
+            expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(1)
         session.send("HeapProfiler.collectGarbage")
         metrics["heapGrowthBytes"] = session.send("Runtime.getHeapUsage")["usedSize"] - before
         self.__class__.proof_metrics = metrics
@@ -715,12 +695,12 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
                                   task_kwargs=json.dumps({"user_id": self.user.pk}), result="{}", traceback="AniList test traceback")
         ImportRun.objects.create(user=self.user, source="anilist", status="running")
         self.open_cards("activity")
-        self.page.get_by_text("Show traceback", exact=True).click()
+        self.page.get_by_role("button", name=re.compile("^Show traceback")).click()
         expect(self.page.get_by_text("AniList test traceback", exact=True)).to_be_visible()
         # An open details element prevents another request even when a retry signal
         # or active interval would otherwise refresh the list.
         requests = []
-        self.page.on("request", lambda request: requests.append(request.url) if "format=json" in request.url else None)
+        self.page.on("request", lambda request: requests.append(request.url) if "/imports/activity" in request.url else None)
         self.page.wait_for_timeout(5100)
         self.assertEqual(requests, [])
         cron = CrontabSchedule.objects.create(minute="0", hour="3")
@@ -729,22 +709,21 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         # The dialog has both header dismiss and footer Close actions.
         # Choose the footer to avoid a strict-mode selector ambiguity.
         self.page.get_by_role("dialog").get_by_role("button", name="Close", exact=True).last.click()
-        self.page.get_by_role("button", name="Remove schedule", exact=True).wait_for(state="visible")
-        self.page.get_by_role("button", name="Remove schedule", exact=True).click()
+        self.page.get_by_role("button", name=re.compile("^Actions: ")).click()
+        self.page.get_by_role("menuitem", name="Remove schedule", exact=True).click()
+        self.page.get_by_role("dialog").get_by_role("button", name="Remove schedule", exact=True).last.click()
         self.page.wait_for_url("**/settings/providers/anilist?tab=activity")
         expect(self.page.get_by_text("No periodic imports configured", exact=True)).to_be_visible()
         self.assertFalse(PeriodicTask.objects.filter(name="browser-remove").exists())
         self.assertEqual(self.errors, [])
 
-    def test_retained_provider_still_uses_shared_header_islands(self):
-        """The full-page port does not orphan partial migrations on other providers."""
-        self.page.goto(f"{self.live_server_url}/settings/providers/hardcover?tab=connection")
-        expect(self.page.locator("[data-provider-credentials-root][data-react-mounted=true]")).to_have_count(1)
-        expect(self.page.locator("[data-provider-root][data-react-mounted=true]")).to_have_count(1)
-        expect(self.page.get_by_role("navigation", name="Provider sections")).to_be_visible()
-        expect(self.page.get_by_text("Only for you. Avoids shared rate limits.", exact=True)).to_be_visible()
-        self.open_cards("connection")
-        expect(self.page.get_by_text("Only for you. Avoids shared rate limits.", exact=True)).to_be_visible()
+    def test_key_providers_share_one_connection_page(self):
+        """Every provider that takes a key shows the same credential groups."""
+        for slug in ("hardcover", "anilist"):
+            self.page.goto(f"{self.live_server_url}/settings/providers/{slug}?tab=connection")
+            expect(self.page.locator("[data-provider-root][data-react-mounted=true]")).to_have_count(1)
+            expect(self.page.get_by_role("navigation", name="Provider sections")).to_be_visible()
+            expect(self.page.get_by_text("Only for you. Avoids shared rate limits.", exact=True)).to_be_visible()
         self.assertEqual(self.errors, [])
 
     def test_all_provider_overviews_share_the_react_page_and_card_components(self):
@@ -764,7 +743,6 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         self.page.locator('[data-testid="provider-overview"]').get_by_role("link", name="Connection", exact=True).click()
         expect(self.page.get_by_role("heading", name="Instance credentials", exact=True)).to_be_visible()
         expect(self.page.locator("[data-provider-root][data-react-mounted=true]")).to_have_count(1)
-        expect(self.page.locator("[data-provider-credentials-root][data-react-mounted=true]")).to_have_count(1)
         self.assertEqual(self.errors, [])
 
     def test_provider_tabs_sit_on_the_page_and_show_the_current_one(self):
@@ -876,7 +854,8 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
             self.assertTrue(all(geometry.values()), (width, geometry))
         self.page.get_by_role("button", name="Configure Books", exact=True).click()
         self.choose_option("Provider for new titles", "Hardcover")
-        self.page.get_by_role("button", name="Save", exact=True).click()
+        with self.page.expect_response(lambda response: response.request.method == "POST" and "/metadata" in response.url):
+            self.page.get_by_role("button", name="Save", exact=True).click()
         self.user.refresh_from_db()
         self.assertEqual(self.user.book_metadata_source_default, "hardcover")
         for width in (390, 768, 1440):
@@ -988,14 +967,6 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         expect(self.page.get_by_role("img", name="Background images: Active", exact=True)).to_be_visible()
         expect(self.page.get_by_role("img", name="Search results: Not provided", exact=True)).to_be_visible()
         expect(self.page.get_by_role("img", name="Title details: Not provided", exact=True)).to_be_visible()
-        self.assertEqual(self.errors, [])
-
-    @override_settings(STEAM_API_KEY="")
-    def test_public_access_disclosure_survives_a_blocked_react_bundle(self):
-        self.block_renderer = True
-        self.page.goto(f"{self.live_server_url}/settings/providers/steam?tab=connection")
-        expect(self.page.get_by_text("Public API", exact=True)).to_be_visible()
-        expect(self.page.get_by_text("Game artwork uses a public API and does not require an API key.", exact=True)).to_have_count(0)
         self.assertEqual(self.errors, [])
 
     def test_status_chips_stay_at_the_top_right_on_all_shared_cards(self):

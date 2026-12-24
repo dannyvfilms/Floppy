@@ -88,7 +88,7 @@ class JellyfinTemplateOutdatedNoticeTests(TestCase):
         tracking = self.client.get(
             reverse("provider_detail", args=["jellyfin"]) + "?tab=tracking"
         )
-        self.assertContains(tracking, "Manual Watched Changes")
+        self.assertContains(tracking, "Jellyfin Webhook Events")
 
     def test_notice_shown_after_old_template_event(self):
         """An old-template UserDataSaved shows the re-copy notice."""
@@ -102,7 +102,7 @@ class JellyfinTemplateOutdatedNoticeTests(TestCase):
         response = self.client.get(
             reverse("provider_detail", args=["jellyfin"]) + "?tab=connection"
         )
-        self.assertContains(response, 'data-testid="jellyfin-template-outdated"')
+        self.assertEqual(response.context["provider_detail"]["guides"][0]["badge"]["label"], "Needs update")
 
     def test_current_template_event_clears_notice(self):
         """A UserDataSaved with SaveReason clears the notice."""
@@ -130,34 +130,17 @@ class JellyfinTemplateFieldsTests(TestCase):
 
         self.assertIn('"SeriesId": "{{SeriesId}}"', JELLYFIN_TEMPLATE)
 
-    def test_shared_and_fallback_templates_send_the_registered_source_scope(self):
-        from pathlib import Path
-
-        from django.conf import settings
-
+    def test_template_sends_the_registered_source_scope(self):
         from users.provider_guides import JELLYFIN_TEMPLATE
 
-        fallback = (Path(settings.BASE_DIR) / "templates/users/providers/integrations/jellyfin.html").read_text()
         for name in ("ServerId", "UserId", "MediaSourceId"):
             field = f'"{name}": "{{{{{name}}}}}"'
             self.assertIn(field, JELLYFIN_TEMPLATE)
-            self.assertIn(field, fallback)
 
-    def test_both_copies_guard_the_season_and_episode_numbers(self):
+    def test_the_template_guards_the_season_and_episode_numbers(self):
         """An episode deleted with its season has no season number: send null."""
-        import re
-        from pathlib import Path
-
-        from django.conf import settings
-
         from users.provider_guides import JELLYFIN_TEMPLATE
 
-        html = (
-            Path(settings.BASE_DIR)
-            / "templates/users/providers/integrations/jellyfin.html"
-        ).read_text()
-        fallback = re.search(r"{% verbatim %}(.*){% endverbatim %}", html, re.DOTALL)
-        self.assertEqual(fallback.group(1), JELLYFIN_TEMPLATE)
         for guarded in (
             '"ParentIndexNumber": {{#if_exist SeasonNumber}}{{SeasonNumber}}'
             "{{else}}null{{/if_exist}},",

@@ -567,7 +567,7 @@ class CLZMediaTypeTests(TestCase):
 
         response = self.client.get(reverse("provider_detail", args=["clz"]) + "?tab=import")
 
-        self.assertContains(response, 'name="clz_media_type"')
+        self.assertEqual(response.context["provider_detail"]["fileImport"]["mediaField"], "clz_media_type")
 
 
 def native_record(
@@ -950,8 +950,8 @@ class CLZNativeExportTests(TestCase):
 
         response = self.client.get(reverse("provider_detail", args=["clz"]) + "?tab=import")
 
-        self.assertContains(response, 'name="clz_wishlist_status"')
-        self.assertContains(response, 'name="clz_wishlist_tag"')
+        self.assertContains(response, "clz_wishlist_status")
+        self.assertContains(response, "clz_wishlist_tag")
 
     def test_view_refuses_an_unknown_wishlist_status(self):
         """A made-up status is rejected before anything is queued."""

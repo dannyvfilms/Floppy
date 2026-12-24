@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button } from '../ui/Button';
 import { Form, useForm } from '../ui/controls/Form';
@@ -18,18 +18,23 @@ const defaultLabels = {
 };
 
 const BLOCKED_MODES = ['update_collection', 'watchlist'];
+// Hidden values that follow the Import preferences card on the same page.
+const FOLLOWED = ['mode', 'frequency', 'time'];
 
 function initialValue(field) {
   if (field.type === 'toggle') return Boolean(field.value);
+  if (field.type === 'choices') return [...(field.value || [])];
   return field.value ?? '';
 }
 
-function initialValues(form, mode) {
+function initialValues(form, live) {
   const values = {};
   Object.entries(form.hidden || {}).forEach(([name, value]) => {
     values[name] = value ?? '';
   });
-  if (Object.prototype.hasOwnProperty.call(values, 'mode')) values.mode = mode ?? '';
+  FOLLOWED.forEach(name => {
+    if (Object.prototype.hasOwnProperty.call(values, name)) values[name] = live[name] ?? values[name] ?? '';
+  });
   (form.fields || []).forEach(field => {
     values[field.name] = initialValue(field);
   });
@@ -45,9 +50,22 @@ function submittedValues(values, fields) {
       delete next[field.name];
     } else if (field.type === 'toggle' && !next[field.name]) {
       delete next[field.name];
+    } else if (field.type === 'toggle' && field.onValue) {
+      next[field.name] = field.onValue;
     }
   });
   return next;
+}
+
+// Several of many: one group of switches, titled by the field, so each choice is a row of its own.
+function choiceGroup({ field, formId, values, setValue, colors, title, intro }) {
+  if (field.showWhen && values[field.showWhen.name] === field.showWhen.not) return null;
+  const chosen = values[field.name] || [];
+  return <RowGroup key={field.name} title={title || field.label} intro={intro || null} note={field.help || null} palette={colors}>
+    {(field.options || []).map(option => <GroupedSwitchRow key={option.value} id={`${formId}-${field.name}-${option.value}`}
+      label={option.label} value={chosen.includes(option.value)} palette={colors}
+      onValueChange={on => setValue(field.name, on ? [...chosen, option.value] : chosen.filter(value => value !== option.value))} />)}
+  </RowGroup>;
 }
 
 // Called, not rendered, so a hidden field leaves no empty row behind.
@@ -73,30 +91,37 @@ function fieldRow({ field, formId, values, setValue, colors }) {
     onChangeText={next => setValue(field.name, next)} />;
 }
 
-function SettingsFormBody({ form, title, mode, blocked, copy, colors, onSubmitError }) {
+function SettingsFormBody({ form, title, live, blocked, instant, copy, colors, onSubmitError }) {
   const runtime = useForm();
-  const fields = form.fields || [];
-  const hasHiddenMode = Object.prototype.hasOwnProperty.call(form.hidden || {}, 'mode');
+  const choices = (form.fields || []).filter(field => field.type === 'choices');
+  const fields = (form.fields || []).filter(field => field.type !== 'choices');
 
   useEffect(() => {
-    if (hasHiddenMode && runtime.getValue('mode') !== mode) {
-      runtime.setValue('mode', mode);
-    }
-  }, [hasHiddenMode, mode, runtime.getValue, runtime.setValue]);
+    FOLLOWED.forEach(name => {
+      if (live[name] !== undefined && Object.prototype.hasOwnProperty.call(form.hidden || {}, name)
+        && runtime.getValue(name) !== live[name]) runtime.setValue(name, live[name]);
+    });
+  }, [form.hidden, live, runtime.getValue, runtime.setValue]);
+
+  // A form that is only one set of choices is one group, so it carries one heading (C-ROW).
+  const alone = !fields.length && choices.length === 1;
 
   function submit() {
     Promise.resolve(runtime.submit()).catch(error => onSubmitError?.(error));
   }
 
   return <View style={styles.body}>
-    <RowGroup title={title} intro={form.intro || null} palette={colors}>
-      {fields.map(field => fieldRow({ field, formId: form.id, values: runtime.values,
-        setValue: runtime.setValue, colors }))}
-    </RowGroup>
-    <View style={styles.actions}>
+    {alone ? null : <RowGroup title={title} intro={form.intro || null} palette={colors}>
+      {fields.map(field => fieldRow({ field: instant ? { ...field, disabled: field.disabled || runtime.isSubmitting } : field,
+        formId: form.id, values: runtime.values,
+        setValue: instant ? (name, value) => { runtime.setValue(name, value); submit(); } : runtime.setValue, colors }))}
+    </RowGroup>}
+    {choices.map(field => choiceGroup({ field, formId: form.id, values: runtime.values,
+      setValue: runtime.setValue, colors, ...(alone ? { title, intro: form.intro } : {}) }))}
+    {instant ? null : <View style={styles.actions}>
       <Button label={form.submit || copy.submit} width="full" disabled={blocked || runtime.isSubmitting}
-        busy={runtime.isSubmitting} onPress={submit} size="base" />
-    </View>
+        busy={runtime.isSubmitting} onPress={submit} size="base" tone={form.tone} />
+    </View>}
     {blocked ? <GroupNote tone="danger" palette={colors}>{form.blockedLabel || copy.blocked}</GroupNote> : null}
   </View>;
 }
@@ -105,7 +130,8 @@ function SettingsFormBody({ form, title, mode, blocked, copy, colors, onSubmitEr
  * Universal provider settings form. It preserves the legacy dynamic-field
  * contract: `showWhen` hides a field when another value matches `not`, toggle
  * fields render as switches, and forms that follow the page import preferences
- * post the live mode and block when that mode cannot be imported.
+ * post the live mode and block when that mode cannot be imported. `confirm` asks
+ * first through the adapter's `onConfirm`; `tone` draws a secondary action.
  *
  * The adapter owns transport through `onSubmit({ action, csrf, returnTo, values,
  * event })`; `preferences` supplies the live import preferences object. Text,
@@ -120,20 +146,17 @@ export function ProviderSettingsFormView({
   palette = {},
   labels = {},
   title,
+  instantSwitches = false,
   testID,
 }) {
   const colors = { ...defaultPalette, ...palette };
   const copy = { ...defaultLabels, ...(form.labels || {}), ...labels };
-  const [mode, setMode] = useState(() => (
-    form.followPreferences ? (preferences?.mode ?? form.hidden?.mode) : form.hidden?.mode
-  ));
-
-  useEffect(() => {
-    if (!form.followPreferences || preferences?.mode === undefined) return;
-    setMode(preferences.mode);
-  }, [form.followPreferences, preferences?.mode]);
-
-  const blocked = Boolean(form.followPreferences && BLOCKED_MODES.includes(mode));
+  const { mode, frequency, time } = (form.followPreferences && preferences) || {};
+  const live = useMemo(() => ({ mode, frequency, time }), [mode, frequency, time]);
+  const blocked = Boolean(form.followPreferences && !form.anyMode && BLOCKED_MODES.includes(mode ?? form.hidden?.mode));
+  // Switches on their own apply as they are flipped (A-SETTINGS); anything typed or confirmed keeps its button.
+  const instant = instantSwitches && !form.confirm && !form.followPreferences
+    && Boolean(form.fields?.length) && form.fields.every(field => field.type === 'toggle');
   const handleSubmit = onSubmit
     ? payload => onSubmit({ ...payload, values: submittedValues(payload.values, form.fields) })
     : undefined;
@@ -143,12 +166,13 @@ export function ProviderSettingsFormView({
     action={form.action}
     csrf={form.csrf}
     returnTo={form.next}
-    defaultValues={initialValues(form, mode)}
+    defaultValues={initialValues(form, live)}
     onSubmit={handleSubmit}
+    confirm={form.confirm}
     onConfirm={onConfirm}
     testID={testID}
     accessibilityLabel={form.intro}>
-    <SettingsFormBody form={form} title={title || form.title} mode={mode} blocked={blocked}
+    <SettingsFormBody form={form} title={title || form.title} live={live} blocked={blocked} instant={instant}
       copy={copy} colors={colors} onSubmitError={onSubmitError} />
   </Form>;
 }

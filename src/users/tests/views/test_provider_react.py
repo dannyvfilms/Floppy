@@ -31,6 +31,10 @@ class AniListReactTests(TestCase):
         self.url = reverse("provider_detail", args=["anilist"])
         self.cron = CrontabSchedule.objects.create(minute="0", hour="3", day_of_week="*")
 
+    def activity(self, **query):
+        """Read the Activity tab the way the page does, after it loads."""
+        return self.client.get(reverse("api_imports_activity"), {"provider": "anilist", **query}).json()["presentation"]
+
     def schedule(self, name="owned", user=None, **options):
         """Store a real owned schedule, including the encrypted-token-shaped payload."""
         return PeriodicTask.objects.create(name=name, task="Import from AniList", crontab=self.cron,
@@ -103,7 +107,7 @@ class AniListReactTests(TestCase):
     @override_settings(ANILIST_ID="private-environment-client", ANILIST_SECRET="private-environment-secret")
     def test_connection_model_contains_statuses_but_no_saved_keys_or_previews(self):
         credentials.set_user("anilist", self.user, {"client_id": "private-personal-client", "client_secret": "private-personal-secret"})
-        page = self.client.get(self.url, {"tab": "connection"}).context["provider_page"]
+        page = self.client.get(self.url, {"tab": "connection"}).context["provider_detail"]
         serialized = json.dumps(page)
         for secret in ("private-environment-client", "private-environment-secret", "private-personal-client", "private-personal-secret"):
             self.assertNotIn(secret, serialized)
@@ -118,10 +122,11 @@ class AniListReactTests(TestCase):
                 task_kwargs=json.dumps({"user_id": user.pk, "token": "result-secret-never-serialize"}, separators=(",", ":")),
                 result='["Imported 1 anime.", null]')
         ImportRun.objects.create(user=self.user, source="anilist", status="completed", prepared_state={"secret": "prepared-secret-never-serialize"})
-        response = self.client.get(self.url, {"tab": "activity", "format": "json"})
+        response = self.client.get(reverse("api_imports_activity"), {"provider": "anilist"})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual([row["id"] for row in response.json()["results"]], ["owned-result"])
-        self.assertEqual(len(response.json()["schedules"]), 1)
+        presentation = response.json()["presentation"]
+        self.assertEqual([row["id"] for row in presentation["results"]], ["owned-result"])
+        self.assertEqual(len(presentation["schedules"]), 1)
         for secret in ("schedule-secret-never-serialize", "result-secret-never-serialize", "prepared-secret-never-serialize"):
             self.assertNotIn(secret, response.content.decode())
         self.assertIn("no-store", response["Cache-Control"])
@@ -130,20 +135,20 @@ class AniListReactTests(TestCase):
         for index in range(ACTIVITY_PAGE_SIZE + 3):
             TaskResult.objects.create(task_id=f"history-{index}", task_name="Import from AniList", status="SUCCESS",
                 task_kwargs=json.dumps({"user_id": self.user.pk}), result='["No media was imported.", null]')
-        first = self.client.get(self.url, {"tab": "activity", "format": "json"}).json()
-        second = self.client.get(self.url, {"tab": "activity", "format": "json", "page": 2}).json()
+        first = self.activity()
+        second = self.activity(page=2)
         self.assertTrue(first["hasMore"])
         self.assertEqual(len(first["results"]), ACTIVITY_PAGE_SIZE)
         self.assertEqual(len(second["results"]), 3)
         self.assertFalse(second["hasMore"])
         self.assertEqual(len({row["id"] for row in first["results"] + second["results"]}), ACTIVITY_PAGE_SIZE + 3)
 
-    def test_json_only_supports_activity_and_authenticated_owners(self):
-        self.assertEqual(self.client.get(self.url, {"tab": "overview", "format": "json"}).status_code, 404)
-        self.assertEqual(self.client.get(self.url, {"tab": "activity", "format": "json", "page": "bad"}).status_code, 404)
+    def test_activity_needs_a_known_provider_and_a_signed_in_owner(self):
+        url = reverse("api_imports_activity")
+        self.assertEqual(self.client.get(url, {"provider": "anilist", "page": "bad"}).json()["presentation"]["page"], 1)
+        self.assertEqual(self.client.get(url, {"provider": "nobody"}).status_code, 404)
         self.client.logout()
-        response = self.client.get(self.url, {"tab": "activity", "format": "json"})
-        self.assertEqual(response.status_code, 302)
+        self.assertIn(self.client.get(url, {"provider": "anilist"}).status_code, {401, 403})
 
     @patch("integrations.views.tasks.import_anilist.delay")
     def test_public_import_returns_to_its_provider_tab(self, import_task):
@@ -175,7 +180,7 @@ class AniListReactTests(TestCase):
         overview = anilist_overview(self.user)
         self.assertEqual(overview["scheduleCount"], 0)
         self.assertIsNone(overview["latestImport"])
-        activity = self.client.get(self.url, {"tab": "activity", "format": "json"}).json()
+        activity = self.activity()
         self.assertEqual(activity["results"], [])
         self.assertEqual(activity["schedules"], [])
         self.client.post(reverse("delete_import_schedule"), {"task_name": task.name})
@@ -197,7 +202,6 @@ class SharedProviderPageTests(TestCase):
                 response = self.client.get(reverse("provider_detail", args=[provider["slug"]]))
                 self.assertEqual(response.status_code, 200)
                 page = response.context["provider_page"]
-                self.assertEqual(page["contentOwner"], "react")
                 self.assertContains(response, "data-provider-root")
                 self.assertEqual(page["provider"]["label"], provider["label"])
                 card_keys = [card["key"] for card in page["overviewCards"]]
@@ -256,14 +260,19 @@ class SharedProviderPageTests(TestCase):
         self.assertEqual(source["textFields"], [])
         self.assertEqual([field["name"] for field in context["provider_forms"]["mangabaka_import"]["fields"]], ["frequency", "time"])
 
-    def test_retained_tab_has_shared_react_header_and_separate_server_body(self):
-        response = self.client.get(reverse("provider_detail", args=["hardcover"]), {"tab": "connection"})
-        page = response.context["provider_page"]
-        self.assertEqual(page["contentOwner"], "server")
-        self.assertContains(response, "data-provider-root")
-        self.assertTemplateUsed(response, "users/providers/content_legacy.html")
-        self.assertContains(response, reverse("save_personal_credential", args=["hardcover"]))
-        self.assertNotIn("credentials", page)
+    def test_every_tab_of_every_provider_is_drawn_from_one_model(self):
+        """No tab falls back to a server-drawn body, and no credential reaches the page model."""
+        for provider in catalog():
+            for tab in provider["tabs"]:
+                with self.subTest(slug=provider["slug"], tab=tab):
+                    response = self.client.get(reverse("provider_detail", args=[provider["slug"]]), {"tab": tab})
+                    self.assertContains(response, "data-provider-root", count=1)
+                    self.assertNotContains(response, 'x-data="providerImport')
+                    detail = response.context["provider_detail"]
+                    self.assertEqual((detail["slug"], detail["page"]["tab"]), (provider["slug"], tab))
+                    # Webhook URLs carry the account token, so they stay out of the JSON.
+                    self.assertEqual(detail["guideCopy"], {})
+                    self.assertNotIn(self.user.token, json.dumps(detail))
 
     def test_every_metadata_tab_uses_the_shared_inline_react_component(self):
         for provider in catalog():
@@ -273,7 +282,6 @@ class SharedProviderPageTests(TestCase):
                 response = self.client.get(reverse("provider_detail", args=[provider["slug"]]), {"tab": "metadata"})
                 self.assertEqual(response.status_code, 200)
                 page = response.context["provider_page"]
-                self.assertEqual(page["contentOwner"], "react")
                 self.assertIn("metadata", page)
                 self.assertNotContains(response, "activeModal")
 

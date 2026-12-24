@@ -854,7 +854,7 @@ class NavidromeConformanceTests(ListenBrainzTestCase):
         """
         self.client.force_login(self.user)
         page = self.client.get(reverse("provider_detail", args=["navidrome"]) + "?tab=connection").content.decode()
-        match = re.search(r'data-copy-id="webhook"[^>]*value="([^"]+)"', page)
+        match = re.search(r'data-provider-copy="webhook"[^>]*value="([^"]+)"', page)
         self.assertIsNotNone(match)
         base_path = urlsplit(match.group(1)).path
 

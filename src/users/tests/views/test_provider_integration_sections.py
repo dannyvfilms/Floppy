@@ -1,6 +1,5 @@
 """Relocated capability forms preserve settings owned by other tabs."""
 
-from html.parser import HTMLParser
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -13,28 +12,15 @@ from integrations.models import JellyfinAccount, PlexAccount
 from users.views import NEW_TOKEN_SESSION_KEY, integrations_context
 
 
-class _SettingsForm(HTMLParser):
-    def __init__(self, action):
-        super().__init__()
-        self.action = action
-        self.inside = False
-        self.data = {}
-
-    def handle_starttag(self, tag, attrs):
-        attrs = dict(attrs)
-        if tag == "form":
-            self.inside = attrs.get("action") == self.action
-        if (
-            self.inside
-            and tag == "input"
-            and attrs.get("name")
-            and (attrs.get("type") != "checkbox" or "checked" in attrs)
-        ):
-            self.data[attrs["name"]] = attrs.get("value", "on")
-
-    def handle_endtag(self, tag):
-        if tag == "form":
-            self.inside = False
+def posted(form):
+    """Return what the page sends for a form: its hidden values, then each field a browser would include."""
+    data = {name: value for name, value in form["hidden"].items() if value not in (None, False)}
+    for field in form["fields"]:
+        if field["type"] != "toggle":
+            data[field["name"]] = field.get("value", "")
+        elif field["value"]:
+            data[field["name"]] = "on"
+    return data
 
 
 class ProviderIntegrationSectionsTests(TestCase):
@@ -57,31 +43,20 @@ class ProviderIntegrationSectionsTests(TestCase):
         )
 
     def _rendered_settings(self, tab):
-        if tab == "import":
-            # The import cards are built by the provider view, not the context alone.
-            response = self.client.get(reverse("provider_detail", args=["jellyfin"]), {"tab": tab})
-            form = _SettingsForm(reverse("jellyfin_settings"))
-            form.feed(response.content.decode())
-            return form.data
-        request = RequestFactory().get("/settings/providers/jellyfin")
-        request.user = self.user
-        request.session = {}
-        context = integrations_context(request, "jellyfin")
-        context.update(provider_slug="jellyfin", provider_tab=tab)
-        html = render_to_string(
-            "users/providers/integration_content.html",
-            context,
-            request=request,
-        )
-        form = _SettingsForm(reverse("jellyfin_settings"))
-        form.feed(html)
-        return form.data
+        # The cards are built by the provider view, not the context alone.
+        response = self.client.get(reverse("provider_detail", args=["jellyfin"]), {"tab": tab})
+        return posted(response.context["provider_detail"]["forms"][f"jellyfin_sync_{self.account.id}"])
 
     def test_import_form_preserves_outbound_flags(self):
         """Disabling incoming polling keeps all existing outbound choices."""
-        data = self._rendered_settings("import")
-        data.pop("pull_history_enabled")
-        self.client.post(reverse("jellyfin_settings"), data)
+        response = self.client.get(reverse("provider_detail", args=["jellyfin"]), {"tab": "import"})
+        preferences = response.context["provider_detail"]["fileImports"][0]["preferences"]
+        saved = self.client.post(
+            reverse("api_provider_form", args=["jellyfin", preferences["post"]["formKey"]]),
+            {"tab": "import", "values": {preferences["post"]["field"]: False}},
+            content_type="application/json",
+        )
+        self.assertEqual(saved.status_code, 200)
         self.account.refresh_from_db()
         self.assertFalse(self.account.pull_history_enabled)
         self.assertTrue(self.account.push_watched_enabled)
@@ -164,22 +139,9 @@ class ProviderIntegrationSectionsTests(TestCase):
         self.user.seerr_user_id = 42
         self.user.seerr_api_key = "never-render-this-secret"
         self.user.save()
-        request = RequestFactory().get("/settings/providers/seerr")
-        request.user = self.user
-        request.session = {}
-        html = render_to_string(
-            "users/providers/integration_content.html",
-            {
-                **integrations_context(request, "seerr"),
-                "provider_slug": "seerr",
-                "provider_tab": tab,
-            },
-            request=request,
-        )
-        self.assertNotIn("never-render-this-secret", html)
-        form = _SettingsForm(reverse("update_jellyseerr_settings"))
-        form.feed(html)
-        return form.data
+        response = self.client.get(reverse("provider_detail", args=["seerr"]), {"tab": tab})
+        self.assertNotContains(response, "never-render-this-secret")
+        return posted(response.context["provider_detail"]["forms"]["seerr_settings"])
 
     @patch("users.views.seerr_api.SeerrClient.find_user_id", return_value=43)
     def test_seerr_connection_form_preserves_tracking_rules(self, _lookup):

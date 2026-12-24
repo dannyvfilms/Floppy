@@ -2,7 +2,7 @@ import { MetadataFieldPreferences } from './MetadataFields';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { Button } from '../ui/Button';
-import { FeatureList, MediaIcon } from '../ui/controls/FeatureList';
+import { FeatureList } from '../ui/controls/FeatureList';
 import { Chip } from '../settings/Chip';
 import { GroupBody, GroupedSelectRow, GroupedRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
 import { isLightTheme, toneText } from '../settings/statusTones';
@@ -41,7 +41,6 @@ function SourceSettings({
   source,
   colors,
   t,
-  renderIcon,
   onSaveSource,
   onMove,
   onOpenLink,
@@ -53,8 +52,7 @@ function SourceSettings({
   const detailsId = `metadata-source-details-${source.key}`;
 
   return <View testID="metadata-source-row">
-    <GroupedRow label={source.title} detail={source.currentLabel} multiline palette={colors}
-      after={<MediaIcon type={source.key} palette={colors} renderIcon={renderIcon} />}>
+    <GroupedRow label={source.title} detail={source.currentLabel} multiline palette={colors}>
       <Button label={t(open ? 'Close' : 'Configure')} tone="surface" size="sm"
         accessibilityLabel={`${t(open ? 'Close' : 'Configure')} ${source.title}`}
         onPress={() => setOpen(current => !current)} />
@@ -142,14 +140,12 @@ function SourceSettings({
  *   onMove({ key, action }) -> move or convert existing entries
  *   onOpenLink(url) -> open an unconfigured provider's Connection page
  *
- * `renderIcon({ type, size, color, label })` lets a platform adapter replace the
- * fallback media glyph. Entered proxy values never come from the model.
+ * Entered proxy values never come from the model.
  */
 export function ProviderMetadataView({
   model = {},
   labels,
   palette = {},
-  renderIcon,
   onSaveProxy,
   onSaveSource,
   onLoadFieldPreferences,
@@ -173,14 +169,9 @@ export function ProviderMetadataView({
 
   return <View testID="provider-metadata" style={styles.page}>
     <View style={styles.cardGrid}>
-      <View style={styles.cardColumn}><RowGroup title={t('Metadata sources')} palette={colors}
+      <View style={styles.cardColumn}><RowGroup title={t('Metadata sources')} palette={colors} intro={status.summary || null}
+        note={metadata.imported ? t('This provider supplies metadata for its imported items; library defaults apply to new searches.') : null}
         accessory={<Chip label={t(status.active ? 'Active' : 'Inactive')} palette={chipPalette(colors, sourceTone)} />}>
-        <GroupBody key="summary">
-          <Text style={[styles.copy, { color: colors.textSecondary }]}>{status.summary}</Text>
-          {metadata.imported ? <Text style={[styles.copy, { color: colors.textMuted }]}>
-            {t('This provider supplies metadata for its imported items; library defaults apply to new searches.')}
-          </Text> : null}
-        </GroupBody>
         {/* One body per feature, so the group draws a divider between them (C-ROW). */}
         {(metadata.contributions || []).map((item, index) => <GroupBody key={item.key || item.label || index}>
           <FeatureList items={[item]} palette={colors} />
@@ -209,7 +200,7 @@ export function ProviderMetadataView({
       <RowGroup title={t('Library sources')} palette={colors}
         intro={t('Choose where new titles come from. Existing titles keep their original provider.')}>
         {sources.map(source => <SourceSettings key={source.key} source={source}
-          colors={colors} t={t} renderIcon={renderIcon}
+          colors={colors} t={t}
           onSaveSource={onSaveSource} onMove={onMove} onOpenLink={openLink} />)}
       </RowGroup>
     </View> : null}
@@ -218,7 +209,7 @@ export function ProviderMetadataView({
 
 const styles = StyleSheet.create({
   page: { gap: 24, minWidth: 0 },
-  cardGrid: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 },
+  cardGrid: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 24 },
   cardColumn: { flexGrow: 1, flexBasis: 320, minWidth: 0, maxWidth: '100%', gap: 12 },
   heading: { fontSize: 20, lineHeight: 28, fontWeight: '600' },
   copy: { fontSize: 14, lineHeight: 21 },

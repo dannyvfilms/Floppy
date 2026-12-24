@@ -1,18 +1,24 @@
 # FORK: tests for the provider, connection and match-review endpoints.
+from datetime import timedelta
 from http import HTTPStatus as HTTP  # noqa: N814
 from unittest.mock import patch
 
 from django.utils import timezone
 from django_celery_beat.models import PeriodicTask
 
+from app.models import Item, MediaTypes, Sources
 from integrations.imports import helpers
 from integrations.models import (
     ExternalReference,
     ExternalReferenceReviewStatus,
     IntegrationToken,
     JellyfinAccount,
+    MALAccount,
     MangaBakaAccount,
+    StateConflict,
+    StateConflictReason,
     SyncBinding,
+    SyncClientKind,
 )
 
 from .base import FloppyApiTestCase
@@ -35,6 +41,63 @@ class ProvidersTests(FloppyApiTestCase):
             "get", "api_providers", headers=self.auth_headers, params={"q": "jellyfin"}
         ).json()
         self.assertEqual({row["slug"] for row in data["items"]}, {"jellyfin"})
+
+    def test_private_import_is_available_with_outgoing_sync_off(self):
+        MALAccount.objects.create(
+            user=self.user1,
+            access_token="access-token",
+            refresh_token="refresh-token",
+            token_expires_at=timezone.now(),
+            sync_enabled=False,
+        )
+
+        data = self.call_api(
+            "get", "api_provider_detail", headers=self.auth_headers,
+            args=("mal",), params={"tab": "connection"},
+        ).json()
+
+        self.assertIn("Outgoing sync is off.", data["connection"]["account"]["messages"]["connected"])
+
+    def test_mal_sync_tab_and_its_steps_reach_the_app(self):
+        MALAccount.objects.create(
+            user=self.user1, access_token="access-token", refresh_token="refresh-token",
+            token_expires_at=timezone.now() + timedelta(days=1), sync_enabled=True,
+        )
+        data = self.call_api(
+            "get", "api_provider_detail", headers=self.auth_headers,
+            args=("mal",), params={"tab": "sync"},
+        ).json()
+        self.assertTrue(data["trackerSync"]["canSync"])
+        self.assertEqual(data["forms"]["mal_settings"]["tab"], "sync")
+        self.assertNotIn("access-token", str(data))
+
+        status = self.call_api(
+            "get", "api_provider_send_step", headers=self.auth_headers, args=("mal", "status"))
+        self.assertEqual(status.json()["status"], "idle")
+        search = self.call_api(
+            "get", "api_provider_send_step", headers=self.auth_headers, args=("mal", "search"), params={"q": "ab"})
+        self.assertEqual(search.status_code, 400)
+        self.assertIn("three characters", search.json()["detail"])
+        # Nothing is sent without a confirmed review, and a posting step cannot be read.
+        refused = self.call_api(
+            "post", "api_provider_send_step", headers=self.auth_headers, args=("mal", "sync"), payload={})
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn("Review the MyAnimeList changes", refused.json()["detail"])
+        self.assertEqual(self.call_api(
+            "get", "api_provider_send_step", headers=self.auth_headers, args=("mal", "sync")).status_code, 404)
+
+    @patch("integrations.tasks.bulk_sync_mal_status.delay")
+    def test_app_sync_sends_the_chosen_titles(self, queued):
+        MALAccount.objects.create(
+            user=self.user1, access_token="access-token", refresh_token="refresh-token",
+            token_expires_at=timezone.now() + timedelta(days=1), sync_enabled=True,
+        )
+        response = self.call_api(
+            "post", "api_provider_send_step", headers=self.auth_headers, args=("mal", "sync"),
+            payload={"confirmed": "true", "selective": "true", "selected": ["a", "b"], "pull": ["b"]},
+        )
+        self.assertEqual(response.status_code, 200)
+        queued.assert_called_once_with(user_id=self.user1.pk, selected=["a", "b"], pull=["b"], queued=True)
 
     def test_option_form_saves_toggles_and_text(self):
         url = "api_provider_form"
@@ -599,6 +662,51 @@ class ProviderFormActionTests(FloppyApiTestCase):
         self.assertEqual(response.status_code, HTTP.OK, response.content)
 
 
+class PlexAccountCheckTests(FloppyApiTestCase):
+    """The Plex Import tab asks Plex about the saved sign-in after it is drawn."""
+
+    def _account(self):
+        from integrations.models import PlexAccount
+
+        return PlexAccount.objects.create(user=self.user1, plex_token=helpers.encrypt("plex-token"), plex_username="listener")
+
+    def _get(self):
+        return self.call_api("get", "api_provider_detail", args=["plex"], headers=self.auth_headers, params={"tab": "import"})
+
+    def _check(self):
+        return self.call_api("post", "api_provider_test", args=["plex"], headers=self.auth_headers, payload={})
+
+    def test_a_rejected_sign_in_is_reported(self):
+        """The reply says to reconnect and opening the tab itself never calls Plex."""
+        from integrations.plex import PlexAuthError
+
+        self._account()
+        with patch("users.views.plex.fetch_account", side_effect=PlexAuthError("bad")) as fetch:
+            detail = self._get().json()
+            fetch.assert_not_called()
+            reply = self._check().json()
+        self.assertTrue(detail["checkOnOpen"])
+        self.assertEqual(reply, {"ok": False, "message": "Plex token expired or revoked. Please reconnect."})
+
+    def test_a_working_sign_in_refreshes_missing_libraries(self):
+        """A good answer also fills in the libraries the tab offers."""
+        account = self._account()
+        libraries = [{"id": "1", "title": "Movies", "type": "movie", "machine_identifier": "m"}]
+        with (
+            patch("users.views.plex.fetch_account", return_value={"username": "listener"}),
+            patch("users.views.plex.list_sections", return_value=libraries),
+        ):
+            reply = self._check().json()
+        self.assertTrue(reply["ok"])
+        account.refresh_from_db()
+        self.assertEqual(account.sections[0]["title"], "Movies")
+
+    def test_without_an_account_nothing_is_checked(self):
+        """No saved account means no check on open and a clear refusal."""
+        self.assertFalse(self._get().json()["checkOnOpen"])
+        self.assertEqual(self._check().status_code, HTTP.NOT_FOUND)
+
+
 class MangaBakaScheduleTests(FloppyApiTestCase):
     """The native import form schedules a MangaBaka sync."""
 
@@ -651,3 +759,68 @@ class DemoAccountGuardTests(FloppyApiTestCase):
         self.assertEqual(response.status_code, HTTP.FORBIDDEN)
         self.user1.refresh_from_db()
         self.assertNotEqual(self.user1.plex_usernames, "mallory")
+
+
+class WatchedStateFormTests(FloppyApiTestCase):
+    """The app sets direction, pauses and settles a conflict like the web page."""
+
+    def setUp(self):
+        super().setUp()
+        from integrations.state.identity import get_or_create_binding
+
+        JellyfinAccount.objects.create(
+            user=self.user1, base_url="https://jf.example", api_key=helpers.encrypt("secret"), jellyfin_user_id="jf-user",
+        )
+        self.binding, _ = get_or_create_binding(
+            self.user1, SyncClientKind.JELLYFIN.value, instance_key="s", profile_key="jf-user",
+        )
+        item = Item.objects.create(
+            media_id="603", source=Sources.TMDB.value, media_type=MediaTypes.MOVIE.value, title="The Matrix",
+        )
+        self.conflict = StateConflict.objects.create(
+            user=self.user1, item=item, binding=self.binding, reason=StateConflictReason.DIVERGENT_WATCHED.value,
+            local_snapshot={"watched": True}, remote_snapshot={"watched": False},
+        )
+
+    def _save(self, key, values, headers=None, tab="sync"):
+        return self.call_api(
+            "post", "api_provider_form", headers=headers or self.auth_headers, args=("jellyfin", key),
+            payload={"tab": tab, "values": values},
+        )
+
+    def _forms(self, tab="sync"):
+        return self.call_api(
+            "get", "api_provider_detail", headers=self.auth_headers, args=("jellyfin",), params={"tab": tab},
+        ).json()["forms"]
+
+    def test_direction_and_pause_save(self):
+        from integrations.state import settings_view
+
+        pk = self.binding.pk
+        self.assertIn(f"sync_direction_{pk}", self._forms())
+        saved = self._save(f"sync_direction_{pk}", {"direction": settings_view.DIRECTION_BOTH})
+        self.assertEqual(saved.status_code, HTTP.OK, saved.content)
+        self.binding.refresh_from_db()
+        self.assertEqual(len(self.binding.approved_directions), 2)
+        for label, paused in (("Pause", True), ("Resume", False)):
+            self.assertEqual(self._forms()[f"sync_pause_{pk}"]["submit"], label)
+            self.assertEqual(self._save(f"sync_pause_{pk}", {}).status_code, HTTP.OK)
+            self.binding.refresh_from_db()
+            self.assertEqual(self.binding.kill_switch, paused)
+
+    def test_conflict_is_settled_from_sync_and_activity(self):
+        key = f"sync_conflict_{self.conflict.pk}"
+        self.assertIn(key, self._forms("activity"))
+        form = self._forms()[key]
+        self.assertIn("The Matrix", form["title"])
+        saved = self._save(key, {"watched": "false"})
+        self.assertEqual(saved.status_code, HTTP.OK, saved.content)
+        self.conflict.refresh_from_db()
+        self.assertEqual(self.conflict.status, "resolved")
+        self.assertNotIn(key, self._forms())
+
+    def test_another_user_never_sees_the_forms(self):
+        saved = self._save(f"sync_conflict_{self.conflict.pk}", {"watched": "false"}, headers=self.auth_headers2)
+        self.assertEqual(saved.status_code, HTTP.NOT_FOUND)
+        self.conflict.refresh_from_db()
+        self.assertEqual(self.conflict.status, "open")

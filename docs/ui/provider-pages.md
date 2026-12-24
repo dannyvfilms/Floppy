@@ -16,53 +16,35 @@ its tooltip explicitly identifies bundled defaults. This describes local setup,
 not a live remote health check. The credential fields show masked previews and
 identify bundled fallbacks, so an available default cannot look like an unset key.
 Editable inputs remain empty: previews are hints, never values submitted by a form.
-Saved key previews stay in server-rendered credential fields and are excluded from
-React presentation JSON.
+The model carries only a masked preview (the last characters), and only to a person
+who may change that key.
 
-Every provider uses the same React `ProviderPage` for its header, media chips,
+Every provider uses the same `ProviderPageView` for its header, media chips,
 tabs and Overview. `users.provider_ui.provider_page` supplies one presentation
 contract; `overviewCards` describes supported capabilities and state. There are no
-provider-specific Overview layouts. AniList additionally has React-owned Connection,
-Import and Activity bodies. All providers' Metadata bodies also use one shared
-React component. The application shell and settings navigation still
-come from Django. Unported tab bodies retain their existing owners; do not infer
-support for their metadata, tracking or outgoing-sync controls from AniList.
+provider-specific layouts: every tab of every provider is drawn by
+`frontend/pages/ProviderDetailView.jsx`, on the web and in the app, from one model.
 
-## Component and framework ownership
+## One model, one view
 
-`frontend/providers/ProviderPage.jsx` composes tab components and the shared
-`SettingsCard` and the [app-wide controls](react-components.md) from
-`frontend/ui/controls.jsx`: fields, selects, buttons, chips, tabs, card grids and
-modal dialogs. `web.jsx` only supplies provider context and a thin form adapter.
-These shared controls contain no provider logic. They are React-owned DOM controls,
-not server HTML inserted into React. The card's React Native presentation remains
-reusable; the complete page and its browser controls are not a native implementation.
+`src/users/provider_payload.py` builds the page model: the header and tabs, the
+connection, credentials, guides, option forms, imports, schedules and activity. The
+web page embeds it through `json_script`; `/api/v1/providers/<slug>/` returns the
+same thing to the app. A new option is a field in `provider_forms.py`, not markup.
 
-The provider route serializes a narrow view model from `users/provider_ui.py`
-through `json_script`. `provider_detail.html` exposes one `data-provider-root`;
-the common loader lazily mounts it through `frontend/providers/mount.jsx`.
-For `contentOwner: react`, React owns the entire provider region, including all
-Overview pages and AniList's implemented tab bodies. Nested fallback card-header
-roots are excluded from mounting. For `contentOwner: server`, the root owns only
-the shared header/tabs; `content_legacy.html` is a separate sibling outside that
-root, retaining Alpine/HTMX forms and partial React card headings. Its props script
-lives beside the header root inside the same scoped container. No server HTML is
-passed into React and no active legacy control is nested inside a React root.
+`frontend/providers/mount.jsx` mounts the view on the web and
+`expo/app/screens/ProviderDetailScreen.jsx` in the app. Both call the endpoints in
+`frontend/providers/providersTransportCore.js`; the web signs its requests with the
+session cookie and CSRF token. After a write the tab's model is read again, so the
+page never reloads. Two things stay real form posts on the web only: a sign-in on
+another site, because the server redirects, and a file upload, because the browser
+streams a large export instead of holding it in memory.
 
-Legacy markup is a loading/error fallback, not a second running UI. The root has
-`x-ignore` and `hx-disable` so Alpine/HTMX cannot initialize its descendants before
-or after React takes ownership. Fallback HTML is never a React prop or hydration
-source. It preserves readable navigation and Overview plus traditional credential
-and public-import submissions; scripted preference editing, help and activity need
-the React bundle. Fallback public imports use saved preferences. Drafts typed while
-the lazy module loads are captured locally before replacement; entered credential
-values stay in current-page browser memory and are never added to serialized server
-props, logs or persistent browser storage.
+Webhook and add-on URLs contain the account's token. They stay out of the JSON model
+and travel as hidden inputs on the web; the API sends them only to a signed-in session.
 
-The partial Django card composition remains for other providers and uses the same
-runtime, palette and lifecycle. Its server body slot stays outside its header root.
-Port those consumers when their complete controls are in scope; do not create a
-parallel framework owner inside either kind of root.
+If the page script cannot load, the header, tabs and a Reload link appear after four
+seconds. The settings themselves need JavaScript.
 
 ## Overview is actual state
 
@@ -94,7 +76,7 @@ Settings > Metadata entry, no credential line on Overview, and the save, clear a
 personal-key routes answer 404. Only the environment (a rebrand or public host with
 its own key) can replace it. WeTrakr is the first. Its Connection tab is the shared
 account card; sign-in is the shared `ProviderLinkCard` device-code flow, which the
-web adapter (`mountAccountConnection`) and the native app both use, and a code
+web and the app both use, and a code
 started before a reload resumes.
 
 Each card is a native, keyboard-accessible link to its owning tab.
@@ -175,6 +157,10 @@ around the page was removed.
 ## Sending watched history
 
 A provider listed in `SEND_WATCHED` (`src/users/provider_catalog.py`) gets the shared send flow in its Sync tab, on the web and in the app, from `frontend/providers/ProviderSendView.jsx`. A new provider adds its entry there and serves the same `targets`, `preview`, `send` and `status` replies; it does not add a template or a popup.
+
+A tracker that keeps its own list, such as MyAnimeList, uses `frontend/providers/TrackerSyncView.jsx` instead: the last sync, a review of every change before anything is sent, episode matches, and the settings forms under them. The server describes it in `users/provider_ui.py` (`mal_sync`), and the app reaches the same steps at `/api/v1/providers/<slug>/send/<step>/`.
+
+Everything else a Sync tab lets someone choose is a form in `users/provider_forms.py` with `tab` set to `sync`. The web and the app draw it from that description, so a new option needs no template and no native screen. `confirm` asks first and `tone: "surface"` marks a secondary action.
 
 ## Build and verification
 

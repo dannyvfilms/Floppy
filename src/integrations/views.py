@@ -1299,8 +1299,20 @@ def import_simkl_private(request):
 @require_POST
 def import_mal(request):
     """View for importing anime and manga data from MyAnimeList."""
-    username = request.POST.get("user")
-    if not username:
+    private = request.POST.get("private") in {"true", "on", "1"}
+    username = (request.POST.get("user") or "").strip()
+    if private:
+        mal_account = getattr(request.user, "mal_account", None)
+        if not mal_account or not mal_account.is_connected:
+            messages.error(
+                request,
+                "Connect your MyAnimeList account before importing a private list.",
+            )
+            return _integration_redirect(request, connected_slug="mal")
+        # Schedule names are unique across the server, so name the account. The
+        # importer reads the connected list itself and never looks this name up.
+        username = f"{request.user.username} (private list)"
+    elif not username:
         messages.error(request, "MyAnimeList username is required.")
         return _integration_redirect(request)
 
@@ -1309,7 +1321,11 @@ def import_mal(request):
 
     if frequency == "once":
         if _queue_task_or_message(request,
-            tasks.import_mal, username=username, user_id=request.user.id, mode=mode
+            tasks.import_mal,
+            username=username,
+            user_id=request.user.id,
+            mode=mode,
+            private=private,
         ) is False:
             return _integration_redirect(request, connected_slug="myanimelist")
         messages.info(
@@ -1325,6 +1341,7 @@ def import_mal(request):
             frequency,
             import_time,
             "MyAnimeList",
+            extra_kwargs={"private": True} if private else None,
         )
     return _integration_redirect(request, connected_slug="myanimelist")
 
@@ -4776,12 +4793,12 @@ def sync_direction_settings(request):
     ).first()
     if binding is None:
         messages.error(request, "That connection no longer exists.")
-        return redirect("integrations")
+        return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
     direction = request.POST.get("direction", settings_view.DIRECTION_OFF)
     if direction not in settings_view.DIRECTION_LABELS:
         messages.error(request, "Unknown synchronization direction.")
-        return redirect("integrations")
+        return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
     if direction == settings_view.DIRECTION_OFF:
         identity.deactivate_binding(binding)
@@ -4789,7 +4806,7 @@ def sync_direction_settings(request):
             request,
             f"Turned off watched-state sync for {binding.get_client_kind_display()}.",
         )
-        return redirect("integrations")
+        return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
     adapter = outbound.get_adapter(binding)
     supported = set(adapter.CAPABILITIES) if adapter is not None else set()
@@ -4803,7 +4820,7 @@ def sync_direction_settings(request):
                 "Its adapter reports no matching capability."
             ),
         )
-        return redirect("integrations")
+        return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
     identity.activate_binding(
         binding,
@@ -4829,7 +4846,7 @@ def sync_direction_settings(request):
             request,
             f"Updated watched-state sync for {binding.get_client_kind_display()}.",
         )
-    return redirect("integrations")
+    return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
 
 @require_POST
@@ -4841,7 +4858,7 @@ def sync_kill_switch(request):
     ).first()
     if binding is None:
         messages.error(request, "That connection no longer exists.")
-        return redirect("integrations")
+        return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
     binding.kill_switch = request.POST.get("kill_switch") == "on"
     binding.save(update_fields=["kill_switch", "updated_at"])
@@ -4853,7 +4870,7 @@ def sync_kill_switch(request):
         )
     else:
         messages.success(request, f"Resumed {binding.get_client_kind_display()}.")
-    return redirect("integrations")
+    return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
 
 @require_POST
@@ -4868,7 +4885,7 @@ def sync_resolve_conflict(request):
     ).first()
     if conflict is None:
         messages.error(request, "That conflict is no longer open.")
-        return redirect("integrations")
+        return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
     watched = request.POST.get("watched") == "true"
     resolve_conflict(conflict, watched=watched)
@@ -4877,7 +4894,7 @@ def sync_resolve_conflict(request):
         f"Resolved. {conflict.item} is now marked "
         f"{'watched' if watched else 'unwatched'}.",
     )
-    return redirect("integrations")
+    return _integration_redirect(request, next_url=request.POST.get("next") or reverse("integrations"))
 
 
 def _match_source_for_user(request, item_id):

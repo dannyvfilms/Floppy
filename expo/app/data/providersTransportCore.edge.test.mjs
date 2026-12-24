@@ -29,11 +29,10 @@ test('directoryFromPayload defaults the filters and keeps pinned state open', ()
   assert.equal(model.canPin, false);
 });
 
-test('detailFromPayload works without a payload and keeps react as the content owner', () => {
+test('detailFromPayload works without a payload', () => {
   const detail = detailFromPayload(null);
   assert.equal(detail.slug, '');
-  assert.deepEqual(detail.page, { contentOwner: 'react' });
-  assert.equal(detail.canImport, false);
+  assert.deepEqual(detail.page, {});
   assert.deepEqual(detail.settingsModel, {
     tab: undefined,
     labels: undefined,
@@ -53,16 +52,14 @@ test('detailFromPayload exposes saved account status for form and browser connec
   const form = detailFromPayload({
     slug: 'trakt',
     page: { tab: 'main', labels: { a: 'b' } },
-    connection: { mode: 'form', account: { user: 'u' }, canSchedule: true },
+    connection: { mode: 'form', account: { user: 'u' } },
     credentials: { a: 1 },
   });
   assert.equal(form.slug, 'trakt');
-  assert.equal(form.canImport, true);
   assert.equal(form.settingsModel.account.user, 'u');
   assert.deepEqual(form.settingsModel.credentials, { a: 1 });
   const oauth = detailFromPayload({ connection: { mode: 'browser', account: { user: 'u' } } });
   assert.deepEqual(oauth.settingsModel.account, { user: 'u' });
-  assert.equal(oauth.canImport, false);
 });
 
 test('importBody trims the username and defaults the frequency', () => {

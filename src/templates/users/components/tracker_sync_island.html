@@ -1,0 +1,11 @@
+{% load i18n %}
+{# MyAnimeList sync: the shared tracker view. Until it mounts, the settings are plain forms. #}
+{{ tracker_sync|json_script:"tracker-sync-props" }}
+<div data-tracker-sync-root data-props-id="tracker-sync-props" x-ignore hx-disable>
+  {% if not tracker_sync.connected and not tracker_sync.reportOnly %}
+    <p class="provider-small"><a class="ui-button" href="{{ tracker_sync.urls.connection }}">{{ tracker_sync.labels.openConnection }}</a> {{ tracker_sync.labels.connect }}</p>
+  {% elif tracker_sync.report %}
+    <p class="provider-small">{{ tracker_sync.labels.title }}: {{ tracker_sync.report.status_label }}</p>
+  {% endif %}
+  {% for key, form in tracker_sync.forms.items %}{% with props_id="form-"|add:key %}{% include "users/components/settings_form_island.html" with form_model=form form_props_id=props_id %}{% endwith %}{% endfor %}
+</div>

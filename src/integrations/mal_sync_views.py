@@ -35,12 +35,12 @@ MAL_MAPPING_MIN_QUERY_LENGTH = 3
 
 @require_POST
 def mal_oauth(request):
-    """Initiate the MyAnimeList OAuth2 flow used for status syncing."""
+    """Initiate the MyAnimeList OAuth2 flow for private imports and sync."""
     if not mal_sync.is_sync_configured(request.user):
         messages.error(
             request,
-            "MyAnimeList sync isn't configured. Add your own MyAnimeList "
-            "Client ID and Client secret under Settings > Metadata first.",
+            "MyAnimeList account authorization isn't configured. Add a "
+            "MyAnimeList Client ID and Client secret under Providers first.",
         )
         return _integration_redirect(request)
 
@@ -90,7 +90,7 @@ def mal_callback(request):
         return _integration_redirect(request, next_url=return_to)
 
     try:
-        mal_sync.connect_account(
+        mal_account = mal_sync.connect_account(
             user=request.user,
             code=code,
             code_verifier=state_data["code_verifier"],
@@ -106,11 +106,16 @@ def mal_callback(request):
         )
         return _integration_redirect(request, next_url=return_to)
 
-    messages.success(
-        request,
-        "Connected to MyAnimeList. Status, progress and score changes on "
-        "MAL-tracked anime and manga will now sync automatically.",
-    )
+    if mal_account.sync_enabled:
+        success_message = (
+            "Connected to MyAnimeList. Your existing outgoing sync remains enabled."
+        )
+    else:
+        success_message = (
+            "Connected to MyAnimeList. Private list imports are available; "
+            "outgoing sync remains off until you enable it on the Sync tab."
+        )
+    messages.success(request, success_message)
     return _integration_redirect(request, connected_slug="mal", next_url=return_to)
 
 
@@ -127,6 +132,12 @@ def mal_disconnect(request):
         _periodic_task_filter_for_user(request.user.id),
         task=tasks.MAL_FULL_SYNC_TASK_NAME,
     ).delete()
+    # Private imports read the account just removed; public ones do not need it.
+    PeriodicTask.objects.filter(
+        _periodic_task_filter_for_user(request.user.id),
+        task="Import from MyAnimeList",
+        kwargs__contains='"private": true',
+    ).delete()
     messages.success(request, "Disconnected from MyAnimeList.")
     return _integration_redirect(request)
 
@@ -136,9 +147,11 @@ def mal_toggle(request):
     """Pause or resume pushing status updates to MyAnimeList."""
     from integrations.models import MALAccount
 
-    updated = MALAccount.objects.filter(user=request.user).update(
-        sync_enabled=request.POST.get("enabled") == "true",
-    )
+    values = {"sync_enabled": request.POST.get("enabled") in {"true", "on"}}
+    if request.POST.get("with_per_item"):
+        # The Sync tab saves both switches at once; an unticked one is not posted.
+        values["per_item_sync_enabled"] = request.POST.get("per_item") in {"true", "on"}
+    updated = MALAccount.objects.filter(user=request.user).update(**values)
     if not updated:
         messages.error(request, "Connect a MyAnimeList account first.")
     return _integration_redirect(request)
@@ -167,7 +180,7 @@ def mal_sync_filters_save(request):
     mal_account = getattr(request.user, "mal_account", None)
     if mal_account is None:
         messages.error(request, "Connect a MyAnimeList account first.")
-        return redirect("mal_export")
+        return _integration_redirect(request, next_url=request.POST.get("next") or reverse("mal_export"))
 
     mal_account.sync_filter_completed = request.POST.get("completed") == "on"
     mal_account.sync_filter_in_progress = request.POST.get("in_progress") == "on"
@@ -193,7 +206,7 @@ def mal_sync_filters_save(request):
         ]
     )
     messages.success(request, "MyAnimeList sync filters saved.")
-    return redirect("mal_export")
+    return _integration_redirect(request, next_url=request.POST.get("next") or reverse("mal_export"))
 
 
 @require_POST
@@ -602,7 +615,7 @@ def mal_export_schedule_save(request):
     mal_account = getattr(request.user, "mal_account", None)
     if mal_account is None or not mal_account.is_connected:
         messages.error(request, "Connect a MyAnimeList account first.")
-        return redirect("mal_export")
+        return _integration_redirect(request, next_url=request.POST.get("next") or reverse("mal_export"))
 
     frequency = request.POST.get("frequency", "daily")
     export_time = request.POST.get("time", "03:00")
@@ -611,7 +624,7 @@ def mal_export_schedule_save(request):
         parsed_time = dt.datetime.strptime(export_time, "%H:%M").time()  # noqa: DTZ007  # date-only value; no timezone applies
     except ValueError:
         messages.error(request, "Invalid schedule time.")
-        return redirect("mal_export")
+        return _integration_redirect(request, next_url=request.POST.get("next") or reverse("mal_export"))
 
     if frequency == "daily":
         day_of_week = "*"
@@ -621,7 +634,7 @@ def mal_export_schedule_save(request):
         day_of_week = "0"  # Sunday
     else:
         messages.error(request, "Invalid schedule frequency.")
-        return redirect("mal_export")
+        return _integration_redirect(request, next_url=request.POST.get("next") or reverse("mal_export"))
 
     crontab, _ = CrontabSchedule.objects.get_or_create(
         hour=parsed_time.hour,
@@ -656,7 +669,7 @@ def mal_export_schedule_save(request):
         )
 
     messages.success(request, "MyAnimeList export schedule saved.")
-    return redirect("mal_export")
+    return _integration_redirect(request, next_url=request.POST.get("next") or reverse("mal_export"))
 
 
 @require_POST
@@ -672,4 +685,4 @@ def mal_export_schedule_delete(request):
         messages.success(request, "MyAnimeList export schedule deleted.")
     else:
         messages.error(request, "MyAnimeList export schedule not found.")
-    return redirect("mal_export")
+    return _integration_redirect(request, next_url=request.POST.get("next") or reverse("mal_export"))

@@ -12,7 +12,7 @@ from django.template.defaultfilters import timesince
 from django.urls import Resolver404, resolve, reverse
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import views as drf_views
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
@@ -213,18 +213,29 @@ class ImportDispatchView(drf_views.APIView):
 class ImportActivityView(drf_views.APIView):
     """Recent import task history (mirrors the web import activity panel)."""
 
-    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    @extend_schema(
+        parameters=[OpenApiParameter("provider", str, description="Only this provider's imports.")],
+        responses={200: OpenApiTypes.OBJECT},
+    )
     def get(self, request):
-        """Return the user's recent import task results and schedules."""
+        """Return the user's recent import task results and schedules.
+
+        ``?provider=<slug>`` keeps one provider's imports.
+        """
         from integrations.oauth_scope_info import has_full_account_access
         from users import provider_ui
         from users import views as user_views
+        from users.provider_catalog import activity_sources, catalog
 
         try:
             page = max(1, min(int(request.query_params.get("page", 1)), provider_ui.MAX_ACTIVITY_PAGES))
         except (ValueError, TypeError):
             page = 1
-        data = request.user.get_import_tasks(result_limit=provider_ui.ACTIVITY_PAGE_SIZE + 1, result_offset=(page - 1) * provider_ui.ACTIVITY_PAGE_SIZE)
+        provider = request.query_params.get("provider")
+        if provider and provider not in {item["slug"] for item in catalog()}:
+            return Response({"detail": "Not found."}, status=HTTP.NOT_FOUND)
+        sources = activity_sources(provider) if provider else None
+        data = request.user.get_import_tasks(sources=sources, result_limit=provider_ui.ACTIVITY_PAGE_SIZE + 1, result_offset=(page - 1) * provider_ui.ACTIVITY_PAGE_SIZE)
         results = [
             {
                 "source": entry.get("source"),
@@ -247,10 +258,10 @@ class ImportActivityView(drf_views.APIView):
             for entry in data.get("schedules", [])
         ]
         payload = {"results": results, "schedules": schedules,
-                   "presentation": provider_ui.anilist_activity(request.user, page, all_sources=True, activity=data)}
+                   "presentation": provider_ui.import_activity(request.user, page, sources=sources, activity=data)}
         # Tracker state has the same full-account boundary as provider pages;
         # imports:read tokens retain their established import-only response.
-        if not hasattr(request.auth, "has_scope") or has_full_account_access(request.auth):
+        if not provider and (not hasattr(request.auth, "has_scope") or has_full_account_access(request.auth)):
             context = user_views.mal_export_context(request._request)
             account = context.get("mal_account")
             report = context["mal_sync_initial"]
@@ -281,7 +292,8 @@ class ImportActivityView(drf_views.APIView):
                     "mal_full_sync_retry_failed", "mal_full_sync_preview", "mal_mapping_search", "mal_mapping_episodes",
                 )},
             }
-        return Response(payload, status=HTTP.OK)
+        # Import results name private titles, so no shared cache may keep them.
+        return Response(payload, status=HTTP.OK, headers={"Cache-Control": "private, no-store"})
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
     def post(self, request):
@@ -302,6 +314,7 @@ class ImportActivityView(drf_views.APIView):
             "bulk_delete_by_import_source", "mal_mapping_ignore", "mal_episode_mapping_save",
             "mal_episode_mapping_revert", "mal_full_sync_retry_failed",
             "mal_mapping_search", "mal_mapping_episodes", "mal_full_sync_preview",
+            "match_reference_status",
         }:
             return Response({"detail": "Choose a valid activity action."}, status=HTTP.BAD_REQUEST)
         denied = _demo_blocked(request, match.url_name)

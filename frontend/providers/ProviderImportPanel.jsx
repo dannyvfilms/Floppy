@@ -1,148 +1,58 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Button } from '../ui/Button';
-import { ConfirmDialog } from '../settings/ConfirmDialog';
-import { GroupNote, GroupedRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
-
-const USERNAME_LABELS = {
-  mal: 'MyAnimeList Username',
-  anilist: 'AniList Username',
-  kitsu: 'Kitsu User ID',
-  steam: 'Steam ID',
-};
-
-const DEFAULT_LABELS = {
-  importTitle: 'Import options',
-  syncTitle: 'Sync now',
-  syncCopy: 'Import the latest data from your connected account.',
-  syncAction: 'Sync now',
-  syncing: 'Syncing…',
-  start: 'Import',
-  starting: 'Starting…',
-  scheduleTitle: 'Import schedules',
-  noSchedules: 'No recurring imports are scheduled.',
-  nextRun: 'Next import',
-  lastRun: 'Last run',
-  deleteSchedule: 'Delete schedule',
-  keep: 'Keep schedule',
-  deleteTitle: 'Delete schedule',
-  deleteMessage: 'Recurring imports from this schedule will stop.',
-  unavailable: 'Imports for this provider are started from the web app.',
-  activityTitle: 'Recent activity',
-  noActivity: 'No import activity in the last seven days.',
-  queued: 'Request sent.',
-};
-
-function formatWhen(value) {
-  if (!value) return '';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
-}
+import { Chip } from '../settings/Chip';
+import { GroupNote, GroupedRow, RowGroup } from '../ui/GroupedRows';
 
 /**
- * Import tab body: sync now, a username import (one time or recurring) and the
- * provider's schedules. Presentation only; the adapter owns every request and
- * returns a promise from each handler so failures show here with a retry path.
+ * Import from a saved account: what it brings in, when it last ran and Sync now. A provider that holds
+ * several servers lists each with its own Sync; one that is not connected yet only links to Connection.
+ * Presentation only: `onSync(instanceId)` returns a promise, so a failure shows here with the button still usable.
  */
-export function ProviderImportPanel({
-  slug,
-  connection = {},
-  schedules = [],
-  defaults = {},
-  labels,
-  onSync,
-  onImport,
-  onDeleteSchedule,
-  hasFileImport = false,
-  palette = {},
-}) {
-  const copy = { ...DEFAULT_LABELS, ...(labels || {}) };
-  const [username, setUsername] = useState('');
-  // Mode, frequency and time are chosen in the import preferences card above.
-  const form = {
-    username,
-    mode: defaults.mode || 'new',
-    frequency: defaults.frequency || 'once',
-    time: defaults.time || '03:00',
-  };
-  const [pending, setPending] = useState('');
-  const [notice, setNotice] = useState('');
-  const [error, setError] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState(null);
+export function ProviderImportPanel({ model, onSync, onOpenConnection, t = text => text, palette = {} }) {
+  const [pending, setPending] = useState(null);
+  const [status, setStatus] = useState({ message: '', ok: true });
 
-  async function run(kind, action) {
-    if (pending) return;
-    setPending(kind);
-    setError('');
-    setNotice('');
+  async function sync(id) {
+    if (pending !== null) return;
+    setPending(id ?? 'all');
+    setStatus({ message: '', ok: true });
     try {
-      const result = await action();
-      setNotice(result?.messages?.[result.messages.length - 1] || copy.queued);
+      const result = await onSync?.(id);
+      setStatus({ message: result?.messages?.at(-1) || t('Import queued. Progress appears under Activity.'), ok: true });
     } catch (reason) {
-      setError(reason?.message || 'The request failed. Try again.');
+      setStatus({ message: reason?.message || t('Could not start the import.'), ok: false });
     } finally {
-      setPending('');
+      setPending(null);
     }
   }
 
-  const unavailable = !connection.canSync && !connection.canSchedule && !hasFileImport;
-
-  return <View testID="provider-import-panel" style={styles.stack}>
-    {connection.canSync ? <View style={styles.section}>
-      <RowGroup title={copy.syncTitle} palette={palette} note={copy.syncCopy} />
-      <Button label={pending === 'sync' ? copy.syncing : copy.syncAction} busy={pending === 'sync'} width="full"
-        disabled={!!pending} onPress={() => run('sync', () => onSync?.())} size="base" />
-    </View> : null}
-    {connection.canSchedule ? <View style={styles.section}>
-      <RowGroup title={copy.importTitle} palette={palette}>
-        <GroupedTextRow id="import-username" label={USERNAME_LABELS[slug] || 'Username'} autoComplete="off"
-          autoCapitalize="none" value={username} onChangeText={setUsername} palette={palette} />
-      </RowGroup>
-      <Button label={pending === 'import' ? copy.starting : copy.start} busy={pending === 'import'} width="full"
-        disabled={!!pending || !form.username.trim()} onPress={() => run('import', () => onImport?.(form))} size="base" />
-    </View> : null}
-    {unavailable ? <GroupNote palette={palette}>{copy.unavailable}</GroupNote> : null}
-    {notice ? <GroupNote tone="success" palette={palette}>{notice}</GroupNote> : null}
-    {error ? <GroupNote tone="danger" palette={palette}>{error}</GroupNote> : null}
-    {connection.canSchedule || schedules.length ? <RowGroup title={copy.scheduleTitle} palette={palette}>
-      {schedules.length ? schedules.map(row => <GroupedRow key={row.task_name} multiline palette={palette}
-        label={[row.source, row.username].filter(Boolean).join(' · ') || row.task_name}
-        detail={[row.frequency, row.next_run ? `${copy.nextRun}: ${formatWhen(row.next_run)}` : '',
-          row.last_run ? `${copy.lastRun}: ${formatWhen(row.last_run)}` : ''].filter(Boolean).join(' · ')}
-        accessory={<Button label={copy.deleteSchedule} tone="danger-solid" size="sm" disabled={!!pending}
-          onPress={() => setDeleteTarget(row)} />} />)
-        : <GroupedRow key="none" label={copy.noSchedules} multiline palette={palette} />}
-    </RowGroup> : null}
-    <ConfirmDialog visible={!!deleteTarget} title={copy.deleteTitle} message={copy.deleteMessage}
-      confirmLabel={copy.deleteSchedule} cancelLabel={copy.keep} busy={pending === 'delete'}
-      palette={palette}
-      onCancel={() => setDeleteTarget(null)}
-      onConfirm={() => {
-        const target = deleteTarget;
-        setDeleteTarget(null);
-        run('delete', () => onDeleteSchedule?.(target.task_name));
-      }} />
-  </View>;
-}
-
-/** Activity tab body: the provider's recent import runs and schedules. */
-export function ProviderActivityList({ activity = [], schedules = [], labels, palette = {} }) {
-  const copy = { ...DEFAULT_LABELS, ...(labels || {}) };
-  return <View testID="provider-activity-list" style={styles.stack}>
-    <RowGroup title={copy.activityTitle} palette={palette}>
-      {activity.length ? activity.map((row, index) => <GroupedRow key={`${row.date}-${index}`} multiline palette={palette}
-        label={row.status} detail={[formatWhen(row.date), row.summary].filter(Boolean).join(' · ')} />)
-        : <GroupedRow key="none" label={copy.noActivity} multiline palette={palette} />}
+  const title = t('Import options');
+  if (model.connect) return <View testID="provider-import-panel" style={styles.stack}>
+    <RowGroup title={title} palette={palette}>
+      <GroupedRow label={model.connect.text} palette={palette} />
     </RowGroup>
-    {schedules.length ? <RowGroup title={copy.scheduleTitle} palette={palette}>
-      {schedules.map(row => <GroupedRow key={row.task_name} multiline palette={palette}
-        label={[row.username, row.frequency].filter(Boolean).join(' · ') || row.task_name}
-        detail={row.next_run ? formatWhen(row.next_run) : undefined} />)}
-    </RowGroup> : null}
+    <Button label={model.connect.label} width="full" size="base" onPress={onOpenConnection} />
+  </View>;
+
+  const facts = (model.facts || []).filter(row => row.value);
+  const notes = facts.map(row => row.help).filter(Boolean);
+  return <View testID="provider-import-panel" style={styles.stack}>
+    <RowGroup title={title} intro={model.description} note={notes.join(' ') || null} palette={palette}>
+      {facts.map(row => <GroupedRow key={row.label} label={row.label} value={row.value} palette={palette} />)}
+      {(model.instances || []).map(row => <GroupedRow key={row.id} multiline label={row.name} detail={row.error || row.url} palette={palette}
+        accessory={<Button label={model.syncLabel} tone="surface" size="sm" width="auto" busy={pending === row.id}
+          disabled={pending !== null || !row.connected} accessibilityLabel={`${model.syncLabel}: ${row.name}`}
+          onPress={() => sync(row.id)} />}>
+        {row.connected ? null : <Chip label={t('Not connected')} palette={palette} />}
+      </GroupedRow>)}
+      {!facts.length && !model.instances?.length ? <GroupedRow label={t('Connected')} palette={palette} /> : null}
+    </RowGroup>
+    {model.error ? <GroupNote tone="danger" palette={palette}>{model.error}</GroupNote> : null}
+    {model.syncLabel && !model.instances?.length ? <Button label={model.syncLabel} width="full" size="base"
+      busy={pending !== null} disabled={pending !== null} onPress={() => sync()} /> : null}
+    {status.message ? <GroupNote tone={status.ok ? 'success' : 'danger'} palette={palette}>{status.message}</GroupNote> : null}
   </View>;
 }
 
-const styles = StyleSheet.create({
-  stack: { gap: 16, minWidth: 0 },
-  section: { gap: 10 },
-});
+const styles = StyleSheet.create({ stack: { gap: 12, minWidth: 0 } });
