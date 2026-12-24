@@ -106,7 +106,7 @@ Status: `Partial / coexisting`
 - `expo/app/surfaces/ShellSlot.jsx`, `expo/app/surfaces/NativeShell.ios.jsx`, `expo/app/surfaces/NativeShell.jsx`, `expo/app/surfaces/NativeRoot.ios.jsx`, `expo/app/surfaces/NativeRoot.jsx`, `expo/app/safeAreaSpacing.mjs`, `expo/app/surfaces/menuGeometry.mjs`, `expo/app/routes/_layout.jsx`, `expo/app/routes/index.jsx`, `expo/App.js` (Expo navigation model, native toolbar and drawer/canvas transition; on a phone (no rail) the shared `TopBar` (menu button, then search) sits in flow above the page and a left-edge drag goes back, while a rail device keeps the floating search and toolbar buttons; iOS animates drawer geometry in both fold directions unless Reduce Motion is enabled; an iOS screen-scoped safe-area provider supplies live horizontal insets while the navigator supplies vertical insets; the foreground shell reserves those insets and shared spacing subtracts them from the usual Search and sidebar margins; `useVerticalBarEdgeIOS` supplies the rail trait and reserved regions remain for fold layout; Android and web retain the shared modal path)
 - `frontend/ui/Icon.jsx`, `src/app/icon_specs.py` (shared icon shapes for React; used by the sidebar and the card hover buttons)
 - `src/app/card_events.py` (the floppyCardUpdate event sent by `media_save` and the score views so React cards refresh their status chip and rating)
-- `frontend/ui/mountFilterChips.jsx`, `ScrollRow` and `FilterChips` in `frontend/ui/controls` (Discover media-type row; `Tabs` shares `ScrollRow`)
+- `frontend/ui/mountFilterChips.jsx` (Discover media-type chips; the shared row is `DiscoverTabs` in `frontend/discover/DiscoverScreen.jsx`)
 - `src/templates/base_public.html`
 - 2026-11-26 Android back gesture: `expo/App.js` (`BackHandler` walks the in-app history).
 
@@ -430,7 +430,7 @@ Status: `Partial / coexisting`
 - The shared `DropdownMenu.jsx` radio row exposes the active Title operator through its checked state. `FilterBar.jsx` reuses it for web and native Title comparisons.
 - Activity & Releases sort (#1261): `frontend/ui/FilterBar.jsx` groups the `activity_or_release` sort under the Date level (`isDateSort`) for web and Expo; `expo/app/screens/LibraryScreen.jsx` supplies the label in its `SORTS` list. The web entry comes from `MediaSortChoices` via the server-rendered sort choices. Consumers: web media lists and the native Library. `Partial / coexisting`; browser verified, iOS/Android rendering of the menu not verified (see the component register entry).
 - Videos' Format section (canonical `video_format`: Short-form, Regular video, Livestream, Livestream replay, Unknown) is data-driven on both consumers: the native `FilterBar` section comes from `libraryFilterSections`/`show_video_formats` in `libraryTransportCore.js`, and the web Alpine menu (`filter_menu.html`, `libraryFilterState.js`) renders the same server options. The web menu remains `Partial / coexisting` legacy (its full migration is the existing page-migration condition, not this change); no new legacy component was created.
-- `frontend/ui/FilterBar.jsx`
+- `frontend/ui/FilterBar.jsx` (one-line toolbar, no Clear button; `src/app/anime_seasons.py` sends `summaryShort` for phones; menus placed by `frontend/ui/dropdownMetrics.js` inside `frontend/ui/Modal.native.jsx`'s `RailModalHost`, which fills the page in `expo/app/surfaces/NativeShell.ios.jsx`; also used by `SeasonPicker`, `SettingsMenu`, `PeopleRow` and `DropdownMenu`)
 - `frontend/ui/mountFilterBar.jsx` — its `sortDefault` intent posts list-page saved-sort saves (**#1761**) to `list_sort_default` and refreshes the menu state in place; `expo/app/screens/ListDetailScreen.jsx` does the same through `listTransportCore`'s `loadSortDefault`/`saveSortDefault` (`GET`/`PUT`/`DELETE /api/v1/lists/{id}/sort-default/`), hydrating the effective sort before items load. Server state comes from `lists.sort_preferences` via `app.filter_bar` props.
 - `frontend/ui/SettingsMenu.jsx`
 - `frontend/ui/keyboardOverlapContext.js`
@@ -622,8 +622,11 @@ Status: `Partial / coexisting`
 
 ## DISCOVER
 
-Status: `Legacy`
+Status: `Partial / coexisting`
 
+- `src/templates/app/anime_seasons.html`, `src/app/anime_seasons.py`, `src/app/anime_seasons_views.py` (Anime Seasons page: the mount root over server media cards in a page slot; the season read for web and native), `expo/app/screens/AnimeSeasonsScreen.jsx`, `src/templates/app/components/anime_season_row.html`, `src/templates/app/components/anime_season_row_cards.html`, `expo/app/surfaces/AnimeSeasonRow.jsx`, `expo/app/data/animeSeasonCards.js` (the next season preset row)
+- `src/templates/app/components/anime_season_row.html`
+- `src/templates/app/components/anime_season_row_cards.html`
 - `src/templates/app/components/discover_row.html`
 - `src/templates/app/components/discover_row_preview.html`
 - `src/templates/app/components/discover_rows.html`
@@ -1553,7 +1556,7 @@ Native device sign-in uses the first-party Floppy app client and a full-access t
 - `expo/app/routes/list-preview.jsx` (review-only fixture route for list detail captures)
 - `frontend/ui/FloatingActionButton.jsx` (shared floating action button disc)
 - `expo/app/surfaces/FloatingActionTrigger.jsx` and `FloatingActionTrigger.ios.jsx` (safe-area/Liquid Glass placement for the floating button; Statistics triggers delegate here)
-- `expo/app/screens/LibraryScreen.jsx`, `expo/app/surfaces/LibraryBulkActions.jsx` (native Library header, settings gear `ActionMenu` and `FilterBar variant="toolbar" showClear={false}`; `showClear` is the new `FilterBar` prop that hides the inline Clear button, whose reset stays in the Filters sheet)
+- `expo/app/screens/LibraryScreen.jsx`, `expo/app/surfaces/LibraryBulkActions.jsx` (native Library header, settings gear `ActionMenu` and `FilterBar variant="toolbar"`, whose reset is in the Filters menu)
 - `expo/app/surfaces/shellContext.js` (open page's media type for the header search), `expo/app/data/userDate.js` (+ `userDate.test.mjs`) (server time zone and user date format), `expo/app/data/accountDisplay.js` (display preferences from `/api/v1/user/preferences/`)
 - `expo/app/screens/AuthScreen.jsx`
 - `expo/app/data/serverDiscovery.native.js`
@@ -1674,13 +1677,14 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/pages/AuthView.jsx`
 - `frontend/pages/CalendarView.jsx`
 - `frontend/pages/CollectionView.jsx`
-- `frontend/pages/DiscoverView.jsx`
+- `frontend/pages/DiscoverView.jsx` (its heading text is the Expo copy; the web island gets the translated text from `discover_header_react` in `src/app/templatetags/app_tags.py`)
 - `frontend/pages/ErrorsView.jsx`
 - `frontend/pages/HistoryView.jsx`
 - `frontend/pages/HomeView.jsx`
 - `frontend/pages/LibraryPageView.jsx`
 - `frontend/pages/ListDetailPageView.jsx`
 - `frontend/pages/ListsPageView.jsx`
+- `frontend/pages/AnimeSeasonsPageView.jsx`, `frontend/pages/useAnimeSeasonsPage.js` (the Anime Seasons page composition, its filter intents and native loading state)
 - `frontend/pages/PageChrome.jsx`
 - `frontend/pages/PeopleView.jsx`
 - `frontend/pages/ProgressPageView.jsx`, `frontend/pages/useProgressPage.js` (the Progress page composition and its loading state)
@@ -1831,6 +1835,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/SearchResults.web.jsx`
 - `frontend/ui/searchFilters.js`
 - `frontend/ui/searchRows.js`
+- `frontend/ui/alpineScope.web.js` (mirrors the page's Alpine scope for `mountDiscover`, `mountFilterChips`, `mountFilterBar`, `mountMediaCard` and `MediaCard.web`; waits for Alpine when an island draws first)
 - `frontend/ui/shelfWidth.web.js`
 - `frontend/ui/keyboardOverlap.web.js`
 - `expo/app/data/useKeyboardOverlap.js`
@@ -1844,6 +1849,8 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
   - Interest merging for Top Interests, shared by the PWA island and the Expo Statistics screen: studios whose unrounded duration and full contributing-title set match collapse into one row before the top-twenty slice.
 - `frontend/ui/statisticsHighlightScope.js`
 - `frontend/ui/Spinner.jsx`
+- `frontend/ui/Spinner.web.jsx` (web: the same ring turned by CSS)
+- `frontend/ui/Spinner.native.jsx` (iOS and Android: the shared ring)
 - `frontend/ui/SpinnerTheme.web.jsx`
 - `frontend/ui/StatisticsActivity.jsx` (the activity row below Your Media Story on web and Expo: Activity Trends and Activity Overview, using the shared section heading and dropdown)
 - `frontend/ui/statisticsActivityData.js` (its data shaping: media-type combining, trend takeaways, daily-hour grouping, calendar captions)
@@ -1894,7 +1901,8 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/controls/Form.jsx`
 - `frontend/ui/controls/Menu.jsx`
 - `frontend/ui/controls/Navigation.jsx` (shared Tabs explicitly exposes aria-selected; native Activity supplies a named tabpanel. Empty tabs compared on both browser surfaces; semantics recheck pending, iOS/Android unverified)
-- `frontend/ui/controls/Tooltip.jsx`
+- `frontend/ui/controls/Tooltip.jsx` (info icon size from `infoIconSize` in `frontend/ui/infoIconSize.js`; used by `Rail`, `SetupGuide`, `ImportSettings`, `StatisticsSummary` and the Steam import field)
+- `frontend/ui/infoIconSize.js`
 - `frontend/ui/dateTime.js`
 - `frontend/ui/installPrompt.native.js`
 - `frontend/ui/installPrompt.web.js`
@@ -1925,6 +1933,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/mountMarkdownIslands.jsx`
 - `frontend/ui/mountMediaTable.jsx`
 - `frontend/ui/mountParentPicker.jsx`
+- `frontend/pages/mountAnimeSeasonsPage.jsx`
 - `frontend/ui/mountPeople.jsx`
 - `frontend/ui/mountProgressBreakdown.jsx`
 - `frontend/ui/mountProgressChanger.jsx`

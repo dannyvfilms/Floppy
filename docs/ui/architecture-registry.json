@@ -520,15 +520,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "Pending runtime pass."
+          "evidence": "The Statistics PWA uses its in-flow top bar."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator captured Statistics at rest, under the frosted search while scrolling, and after returning to the top."
         },
         "android": {
           "status": "unverified",
-          "evidence": "No Android runtime pass."
+          "evidence": "Statistics uses the inline search bar on Android."
         }
       }
     },
@@ -540,15 +540,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "Pending runtime pass."
+          "evidence": "The Statistics PWA uses its in-flow top bar."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator captured Statistics at rest, under the frosted search while scrolling, and after returning to the top."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Pending runtime pass."
+          "evidence": "Statistics uses the inline search bar on Android."
         }
       }
     },
@@ -2894,7 +2894,8 @@
       "components": [
         "DiscoverScreen",
         "DiscoverTabs",
-        "DiscoverFeedback",
+        "DiscoverHeader",
+        "DiscoverToast",
         "DiscoverState",
         "DiscoverRow",
         "DiscoverRows",
@@ -5113,6 +5114,26 @@
         }
       }
     },
+    "frontend/pages/AnimeSeasonsPageView.jsx": {
+      "components": [
+        "AnimeSeasonsPageView"
+      ],
+      "register": "DISCOVER",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Pending the browser pass for this change."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Rendered by expo/app/screens/AnimeSeasonsScreen.jsx from /api/v1/discover/anime-seasons/; no iOS simulator was available on the Linux machine this was built on, so no runtime was exercised."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Rendered by expo/app/screens/AnimeSeasonsScreen.jsx from /api/v1/discover/anime-seasons/; no Android emulator was run, so no runtime was exercised."
+        }
+      }
+    },
     "frontend/ui/PeopleRow.jsx": {
       "components": [
         "PeopleRow"
@@ -6025,6 +6046,26 @@
         }
       }
     },
+    "frontend/ui/infoIconSize.js": {
+      "components": [
+        "infoIconSize"
+      ],
+      "register": "CONTROL-KIT",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Pure size rule; see Tooltip."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Pure size rule; see Tooltip."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Pure size rule; see Tooltip."
+        }
+      }
+    },
     "frontend/ui/theme.js": {
       "components": [
         "setTheme",
@@ -6718,6 +6759,28 @@
         }
       }
     },
+    "frontend/pages/useAnimeSeasonsPage.js": {
+      "components": [
+        "useAnimeSeasonsPage",
+        "applyAnimeSeasonsIntent",
+        "animeSeasonsParams"
+      ],
+      "register": "DISCOVER",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "applyAnimeSeasonsIntent and animeSeasonsParams are imported by the web adapter and covered by scripts/animeSeasonsPage.test.mjs; the hook itself runs only on native."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Rendered by expo/app/screens/AnimeSeasonsScreen.jsx from /api/v1/discover/anime-seasons/; no iOS simulator was available on the Linux machine this was built on, so no runtime was exercised."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Rendered by expo/app/screens/AnimeSeasonsScreen.jsx from /api/v1/discover/anime-seasons/; no Android emulator was run, so no runtime was exercised."
+        }
+      }
+    },
     "frontend/ui/trackWhen.js": {
       "components": [
         "WHEN_LABELS",
@@ -7046,15 +7109,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "Pending runtime pass."
+          "evidence": "The Statistics PWA uses its in-flow top bar."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator captured Statistics at rest, under the frosted search while scrolling, and after returning to the top."
         },
         "android": {
           "status": "unverified",
-          "evidence": "No Android runtime pass."
+          "evidence": "Statistics uses the inline search bar on Android."
         }
       }
     },
@@ -7068,15 +7131,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "Pending runtime pass."
+          "evidence": "The Statistics PWA uses its in-flow top bar."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "Pending runtime pass."
+          "evidence": "The iOS rail uses the native adapter."
         },
         "android": {
           "status": "unverified",
-          "evidence": "No Android runtime pass."
+          "evidence": "Statistics uses the inline search bar on Android."
         }
       }
     },
@@ -7090,15 +7153,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "Pending runtime pass."
+          "evidence": "The Statistics PWA uses its in-flow top bar."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator captured Statistics at rest, under the frosted search while scrolling, and after returning to the top."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Pending runtime pass."
+          "evidence": "Statistics uses the inline search bar on Android."
         }
       }
     },
@@ -7112,15 +7175,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "Pending runtime pass."
+          "evidence": "The Statistics PWA uses its in-flow top bar."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "Pending runtime pass."
+          "evidence": "The iOS rail uses the native adapter."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Pending runtime pass."
+          "evidence": "Statistics uses the inline search bar on Android."
         }
       }
     },
@@ -7611,6 +7674,64 @@
         "android": {
           "status": "unverified",
           "evidence": "Compiled through Expo; no emulator pass."
+        }
+      }
+    },
+    "frontend/ui/Spinner.web.jsx": {
+      "kind": "presentation",
+      "design": {
+        "families": [
+          "feedback"
+        ],
+        "kind": "extension",
+        "reuse": "Spinner keeps its props and draws the loading ring with the existing .ui-spinner CSS animation."
+      },
+      "register": "SPINNER",
+      "components": [
+        "Spinner"
+      ],
+      "purpose": "Turn the loading ring with the shared .ui-spinner CSS animation, because React Native Web plays a native-driver loop once and then stops.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium: users.tests.test_spinner_browser samples the ring through a delayed list search that starts after the first turn, on public and private lists, at normal and slowed CPU speed."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not applicable to the browser implementation."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not applicable to the browser implementation."
+        }
+      }
+    },
+    "frontend/ui/Spinner.native.jsx": {
+      "kind": "presentation",
+      "design": {
+        "families": [
+          "feedback"
+        ],
+        "kind": "extension",
+        "reuse": "The shared Spinner in Spinner.jsx; no new control."
+      },
+      "register": "SPINNER",
+      "components": [
+        "Spinner"
+      ],
+      "purpose": "Keep the shared native-driver ring on iOS and Android.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not applicable to this native implementation."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Forwards to the unchanged shared ring; not rerun on a simulator for this change."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Forwards to the unchanged shared ring; not run."
         }
       }
     },
@@ -9118,6 +9239,10 @@
       "register": "STATISTICS",
       "purpose": "Browser adapter that reads the parts of the Statistics model the page leaves out of its first response (daily hours, other interest modes, per-type stories) from /statistics/detail, once each, scoped to the page's range and snapshot. Expo receives the whole model from the API and needs no loader."
     },
+    "frontend/ui/alpineScope.web.js": {
+      "register": "DISCOVER",
+      "purpose": "Browser adapter that mirrors the page's Alpine scope into a React island and waits for Alpine when the island draws first. Used by the Discover heading, chips and messages, the filter bar and media cards. Expo has no Alpine scope."
+    },
     "frontend/ui/shelfWidth.web.js": {
       "register": "HOME",
       "purpose": "Browser adapter that sizes shelf cards from the viewport and the Mobile Grid preference the page carries, so Home and Search results use one width. Exposes the observed preference to Collection and Discover."
@@ -9189,6 +9314,10 @@
     "frontend/pages/mountNetflixReview.jsx": {
       "register": "NETFLIX-REVIEW",
       "purpose": "Browser transport for the Netflix review: JSON requests to the netflix_triage endpoints; the server keeps the routes and permissions."
+    },
+    "frontend/pages/mountAnimeSeasonsPage.jsx": {
+      "register": "DISCOVER",
+      "purpose": "Mount AnimeSeasonsPageView on /discover/anime-seasons from the server page model, adopt the server media-card grid through a page slot, and load the page for the next query on a filter change."
     }
   }
 }
