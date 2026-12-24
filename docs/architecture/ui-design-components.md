@@ -96,7 +96,7 @@ Use this when a component has a chrome part. "Web" means desktop and mobile brow
 | Element | iOS | Android (Material 3) | Web |
 | --- | --- | --- | --- |
 | Press feedback | Background highlight or opacity 0.6 while pressed; no ripple | Ripple (`android_ripple`, bounded to shape; unbounded radius 24 for icon buttons); state layer 10–12 % of content colour | Hover background (surface-hover), pressed darker, `cursor: pointer`, 2 px focus ring in accent with 2 px offset for keyboard focus only |
-| Back | Chevron-left + previous title or "Back", leading | Arrow-left icon only, leading, 48 dp target | Browser back works; in-page back is a text link with arrow-left |
+| Back | Chevron-left + previous title or "Back", leading; none in the page while the Duo's rail shows it (L-NAV.2) | Arrow-left icon only, leading, 48 dp target | Browser back works; in-page back is a text link with arrow-left, or the chevron alone beside tabs (L-NAV.2) |
 | Screen title | Centred standard title, or large title (left, 34 pt bold) on root screens | Left-aligned top app bar title (22 sp, weight 400–500) | Left-aligned page heading in content (F-TYPE `pageTitle`) |
 | Overflow | `ellipsis` horizontal, opens a native menu | `more_vert` (vertical dots), opens a dropdown menu | Horizontal ellipsis, opens a popover menu |
 | Share | Square with up-arrow | Three-node share glyph | Square with up-arrow or "Share" text |
@@ -648,10 +648,13 @@ between every item. Width: max(trigger width, 200), max 320.
 - Must: a trailing placeholder is one to three words that fit on one line beside the label at 390 pt ("Optional", "Enter a name"); it never repeats or explains the label. Longer help is a footer under the group.
 - Must: a wide control (a date field, a picker with search) is a labelled field under the group, not a trailing value; the group holds only values that fit on the row.
 - Must: a sheet that chooses between items uses one-word select rows (Remove, Keep) and shows the outcome as value rows in a second group (C-ROW.6).
+- Must: a group is at most 720 wide; on a wider page related groups sit side by side (L-WIDTH, L-COLUMNS).
 - Default: groups that sit side by side have the same structure and footers of the same length, so their rows and buttons line up.
 - Must: a row that sets other rows comes first in its group, always names its current choice, and the rows it changed are pointed out (C-ROW.9).
 - Default: Android shows values as supporting text and no chevrons; web editors put labels in a fixed column with the value beside it (C-ROW.8), and labels sit above inputs only for long text; iOS keeps inset grouped rows.
-- Default: labels wrap and the value drops below the label when the label needs more than 60 % of the width.
+- Must: a row's icon keeps its own 20 pt column; a long label or value never shrinks it, so every label starts on the divider's left edge.
+- Must: a facts row is one line. A long fact is split into short rows (Start, End; Runtime, Episodes, Seasons) or shortened; its value never wraps under the label.
+- Default: in other rows labels wrap and the value drops below the label when the label needs more than 60 % of the width.
 - Review: chevrons on Android, right-aligned inline inputs on web or Android, group headers at title size.
 
 **C-ROW.1 Purpose.** Settings, forms and detail facts: short label–value pairs and
@@ -1017,6 +1020,11 @@ uses one hue (accent) from 15 % to 100 %, with "Less/More" legend. Gridlines and
 in `border` / `textMuted`; axis labels `caption`; no chart backgrounds other than the
 card. A donut's centre total uses `metric`. Every chart has a text alternative
 (the summary sentence or a table on web).
+
+A chart that compares two distributions draws both with the same hue and the same bar
+size: the viewer's at full strength, the comparison faded behind it. The viewer's bars
+never fade on hover, and a text legend names both. With nothing to compare, the chart
+shows one distribution and no comparison legend.
 
 **C-STATS.3 Platform.** The grammar is brand layer and identical everywhere; only
 layout (tile grid columns, legend placement) and press feedback differ.

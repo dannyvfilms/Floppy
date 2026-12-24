@@ -1873,12 +1873,15 @@ if not CELERY_TASK_SOFT_TIME_LIMIT:
 # those keys in ascending order, so it drains "celery" first and "celery:9" last.
 # Lower number == higher priority. Keep these ordered accordingly; assigning 9 to
 # interactive work strands it behind every background batch.
-CELERY_TASK_PRIORITY_INTERACTIVE = 0
+# Media server webhooks alone take 0: a play goes ahead of everything waiting,
+# including other work a page is waiting on.
+CELERY_TASK_PRIORITY_WEBHOOK = 0
+CELERY_TASK_PRIORITY_INTERACTIVE = 1
 CELERY_TASK_PRIORITY_FOLLOWUP = 3
-# A background Statistics sync yields to webhooks (0) but, on the minimal-tier
+# A background Statistics sync yields to webhooks and page refreshes but, on the minimal-tier
 # combined worker, still drains ahead of FOLLOWUP imports and backfills: at 3 a
 # chunk of the old refresh run could wait behind them indefinitely (#1272).
-CELERY_TASK_PRIORITY_STATISTICS_SYNC = 1
+CELERY_TASK_PRIORITY_STATISTICS_SYNC = 2
 CELERY_TASK_PRIORITY_DEFAULT = 5
 CELERY_TASK_PRIORITY_BACKGROUND = 9
 # Celery copies task_default_priority onto every task before it consults the
@@ -2050,15 +2053,15 @@ CELERY_TASK_ROUTES = {
     # interactive worker at top priority — never behind imports or backfills.
     "Process media server webhook": {
         "queue": "interactive",
-        "priority": CELERY_TASK_PRIORITY_INTERACTIVE,
+        "priority": CELERY_TASK_PRIORITY_WEBHOOK,
     },
     "Process Stremio playback webhook": {
         "queue": "interactive",
-        "priority": CELERY_TASK_PRIORITY_INTERACTIVE,
+        "priority": CELERY_TASK_PRIORITY_WEBHOOK,
     },
     "Process Stremio tracker event": {
         "queue": "interactive",
-        "priority": CELERY_TASK_PRIORITY_INTERACTIVE,
+        "priority": CELERY_TASK_PRIORITY_WEBHOOK,
     },
     # Fill-in artwork resolution for the home-page playback card; keeps the
     # HTTP request path free of provider calls.
@@ -2086,6 +2089,7 @@ CELERY_TASK_ROUTES = {
     "Import from Komga (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Hardcover Account": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Pocket Casts (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
+    "Check Pocket Casts listening": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from GPodder (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from YouTube History (Recurring)": {
         "priority": CELERY_TASK_PRIORITY_FOLLOWUP,
@@ -2203,6 +2207,11 @@ def _scaled(value: int) -> int:
 
 
 CELERY_BEAT_SCHEDULE = {
+    # One light request per connected account; the full import stays two-hourly.
+    "check_pocketcasts_listening": {
+        "task": "Check Pocket Casts listening",
+        "schedule": crontab(minute="7-59/15"),
+    },
     "reconcile_playback_surfaces": {
         "task": "Reconcile playback surfaces",
         "schedule": 60,

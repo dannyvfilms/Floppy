@@ -10,6 +10,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import OperationalError
@@ -982,7 +983,9 @@ class SliceBoundTests(StatisticsSyncTestCase):
 
         self.assertEqual(result["status"], "continued")
         self.assertEqual(result["published"], {})
-        waiting.assert_called_with("interactive", 0)
+        waiting.assert_called_with(
+            "interactive", settings.CELERY_TASK_PRIORITY_INTERACTIVE
+        )
         self.assertTrue(StatisticsDirtyDay.objects.filter(user=self.user).exists())
 
         with patch(
@@ -1151,8 +1154,8 @@ class ReconcilerTests(StatisticsSyncTestCase):
         self.assertEqual(statistics_sync.users_needing_sync(), [self.user.id])
 
     def test_midnight_rollover_is_found_without_any_change(self):
-        # Tomorrow's midday: later than the fixture's real-clock marks, and a run
-        # that crosses the real midnight cannot go stale by itself.
+        # Midday, so a run that crosses the real midnight cannot go stale by itself.
+        # The next one, so it is never before the sweep setUp requested on the real clock.
         today = (timezone.localtime() + timedelta(days=1)).replace(hour=12)
         with patch("django.utils.timezone.now", return_value=today):
             self.full_sync()

@@ -22,8 +22,10 @@ import ListsScreen from './app/screens/ListsScreen';
 import SearchScreen from './app/screens/SearchScreen';
 import SettingsScreen from './app/screens/SettingsScreen';
 import ProgressScreen from './app/screens/ProgressScreen';
+import RatingsScreen from './app/screens/RatingsScreen';
 import StatisticsScreen from './app/screens/StatisticsScreen';
 import ShellSlot from './app/surfaces/ShellSlot';
+import { runClaimedBack } from './app/surfaces/shellContext';
 import NativeRoot from './app/surfaces/NativeRoot';
 import SystemToolbarMenu from './app/surfaces/SystemToolbarMenu';
 import { SystemMenuContext } from '../frontend/ui/FilterBar';
@@ -49,6 +51,7 @@ const STACK_SCREENS = {
   Lists: ListsScreen,
   History: HistoryScreen,
   Progress: ProgressScreen,
+  Ratings: RatingsScreen,
   Statistics: StatisticsScreen,
   Search: SearchScreen,
   ...EXTRA_SCREENS,
@@ -118,6 +121,7 @@ export default function App({ playbackSession }) {
     setTab(next);
   };
   const back = () => {
+    if (runClaimedBack()) return;
     if (stack.length) { setStack(current => current.slice(0, -1)); return; }
     const previous = tabHistory[tabHistory.length - 1];
     setTabHistory(current => current.slice(0, -1));
@@ -204,6 +208,7 @@ export default function App({ playbackSession }) {
     if (/^\/list\/[^/]+\/?$/.test(path) && item?.id) { navigate('ListDetail', { list: { id: item.id } }); return; }
     if (path.startsWith('/lists')) { navigate('Lists'); return; }
     if (path === '/progress' || path === '/progress/') { navigate('Progress'); return; }
+    if (path === '/ratings' || path === '/ratings/') { navigate('Ratings', { query: search }); return; }
     if (path.startsWith('/statistics')) { navigate('Statistics'); return; }
     if (path.startsWith('/tags')) { navigate('Tags'); return; }
     // Music artist/album detail pages map onto the Music screen; the album

@@ -1,0 +1,116 @@
+import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { PageState } from '../pages/PageChrome';
+import { Button } from './Button';
+import { MediaCard } from './MediaCard';
+import { ProgressBar } from './ProgressBar';
+import { ratingCardModel } from './cardModels';
+import {
+  COMPARE_GAP as GAP, COMPARE_MIDDLE as MIDDLE, compareConfidence, compareNeighbours, confidenceLabel, scoreLabel,
+} from './ratingSessionModel';
+
+const heading = (value, palette) => <Text role="heading" aria-level={1} accessibilityLiveRegion="polite"
+  style={[styles.question, { color: palette.text }]}>{value}</Text>;
+
+/** How settled the rating is. It fills a step at a time. */
+function Confidence({ state, palette, wide }) {
+  const { compare } = state;
+  const confidence = compareConfidence(compare);
+  const label = compare.asked > 0 ? `${confidenceLabel(confidence)} confidence` : 'Confidence';
+  return <View style={wide ? styles.confidenceWide : styles.confidence}>
+    <Text accessibilityLiveRegion="polite" style={[styles.copy, wide ? styles.centered : styles.confidenceLabel, { color: palette.textMuted }]}>{label}</Text>
+    <View style={wide ? undefined : styles.bar}>
+      <ProgressBar percent={Math.round(confidence * 100)} height={6} label={label} palette={{ ...palette, fill: palette.accent }} />
+    </View>
+  </View>;
+}
+
+/** Two titles, and a tap on the better one. `size` is the space and shape the session measured. */
+export function RatingComparison({ state, text, palette, facts, size }) {
+  const { compare, row, scale } = state;
+  const wide = size.wide;
+  if (compare.status === 'none') {
+    return <PageState state="empty" palette={palette} onEmptyAction={() => state.chooseMode('direct')} empty={{
+      title: compare.seen.length ? 'Nothing left to compare with' : 'Not enough ratings yet',
+      body: compare.seen.length ? 'You have been through every similar title.'
+        : 'Rate a few titles like this one first. Then Floppy can compare them.',
+      actionLabel: 'Rate it directly',
+    }} />;
+  }
+  if (compare.status === 'error') {
+    return <PageState state="error" palette={palette} error={{ title: 'The comparison could not load' }} onRetry={state.retryCompare} />;
+  }
+
+  const card = (item, width, options = {}) => <MediaCard variant="grid" readOnly width={width} palette={palette}
+    model={ratingCardModel({ ...item, url: null }, { scoreText: options.scoreText })} onOpen={options.onPress} />;
+
+  if (compare.status === 'done') {
+    const { below, match, above } = compareNeighbours(compare, state.score);
+    // A match takes the side that has no title of its own.
+    const around = [below || match, above || (below ? match : null)];
+    const said = [below && `more than ${below.title}`, match && `about as much as ${match.title}`, above && `less than ${above.title}`].filter(Boolean);
+    const reasons = said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}` : said[0];
+    const main = size.result;
+    const side = Math.min(wide ? 160 : 96, (size.width - main) / 2 - (wide ? GAP : 10));
+    const beside = item => (item ? <View key={item.item_id} style={{ width: side }}>{card(item, side, { scoreText: scoreLabel(item.score, scale) })}</View> : null);
+    return <View style={styles.stage}>
+      {heading(`That puts ${row.title} at ${scoreLabel(state.score, scale)}`, palette)}
+      <Text style={[styles.copy, styles.centered, { color: palette.textSecondary }]}>
+        {reasons ? `You liked it ${reasons}.` : 'That fits your answers best.'}
+      </Text>
+      <Text style={[styles.copy, styles.centered, { color: palette.textMuted }]}>
+        {`${confidenceLabel(compareConfidence(compare))} confidence after ${compare.asked} ${compare.asked === 1 ? 'answer' : 'answers'}.`}
+      </Text>
+      <View style={[styles.result, { gap: wide ? GAP : 10 }]}>
+        {beside(around[0])}
+        <View style={{ width: main }}>{card(row, main, { scoreText: scoreLabel(state.score, scale) })}</View>
+        {beside(around[1])}
+      </View>
+    </View>;
+  }
+
+  const { anchor } = compare;
+  const ready = compare.status === 'asking';
+  // The poster is the answer, so a title has one target and no button repeating it.
+  const side = (item, value) => <Pressable accessibilityRole="button" accessibilityLabel={`${text[value]}: ${item.title}`}
+    disabled={!ready} onPress={() => state.answer(value)}
+    style={({ pressed, hovered }) => [styles.side, { width: size.poster, opacity: !ready ? 0.6 : pressed ? 0.75 : hovered ? 0.9 : 1 }]}>
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {card(item, size.poster, { scoreText: item === row ? '' : scoreLabel(item.score, scale) })}
+    </View>
+    <Text numberOfLines={1} style={[styles.copy, styles.centered, { color: palette.textMuted }]}>{facts(item) || ' '}</Text>
+  </Pressable>;
+  const other = (label, value) => <View style={wide ? undefined : styles.half}>
+    <Button label={label} tone="surface" size="lg" width="full" paddingX={8} palette={palette} disabled={!ready} onPress={() => state.answer(value)} />
+  </View>;
+  const others = <View style={wide ? styles.column : styles.halves}>{other(text.same, 'same')}{other(text.forget, 'skip')}</View>;
+  const confidence = <Confidence state={state} palette={palette} wide={wide} />;
+  return <View style={styles.stage}>
+    {heading(text.question, palette)}
+    <View style={[styles.pair, { gap: wide ? GAP : 12 }]}>
+      {side(row, 'more')}
+      {wide ? <View style={styles.middle}>{others}{confidence}</View> : null}
+      {anchor ? side(anchor, 'less')
+        : <View style={{ width: size.poster, aspectRatio: 2 / 3, borderRadius: 8, backgroundColor: palette.surfaceMuted }} />}
+    </View>
+    {wide ? null : <>{others}{confidence}</>}
+  </View>;
+}
+
+const styles = StyleSheet.create({
+  stage: { alignItems: 'center', gap: 18, minWidth: 0 },
+  question: { fontSize: 26, lineHeight: 32, fontWeight: '700', textAlign: 'center' },
+  copy: { fontSize: 14, lineHeight: 20 },
+  centered: { textAlign: 'center' },
+  pair: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center' },
+  side: { gap: 10 },
+  middle: { width: MIDDLE, alignSelf: 'center', gap: 28 },
+  column: { gap: 12 },
+  halves: { flexDirection: 'row', gap: 12, alignSelf: 'stretch' },
+  half: { flex: 1, minWidth: 0 },
+  result: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  confidence: { flexDirection: 'row', alignItems: 'center', gap: 12, alignSelf: 'stretch' },
+  confidenceLabel: { minWidth: 128 },
+  confidenceWide: { gap: 8 },
+  bar: { flex: 1, minWidth: 0 },
+});

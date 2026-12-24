@@ -7,6 +7,7 @@ import json
 import os
 import tempfile
 from copy import deepcopy
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -82,6 +83,18 @@ class BenchmarkFixtureTests(TestCase):
                 model.objects.all().delete()
             call_command("loaddata", str(fixture), verbosity=0, stdout=io.StringIO())
             self.assertEqual(checksum, harness.export_fixture(exported, fixture))
+
+    def test_round_trip_survives_a_time_just_after_a_whole_second(self):
+        """Django writes 05.000123 as "05.000Z", but the reloaded 05 as "05Z"."""
+        User.objects.create_user(
+            username="early", last_login=datetime(2025, 1, 1, 0, 0, 5, 123, tzinfo=UTC)
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory) / "fixture.json.gz"
+            checksum = harness.export_fixture([User], fixture)
+            User.objects.all().delete()
+            call_command("loaddata", str(fixture), verbosity=0, stdout=io.StringIO())
+            self.assertEqual(checksum, harness.export_fixture([User], fixture))
 
     def test_refuses_existing_data_and_invalid_sizes(self):
         for size in (0, 9, 11):
