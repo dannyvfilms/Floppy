@@ -100,7 +100,7 @@ function CriteriaColumns({ state, palette, text, renderStar, showActive, facts: 
           : <Text accessibilityLiveRegion="polite" style={[styles.score, { color: score == null ? palette.textMuted : palette.text }]}>
             {score == null ? text.notRated : `${formatResult(score)} / 10`}
           </Text>}
-        <Button label={own ? text.calculated : text.overall} tone="surface" palette={palette} onPress={() => {
+        <Button label={own ? text.calculated : text.overall} tone="surface" onPress={() => {
           if (manual) state.change(setOverall(draft, null, scale));
           setSetting(!own);
         }} />
@@ -201,12 +201,10 @@ export function RatingSession({
       {state.failures.length === 1 ? `Your rating for ${[state.failures[0].row.title, state.failures[0].row.subtitle].filter(Boolean).join(', ')} was not saved.`
         : `${state.failures.length} ratings were not saved.`}
     </Text>
-    <Button label="Try again" tone="surface" palette={palette} onPress={state.retry} />
+    <Button label="Try again" tone="surface" onPress={state.retry} />
   </View> : null;
   // Alternatives stay quiet so the one commit of the step stands alone at the trailing edge (C-ACTION.2).
-  const quiet = { ...palette, ghost: { background: 'transparent', pressed: palette.surfaceStrong,
-    hovered: palette.surfaceStrong, text: palette.textSecondary, border: 'transparent' } };
-  const aside = (label, onPress, disabled) => <Button label={label} tone="ghost" size="lg" paddingX={12} palette={quiet} disabled={disabled} onPress={onPress} />;
+  const aside = (label, onPress, disabled) => <Button label={label} tone="text-quiet" size="lg" paddingX={12} disabled={disabled} onPress={onPress} />;
   const undo = aside(text.undo, state.undo, !state.canUndo);
 
   if (!row) {
@@ -239,9 +237,9 @@ export function RatingSession({
   const comparing = state.mode === 'compare';
   const size = comparisonSize({ width: available || viewport - 32, height });
   const settled = !comparing || state.compare.status === 'done';
-  const commit = settled ? <Button label={state.unchanged ? text.keep : text.confirm} size="lg" palette={palette}
+  const commit = settled ? <Button label={state.unchanged ? text.keep : text.confirm} size="lg"
     disabled={state.score == null} onPress={state.confirm} />
-    : state.compare.asked > 0 && state.compare.status !== 'none' ? <Button tone="surface" size="lg" palette={palette}
+    : state.compare.asked > 0 && state.compare.status !== 'none' ? <Button tone="surface" size="lg"
       label={text.useScore(scoreLabel(compareSuggestion(state.compare, scale), scale))}
       disabled={state.compare.status !== 'asking'} onPress={state.settleNow} /> : null;
   const actions = <View style={[styles.footer, comparing && size.wide && { width: size.poster * 2 + COMPARE_MIDDLE + COMPARE_GAP * 2, alignSelf: 'center' },

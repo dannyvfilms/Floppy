@@ -30,12 +30,6 @@ const defaultPalette = {
   focusStyle: {},
 };
 
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  focusStyle: {},
-};
-
 const defaultLabels = {
   banner: {
     updated: 'Floppy was updated to {tag}.',
@@ -322,12 +316,10 @@ export function InstallCard({
   onInstall,
   onOpenUrl,
   palette = {},
-  buttonPalette = {},
   labels = {},
   icons: suppliedIcons = {},
 }) {
   const colors = useColors(palette);
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const copy = mergeLabels(defaultLabels.install, labels);
   const { width } = useWindowDimensions();
   const showIos = platform === 'all' || platform === 'ios';
@@ -338,7 +330,7 @@ export function InstallCard({
     bodyStyle={styles.installBody}>
     <Text style={[styles.bodyCopy, { color: colors.textSecondary }]}>{copy.intro}</Text>
     {installAvailable ? <View style={styles.action}>
-      <Button label={copy.install} busy={installBusy} onPress={onInstall} palette={buttons} width="auto" />
+      <Button label={copy.install} busy={installBusy} onPress={onInstall} width="auto" />
     </View> : null}
     {installStatus ? <Text accessibilityLiveRegion="polite"
       style={[styles.metaCopy, { color: colors.textMuted }]}>{installStatus}</Text> : null}
@@ -455,26 +447,26 @@ export function DeveloperSpecsCard({ specs = [], onOpenUrl, onPreview, onDownloa
   </Section>;
 }
 
-export function AboutSpecificationPreview({ model, onClose, onRetry, onCopy, onDownload, copyLabel = 'Copy', copiedLabel = 'Copied!', palette = {}, buttonPalette = {} }) {
+export function AboutSpecificationPreview({ model, onClose, onRetry, onCopy, onDownload, copyLabel = 'Copy', copiedLabel = 'Copied!', palette = {} }) {
   const colors = useColors(palette);
   return <Modal transparent visible={Boolean(model)} animationType="fade" onRequestClose={onClose}>
     <View style={{ flex: 1, padding: 16, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.overlay }}>
       <View accessibilityViewIsModal style={{ width: '100%', maxWidth: 900, maxHeight: '90%', flexShrink: 1, backgroundColor: colors.surface, borderRadius: colors.radius, padding: 16, gap: 16 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <Text role="heading" aria-level={2} style={{ color: colors.text, fontSize: 18, fontWeight: '600', flex: 1 }}>{model?.spec.label}</Text>
-          <Button label="Close" tone="surface" onPress={onClose} palette={buttonPalette} />
+          <Button label="Close" tone="surface" onPress={onClose} />
         </View>
         {model?.loading ? <View style={{ flexDirection: 'row', gap: 8 }}>
           <Spinner color={colors.accent} size={18} /><Text style={{ color: colors.textMuted }}>Loading...</Text>
         </View> : model?.error ? <View style={{ gap: 12 }}>
           <Text accessibilityRole="alert" style={{ color: colors.danger }}>{model.error}</Text>
-          <Button label="Retry" onPress={onRetry} palette={buttonPalette} />
+          <Button label="Retry" onPress={onRetry} />
         </View> : <ScrollView style={{ flexShrink: 1, minHeight: 0 }}>
           <CopyBlock text={model?.text || ''} palette={colors} />
         </ScrollView>}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 }}>
-          <Button label={model?.copied ? copiedLabel : copyLabel} tone="surface" disabled={model?.loading || Boolean(model?.error)} onPress={onCopy} palette={buttonPalette} />
-          <Button label="Download" disabled={model?.loading || Boolean(model?.error)} onPress={onDownload} palette={buttonPalette} />
+          <Button label={model?.copied ? copiedLabel : copyLabel} tone="surface" disabled={model?.loading || Boolean(model?.error)} onPress={onCopy} />
+          <Button label="Download" disabled={model?.loading || Boolean(model?.error)} onPress={onDownload} />
         </View>
       </View>
     </View>

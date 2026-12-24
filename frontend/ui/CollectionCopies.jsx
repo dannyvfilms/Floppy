@@ -103,7 +103,6 @@ export function CollectionEpisodeToggle({ expanded = false, onPress, palette: su
   </Pressable>;
 }
 
-
 function CopyRow({ copy, labels, palette, canMutate, onEdit, onRemove, separator, expanded, onToggle, focused = false }) {
   const detail = qualityLine(copy);
   return <View style={[separator ? { borderTopWidth: StyleSheet.hairlineWidth, borderColor: palette.border } : undefined,
@@ -468,7 +467,7 @@ export function CollectionCopyDialog({
             </View> : null}
           </View> : null}
 
-          {onOpenDetails ? <Button label={labels.openDetails} tone="surface" palette={palette} onPress={onOpenDetails} /> : null}
+          {onOpenDetails ? <Button label={labels.openDetails} tone="surface" onPress={onOpenDetails} /> : null}
 
           {showExisting ? <GroupSection title={labels.existing} palette={palette}>
             <CollectionCopySummary copies={copies} labels={labels} palette={palette}
@@ -490,12 +489,8 @@ export function CollectionCopyDialog({
           </Text> : null}
         </ScrollView>
         {!renderSheet ? <View style={styles.dialogFooter}>
-          <View style={styles.footerButton}><Button label={labels.cancel} tone="ghost" size="lg" width="full" disabled={busy} onPress={requestClose} palette={{ ...palette, ghost: {
-            background: 'transparent', pressed: palette.surfaceStrong, hovered: palette.surfaceStrong,
-            text: palette.textSecondary, border: palette.border,
-          } }} /></View>
-          {canMutate ? <View style={styles.footerButton}><Button label={editingId ? labels.save : labels.addCopy} pendingLabel={labels.saving} size="lg" width="full"
-            palette={palette} busy={busy} disabled={busy} onPress={onSave} /></View> : null}
+          <View style={styles.footerButton}><Button label={labels.cancel} tone="ghost" size="lg" width="full" disabled={busy} onPress={requestClose} /></View>
+          {canMutate ? <View style={styles.footerButton}><Button label={editingId ? labels.save : labels.addCopy} pendingLabel={labels.saving} size="lg" width="full" busy={busy} disabled={busy} onPress={onSave} /></View> : null}
         </View> : null}
         <ConfirmDialog systemAlert visible={discardOpen} title={labels.discardTitle}
           message={labels.discardMessage} confirmLabel={labels.discardConfirm} cancelLabel={labels.keepEditing}

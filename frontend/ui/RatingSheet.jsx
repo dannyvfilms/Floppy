@@ -48,7 +48,7 @@ export function RatingSheet({
   if (onPrimary) return <Dialog open={open} title={title} closeLabel={closeLabel} onClose={requestClose} palette={palette}
     actions={footer || <EditorActions align="end" label={primaryLabel} pendingLabel={primaryPendingLabel}
       cancelLabel={cancelLabel} onCancel={requestClose} onSubmit={onPrimary} busy={primaryBusy}
-      disabled={primaryDisabled} palette={palette} />}>
+      disabled={primaryDisabled} />}>
     {subtitle ? <Text style={[styles.subtitle, { color: palette.textMuted }]}>{subtitle}</Text> : null}
     {children}
     {danger}

@@ -27,12 +27,6 @@ const defaultPalette = {
   radius: 6,
 };
 
-const defaultButtonPalette = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-};
-
 const defaultLabels = {
   save: 'Save',
   saving: 'Saving…',
@@ -104,11 +98,9 @@ export function ConnectionSettings({
   // `{ onPress, linkProps }` replaces the default way the key link opens (a setup dialog, a web anchor).
   keyLink,
   palette = {},
-  buttonPalette = {},
 }) {
   const light = isLightTheme(palette, useColorScheme());
   const colors = { ...defaultPalette, ...palette, isLight: light };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const labels = { ...defaultLabels, ...(model.labels || {}) };
   const [instanceValues, setInstanceValues] = useState(() => Object.fromEntries(
     (model.fields || []).filter(field => field.value !== undefined && field.value !== null)
@@ -198,9 +190,9 @@ export function ConnectionSettings({
       </RowGroup>
       {editable ? <View style={styles.actions}>
         <Button label={pending === 'instance' ? labels.saving : labels.save} busy={pending === 'instance'} width="full"
-          disabled={Boolean(pending)} onPress={() => submit('instance')} palette={buttons} />
+          disabled={Boolean(pending)} onPress={() => submit('instance')} size="base" />
         {model.canClear ? <Button label={labels.remove} tone="danger-solid" width="full"
-          disabled={Boolean(pending)} onPress={clear} palette={buttons} /> : null}
+          disabled={Boolean(pending)} onPress={clear} size="base" /> : null}
       </View> : null}
       {notice?.kind === 'instance' ? <GroupNote tone="success" palette={colors}>{notice.text}</GroupNote> : null}
       {error?.kind === 'instance' ? <GroupNote tone="danger" palette={colors}>{error.text}</GroupNote> : null}
@@ -217,8 +209,7 @@ export function ConnectionSettings({
       </RowGroup>
       <View style={styles.actions}>
         <Button label={pending === 'personal' ? labels.personalSaving : labels.personalSave} width="full"
-          busy={pending === 'personal'} disabled={Boolean(pending)} onPress={() => submit('personal')}
-          palette={buttons} />
+          busy={pending === 'personal'} disabled={Boolean(pending)} onPress={() => submit('personal')} size="base" />
       </View>
       {notice?.kind === 'personal' ? <GroupNote tone="success" palette={colors}>{notice.text}</GroupNote> : null}
       {error?.kind === 'personal' ? <GroupNote tone="danger" palette={colors}>{error.text}</GroupNote> : null}
@@ -228,7 +219,7 @@ export function ConnectionSettings({
       <Text style={[styles.copy, { color: colors.textSecondary }]}>{labels.defaultsTitle}</Text>
       <View style={styles.defaultActions}>
         {model.defaults.map(item => <Button key={item.mediaType} label={item.label} tone="surface"
-          onPress={() => onSetDefault?.(item)} palette={buttons} />)}
+          onPress={() => onSetDefault?.(item)} size="base" />)}
       </View>
     </View> : null}
     <Modal transparent visible={helpOpen} animationType="fade" accessibilityViewIsModal
@@ -238,7 +229,7 @@ export function ConnectionSettings({
           style={[styles.dialog, { borderColor: colors.surfaceMuted, backgroundColor: colors.surface }]}>
           <Text role="heading" aria-level={2} style={[styles.dialogTitle, { color: colors.text }]}>{labels.readOnlyDialogTitle || 'Instance credential access'}</Text>
           <Text style={[styles.copy, { color: colors.textSecondary }]}>{model.readOnlyReason}</Text>
-          <Button label={labels.close} tone="surface" onPress={() => setHelpOpen(false)} palette={buttons} />
+          <Button label={labels.close} tone="surface" onPress={() => setHelpOpen(false)} size="base" />
         </View>
       </View>
     </Modal>
