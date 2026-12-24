@@ -81,7 +81,7 @@ export function RatingComparison({ state, text, palette, facts, size }) {
     <Text numberOfLines={1} style={[styles.copy, styles.centered, { color: palette.textMuted }]}>{facts(item) || ' '}</Text>
   </Pressable>;
   const other = (label, value) => <View style={wide ? undefined : styles.half}>
-    <Button label={label} tone="surface" size="lg" width="full" paddingX={8} palette={palette} disabled={!ready} onPress={() => state.answer(value)} />
+    <Button label={label} tone="surface" size="lg" width="full" paddingX={8} disabled={!ready} onPress={() => state.answer(value)} />
   </View>;
   const others = <View style={wide ? styles.column : styles.halves}>{other(text.same, 'same')}{other(text.forget, 'skip')}</View>;
   const confidence = <Confidence state={state} palette={palette} wide={wide} />;

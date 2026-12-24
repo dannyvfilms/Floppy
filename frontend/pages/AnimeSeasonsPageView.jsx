@@ -36,17 +36,6 @@ export function AnimeSeasonsPageView({
   const state = status || page?.state || 'loading';
   const settled = state === 'ready' || state === 'empty';
   const error = state === 'error' ? page?.error : null;
-  // The shared Button reads a tone as an object; the page palette holds plain colours.
-  const buttons = {
-    surface: {
-      background: palette.surface, pressed: palette.surfaceStrong, hovered: palette.surfaceStrong,
-      text: palette.text, border: palette.border,
-    },
-    primary: {
-      background: palette.accent, pressed: palette.accentStrong || palette.accent,
-      hovered: palette.accentStrong || palette.accent, text: palette.accentText, border: 'transparent',
-    },
-  };
   return <View style={[styles.root, style]} testID={testID}>
     <PageHeading title={text.title} subtitle={text.subtitle} palette={palette}
       count={settled ? page?.count : undefined} countLabel={text.countLabel} />
@@ -55,7 +44,7 @@ export function AnimeSeasonsPageView({
     <PageState state={state} labels={text} palette={palette} empty={page?.empty}
       error={error ? { title: error.title, body: error.body } : undefined}
       onRetry={error?.settingsUrl ? undefined : onRetry} />
-    {error?.settingsUrl ? <Button label={text.openSettings} palette={buttons}
+    {error?.settingsUrl ? <Button label={text.openSettings}
       onPress={() => onOpenSettings?.(error.settingsUrl)} /> : null}
     {state === 'ready' ? content : null}
   </View>;

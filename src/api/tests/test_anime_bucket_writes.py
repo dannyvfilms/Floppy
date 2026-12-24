@@ -85,6 +85,43 @@ class AnimeBucketWriteTests(FloppyApiTestCase):
             end_date="2026-01-02T10:00:00Z",
         )
 
+    def _season_state(self):
+        response = self.call_api(
+            "get",
+            "api_media_season_state",
+            args=(MediaTypes.TV.value, Sources.TMDB.value, MEDIA_ID, 1),
+            headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        return response.json()
+
+    def test_anime_only_season_reads_as_tracked_without_a_library(self):
+        """A client that names no library still finds the only tracker."""
+        state = self._season_state()
+        self.assertTrue(state["tracked"])
+        self.assertEqual(len(state["consumptions"]), 1)
+
+    def test_tv_tracker_wins_over_anime_without_a_library(self):
+        """With both libraries tracked, no library still means TV."""
+        tv_item = Item.objects.create(
+            media_id=MEDIA_ID,
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.SEASON.value,
+            season_number=1,
+            title="Frieren S1",
+            library_media_type=MediaTypes.SEASON.value,
+            image="https://example.com/x.jpg",
+        )
+        Season.objects.create(
+            item=tv_item,
+            user=self.user1,
+            related_tv=self.season.related_tv,
+            status=Status.PLANNING.value,
+        )
+        entry = self._season_state()["consumptions"]
+        self.assertEqual(len(entry), 1)
+        self.assertNotEqual(entry[0]["consumption_id"], self.season.id)
+
     def test_episode_history_entry_delete_in_anime_bucket(self):
         """DELETE a specific episode history entry with the anime bucket."""
         response = self.call_api(

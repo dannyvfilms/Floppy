@@ -249,6 +249,7 @@ See `docs/deployment-bundled.md`.
 | A user-defined rating scale (named criteria, ranges, weight tiers) and how an entry's criteria become its 0-10 score | `src/users/rating_scales.py` (rules, saving, API payloads); models in `src/users/rating_scale_models.py`; tests `users.tests.test_rating_scales`; UI rules in `frontend/ui/ratingScaleModel.js` | `docs/architecture/rating-sync.md` (final score only leaves Floppy) |
 | A shared UI component | `frontend/ui/` | `docs/architecture/ui-modernization.md`; register it in `docs/ui/component-register.md` |
 | How tall a shared button is, and its touch target | `frontend/ui/buttonSize.js` (web), `frontend/ui/buttonSize.native.js` (iOS and Android), `frontend/ui/controls.css` (draws the web sizes); test `scripts/buttonSize.test.mjs` | C-ACTION.2 in `docs/architecture/ui-design-components.md` |
+| The colours of a shared button | `frontend/ui/buttonTones.js` (iOS and Android, connected to the theme by `expo/app/theme.js`), `frontend/ui/controls.css` (web); test `scripts/buttonTones.test.mjs` | C-ACTION.2 in `docs/architecture/ui-design-components.md` |
 | Browser-only input behaviour on every page (keyboard shortcut, game controller) | A plain script in `src/static/js/`, loaded from `src/templates/base.html`, with a `scripts/*.test.mjs` for its pure logic | `src/static/js/gamepadNavigation.js`; listed in `docs/ui/component-register.md` (SEARCH) |
 | A test | `src/<app>/tests/test_<subject>.py` | Tag benchmarks and browser tests `slow`: `AGENTS.md`, Testing |
 

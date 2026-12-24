@@ -535,12 +535,12 @@ export function SmartRuleBuilder({
       </View>
       <View style={styles.builderActions}>
         <Button label={showAllGroups ? copy.hideFilters : copy.showFilters} tone="surface"
-          onPress={() => setShowAllGroups(current => !current)} palette={colors} />
-        <Button label={copy.clearAll} tone="surface" onPress={clear} palette={colors} />
+          onPress={() => setShowAllGroups(current => !current)} />
+        <Button label={copy.clearAll} tone="surface" onPress={clear} />
         {editMode ? <Button label={saveState === 'saving' ? copy.saving : copy.saveRules}
           tone="primary" busy={busy || saveState === 'saving'} disabled={busy || saveState === 'saving'}
-          onPress={save} palette={colors} /> : null}
-        {editMode && onCancel ? <Button label={copy.cancel} tone="surface" onPress={onCancel} palette={colors} /> : null}
+          onPress={save} /> : null}
+        {editMode && onCancel ? <Button label={copy.cancel} tone="surface" onPress={onCancel} /> : null}
       </View>
     </View>
 

@@ -8,7 +8,7 @@ import { Rail as SharedRail } from '../ui/Rail';
 import { RatingSession } from '../ui/RatingSession';
 import { RatingSpread } from '../ui/RatingSpread';
 import { StatisticsSectionHeading } from '../ui/StatisticsRankings';
-import { StatisticsToolbar, ToolbarMenu, statisticsButtonPalette } from '../ui/StatisticsToolbar';
+import { StatisticsToolbar, ToolbarMenu } from '../ui/StatisticsToolbar';
 import { TextField } from '../ui/TextField';
 import { ratingCardModel } from '../ui/cardModels';
 import { Tabs } from '../ui/controls/Navigation';
@@ -81,7 +81,7 @@ function Titles({ page, palette, text, mobileGridLayout }) {
       onOpen={page.startSession} /> : null}
     {list.rows.length && list.hasMore ? <View style={styles.more}>
       {page.moreError ? <Text style={{ color: palette.danger }}>More titles could not load.</Text> : null}
-      <Button label={text.loadMore} tone="surface" palette={palette} busy={page.loadingMore} onPress={page.loadMore} />
+      <Button label={text.loadMore} tone="surface" busy={page.loadingMore} onPress={page.loadMore} />
     </View> : null}
   </>;
 }
@@ -210,12 +210,10 @@ function Agreement({ page, palette, text, Rail, Menu = ToolbarMenu }) {
 // tab. `page` is useRatingsPage and `session` useRatingSession; the adapter
 // supplies the transport, theme, navigation and any keyboard.
 export function RatingsPageView({
-  page, session, labels, palette: themePalette = {}, mobileGridLayout, Menu, Rail = SharedRail, renderWheel, renderStar,
+  page, session, labels, palette = {}, mobileGridLayout, Menu, Rail = SharedRail, renderWheel, renderStar,
   onOpenTitle, newTab, keyboardHint, style, testID,
 }) {
   const text = { ...ratingsPageLabels, ...labels };
-  // The primary button follows the theme's accent, as it does on Statistics.
-  const palette = { ...themePalette, primary: statisticsButtonPalette(themePalette).primary };
   if (session) {
     return <View style={[styles.root, style]} testID={testID}>
       <RatingSession state={session} palette={palette} Rail={Rail} renderWheel={renderWheel} renderStar={renderStar} onOpen={onOpenTitle}
@@ -233,7 +231,7 @@ export function RatingsPageView({
   return <View style={[styles.root, style]} testID={testID}>
     <PageHeading title={text.title} palette={palette}
       actions={tab !== 'agreement' ? [['compare', text.compare, 'surface'], ['direct', tab === 'mine' ? text.rerate : text.start, 'primary']]
-        .map(([mode, label, tone]) => <Button key={mode} label={label} tone={tone} size="lg" palette={palette}
+        .map(([mode, label, tone]) => <Button key={mode} label={label} tone={tone} size="lg"
           disabled={!canStart} onPress={() => page.startSession(0, mode)} />) : null} />
     <StatisticsToolbar model={page.toolbar} labels={toolbarLabels} palette={palette} Menu={Menu}
       onChangeRange={page.changeRange} onChangeMediaTypes={page.changeMediaTypes} onRefresh={page.refresh} />

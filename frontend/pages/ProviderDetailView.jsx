@@ -52,7 +52,7 @@ const FORM_TITLES = {
   group_scrobbled_anime: 'Media Server Scrobbles',
 };
 
-function FormCard({ formKey, form, copy, onSaveForm, preferences, palette, buttonPalette, plain = false }) {
+function FormCard({ formKey, form, copy, onSaveForm, preferences, palette, plain = false }) {
   const [status, setStatus] = useState({ message: '', ok: true });
   async function save({ values }) {
     setStatus({ message: '', ok: true });
@@ -65,8 +65,7 @@ function FormCard({ formKey, form, copy, onSaveForm, preferences, palette, butto
   }
   return <View style={styles.stack}>
     <ProviderSettingsFormView form={form} title={plain ? undefined : FORM_TITLES[formKey] || form.title}
-      preferences={preferences} palette={palette}
-      buttonPalette={buttonPalette} onSubmit={save}
+      preferences={preferences} palette={palette} onSubmit={save}
       onSubmitError={reason => setStatus({ message: reason?.message || copy.formFailed, ok: false })} />
     {status.message ? <Text accessibilityLiveRegion="polite"
       style={[styles.copy, { color: status.ok ? palette.success : palette.danger }]}>{status.message}</Text> : null}
@@ -100,7 +99,7 @@ function importPreferencesModel(initial) {
 }
 
 // The metadata tab with a result line for its save, move and proxy actions.
-function MetadataActions({ model, copy, onSaveSource, onLoadFieldPreferences, onSaveFieldPreferences, onMove, onSaveProxy, palette, buttonPalette, onOpenUrl }) {
+function MetadataActions({ model, copy, onSaveSource, onLoadFieldPreferences, onSaveFieldPreferences, onMove, onSaveProxy, palette, onOpenUrl }) {
   const [status, setStatus] = useState({ message: '', ok: true });
   const run = action => async (...args) => {
     setStatus({ message: '', ok: true });
@@ -112,7 +111,7 @@ function MetadataActions({ model, copy, onSaveSource, onLoadFieldPreferences, on
     }
   };
   return <View style={styles.stack}>
-    <ProviderMetadataView model={model} palette={palette} buttonPalette={buttonPalette} onOpenUrl={onOpenUrl}
+    <ProviderMetadataView model={model} palette={palette} onOpenUrl={onOpenUrl}
       onLoadFieldPreferences={onLoadFieldPreferences} onSaveFieldPreferences={onSaveFieldPreferences}
       onSaveSource={action => run(onSaveSource)(action)} onMove={action => run(onMove)(action)}
       onSaveProxy={url => run(onSaveProxy)(url)} />
@@ -127,7 +126,7 @@ function formatSize(size) {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function FileImportCard({ model, copy, preferences, onImportFile, onSaveForm, onImport, onTab, pickFiles, onOpenUrl, onOpenActivity, palette, buttonPalette }) {
+function FileImportCard({ model, copy, preferences, onImportFile, onSaveForm, onImport, onTab, pickFiles, onOpenUrl, onOpenActivity, palette }) {
   const [status, setStatus] = useState({ message: '', ok: true, busy: false, done: false });
   // `source` is the chosen entry of a provider with several ways to import.
   async function submit({ values }, source = model) {
@@ -165,11 +164,11 @@ function FileImportCard({ model, copy, preferences, onImportFile, onSaveForm, on
       preferences={preferences} pickFiles={pickFiles} onSubmit={submit}
       onOpenHref={(url, source) => (source.native?.type === 'tab' ? onTab?.(source.native.tab) : onOpenUrl?.(url))}
       onOpenUrl={onOpenUrl} onPickError={fail} onSubmitError={fail}
-      palette={palette} buttonPalette={buttonPalette} />
+      palette={palette} />
     {status.message ? <Text accessibilityLiveRegion="polite"
       style={[styles.copy, { color: status.ok ? (status.done ? palette.success : palette.textMuted) : palette.danger }]}>{status.message}</Text> : null}
     {status.done && onOpenActivity ? <View style={styles.row}>
-      <Button label={copy.viewActivity} tone="surface" onPress={onOpenActivity} palette={buttonPalette} />
+      <Button label={copy.viewActivity} tone="surface" onPress={onOpenActivity} />
     </View> : null}
   </View>;
 }
@@ -180,13 +179,13 @@ function connectionFormKeys(tab, forms) {
   return Object.keys(forms || {}).filter(key => !fixed.has(key) && forms[key]?.tab === tab);
 }
 
-function FormStack({ tab, forms, copy, onSaveForm, preferences, palette, buttonPalette, plain }) {
+function FormStack({ tab, forms, copy, onSaveForm, preferences, palette, plain }) {
   const keys = [...(FORMS_BY_TAB[tab] || []).filter(key => forms?.[key]), ...connectionFormKeys(tab, forms)];
   return keys.map(key => <FormCard key={key} formKey={key} form={forms[key]} copy={copy}
-    onSaveForm={onSaveForm} preferences={preferences} palette={palette} buttonPalette={buttonPalette} plain={plain} />);
+    onSaveForm={onSaveForm} preferences={preferences} palette={palette} plain={plain} />);
 }
 
-function TestCard({ copy, onTest, palette, buttonPalette }) {
+function TestCard({ copy, onTest, palette }) {
   const [state, setState] = useState({ busy: false, message: '', ok: true });
   async function run() {
     setState({ busy: true, message: '', ok: true });
@@ -200,7 +199,7 @@ function TestCard({ copy, onTest, palette, buttonPalette }) {
   return <View style={styles.stack}>
     <RowGroup title={copy.testTitle} palette={palette} note={copy.testCopy} />
     <Button label={state.busy ? copy.testing : copy.testAction} busy={state.busy} disabled={state.busy}
-      width="full" tone="surface" onPress={run} palette={buttonPalette} />
+      width="full" tone="surface" onPress={run} />
     {state.message ? <GroupNote tone={state.ok ? 'success' : 'danger'} palette={palette}>{state.message}</GroupNote> : null}
   </View>;
 }
@@ -215,7 +214,6 @@ export function ProviderDetailView({
   tab,
   labels,
   palette = {},
-  buttonPalette = {},
   onTab,
   onConnect,
   onDisconnect,
@@ -262,22 +260,22 @@ export function ProviderDetailView({
   const guideList = (settingsModel.setupGuides || []).map((guide, index) => <SetupGuide key={`guide-${index}`} grouped
     {...setupGuideProps(guide, settingsModel.guideCopy, page.labels)} onCopy={onCopy} onOpenLink={onOpenUrl}
     onAction={onSaveForm ? key => onSaveForm(key, {}) : undefined}
-    palette={palette} buttonPalette={buttonPalette} />);
+    palette={palette} />);
 
-  const formProps = { forms: detail.forms, copy, onSaveForm, preferences: detail.importPreferences?.values, palette, buttonPalette };
+  const formProps = { forms: detail.forms, copy, onSaveForm, preferences: detail.importPreferences?.values, palette };
   const browserAccount = connection.mode === 'browser' && linkable ? <ProviderLinkCard
-    label={page.provider?.label} needsServerUrl={slug === 'storyteller'} palette={palette} buttonPalette={buttonPalette}
+    label={page.provider?.label} needsServerUrl={slug === 'storyteller'} palette={palette}
     onStart={onStartLink} onPoll={onPollLink} onCancel={onCancelLink} onOpenUrl={onOpenUrl} onCopy={onCopy}
     onConnected={onLinked} initialDevice={connection.account?.device || undefined}
     renderIdle={connection.account && slug !== 'storyteller' ? ({ onConnect: connect, error }) => <View style={styles.stack}>
       <AccountSettings model={accountSettingsModel(connection.account, page.labels)}
-        onConnect={connect} onDisconnect={onDisconnect} palette={palette} buttonPalette={buttonPalette} />
+        onConnect={connect} onDisconnect={onDisconnect} palette={palette} />
       {error ? <Text accessibilityRole="alert" style={[styles.copy, { color: palette.danger }]}>{error}</Text> : null}
     </View> : undefined} /> : null;
   const accountContent = slug === 'koreader' && connection.account ? <AccountSettings
     model={accountSettingsModel(connection.account, page.labels)} onDisconnect={onDisconnect}
     formContent={<FormStack tab="connection" {...formProps} plain />}
-    palette={palette} buttonPalette={buttonPalette} /> : browserAccount;
+    palette={palette} /> : browserAccount;
   // A heading for the forms, not a card around them: each form is its own card.
   const seerrForm = slug === 'seerr' ? <View style={styles.stack}>
     <RowGroup title="Seerr Integration" palette={palette}
@@ -289,12 +287,12 @@ export function ProviderDetailView({
       {readOnly ? <Text style={[styles.copy, { color: palette.warning }]}>{copy.readOnly}</Text> : null}
       {connection.mode === 'browser' && !linkable ? <View style={styles.stack}>
         <RowGroup title={copy.browserTitle} palette={palette} note={copy.browserCopy} />
-        <Button label={copy.browserAction} width="full" onPress={() => onOpenUrl?.(connection.browserUrl)} palette={buttonPalette} />
+        <Button label={copy.browserAction} width="full" onPress={() => onOpenUrl?.(connection.browserUrl)} />
       </View> : null}
       {slug === 'seerr' ? seerrForm : slug === 'koreader' ? null : <FormStack tab="connection" {...formProps} />}
-      {connection.canTest ? <TestCard copy={copy} onTest={onTest} palette={palette} buttonPalette={buttonPalette} /> : null}
+      {connection.canTest ? <TestCard copy={copy} onTest={onTest} palette={palette} /> : null}
       <ProviderSettingsView model={settingsModel} accountContent={accountContent}
-        tab="connection" palette={palette} buttonPalette={buttonPalette}
+        tab="connection" palette={palette}
         onSave={onSaveCredentials} onClear={onClearCredentials} onConnect={onConnect} onDisconnect={onDisconnect}
         onOpenLink={onOpenUrl} onCopy={onCopy} />
       {!connection.account ? browserAccount : null}
@@ -308,46 +306,46 @@ export function ProviderDetailView({
     import: <View style={styles.stack}>
       {detail.importPreferences && onSavePreferences && !detail.fileImports?.some(upload => upload.preferences) ? <ImportPreferencesCard model={importPreferencesModel(detail.importPreferences)}
         onSave={values => { setPreferences(values); return onSavePreferences(values); }}
-        palette={palette} buttonPalette={buttonPalette} /> : null}
+        palette={palette} /> : null}
       {detail.fileImport?.sources ? <FileImportCard model={detail.fileImport} copy={copy} onImportFile={onImportFile}
         preferences={preferences} onSaveForm={onSaveForm} onImport={onImport} onTab={onTab}
         pickFiles={pickFiles} onOpenUrl={onOpenUrl} onOpenActivity={onOpenActivity ? () => onOpenActivity('activity') : undefined}
-        palette={palette} buttonPalette={buttonPalette} /> : null}
+        palette={palette} /> : null}
       <ProviderImportPanel slug={slug}
         connection={detail.fileImport?.sources ? { ...connection, canSchedule: false } : connection}
         schedules={schedules} hasFileImport={Boolean(detail.fileImport || detail.fileImports?.length)}
-        defaults={preferences} palette={palette} buttonPalette={buttonPalette}
+        defaults={preferences} palette={palette}
         onSync={onSync} onImport={onImport} onDeleteSchedule={onDeleteSchedule} />
       {detail.fileImport && !detail.fileImport.sources ? <FileImportCard model={detail.fileImport} copy={copy} onImportFile={onImportFile}
         preferences={preferences} onSaveForm={onSaveForm} onImport={onImport} onTab={onTab}
         pickFiles={pickFiles} onOpenUrl={onOpenUrl} onOpenActivity={onOpenActivity ? () => onOpenActivity('activity') : undefined}
-        palette={palette} buttonPalette={buttonPalette} /> : null}
+        palette={palette} /> : null}
       <FormStack tab="import" {...formProps} />
       {(detail.fileImports || []).map(upload => <React.Fragment key={upload.id}>
         {upload.preferences ? <ImportPreferencesCard model={importPreferencesModel(upload.preferences)}
           onSave={upload.preferences.post ? values => onSaveForm?.(upload.preferences.post.formKey,
             { [upload.preferences.post.field]: values.frequency === upload.preferences.post.onValue }) : undefined}
-          palette={palette} buttonPalette={buttonPalette} /> : null}
+          palette={palette} /> : null}
         <FileImportCard model={upload} copy={copy} onTab={onTab}
           preferences={preferences} onSaveForm={onSaveForm} onImportFile={onImportFile} pickFiles={pickFiles} onOpenUrl={onOpenUrl}
           onOpenActivity={onOpenActivity ? () => onOpenActivity('activity') : undefined}
-          palette={palette} buttonPalette={buttonPalette} />
+          palette={palette} />
       </React.Fragment>)}
     </View>,
     activity: <ProviderActivityList activity={activity} schedules={schedules} palette={palette} />,
     sync: page.send ? <ProviderSendView send={page.send} request={onSendStep}
-      palette={palette} buttonPalette={buttonPalette} /> : connectionFormKeys('sync', detail.forms).length
+      palette={palette} /> : connectionFormKeys('sync', detail.forms).length
       ? <View style={styles.stack}><FormStack tab="sync" {...formProps} /></View>
       : <View style={styles.stack}>
         <RowGroup title={copy.syncTitle} palette={palette} note={copy.syncCopy} />
-        <Button label={copy.syncAction} width="full" tone="surface" onPress={onOpenConnections} palette={buttonPalette} />
+        <Button label={copy.syncAction} width="full" tone="surface" onPress={onOpenConnections} />
       </View>,
-    metadata: <MetadataActions model={model} copy={copy} palette={palette} buttonPalette={buttonPalette} onOpenUrl={onOpenUrl}
+    metadata: <MetadataActions model={model} copy={copy} palette={palette} onOpenUrl={onOpenUrl}
       onSaveSource={onSaveSource} onMove={onMove} onSaveProxy={onSaveProxy}
       onLoadFieldPreferences={onLoadFieldPreferences} onSaveFieldPreferences={onSaveFieldPreferences} />,
   };
 
-  return <ProviderPageView model={model} slots={slots} palette={palette} buttonPalette={buttonPalette}
+  return <ProviderPageView model={model} slots={slots} palette={palette}
     onNavigate={selectTab} onOpenUrl={onOpenUrl} />;
 }
 

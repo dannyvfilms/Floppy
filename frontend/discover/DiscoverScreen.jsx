@@ -147,7 +147,7 @@ export function DiscoverHeader({
     <PageHeading title={title} subtitle={subtitle} palette={palette}
       actions={hideActions ? null : <>
         <Button label={showMore ? copy.showFewer : copy.showMore} tone="surface" size="sm"
-          width="auto" palette={palette} onPress={onToggleShowMore} />
+          width="auto" onPress={onToggleShowMore} />
         <IconButton icon={actionIcons.refresh} label={copy.refresh} busy={refreshing} disabled={refreshing}
           palette={{ ...palette, surface: palette.surfaceStrong, surfaceHover: palette.surfaceMuted || palette.surface }}
           onPress={onRefresh} />

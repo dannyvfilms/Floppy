@@ -539,8 +539,11 @@ current 24-radius native grouped container is the iOS 26 large-inset look; keep 
 | Variant | Tone | Visual | Use | Limit |
 | --- | --- | --- | --- | --- |
 | Primary | `primary` | `accentStrong` fill, `onAccentStrong` label | The one commit of a decision (Save, Track, Add) | One per view or sheet |
-| Secondary | `surface` | `surfaceStrong` fill, `text` label; Android: outlined (1 px outline, pill) | Alternatives to the primary (Cancel in web footers, Edit) | Up to 2 beside a primary |
-| Tertiary / text | `text` (proposed) | No fill, accent label; web: label + hover fill | Low-stakes actions, "See all", "Clear" | Any |
+| Secondary | `surface` | `surfaceStrong` fill, `text` label, `surfaceBorder` edge | Alternatives to the primary (Cancel in web footers, Edit) | Up to 2 beside a primary |
+| Chosen value | `surface` with `chip` | The platform's neutral fill (iOS: system tertiary fill; elsewhere `surfaceStrong`), no edge | A date or time in a row that opens its picker | Any |
+| Quiet footer | `ghost` | No fill, `textSecondary` label, `border` edge | Cancel beside a full-width primary | One per footer |
+| Tertiary / text | `text` | No fill, no edge, `link` label; hover fill | Low-stakes actions, "See all", "Clear", a sheet's Back, the primary in an Android sheet footer | Any |
+| Quiet text | `text-quiet` | No fill, no edge, `textSecondary` label; hover fill | A sheet's Cancel, so the primary beside it stands out | One per sheet |
 | Destructive | `danger-solid` | Danger fill, white label | Only the confirm button inside a confirmation | Never a page's resting primary |
 | Destructive quiet | `ghost-danger` | Danger label, no fill | Delete/Remove entry points that open a confirmation | Separated from other actions by ≥ 16 or a divider |
 | Icon-only | IconButton | See C-ACTION.4 | Toolbars, cards | Must have a label |
@@ -553,6 +556,12 @@ The shared `Button` sets all of this: `buttonSize.native.js` and `buttonSize.js`
 numbers, `controls.css` draws the web ones, and `scripts/buttonSize.test.mjs` fails if they
 drift or another rule resizes a button. A button that names no size is 36 high everywhere.
 Screens choose a `size`, never a height or padding.
+
+The shared `Button` also owns every tone's colours. `buttonTones.js` holds them for the apps and
+`controls.css` for the web, both read from the theme, and `scripts/buttonTones.test.mjs` fails if a
+screen passes `Button` a palette, style or unknown tone, or if a tone is below 4.5:1 in a built-in
+theme. Primary is indigo in every built-in theme. A custom palette paints it with its own accent and
+"Text on accent" colours, and mixes the other tones from its surface and text.
 
 **C-ACTION.3 Anatomy.** `[icon 16–20] 8 [label]`, centred; padding 10–16 horizontal.
 Pending: keep width (measure or `minWidth`), replace the icon with a spinner of the
