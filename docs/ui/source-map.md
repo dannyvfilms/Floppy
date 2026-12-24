@@ -1831,7 +1831,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/TextField.jsx`
 - `frontend/ui/TierBoard.jsx`
 - `frontend/ui/ToggleChip.jsx`
-- `frontend/ui/ViewToggle.jsx`
+- `frontend/ui/ViewToggle.jsx` (each wide-screen icon passes its name as `IconButton` `hint`, shown on mouse hover)
 - `frontend/ui/TrackDialog.jsx`
 - `frontend/ui/TrackForm.jsx`
 - 2026-11-26 Track form score in tenths: `frontend/ui/TrackForm.jsx` (`ScoreRow`), `frontend/ui/mediaCardForms.js` (`scoreInputToStored`). 2026-12-12 (#2233): the non-grouped `NumberStepper` in the same file requests the decimal pad for fractional steps, and the coexisting `src/templates/app/create_entry.html` score input takes `step="0.1"`/`inputmode="decimal"`; consumers unchanged (Expo library table quick-track, desktop web form, manual create-entry page).

@@ -45,7 +45,7 @@ export function ViewToggle({ options = [], value, label = 'View', closeLabel = '
     {options.map(option => {
       const selected = option.value === value;
       const color = selected ? active : idle;
-      return <IconButton key={option.value} icon={actionIcons[option.icon]} iconSize={20} label={option.label}
+      return <IconButton key={option.value} icon={actionIcons[option.icon]} iconSize={20} label={option.label} hint={option.label}
         toggled={selected} size={36} shape="square" onPress={() => onChange?.(option.value)}
         palette={{ ...palette, text: color, surface: selected ? accent : track, surfaceHover: selected ? accent : palette.surfaceHover }} />;
     })}

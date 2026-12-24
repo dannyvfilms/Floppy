@@ -76,3 +76,12 @@ class ViewToggleBrowserTests(SerialStaticLiveServerTestCase):
                     }""")
                     self.assertLess(spread, 12, (path, width))
                 page.set_viewport_size({"width": 390, "height": 800})
+            # Wide screens show one icon per layout, each named when the mouse rests on it.
+            page.set_viewport_size({"width": 1280, "height": 800})
+            page.goto(f"{self.live_server_url}{list_path}")
+            switch = page.locator("[data-view-toggle]")
+            switch.get_by_role("button", name="Table View").wait_for()
+            self.assertEqual(
+                switch.locator("button svg > title").all_text_contents(),
+                ["Grid View", "Table View", "Tier View"],
+            )

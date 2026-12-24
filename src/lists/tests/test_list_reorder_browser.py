@@ -214,7 +214,7 @@ class ListReorderToolbarTest(SerialStaticLiveServerTestCase):
         CustomListItem.objects.create(custom_list=custom_list, item=show)
         self.open_list(custom_list, "?sort=custom")
         self.start_editing()
-        self.page.get_by_title("Table View").click()
+        self.page.get_by_role("button", name="Table View").click()
         self.drag_first_to_last("#list-table-body > tr[data-item-id]", count=4)
         self.assertEqual(
             self.stored_order(custom_list), ["Brazil", "Clue", "Fargo", "Alien"]
