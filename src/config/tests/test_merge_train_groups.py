@@ -251,11 +251,15 @@ class StartTests(GroupCase):
         self.assertEqual(set(github.refs), {"latest"})
         self.assertEqual(github.updated, [1, 2])
 
-    def test_one_migration_and_one_ui_build_change_per_group(self):
-        for path in ("src/app/migrations/0200_x.py", "frontend/a.tsx"):
-            with self.subTest(path=path):
-                github = self.started(1, 2, 3, files={sha(1): [path], sha(2): [path]})
-                self.assertEqual(self.members(github), [1, 3])
+    def test_one_migration_per_group(self):
+        path = "src/app/migrations/0200_x.py"
+        github = self.started(1, 2, 3, files={sha(1): [path], sha(2): [path]})
+        self.assertEqual(self.members(github), [1, 3])
+
+    def test_ui_changes_can_share_a_group(self):
+        path = "frontend/a.tsx"
+        github = self.started(1, 2, files={sha(1): [path], sha(2): [path]})
+        self.assertEqual(self.members(github), [1, 2])
 
     def test_prs_that_must_go_alone(self):
         alone = {

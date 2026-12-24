@@ -385,8 +385,9 @@ behavior still require platform testing.
 authentication redirects, CSRF injection, modal containers and response events.
 `base_public.html` supplies a distinct public/authentication shell. Inline Alpine
 code matters as much as files in `src/static/js/`. `package.json` pins React,
-React DOM, RNW and esbuild alongside Tailwind. `npm run build:ui` emits committed,
-self-hosted assets under `src/static/ui`; `npm run check:ui` checks reproducibility.
+React DOM, RNW and esbuild alongside Tailwind. `npm run build:ui` emits self-hosted
+assets under `src/static/ui`, which Git ignores; `npm run check:ui` says whether the
+local build matches the source.
 The tiny page loader fetches the shared React runtime when an island appears. The
 header search form is an island on every signed-in page, so the runtime (about 97 KB
 gzipped plus 5 KB of CSS) loads on each of them. This is deliberate: the application
