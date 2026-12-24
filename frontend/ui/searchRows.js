@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
+import { personCardModel } from './cardModels';
 
 // Search rows load more the way Home rows do: ask the server for the row's next page and
 // append it. Web and native share this, so a row pages the same way on both.
 
 // The next page's request for one row. Your library pages by offset, a provider by page number.
-export function searchRowParams(row, { query = '', mediaType = '' } = {}) {
-  const params = { q: query, media_type: mediaType, row: String(row.rowId) };
+// `filters` is the page's filter query (`searchFilterParams`), so every page of a row is filtered alike.
+export function searchRowParams(row, { query = '', mediaType = '', filters = {} } = {}) {
+  const params = { ...filters, q: query, media_type: mediaType, row: String(row.rowId) };
   if (String(row.rowId).startsWith('online:')) {
     params.page = String((row.page || 1) + 1);
   } else {
@@ -26,15 +28,21 @@ export function mergeSearchRowPage(row, page) {
     ...row,
     items: [...(row.items || []), ...fresh],
     loadedCount: (row.items || []).length + fresh.length,
-    total: page.total ?? row.total,
+    total: page.last ? (row.items || []).length + fresh.length : (page.total ?? row.total),
     page: page.page ?? row.page,
   };
 }
 
 // The first page of one provider's row. The page asks for each provider on its own, so a
 // fast one shows its row without waiting for a slow one.
-export function onlineRowParams(source, { query = '', mediaType = '' } = {}) {
-  return { q: query, media_type: mediaType, row: source.rowId, page: '1' };
+export function onlineRowParams(source, { query = '', mediaType = '', filters = {} } = {}) {
+  return { ...filters, q: query, media_type: mediaType, row: source.rowId, page: '1' };
+}
+
+// People arrive as names and pictures; the shared person card draws them.
+export function withPersonCards(row) {
+  return { ...row, items: (row.items || []).map(item => (item.person
+    ? { id: item.id, card: { ...personCardModel(item.person), cardKey: item.id } } : item)) };
 }
 
 /**
@@ -59,7 +67,7 @@ export function useStreamedRows({ rows = [], onlineSources = [], loadOnlineRow, 
         .then(() => loadOnlineRow(source))
         .then(result => {
           if (cancelled) return;
-          if (result?.row) setArrived(current => ({ ...current, [source.rowId]: result.row }));
+          if (result?.row) setArrived(current => ({ ...current, [source.rowId]: withPersonCards(result.row) }));
           if (result?.unavailable) setFailed(current => [...current, result.unavailable]);
         })
         .catch(() => { if (!cancelled) setFailed(current => [...current, source.label]); })

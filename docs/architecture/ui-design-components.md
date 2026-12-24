@@ -919,6 +919,8 @@ preview sheets). Added after the export preview shipped with the wrong header an
 - Must: a filter toolbar is one line at every width. Labels shorten or end in an ellipsis; controls never wrap to a second line.
 - Must: no Clear button in the bar. "Clear all filters" is the last row of the Filters menu.
 - Must: its menus open down, under their trigger, and scroll when long (`dropdownPlacement`).
+- Must: a view toolbar above a section heading (a stack of titled rows) draws its controls as chips, `<FilterBar above="heading">`; directly above a list or grid it stays plain text, the default `above="list"`.
+- Must: a view toolbar has at most three controls: Filters, Status and Sort. Anything else goes inside Filters.
 - Default: one control height per bar.
 - Review: accent-filled filter triggers, a view toolbar inside a card, a long label where a short one says the same.
 
@@ -942,6 +944,17 @@ preview sheets). Added after the export preview shipped with the wrong header an
 
 Statistics' toolbar is a view toolbar with a period select as its scope; it is not a
 third archetype.
+
+**C-TOOLBAR.2 What the toolbar sits on.** Plain text controls directly above a heading read
+as a second heading line. There, `FilterBar` takes `above="heading"` and uses the C-SELECT.3
+chip: 32 high, outlined at rest; filled, with an accent outline and a leading check, once it
+narrows the results.
+Sort and its direction share one chip and are never marked as selected, because they always
+have a value. The menus, sheets, options and labels are the same in both styles, so a page
+chooses only the position, never a local chip row. Search uses it above its titled rows.
+A page that has chips shows all three controls, as the media list does: a control whose
+choices apply to only part of the page narrows to that part (a status leaves only your
+library) and is not dropped. The chips stay on one line and long names are shortened.
 
 ## C-ARTWORK — Artwork, scrims and placeholders
 
