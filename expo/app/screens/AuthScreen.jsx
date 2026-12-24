@@ -64,14 +64,6 @@ const authPalette = {
   focusStyle: {},
 };
 
-const buttonPalette = {
-  primary: { background: palette.accentStrong, pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: palette.surfaceStrong, pressed: palette.surfaceMuted, hovered: palette.surfaceMuted, text: palette.text, border: palette.border },
-  'danger-solid': { background: palette.danger, pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-  'danger-deep': { background: '#b91c1c', pressed: '#991b1b', hovered: '#991b1b', text: '#ffffff', border: 'transparent' },
-  focusStyle: {},
-};
-
 const views = [
   { key: 'login', label: 'Sign In' },
   { key: 'signup', label: 'Create Account' },
@@ -119,7 +111,7 @@ function GuardChip({ label, active, onPress }) {
 }
 
 export default function AuthScreen({ onBack, entranceOnly = false, embedded = false }) {
-  const { settingsPalette, buttonPalette: settingsButtons } = useSettingsPalettes();
+  const { settingsPalette } = useSettingsPalettes();
   const initialAuthState = getAuthState();
   const [view, setView] = useState(embedded ? 'account' : 'login');
   const [authStep, setAuthStep] = useState(isBrowserAuth ? 'credentials' : 'server');
@@ -698,7 +690,6 @@ export default function AuthScreen({ onBack, entranceOnly = false, embedded = fa
     heading={false}
     notice={null}
     palette={authPalette}
-    buttonPalette={buttonPalette}
     entrance={{
       authStep,
       firstRun: authConfig.firstRun,
@@ -778,7 +769,7 @@ export default function AuthScreen({ onBack, entranceOnly = false, embedded = fa
           {lastSuperuser && !embedded ? <AuthNotice tone="warning" palette={authPalette}>You are the only active superuser. Promote another account before deleting this one.</AuthNotice> : null}
           {deleteSuccess ? <AuthNotice tone="success" palette={authPalette}>{deleteSuccess}</AuthNotice> : null}
         </>}
-        actions={embedded ? null : <Button label="Sign out" tone="surface" onPress={handleSignOut} palette={buttonPalette} />}
+        actions={embedded ? null : <Button label="Sign out" tone="surface" onPress={handleSignOut} />}
         profile={{
           username, error: profileError, success: profileSuccess, busy: profileBusy,
           disabled: demoAccount, onChangeUsername: setUsername, onSave: saveProfile,
@@ -841,7 +832,7 @@ export default function AuthScreen({ onBack, entranceOnly = false, embedded = fa
           },
           error: deleteError, busy: deleteBusy, onDelete: deleteAccount,
         }}
-        palette={embedded ? { ...settingsPalette, pageCards: true } : authPalette} buttonPalette={embedded ? settingsButtons : buttonPalette} />}
+        palette={embedded ? { ...settingsPalette, pageCards: true } : authPalette} />}
     </View> : null}
   </Container>;
 }

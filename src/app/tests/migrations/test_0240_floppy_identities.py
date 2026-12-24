@@ -6,12 +6,13 @@ from unittest.mock import patch
 
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
-from django.test import TransactionTestCase
+from django.test import TransactionTestCase, tag
 
 from app.tests.migrations import roll_back
 from app.models import Item
 
 
+@tag("migration_replay")
 @skipIf(os.environ.get("FLOPPY_TEST_FAST_DB") == "1", "Requires migration replay")
 class IdentityUpgradeTests(TransactionTestCase):
     def test_restart_keeps_writes_during_upgrade_and_previously_published_uuids(self):

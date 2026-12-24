@@ -36,7 +36,7 @@ function mapExcluded(payload, serverUrl) {
 }
 
 function NotificationsForm({ transport, settings, exclusions }) {
-  const { settingsPalette, buttonPalette } = useSettingsPalettes();
+  const { settingsPalette } = useSettingsPalettes();
   const mapped = notificationsToForm(settings);
   const [values, setValues] = useState({
     notificationUrls: '', playbackWebhookUrl: '', playbackWebhookSecret: '',
@@ -183,7 +183,7 @@ function NotificationsForm({ transport, settings, exclusions }) {
       busyId, error: excludedError, success: excludedSuccess,
       onSearchChange: search, onExclude: exclude, onInclude: include,
     }}
-    palette={{ ...settingsPalette, pageCards: true }} buttonPalette={buttonPalette} />;
+    palette={{ ...settingsPalette, pageCards: true }} />;
 }
 
 export default function NotificationsSettingsSlot() {

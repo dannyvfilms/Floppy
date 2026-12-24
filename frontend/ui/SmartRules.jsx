@@ -4,22 +4,12 @@ import { Badge } from './Badge';
 import { Button } from './Button';
 import { Title } from './Title';
 import { FormError, FormSelect, FormTextField } from './MediaCardFormControls';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  accent: '#6366f1',
-  accentStrong: '#4f46e5',
-  accentText: '#ffffff',
-  danger: '#ef4444',
-  success: '#10b981',
-  link: '#818cf8',
-};
+const DEFAULT_PALETTE = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted', 'accent',
+  'accentStrong', 'accentText', 'danger', 'success', 'link',
+]);
 
 const DEFAULT_LABELS = {
   title: 'Smart Rules',
@@ -535,12 +525,12 @@ export function SmartRuleBuilder({
       </View>
       <View style={styles.builderActions}>
         <Button label={showAllGroups ? copy.hideFilters : copy.showFilters} tone="surface"
-          onPress={() => setShowAllGroups(current => !current)} palette={colors} />
-        <Button label={copy.clearAll} tone="surface" onPress={clear} palette={colors} />
+          onPress={() => setShowAllGroups(current => !current)} />
+        <Button label={copy.clearAll} tone="surface" onPress={clear} />
         {editMode ? <Button label={saveState === 'saving' ? copy.saving : copy.saveRules}
           tone="primary" busy={busy || saveState === 'saving'} disabled={busy || saveState === 'saving'}
-          onPress={save} palette={colors} /> : null}
-        {editMode && onCancel ? <Button label={copy.cancel} tone="surface" onPress={onCancel} palette={colors} /> : null}
+          onPress={save} /> : null}
+        {editMode && onCancel ? <Button label={copy.cancel} tone="surface" onPress={onCancel} /> : null}
       </View>
     </View>
 

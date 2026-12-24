@@ -4,17 +4,11 @@ import { Button } from './Button';
 import { DropdownHeading, DropdownItem, DropdownMenu, DropdownSeparator } from './DropdownMenu';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
+import { themePalette } from './themePalette';
 
-const FALLBACK_PALETTE = {
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  surfaceMuted: '#52525b',
-  border: '#52525b',
-  text: '#f4f4f5',
-  textSecondary: '#d4d4d8',
-  textMuted: '#a1a1aa',
-  overlay: 'rgba(0, 0, 0, 0.55)',
-};
+const FALLBACK_PALETTE = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted', 'overlay',
+]);
 
 /**
  * A square icon button and its menu, on the app's standard dropdown (`DropdownMenu`, the same popover the
@@ -39,8 +33,7 @@ export function SettingsMenu({ label = 'View settings', items, palette, closeLab
 
   return <View testID={testID}>
     <View ref={trigger} collapsable={false}>
-      <Button tone="surface" iconOnly accessibilityLabel={label} expanded={open} onPress={show}
-        palette={{ ...colors, radius: 6 }}>
+      <Button tone="surface" iconOnly accessibilityLabel={label} expanded={open} onPress={show}>
         <Icon spec={icon} size={20} color={colors.textSecondary} />
       </Button>
     </View>

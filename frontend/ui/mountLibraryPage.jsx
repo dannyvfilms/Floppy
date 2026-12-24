@@ -2,21 +2,12 @@ import React from 'react';
 import { mountRoot } from '../settings/root';
 import { LibraryPageView } from '../pages/LibraryPageView';
 import { PageSlot, collectPageSlots } from './PageSlot.web';
+import { themePalette } from './themePalette';
 
-const palette = {
-  background: 'var(--color-page-bg)',
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  border: 'var(--color-surface-border)',
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  accent: 'var(--color-accent)',
-  accentStrong: 'var(--color-accent)',
-  accentText: 'var(--color-accent-contrast)',
-  danger: 'var(--color-error-text)',
-};
+const palette = themePalette([
+  'background', 'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted',
+  'accent', 'accentText', 'danger', 'accentStrong:accent',
+]);
 
 // The release library keeps its server heading, Alpine filter toolbar and htmx
 // table/grid as the platform implementation. The shared view owns their order

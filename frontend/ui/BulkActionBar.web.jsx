@@ -3,20 +3,14 @@ import { Button } from './Button';
 import { ActionMenu } from './controls/Menu';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
+import { themePalette } from './themePalette';
 
 // The universal menu takes concrete theme values. These are the same semantic
 // tokens the legacy `.ui-menu` rules read, so it follows the active theme.
-const menuPalette = {
-  surface: 'var(--color-surface)',
-  surfaceStrong: 'var(--color-surface-strong)',
-  surfaceMuted: 'var(--color-surface-muted)',
-  border: 'var(--color-surface-border)',
-  text: 'var(--color-text)',
-  textSecondary: 'var(--color-text-secondary)',
-  textMuted: 'var(--color-text-muted)',
-  accent: 'var(--color-accent)',
-  overlay: 'rgba(0, 0, 0, 0.55)',
-};
+const menuPalette = themePalette([
+  'surface', 'surfaceStrong', 'surfaceMuted', 'border', 'text', 'textSecondary', 'textMuted', 'accent',
+  'overlay',
+]);
 
 const Glyph = ({ children }) => <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
   strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{children}</svg>;

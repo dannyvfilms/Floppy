@@ -168,7 +168,7 @@ export function listItemsFromPayload(payload, offset = 0) {
       rank: entry.rank == null ? offset + index + 1 : Number(entry.rank) || offset + index + 1,
       cardShape: ['music', 'podcast'].includes(mediaType)
         ? 'square'
-        : ['game', 'video'].includes(mediaType) ? 'landscape' : 'poster',
+        : mediaType === 'video' ? 'landscape' : 'poster',
       image: { src: item.image || null, fallback: '', source: 'primary' },
       identity: {
         mediaType,

@@ -3,19 +3,14 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
+import { themePalette } from './themePalette';
 
-const DEFAULT_PALETTE = {
-  surface: '#27272a',
-  surfaceStrong: '#3f3f46',
-  border: '#3f3f46',
-  text: '#fafafa',
-  textMuted: '#a1a1aa',
-  warning: '#f59e0b',
-  danger: '#ef4444',
-  success: '#10b981',
+const DEFAULT_PALETTE = themePalette([
+  'surface', 'surfaceStrong', 'border', 'text', 'textMuted', 'warning', 'danger', 'success',
+], {
   radius: 8,
   radiusSmall: 6,
-};
+});
 
 const DEFAULT_LABELS = {
   loading: 'Refreshing in the background...',
@@ -34,19 +29,6 @@ const TONES = {
   error: 'danger',
   complete: 'success',
 };
-
-function buttonPalette(colors) {
-  return {
-    surface: {
-      background: colors.surfaceStrong,
-      pressed: colors.surface,
-      hovered: colors.surface,
-      text: colors.text,
-      border: colors.border,
-    },
-    focusStyle: {},
-  };
-}
 
 /** Shared cache/refresh notice for loading, stale, error and completed
  * refreshes. The browser pollers and lifecycle stay in the existing adapters;
@@ -88,8 +70,7 @@ export function RefreshNotice({
       <Text style={[styles.message, { color: textColor }]}>{message || copy[state] || copy.loading}</Text>
       {note ? <Text style={[styles.note, { color: colors.textMuted }]}>{note}</Text> : null}
     </View>
-    {onRetry ? <Button label={copy.retry} size="sm" tone="surface"
-      palette={buttonPalette(colors)} onPress={onRetry} /> : null}
+    {onRetry ? <Button label={copy.retry} size="sm" tone="surface" onPress={onRetry} /> : null}
     {onDismiss ? <Pressable accessibilityRole="button" accessibilityLabel={copy.dismiss}
       onPress={onDismiss} style={styles.dismiss}>
       <Icon spec={actionIcons.x} size={16} color={textColor} />
