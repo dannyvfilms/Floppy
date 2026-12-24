@@ -46,8 +46,9 @@ can be up to date and testing at once. A PR that is already up to date and
 running or green never blocks the others. Free slots are filled in this order:
 
 1. PRs already green on an older `latest`, earliest green first. A PR approved
-   more than two hours ago counts as ready from its approval time, so it can't
-   starve.
+   more than two hours ago ranks by its approval time instead, green or not, so
+   it can't starve. Its check times would not do: every retest moves them
+   forward, which would send an overtaken PR to the back each time.
 2. Other approved PRs, oldest approval first.
 3. PRs whose required check failed before `latest` moved get one refresh per new
    `latest`.

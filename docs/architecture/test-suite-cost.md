@@ -47,7 +47,16 @@ rolls back once per class and target, and on SQLite restores a copy afterwards
 instead of replaying every migration. The seven modules that do this fell from
 1,581 to 529 seconds on one machine, with the same schema at each stop. Use it
 for any new one: `MigrationExecutor(connection).migrate(older)` alone costs
-minutes in CI.
+minutes in CI. Tag the class `migration_replay`.
+
+**Tests tagged `migration_replay` run in their own job,** `Migration replays`, not
+in the shards. They read migrations, models and the rollback helper, and cost
+about 24 runner minutes on SQLite and PostgreSQL together, so a pull request
+runs them only when it changes what an upgrade does: the same rule as the
+upgrade replay (`docs_scope`). `test (3.12)` accepts them as skipped only when
+that rule said so. The publish gate always runs them, even when it reuses the
+shards, so a break the rule missed stops the image, not the merge.
+`scripts/tests/test_reuse_pr_workflow.py` fails if a rollback test lacks the tag.
 
 **Accounting.** With `FLOPPY_TEST_ACCOUNTING_DIR` set, the runner writes:
 
