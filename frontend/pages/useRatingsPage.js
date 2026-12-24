@@ -16,6 +16,12 @@ export const agreementSides = [
   { key: 'critics', label: 'Critics' },
 ];
 
+// Whose curves Agreement draws. Averages always stay on titles both sides rated.
+export const agreementTitles = [
+  { key: 'rated', label: 'Rated only' },
+  { key: 'finished', label: 'All finished' },
+];
+
 const statuses = [
   { value: 'Completed', label: 'Completed' },
   { value: 'In progress', label: 'In Progress' },
@@ -38,7 +44,7 @@ const words = value => (value || '').split(',').filter(Boolean);
 const known = (options, value) => options.some(option => option.value === value);
 
 /** The page's state as a query string's values, so a filtered view can be linked and restored. */
-export function ratingsRoute({ tab, scope, filters, against }) {
+export function ratingsRoute({ tab, scope, filters, against, titles }) {
   const query = {};
   if (tab !== 'rate') query.tab = tab;
   if (scope.startDate || scope.endDate) {
@@ -49,6 +55,7 @@ export function ratingsRoute({ tab, scope, filters, against }) {
   if (scope.tvLevel !== 'tv') query.tv = scope.tvLevel;
   if (tab === 'agreement') {
     if (against !== 'audience') query.against = against;
+    if (titles === 'finished') query.titles = titles;
     return query;
   }
   const own = filters[tab];
@@ -73,6 +80,7 @@ export function stateFromRoute(route = {}) {
     },
     filters: defaults,
     against: route.against === 'critics' ? 'critics' : 'audience',
+    titles: route.titles === 'finished' ? 'finished' : 'rated',
   };
   if (tab === 'agreement') return state;
   const base = defaults[tab];
@@ -129,6 +137,7 @@ export function useRatingsPage({ request, initial }) {
   const [scope, setScope] = useState(first.scope);
   const [filters, setFilters] = useState(first.filters);
   const [against, setAgainst] = useState(first.against);
+  const [titles, setTitles] = useState(first.titles);
   const [searchText, setSearchText] = useState('');
   const [search, setSearch] = useState('');
   const [coverage, setCoverage] = useState(null);
@@ -180,10 +189,10 @@ export function useRatingsPage({ request, initial }) {
     if (tab !== 'agreement') return;
     const mine = ++tokens.current.agreement;
     setAgreement(current => ({ ...current, status: current.data ? 'refreshing' : 'loading' }));
-    request('/api/v1/ratings/agreement/', { query: { ...JSON.parse(scoped), against } })
+    request('/api/v1/ratings/agreement/', { query: { ...JSON.parse(scoped), against, titles } })
       .then(data => { if (mine === tokens.current.agreement) setAgreement({ status: 'ready', data }); })
       .catch(() => { if (mine === tokens.current.agreement) setAgreement({ status: 'error', data: null }); });
-  }, [request, tab, scoped, against, reload]);
+  }, [request, tab, scoped, against, titles, reload]);
 
   const loadMore = useCallback(() => {
     if (loadingMore || !list.hasMore || !queryKey) return;
@@ -301,9 +310,9 @@ export function useRatingsPage({ request, initial }) {
     searchText, setSearchText,
     scale, coverage: coverage?.coverage || null, coverageFailed: Boolean(coverage?.failed && !coverage.coverage),
     list, loadMore, loadingMore, moreError,
-    agreement, against, setAgainst,
+    agreement, against, setAgainst, titles, setTitles,
     session, startSession, rateOne, endSession,
-    route: ratingsRoute({ tab, scope, filters, against }),
+    route: ratingsRoute({ tab, scope, filters, against, titles }),
     refresh: () => setReload(value => value + 1),
   };
 }
