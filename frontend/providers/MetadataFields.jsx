@@ -23,7 +23,7 @@ export function Disclosure({ label, open, onPress, colors, style, textStyle }) {
   </Pressable>;
 }
 
-export function MetadataFieldPreferences({ colors, buttons, load, save }) {
+export function MetadataFieldPreferences({ colors, load, save }) {
   const [open, setOpen] = useState(false);
   const [preferences, setPreferences] = useState(null);
   const [target, setTarget] = useState('default');
@@ -78,13 +78,13 @@ export function MetadataFieldPreferences({ colors, buttons, load, save }) {
         <SelectField id="metadata-order-field" label="Provider order for" value={target}
           options={[{ value: 'default', label: 'Default order' }, ...FIELD_OPTIONS]} palette={colors}
           onChange={event => { setTarget(event.target.value); setError(''); setNotice(''); }} />
-        <ProviderSettingsFormView key={`${target}/${order.join('/')}`} form={orderForm} palette={colors} buttonPalette={buttons}
+        <ProviderSettingsFormView key={`${target}/${order.join('/')}`} form={orderForm} palette={colors}
           onSubmitError={cause => setError(cause.message)} onSubmit={async ({ values }) => {
             const ordered = RANKS.map((_, index) => values[index]).filter(Boolean);
             if (new Set(ordered).size !== ordered.length) throw new Error('Choose each provider only once.');
             await apply(target === 'default' ? { default_order: ordered } : { field_orders: { [target]: ordered } });
           }} />
-        <ProviderSettingsFormView form={ratingsForm} palette={colors} buttonPalette={buttons}
+        <ProviderSettingsFormView form={ratingsForm} palette={colors}
           onSubmitError={cause => setError(cause.message)} onSubmit={async ({ values }) => {
             const visibility = Object.fromEntries(RATING_PROVIDERS.filter(name =>
               Boolean(values[name]) !== (preferences.rating_visibility?.[name] !== false)
@@ -105,7 +105,7 @@ function originLabel(selection, key, kind) {
   return [origin, selection.language, source].filter(Boolean).join(' · ');
 }
 
-function FieldOverride({ field, selection, archived, colors, buttons, onSave }) {
+function FieldOverride({ field, selection, archived, colors, onSave }) {
   const [value, setValue] = useState(selection?.value == null ? '' : String(selection.value));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -123,16 +123,16 @@ function FieldOverride({ field, selection, archived, colors, buttons, onSave }) 
     <Text style={{ color: colors.textSecondary }}>Save an empty value to leave this field blank.</Text>
     </> : null}
     <View style={styles.actions}>
-      {!archived ? <Button label="Save override" disabled={busy} onPress={() => submit(false)} palette={buttons} /> : null}
+      {!archived ? <Button label="Save override" disabled={busy} onPress={() => submit(false)} size="base" /> : null}
       {selection?.origin === 'manual' ? <Button label={archived ? 'Clear override' : 'Use provider value'} tone="surface"
-        disabled={busy} onPress={() => submit(true)} palette={buttons} /> : null}
+        disabled={busy} onPress={() => submit(true)} size="base" /> : null}
     </View>
     {error ? <Text role="alert" style={{ color: colors.danger }}>{error}</Text> : null}
     {notice ? <Text accessibilityLiveRegion="polite" style={{ color: colors.text }}>{notice}</Text> : null}
   </View>;
 }
 
-export function MetadataFieldDetails({ model, colors, buttons, onSave, variant = 'native' }) {
+export function MetadataFieldDetails({ model, colors, onSave, variant = 'native' }) {
   const [open, setOpen] = useState(false);
   const [requestedField, setField] = useState('title');
   const fields = model.field_selection || {};
@@ -176,7 +176,7 @@ export function MetadataFieldDetails({ model, colors, buttons, onSave, variant =
         <GroupedSelectRow label="Field to edit" value={field} options={editableFields} filter popover
           palette={colors} onChange={event => setField(event.target.value)} />
         <FieldOverride key={`${field}:${fields[field]?.origin}:${fields[field]?.value}`}
-          field={field} selection={fields[field]} archived={archived} colors={colors} buttons={buttons} onSave={onSave} />
+          field={field} selection={fields[field]} archived={archived} colors={colors} onSave={onSave} />
       </> : null}
     </DisclosureRow>
   </RowGroup>;

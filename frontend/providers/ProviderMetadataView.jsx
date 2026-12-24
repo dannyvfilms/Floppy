@@ -37,12 +37,6 @@ const DEFAULT_PALETTE = {
   radius: 18,
 };
 
-const DEFAULT_BUTTON_PALETTE = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-};
-
 function chipPalette(colors, tone) {
   if (tone === 'success') {
     return { ...colors, badgeBorder: colors.success, badgeBackground: 'rgba(16, 185, 129, 0.15)', badgeText: toneText(colors, 'success') };
@@ -59,7 +53,6 @@ function chipPalette(colors, tone) {
 function SourceSettings({
   source,
   colors,
-  buttons,
   t,
   renderIcon,
   onSaveSource,
@@ -77,7 +70,7 @@ function SourceSettings({
       after={<MediaIcon type={source.key} palette={colors} renderIcon={renderIcon} />}>
       <Button label={t(open ? 'Close' : 'Configure')} tone="surface" size="sm"
         accessibilityLabel={`${t(open ? 'Close' : 'Configure')} ${source.title}`}
-        onPress={() => setOpen(current => !current)} palette={buttons} />
+        onPress={() => setOpen(current => !current)} />
     </GroupedRow>
 
     {open ? <View nativeID={detailsId} style={styles.details}>
@@ -103,7 +96,7 @@ function SourceSettings({
             source: value,
             ...(source.animeMode !== null ? { animeMode } : {}),
             action: source.action,
-          })} palette={buttons} /> : null}
+          })} size="base" /> : null}
       </> : <>
         <Text style={[styles.copy, { color: colors.textSecondary }]}>
           {t('Default for new titles')}: {source.currentLabel}
@@ -144,8 +137,7 @@ function SourceSettings({
       {source.moveAction ? <Button
         label={t(source.key === 'tv' ? 'Move existing shows' : 'Convert existing anime')}
         tone="surface"
-        onPress={() => onMove?.({ key: source.key, action: source.moveAction })}
-        palette={buttons} /> : null}
+        onPress={() => onMove?.({ key: source.key, action: source.moveAction })} size="base" /> : null}
     </View> : null}
   </View>;
 }
@@ -170,7 +162,6 @@ export function ProviderMetadataView({
   model = {},
   labels,
   palette = {},
-  buttonPalette = {},
   renderIcon,
   onSaveProxy,
   onSaveSource,
@@ -186,7 +177,6 @@ export function ProviderMetadataView({
   if (!metadata) return null;
 
   const colors = { ...DEFAULT_PALETTE, ...(palette || {}), isLight: light };
-  const buttons = { ...DEFAULT_BUTTON_PALETTE, ...(buttonPalette || {}) };
   const text = { ...(model.labels || {}), ...(labels || {}) };
   const t = key => text[key] ?? key;
   const status = metadata.status || {};
@@ -219,20 +209,20 @@ export function ProviderMetadataView({
             placeholder="socks5://user:pass@host:port" autoComplete="off" autoCapitalize="none"
             value={proxyUrl} onChangeText={setProxyUrl} palette={colors} />
         </RowGroup>
-        <Button label={t('Save')} width="full" onPress={() => onSaveProxy?.(proxyUrl)} palette={buttons} />
+        <Button label={t('Save')} width="full" onPress={() => onSaveProxy?.(proxyUrl)} size="base" />
       </> : <RowGroup title={t('Provider settings')} palette={colors}>
         <GroupedRow label={t('No additional settings')} palette={colors} />
       </RowGroup>}</View>
     </View>
 
     {metadata.fieldPreferencesUrl && onLoadFieldPreferences && onSaveFieldPreferences ? <MetadataFieldPreferences
-      colors={colors} buttons={buttons} load={onLoadFieldPreferences} save={onSaveFieldPreferences} /> : null}
+      colors={colors} load={onLoadFieldPreferences} save={onSaveFieldPreferences} /> : null}
 
     {sources.length > 0 ? <View style={styles.librarySection}>
       <RowGroup title={t('Library sources')} palette={colors}
         intro={t('Choose where new titles come from. Existing titles keep their original provider.')}>
         {sources.map(source => <SourceSettings key={source.key} source={source}
-          colors={colors} buttons={buttons} t={t} renderIcon={renderIcon}
+          colors={colors} t={t} renderIcon={renderIcon}
           onSaveSource={onSaveSource} onMove={onMove} onOpenLink={openLink} />)}
       </RowGroup>
     </View> : null}

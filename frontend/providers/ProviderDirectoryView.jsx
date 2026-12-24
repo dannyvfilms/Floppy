@@ -35,12 +35,6 @@ const DEFAULT_PALETTE = {
   radius: 6,
 };
 
-const DEFAULT_BUTTON_PALETTE = {
-  primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
-  surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
-};
-
 const DEFAULT_LABELS = {
   setup: 'Run guided setup',
   capabilities: 'Capabilities',
@@ -101,7 +95,6 @@ export function ProviderDirectoryView({
   t,
   labels,
   palette = {},
-  buttonPalette = {},
   initialFilters,
   filters: controlledFilters,
   skipInitialLoad,
@@ -115,7 +108,6 @@ export function ProviderDirectoryView({
   onRetry,
 }) {
   const colors = { ...DEFAULT_PALETTE, ...palette };
-  const buttons = { ...DEFAULT_BUTTON_PALETTE, ...buttonPalette };
   const copy = resolveLabels(DEFAULT_LABELS, model, labels, t);
   // A filter sits beside the search box and takes the same outline.
   const filterColors = { ...colors, fieldBorder: colors.border };
@@ -282,7 +274,7 @@ export function ProviderDirectoryView({
 
     {error ? <View accessibilityRole="alert" style={[styles.alert, { borderColor: colors.danger }]}>
       <Text style={[styles.copyText, { color: colors.textSecondary }]}>{copy.loadError}</Text>
-      <Button label={copy.retry} tone="surface" onPress={retryLoad} palette={buttons} />
+      <Button label={copy.retry} tone="surface" onPress={retryLoad} size="base" />
     </View> : null}
     {pinError ? <Text accessibilityRole="alert" style={[styles.copyText, { color: colors.danger }]}>
       {copy.pinError}

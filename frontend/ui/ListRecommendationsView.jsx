@@ -77,7 +77,7 @@ export function ListRecommendations({
             <Text style={[styles.subtitle, { color: colors.textMuted }]}>{listName}</Text>
             <Text style={[styles.subtitle, { color: colors.textMuted }]}>{copy.subtitle}</Text>
           </View>
-          <Button label={copy.close} tone="surface" onPress={onClose} palette={colors} />
+          <Button label={copy.close} tone="surface" onPress={onClose} />
         </View>
         <ScrollView contentContainerStyle={styles.body}>
           {!canEdit ? <FormError message={copy.permission} palette={colors} /> : null}
@@ -100,9 +100,9 @@ export function ListRecommendations({
                 <MediaCard model={rec.media} width={112} palette={colors} onOpen={() => onView?.(rec)} />
               </View>
               <View style={styles.cardActions}>
-                <Button label={copy.approve} tone="primary" onPress={() => onApprove?.(rec)} palette={colors} />
-                <Button label={copy.deny} tone="danger-solid" onPress={() => onDeny?.(rec)} palette={colors} />
-                <Button label={copy.view} tone="surface" onPress={() => onView?.(rec)} palette={colors} />
+                <Button label={copy.approve} tone="primary" onPress={() => onApprove?.(rec)} />
+                <Button label={copy.deny} tone="danger-solid" onPress={() => onDeny?.(rec)} />
+                <Button label={copy.view} tone="surface" onPress={() => onView?.(rec)} />
               </View>
             </View>
             {rec.note ? <View style={[styles.note, { backgroundColor: colors.surfaceStrong }]}>

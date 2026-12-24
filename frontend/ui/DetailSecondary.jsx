@@ -133,7 +133,7 @@ export function RelatedMediaRow({ initial, palette, onAction }) {
     {open ? <Dialog open title="Related Media" palette={palette} onClose={busy ? undefined : () => setOpen(false)}>
       <RowGroup title="Linked to this media" palette={palette}>
         {rows.length ? rows.map(row => <GroupedRow key={row.id} label={label(row)} palette={palette}
-          accessory={<Button label="Remove" tone="surface" disabled={busy} palette={palette} onPress={() => change('remove', row)} />} />)
+          accessory={<Button label="Remove" tone="surface" disabled={busy} onPress={() => change('remove', row)} />} />)
           : <GroupedRow label="No related media" palette={palette} />}
       </RowGroup>
       <TextField label="Search titles or people" value={query} maxLength={120} palette={palette}
@@ -143,7 +143,7 @@ export function RelatedMediaRow({ initial, palette, onAction }) {
       {results.length ? <RowGroup title="Search results" palette={palette}>
         {results.map(row => <GroupedRow key={`${row.target_type}:${row.target_item?.source || row.target_person?.source}:${row.target_item?.media_id || row.target_person?.source_person_id}`}
           label={label(row)} detail={row.target_type === 'person' ? 'Person' : row.target_item?.media_type}
-          palette={palette} accessory={<Button label="Add" tone="surface" disabled={busy} palette={palette} onPress={() => change('add', row)} />} />)}
+          palette={palette} accessory={<Button label="Add" tone="surface" disabled={busy} onPress={() => change('add', row)} />} />)}
       </RowGroup> : null}
       {error ? <Text accessibilityRole="alert" style={{ color: palette.danger }}>{error}</Text> : null}
     </Dialog> : null}
@@ -292,7 +292,7 @@ export function DetailTrackingHistory({ entries = [], count = entries.length + 1
         .filter(([line]) => line).map(([line, icon]) => <GroupedRow key={line} icon={icon} label={line} palette={palette} />)}
       {entry.notes ? <View key="notes" style={styles.historyNotes}><MarkdownPreview markdown={entry.notes} palette={palette} /></View> : null}
     </RowGroup>) : null}
-    {expanded && hasMore && onOpenHistory ? <Button label="View all history" tone="surface" palette={palette} onPress={onOpenHistory} /> : null}
+    {expanded && hasMore && onOpenHistory ? <Button label="View all history" tone="surface" onPress={onOpenHistory} /> : null}
   </View>;
 }
 

@@ -37,18 +37,6 @@ function readPalette() {
     danger: color('--color-danger', '#ef4444'),
     radius: 8,
     radiusSmall: 6,
-    button: {
-      radius: 6,
-      primary: { background: accent, pressed: accent, hovered: accent, text: '#ffffff', border: 'transparent' },
-      surface: {
-        background: color('--color-surface-strong', '#3f3f46'),
-        pressed: color('--color-surface-muted', '#52525b'),
-        hovered: color('--color-surface-muted', '#52525b'),
-        text: color('--color-text', '#fafafa'),
-        border: color('--color-surface-border', '#3f3f46'),
-      },
-      focusStyle: {},
-    },
   };
 }
 

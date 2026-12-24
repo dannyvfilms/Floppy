@@ -162,7 +162,7 @@ export default function HomeScreen({ navigate }) {
           onOpen={() => openCard(card)} onOpenLink={() => openCard(card)} />}
         onAdded={() => setRefreshSignal(n => n + 1)} /> : <View style={[styles.signedOut, { borderColor: palette.border }]}>
         <Text style={[styles.signedOutText, { color: palette.textSecondary }]}>Sign in to your Floppy server to see Home.</Text>
-        <Button label="Connect server" tone="surface" palette={palette}
+        <Button label="Connect server" tone="surface"
           onPress={() => navigate?.('Auth')} />
       </View>}
       playback={serverMode ? <PlaybackSlot onOpenDetail={card => navigate?.('Detail', { item: playbackDetailItem(card) })} /> : null}
