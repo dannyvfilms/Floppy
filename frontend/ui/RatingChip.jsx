@@ -180,14 +180,14 @@ export function RatingChip({
             </View>
           </Pressable>
           : scale ? <Pressable accessibilityRole="button" accessibilityLabel={text.addRating} onPress={toggle}>
-            <Text style={[styles.cardPrompt, { color: colors.textSecondary, fontSize: colors.fontSize }]}>{text.prompt}</Text>
+            <Text numberOfLines={1} style={[styles.cardPrompt, { color: colors.text }]}>{text.prompt}</Text>
           </Pressable>
           : <>
-            <Text style={[styles.cardPrompt, { color: colors.textSecondary, fontSize: colors.fontSize }]}>
+            <Text numberOfLines={1} style={[styles.cardPrompt, { color: colors.text }]}>
               {hasDerived ? `${text.derived} ${derived.score} · ${derived.coverage}` : text.prompt}
             </Text>
             <RatingStars scaleMax={scaleMax} value={value} label={text.rate}
-              renderStar={lit => renderStar?.(lit, 16)}
+              renderStar={lit => renderStar?.(lit, 20)}
               onSelect={score => onSelect?.(score)}
               palette={{ ...colors, unlit: colors.cardUnlit || colors.unlit }}
               showLabels={false} />
@@ -280,7 +280,8 @@ const styles = StyleSheet.create({
   coverage: { fontWeight: '500' },
   action: { fontWeight: '500' },
   card: { width: '100%', justifyContent: 'center', gap: 6.4, borderWidth: 1 },
-  cardPrompt: { fontWeight: '500', lineHeight: 21 },
+  // The score cards' two lines: 18 semibold over 12.
+  cardPrompt: { fontSize: 18, fontWeight: '600', lineHeight: 24 },
   cardFavorite: { position: 'absolute', top: 6, right: 6 },
   cardButton: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   cardButtonActive: {},
@@ -288,5 +289,5 @@ const styles = StyleSheet.create({
   compactValue: { fontWeight: '700' },
   stackText: { flexShrink: 1 },
   stackValue: { fontSize: 18, lineHeight: 24, fontWeight: '600' },
-  stackLabel: { fontSize: 13, lineHeight: 18, fontWeight: '500' },
+  stackLabel: { fontSize: 12, lineHeight: 20, fontWeight: '500' },
 });
