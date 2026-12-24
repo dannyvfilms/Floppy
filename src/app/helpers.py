@@ -38,6 +38,7 @@ from app.models import (
     Music,
     Status,
 )
+from app.models.item import stored_bucket
 from users.models import READING_MEDIA_TYPES
 
 MODEL_MAP = {
@@ -444,7 +445,9 @@ def enrich_items_with_user_data(
     # For season enrichment, optionally restrict to a specific library_media_type
     # so anime and TV seasons are tracked independently.
     if media_type == MediaTypes.SEASON.value and library_media_type is not None:
-        q_objects &= Q(item__library_media_type=library_media_type)
+        q_objects &= Q(
+            item__library_media_type=stored_bucket(media_type, library_media_type)
+        )
 
     model = apps.get_model(app_label="app", model_name=media_type)
     media_queryset = None
@@ -1025,18 +1028,18 @@ def get_tv_show_collection_stats(user, tv_item, metadata_episode_count=None):
 def _resolve_show_item_for_season(season_item):
     """Find the parent show's TV Item for a season, tolerating bucket duplicates.
 
-    A show can legitimately have more than one TV-media-type Item (e.g. one in
-    the 'tv' bucket, one in a 'season' bucket) once the fork's unique
-    constraint scopes on library_media_type — see issue #1015. Prefer the row
-    sharing the season's own bucket, then fall back to another matching row
+    A show can have more than one TV-media-type Item: a plain one and one
+    grouped in the anime library — see issue #1015. Prefer the row
+    in the season's own library, then fall back to another matching row
     in the same library and episode order.
     """
     from app.models import Item, MediaTypes
 
     tv_items = Item.objects.in_series(season_item).filter(media_type=MediaTypes.TV.value)
+    bucket = stored_bucket(MediaTypes.TV.value, season_item.library_media_type)
     return (
-        tv_items.filter(library_media_type=season_item.library_media_type).first()
-        or tv_items.exclude(library_media_type=season_item.library_media_type)
+        tv_items.filter(library_media_type=bucket).first()
+        or tv_items.exclude(library_media_type=bucket)
         .order_by("id")
         .first()
     )

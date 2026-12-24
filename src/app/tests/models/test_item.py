@@ -110,7 +110,7 @@ class FetchReleasesBucketTests(TestCase):
             "image": "http://example.com/bb.jpg",
         }
         first = Item.objects.create(library_media_type=MediaTypes.TV.value, **identity)
-        Item.objects.create(library_media_type=MediaTypes.SEASON.value, **identity)
+        Item.objects.create(library_media_type=MediaTypes.ANIME.value, **identity)
         season = Item.objects.create(
             media_id="1396",
             source=Sources.TMDB.value,

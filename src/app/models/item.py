@@ -7,6 +7,7 @@ from collections import defaultdict
 from django.conf import settings
 from django.db import connection, models, transaction
 from django.db.models import CheckConstraint, Q, UniqueConstraint
+from django.db.models.functions import Coalesce
 from django.utils import translation
 from unidecode import unidecode
 
@@ -34,15 +35,33 @@ SYNC_IDENTITY_FIELDS = frozenset(
 )
 
 
+# A show, its seasons and its episodes each carry their own media type as their
+# library bucket, or "anime" when the show is grouped in the anime library.
+SHOW_MEDIA_TYPES = ("tv", "season", "episode")
+
+
+def stored_bucket(media_type, library_media_type):
+    """Return the library bucket an item of this type is stored under.
+
+    Callers, older clients and older exports also name a season or an episode by
+    its show's "tv" bucket. That is the same library, so it must never become a
+    second copy of the item.
+    """
+    if media_type in SHOW_MEDIA_TYPES and library_media_type != "anime":
+        return media_type
+    return library_media_type or media_type
+
+
 def fill_library_media_type(items):
-    """Give every item without a library bucket its media type, as ``save()`` does.
+    """Give every item the library bucket it is stored under, as ``save()`` does.
 
     The bucket is part of an item's identity, and the database refuses an
     empty one. Bulk writes skip ``save()``, so they call this instead.
     """
     for item in items:
-        if not item.library_media_type:
-            item.library_media_type = item.media_type
+        item.library_media_type = stored_bucket(
+            item.media_type, item.library_media_type
+        )
 
 
 def _catalog_episode(item):
@@ -106,6 +125,14 @@ class ItemQuerySet(models.QuerySet):
         if item.library_media_type == "anime":
             return rows.filter(library_media_type="anime")
         return rows.exclude(library_media_type="anime")
+
+    def get_or_create(self, defaults=None, **kwargs):
+        """Look an item up under the bucket it is stored under."""
+        if "library_media_type" in kwargs:
+            kwargs["library_media_type"] = stored_bucket(
+                kwargs.get("media_type"), kwargs["library_media_type"]
+            )
+        return super().get_or_create(defaults, **kwargs)
 
     @transaction.atomic(savepoint=False)
     def bulk_create(self, objs, *args, **kwargs):
@@ -612,6 +639,21 @@ class Item(CalendarTriggerMixin, models.Model):
                 condition=Q(season_number__isnull=False, episode_number__isnull=True),
                 name="unique_item_with_season",
             ),
+            # The buckets above are normalized by stored_bucket(). This holds
+            # for a write that bypasses it: outside grouped anime, a show, a
+            # season or an episode is stored once.
+            UniqueConstraint(
+                "media_id",
+                "source",
+                "media_type",
+                Coalesce("season_number", -1),
+                Coalesce("episode_number", -1),
+                condition=Q(
+                    media_type__in=SHOW_MEDIA_TYPES, episode_order__isnull=True
+                )
+                & ~Q(library_media_type="anime"),
+                name="unique_item_one_copy_per_show",
+            ),
             # Ensures episodes are unique within a season per library type
             UniqueConstraint(
                 fields=[
@@ -747,8 +789,9 @@ class Item(CalendarTriggerMixin, models.Model):
     @transaction.atomic
     def save(self, *args, **kwargs):
         """Save the item, ensuring JSONField arrays are never None."""
-        if not self.library_media_type:
-            self.library_media_type = self.media_type
+        self.library_media_type = stored_bucket(
+            self.media_type, self.library_media_type
+        )
 
         update_fields = kwargs.get("update_fields")
         if self._state.adding and self.media_type == "episode":

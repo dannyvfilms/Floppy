@@ -56,6 +56,7 @@ from app.models import (
     MoviePlay,
     Sources,
 )
+from app.models.item import stored_bucket
 from app.providers import services, tmdb
 from app.services import metadata_resolution
 from app.services.identity_watches import episode_watch_summary
@@ -1394,7 +1395,9 @@ class MediaTypeListView(drf_views.APIView):
 def _in_library_bucket(item, library_media_type):
     """Whether ``item`` is in the bucket ``filter_media`` would scope to."""
     if library_media_type:
-        return item.library_media_type == library_media_type
+        return item.library_media_type == stored_bucket(
+            item.media_type, library_media_type
+        )
     return item.library_media_type != MediaTypes.ANIME.value
 
 
@@ -2639,7 +2642,9 @@ class MediaSeasonsView(drf_views.APIView):
         season_bucket = request.query_params.get("library_media_type")
         if season_bucket:
             season_items_qs = season_items_qs.filter(
-                library_media_type=season_bucket,
+                library_media_type=stored_bucket(
+                    MediaTypes.SEASON.value, season_bucket
+                ),
             )
         else:
             season_items_qs = season_items_qs.exclude(

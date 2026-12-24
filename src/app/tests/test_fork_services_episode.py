@@ -158,28 +158,22 @@ class UntrackedAnimeEpisodeBucketTests(TestCase):
                     self.assertEqual(season.related_tv.item, anime)
 
     def test_anime_page_never_moves_a_show_tracked_as_tv(self):
-        """Includes shows already filed under "season" by the bug."""
         self._show_item(MediaTypes.ANIME.value)
+        tv = TV(
+            item=self._show_item(MediaTypes.TV.value),
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+        )
+        TV.save_base(tv)
 
-        for bucket in (MediaTypes.TV.value, MediaTypes.SEASON.value):
-            with self.subTest(bucket=bucket):
-                Season.objects.all().delete()
-                TV.objects.all().delete()
-                tv = TV(
-                    item=self._show_item(bucket),
-                    user=self.user,
-                    status=Status.IN_PROGRESS.value,
-                )
-                TV.save_base(tv)
+        season = fork_services_episode.resolve_or_create_season(
+            self.user,
+            "459453",
+            Sources.TVDB.value,
+            1,
+            page_library_media_type=MediaTypes.ANIME.value,
+        )
 
-                season = fork_services_episode.resolve_or_create_season(
-                    self.user,
-                    "459453",
-                    Sources.TVDB.value,
-                    1,
-                    page_library_media_type=MediaTypes.ANIME.value,
-                )
-
-                self.assertEqual(season.related_tv, tv)
-                tv.item.refresh_from_db()
-                self.assertEqual(tv.item.library_media_type, bucket)
+        self.assertEqual(season.related_tv, tv)
+        tv.item.refresh_from_db()
+        self.assertEqual(tv.item.library_media_type, MediaTypes.TV.value)

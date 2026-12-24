@@ -729,7 +729,7 @@ class ArrImporterTests(TestCase):
             title="Severance",
             image="https://example.com/severance.jpg",
         )
-        for bucket in (MediaTypes.TV.value, MediaTypes.EPISODE.value):
+        for bucket in (MediaTypes.ANIME.value, MediaTypes.EPISODE.value):
             Item.objects.create(
                 media_id="95396",
                 source=Sources.TMDB.value,

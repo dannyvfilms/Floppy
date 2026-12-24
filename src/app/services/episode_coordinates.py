@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.models import Episode, MediaTypes, Season
+from app.models.item import stored_bucket
 from app.providers import services
 
 
@@ -113,7 +114,11 @@ def cleanup_episode_history_for_route(
         item__episode_order__isnull=True,
     )
     if library_media_type:
-        seasons = seasons.filter(item__library_media_type=library_media_type)
+        seasons = seasons.filter(
+            item__library_media_type=stored_bucket(
+                MediaTypes.SEASON.value, library_media_type
+            )
+        )
 
     return Episode.objects.filter(
         related_season__in=seasons,

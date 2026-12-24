@@ -18,6 +18,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from app import views
 from app.models import FloppyIdentity, Item
+from app.models.item import SHOW_MEDIA_TYPES
 from app.services import metadata_resolution
 from app.services.floppy_identity import (
     PUBLIC_DETAIL_SOURCES,
@@ -72,6 +73,38 @@ def _redirect_detail(request, identity):
     return response
 
 
+def _one_stored_record(identities):
+    """Open the one stored copy when the other addresses are its merged copies.
+
+    A show, season or episode used to be storable under two library buckets.
+    Merging the pair (0260) leaves the merged copy's address detached, and both
+    addresses name the same catalog record. Genuinely different records, such as
+    a switched provider or an episode order, still get the picker.
+    """
+    live = [identity for identity in identities if identity.item_id]
+    if len(live) != 1 or any(
+        identity.order_key or identity.library_media_type == "anime"
+        for identity in identities
+    ):
+        return identities
+    identity, item = live[0], live[0].item
+    if (
+        item.source,
+        str(item.media_id),
+        item.season_number,
+        item.episode_number,
+        item.episode_order_id,
+    ) != (
+        identity.source,
+        str(identity.media_id),
+        identity.season_number,
+        identity.episode_number,
+        None,
+    ):
+        return identities
+    return live
+
+
 def _legacy_detail(request, renderer, media_type, arguments):
     source = arguments["source"]
     series = arguments["media_id"]
@@ -86,6 +119,8 @@ def _legacy_detail(request, renderer, media_type, arguments):
         if bucket == "anime"
         else [media_type, "tv"]
         if media_type in {"season", "episode"}
+        else [media_type, "season"]
+        if media_type == "tv"
         else [media_type]
     )
     addresses = source_identities(
@@ -120,6 +155,8 @@ def _legacy_detail(request, renderer, media_type, arguments):
         for identity in identities
         if identity and can_view_identity(identity, viewer, public_list=public_list)
     ]
+    if len(visible) > 1 and bucket != "anime" and media_type in SHOW_MEDIA_TYPES:
+        visible = _one_stored_record(visible)
     if len(visible) == 1:
         if request.GET.get("fragment") and visible[0].item_id:
             request.floppy_identity = visible[0]

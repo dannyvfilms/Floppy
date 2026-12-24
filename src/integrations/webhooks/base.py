@@ -14,6 +14,7 @@ from app import fork_services_play_dedupe as play_dedupe
 from app import live_playback
 from app.log_safety import exception_summary
 from app.models import MediaTypes, ProviderMetadataStatus, Sources, Status
+from app.models.item import stored_bucket
 from app.providers import tvmaze
 from app.providers.services import ProviderAPIError
 from app.services.completion import select_preferred_activity_entry
@@ -2396,7 +2397,9 @@ class BaseWebhookProcessor:
             )
             if library_media_type is not None:
                 unplayed_items = unplayed_items.filter(
-                    library_media_type=library_media_type,
+                    library_media_type=stored_bucket(
+                        MediaTypes.EPISODE.value, library_media_type
+                    ),
                 )
 
             unplayed_item = unplayed_items.first()
