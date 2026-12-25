@@ -2,6 +2,7 @@ import React, { createContext, useContext, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { actionIcons } from './actionIcons';
 import { denseItemSize, textRoles } from './textRoles';
+import { infoIconSize } from './infoIconSize';
 import { DropdownItem, DropdownMenu } from './DropdownMenu';
 import { IconButton } from './IconButton';
 import { Icon } from './Icon';
@@ -142,10 +143,11 @@ export function Explanation({ style, moreColor, children, length = typeof childr
 }
 
 // Explanatory text that belongs to a group but sits outside its card.
-export function GroupNote({ children, tone, variant, palette: suppliedPalette }) {
+// `flush` drops the inset for a message that stands on the page instead of under a group.
+export function GroupNote({ children, tone, variant, flush, palette: suppliedPalette }) {
   const palette = groupPalette(suppliedPalette);
   const color = tone === 'danger' ? palette.danger : tone === 'success' ? palette.success : palette.textMuted;
-  const style = [styles.groupNote, groupedVariant(variant) !== 'web' && styles.groupNoteNative, { color }];
+  const style = [styles.groupNote, !flush && groupedVariant(variant) !== 'web' && styles.groupNoteNative, { color }];
   // Messages (tone) are never cut off.
   if (tone) return <Text accessibilityRole={tone === 'danger' ? 'alert' : undefined}
     accessibilityLiveRegion="polite" style={style}>{children}</Text>;
@@ -229,27 +231,34 @@ export function GroupedRow({ lock, icon, iconHint, image, link, tone, after, lab
     style={({ pressed }) => [rowStyle, pressed && { opacity: 0.72 }]}>{content}</Pressable>);
 }
 
-// Separate sibling targets keep the action menu accessible when the title opens an editor.
-export function ManagementRow({ title, detail, primary, actions = [], menuLabel, closeLabel, palette: suppliedPalette }) {
+// The overflow menu beside a row: actions are { label, onPress, destructive }.
+export function RowMenu({ actions, label, closeLabel, palette: suppliedPalette }) {
   const palette = groupPalette(suppliedPalette);
   const trigger = useRef(null);
   const [anchor, setAnchor] = useState(null);
   function showMenu() {
     trigger.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }));
   }
+  return <View ref={trigger} collapsable={false}>
+    <IconButton icon={actionIcons.ellipsis} label={label} size={48} onPress={showMenu}
+      palette={{ ...palette, surface: 'transparent', surfaceHover: palette.surfaceStrong }} />
+    {anchor ? <DropdownMenu open anchor={anchor} palette={palette} onClose={() => setAnchor(null)} closeLabel={closeLabel}>
+      {actions.map(action => <DropdownItem key={action.label} label={action.label}
+        danger={action.destructive} palette={palette} onPress={() => { setAnchor(null); action.onPress(); }} />)}
+    </DropdownMenu> : null}
+  </View>;
+}
+
+// Separate sibling targets keep the action menu accessible when the title opens an editor.
+export function ManagementRow({ title, detail, primary, actions = [], menuLabel, closeLabel, palette: suppliedPalette }) {
+  const palette = groupPalette(suppliedPalette);
   return <View style={styles.groupRow}>
     <Pressable accessibilityRole="button" accessibilityLabel={primary.label} onPress={primary.onPress}
       style={({ pressed }) => [styles.manageBody, { opacity: pressed ? 0.65 : 1 }]}>
       <Text style={[styles.rowLabelText, { color: palette.text }]}>{title}</Text>
       {detail ? <Text style={[styles.manageDetail, { color: palette.textSecondary }]}>{detail}</Text> : null}
     </Pressable>
-    {actions.length ? <View ref={trigger} collapsable={false}>
-      <IconButton icon={actionIcons.ellipsis} label={menuLabel} size={48} palette={palette} onPress={showMenu} />
-      {anchor ? <DropdownMenu open anchor={anchor} palette={palette} onClose={() => setAnchor(null)} closeLabel={closeLabel}>
-        {[primary, ...actions].map(action => <DropdownItem key={action.label} label={action.label}
-          danger={action.destructive} palette={palette} onPress={() => { setAnchor(null); action.onPress(); }} />)}
-      </DropdownMenu> : null}
-    </View> : null}
+    {actions.length ? <RowMenu actions={[primary, ...actions]} label={menuLabel} closeLabel={closeLabel} palette={suppliedPalette} /> : null}
   </View>;
 }
 
@@ -275,7 +284,7 @@ export function ExpandableRow({ icon, image, link, action, label, summary, items
   return <View>
     <GroupedRow icon={icon} image={image} link={link} label={label} palette={palette}
       after={info ? <Pressable accessibilityRole="link" accessibilityLabel={info.label} onPress={info.onPress} hitSlop={10}>
-        <Icon spec={actionIcons.info} size={18} color={palette.textMuted} />
+        <Icon spec={actionIcons.info} size={infoIconSize(textRoles.cardTitle.fontSize)} color={palette.textMuted} />
       </Pressable> : undefined}
       accessibilityLabel={separate ? undefined : toggleLabel}
       expanded={separate ? undefined : expanded} onPress={separate ? undefined : toggle}>
@@ -370,11 +379,11 @@ export function GroupedSwitchRow({ icon, label, help, tone, id, value, onValueCh
 
 // `renderPicker` lets a platform supply its own control (iOS passes the Liquid Glass
 // menu); the shared SelectField is used everywhere else.
-export function GroupedSelectRow({ icon, label, after, help, error, required = false, renderPicker, palette: suppliedPalette, ...select }) {
+export function GroupedSelectRow({ icon, label, detail, after, help, error, required = false, renderPicker, palette: suppliedPalette, ...select }) {
   const palette = groupPalette(suppliedPalette);
   const labelWidth = useLabelColumn();
   return <View style={select.disabled && styles.disabled}>
-    <GroupedRow icon={icon} label={required ? `${label} *` : label} after={after} palette={palette}>
+    <GroupedRow icon={icon} label={required ? `${label} *` : label} detail={detail} after={after} palette={palette}>
       {renderPicker ? renderPicker({ label, value: select.value, options: select.options, palette,
         customOptions: select.customOptions, customLabel: select.customLabel,
         searchPlaceholder: select.searchPlaceholder,

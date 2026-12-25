@@ -22,9 +22,10 @@ from app.models import (
     MediaTypes,
     PodcastShowTracker,
     Season,
+    Sources,
     Status,
 )
-from app.providers import services
+from app.providers import credentials, services
 from app.services import metadata_resolution
 from app.signals import suppress_media_cache_change_signals
 from app.templatetags import app_tags
@@ -132,6 +133,7 @@ def _discover_rows_context(
             "discover_debug": discover_debug,
             "discover_loading": False,
             "discover_activity_version": "",
+            "show_anime_season_row": False,
             "rows": [],
             "hidden_discover_entries": hidden_discover_entries,
             "hidden_discover_count": len(hidden_discover_entries),
@@ -158,6 +160,11 @@ def _discover_rows_context(
             )
             if not discover_debug
             else ""
+        ),
+        "show_anime_season_row": (
+            selected_media_type == MediaTypes.ANIME.value
+            and not discover_debug
+            and credentials.is_configured(Sources.MAL.value, user=request.user)
         ),
         "rows": rows,
     }

@@ -7,7 +7,7 @@
   {% if not discover_debug %}{{ discover_row_props.props|json_script:discover_row_props.id }}{% endif %}
   <div class="mb-3 flex items-start justify-between gap-4">
     <div class="min-w-0">
-      <h2 class="text-xl font-semibold text-[var(--color-text)]">{% translate row.title %}</h2>
+      <h2 class="text-lg font-semibold text-[var(--color-text)]">{% translate row.title %}</h2>
       <div class="mt-1 flex flex-wrap items-center justify-between gap-4">
         <p class="text-sm text-[var(--color-text-muted)]">{% translate row.why %}</p>
         {% if row.match_signal %}
@@ -15,15 +15,13 @@
         {% endif %}
       </div>
     </div>
-    {% if row.is_stale %}
-      <span class="text-xs text-[var(--color-warning-text)]">{% translate "Refreshing…" %}</span>
-    {% endif %}
   </div>
 
   {% if row.items %}
     {% with first_media_type=row.items.0.media_type|default:"" %}
-      <div class="media-grid{% if first_media_type == 'podcast' or first_media_type == 'music' %} media-grid-square{% endif %}">
+      <div class="flex flex-nowrap gap-4 overflow-x-auto pb-2 home-row-scrollbar-hidden">
         {% for candidate in row.items %}
+          <div class="discover-shelf-card{% if first_media_type == 'podcast' or first_media_type == 'music' %} self-start aspect-square min-h-0{% endif %}">
           {% if row.key == 'top_picks_for_you' %}
             {% media_card "discover" item=candidate title=candidate.title current_sort=None card_media_type=candidate.media_type subtitle_override=candidate.release_date subtitle_match_percent=candidate.display_score|default_if_none:candidate.final_score|match_percent subtitle_match_label=_('Taste match') provenance_text=candidate.source_reason discover_active_media_type=selected_media_type discover_show_more=show_more discover_row_key=row.key discover_debug=discover_debug %}
           {% elif row.key == 'clear_out_next' %}
@@ -33,6 +31,7 @@
           {% else %}
             {% media_card "discover" item=candidate title=candidate.title current_sort=None card_media_type=candidate.media_type subtitle_override=candidate.release_date discover_active_media_type=selected_media_type discover_show_more=show_more discover_row_key=row.key discover_debug=discover_debug %}
           {% endif %}
+          </div>
         {% endfor %}
       </div>
     {% endwith %}

@@ -2894,7 +2894,8 @@
       "components": [
         "DiscoverScreen",
         "DiscoverTabs",
-        "DiscoverFeedback",
+        "DiscoverHeader",
+        "DiscoverToast",
         "DiscoverState",
         "DiscoverRow",
         "DiscoverRows",
@@ -5082,6 +5083,57 @@
         }
       }
     },
+    "frontend/ui/NetflixTriage.jsx": {
+      "components": [
+        "NetflixTriage"
+      ],
+      "register": "NETFLIX-REVIEW",
+      "design": {
+        "families": [
+          "action",
+          "date",
+          "feedback",
+          "group",
+          "navigation"
+        ],
+        "kind": "composition",
+        "reuse": "CardRow title rows in the two-across grid, RowGroup with GroupedSelectRow and TrackDateRow, RowMenu, Button, GroupNote and the platform sheet"
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280 and 390px, dark and light, scratch server with live TMDB: likely matches, title search, typed date, skip, undo, history."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone Duo simulator (closed), Expo Go against a scratch server: provider entry, likely matches, title sheet, system episode picker, add."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
+    "frontend/pages/AnimeSeasonsPageView.jsx": {
+      "components": [
+        "AnimeSeasonsPageView"
+      ],
+      "register": "DISCOVER",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Pending the browser pass for this change."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Rendered by expo/app/screens/AnimeSeasonsScreen.jsx from /api/v1/discover/anime-seasons/; no iOS simulator was available on the Linux machine this was built on, so no runtime was exercised."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Rendered by expo/app/screens/AnimeSeasonsScreen.jsx from /api/v1/discover/anime-seasons/; no Android emulator was run, so no runtime was exercised."
+        }
+      }
+    },
     "frontend/ui/PeopleRow.jsx": {
       "components": [
         "PeopleRow"
@@ -5142,6 +5194,67 @@
   },
   "legacy": {},
   "logic": {
+    "frontend/ui/poller.mjs": {
+      "components": [
+        "createPoller",
+        "MAX_BACKOFF_MS"
+      ],
+      "register": "LIVE-UPDATES",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium, 2026-12-24: an open season page answered 204 while nothing changed, showed an outside season and episode rating within one 15 second check, sent nothing during 20 seconds hidden and caught up on return."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16 Pro simulator, 2026-12-24: an open show page changed from 8.7 to 6.5 after an outside rating, sent nothing for 22 seconds in the background and checked on return."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator. Same JavaScript as iOS; React Native AppState reports the foreground on both."
+        }
+      }
+    },
+    "frontend/ui/usePoller.js": {
+      "components": [
+        "usePoller"
+      ],
+      "register": "LIVE-UPDATES",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium, 2026-12-24: an open season page answered 204 while nothing changed, showed an outside season and episode rating within one 15 second check, sent nothing during 20 seconds hidden and caught up on return."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16 Pro simulator, 2026-12-24: an open show page changed from 8.7 to 6.5 after an outside rating, sent nothing for 22 seconds in the background and checked on return."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator. Same JavaScript as iOS; React Native AppState reports the foreground on both."
+        }
+      }
+    },
+    "frontend/ui/pollEnvironment.js": {
+      "components": [
+        "pollEnvironment"
+      ],
+      "register": "LIVE-UPDATES",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Default for tests only; each platform uses its own file."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Default for tests only; each platform uses its own file."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Default for tests only; each platform uses its own file."
+        }
+      }
+    },
     "frontend/ui/historyRecycling.js": {
       "components": [
         "ROWS_PER_BLOCK",
@@ -5994,6 +6107,26 @@
         }
       }
     },
+    "frontend/ui/infoIconSize.js": {
+      "components": [
+        "infoIconSize"
+      ],
+      "register": "CONTROL-KIT",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Pure size rule; see Tooltip."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Pure size rule; see Tooltip."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Pure size rule; see Tooltip."
+        }
+      }
+    },
     "frontend/ui/theme.js": {
       "components": [
         "setTheme",
@@ -6664,6 +6797,51 @@
         }
       }
     },
+    "frontend/ui/netflixTriageModel.js": {
+      "components": [
+        "splitGroups",
+        "openQuestion",
+        "playState",
+        "recordItem"
+      ],
+      "register": "NETFLIX-REVIEW",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280 and 390px, dark and light, scratch server with live TMDB: likely matches, title search, typed date, skip, undo, history."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone Duo simulator (closed), Expo Go against a scratch server: provider entry, likely matches, title sheet, system episode picker, add."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
+    "frontend/pages/useAnimeSeasonsPage.js": {
+      "components": [
+        "useAnimeSeasonsPage",
+        "applyAnimeSeasonsIntent",
+        "animeSeasonsParams"
+      ],
+      "register": "DISCOVER",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "applyAnimeSeasonsIntent and animeSeasonsParams are imported by the web adapter and covered by scripts/animeSeasonsPage.test.mjs; the hook itself runs only on native."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Rendered by expo/app/screens/AnimeSeasonsScreen.jsx from /api/v1/discover/anime-seasons/; no iOS simulator was available on the Linux machine this was built on, so no runtime was exercised."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Rendered by expo/app/screens/AnimeSeasonsScreen.jsx from /api/v1/discover/anime-seasons/; no Android emulator was run, so no runtime was exercised."
+        }
+      }
+    },
     "frontend/ui/trackWhen.js": {
       "components": [
         "WHEN_LABELS",
@@ -6714,6 +6892,50 @@
     }
   },
   "platform": {
+    "frontend/ui/pollEnvironment.web.js": {
+      "kind": "adapter",
+      "components": [
+        "pollEnvironment"
+      ],
+      "register": "LIVE-UPDATES",
+      "purpose": "Tell the shared poller whether the tab is visible and online.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium, 2026-12-24: an open season page answered 204 while nothing changed, showed an outside season and episode rating within one 15 second check, sent nothing during 20 seconds hidden and caught up on return."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on iOS."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on Android."
+        }
+      }
+    },
+    "frontend/ui/pollEnvironment.native.js": {
+      "kind": "adapter",
+      "components": [
+        "pollEnvironment"
+      ],
+      "register": "LIVE-UPDATES",
+      "purpose": "Tell the shared poller whether the app is in the foreground.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16 Pro simulator, 2026-12-24: an open show page changed from 8.7 to 6.5 after an outside rating, sent nothing for 22 seconds in the background and checked on return."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator. Same JavaScript as iOS; React Native AppState reports the foreground on both."
+        }
+      }
+    },
     "frontend/ui/systemConfirm.web.js": {
       "kind": "adapter",
       "register": "REVIEWS",
@@ -7557,6 +7779,64 @@
         "android": {
           "status": "unverified",
           "evidence": "Compiled through Expo; no emulator pass."
+        }
+      }
+    },
+    "frontend/ui/Spinner.web.jsx": {
+      "kind": "presentation",
+      "design": {
+        "families": [
+          "feedback"
+        ],
+        "kind": "extension",
+        "reuse": "Spinner keeps its props and draws the loading ring with the existing .ui-spinner CSS animation."
+      },
+      "register": "SPINNER",
+      "components": [
+        "Spinner"
+      ],
+      "purpose": "Turn the loading ring with the shared .ui-spinner CSS animation, because React Native Web plays a native-driver loop once and then stops.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium: users.tests.test_spinner_browser samples the ring through a delayed list search that starts after the first turn, on public and private lists, at normal and slowed CPU speed."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not applicable to the browser implementation."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not applicable to the browser implementation."
+        }
+      }
+    },
+    "frontend/ui/Spinner.native.jsx": {
+      "kind": "presentation",
+      "design": {
+        "families": [
+          "feedback"
+        ],
+        "kind": "extension",
+        "reuse": "The shared Spinner in Spinner.jsx; no new control."
+      },
+      "register": "SPINNER",
+      "components": [
+        "Spinner"
+      ],
+      "purpose": "Keep the shared native-driver ring on iOS and Android.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not applicable to this native implementation."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Forwards to the unchanged shared ring; not rerun on a simulator for this change."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Forwards to the unchanged shared ring; not run."
         }
       }
     },
@@ -8596,6 +8876,10 @@
     }
   },
   "web_adapters": {
+    "frontend/ui/livePoll.web.js": {
+      "register": "LIVE-UPDATES",
+      "purpose": "Runs the shared poller for Django templates marked data-live-poll by triggering their htmx request and repeating the server's change stamp. Web-only because native has no htmx; it uses usePoller directly."
+    },
     "frontend/ui/mountInteractionGallery.web.js": {
       "register": "FORM-CONTROLS",
       "purpose": "Mount one family's live examples in the Expo dashboard with browser theme tokens, icons and Markdown preview."
@@ -9064,6 +9348,10 @@
       "register": "STATISTICS",
       "purpose": "Browser adapter that reads the parts of the Statistics model the page leaves out of its first response (daily hours, other interest modes, per-type stories) from /statistics/detail, once each, scoped to the page's range and snapshot. Expo receives the whole model from the API and needs no loader."
     },
+    "frontend/ui/alpineScope.web.js": {
+      "register": "DISCOVER",
+      "purpose": "Browser adapter that mirrors the page's Alpine scope into a React island and waits for Alpine when the island draws first. Used by the Discover heading, chips and messages, the filter bar and media cards. Expo has no Alpine scope."
+    },
     "frontend/ui/shelfWidth.web.js": {
       "register": "HOME",
       "purpose": "Browser adapter that sizes shelf cards from the viewport and the Mobile Grid preference the page carries, so Home and Search results use one width. Exposes the observed preference to Collection and Discover."
@@ -9131,6 +9419,14 @@
     "frontend/ui/mountRatingScaleEditor.jsx": {
       "register": "RATING",
       "purpose": "Opens the shared rating scale editor from the Preferences Rating Scale menu and saves through /api/v1/user/rating-scales/."
+    },
+    "frontend/pages/mountNetflixReview.jsx": {
+      "register": "NETFLIX-REVIEW",
+      "purpose": "Browser transport for the Netflix review: JSON requests to the netflix_triage endpoints; the server keeps the routes and permissions."
+    },
+    "frontend/pages/mountAnimeSeasonsPage.jsx": {
+      "register": "DISCOVER",
+      "purpose": "Mount AnimeSeasonsPageView on /discover/anime-seasons from the server page model, adopt the server media-card grid through a page slot, and load the page for the next query on a filter change."
     }
   }
 }

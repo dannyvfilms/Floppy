@@ -23,7 +23,7 @@ from django.utils import timezone
 from django_celery_results.models import TaskResult
 
 from app import credits as credit_helpers
-from app import history_cache, statistics_cache, statistics_title_facts
+from app import history_cache, live_updates, statistics_cache, statistics_title_facts
 from app.discover import tab_cache as discover_tab_cache
 from app.history_cache_utils import HISTORY_LOGGING_STYLES
 from app.history_entry_builders import flat_anime_episode_watches
@@ -70,6 +70,7 @@ from app.models import (
 )
 from app.models.video import DeletedYouTubePlay
 from app.services import podcast_plays, youtube_game_watch
+from app.services.episode_scores import episode_scores_changed
 from lists.models import CustomList, CustomListItem
 
 logger = logging.getLogger(__name__)
@@ -145,6 +146,7 @@ GENRE_BACKFILL_SOURCES = ("tmdb", "tvdb", "mal", "simkl", "igdb", "bgg")
 # Celery name so a new importer does not need a second registration here.
 TRACKED_TASK_NAMES = frozenset(
     {
+        "Retry Netflix auto-matching",
         "integrations.tasks.import_goodreads",
         "Sync Plex Watchlist",
         "Sync Plex Watched Marks",
@@ -587,6 +589,45 @@ def sync_smart_lists_on_collection_change(sender, instance, **kwargs):
         items_to_sync.extend(related_show_items)
 
     _sync_owner_smart_lists_for_items(owner, items_to_sync)
+
+
+@receiver([post_save, post_delete], sender=TV)
+@receiver([post_save, post_delete], sender=Season)
+@receiver([post_save, post_delete], sender=Anime)
+@receiver([post_save, post_delete], sender=Movie)
+@receiver([post_save, post_delete], sender=Manga)
+@receiver([post_save, post_delete], sender=Book)
+@receiver([post_save, post_delete], sender=Comic)
+@receiver([post_save, post_delete], sender=ComicIssue)
+@receiver([post_save, post_delete], sender=Game)
+@receiver([post_save, post_delete], sender=BoardGame)
+@receiver([post_save, post_delete], sender=Music)
+@receiver([post_save, post_delete], sender=Podcast)
+@receiver([post_save, post_delete], sender=Episode)
+@receiver([post_save, post_delete], sender=ArtistTracker)
+@receiver([post_save, post_delete], sender=AlbumTracker)
+@receiver([post_save, post_delete], sender=PodcastShowTracker)
+def move_live_stamp_on_tracking_change(sender, instance, **kwargs):
+    """Tell open pages that this user's tracking changed (app.live_updates).
+
+    Bulk writers that suppress side effects mark Statistics instead, which
+    moves the same stamp.
+    """
+    if kwargs.get("raw") or media_change_side_effects_suppressed():
+        return
+    is_episode = sender is Episode
+    user_id = (
+        instance.related_season.user_id if is_episode else instance.user_id
+    )
+    if is_episode and kwargs["signal"] is post_delete:
+        live_updates.note_removed_episode(user_id, instance.item_id)
+    live_updates.note_change(user_id)
+
+
+@receiver(episode_scores_changed)
+def move_live_stamp_on_episode_rating(sender, user_id, **kwargs):
+    """Episode ratings are written with update(), which sends no save signal."""
+    live_updates.note_change(user_id)
 
 
 @receiver([post_save, post_delete], sender=TV)

@@ -5687,11 +5687,8 @@ msgid "Discover - Floppy"
 msgstr "Обнаружение — дискета"
 
 #: templates/app/discover.html:18
-msgid ""
-"[UNDER CONSTRUCTION] Recommendations powered by global trends and your local"
-" activity."
-msgstr ""
-"[В РАЗРАБОТКЕ] Рекомендации на основе общих трендов и вашей активности."
+msgid "What to try next, based on what you track and what's popular"
+msgstr "Что попробовать дальше: на основе вашей активности и трендов"
 
 #: templates/app/discover.html:21
 msgid "Show Fewer Rows"

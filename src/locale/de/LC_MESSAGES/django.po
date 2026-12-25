@@ -4869,11 +4869,8 @@ msgid "Discover - Floppy"
 msgstr "Entdecken - Floppy"
 
 #: templates/app/discover.html:18
-msgid ""
-"[UNDER CONSTRUCTION] Recommendations powered by global trends and your local"
-" activity."
-msgstr ""
-"[IN ARBEIT] Empfehlungen anhand weltweiter Trends und deiner Aktivität."
+msgid "What to try next, based on what you track and what's popular"
+msgstr "Was du als Nächstes entdecken kannst, passend zu deiner Aktivität und Trends"
 
 #: templates/app/discover.html:21
 msgid "Show Fewer Rows"
@@ -12247,6 +12244,125 @@ msgstr "Intelligente Liste"
 
 msgid "Manual list"
 msgstr "Manuelle Liste"
+
+msgid "Anime Seasons - Floppy"
+msgstr "Anime-Saisons - Floppy"
+
+msgid "Anime Seasons"
+msgstr "Anime-Saisons"
+
+msgid "Select the title to see the whole season."
+msgstr "Wähle den Titel, um die ganze Staffel zu sehen."
+
+msgid "Next season"
+msgstr "Nächste Saison"
+
+msgctxt "anime season"
+msgid "Season"
+msgstr "Saison"
+
+msgctxt "anime season"
+msgid "Winter"
+msgstr "Winter"
+
+msgctxt "anime season"
+msgid "Spring"
+msgstr "Frühling"
+
+msgctxt "anime season"
+msgid "Summer"
+msgstr "Sommer"
+
+msgctxt "anime season"
+msgid "Fall"
+msgstr "Herbst"
+
+msgid "All formats"
+msgstr "Alle Formate"
+
+msgid "TV"
+msgstr "TV"
+
+msgid "OVA"
+msgstr "OVA"
+
+msgid "ONA"
+msgstr "ONA"
+
+msgid "MyAnimeList has no anime listed for this season yet."
+msgstr "MyAnimeList listet für diese Saison noch keine Anime."
+
+msgid "Add a MyAnimeList client ID in the provider settings to browse seasonal anime."
+msgstr "Füge in den Anbieter-Einstellungen eine MyAnimeList-Client-ID hinzu, um Anime nach Saison zu durchsuchen."
+
+msgid "Open MyAnimeList settings"
+msgstr "MyAnimeList-Einstellungen öffnen"
+
+msgid "MyAnimeList is not set up"
+msgstr "MyAnimeList ist nicht eingerichtet"
+
+msgid "This season could not be loaded"
+msgstr "Diese Saison konnte nicht geladen werden"
+
+msgid "Not tracked"
+msgstr "Nicht erfasst"
+
+msgid "No anime found"
+msgstr "Keine Anime gefunden"
+
+msgid "No anime match these filters."
+msgstr "Keine Anime passen zu diesen Filtern."
+
+msgid "anime"
+msgstr "Anime"
+
+msgid "Loading the season…"
+msgstr "Saison wird geladen …"
+
+msgid "All statuses"
+msgstr "Alle Status"
+
+msgid "Clear all filters"
+msgstr "Alle Filter zurücksetzen"
+
+msgid "Clear status filter"
+msgstr "Statusfilter zurücksetzen"
+
+msgid "ascending"
+msgstr "aufsteigend"
+
+msgid "descending"
+msgstr "absteigend"
+
+msgid "Try again"
+msgstr "Erneut versuchen"
+
+msgid "Release year"
+msgstr "Erscheinungsjahr"
+
+msgid "Release season"
+msgstr "Erscheinungssaison"
+
+msgid "Release month"
+msgstr "Erscheinungsmonat"
+
+msgid "Any season"
+msgstr "Jede Saison"
+
+msgid "Any month"
+msgstr "Jeder Monat"
+
+#, python-format
+msgid "Released in %(period)s. From MyAnimeList."
+msgstr "Erschienen: %(period)s. Von MyAnimeList."
+
+#, python-format
+msgid "Released in %(period)s or still airing. From MyAnimeList."
+msgstr "Erschienen %(period)s oder noch laufend. Von MyAnimeList."
+
+#, python-format
+msgid "Released: %(period)s"
+msgstr "Erschienen: %(period)s"
 
 #: templates/lists/components/add_item_preview_modal.html:175
 msgid "Add to this list"
