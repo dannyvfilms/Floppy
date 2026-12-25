@@ -42,7 +42,7 @@ def commit(repo: str, name: str) -> str:
 class UiComparisonBaseTests(unittest.TestCase):
     """Run the workflow's own script against a scratch merge commit."""
 
-    def chosen_base(self, repo: str, event: str) -> str:
+    def chosen_base(self, repo: str, event: str, other_base: str = "before-push") -> str:
         script = next(s["run"] for s in steps() if s.get("name") == STEP)
         env_file = Path(repo, "github_env")
         subprocess.run(
@@ -50,11 +50,12 @@ class UiComparisonBaseTests(unittest.TestCase):
             cwd=repo,
             check=True,
             capture_output=True,
+            text=True,
             env={
                 **os.environ,
                 "GITHUB_EVENT_NAME": event,
                 "GITHUB_ENV": str(env_file),
-                "OTHER_BASE": "before-push",
+                "OTHER_BASE": other_base,
             },
         )
         return env_file.read_text(encoding="utf-8").strip().split("=", 1)[1]
@@ -79,9 +80,64 @@ class UiComparisonBaseTests(unittest.TestCase):
     def test_other_events_keep_their_base(self):
         with tempfile.TemporaryDirectory() as repo:
             git(repo, "init", "-q")
+            event_base = commit(repo, "start")
+
+            self.assertEqual(self.chosen_base(repo, "push", event_base), event_base)
+
+    def test_new_tag_with_all_zero_before_uses_the_tagged_commits_parent(self):
+        with tempfile.TemporaryDirectory() as repo:
+            git(repo, "init", "-q", "-b", "latest")
+            commit(repo, "start")
+            parent = commit(repo, "release-change")
+            git(repo, "checkout", "-qb", "feature")
+            commit(repo, "mine")
+            git(repo, "checkout", "-q", "latest")
+            tagged = git(repo, "merge", "-q", "--no-ff", "-m", "release", "feature")
+
+            base = self.chosen_base(
+                repo,
+                "push",
+                other_base="0000000000000000000000000000000000000000",
+            )
+
+            self.assertEqual(base, parent)
+            self.assertNotEqual(base, tagged)
+
+    def test_an_invalid_base_fails_before_the_check(self):
+        with tempfile.TemporaryDirectory() as repo:
+            git(repo, "init", "-q")
             commit(repo, "start")
 
-            self.assertEqual(self.chosen_base(repo, "push"), "before-push")
+            with self.assertRaises(subprocess.CalledProcessError) as raised:
+                self.chosen_base(repo, "push", other_base="not-a-commit")
+
+            self.assertIn("UI comparison base is not a commit", raised.exception.stdout)
+
+    def run_verify(self, repo: str, base: str) -> subprocess.CompletedProcess:
+        script = next(
+            s["run"]
+            for s in steps()
+            if s.get("name") == "Verify UI architecture and interaction selection"
+        )
+        return subprocess.run(
+            ["bash", "-c", script],
+            cwd=repo,
+            check=False,
+            capture_output=True,
+            text=True,
+            env={**os.environ, "UI_ARCH_BASE": base},
+        )
+
+    def test_git_comparison_errors_are_not_reported_as_feature_changes(self):
+        with tempfile.TemporaryDirectory() as repo:
+            git(repo, "init", "-q")
+            commit(repo, "start")
+
+            result = self.run_verify(repo, "missing-base")
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Could not compare UI changes", result.stdout)
+            self.assertNotIn("Separate UI policy changes", result.stdout)
 
     def test_no_later_step_overrides_the_chosen_base(self):
         overriding = [
