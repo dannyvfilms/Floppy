@@ -115,7 +115,106 @@ def restore(snapshot, work):
     return app, redis, env
 
 
-def launch(snapshot, work, port):
+DEV_PROXY = """
+    include /etc/nginx/mime.types;
+    add_header Cache-Control "no-store" always;
+    location = /__replica/version { alias /assets/version; }
+    location = /__replica/reload.js { alias /assets/reload.js; }
+    location = /static/css/main.css { alias /assets/main.css; }
+    location /static/ui/ { alias /assets/ui/; }
+    location = /serviceworker.js {
+      default_type application/javascript;
+      return 200 'self.addEventListener("install", () => self.skipWaiting()); self.addEventListener("activate", e => e.waitUntil(self.registration.unregister()));';
+    }
+    location / {
+      proxy_hide_header Cache-Control;
+      proxy_set_header Accept-Encoding "";
+      sub_filter '</body>' '<script src="/__replica/reload.js"></script></body>';
+"""
+
+
+def start_watcher(source, work):
+    """Build web assets outside the source tree using the locked Node dependencies."""
+    deps = hashlib.sha256((source / "package-lock.json").read_bytes()).hexdigest()[:12]
+    volume = f"floppy-replica-node-{deps}"
+    node = "node:24-alpine"
+    # A failed npm ci can leave an empty Docker volume. Only reuse completed installs.
+    if (
+        docker(
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "-v",
+            f"{volume}:/deps:ro",
+            node,
+            "sh",
+            "-c",
+            "test -f /deps/.floppy-ready && echo ready",
+            check=False,
+        )
+        != "ready"
+    ):
+        docker(
+            "run",
+            "--rm",
+            "-w",
+            "/devapp",
+            "-v",
+            f"{source}/package.json:/devapp/package.json:ro",
+            "-v",
+            f"{source}/package-lock.json:/devapp/package-lock.json:ro",
+            "-v",
+            f"{volume}:/devapp/node_modules",
+            node,
+            "sh",
+            "-ec",
+            "npm ci --ignore-scripts --no-audit --no-fund && touch node_modules/.floppy-ready",
+        )
+    assets = work / "assets"
+    (assets / "ui").mkdir(parents=True)
+    assets.chmod(0o755)
+    (assets / "ui").chmod(0o755)
+    shutil.copy(Path(__file__).with_name("replica_reload.js"), assets / "reload.js")
+    (assets / "reload.js").chmod(0o644)
+    watcher = Path(__file__).resolve().with_name("replica_watch.mjs")
+    docker(
+        "run",
+        "-d",
+        "--name",
+        work.name + "-watch",
+        "--restart=unless-stopped",
+        "--network",
+        "none",
+        "-w",
+        "/devapp",
+        "-v",
+        f"{source}/frontend:/devapp/frontend:ro",
+        "-v",
+        f"{source}/src:/devapp/src:ro",
+        "-v",
+        f"{source}/scripts:/devapp/scripts:ro",
+        "-v",
+        f"{volume}:/devapp/node_modules:ro",
+        "-v",
+        f"{assets}:/assets",
+        "-v",
+        f"{assets}/ui:/devapp/src/static/ui",
+        "-v",
+        f"{watcher}:/watch.mjs:ro",
+        node,
+        "node",
+        "/watch.mjs",
+    )
+    for _ in range(60):
+        if (assets / "version").is_file():
+            return
+        time.sleep(1)
+    message = f"Check docker logs {work.name}-watch"
+    raise TimeoutError(message)
+
+
+def launch(snapshot, work, port, source):
     """Prepare a separate stack with no external route for the app or cache."""
     app, redis, env = restore(snapshot, work)
     if (snapshot / "images.tar.gz").exists():
@@ -125,7 +224,15 @@ def launch(snapshot, work, port):
     name = work.name
     net = name + "-private"
     docker("network", "create", "--internal", net)
-    common = ["--network", net, "--pull=never", "--label", "dev.orbstack.domains=false"]
+    restart = ["--restart=unless-stopped"] if source else []
+    common = [
+        *restart,
+        "--network",
+        net,
+        "--pull=never",
+        "--label",
+        "dev.orbstack.domains=false",
+    ]
     docker(
         "run",
         "-d",
@@ -141,39 +248,42 @@ def launch(snapshot, work, port):
         "--appendonly",
         "no",
     )
-    # Keep the image entrypoint but prevent workers and Beat consuming copied schedules.
-    supervisor = docker(
-        "run",
-        "--rm",
-        "--network",
-        "none",
-        "--entrypoint",
-        "cat",
-        app,
-        "/etc/supervisord.conf",
-    )
-    if "[program:celery]" not in supervisor or "[program:gunicorn]" not in supervisor:
-        message = "Unsupported supervisor layout"
-        raise ValueError(message)
-    supervisor = re.sub(
-        r"^autostart=%\(ENV_FLOPPY_START_(INTERACTIVE|DISCOVER)_WORKER\)s$",
-        "autostart=false",
-        supervisor,
-        flags=re.MULTILINE,
-    )
-    supervisor = supervisor.replace(
-        "[program:celery]", "[program:celery]\nautostart=false"
-    )
-    (work / "supervisord.conf").write_text(supervisor + "\n")
+    if not source:
+        # Keep the image entrypoint but prevent workers and Beat consuming copied schedules.
+        supervisor = docker(
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "--entrypoint",
+            "cat",
+            app,
+            "/etc/supervisord.conf",
+        )
+        if (
+            "[program:celery]" not in supervisor
+            or "[program:gunicorn]" not in supervisor
+        ):
+            message = "Unsupported supervisor layout"
+            raise ValueError(message)
+        supervisor = re.sub(
+            r"^autostart=%\(ENV_FLOPPY_START_(INTERACTIVE|DISCOVER)_WORKER\)s$",
+            "autostart=false",
+            supervisor,
+            flags=re.MULTILINE,
+        )
+        supervisor = supervisor.replace(
+            "[program:celery]", "[program:celery]\nautostart=false"
+        )
+        (work / "supervisord.conf").write_text(supervisor + "\n")
     (work / "backups").mkdir(exist_ok=True)
     binds = []
-    for source, dest in [
+    for local_path, dest in [
         ("db", "/floppy/db"),
         ("backups", "/floppy/backups"),
         ("secret", "/run/secrets/floppy:ro"),
-        ("supervisord.conf", "/etc/supervisord.conf:ro"),
     ]:
-        binds.extend(["-v", f"{work / source}:{dest}"])
+        binds.extend(["-v", f"{work / local_path}:{dest}"])
     settings = {
         k: env[k]
         for k in (
@@ -193,6 +303,28 @@ def launch(snapshot, work, port):
         FLOPPY_START_INTERACTIVE_WORKER="false",
         FLOPPY_START_DISCOVER_WORKER="false",
     )
+    command = []
+    proxy = PROXY
+    web_mounts = []
+    if source:
+        start_watcher(source, work)
+        (work / "source").write_text(str(source))
+        settings.update(FLOPPY_DATA_DIR="/floppy/db", BACKUP_DIR="/floppy/backups")
+        binds.extend(
+            [
+                "-v",
+                f"{source}/src:/workspace/src:ro",
+                "-w",
+                "/workspace/src",
+                "--health-cmd",
+                "wget -qO /dev/null http://127.0.0.1:8000/health/",
+            ]
+        )
+        command = ["python", "manage.py", "runserver", "0.0.0.0:8000", "--insecure"]
+        proxy = PROXY.replace("    location / {", DEV_PROXY)
+        web_mounts = ["-v", f"{work}/assets:/assets:ro"]
+    else:
+        binds.extend(["-v", f"{work}/supervisord.conf:/etc/supervisord.conf:ro"])
     args = [arg for k, v in settings.items() for arg in ("-e", k + "=" + v)]
     docker(
         "run",
@@ -205,11 +337,14 @@ def launch(snapshot, work, port):
         *binds,
         *args,
         app,
+        *command,
     )
-    (work / "nginx.conf").write_text(PROXY)
+    (work / "nginx.conf").write_text(proxy)
     docker(
         "create",
         "--no-healthcheck",
+        *restart,
+        *web_mounts,
         "--name",
         name + "-web",
         "--label",
@@ -250,6 +385,8 @@ def launch(snapshot, work, port):
 
 def cleanup(name):
     """Remove only the staged containers and network, keeping its files."""
+    if docker("ps", "-aq", "--filter", f"name=^/{name}-watch$"):
+        docker("rm", "-fv", name + "-watch")
     for suffix in ("-web", "-app", "-redis"):
         docker("rm", "-fv", name + suffix, check=False)
     docker("network", "rm", name + "-private", check=False)
@@ -276,6 +413,15 @@ def main():
     """Switch the local endpoint only after the new application is healthy."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--source",
+        type=Path,
+        help="Mount a trusted local Floppy checkout with live reload",
+    )
+    mode.add_argument(
+        "--image-only", action="store_true", help="Return to the unmodified image"
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     os.umask(0o077)
@@ -289,11 +435,19 @@ def main():
     ):
         message = "Invalid previous replica"
         raise ValueError(message)
+    source = args.source
+    if not source and not args.image_only and old and (old / "source").exists():
+        source = Path((old / "source").read_text())
+    if source:
+        source = source.resolve()
+        if not (source / "src/manage.py").is_file():
+            message = "Expected a Floppy checkout"
+            raise ValueError(message)
     work = Path(tempfile.mkdtemp(prefix="replica-", dir=ROOT))
     logger.info("Preparing %s", work)
     stopped = False
     try:
-        launch(args.snapshot, work, 18000)
+        launch(args.snapshot, work, 18000, source)
         if old:
             docker("stop", old.name + "-web")
             stopped = True

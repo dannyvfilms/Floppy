@@ -247,6 +247,25 @@ health check. Old working directories remain under
 symlink before removing obsolete copies. Remove unneeded export directories
 from both hosts. Deploy code changes separately and retain the live database.
 
+Pass `--source /path/to/checkout` to `scripts/local_replica.py` to serve that
+trusted checkout on the same local port. The selected source persists across
+refreshes. Use `--image-only` on a subsequent import to return to image mode.
+Keep the checkout and the launcher files in place while using development mode.
+
+Django's development server watches mounted Python and template sources.
+`scripts/replica_watch.mjs` runs the existing web build and Tailwind CLI in
+a Node container. Generated assets live in the replica directory. The watcher
+uses a Docker volume for locked dependencies. Its initial install needs access
+to the npm registry. The watcher itself has no network. Only the local proxy
+injects `scripts/replica_reload.js` for automatic page reloads. Reloads can
+clear unsaved form input. Use the image mode to check service worker behavior.
+
+This workflow targets the Django web app. Expo uses its own Metro workflow.
+It assumes the Python dependencies and schema are compatible with the source.
+No migrations run automatically in development mode. Recreate the development
+stack for lockfile changes, and provide a compatible app image when the Python
+environment changes.
+
 ## Where new code goes
 
 | New code | Home | The rule that matters |
