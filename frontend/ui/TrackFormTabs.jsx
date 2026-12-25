@@ -340,13 +340,14 @@ export function TrackTabs({
     // The 576 px floor is capped to the room the shell has left under its header; on a short window
     // a fixed floor pushed the footer (Delete / Update) past the clipped shell with no way to scroll to it.
     const minHeight = Math.min(576, Math.max(240, Math.min(height * 0.92, height - 64) - 80));
+    const stripColors = { backgroundColor: palette.background, borderColor: palette.border };
+    const sideTabs = allTabs.map(tab => <SideTab key={tab.id} tab={tab} active={tab.id === active.id}
+      onSelect={onChange} palette={palette} labels={labels} wide={wide} />);
     return <View style={[styles.sideRoot, wide && styles.sideRootWide, wide && { minHeight }]}>
-      <View style={[wide ? styles.aside : styles.asideNarrow, {
-        backgroundColor: palette.background, borderColor: palette.border,
-      }]}>
-        {allTabs.map(tab => <SideTab key={tab.id} tab={tab} active={tab.id === active.id}
-          onSelect={onChange} palette={palette} labels={labels} wide={wide} />)}
-      </View>
+      {wide ? <View style={[styles.aside, stripColors]}>{sideTabs}</View>
+        // A phone cannot fit every tab: the strip scrolls rather than squeezing the icons away.
+        : <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.stripNarrow, stripColors]}
+            contentContainerStyle={styles.asideNarrow}>{sideTabs}</ScrollView>}
       <ScrollView keyboardShouldPersistTaps="handled" style={styles.sideBody}
         contentContainerStyle={[styles.sideBodyContent, wide && styles.sideBodyWide]}>{body}</ScrollView>
     </View>;
@@ -382,10 +383,11 @@ const styles = StyleSheet.create({
   sideRoot: { flexShrink: 1, minHeight: 0 },
   sideRootWide: { flexDirection: 'row', minHeight: 576 },
   aside: { width: 224, flexShrink: 0, padding: 12, gap: 4, borderRightWidth: 1 },
-  asideNarrow: { flexDirection: 'row', padding: 8, borderBottomWidth: 1 },
+  stripNarrow: { flexGrow: 0, flexShrink: 0, borderBottomWidth: 1 },
+  asideNarrow: { flexGrow: 1, flexDirection: 'row', padding: 8 },
   sideTab: { flexDirection: 'row', alignItems: 'center', borderRadius: 8 },
   sideTabWide: { gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
-  sideTabNarrow: { flex: 1, justifyContent: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
+  sideTabNarrow: { flexGrow: 1, flexShrink: 0, justifyContent: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
   sideTabText: { fontWeight: '500' },
   sideBody: { flex: 1, minWidth: 0 },
   sideBodyContent: { padding: 16, gap: 12 },
