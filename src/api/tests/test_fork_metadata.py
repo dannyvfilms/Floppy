@@ -919,6 +919,93 @@ class EpisodeScoreTests(FloppyApiTestCase):
             ).exists()
         )
 
+    def test_tmdb_alias_prefers_existing_alias_over_direct_identity(self):
+        """A second direct identity must not make the known alias ambiguous."""
+        alias_show = Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Known Alias Show",
+            provider_external_ids={"tvdb_id": "451479", "tmdb_id": "259140"},
+        )
+        alias_tv = TV.objects.create(
+            item=alias_show, user=self.user1, status=Status.IN_PROGRESS.value
+        )
+        alias_season_item = Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.SEASON.value,
+            season_number=2,
+            title="Known Alias Show",
+        )
+        alias_season = Season.objects.create(
+            item=alias_season_item,
+            user=self.user1,
+            related_tv=alias_tv,
+            status=Status.IN_PROGRESS.value,
+        )
+        alias_episode_item = Item.objects.create(
+            media_id="451479",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            season_number=2,
+            episode_number=1,
+            title="Known Alias Episode",
+        )
+        alias_episode = Episode.objects.create(
+            item=alias_episode_item, related_season=alias_season
+        )
+
+        direct_show = Item.objects.create(
+            media_id="259140",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Direct Show Identity",
+        )
+        direct_tv = TV.objects.create(
+            item=direct_show, user=self.user1, status=Status.IN_PROGRESS.value
+        )
+        direct_season_item = Item.objects.create(
+            media_id="451480",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.SEASON.value,
+            season_number=2,
+            title="Direct Show Identity",
+        )
+        Season.objects.create(
+            item=direct_season_item,
+            user=self.user1,
+            related_tv=direct_tv,
+            status=Status.IN_PROGRESS.value,
+        )
+
+        with patch(
+            "app.fork_services_episode.services.get_media_metadata",
+            return_value={
+                "title": "Known Alias Show",
+                "image": "",
+                "episodes": [{"episode_number": 1}],
+                "season/2": {"episodes": [{"episode_number": 1}]},
+            },
+        ):
+            response = self.call_api(
+                "patch",
+                "api_media_episode_score",
+                args=("tv", "tmdb", "259140", 2, 1),
+                payload={"score": 7},
+                headers=self.auth_headers,
+            )
+
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        alias_episode.refresh_from_db()
+        self.assertEqual(str(alias_episode.score), "7.0")
+        self.assertFalse(
+            Season.objects.filter(
+                item__source=Sources.TMDB.value,
+                item__media_id="259140",
+            ).exists()
+        )
+
     def test_clearing_a_rating_only_row_removes_it(self):
         """Clearing the score of an unwatched episode deletes the row."""
         Episode.objects.filter(
