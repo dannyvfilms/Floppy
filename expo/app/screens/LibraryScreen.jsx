@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, BackHandler, Linking, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { AlphabetBar } from '../../../frontend/ui/AlphabetBar.native';
 import { getActiveAuthSession } from '../data/authSession';
 import { resolveServerUrl } from '../data/detailTransportCore';
+import { MusicLibrary } from '../../../frontend/pages/MusicLibrary';
 import { LibraryPageView } from '../../../frontend/pages/LibraryPageView';
 import { FilterBar } from '../../../frontend/ui/FilterBar';
 import { Button } from '../../../frontend/ui/Button';
@@ -132,10 +133,26 @@ const BASE_FILTERS = mediaType => ({
   initial: '',
 });
 
+const musicNavigation = {
+  onBack(listener) {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', listener);
+    return () => subscription.remove();
+  },
+};
+
 // One page instance per library, so the filters, rows and selection of one
 // media type never carry into the next one the drawer opens.
 export default function LibraryScreen(props) {
   const { mediaType, query, tag, nonce } = props.params || {};
+  const session = getActiveAuthSession();
+  if (mediaType === 'music' && session?.request && !tag && !props.params?.subview &&
+      (!query || isExplicitResetQuery(new URLSearchParams(query)))) {
+    return <Screen chrome={false}>
+      <MusicLibrary key={nonce} palette={palette} request={session.request} navigation={musicNavigation}
+        resolveImage={src => resolveServerUrl(src, session.serverUrl)}
+        onAdvanced={() => props.navigate('Library', { mediaType, query: 'subview=artists' })} />
+    </Screen>;
+  }
   return <LibraryPage key={`${mediaType || ''}|${query || ''}|${tag || ''}|${nonce || ''}`} {...props} />;
 }
 

@@ -3808,6 +3808,13 @@ def media_list(request, media_type):
     if media_type == MediaTypes.MUSIC.value:
         from app.models import AlbumTracker
 
+        if not request.GET or (
+            set(request.GET) == {"status"} and request.GET["status"].lower() == "all"
+        ):
+            context["library_page_model"]["music"] = {
+                "url": reverse("api_music_library"),
+                "csrf": get_token(request),
+            }
         context["current_subview"] = music_subview
 
         if music_subview == "albums":

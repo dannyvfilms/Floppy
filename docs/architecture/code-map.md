@@ -23,6 +23,12 @@ and `docs/architecture/ui-design-layouts.md`; `docs/ui/design-index.json` maps t
 to families, owners, layouts and proposed capabilities, and
 `scripts/ui_design.mjs` prints them for `ui:find` and `ui:plan`.
 
+The default Music library lives in `frontend/pages/MusicLibrary.jsx`.
+`src/api/fork_views_music.py` serves `/api/v1/music/library/` using
+`src/app/music_library.py` for user-scoped credit grouping, listening history,
+rankings and private favourites (`MusicFavourite` in `src/users/models.py`).
+Filtered and advanced routes use the existing media list.
+
 `frontend/pages/MusicView.jsx` owns music tabs, page state and the two web
 grid entry points. `expo/app/screens/MusicScreen.jsx` composes detail pages
 from `frontend/ui/MusicParts.jsx` and editor adapters from

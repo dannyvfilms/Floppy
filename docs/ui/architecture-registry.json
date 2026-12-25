@@ -3796,6 +3796,26 @@
         }
       }
     },
+    "frontend/pages/MusicLibrary.jsx": {
+      "components": [
+        "MusicLibrary"
+      ],
+      "register": "MUSIC",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium desktop and phone overview, desktop library tabs, artist and track details, search, favourites, listen and undo on an isolated Django replica."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Shared Expo route. No iOS simulator runtime available."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go emulator rendered the library overview from a captured API response. Live session and write actions unverified on Android."
+        }
+      }
+    },
     "frontend/pages/MusicView.jsx": {
       "components": [
         "MusicView"
