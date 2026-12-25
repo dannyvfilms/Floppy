@@ -50,6 +50,7 @@ from .helpers import (
     check_valid_type,
     filter_item_bucket,
     get_tracked_season,
+    get_tracked_season_by_provider_alias,
     resolve_episode_coordinate_for_request,
     validate_episode_score,
 )
@@ -92,24 +93,36 @@ def _project_fields(request, item, viewer):
     payload = project_item_metadata(item)
     if identity := identity_for_item(item):
         selection = metadata_fields.select_metadata_fields(item, viewer)
-        payload["fields"] = metadata_fields.apply_metadata_fields(payload["fields"], selection)
-        payload.update(metadata_fields.selection_controls(
-            selection, identity,
-            can_edit=viewer and not viewer.is_demo and HasScope("metadata:write").has_permission(request, None)
-            and metadata_fields.can_edit_fields(identity, viewer),
-        ))
+        payload["fields"] = metadata_fields.apply_metadata_fields(
+            payload["fields"], selection
+        )
+        payload.update(
+            metadata_fields.selection_controls(
+                selection,
+                identity,
+                can_edit=viewer
+                and not viewer.is_demo
+                and HasScope("metadata:write").has_permission(request, None)
+                and metadata_fields.can_edit_fields(identity, viewer),
+            )
+        )
         displayed = dict(payload["fields"])
         displayed.setdefault("release_date", displayed.get("release_datetime"))
         if item.media_type == "episode":
             displayed.setdefault("episode_thumbnail", displayed.get("image"))
             if "episode_thumbnail" in selection["active_fields"]:
                 payload["fields"]["image"] = displayed["episode_thumbnail"]
-        payload["field_selection"] = metadata_fields.display_field_sources(displayed, selection)
+        payload["field_selection"] = metadata_fields.display_field_sources(
+            displayed, selection
+        )
     return payload
 
 
 def _visible_metadata_item(item, viewer, public_list):
-    if item.media_type not in {"movie", "tv", "season", "episode", "anime"} or item.source in PUBLIC_DETAIL_SOURCES:
+    if (
+        item.media_type not in {"movie", "tv", "season", "episode", "anime"}
+        or item.source in PUBLIC_DETAIL_SOURCES
+    ):
         return True
     if identity := identity_for_item(item):
         return can_view_identity(identity, viewer, public_list=public_list)
@@ -121,14 +134,17 @@ def _metadata_response(request, **lookup):
     viewer = request.user if request.query_params.get("public_view") != "1" else None
     library = request.query_params.get("library_media_type")
     rows = filter_item_bucket(
-        Item.objects.filter(**lookup), lookup["media_type"],
+        Item.objects.filter(**lookup),
+        lookup["media_type"],
         library_media_type=library,
     )
     # As filter_media does: a show stored only as grouped anime is still this show.
     if not library and not rows.exists():
         rows = Item.objects.filter(**lookup)
     item = rows.select_related("floppy_identity").order_by("pk").first()
-    if item is None or not _visible_metadata_item(item, viewer, request.query_params.get("public_list")):
+    if item is None or not _visible_metadata_item(
+        item, viewer, request.query_params.get("public_list")
+    ):
         return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
     payload = _project_fields(request, item, viewer)
     payload["item_id"] = item.id
@@ -162,7 +178,10 @@ class MediaMetadataView(drf_views.APIView):
     and is omitted when no region is set or nothing streams there.
     """
 
-    @extend_schema(parameters=[MEDIA_TYPE_PARAM, LIBRARY_MEDIA_TYPE_PARAM], responses={200: METADATA_SELECTION_SCHEMA})
+    @extend_schema(
+        parameters=[MEDIA_TYPE_PARAM, LIBRARY_MEDIA_TYPE_PARAM],
+        responses={200: METADATA_SELECTION_SCHEMA},
+    )
     def get(self, request, media_type, source, media_id):
         """Project the item's stored metadata for the native detail page."""
         return _metadata_response(
@@ -187,7 +206,9 @@ class MediaSeasonMetadataView(drf_views.APIView):
         return self._project(request, media_type, source, media_id, season_number)
 
     @staticmethod
-    def _project(request, media_type, source, media_id, season_number, episode_number=None):
+    def _project(
+        request, media_type, source, media_id, season_number, episode_number=None
+    ):
         if media_type != MediaTypes.TV.value:
             return Response(
                 {"detail": "Seasons and episodes are supported only for 'tv'."},
@@ -221,7 +242,12 @@ class MediaEpisodeMetadataView(MediaSeasonMetadataView):
     def get(self, request, media_type, source, media_id, season_number, episode_number):
         """Project the stored episode Item by its coordinates."""
         return self._project(
-            request, media_type, source, media_id, season_number, episode_number,
+            request,
+            media_type,
+            source,
+            media_id,
+            season_number,
+            episode_number,
         )
 
 
@@ -231,36 +257,70 @@ class MetadataPreferencesView(drf_views.APIView):
     @extend_schema(responses={200: METADATA_PREFERENCES_SCHEMA})
     def get(self, request):
         """Read the viewer's default order, field exceptions and rating choices."""
-        return Response(metadata_fields.metadata_preferences(request.user), headers=PRIVATE_METADATA_HEADERS)
+        return Response(
+            metadata_fields.metadata_preferences(request.user),
+            headers=PRIVATE_METADATA_HEADERS,
+        )
 
-    @extend_schema(request={"application/json": METADATA_PREFERENCES_SCHEMA}, responses={200: METADATA_PREFERENCES_SCHEMA, 400: DetailErrorSerializer})
+    @extend_schema(
+        request={"application/json": METADATA_PREFERENCES_SCHEMA},
+        responses={200: METADATA_PREFERENCES_SCHEMA, 400: DetailErrorSerializer},
+    )
     def patch(self, request):
         """Merge supplied keys. An empty order removes that priority override."""
         if (denied := _demo_denied(request.user)) is not None:
             return denied
         try:
-            preferences = metadata_fields.update_metadata_preferences(request.user, request.data)
+            preferences = metadata_fields.update_metadata_preferences(
+                request.user, request.data
+            )
         except ValidationError as error:
-            return Response({"detail": " ".join(error.messages)}, status=HTTP.BAD_REQUEST)
+            return Response(
+                {"detail": " ".join(error.messages)}, status=HTTP.BAD_REQUEST
+            )
         return Response(preferences, headers=PRIVATE_METADATA_HEADERS)
 
 
 class FloppyMetadataFieldView(drf_views.APIView):
     """Set or clear a private override on the exact owned catalog address."""
 
-    field_parameter = OpenApiParameter("field", str, OpenApiParameter.PATH, enum=list(metadata_fields.FIELDS))
+    field_parameter = OpenApiParameter(
+        "field", str, OpenApiParameter.PATH, enum=list(metadata_fields.FIELDS)
+    )
 
     @extend_schema(
         parameters=[field_parameter],
-        request={"application/json": {"type": "object", "additionalProperties": False, "required": ["value"],
-                 "properties": {"value": {"type": "string", "description": "An empty string explicitly displays a blank."}}}},
-        responses={200: METADATA_SELECTION_SCHEMA, 400: DetailErrorSerializer, 404: DetailErrorSerializer},
+        request={
+            "application/json": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["value"],
+                "properties": {
+                    "value": {
+                        "type": "string",
+                        "description": "An empty string explicitly displays a blank.",
+                    }
+                },
+            }
+        },
+        responses={
+            200: METADATA_SELECTION_SCHEMA,
+            400: DetailErrorSerializer,
+            404: DetailErrorSerializer,
+        },
     )
     def put(self, request, kind, public_id, field):
         """Write a value for this viewer; the shared catalog is unchanged."""
         return self._update(request, kind, public_id, field)
 
-    @extend_schema(parameters=[field_parameter], responses={200: METADATA_SELECTION_SCHEMA, 400: DetailErrorSerializer, 404: DetailErrorSerializer})
+    @extend_schema(
+        parameters=[field_parameter],
+        responses={
+            200: METADATA_SELECTION_SCHEMA,
+            400: DetailErrorSerializer,
+            404: DetailErrorSerializer,
+        },
+    )
     def delete(self, request, kind, public_id, field):
         """Remove this viewer's override, restoring the usual field selection."""
         return self._update(request, kind, public_id, field)
@@ -269,25 +329,45 @@ class FloppyMetadataFieldView(drf_views.APIView):
     def _update(request, kind, public_id, field):
         if (denied := _demo_denied(request.user)) is not None:
             return denied
-        identity = get_object_or_404(FloppyIdentity.objects.select_related("item"), kind=kind, pk=public_id)
+        identity = get_object_or_404(
+            FloppyIdentity.objects.select_related("item"), kind=kind, pk=public_id
+        )
         try:
             if request.method == "PUT":
                 if not isinstance(request.data, dict) or set(request.data) != {"value"}:
                     if not metadata_fields.can_edit_fields(identity, request.user):
-                        return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
-                    return Response({"detail": "Supply a single value."}, status=HTTP.BAD_REQUEST)
-                metadata_fields.write_metadata_override(identity, request.user, field, request.data["value"])
+                        return Response(
+                            {"detail": "Item not found."}, status=HTTP.NOT_FOUND
+                        )
+                    return Response(
+                        {"detail": "Supply a single value."}, status=HTTP.BAD_REQUEST
+                    )
+                metadata_fields.write_metadata_override(
+                    identity, request.user, field, request.data["value"]
+                )
             else:
                 metadata_fields.clear_metadata_override(identity, request.user, field)
         except PermissionDenied:
             return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
         except ValidationError as error:
-            return Response({"detail": " ".join(error.messages)}, status=HTTP.BAD_REQUEST)
+            return Response(
+                {"detail": " ".join(error.messages)}, status=HTTP.BAD_REQUEST
+            )
         if identity.item_id:
-            selection = metadata_fields.select_metadata_fields(identity.item, request.user)
-            return Response(metadata_fields.selection_controls(selection, identity, can_edit=True), headers=PRIVATE_METADATA_HEADERS)
+            selection = metadata_fields.select_metadata_fields(
+                identity.item, request.user
+            )
+            return Response(
+                metadata_fields.selection_controls(selection, identity, can_edit=True),
+                headers=PRIVATE_METADATA_HEADERS,
+            )
         selection = metadata_fields.archived_metadata_fields(identity, request.user)
-        return Response(metadata_fields.selection_controls(selection, identity, can_edit=bool(selection["active_fields"])), headers=PRIVATE_METADATA_HEADERS)
+        return Response(
+            metadata_fields.selection_controls(
+                selection, identity, can_edit=bool(selection["active_fields"])
+            ),
+            headers=PRIVATE_METADATA_HEADERS,
+        )
 
 
 class MediaEpisodeRuntimeView(drf_views.APIView):
@@ -298,18 +378,26 @@ class MediaEpisodeRuntimeView(drf_views.APIView):
         request=EpisodeRuntimeRequestSerializer,
         responses={200: EpisodeRuntimeResponseSerializer},
     )
-    def post(self, request, media_type, source, media_id, season_number, episode_number):
+    def post(
+        self, request, media_type, source, media_id, season_number, episode_number
+    ):
         """Fetch and cache a missing runtime for one episode."""
         if media_type != MediaTypes.TV.value or not check_valid_type(media_type):
-            return Response({"detail": "Episodes are supported only for 'tv'."}, status=HTTP.BAD_REQUEST)
+            return Response(
+                {"detail": "Episodes are supported only for 'tv'."},
+                status=HTTP.BAD_REQUEST,
+            )
         from .helpers import check_source_type, resolve_item_queryset
 
         if not check_source_type(media_type, source):
             return Response({"detail": "Unsupported source."}, status=HTTP.BAD_REQUEST)
         library_type = request.data.get("library_media_type") or None
         item = resolve_item_queryset(
-            media_id, source, MediaTypes.EPISODE.value,
-            season_number=season_number, episode_number=episode_number,
+            media_id,
+            source,
+            MediaTypes.EPISODE.value,
+            season_number=season_number,
+            episode_number=episode_number,
             library_media_type=library_type,
         ).first()
         runtime = usable_runtime_minutes(item.runtime_minutes) if item else None
@@ -321,16 +409,30 @@ class MediaEpisodeRuntimeView(drf_views.APIView):
                 )
 
                 with services.interactive_request_scope():
-                    language = metadata_resolution.metadata_language_default(request.user)
-                    order = order_from_media_id(media_id, source) or active_order(request.user, media_id, source)
+                    language = metadata_resolution.metadata_language_default(
+                        request.user
+                    )
+                    order = order_from_media_id(media_id, source) or active_order(
+                        request.user, media_id, source
+                    )
                     try:
                         if source == Sources.TMDB.value and order is None:
-                            metadata = tmdb.episode(media_id, season_number, episode_number,
-                                                    language=language, require_runtime=True)
+                            metadata = tmdb.episode(
+                                media_id,
+                                season_number,
+                                episode_number,
+                                language=language,
+                                require_runtime=True,
+                            )
                         else:
                             metadata = services.get_media_metadata(
-                                MediaTypes.EPISODE.value, media_id, source, [int(season_number)],
-                                episode_number=int(episode_number), user=request.user, language=language,
+                                MediaTypes.EPISODE.value,
+                                media_id,
+                                source,
+                                [int(season_number)],
+                                episode_number=int(episode_number),
+                                user=request.user,
+                                language=language,
                             )
                     except services.ProviderAPIError:
                         metadata = {}
@@ -338,14 +440,32 @@ class MediaEpisodeRuntimeView(drf_views.APIView):
                 if runtime is None:
                     with services.interactive_request_scope():
                         seasons = services.get_media_metadata(
-                            "tv_with_seasons", media_id, source, [int(season_number)],
-                            user=request.user, language=language,
+                            "tv_with_seasons",
+                            media_id,
+                            source,
+                            [int(season_number)],
+                            user=request.user,
+                            language=language,
                         )
-                    rows = seasons.get(f"season/{season_number}", {}).get("episodes", [])
-                    row = next((row for row in rows if str(row.get("episode_number")) == str(episode_number)), {})
+                    rows = seasons.get(f"season/{season_number}", {}).get(
+                        "episodes", []
+                    )
+                    row = next(
+                        (
+                            row
+                            for row in rows
+                            if str(row.get("episode_number")) == str(episode_number)
+                        ),
+                        {},
+                    )
                     runtime = usable_runtime_minutes(row.get("runtime"))
             except (services.ProviderAPIError, ValueError):
-                logger.warning("Could not resolve episode runtime for %s S%sE%s", media_id, season_number, episode_number)
+                logger.warning(
+                    "Could not resolve episode runtime for %s S%sE%s",
+                    media_id,
+                    season_number,
+                    episode_number,
+                )
         if runtime is not None and item is not None:
             item.refresh_from_db(fields=["runtime_minutes"])
             if usable_runtime_minutes(item.runtime_minutes) is None:
@@ -356,7 +476,9 @@ class MediaEpisodeRuntimeView(drf_views.APIView):
                     _schedule_metadata_statistics_refresh,
                 )
 
-                _schedule_metadata_statistics_refresh([item], MetadataBackfillField.RUNTIME, "episode_runtime_lookup")
+                _schedule_metadata_statistics_refresh(
+                    [item], MetadataBackfillField.RUNTIME, "episode_runtime_lookup"
+                )
             else:
                 runtime = usable_runtime_minutes(item.runtime_minutes)
         return Response({"runtime_minutes": runtime})
@@ -400,7 +522,9 @@ class ItemImageView(drf_views.APIView):
 class ItemMetadataView(drf_views.APIView):
     """Read a normalized projection, or override custom metadata."""
 
-    @extend_schema(responses={200: METADATA_SELECTION_SCHEMA, 404: DetailErrorSerializer})
+    @extend_schema(
+        responses={200: METADATA_SELECTION_SCHEMA, 404: DetailErrorSerializer}
+    )
     def get(self, request, item_id):
         """Return the normalized projection with attribution and freshness."""
         item = _get_owned_tracked_item(request.user, item_id)
@@ -410,8 +534,12 @@ class ItemMetadataView(drf_views.APIView):
                 status=HTTP.NOT_FOUND,
             )
 
-        viewer = request.user if request.query_params.get("public_view") != "1" else None
-        if not _visible_metadata_item(item, viewer, request.query_params.get("public_list")):
+        viewer = (
+            request.user if request.query_params.get("public_view") != "1" else None
+        )
+        if not _visible_metadata_item(
+            item, viewer, request.query_params.get("public_list")
+        ):
             return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
         payload = _project_fields(request, item, viewer)
         if viewer and custom_metadata.supports_custom_metadata(item):
@@ -442,11 +570,17 @@ class ItemMetadataView(drf_views.APIView):
                 status=HTTP.BAD_REQUEST,
             )
         try:
-            update_fields = custom_metadata.save_metadata_form_for_viewer(form, request.user)
+            update_fields = custom_metadata.save_metadata_form_for_viewer(
+                form, request.user
+            )
         except PermissionDenied:
-            return Response({"detail": "Item not found in your library."}, status=HTTP.NOT_FOUND)
+            return Response(
+                {"detail": "Item not found in your library."}, status=HTTP.NOT_FOUND
+            )
         except ValidationError as error:
-            return Response({"detail": " ".join(error.messages)}, status=HTTP.BAD_REQUEST)
+            return Response(
+                {"detail": " ".join(error.messages)}, status=HTTP.BAD_REQUEST
+            )
         return Response(
             {"id": item.id, "updated_fields": sorted(update_fields or [])},
             status=HTTP.OK,
@@ -482,7 +616,9 @@ class MediaProviderPreferenceView(drf_views.APIView):
         item = self._get_item(media_type, source, media_id)
         if item is None:
             return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
-        preference = metadata_resolution.metadata_provider_preference(request.user, item)
+        preference = metadata_resolution.metadata_provider_preference(
+            request.user, item
+        )
         options = [
             choice.value
             for choice in metadata_resolution.available_metadata_provider_options(
@@ -527,7 +663,9 @@ class MediaProviderPreferenceView(drf_views.APIView):
                 status=HTTP.BAD_REQUEST,
             )
 
-        custom_metadata.set_provider_preference(request.user, item, media_type, provider)
+        custom_metadata.set_provider_preference(
+            request.user, item, media_type, provider
+        )
         return Response({"provider": provider}, status=HTTP.OK)
 
 
@@ -563,6 +701,26 @@ class MediaEpisodeScoreView(drf_views.APIView):
                 status=HTTP.BAD_REQUEST,
             )
 
+        library_media_type = request.query_params.get("library_media_type") or None
+        season = get_tracked_season(
+            request.user,
+            media_id,
+            source,
+            season_number,
+            library_media_type,
+        )
+        if season is None:
+            season = get_tracked_season_by_provider_alias(
+                request.user,
+                media_id,
+                source,
+                season_number,
+                library_media_type,
+            )
+            if season is not None:
+                media_id = season.item.media_id
+                source = season.item.source
+
         try:
             _, coordinate_error = resolve_episode_coordinate_for_request(
                 request.user,
@@ -588,14 +746,6 @@ class MediaEpisodeScoreView(drf_views.APIView):
         if error:
             return error
 
-        library_media_type = request.query_params.get("library_media_type") or None
-        season = get_tracked_season(
-            request.user,
-            media_id,
-            source,
-            season_number,
-            library_media_type,
-        )
         if season is None and score is not None:
             # Like movies, shows and seasons, rating an untracked episode
             # starts tracking it as Planning; the rating is not a watch.
@@ -650,21 +800,30 @@ class ItemCoverView(drf_views.APIView):
             return None
         return item
 
-    @extend_schema(operation_id="listItemCoverCandidates", responses={200: OpenApiTypes.OBJECT})
+    @extend_schema(
+        operation_id="listItemCoverCandidates", responses={200: OpenApiTypes.OBJECT}
+    )
     def get(self, request, item_id):
         """Return the covers other sources have for the item."""
         from app import cover_views, image_cache
 
         item = self._item(request, item_id)
         if item is None:
-            return Response({"detail": "Item not found in your library."}, status=HTTP.NOT_FOUND)
-        return Response({
-            "current": image_cache.rewrite_image_url(item.image),
-            "candidates": [
-                {"title": row["title"], "image": image_cache.rewrite_image_url(row["image"])}
-                for row in cover_views._candidates(request.user, item)
-            ],
-        })
+            return Response(
+                {"detail": "Item not found in your library."}, status=HTTP.NOT_FOUND
+            )
+        return Response(
+            {
+                "current": image_cache.rewrite_image_url(item.image),
+                "candidates": [
+                    {
+                        "title": row["title"],
+                        "image": image_cache.rewrite_image_url(row["image"]),
+                    }
+                    for row in cover_views._candidates(request.user, item)
+                ],
+            }
+        )
 
     @staticmethod
     def stored_cover(request, local_covers):
@@ -693,19 +852,27 @@ class ItemCoverView(drf_views.APIView):
             return local_covers.fetch_cover(link)
         return _cover_error("Choose an image or enter a link to one.", local_covers)
 
-    @extend_schema(operation_id="setItemCover", request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
+    @extend_schema(
+        operation_id="setItemCover",
+        request=OpenApiTypes.OBJECT,
+        responses={200: OpenApiTypes.OBJECT},
+    )
     def post(self, request, item_id):
         """Store an uploaded file or a linked image as the item's cover."""
         from app import cover_views, local_covers
 
         too_large = body_too_large_response(
-            request, local_covers.MAX_COVER_BYTES, "That image is larger than 10 MB.",
+            request,
+            local_covers.MAX_COVER_BYTES,
+            "That image is larger than 10 MB.",
         )
         if too_large is not None:
             return too_large
         item = self._item(request, item_id)
         if item is None:
-            return Response({"detail": "Item not found in your library."}, status=HTTP.NOT_FOUND)
+            return Response(
+                {"detail": "Item not found in your library."}, status=HTTP.NOT_FOUND
+            )
         try:
             value = self.stored_cover(request, local_covers)
         except local_covers.CoverError as error:
@@ -721,13 +888,17 @@ class ItemHardcoverEditionsView(drf_views.APIView):
 
     def _item(self, request, item_id):
         item = Item.objects.filter(
-            id=item_id, source=Sources.HARDCOVER.value, media_type=MediaTypes.BOOK.value,
+            id=item_id,
+            source=Sources.HARDCOVER.value,
+            media_type=MediaTypes.BOOK.value,
         ).first()
         if item is None or _get_owned_tracked_item(request.user, item.id) is None:
             return None
         return item
 
-    @extend_schema(operation_id="listItemHardcoverEditions", responses={200: OpenApiTypes.OBJECT})
+    @extend_schema(
+        operation_id="listItemHardcoverEditions", responses={200: OpenApiTypes.OBJECT}
+    )
     def get(self, request, item_id):
         """List editions, filtered by ``q``, plus the one in use."""
         from app import image_cache
@@ -736,29 +907,43 @@ class ItemHardcoverEditionsView(drf_views.APIView):
 
         item = self._item(request, item_id)
         if item is None:
-            return Response({"detail": "Item not found in your library."}, status=HTTP.NOT_FOUND)
+            return Response(
+                {"detail": "Item not found in your library."}, status=HTTP.NOT_FOUND
+            )
         query = str(request.query_params.get("q") or "").strip().lower()
         editions = hardcover.editions(item.media_id, user=request.user)
         if query:
             editions = [
-                edition for edition in editions
-                if query in " ".join(
+                edition
+                for edition in editions
+                if query
+                in " ".join(
                     str(edition.get(field) or "")
                     for field in ("title", "language", "format", "publisher")
                 ).lower()
             ]
         preference = HardcoverEditionPreference.objects.filter(
-            user=request.user, item=item,
+            user=request.user,
+            item=item,
         ).first()
-        return Response({
-            "selected": preference.edition_id if preference else "",
-            "results": [
-                {**edition, "image": image_cache.rewrite_image_url(edition.get("image"))}
-                for edition in editions
-            ],
-        })
+        return Response(
+            {
+                "selected": preference.edition_id if preference else "",
+                "results": [
+                    {
+                        **edition,
+                        "image": image_cache.rewrite_image_url(edition.get("image")),
+                    }
+                    for edition in editions
+                ],
+            }
+        )
 
-    @extend_schema(operation_id="setItemHardcoverEdition", request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
+    @extend_schema(
+        operation_id="setItemHardcoverEdition",
+        request=OpenApiTypes.OBJECT,
+        responses={200: OpenApiTypes.OBJECT},
+    )
     def post(self, request, item_id):
         """Remember the edition the viewer picked."""
         from django.core.cache import cache
@@ -767,12 +952,18 @@ class ItemHardcoverEditionsView(drf_views.APIView):
 
         item = self._item(request, item_id)
         if item is None:
-            return Response({"detail": "Item not found in your library."}, status=HTTP.NOT_FOUND)
+            return Response(
+                {"detail": "Item not found in your library."}, status=HTTP.NOT_FOUND
+            )
         edition_id = str(request.data.get("edition_id") or "").strip()
         if not edition_id:
-            return Response({"detail": "'edition_id' is required."}, status=HTTP.BAD_REQUEST)
+            return Response(
+                {"detail": "'edition_id' is required."}, status=HTTP.BAD_REQUEST
+            )
         HardcoverEditionPreference.objects.update_or_create(
-            user=request.user, item=item, defaults={"edition_id": edition_id},
+            user=request.user,
+            item=item,
+            defaults={"edition_id": edition_id},
         )
         prefix = f"{Sources.HARDCOVER.value}_{MediaTypes.BOOK.value}_{item.media_id}"
         cache.delete(prefix)
