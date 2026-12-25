@@ -45,13 +45,14 @@ from .contract_serializers import (
 from .errors import failure_response
 from .fork_views_settings import _demo_denied
 from .helpers import (
+    AmbiguousSeasonError,
     apply_episode_score,
     body_too_large_response,
     check_valid_type,
     filter_item_bucket,
     get_tracked_season,
-    get_tracked_season_by_provider_alias,
     resolve_episode_coordinate_for_request,
+    resolve_tracked_season_by_provider_alias,
     validate_episode_score,
 )
 from .schema import (
@@ -702,26 +703,45 @@ class MediaEpisodeScoreView(drf_views.APIView):
             )
 
         library_media_type = request.query_params.get("library_media_type") or None
-        season = get_tracked_season(
-            request.user,
-            media_id,
-            source,
-            season_number,
-            library_media_type,
-        )
-        if season is None:
-            season = get_tracked_season_by_provider_alias(
+        try:
+            season, tracked_show = resolve_tracked_season_by_provider_alias(
                 request.user,
                 media_id,
                 source,
                 season_number,
                 library_media_type,
             )
-            if season is not None:
-                media_id = season.item.media_id
-                source = season.item.source
-                if season.order_archived:
-                    season = None
+        except AmbiguousSeasonError:
+            return Response(
+                {
+                    "detail": "Multiple tracked seasons match this episode.",
+                    "code": "ambiguous_season",
+                },
+                status=HTTP.CONFLICT,
+            )
+        if season is None and tracked_show is not None:
+            media_id = tracked_show.media_id
+            source = tracked_show.source
+            season = get_tracked_season(
+                request.user,
+                media_id,
+                source,
+                season_number,
+                library_media_type,
+            )
+        elif season is None:
+            season = get_tracked_season(
+                request.user,
+                media_id,
+                source,
+                season_number,
+                library_media_type,
+            )
+        if season is not None:
+            media_id = season.item.media_id
+            source = season.item.source
+            if season.order_archived:
+                season = None
 
         try:
             _, coordinate_error = resolve_episode_coordinate_for_request(
