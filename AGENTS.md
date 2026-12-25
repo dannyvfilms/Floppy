@@ -1,5 +1,26 @@
 # Coding Agent Instructions
 
+## Floppy development and production access
+
+- Use the **local OrbStack replica** for all Floppy development, debugging and
+  testing. Open `http://127.0.0.1:18000/` and check `/health/`. Use
+  `docker --context orbstack ps` to identify the active replica containers.
+  Verify the app's `/workspace/src` mount points to the checkout under test.
+  A change in a separate worktree will not appear in a replica mounting `latest`.
+- **Do not access Proxmox or its guests unless the user explicitly requests
+  that action for the current task.** This includes read-only checks, SSH,
+  consoles, APIs, logs, backups, snapshot transfers, deployment and restarts.
+  Previous access, saved credentials and a request to debug a production issue
+  do not grant permission. Keep any authorized access within the requested scope.
+- If the replica is unavailable, stale or missing a dependency, diagnose it
+  locally. Keep working on independent local checks and report any blocker.
+  Never fall back to production. Refresh only from a user-requested snapshot
+  and never push replica data back to production.
+- Keep outbound integrations, notifications, Celery workers and Beat disabled
+  on the replica. Use disposable local test databases, queues and mocked
+  services for automated tests or worker debugging. Keep copied credentials,
+  personal data and backups out of logs, commits and review artifacts.
+
 ## Mandatory issue-filing gate
 
 This gate applies to every GitHub issue created by an agent, script or API,
@@ -485,7 +506,7 @@ Floppy is a Django 5.2 app for self-hosted media tracking with Celery workers an
 - `latest` is the fork integration branch for day-to-day work and semantic upstream ports. Do not merge or rebase `upstream` into `latest`.
 - Keep the main `app` workspace checked out on `latest`; use separate worktrees for other branches in the shared `trees/` folder beside this checkout. From `app/`, use `git worktree add ../trees/<name> <branch>`. This also applies to detached, temporary and agent-created worktrees. Preserve uncommitted work before switching branches.
 - Before using an agent's managed worktree mode, check its destination. If it cannot create the worktree under the shared `trees/` folder, create it with Git and open a regular session in that checkout. Do not let tools create worktrees under `.claude/worktrees/`, inside `app/`, in the workspace root or in a temporary directory. Verify the path with `git worktree list` after creation.
-- Serve `latest` on Django `0.0.0.0:8000` and Expo/Metro port `8081` for local development. Ensure both services use the `latest` checkout and the intended local database.
+- Serve the local web app through the OrbStack replica on port `18000`. For native work, use local Expo/Metro on port `8081` and route the client to the local replica. Verify both use the intended checkout.
 - `release` is for versioned release/container publication flow, not the primary integration branch.
 
 ## Upstream Resolution Workflow
@@ -520,8 +541,7 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - Keep wiki pages in `wiki/` so they can be edited locally and pushed to the wiki repo.
 - Treat `wiki/` as its own git repo (not a submodule); run commits/pushes from `wiki/`.
 - Do not add `wiki/` to the main repo index; it should remain untracked here.
-- Primary local development is source-run Django with Redis, Celery worker/beat, and Tailwind watcher.
-- Secondary Docker usage is for deployment or quick smoke runs; the compose files use the prebuilt `ghcr.io/dannyvfilms/floppy` image.
+- The OrbStack development replica watches mounted Django sources, rebuilds React and Tailwind assets and reloads the browser. Ordinary source edits need no image rebuild. Check local migration status after changing branches.
 
 ## Documentation Policy
 `docs/` holds only permanent, public-facing, non-situational documentation: install and deployment guides, architecture contracts, integration guides, and playbooks that stay true as the code changes. Everything else is temporary agent storage during development and must not be committed: plans, handoffs, investigations, analyses, requirement checklists, benchmark and PR screenshots, upstream-port ledgers, and per-task reports. Keep those under `docs/plans/` (ignored by git) and delete them when the work lands. When unsure whether a document belongs, apply this rule: if it describes a moment, a task or a person's working context rather than how the project works today, it does not belong in the repo. Never commit absolute local paths, usernames or machine details.
@@ -568,6 +588,7 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 
 
 ## Local Commands
+- Use the running OrbStack replica first. The standalone commands below are for isolated local tooling and tests. Do not start a competing app, watcher or worker against the replica's data or queues.
 - Install locked dev dependencies: `uv sync --locked`
 - Django/manage.py commands require `SECRET` in the environment or `.env`.
 - Run migrations: `uv run --no-sync python src/manage.py migrate`
