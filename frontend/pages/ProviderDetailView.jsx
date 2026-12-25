@@ -241,6 +241,7 @@ export function ProviderDetailView({
   onMove,
   onSaveProxy,
   stremioInstallContent,
+  headerAction,
   onSendStep,
 }) {
   const copy = { ...providerDetailCopy, ...(labels || {}) };
@@ -283,6 +284,7 @@ export function ProviderDetailView({
     <FormStack tab={tab} {...formProps} />
   </View> : null;
   const slots = {
+    action: headerAction,
     connection: <View style={styles.stack}>
       {readOnly ? <Text style={[styles.copy, { color: palette.warning }]}>{copy.readOnly}</Text> : null}
       {connection.mode === 'browser' && !linkable ? <View style={styles.stack}>

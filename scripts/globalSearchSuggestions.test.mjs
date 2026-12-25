@@ -59,7 +59,7 @@ async function type(field, value, ready) {
   await act(async () => { await settle(ready); });
 }
 
-async function mountSearch(onLoadSuggestions) {
+async function mountSearch(onLoadSuggestions, onSubmit) {
   const container = doc.createElement('div');
   doc.body.appendChild(container);
   const view = createRoot(container);
@@ -68,6 +68,7 @@ async function mountSearch(onLoadSuggestions) {
       mediaTypes: [{ display: 'All', value: 'all' }],
       labels: { inputLabel: 'Search' },
       onLoadSuggestions,
+      onSubmit,
     }));
   });
   return { view, field: () => globalThis.__textInputs.Search };
@@ -111,6 +112,15 @@ test('a cancelled request never replaces the newer answer', async () => {
   const text = doc.body.textContent;
   assert.match(text, /Dune/);
   assert.doesNotMatch(text, /Dunkirk/);
+  await act(async () => view.unmount());
+});
+
+test('Return searches for the text in the field, even before the last letter reaches the state', async () => {
+  const sent = [];
+  const { view, field } = await mountSearch(async () => ({ suggestions: [] }), ({ query }) => sent.push(query));
+  await act(async () => { field().onChangeText('kean'); });
+  await act(async () => { field().onSubmitEditing({ nativeEvent: { text: 'keanu' } }); });
+  assert.deepEqual(sent, ['keanu']);
   await act(async () => view.unmount());
 });
 

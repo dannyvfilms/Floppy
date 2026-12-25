@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppState, PermissionsAndroid, Platform } from 'react-native';
+import { createPoller } from '../../../frontend/ui/poller.mjs';
+import { pollEnvironment } from '../../../frontend/ui/pollEnvironment';
 import { clearSurface, prepareSurface, surfaceBridge, surfaceIsSigningOut } from './surfaceBridge';
 import { notifyPlaybackChanged, subscribePlaybackChanges } from './playbackTransport';
 
@@ -116,16 +118,14 @@ export function useNowPlayingSurface(session, restoring) {
 
     setState(null);
     refresh();
-    const listener = AppState.addEventListener('change', value => { if (value === 'active') refresh(); });
     const unsubscribe = subscribePlaybackChanges(refresh);
     const nativeChanges = surfaceBridge.addListener('onCheckInChanged', notifyPlaybackChanged);
-    const timer = setInterval(refresh, 30000);
+    const poller = createPoller({ run: refresh, intervalMs: 30000, environment: pollEnvironment });
     return () => {
       cancelled = true;
-      listener.remove();
       unsubscribe();
       nativeChanges.remove();
-      clearInterval(timer);
+      poller.stop();
       // Account replacement is handled by prepare, and sign-out waits for clear.
     };
     // A refreshed auth facade for the same account keeps the installation.

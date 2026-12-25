@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Linking, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button } from '../../../frontend/ui/Button';
 import { MdblistConnect } from '../../../frontend/ui/MdblistConnect';
+import { usePoller } from '../../../frontend/ui/usePoller';
 import { pickTextFile } from '../data/fileFlows';
 import { palette, radius, spacing } from '../theme';
 
@@ -17,7 +18,6 @@ export function ListImportDialog({ kind, transport, onClose, onDone }) {
   const [message, setMessage] = useState('');
   const [fields, setFields] = useState({ clientId: '', clientSecret: '', reference: '' });
   const [device, setDevice] = useState(null);
-  const timer = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -28,7 +28,6 @@ export function ListImportDialog({ kind, transport, onClose, onDone }) {
     });
     return () => {
       active = false;
-      clearTimeout(timer.current);
     };
   }, [transport]);
 
@@ -81,28 +80,32 @@ export function ListImportDialog({ kind, transport, onClose, onDone }) {
     if (result) setStatus(current => ({ ...current, trakt: { has_credentials: true } }));
   }
 
-  function poll(interval) {
-    timer.current = setTimeout(async () => {
-      try {
-        const result = await transport.importTrakt({ action: 'poll' });
-        if (result?.status === 'authorized') {
-          setDevice(null);
-          finish(result);
-        } else {
-          poll(interval);
-        }
-      } catch (cause) {
+  // Approval happens in the browser, so the app is often in the background.
+  usePoller(async ({ isCurrent }) => {
+    try {
+      const result = await transport.importTrakt({ action: 'poll' });
+      if (!isCurrent()) return false;
+      if (result?.status !== 'authorized') return true;
+      setDevice(null);
+      finish(result);
+    } catch (cause) {
+      if (isCurrent()) {
         setDevice(null);
         setError(cause?.message || 'The Trakt authorization failed.');
       }
-    }, Math.max(2, Number(interval) || 5) * 1000);
-  }
+    }
+    return false;
+  }, {
+    enabled: !!device,
+    restartKey: device?.user_code,
+    intervalMs: Math.max(2, Number(device?.interval) || 5) * 1000,
+    background: true,
+  });
 
   async function startTrakt() {
     const result = await guard(() => transport.importTrakt({ action: 'start' }));
     if (result?.user_code) {
       setDevice(result);
-      poll(result.interval);
     }
   }
 

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}
+  {% translate "Netflix review" %}
+{% endblock title %}
+
+{% block content %}
+<div class="mx-auto max-w-5xl space-y-6">
+  <header>
+    <a href="{% url 'provider_detail' 'netflix' %}?tab=import"
+       class="inline-flex items-center gap-1 text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors mb-3">
+      {% include "app/icons/chevron-left.svg" with classes="w-4 h-4" %}
+      {% translate "Netflix import" %}
+    </a>
+    <h1 class="text-3xl font-bold mb-2">{% translate "Netflix review" %}</h1>
+    <p class="text-[var(--color-text-muted)]">
+      {% translate "Plays that still need a title." %}
+    </p>
+  </header>
+
+  {{ review_props|json_script:"netflix-review-props" }}
+  <div data-netflix-review-root data-props-id="netflix-review-props" x-ignore hx-disable>
+    <noscript>{% translate "Reviewing Netflix plays needs JavaScript." %}</noscript>
+  </div>
+</div>
+{% endblock content %}
