@@ -135,6 +135,7 @@
 
   {% include "app/components/table_column_config_scripts.html" %}
 
+  {% if not library_page_model.music %}
   <script>
     (function() {
       const filterForm = document.getElementById('filter-form');
@@ -258,6 +259,7 @@
       });
     })();
   </script>
+  {% endif %}
 
   {% include "app/components/_release_year_fetch_js.html" %}
 

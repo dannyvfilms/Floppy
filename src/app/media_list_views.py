@@ -3808,8 +3808,9 @@ def media_list(request, media_type):
     if media_type == MediaTypes.MUSIC.value:
         from app.models import AlbumTracker
 
-        if not request.GET or (
-            set(request.GET) == {"status"} and request.GET["status"].lower() == "all"
+        # Boosted sidebar navigation adds a transport parameter, not a filter.
+        if set(request.GET) <= {"status", "org.htmx.cache-buster"} and all(
+            value.lower() == "all" for value in request.GET.getlist("status")
         ):
             context["library_page_model"]["music"] = {
                 "url": reverse("api_music_library"),

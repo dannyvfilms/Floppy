@@ -688,12 +688,30 @@ class MediaListViewTests(TestCase):
     def test_music_dashboard_preserves_advanced_routes(self):
         """Only the default music route should switch to the dashboard."""
         url = reverse("medialist", args=[MediaTypes.MUSIC.value])
-        for params in ({}, {"status": "all"}):
-            model = self.client.get(url, params).context["library_page_model"]
+        for params in (
+            {},
+            {"status": "all"},
+            {"status": "All", "org.htmx.cache-buster": "true"},
+        ):
+            headers = (
+                {"HX-Request": "true", "HX-Boosted": "true"}
+                if "org.htmx.cache-buster" in params
+                else {}
+            )
+            response = self.client.get(url, params, headers=headers)
+            model = response.context["library_page_model"]
             self.assertEqual(model["music"]["url"], reverse("api_music_library"))
-        for params in ({"subview": "artists"}, {"subview": "tracks"}, {"search": "solo"}):
-            model = self.client.get(url, params).context["library_page_model"]
+            self.assertNotContains(response, "restoreFiltersIfNeeded")
+        for params in (
+            {"subview": "artists"},
+            {"subview": "tracks"},
+            {"search": "solo"},
+            {"status": ["completed", "all"], "org.htmx.cache-buster": "true"},
+        ):
+            response = self.client.get(url, params)
+            model = response.context["library_page_model"]
             self.assertNotIn("music", model)
+            self.assertContains(response, "restoreFiltersIfNeeded")
 
     def test_music_media_list_uses_canonical_artist_links(self):
         """Music list should render artist cells with canonical shared-detail URLs."""
