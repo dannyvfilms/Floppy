@@ -980,14 +980,15 @@ def _serialize_progress_minimal(progress, item):
     """Serialize a progress write response without expensive identity lookups.
 
     Includes the identity fields clients match on (ids, episode_ids, season,
-    episode) but skips the floppy_identity group resolution and detail URL
-    reversing that _serialize_progress performs for list endpoints.
+    episode, series_title, image, url) but skips the floppy_identity group
+    resolution that _serialize_progress performs for list endpoints.
     """
     from app.helpers import build_provider_ids
     from app.services.episode_matching import verified_episode_ids
 
     is_episode = item.media_type == MediaTypes.EPISODE.value
     ids_source = item
+    show = None
     if is_episode:
         bucket = (
             MediaTypes.ANIME.value
@@ -1017,6 +1018,9 @@ def _serialize_progress_minimal(progress, item):
         "episode_number": item.episode_number,
         "ids": ids,
         "title": item.title,
+        "series_title": show.title if show else None,
+        "image": item.image or (show.image if show else None),
+        "url": _detail_url(item) or (_detail_url(show) if show else None),
         "position_seconds": progress.position_seconds,
         "duration_seconds": progress.duration_seconds,
         "completed": progress.completed,
