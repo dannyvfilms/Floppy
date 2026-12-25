@@ -7,7 +7,8 @@ import artworkAsset from '../../assets/floppy-logo.png';
 // Review-only route (EXPO_PUBLIC_MEDIA_STORY_PREVIEW=1): renders the real
 // shared Your Media Story component with deterministic observation fields,
 // including separate cardTitle/cardSubtitle and representative artwork.
-const artwork = Image.resolveAssetSource(artworkAsset).uri;
+// Expo Web imports the URL directly while native resolves a bundled asset ID.
+const artwork = Image.resolveAssetSource?.(artworkAsset)?.uri ?? artworkAsset.uri ?? artworkAsset;
 
 const observation = (periodId, index, fields) => ({
   periodId,
