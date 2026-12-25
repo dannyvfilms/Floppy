@@ -987,7 +987,25 @@ def _serialize_progress_minimal(progress, item):
     from app.services.episode_matching import verified_episode_ids
 
     is_episode = item.media_type == MediaTypes.EPISODE.value
-    ids = build_provider_ids(item)
+    ids_source = item
+    if is_episode:
+        bucket = (
+            MediaTypes.ANIME.value
+            if item.library_media_type == MediaTypes.ANIME.value
+            else MediaTypes.TV.value
+        )
+        show = (
+            Item.objects.filter(
+                media_type=bucket,
+                media_id=item.media_id,
+                source=item.source,
+            )
+            .order_by("id")
+            .first()
+        )
+        if show:
+            ids_source = show
+    ids = build_provider_ids(ids_source)
     if is_episode and item.source in ("tmdb", "tvdb") and not item.episode_order_id:
         ids[item.source] = str(item.media_id)
 
